@@ -315,7 +315,7 @@ function paint(ctx, W, H, known, labels) {
     const big = b.boss;
     ctx.font = `${big ? 18 : 11}px sans-serif`;
     ctx.fillText(b.king ? '🌌' : b.shape === 'spirit' ? '👑' : '🐉', p.x, p.y);
-    if (big) {
+    if (big && labels) { // (the game's map writes these itself, once you are zoomed in)
       ctx.font = 'italic 700 11px Cinzel, Georgia, serif';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,235,205,0.85)'; ctx.strokeText(b.name, p.x, p.y + 15);
       ctx.fillStyle = b.king ? '#4a1a8a' : '#7a1a10'; ctx.fillText(b.name, p.x, p.y + 15);

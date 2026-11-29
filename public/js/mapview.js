@@ -8,6 +8,7 @@ import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, 
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
+import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
@@ -310,6 +311,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   // at every zoom, and kept off each other (each tries above its dot, then below and the sides).
   const TIER = (pl) => (pl.city ? ZOOM_CITIES : pl.village ? ZOOM_TOWNS : ZOOM_ALL_CITIES);
   const lands = LAND_NAMES, parts = sectionNames();
+  const bossLairs = allLairs().filter((L) => BEASTS[L.kind].boss), townNames = new Set(places.map((pl) => pl.name));
   function drawNames(detail) {
     const z = view.zoom, onGround = detail > 0.5; // (over the real ground the letters are pale, on the painted map dark)
     const ink = onGround ? '#f5ebd0' : '#2a1c0c', halo = onGround ? 'rgba(0, 0, 0, 0.75)' : 'rgba(245, 235, 205, 0.9)';
@@ -522,7 +524,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.strokeStyle = chosen ? '#fff' : here ? '#ffd76a' : shut ? '#d0605a' : '#b98cff'; ctx.lineWidth = chosen || here ? 3.5 : 2.5;
       ctx.fillStyle = shut ? 'rgba(90, 20, 20, 0.6)' : 'rgba(60, 20, 120, 0.6)';
       ctx.beginPath(); ctx.arc(x, y, travel ? 7 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      if ((travel && (open || here)) || view.zoom >= ZOOM_SMALL) {
+      // (off a portal's own map its name shows only close in, and not where it would repeat its town's)
+      if ((travel && (open || here)) || (view.zoom >= ZOOM_SMALL && !townNames.has(pt.name.replace(/ Portal$/, '')))) {
         const label = here ? 'You are here' : shut ? (travel.shut?.(pt) ? '🔒 Private' : `🔒 Lv ${lvOf.get(pt)}`) : pt.name.replace(/ Portal$/, '');
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, x, y - 11);
         ctx.fillStyle = chosen ? '#fff' : here ? '#ffd76a' : shut ? '#ffb0a8' : '#e2d2ff'; ctx.fillText(label, x, y - 11);
@@ -540,6 +543,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.fillStyle = '#3a2a4a'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 9, y + 7); ctx.lineTo(x - 9, y - 5); ctx.lineTo(x - 5, y - 1); ctx.lineTo(x, y - 9); ctx.lineTo(x + 5, y - 1); ctx.lineTo(x + 9, y - 5); ctx.lineTo(x + 9, y + 7); ctx.closePath();
       ctx.fill(); ctx.stroke();
+      if (view.zoom < ZOOM_ALL_CITIES) continue; // (a sight's name: from where every city's is written)
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(c.castle, x, y - 14);
       ctx.fillStyle = '#ffd76a'; ctx.fillText(c.castle, x, y - 14);
     }
@@ -555,8 +559,17 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.beginPath();
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 3.5 : 8; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (view.zoom < ZOOM_ALL_CITIES) continue;
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(w.name, x, y + 22);
       ctx.fillStyle = '#bfe8ff'; ctx.fillText(w.name, x, y + 22);
+    }
+    // the great beasts' names under their lairs (the lairs themselves are painted on the map)
+    if (view.zoom >= ZOOM_ALL_CITIES) for (const L of bossLairs) {
+      if (!sees(know, L)) continue;
+      const q = toMap(L.x, L.z), [x, y] = toCanvas(q.x, q.y), b = BEASTS[L.kind];
+      if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(b.name, x, y + 20);
+      ctx.fillStyle = b.king ? '#d8b8ff' : '#ffb8a8'; ctx.fillText(b.name, x, y + 20);
     }
     ctx.restore();
     // the Merfolk's underwater cities you have found and had drawn in: a pearl in a ring of water
@@ -568,6 +581,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
       ctx.strokeStyle = '#7ae8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      if (view.zoom < ZOOM_ALL_CITIES) continue;
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(c.name, x, y + 21);
       ctx.fillStyle = '#bff3ff'; ctx.fillText(c.name, x, y + 21);
     }
