@@ -41,6 +41,7 @@ import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
+import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
 import { challengeBar } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
@@ -294,6 +295,7 @@ function startGame(character) {
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'rank-due') climbRank();
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
+      if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
       if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
@@ -743,7 +745,7 @@ function startGame(character) {
   }
   function drawPanelNow() {
     const name = overlay.dataset.panel;
-    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks());
+    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
     else if (name === 'bag') { renderBag(overlay, game, ui.selected); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
@@ -1508,6 +1510,8 @@ function startGame(character) {
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
+    if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
       const before = character.partyInvites;
@@ -1663,6 +1667,12 @@ function startGame(character) {
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
       if (type === 'kill') for (const title of game.questKill(data.kind, data.level)) questReady(title);
+      // life skills that grow from what just happened in the world (data/lifeskills.mjs)
+      if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
+      if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
+      if (type === 'tamed') game.practise('taming', 200);
+      if (type === 'hatched') game.practise('taming', 60);
+      if (type === 'chest' && !data.village) game.practise('exploring', 20);
       if (type === 'kill') {
         const t = realmTime();
         if (data.chief) deed(t.night ? 'village_chief_night' : 'village_chief');
