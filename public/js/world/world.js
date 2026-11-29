@@ -35,7 +35,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -80,7 +80,7 @@ import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
 import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet } from '../data/pets.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
-import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR } from '../data/hunger.mjs';
+import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
 import { createDrops } from './drops.js';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
@@ -579,12 +579,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
-  let hiddenPlaces = null;
+  let hiddenPlaces = null, towns = null;
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
     if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    // a town's name goes on your map when you get there
+    towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
+    for (const p of towns) if (Math.abs(p.x - pos.x) < p.near && Math.abs(p.z - pos.z) < p.near && Math.hypot(p.x - pos.x, p.z - pos.z) < p.near && game.findTown(p.id)) say(`You have reached ${p.name}. Its name is on your map now.`, 'note');
     hiddenPlaces ||= [...allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, name: c.name, den: isDen(c) })), ...allSites().map((q) => ({ id: q.id, name: q.name, site: q })), ...allSeaCities().map((c) => ({ id: c.id, x: c.x, z: c.z, name: c.name, sea: true }))];
     for (const m of hiddenPlaces) {
       const at = m.site || m; // (a camp moves when it is beaten)
@@ -753,13 +756,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
   // looking, how fast the wheel zooms, how fast a gamepad's stick turns, and how wide the camera
-  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true };
+  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll, the red edge when hurt)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
     feel.turn = n(f.turn, 0.3, 3, 1); feel.pad = n(f.pad, 0.1, 4, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
-    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false;
+    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false; feel.hurtGlow = f.hurtGlow !== false;
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
   setFeel(view?.feel);
@@ -792,6 +795,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     floaters.push({ el, at: at.clone(), t: 0, dx: num ? (Math.random() - 0.5) * 50 : 0, pop: num ? (kind === 'crit' ? 0.8 : 0.35) : 0 });
   }
   const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel });
+  const hpMax = () => game.stats().hp; // (asked for only when your health changes, or twice a second)
   // messages to you go to the readable stack at the top of the screen (notices.js), not floating off your head
   const say = (text, kind = 'note') => sharedNotices(canvas.parentElement).say(text, kind);
 
@@ -3450,15 +3454,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let backWas = false, aboutFace = false, turnLeft = 0, backYaw = 0, backHeading = 0;
   let lastSave = 0;
   let regenAcc = 0;
-  // healing by rest stops at a cap: eat, drink or use a potion or skill for the rest
-  let toldCap = false, toldHungry = false;
+  // healing by rest stops at a cap: eat, drink or use a potion or skill for the rest. How fast it
+  // comes depends on how full you are (data/hunger.mjs healRate): starving, it doesn't come at all
+  let toldCap = false, toldHungry = 0;
   function restHeal(n, asleep) {
-    const max = game.stats().hp, c = game.character;
-    if ((c.hunger ?? 100) < HUNGRY) {
-      if (!toldHungry && c.hp < max) { toldHungry = true; say('Too hungry to heal by resting. Eat something', 'note'); }
-      return;
-    }
-    toldHungry = false;
+    const max = game.stats().hp, c = game.character, h = c.hunger ?? 100;
+    const tier = h <= 0 ? 2 : h < HUNGRY ? 1 : 0;
+    if (tier && toldHungry !== tier && c.hp < max) { toldHungry = tier; say(tier === 2 ? 'Starving: your wounds won\'t heal. Eat something' : 'Hungry: your wounds heal slowly. Eat to heal faster', 'note'); }
+    if (!tier) toldHungry = 0;
+    n *= healRate(h);
+    if (!n) return;
     const cap = Math.floor(max * restCap(c.level, asleep));
     if (c.hp >= cap) {
       if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Eat or drink to heal more.`, 'note'); }
@@ -4043,8 +4048,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
         }
-        // Hunger: you grow hungry as you play (faster running, slower asleep). Hungry, rest stops
-        // healing; starving, you slowly lose health (never below a tenth)
+        // Hunger: you grow hungry as you play (faster running, slower asleep). Hungry, wounds heal slowly;
+        // starving, they don't heal and you slowly lose health (never below a tenth)
         const was = c.hunger ?? 100;
         game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1));
         if (was >= HUNGRY && c.hunger < HUNGRY) { say('You are hungry. Eat something soon', 'hurt'); onEvent?.('hungry'); }
@@ -4069,8 +4074,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         // SP always comes back slowly (faster at rest); HP only when nothing has hit you for a while
         // SP comes back by itself only up to the same cap as HP; drinks and potions do the rest
         const spCap = Math.floor(s.sp * restCap(c.level, sleeping));
-        if (c.sp < spCap) { c.sp = Math.min(spCap, c.sp + s.sp * (t - lastHurt > 6 ? 0.03 : 0.012)); game.touch('sp'); }
-        if (t - lastHurt > 6 && c.hp < s.hp) restHeal(s.hp * 0.015, false);
+        const calm = t - lastHurt > healDelay(c.hunger ?? 100);
+        if (c.sp < spCap) { c.sp = Math.min(spCap, c.sp + s.sp * (calm ? 0.03 : 0.012)); game.touch('sp'); }
+        if (calm && c.hp < s.hp) restHeal(s.hp * 0.015, false);
       }
     }
 
@@ -4267,7 +4273,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (underNow) stillAir(); else setAir(camera, skyLight, glow, mist, mistGround); // (under water: no sun or mist in the deep's own blue)
     }
     fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
-    fight.tick(dt, t, game?.character, !!lockOn);
+    fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1));

@@ -1,6 +1,7 @@
 // How a fight feels: sparks where a blow lands, the camera shaking a little, a tiny freeze on a
 // heavy hit (hit-stop), stamina for the dodge roll (a small bar that shows only while it is used),
-// the marker on the foe you are locked on to, and the status card fading away out of a fight.
+// the marker on the foe you are locked on to, the status card fading away out of a fight, and the
+// screen's edges glowing red when you are hurt.
 // One draw call for all the sparks; the bars and the marker are plain page elements moved only
 // when they change.
 import * as THREE from 'three';
@@ -11,6 +12,7 @@ const STAMINA_BACK = 34; // per second, once you stop using it for a moment
 const STAMINA_WAIT = 0.6;
 const QUIET_AFTER = 8; // seconds without a fight before the status card fades
 const SHOW_FOR = 4; // seconds it stays after your health or SP changes
+const LOW_HP = 1 / 3; // under this share of your health the screen's edges pulse red
 
 export function createCombatFeel({ scene, layer, feel }) {
   // ---------- sparks ----------
@@ -135,14 +137,38 @@ export function createCombatFeel({ scene, layer, feel }) {
     if (want !== quiet) { quiet = want; hud.classList.toggle('hud-quiet', quiet); }
   }
 
+  // ---------- the red edge when you are hurt ----------
+  // Any drop in your health (a blow, a fall, fire, a trap, starving) makes the screen's edges flash
+  // red, harder for a bigger share of your health, then fade. While your health is under a third it
+  // keeps pulsing softly. A plain glow, never blood (fine for the youngest players). One page
+  // element; its opacity is only written when it changes.
+  const edge = document.createElement('div');
+  edge.className = 'hurt-edge';
+  layer.appendChild(edge);
+  let hpWas = -1, max = 1, maxAt = 0, flash = 0, edgeShown = 0;
+  function tickHurt(dt, t, c, hpMax) {
+    const hp = c ? c.hp : -1;
+    if (c && (hp !== hpWas || t > maxAt)) { max = Math.max(1, hpMax()); maxAt = t + 0.5; }
+    if (hp >= 0 && hpWas >= 0 && hp < hpWas - 0.5) flash = Math.min(1, Math.max(flash, 0.45) + ((hpWas - hp) / max) * 3);
+    hpWas = hp;
+    flash = Math.max(0, flash - dt * 1.0);
+    const share = hp >= 0 ? hp / max : 1;
+    const k = 1 - share / LOW_HP; // (0 just under a third, 1 at no health: a stronger, faster pulse)
+    const low = k > 0 ? (0.35 + 0.65 * k) * (0.42 + 0.16 * Math.sin(t * (3 + 3 * k))) : 0;
+    const want = feel.hurtGlow ? Math.round(Math.max(flash, low) * 50) / 50 : 0;
+    if (want === edgeShown) return;
+    edgeShown = want;
+    edge.style.opacity = want;
+  }
+
   return {
     sparks, shake, hitStop, slow, shakeOn, shakeOff,
     useStamina, get stamina() { return stamina; },
     placeMark, fought, wake,
-    tick(dt, t, c, locked) { tickSparks(dt); tickStamina(dt, t); tickHud(t, c, locked); },
+    tick(dt, t, c, locked, hpMax) { tickSparks(dt); tickStamina(dt, t); tickHud(t, c, locked); tickHurt(dt, t, c, hpMax); },
     dispose() {
       document.removeEventListener('pointerdown', poke, true);
-      scene.remove(points); geo.dispose(); points.material.dispose(); bar.remove(); mark.remove();
+      scene.remove(points); geo.dispose(); points.material.dispose(); bar.remove(); mark.remove(); edge.remove();
       document.getElementById('hud')?.classList.remove('hud-quiet');
     },
   };

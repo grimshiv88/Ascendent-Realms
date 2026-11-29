@@ -328,11 +328,12 @@ const FEEL = [
   ['zoom', 'Zoom speed', 20, 400, 10, '%', 'How fast the mouse wheel and the Camera closer / further keys zoom.'],
   ['fov', 'Field of view', 45, 100, 1, '°', 'How wide the camera sees. Wider shows more around you; narrower looks closer.'],
 ];
-export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true };
+export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
 // on / off choices under the sliders: [setting, name, about, on label, off label]
 const FEEL_FLAGS = [
   ['shake', 'Screen shake', 'The camera shakes a little when you land a blow or get hit.', 'On', 'Off'],
   ['hudFade', 'Status card fades out of a fight', 'Your status card fades away when you are not fighting, and comes back when your health or SP changes (or you point at it).', 'Fades', 'Always shown'],
+  ['hurtGlow', 'Red edge when hurt', 'The edges of the screen glow red when you take damage, and pulse softly while your health is low.', 'On', 'Off'],
   ['tapDodge', 'Tap twice to roll', 'Tapping left, right or back twice quickly does a dodge roll that way.', 'On', 'Off'],
 ];
 export const feelShown = (k, v) => (k === 'fov' ? `${Math.round(v)}°` : `${Math.round(v * 100)}%`);
