@@ -26,7 +26,7 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
@@ -633,24 +633,41 @@ function startGame(character) {
     ui.plot = world.selectPlot({ ix, iz });
     return info;
   }
-  // Holding the mouse (or a finger) still on the grid, then moving it, sweeps over plots: your own go
-  // into the ones chosen to clear or flatten, ones for sale into the basket. `done` once let go.
-  function sweepPlots(list, done) {
+  // Holding the mouse (or a finger) still on the grid, then moving it, sweeps over plots (on the Map,
+  // a box of them): your own go into the ones chosen to clear or flatten, ones for sale into the
+  // basket, up to MAX_AT_ONCE of each. `done` once let go.
+  function sweepPlots(list, done, onMap = false) {
     const me = here();
     const mine = new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
-    const has = (arr, p) => arr.some((q) => q.ix === p.ix && q.iz === p.iz);
+    const keys = (arr) => new Set(arr.map((q) => `${q.ix},${q.iz}`));
+    const picked = keys(ui.minePick), chosen = keys(ui.basket);
+    const minePick = [...ui.minePick], basket = [...ui.basket];
+    let full = false, anyMine = false;
     for (const p of list) {
-      if (mine.has(`${p.ix},${p.iz}`)) { if (!has(ui.minePick, p)) ui.minePick = [...ui.minePick, p]; continue; }
-      if (has(ui.basket, p)) continue;
-      const info = world.selectPlot(p);
-      if (!info.owned && !info.why && inReach(p.ix, p.iz, me.x, me.z)) ui.basket = [...ui.basket, p];
+      const k = `${p.ix},${p.iz}`;
+      if (mine.has(k)) {
+        anyMine = true;
+        if (picked.has(k)) continue;
+        if (minePick.length >= MAX_AT_ONCE) { full = true; continue; }
+        picked.add(k); minePick.push({ ix: p.ix, iz: p.iz });
+        continue;
+      }
+      if (chosen.has(k)) continue;
+      const info = world.plotInfo(p);
+      if (info.owned || info.why || !inReach(p.ix, p.iz, me.x, me.z)) continue;
+      if (basket.length >= MAX_AT_ONCE) { full = true; continue; }
+      chosen.add(k); basket.push({ ix: p.ix, iz: p.iz });
     }
+    ui.minePick = minePick; ui.basket = basket;
     world.pickMine(ui.minePick);
     world.choosePlots(ui.basket);
     if (!done) return;
+    ui.landMsg = full ? `Only ${MAX_AT_ONCE} plots can be chosen at once; the rest were left out.` : '';
+    // on the Map, plots for sale stay on the map in the basket; your own open in the Land window
+    if (onMap && !anyMine) { updateMapBasket(); return; }
+    if (!list.length) return;
     const last = list[list.length - 1];
     ui.plot = world.selectPlot(ui.minePick.length ? ui.minePick[ui.minePick.length - 1] : last);
-    ui.landMsg = '';
     overlay.dataset.panel = 'land';
     drawPanel();
     overlay.classList.remove('hidden');
@@ -661,8 +678,8 @@ function startGame(character) {
     if (!bar) return;
     bar.hidden = !ui.basket.length && !ui.landMsg;
     bar.innerHTML = ui.basket.length
-      ? `<span>${ui.basket.length} plot${ui.basket.length === 1 ? '' : 's'} chosen · ${money(basketTotal())}</span><button type="button" class="sys-button" data-land-open>Buy…</button><button type="button" class="sys-button ghost" data-land-clear>Clear</button>`
-      : `<span>${ui.landMsg}</span>`;
+      ? `<span>${ui.basket.length} plot${ui.basket.length === 1 ? '' : 's'} chosen · ${money(basketTotal())}${ui.landMsg ? ` <small>${esc(ui.landMsg)}</small>` : ''}</span><button type="button" class="sys-button" data-land-open>Buy…</button><button type="button" class="sys-button ghost" data-land-clear>Clear</button>`
+      : `<span>${esc(ui.landMsg)}</span>`;
   }
 
   async function landAction(call, okText) {
@@ -732,7 +749,7 @@ function startGame(character) {
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
     else if (name === 'map') renderMap(overlay, () => world?.position(), [...(character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
       ...(character.villages?.list || []).map((v) => ({ x: v.x, z: v.z, label: villageName(v) }))],
-      { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
+      { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, picked: () => ui.minePick, sweep: (list) => sweepPlots(list, true, true), reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
       world?.landMode ? (x, z) => {
         // tapping squares on the map chooses them to buy together; your own land opens in the Land window
         const info = tapPlot(Math.floor(x / PLOT), Math.floor(z / PLOT));

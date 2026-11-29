@@ -608,7 +608,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .map-zoom button { width: 36px; height: 36px; font: 700 1.3rem/1 'Oswald', sans-serif; color: #f5c84c; background: rgba(8, 6, 3, 0.8); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
 /* your own marks and your friends on the world map */
-.map-frame canvas.marking { cursor: crosshair; }
+.map-frame canvas.marking, .map-frame canvas.boxing { cursor: crosshair; }
 .map-tools { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 70px); }
 .map-tools button { min-height: 34px; padding: 4px 10px; font: 600 0.85rem Georgia, serif; color: #f5ebd0; background: rgba(8, 6, 3, 0.82); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
 .map-tools button[aria-pressed="true"] { color: #1a1208; background: #f5c84c; }
