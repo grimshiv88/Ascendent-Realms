@@ -30,7 +30,11 @@ function boxEntry(bb, inv) {
 
 // Remember the big pieces under `group`. mergeStill calls it before it takes the pieces apart;
 // call it yourself for a group of pieces that is never merged. A group already done is left alone.
-export function addCamBlocks(group) {
+export function addCamBlocks(group) { const it = addCamBlocksSteps(group); while (!it.next().done); }
+// The same a step at a time (mergeStillSteps: a city is built a few milliseconds a frame), pausing
+// every few thousand triangles: the Emperors' Castle alone took a quarter of a second
+export function* addCamBlocksSteps(group) {
+  let work = 0;
   if (group.userData.camBlocks) return;
   group.userData.camBlocks = true;
   group.updateMatrixWorld(true);
@@ -69,8 +73,9 @@ export function addCamBlocks(group) {
       file(at, bb.min.x, bb.max.x, bb.min.z, bb.max.z);
     }
   };
-  const walk = (o) => {
+  const walk = function* (o) {
     for (const c of o.children) {
+      if ((work += 1) > 3000) { work = 0; yield; }
       if (c.userData.rig || c.isSkinnedMesh || c.isSprite || c.isPoints || c.isLine || c.userData.camBlocks) continue;
       if (c.userData.moves) {
         // a door or a gate leaf: one box round all of it, which turns with it
@@ -98,13 +103,13 @@ export function addCamBlocks(group) {
         const ex = (g.max.x - g.min.x) * Math.hypot(e[0], e[1], e[2]), ey = (g.max.y - g.min.y) * Math.hypot(e[4], e[5], e[6]), ez = (g.max.z - g.min.z) * Math.hypot(e[8], e[9], e[10]);
         if (big(ex, ey, ez, false) && rel.determinant() !== 0) {
           if (BOXY.has(geo.type)) fileBox(boxEntry(g, inv.copy(rel).invert()), g, rel);
-          else fileTris(geo);
+          else { fileTris(geo); work += (geo.index ? geo.index.count : geo.attributes.position.count) / 3; }
         }
       }
-      walk(c);
+      yield* walk(c);
     }
   };
-  walk(group);
+  yield* walk(group);
   if (!grid.size) return;
   const tri = new Float32Array(tris);
   groups.add({ group, grid, tri, triSeen: new Uint32Array(tri.length / 9), lo: all.min.toArray(), hi: all.max.toArray(), inv: new THREE.Matrix4(), seen: false });

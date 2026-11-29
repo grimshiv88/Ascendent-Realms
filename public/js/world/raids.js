@@ -133,7 +133,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
   // the cities whose bridges an attack keeps raised (as far as this game knows)
   function raisedCities(now = Date.now()) {
     const out = {};
-    for (const r of list) if (r.city && raidActive(r, now)) out[r.place] = true;
+    for (const r of list) if (r.city && r.bridges !== false && raidActive(r, now)) out[r.place] = true;
     return out;
   }
   // the news a town is talking about: the latest attack within NEWS_FAR of it, if any

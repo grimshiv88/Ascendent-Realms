@@ -4,6 +4,7 @@ const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = requir
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
+const { cleanSecrets } = require('../public/js/data/hiddenclasses.mjs');
 const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
@@ -24,10 +25,12 @@ const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
 const { settleBag } = require('../public/js/data/artifacts.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
+const { cleanHerd } = require('../public/js/data/livestock.mjs');
 const artifacts = require('./artifacts');
 const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
+const { cleanDeeds, holdsTitle, earnedTitles } = require('../public/js/data/titles.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
 const { cleanTuning } = require('../public/js/data/game-data.mjs');
@@ -211,6 +214,8 @@ async function saveLocation(accountId, loc) {
   if (stale) return stale;
   const n = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
   character.location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
+  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
+  character.titles = earnedTitles(character);
   await store(accountId, character);
   return { ok: true };
 }
@@ -383,6 +388,8 @@ async function saveProgress(accountId, p) {
   const lastChildPlay = int(p.lastChildPlay ?? character.lastChildPlay ?? 0, 0, 1e15) ?? 0;
   const ageShift = character.level >= UNDYING_LEVEL && Number.isFinite(p.ageShift) && p.ageShift <= 0 && p.ageShift > -1e5 ? p.ageShift : (character.ageShift || 0);
   const lifeSkills = p.lifeSkills === undefined ? (character.lifeSkills || {}) : cleanLifeSkills(p.lifeSkills);
+  // the tallies of deeds that open hidden classes (data/hiddenclasses.mjs); they only ever go up
+  const secrets = cleanSecrets(p.secrets, character.secrets);
   const growth = { work: int(p.growth?.work ?? 0, 0, 1e9) ?? 0, trials: int(p.growth?.trials ?? 0, 0, 1e6) ?? 0 };
   // a broken bone from a bad fall, and the treatments it has had (one a day)
   // a day pass bought at a city's inner gate: which ring, which city, until when (one day of the realm)
@@ -442,6 +449,7 @@ async function saveProgress(accountId, p) {
   if ((p.form === 'monster' || p.form === 'humanoid') && mayChangeForm({ ...character, level: fields.level ?? character.level })) character.form = p.form;
   // the beds you planted (data/crops.mjs) and where you left your mount (data/mounts.mjs)
   const crops = cleanBeds(p.crops);
+  const livestock = cleanHerd(p.livestock); // your farm animals on your land (data/livestock.mjs)
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
     ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10, ...(Number.isFinite(p.mount.fed) ? { fed: Math.max(0, Math.min(100, Math.round(p.mount.fed))) } : {}) } : null;
   // the bag slots added by bag upgrades bought in the Shop
@@ -468,7 +476,12 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
+  // server's own (firsts, and the owner's changes), never taken from the game
+  const deeds = cleanDeeds(p.deeds, character.deeds);
+  Object.assign(character, fields, { deeds, known, tradesTaken, petNames, pets, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
+  character.titles = earnedTitles(character);
   await store(accountId, character);
   return { ok: true };
 }

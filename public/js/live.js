@@ -128,7 +128,8 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
 //   onFight(m)      a fight between players (see data/pvp.mjs): m.t is 'hit' (your blow landed),
 //                   'hurt' (a player hit you), 'dead' (a player slew you), 'kill' or 'nofight'
 //   onAdmin()       the game's owner just changed your character (main.js adminTake asks the server for it)
-export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () => {}, onState = () => {}, onFight = () => {}, onAdmin = () => {} }) {
+//   onBoss(m)       a world boss rose, woke, fell or fled: m.b is the boss (see data/worldbosses.mjs)
+export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () => {}, onState = () => {}, onFight = () => {}, onAdmin = () => {}, onBoss = () => {} }) {
   let ws = null, closed = false, tries = 0, signedIn = false, pinger = null;
   let lastSent = null, lastAt = 0, body = null, bodySent = '', me = null, lastHp = null;
   const seen = new Map(); // id -> their card (body, name, where), for onPlayers
@@ -155,6 +156,7 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
         case 'out': for (const id of m.ids || []) seen.delete(id); told(); break;
         case 'a': if (m.a && m.a.i !== me) onAct(m.a); break;
         case 'admin': onAdmin(); break;
+        case 'boss': if (m.b) onBoss(m); break;
         case 'fix': if ([m.x, m.y, m.z].every(Number.isFinite)) { lastSent = null; onFix(m); } break;
         case 'hit': case 'hurt': case 'dead': case 'kill': case 'nofight': onFight(m); break;
         case 'pong': if (Number.isFinite(m.n)) setServerNow(m.n + (performance.now() - (Number(m.c) || 0)) / 2); break;

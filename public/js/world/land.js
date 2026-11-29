@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sample, rememberHeight, vnoise, SEA_LEVEL, lakesWithLevels, isFrozen, LAKE_DRAWN, VOLCANOES, toWorld, cityFloorAt } from '../data/world-layout.mjs';
 import { scenery, hideInstance, BREAKABLE, setSceneryQuality } from './scenery.js';
+import { freezeStill } from './merge.js';
 
 export const CHUNK = 256;                 // metres per terrain tile
 // (these change with the graphics quality; see quality.js)
@@ -430,6 +431,7 @@ export function createLand(scene) {
   const tiles = new Map(); // key -> { mesh, segs, veg, cx, cz }
   const broken = new Set(); // small trees and bushes already broken this session
   const root = new THREE.Group();
+  root.matrixAutoUpdate = false; // (it never moves; nor do the tiles and trees in it: see freezeStill)
   scene.add(root);
 
   // the sea, lakes and rivers all sit at sea level
@@ -529,6 +531,7 @@ export function createLand(scene) {
       t.vegIt = null;
       t.veg = v;
       t.veg.view(lastX, lastZ);
+      freezeStill(t.veg.group);
       root.add(t.veg.group);
       colliders.add(t.veg.solid);
       if (budgetMs !== Infinity && wantGrass && !t.grass && !t.noGrass) return;
@@ -549,7 +552,7 @@ export function createLand(scene) {
       // (no grass grows here: remembered, so it isn't looked for again every frame, which it was,
       // all over the mountains, the snow and the deserts)
       t.grass = g; t.noGrass = !g;
-      if (g) root.add(g);
+      if (g) { freezeStill(g); root.add(g); }
     } else if (!wantGrass) {
       t.grassIt = null;
       if (t.grass) { root.remove(t.grass); t.grass.dispose(); }
