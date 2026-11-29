@@ -4,13 +4,14 @@ import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
 import { sample, toWorld, PLACES, safeZoneAt } from '../data/world-layout.mjs';
-import { EVOLUTIONS, rollKillExp } from '../data/game-data.mjs';
+import { EVOLUTIONS, APPEARANCE, rollKillExp } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
-import { rollGrow, strengthOf } from '../data/butchery.mjs';
+import { strengthOf } from '../data/butchery.mjs';
 import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
 import { CORPSE_SECS, animalWounds, tickAnimalBlood } from './deaths.js';
-import { TAMEABLE, BEAST_TAME } from '../data/mounts.mjs';
+import { TAMEABLE, TAME_FEEDS, BEAST_TAME } from '../data/mounts.mjs';
+import { natureOf, rollSeed, tint, tintAll, REVIVE_SECS, REVIVE_HP, OFFER_CALM } from '../data/pets.mjs';
 import { BEASTS, BEAST_RETURNS, lairsNear } from '../data/beasts.mjs';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
@@ -87,6 +88,10 @@ const STALK = 55;             // ...and creep towards you from this far
 const AMBUSH_EVERY = [70, 140]; // seconds between ambush attempts while you travel through goblin land
 
 const rand = (a, b) => a + Math.random() * (b - a);
+// Every creature has a nature of its own (data/pets.mjs): its size, speed, strength, health and
+// colour differ from the next of its kind. Kings, their courts and the practice fighter are as written.
+const PLAIN = { seed: 0, size: 1, spd: 1, str: 1, hp: 1, shade: 0, tone: 0 };
+const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' ? PLAIN : natureOf(extra.seed || rollSeed()));
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
 function plate(name, level, showLevel = true) {
@@ -190,7 +195,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
     if (kind.beast) return makeBeast(kindId, level, x, y, z, extra);
     const stage = extra.stage ?? kind.body.stage ?? 0;
-    const body = buildCharacter({ race: kind.body.race, form: kind.body.form, stage, look: { ...(kind.body.look || {}), size: kind.body.size || 1 } });
+    const nature = natureFor(kind, kindId, extra);
+    const look = { ...(kind.body.look || {}), size: (kind.body.size || 1) * nature.size };
+    if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kind.body.race].skin[0], nature);
+    const body = buildCharacter({ race: kind.body.race, form: kind.body.form, stage, look });
     joinCrowd(bakeCharacter(body));
     body.position.set(x, y, z);
     const h = body.userData.height;
@@ -200,11 +208,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // a normal monster has less HP than a player of its level and hits harder as it levels, but still
     // needs 5 or more hits to beat even the frailest unarmoured player of its level (see monsterHit);
     // a boss has far more HP and hits twice as hard
-    const maxHp = Math.round((8 + level * 3.5) * (extra.boss ? 6 : 1));
-    const atk = Math.round((7 + level * 0.75) * (extra.boss ? 2 : 1));
+    const maxHp = Math.round((8 + level * 3.5) * (extra.boss ? 6 : 1) * nature.hp);
+    const atk = Math.round((7 + level * 0.75) * (extra.boss ? 2 : 1) * nature.str);
     const m = {
-      kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp,
-      atk, def: 1 + level, speed: kind.speed, radius: Math.max(0.4, h * 0.3), height: h,
+      kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
+      atk, def: 1 + level, speed: kind.speed * nature.spd, radius: Math.max(0.4, h * 0.3), height: h,
       state: 'wander', timer: 0, attackCd: 0, angry: kind.aggressive, hurt: 0, dead: 0, ...extra,
     };
     if (m.guard) m.post = { x, z, hostile: !!m.angry, calm: 0, reset: rand(...GUARD_RESET), back: false };
@@ -217,20 +225,21 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   function makeAnimal(kindId, level, x, y, z, extra = {}) {
     const kind = KINDS[kindId], a = kind.animal;
     const fierce = a.temper === 'fierce';
-    const body = buildAnimal(a);
+    const nature = natureFor(kind, kindId, extra);
+    const body = buildAnimal(tintAll(a, nature, ['coat', 'belly', 'face', 'patches']));
     body.position.set(x, y, z);
     // each one is born a little bigger or smaller than the next: a bigger one is stronger and
     // carries more meat (data/butchery.mjs)
-    const grow = extra.grow ?? rollGrow();
+    const grow = extra.grow ?? nature.size;
     body.scale.setScalar(grow);
     const h = body.userData.height * grow;
     const tag = plate(extra.title || a.name, level, fierce);
     tag.sprite.visible = fierce;
     scene.add(body, tag.sprite);
-    const maxHp = Math.max(1, Math.round((fierce ? (8 + level * 3.5) * (a.hp / 50) : a.hp) * strengthOf(grow)));
+    const maxHp = Math.max(1, Math.round((fierce ? (8 + level * 3.5) * (a.hp / 50) : a.hp) * strengthOf(grow) * nature.hp));
     const m = {
-      kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp,
-      atk: Math.round((7 + level * 0.75) * (a.atk || 1)), def: fierce ? 1 + level : 0, speed: a.speed,
+      kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
+      atk: Math.round((7 + level * 0.75) * (a.atk || 1) * nature.str), def: fierce ? 1 + level : 0, speed: a.speed * nature.spd,
       radius: Math.max(0.12, Math.min(a.len * grow * 0.3, 0.9)), height: h, grow, state: 'wander', timer: 0, attackCd: 0,
       angry: fierce, hurt: 0, dead: 0, fleeT: 0, ...extra,
     };
@@ -243,16 +252,18 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   const groundH = (x, z) => { const s = sample(x, z, tmp); return Math.max(s.h, s.water); };
   function makeBeast(kindId, level, x, y, z, extra = {}) {
     const kind = KINDS[kindId], b = kind.beast;
-    const body = buildBeast(b);
-    const h = body.userData.height;
+    const nature = natureFor(kind, kindId, extra);
+    const body = buildBeast(nature.shade || nature.tone ? { ...b, colors: tintAll(b.colors, nature, ['scales', 'belly', 'wing', 'spine']) } : b);
+    body.scale.setScalar(nature.size);
+    const h = body.userData.height * nature.size;
     const tag = plate(b.name, level);
     scene.add(body, tag.sprite);
     const spirit = b.shape === 'spirit';
-    const maxHp = Math.round((8 + level * 3.5) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1)); // (the King of the Wild Dragons is as strong as the Monster Kings)
+    const maxHp = Math.round((8 + level * 3.5) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1) * nature.hp); // (the King of the Wild Dragons is as strong as the Monster Kings)
     const m = {
-      kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp,
-      atk: Math.round((7 + level * 0.75) * (b.boss ? 2 : 1.5)), def: 1 + level, speed: b.fly,
-      radius: spirit ? b.height * 0.16 : b.len * 0.16, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
+      kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
+      atk: Math.round((7 + level * 0.75) * (b.boss ? 2 : 1.5) * nature.str), def: 1 + level, speed: b.fly * nature.spd,
+      radius: (spirit ? b.height * 0.16 : b.len * 0.16) * nature.size, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
       keep: true, boss: !!b.boss, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
     };
     if (spirit) body.visible = false; // (until he rises from the lake)
@@ -321,7 +332,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   };
 
   function stepBeast(m, dt, t, p, dx, dz, dist) {
-    const b = m.kind.beast;
+    const b = m.kind.beast, fly = m.speed; // (its own speed: see natureFor)
     if (dist > 1200) { remove(m); return; }
     if (b.shape === 'spirit') { stepSpirit(m, dt, t, p, dx, dz, dist); return; }
     if (m.dead) {
@@ -342,12 +353,15 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const sees = !p.dead && !p.underground && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
     // (the King of the Wild Dragons never strikes first: he only fights once you have struck him)
     const calmKing = b.king && !m.angry;
-    if (calmKing) m.mode = 'circle';
+    // (one you set free, or brought back to life, leaves you be unless you strike it; one that has
+    //  eaten your offering leaves you be for a while)
+    if (m.calmT > 0) m.calmT -= dt;
+    if (calmKing || (m.friend && !m.angry && m.mode !== 'downed')) m.mode = 'circle';
     else if (!sees) { if (m.mode !== 'circle') { m.mode = 'circle'; m.angry = false; m.hover = null; endNova(m); } }
-    else if (m.mode === 'circle' && (m.angry || grudge || dist < b.notice || fromLair < b.circle * 0.8)) { m.mode = 'dive'; m.modeT = 0; m.angry = true; onBeast?.(m, grudge ? 'grudge' : 'notice'); } // (close to it, or into the lair it circles)
+    else if (m.mode === 'circle' && !(m.calmT > 0) && (m.angry || grudge || dist < b.notice || fromLair < b.circle * 0.8)) { m.mode = 'dive'; m.modeT = 0; m.angry = true; onBeast?.(m, grudge ? 'grudge' : 'notice'); } // (close to it, or into the lair it circles)
     m.modeT += dt;
     m.attackCd -= dt; m.breathCd -= dt;
-    let tx = p.x, tz = p.z, wantAir = b.cruise, speed = b.fly, rate = 1.4;
+    let tx = p.x, tz = p.z, wantAir = b.cruise, speed = fly, rate = 1.4;
     if (calmKing && sees && fromLair < b.notice && !m.hover) {
       // he comes down from the sky to look at you, and hangs in the air a little way off
       const d = Math.max(1, dist);
@@ -360,17 +374,17 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       tx = p.x; tz = p.z; speed = 0; wantAir = 14; rate = 2;
     } else if (calmKing && m.hover) {
       const hd = Math.hypot(m.hover.x - m.x, m.hover.z - m.z);
-      if (hd > 5) { tx = m.hover.x; tz = m.hover.z; speed = Math.min(b.fly * 0.6, hd * 0.5 + 2); rate = 1.8; wantAir = hd > 70 ? 30 : 6; }
+      if (hd > 5) { tx = m.hover.x; tz = m.hover.z; speed = Math.min(fly * 0.6, hd * 0.5 + 2); rate = 1.8; wantAir = hd > 70 ? 30 : 6; }
       else { speed = 0; rate = 1.2; wantAir = 6; } // (facing you)
     } else if (m.mode === 'circle') {
-      m.orbit += (dt * b.fly * 0.45) / b.circle;
+      m.orbit += (dt * fly * 0.45) / b.circle;
       tx = L.x + Math.cos(m.orbit) * b.circle; tz = L.z + Math.sin(m.orbit) * b.circle;
-      speed = b.fly * 0.45;
+      speed = fly * 0.45;
     } else if (m.mode === 'dive') {
       // down at you: it breathes from a little way off, then claws and bites from just above
       const close = m.radius + p.radius + 2.5;
       wantAir = (dist > 45 ? Math.min(b.cruise, 14 + dist * 0.35) : dist > 18 ? 9 : 3.5) + pAir; // (up to you, if you are flying too)
-      speed = dist > 25 ? b.fly : Math.max(0, Math.min(b.fly * 0.5, dist - close));
+      speed = dist > 25 ? fly : Math.max(0, Math.min(fly * 0.5, dist - close));
       rate = dist < 30 ? 3 : 1.6;
       const facing = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - m.heading), Math.cos(Math.atan2(dx, dz) - m.heading)));
       if (b.breath && dist > (b.king ? 10 : 6) && dist < (b.king ? 28 : b.shape === 'wyvern' ? 13 : 18) && m.breathCd <= 0 && facing < 0.5) { breathe(m, p, 1.6); m.breathCd = 6 + Math.random() * 3; }
@@ -381,7 +395,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // down beside you, wings wide, then onto its feet
       const close = m.radius + p.radius + 4;
       wantAir = dist < 40 ? 0 : 8;
-      speed = dist > close ? Math.min(b.fly * 0.5, dist - close + 2) : 0;
+      speed = dist > close ? Math.min(fly * 0.5, dist - close + 2) : 0;
       rate = 2.2;
       if (m.air < 0.4) { m.mode = 'ground'; m.modeT = 0; onBeast?.(m, 'land'); }
       if (m.modeT > 12 || p.flying) { m.mode = 'climb'; m.modeT = 0; }
@@ -389,7 +403,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // on its feet: it stalks you, bites and claws, breathes, and sweeps its tail at anyone behind it
       const close = m.radius + p.radius + 1.5;
       wantAir = 0; rate = 2;
-      speed = dist > close ? Math.min(b.fly * 0.22, dist - close) : 0;
+      speed = dist > close ? Math.min(fly * 0.22, dist - close) : 0;
       const facing = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - m.heading), Math.cos(Math.atan2(dx, dz) - m.heading)));
       m.tailCd = (m.tailCd || 0) - dt;
       if (facing > 2.2 && dist < b.len * 0.65 && m.tailCd <= 0 && !p.dead) { m.tailCd = 3.5; m.swipe = 0.6; onHitPlayer(m, 'tail'); }
@@ -400,6 +414,17 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // worn out: it sinks to the ground and lies there panting (now it can be tamed)
       speed = 0; wantAir = 0; rate = 0.3;
       if (m.modeT > 45) { m.mode = 'climb'; m.modeT = 0; m.hp = Math.max(m.hp, Math.round(m.maxHp * 0.3)); onBeast?.(m, 'recover'); }
+    } else if (m.mode === 'feed') {
+      // meat thrown down for it: it lands beside it and eats, then goes back to the sky
+      const fd = Math.hypot(m.feedAt.x - m.x, m.feedAt.z - m.z);
+      tx = m.feedAt.x; tz = m.feedAt.z; rate = 2.2;
+      wantAir = fd < 40 ? 0 : 8;
+      speed = fd > m.radius + 1 ? Math.min(fly * 0.5, fd) : 0;
+      if (!speed && m.air < 0.4) m.eatT = (m.eatT || 0) + dt;
+      if (m.eatT > 6 || m.modeT > 40) {
+        if (m.eatT > 6) { m.trust = (m.trust || 0) + 1; m.angry = false; m.calmT = OFFER_CALM; onBeast?.(m, 'fed'); }
+        m.eatT = 0; m.mode = 'circle'; m.modeT = 0;
+      }
     } else {
       // up and away for a moment, then round for another pass
       tx = m.x + Math.sin(m.heading) * 50; tz = m.z + Math.cos(m.heading) * 50;
@@ -407,7 +432,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.modeT > 4) { m.mode = 'dive'; m.modeT = 0; }
     }
     if (b.king && m.angry && sees) kingPowers(m, dt, t, p, dist);
-    const onFoot = m.mode === 'ground' || m.mode === 'downed' || (m.mode === 'land' && m.air < 3);
+    const onFoot = m.mode === 'ground' || m.mode === 'downed' || ((m.mode === 'land' || m.mode === 'feed') && m.air < 3);
     const turn = turnTo(m, Math.atan2(tx - m.x, tz - m.z), rate, dt);
     m.x += Math.sin(m.heading) * speed * dt; m.z += Math.cos(m.heading) * speed * dt;
     const before = m.air;
@@ -420,7 +445,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const lunge = m.lunge > 0 ? Math.sin((m.lunge / 0.3) * Math.PI) * 1.2 : 0;
     m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y - lunge * 0.5, m.z + Math.cos(m.heading) * lunge);
     m.body.rotation.y = m.heading;
-    animateBeast(m.body, t, { tired: m.mode === 'downed', swipe: m.swipe > 0 ? Math.sin((m.swipe / 0.6) * Math.PI) : 0, glow: m.nova ? Math.min(1, m.nova.k) : 0, air: m.air, speed, open: m.breathT > 0 || m.lunge > 0 || !!m.nova, pitch: Math.max(-0.4, Math.min(0.4, -(m.air - before) / dt * 0.04)), bank: Math.max(-0.5, Math.min(0.5, -turn * 0.6)) });
+    animateBeast(m.body, t, { tired: m.mode === 'downed', swipe: m.swipe > 0 ? Math.sin((m.swipe / 0.6) * Math.PI) : 0, glow: m.nova ? Math.min(1, m.nova.k) : 0, air: m.air, speed, open: m.breathT > 0 || m.lunge > 0 || !!m.nova || (m.eatT > 0 && Math.sin(t * 9) > 0), pitch: Math.max(-0.4, Math.min(0.4, -(m.air - before) / dt * 0.04)), bank: Math.max(-0.5, Math.min(0.5, -turn * 0.6)) });
     stepBreath(m, dt, t, p, dist);
     m.tag.sprite.position.set(m.x, m.y + m.height + 1, m.z);
   }
@@ -626,7 +651,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.dead && m.dead > 2) continue;
       if (Math.hypot(m.x - me.x, m.z - me.z) > DESPAWN) continue;
       out.push([m.nid, m.kindId, m.level, m.stage || 0, m.title || '', Math.round(m.x * 100) / 100, Math.round(m.y * 100) / 100, Math.round(m.z * 100) / 100,
-        Math.round(m.heading * 100) / 100, Math.ceil(m.hp), m.maxHp, m.state === 'chase' ? 1 : m.state === 'lurk' ? 2 : 0, m.lastSpeed ? Math.round(m.lastSpeed * 10) / 10 : 0, m.lastHow || '']);
+        Math.round(m.heading * 100) / 100, Math.ceil(m.hp), m.maxHp, m.state === 'chase' ? 1 : m.state === 'lurk' ? 2 : 0, m.lastSpeed ? Math.round(m.lastSpeed * 10) / 10 : 0, m.lastHow || '', m.seed]);
       if (out.length >= 30) break;
     }
     return out;
@@ -636,7 +661,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const got = new Set();
     for (const r of rows) {
       if (!Array.isArray(r) || r.length < 14) continue;
-      const [nid, kindId, level, stage, title, x, y, z, heading, hp, maxHp, mode, speed, how] = r;
+      const [nid, kindId, level, stage, title, x, y, z, heading, hp, maxHp, mode, speed, how, seed] = r;
       if (!KINDS[kindId] || KINDS[kindId].animal || KINDS[kindId].beast || ![x, y, z, heading, hp, maxHp].every(Number.isFinite)) continue;
       const key = `${owner}:${nid}`;
       got.add(key);
@@ -644,7 +669,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (!m && fallen.has(key)) continue;
       if (!m) {
         if (hp <= 0) continue; // (already dead when we first heard of it)
-        try { m = make(kindId, Math.max(1, Math.min(9999, level | 0)), x, y, z, { stage: stage | 0 || undefined, title: title || undefined }); } catch { continue; }
+        try { m = make(kindId, Math.max(1, Math.min(9999, level | 0)), x, y, z, { stage: stage | 0 || undefined, title: title || undefined, seed: seed | 0 }); } catch { continue; }
         m.ghost = { owner, nid, key }; m.heading = heading; m.keep = true;
         m.maxHp = maxHp; m.hp = hp; m.tag.draw(hp / maxHp);
         ghosts.set(key, m);
@@ -894,7 +919,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // that has sprung tracks you down.
       const sense = m.hunting ? 140 : m.raid ? 45 : m.state === 'chase' ? 40 : night ? NOTICE + 10 : NOTICE;
       const seen = !hidden || (m.post && m.kind.royal && !otherFloor); // (a Royal Guard sees you inside its own city too)
-      const chase = (m.angry || (night && !m.post)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : sense);
+      const chase = (m.angry || (night && !m.post && !m.spared)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : sense);
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
       const baited = m.kind.animal ? lureMove(m, dt, p, dist, dx, dz) : -1;
       let want = m.heading;
@@ -1062,7 +1087,13 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   // Hit a monster. Returns its drops and rewards if it was defeated.
   // `how`: the kind of blow (deaths.js howOf), and whether it was a hard one (a crit, or a big share
   // of its health), for what it does to the body
-  function hit(m, dmg, how = 'blunt', strong = false) {
+  function hit(m, dmg, how, strong) {
+    const r = strike(m, dmg, how, strong);
+    // (one brought back with a Phoenix Feather gives nothing a second time)
+    if (r && m.revived && !r.maimed) { r.exp = 0; r.coins = 0; r.drops = []; }
+    return r;
+  }
+  function strike(m, dmg, how = 'blunt', strong = false) {
     if (m.dead || m.shielded?.()) return null;
     if (m.ghost) { onNet?.('mobhit', { o: m.ghost.owner, n: m.ghost.nid, d: Math.round(dmg), how: String(how || 'blunt') }); m.lastHow = String(how || 'blunt').slice(0, 12); }
     if (m.nid && !m.ghost) m.lastHow = String(how || 'blunt').slice(0, 12);
@@ -1071,6 +1102,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     m.hurt = 0.25;
     m.angry = true;
     m.hurtBy = true; // it fights back even near a fire
+    m.spared = false;
     if (m.state === 'lurk') spring(m.pack);
     m.tag.draw(m.hp / m.maxHp);
     if (m.kind.animal) {
@@ -1087,7 +1119,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     if (m.kind.beast) {
       if (m.kind.beast.king && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
-      if (m.mode === 'circle') { m.mode = 'dive'; m.modeT = 0; }
+      if (m.mode === 'circle' || m.mode === 'feed') { m.mode = 'dive'; m.modeT = 0; m.calmT = 0; m.trust = 0; m.eatT = 0; }
       // a dragon or wyvern beaten below 15% of its health lands, worn out, and can be tamed
       if (m.hp > 0 && BEAST_TAME[m.kind.beastId] && !m.downedOnce && m.hp < m.maxHp * 0.15) { m.downedOnce = true; m.mode = 'downed'; m.modeT = 0; endBreath(m); onBeast?.(m, 'downed'); }
       if (m.hp > 0) return null;
@@ -1161,6 +1193,50 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // where the great beasts are, and one put in front of you (for testing)
     // a worn-out dragon or wyvern lying within r metres (to tame), and taming it (see world.js)
     downedNear: (x, z, r) => list.find((m) => m.kind.beast && !m.dead && m.mode === 'downed' && m.air < 1 && Math.hypot(m.x - x, m.z - z) - m.radius < r) || null,
+    // a dragon or wyvern to offer meat to: the nearest one about that is not already eating or worn out
+    beastToFeed(x, z, r) {
+      let best = null, bd = r;
+      for (const m of list) { if (!m.kind.beast || m.dead || !BEAST_TAME[m.kind.beastId] || m.mode === 'feed' || m.mode === 'downed') continue; const d = Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; best = m; } }
+      return best;
+    },
+    offer(m, x, z) { endBreath(m); m.mode = 'feed'; m.modeT = 0; m.eatT = 0; m.feedAt = { x, z }; },
+    // A Phoenix Feather: the fallen creature nearest (x, z) that can still be brought back (it fell
+    // within REVIVE_SECS, and is not a King's, a boss, a raider or another player's)
+    fallenNear(x, z, r) {
+      let best = null, bd = r;
+      for (const m of list) {
+        if (!m.dead || m.dead > REVIVE_SECS || m.ghost || m.practice || m.kind.royal || m.village || m.raid || m.kind.beast?.king || (m.boss && !m.kind.beast)) continue;
+        const d = Math.hypot(m.x - x, m.z - z) - m.radius;
+        if (d < bd) { bd = d; best = m; }
+      }
+      return best;
+    },
+    // ...and bringing it back: the same creature stands again with part of its health, and it leaves
+    // you be unless you strike it. An animal trusts you (a wild horse or camel needs one more feed to
+    // be yours); a dragon or wyvern lies worn out, and a Dragon Bridle holds better on it.
+    revive(m) {
+      const keep = {};
+      for (const k of ['stage', 'title', 'lair', 'home', 'farm', 'pen', 'floorY', 'storey', 'depth', 'grow', 'orbit']) if (m[k] != null) keep[k] = m[k];
+      const { kindId, level, x, z, seed, heading } = m;
+      const y = m.kind.beast ? groundH(x, z) : m.y;
+      if (m.lair) slain.delete(m.lair.id);
+      remove(m);
+      const n = make(kindId, level, x, y, z, { ...keep, seed, revived: true, spared: true });
+      n.heading = heading; n.hp = Math.max(1, Math.round(n.maxHp * REVIVE_HP)); n.angry = false;
+      n.tag.draw(n.hp / n.maxHp);
+      if (n.kind.animal) { n.fedT = 120; if (TAMEABLE[n.kind.animalId] && !n.farm) n.tamed = TAME_FEEDS - 1; }
+      if (n.kind.beast) { n.air = 0; n.friend = true; n.downedOnce = true; n.mode = 'downed'; n.modeT = 0; n.trust = 3; }
+      return n;
+    },
+    // a pet set free where it stands: it makes for the wilds it belongs in (a beast flies home to
+    // `home`), and never turns on you unless you strike it
+    release(kindId, level, x, z, seed, home = null, air = 0) {
+      const s = sample(x, z, tmp);
+      if (!KINDS[kindId].beast) return make(kindId, level, x, feet(x, z, s.h, s.h), z, { seed, fleeT: 25 });
+      const m = make(kindId, level, x, groundH(x, z), z, { seed, friend: true, air: Math.max(air, 3) });
+      m.home = home || { x, z };
+      return m;
+    },
     tame(m, ok) {
       if (ok) { if (m.lair) slain.set(m.lair.id, nowT + BEAST_RETURNS); remove(m); return true; }
       m.mode = 'climb'; m.modeT = 0; m.angry = true; m.hp = Math.max(m.hp, Math.round(m.maxHp * 0.3)); onBeast?.(m, 'shake');

@@ -1,6 +1,7 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { RACES } from './data/game-data.mjs';
 import { sharedNotices } from './notices.js';
+import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
@@ -70,6 +71,8 @@ import { UNDYING_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge } from './data/life.mjs'
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
 import { renderFamily } from './familyui.js';
+import { renderPets } from './petsui.js';
+import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
 import { piecesCost } from './data/building.mjs';
@@ -256,6 +259,7 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    level: () => character?.level,
   };
   // what lifts your City Pass besides birth and level (see data/citypass.mjs): houses you own, a crown
   const passPerks = () => {
@@ -766,6 +770,7 @@ function startGame(character) {
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
+    else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree });
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
@@ -825,6 +830,7 @@ function startGame(character) {
     if (name === 'trade') trade?.opened();
     if (name === 'cult') { ui.cultMsg = ''; loadCult(); }
     if (name === 'family') { ui.familyMsg = ''; loadFamily(); }
+    if (name === 'pets') { ui.petMsg = ''; ui.petFree = null; }
     if (name === 'rankings') {
       ui.top = null;
       game.saveNow();
@@ -839,7 +845,44 @@ function startGame(character) {
   // The screen turns grey at once with the news and the lives left; the heavy work of moving you
   // to the shrine (building its town and land) happens only after that has been drawn, behind a
   // dark screen, so the moment of death never freezes the game. Then you stand up again by yourself.
+  // With a player close by, death waits REVIVE_SECS first: they can still bring you back with a
+  // Phoenix Feather (data/pets.mjs), and then no life is lost. You can also choose not to wait.
+  let reviveWait = null; // { el, timer, by, cause }
   function died(by, cause) {
+    if (cause === 'age' || !world?.someoneNear(40)) { diedNow(by, cause); return; }
+    if (!overlay.classList.contains('hidden')) closePanel();
+    world.releaseMouse();
+    world.setRevivable(true);
+    const el = document.createElement('div');
+    el.id = 'death-screen';
+    el.setAttribute('role', 'alert');
+    el.innerHTML = `<div class="death-box"><h2>You have fallen</h2>
+      <p>A player near you can still bring you back with a Phoenix Feather.</p>
+      <p class="death-wait"><span data-count>${REVIVE_SECS}</span> seconds left…</p>
+      <p><button type="button" class="gold-button small" data-give-up>Don't wait</button></p></div>`;
+    document.body.append(el);
+    document.body.classList.add('player-dead');
+    const t0 = performance.now(), count = el.querySelector('[data-count]');
+    const end = () => { clearInterval(reviveWait.timer); el.remove(); reviveWait = null; world.setRevivable(false); };
+    const giveUp = () => { end(); diedNow(by, cause); };
+    reviveWait = { end, timer: setInterval(() => {
+      const left = REVIVE_SECS - (performance.now() - t0) / 1000;
+      count.textContent = Math.max(0, Math.ceil(left));
+      if (left <= 0) giveUp();
+    }, 250) };
+    el.querySelector('[data-give-up]').addEventListener('click', giveUp);
+  }
+  // another player's Phoenix Feather reached you in time: you stand up where you fell
+  function revived(by) {
+    if (!reviveWait) return;
+    reviveWait.end();
+    document.body.classList.remove('player-dead');
+    game.heal(Math.ceil(game.stats().hp * REVIVE_HP));
+    world.stand();
+    drawHud();
+    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Phoenix Feather. No life lost.`);
+  }
+  function diedNow(by, cause) {
     const out = game.die(cause);
     if (!out.rise) { fallen(by); return; }
     if (!overlay.classList.contains('hidden')) closePanel();
@@ -1451,6 +1494,12 @@ function startGame(character) {
     if (t('data-tent') != null) { closePanel(); world?.pitchTent(); return; }
     if (t('data-campfire') != null) { closePanel(); world?.lightCampfire(); return; }
     if ((v = t('data-plant')) != null) { closePanel(); world?.plantSeed(v); return; }
+    // the Pets window (petsui.js): orders, sending home or to your land, setting free
+    if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
+    if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
+    if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
+    if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
+    if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
@@ -1670,7 +1719,8 @@ function startGame(character) {
       if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => location.reload()); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
-      if (type === 'kill') for (const title of game.questKill(data.kind, data.level)) questReady(title);
+      if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
+      if (type === 'cleared') for (const title of game.questClear(data.what)) questReady(title);
       // life skills that grow from what just happened in the world (data/lifeskills.mjs)
       if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
       if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
@@ -1807,10 +1857,11 @@ function startGame(character) {
       if (type === 'tired') showArea('You are getting very tired. Sleep (Z) by a fire or a torch before you collapse.');
       if (type === 'collapsed') showArea('You collapsed from exhaustion! Monsters may find you…');
       if (type === 'defeated') died(data.by, data.cause);
+      if (type === 'pet-fell' && overlay.dataset.panel === 'pets' && !overlay.classList.contains('hidden')) drawPanel();
     },
     onKey(e) {
       const act = actionFor(e.code);
-      const open = { status: 'status', bag: 'bag', shop: 'shop', smith: 'smith', quests: 'quests', help: 'help', map: 'map', settings: 'settings', controls: 'controls', rankings: 'rankings', skills: 'skills', groups: 'groups', trade: 'trade' }[act];
+      const open = { status: 'status', bag: 'bag', shop: 'shop', smith: 'smith', quests: 'quests', help: 'help', map: 'map', settings: 'settings', controls: 'controls', rankings: 'rankings', skills: 'skills', groups: 'groups', trade: 'trade', pets: 'pets' }[act];
       if (open) openPanel(open);
       if (act === 'builder' && !ui.builder) { if (e.shiftKey && !ui.walk) walkBuild(); else openBuilder(); }
       if (act === 'walkbuild' && !ui.builder && !ui.walk) walkBuild();
@@ -1830,7 +1881,7 @@ function startGame(character) {
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
-  if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; } // for tests
+  if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
   window.addEventListener('pagehide', () => game.saveNow());
   // Friends and chat: search at the top right, chat at the bottom left
@@ -1882,7 +1933,7 @@ function startGame(character) {
     const startLiveMoves = async (r) => {
       if (!r.live || !r.me || typeof WebSocket === 'undefined') return;
       const { startLive } = await import('./live.js');
-      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
+      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if (m.k === 'revive') { if (m.to === r.me) revived(m.i); return; } if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
       liveRef = live;
       setInterval(() => { if (world && document.visibilityState !== 'hidden') live.update(world.presence(), world.othersNear > 0); }, 50);
     };
@@ -2056,7 +2107,9 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Death is final: heal or run', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level });
+  // a boss's name, level and health at the top of the screen while you are near it
+  createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
   // character), after the welcome. It can be skipped, and played again from Settings.
   const who = (myAccount?.username || character.name || '').toLowerCase();
