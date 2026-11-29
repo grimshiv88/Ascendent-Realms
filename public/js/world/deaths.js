@@ -76,7 +76,7 @@ export function howOf({ skill = null, spell = null, element = null, weapon = nul
 // ---------- little pieces left in the world ----------
 const MATS = {};
 const mat = (k, c, extra = {}) => (MATS[k] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...extra }));
-const blood = () => mat('blood', '#2a0303', { roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4 });
+const blood = () => mat('blood', '#2a0303', { roughness: 1, metalness: 0 });
 // a pool of blood: an uneven blot rather than a perfect disc
 const pool = () => {
   const g = new THREE.CircleGeometry(0.05, 48), p = g.attributes.position;
@@ -274,7 +274,7 @@ export function startDeath(m, how, scene, { strong = false } = {}) {
     spear.rotation.z = 0.35; at(spear, 0, 0, 0.6 * H);
     if (gore.on) { D.pool = at(flat(0.05, blood())); D.poolR = 0.4 * H; }
   } else if (style === 'crack') {
-    const crack = flat(0.05, mat('crack', '#0a0806', { polygonOffset: true, polygonOffsetFactor: -3 }));
+    const crack = flat(0.05, mat('crack', '#0a0806'));
     crack.scale.z = 0.35; D.crack = at(crack);
   } else if (style === 'bury') {
     for (let i = 0; i < 9; i++) {

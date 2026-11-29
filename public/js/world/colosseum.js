@@ -83,15 +83,15 @@ export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid
   const put = (r, a, rad, height, y0 = 0) => { const w = world(r, a); solid.push({ x: w.x, z: w.z, r: rad, kind: 'wall', height, y: footY + y0 }); };
 
   // ---------- the sand floor and the wall round it ----------
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_R + 0.3, 64), matOf('#d9c28c', 1, { polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -32 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_R + 0.3, 64), sand);
   floor.rotation.x = -Math.PI / 2; floor.position.y = 0.05; floor.receiveShadow = true;
   col.add(floor);
   // sand all the way out under the gates' tunnels too
   for (const ga of GATES) {
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(GATE_HALF * 2, WALL_R1 + 2 - FLOOR_R), matOf('#d9c28c', 1, { polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -32 }));
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(GATE_HALF * 2, WALL_R1 + 2 - FLOOR_R), sand);
     lane.rotation.x = -Math.PI / 2; lane.rotation.z = ga;
     const mid = (FLOOR_R + WALL_R1 + 2) / 2;
-    lane.position.set(Math.sin(ga) * mid, 0.05, Math.cos(ga) * mid); lane.receiveShadow = true;
+    lane.position.set(Math.sin(ga) * mid, 0.056, Math.cos(ga) * mid); // a hair over the floor where they overlap lane.receiveShadow = true;
     col.add(lane);
   }
   for (const [a0, a1] of between(FLOOR_R + 0.5)) {

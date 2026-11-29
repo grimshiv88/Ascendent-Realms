@@ -591,9 +591,9 @@ export function buildShack({ w, d, seed = 1, doorX = 0, size = 1 }) {
 // any flat geometry (a strip of road, a ring) paved in cobbles of this colour, layered like paved()
 export function pavedGeometry(geo, color, layer = 0) {
   project(geo, TEX_SIZE.cobble);
-  const m = paved(1, 1, color, false, layer);
-  m.geometry.dispose();
-  m.geometry = geo;
+  geo.translate(0, layer * LAYER_LIFT, 0);
+  const m = new THREE.Mesh(geo, mat('cobble', color));
+  m.receiveShadow = true;
   return m;
 }
 
@@ -602,27 +602,18 @@ export const TOWN_TONES = [
   ['#efe4cc', '#c2683a'], ['#e9e2d6', '#5a4a40'], ['#f3e3c2', '#9a3e28'], ['#e4dccb', '#3f566e'],
 ];
 
-// a flat paved street or square of w × d (x, z), lying on y = 0, in cobbles of this colour.
-// layer: where pavings overlap (a street crossing another, a pavement on a square), the one with
-// the higher layer is drawn on top, so the two never flicker and speckle into each other
-const LAYERED = new Map();
+// Where flat ground overlaps (a street crossing another, a pavement on a square), the one with the
+// higher layer lies this much higher per layer, so the two never flicker and speckle into each other.
+// A real lift, not polygonOffset: the world draws with a logarithmic depth buffer, which ignores
+// polygonOffset on most computers, and where a graphics card does apply it the pull grows at low
+// camera angles until the street is drawn over the legs of whoever stands on it.
+export const LAYER_LIFT = 0.006;
+
+// a flat paved street or square of w × d (x, z), lying on y = 0 (lifted by its layer), in cobbles of this colour.
 export function paved(w, d, color, round = false, layer = 0) {
   const geo = round ? new THREE.CircleGeometry(w, 64) : new THREE.PlaneGeometry(w, d);
   geo.rotateX(-Math.PI / 2);
-  project(geo, TEX_SIZE.cobble);
-  let material = mat('cobble', color);
-  if (layer) {
-    const k = color + '|' + layer;
-    if (!LAYERED.has(k)) {
-      const lm = material.clone();
-      lm.polygonOffset = true; lm.polygonOffsetFactor = -layer; lm.polygonOffsetUnits = -4 * layer;
-      LAYERED.set(k, lm);
-    }
-    material = LAYERED.get(k);
-  }
-  const m = new THREE.Mesh(geo, material);
-  m.receiveShadow = true;
-  return m;
+  return pavedGeometry(geo, color, layer);
 }
 
 // A square stone tower with an open belfry and a steep pointed roof, its foot at (0, 0, 0)
