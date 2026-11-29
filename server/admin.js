@@ -12,6 +12,7 @@ const { hashPassword, shownEmail } = auth;
 const codesOn = () => mail.ready() || process.env.MAIL_SHOW_CODES === '1';
 
 const staff = require('./staff');
+const presence = require('./presence');
 const ST = require('../public/js/data/staff.mjs');
 const adminEmails = staff.ownerEmails;
 const isAdmin = staff.isOwner;
@@ -178,7 +179,8 @@ async function restoreLife(body, me) {
   if (!row) return { error: 'No such past life.' };
   const back = JSON.parse(row.data);
   const now = await characters.load(acc.id);
-  back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0) + 1; // an open game reloads instead of saving over it
+  back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
+  markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
   if (!Number.isInteger(back.livesLeft) || back.livesLeft < 1) back.livesLeft = 1;
   back.hp = null; back.injury = null;
   delete back.tuning;
@@ -188,6 +190,7 @@ async function restoreLife(body, me) {
     await t.run('DELETE FROM fallen WHERE account_id = ?', acc.id);
     await t.run('INSERT INTO characters (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, updated_at = now()', acc.id, JSON.stringify(back));
   });
+  await presence.adminChanged(acc.id, back.adminRev);
   await log(me, 'return to past life', acc.username, `${back.name}, Lv ${back.level} ${back.race} ${back.cls}`);
   return { ok: true, ...(await player({ id: acc.id })) };
 }
@@ -213,6 +216,7 @@ async function appointLeader(body, me) {
   await editCharacter(acc.id, (ch) => {
     ch.pact = side === 'dark' ? 'dark' : 'holy';
     if (side === 'light' && !(ch.inventory || []).some((x) => x.id === 'dawn_book') && ITEMS.dawn_book) (ch.inventory ||= []).push({ id: 'dawn_book', n: 1 });
+    return { note: side === 'dark' ? 'made you leader of the evil sect (Dark Side)' : 'made you leader of the good sect (Order of the Dawn)' };
   });
   await log(me, 'appoint sect leader', acc.username, `${side === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}${r.before ? `, replacing ${r.before}` : ''}`);
   return { ok: true, leaders: await cults.leaders(), ...(await player({ id: acc.id })) };
@@ -351,8 +355,14 @@ function catalogue() {
   };
 }
 
-// Change a character. The change is marked (adminRev), so a game that is open with the old copy
-// reloads instead of saving over it.
+// A change the owner made is marked (adminRev) with a line for the player (adminNotes). A game that is
+// open with the older copy doesn't save over it: it takes the change in where the player stands, shows
+// them the line, and plays on (see adminTake in public/js/main.js). `moved`: put somewhere else.
+function markChange(c, note, moved = false) {
+  c.adminRev = (c.adminRev || 0) + 1;
+  c.adminNotes = [...(c.adminNotes || []), { rev: c.adminRev, text: String(note || '').slice(0, 300), ...(moved ? { moved: true } : {}) }].slice(-10);
+}
+// Change a character; `fn` changes it and returns { said, note?, moved? } (or { error })
 async function editCharacter(id, fn) {
   const acc = await accountById(id);
   if (!acc) return { error: 'No such account.' };
@@ -360,8 +370,9 @@ async function editCharacter(id, fn) {
   if (!c) return { error: 'This account has no character.' };
   const r = fn(c);
   if (r?.error) return r;
-  c.adminRev = (c.adminRev || 0) + 1;
+  markChange(c, r?.note || r?.said, !!r?.moved);
   await characters.store(acc.id, c);
+  await presence.adminChanged(acc.id, c.adminRev);
   return { ok: true, acc, said: r?.said || '' };
 }
 
@@ -431,7 +442,7 @@ async function move(body, me) {
   }
   const r = await editCharacter(body.id, (c) => {
     c.location = { ...(c.location || {}), area: to.area, x: Math.round(to.x * 100) / 100, y: 0, z: Math.round(to.z * 100) / 100 };
-    return { said: `to ${to.area} (${Math.round(to.x)}, ${Math.round(to.z)})` };
+    return { said: `to ${to.area} (${Math.round(to.x)}, ${Math.round(to.z)})`, note: `moved you to ${to.area}`, moved: true };
   });
   if (r.error) return r;
   await log(me, 'move', r.acc.username, r.said);

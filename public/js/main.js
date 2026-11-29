@@ -23,6 +23,7 @@ import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
+import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderJobs, cityName } from './jobsui.js';
 import { JOB_OFFICE_ID, JOBS, WATCH_REACH } from './data/jobs.mjs';
 import { depositById, BANK_ID, bankPlace } from './data/economy.mjs';
@@ -216,6 +217,10 @@ let arena = null; // the Colosseum (see arenaui.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
+let adminTake = null; // takes in a change the game's owner made to the character playing now (see startGame)
+let adminHintAt = 0;
+// a save refused for being older than the owner's change (api.js)
+window.addEventListener('ar-admin-change', () => adminTake?.());
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
@@ -322,6 +327,40 @@ function startGame(character) {
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
     },
   });
+
+  // ---------- the game's owner changed you on the admin board ----------
+  // No reload: the change is taken in where you stand. A beam of light comes down round you, a message
+  // says what changed, and you play on. The server says there is a change in its presence replies, at
+  // once through Realtime when that is on (live.js), and by refusing a save that is older than it.
+  let adminTaking = false;
+  const bodyOf = (ch) => JSON.stringify([ch.race, ch.form, ch.stage || 0, ch.look || {}, Math.floor(ageOf(ch))]);
+  adminTake = async () => {
+    if (adminTaking || !world) return;
+    adminTaking = true;
+    const seen = api.adminRevision();
+    try {
+      const fresh = await api.freshCharacter();
+      if (!fresh) { location.reload(); return; } // (the character is gone: back to the title screen)
+      if ((Number(fresh.adminRev) || 0) <= seen) return;
+      const notes = (fresh.adminNotes || []).filter((n) => n.rev > seen);
+      const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
+      const healed = fresh.hp == null || fresh.hp >= 1e6;
+      // what is fresher here than in the server's copy stays: where you stand (unless you were moved),
+      // SP and hunger, and HP and tiredness (unless you were healed)
+      const keep = ['sp', 'hunger', ...(moved ? [] : ['location']), ...(healed ? [] : ['hp', 'fatigue'])];
+      const bodyWas = bodyOf(character);
+      game.replace(fresh, keep);
+      if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();
+      if (moved) world.moveTo(fresh.location.x, fresh.location.z);
+      ui.uniqueTier = uniqueTier(character.level);
+      drawSkillBar();
+      // (a change with no note was made by the player themselves on the website: no beam for that)
+      if (!notes.length) { world.say('Your character was changed outside this window (on the website).', 'note'); return; }
+      world.blessing();
+      const said = notes.map((n) => n.text).filter(Boolean).join('; ');
+      world.say(`The game's owner changed your character${said ? `: ${said}` : ''}`, 'area');
+    } catch (e) { console.warn('admin change', e); } finally { adminTaking = false; }
+  };
 
   // ---------- not enough coins: "Insufficient funds" in the middle of the screen ----------
   let fundsTimer = null;
@@ -809,6 +848,7 @@ function startGame(character) {
     else if (name === 'trade' && trade) trade.render(overlay);
     else if (name === 'bank' && ui.bankCity) renderBank(overlay, game, { city: ui.bankCity, info: ui.bankInfo, tab: ui.bankTab, message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy, wells: ui.wells || [] });
     else if (name === 'derrick' && ui.well) renderDerrick(overlay, ui.well, { message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
+    else if (name === 'harbour' && ui.harbour) renderHarbour(overlay, game, ui.harbour, { out: world?.boatOut(), message: ui.harbourMsg || '', bad: ui.harbourBad });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
@@ -1473,6 +1513,7 @@ function startGame(character) {
       else econ(() => api.bankAct({ act: v, amount, cur: e.target.closest('[data-cur]')?.dataset.cur || overlay.querySelector('#bank-from')?.value, to: overlay.querySelector('#bank-to')?.value, from: e.target.closest('[data-from]')?.dataset.from, city: ui.bankCity?.id }));
       return;
     }
+    if ((v = t('data-harbour')) != null && ui.harbour && world) { const r = harbourAct(v, game, world, ui.harbour); ui.harbourMsg = r.message; ui.harbourBad = r.bad; drawPanel(); return; }
     if ((v = t('data-oil')) != null) {
       if (v === 'drill' && ui.oilSpot) econ(() => api.oilAct({ act: 'drill', x: ui.oilSpot.x, z: ui.oilSpot.z })).then((r) => { if (r?.ok) { ui.well = (ui.wells || []).find((w) => w.id === ui.oilSpot.id); if (ui.well) { overlay.dataset.panel = 'derrick'; drawPanel(); } } });
       else if (ui.well) econ(() => api.oilAct({ act: v, id: ui.well.id })).then((r) => { if (r?.ok && v === 'close') { ui.well = null; closePanel(); showArea(r.message); } });
@@ -1822,6 +1863,7 @@ function startGame(character) {
         openPanel('bank');
         return;
       }
+      if (type === 'harbour') { ui.harbour = data; ui.harbourMsg = ''; ui.harbourBad = false; openPanel('harbour'); return; }
       if (type === 'derrick') { ui.well = data; ui.econMsg = ''; ui.econBad = false; openPanel('derrick'); loadOil().then(drawPanel); return; }
       if (type === 'oil-spot') { ui.oilSpot = data; ui.econMsg = ''; ui.econBad = false; openPanel('oilspot'); loadOil().then(drawPanel); return; }
       else if (type === 'market') { ui.market = data; openPanel('market'); }
@@ -1971,7 +2013,7 @@ function startGame(character) {
   if (!presenceOn) (async () => {
     presenceOn = true;
     const P = await import('./data/presence.mjs');
-    let sentSig = '', sentAt = 0, busy = false;
+    let sentSig = '', sentAt = 0, busy = false, revAsked = 0;
     // live movement: about 10 updates a second between players close by (see live.js), or with the
     // game's own server, one open connection that carries everything 20 times a second
     let live = null, liveAsked = false, ownServer = false;
@@ -1987,6 +2029,7 @@ function startGame(character) {
           // a move the server refused (further than anyone could go): back where the server has you
           onFix: (m) => world?.putBack(m.x, m.y, m.z),
           onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
+          onAdmin: () => adminTake?.(),
         });
         liveRef = live;
         let bodyAt = 0;
@@ -2003,7 +2046,8 @@ function startGame(character) {
       }
       if (!r.live || !r.me) return;
       const { startLive } = await import('./live.js');
-      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if (m.k === 'revive') { if (m.to === r.me) revived(m.i); return; } if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
+      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if (m.k === 'revive') { if (m.to === r.me) revived(m.i); return; } if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m);  },
+        () => { if (Date.now() - adminHintAt > 2000) { adminHintAt = Date.now(); adminTake?.(); } });
       liveRef = live;
       setInterval(() => { if (world && document.visibilityState !== 'hidden') live.update(world.presence(), world.othersNear > 0); }, 50);
     };
@@ -2051,6 +2095,8 @@ function startGame(character) {
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
           if (r.preview) return; // the preview page has nobody else in it
+          // the game's owner made a change this game hasn't taken in (asked about once per change)
+          if (r.rev > api.adminRevision() && r.rev !== revAsked) { revAsked = r.rev; adminTake?.(); }
           // (on the game's own server, who is near comes through the live connection instead)
           if (!ownServer) { world.showOthers(r.players || []); ui.nearPlayers = r.players || []; }
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }

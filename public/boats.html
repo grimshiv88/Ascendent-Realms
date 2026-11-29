@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Boats test</title>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<style>html,body{margin:0;height:100%}canvas{display:block;width:100%;height:100%}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// dev page: the four boats on the water (?boats=rowboat,cog&sail=1&wind=1.2&cx=0&cy=14&cz=60&ty=6&crew=1),
+// or a harbour (?harbour=north&boats=cog)
+import * as THREE from 'three';
+import { buildBoat, poseBoat } from './js/world/boats.js';
+import { BOATS, HARBOURS, berth } from './js/data/boats.mjs';
+import { createHarbours } from './js/world/harbour.js';
+import { WIND } from './js/world/trees.js';
+import { buildCharacter } from './js/characters/model.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setSize(innerWidth, innerHeight, false); r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#a9c4dc');
+scene.add(new THREE.HemisphereLight('#ffffff', '#3a5a6a', 1.5));
+const sun = new THREE.DirectionalLight('#fff1d8', 2.4); sun.position.set(30, 40, 20); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 200 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: '#1f4f62', roughness: 0.1, transparent: true, opacity: 0.86 }));
+sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; scene.add(sea);
+const ids = (q.get('boats') || Object.keys(BOATS).join(',')).split(',');
+const a = Number(q.get('wind') ?? 0.9); WIND.uWindDir.value.set(Math.sin(a), Math.cos(a));
+const sail = Number(q.get('sail') ?? 1), rot = Number(q.get('rot') ?? 0.5);
+let x = -ids.reduce((n, id) => n + BOATS[id].beam + 5, 0) / 2;
+const boats = ids.map((id) => {
+  const b = buildBoat(id); x += BOATS[id].beam / 2 + 2.5; b.position.set(x, 0, 0); x += BOATS[id].beam / 2 + 2.5; scene.add(b);
+  if (q.get('crew')) { const m = buildCharacter({ race: 'elf', form: 'humanoid' }); m.position.copy(b.userData.boat.helm); b.add(m); }
+  return b;
+});
+const hb = HARBOURS.find((h) => h.id === q.get('harbour'));
+if (hb) {
+  // (seen in its own frame: the pier runs towards +z from the middle of the page)
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshStandardMaterial({ color: '#b9a878' })); land.rotation.x = -Math.PI / 2; land.position.set(0, 1.6, -100); scene.add(land);
+  const H = createHarbours({ scene: { add: (o) => { o.position.set(0, 0, 0); o.rotation.y = 0; scene.add(o); }, remove() {} }, colliders: { add() {}, remove() {} } });
+  H.update(hb.x, hb.z);
+  boats.forEach((b, i) => { const at = berth({ x: 0, z: 0, nx: 0, nz: 1, heading: 0 }, ids[i]); b.position.set(at.x, 0, at.z); b.userData.h = at.heading; });
+  window.animate = (t) => H.animate(t, 0.016, { x: 0, z: 0 });
+}
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 800);
+cam.position.set(Number(q.get('cx') ?? 30), Number(q.get('cy') ?? 16), Number(q.get('cz') ?? 62)); cam.lookAt(Number(q.get('tx') ?? 0), Number(q.get('ty') ?? 7), 0);
+let frames = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  for (const b of boats) poseBoat(b, t, 0.2, sail, b.userData.h ?? rot, sail ? 4 : 0);
+  window.animate?.(t);
+  r.render(scene, cam); requestAnimationFrame(frame);
+  if (++frames > 30) { window.ready = true; window.calls = r.info.render.calls; window.tris = r.info.render.triangles; }
+}
+requestAnimationFrame(frame);
+</script></body></html>

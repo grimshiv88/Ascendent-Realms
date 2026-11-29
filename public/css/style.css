@@ -911,6 +911,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-basket[hidden] { display: none; }
 .map-basket span { flex: 1; min-width: 160px; }
 .land-actions { gap: 10px; flex-wrap: wrap; }
+.boat-row { border-top: 1px solid rgba(255, 255, 255, 0.12); margin-top: 12px; padding-top: 4px; }
+.boat-row .land-actions { margin-top: 8px; }
 .sw-privacy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
 .sw-privacy button { padding: 3px 10px; font: 600 0.78rem 'Oswald', sans-serif; letter-spacing: 0.06em; color: inherit; background: rgba(61, 155, 255, 0.08); border: 1px solid rgba(61, 155, 255, 0.4); cursor: pointer; }
 .sw-privacy button[aria-checked="true"] { background: rgba(61, 155, 255, 0.35); border-color: #9fd4ff; color: #fff; }

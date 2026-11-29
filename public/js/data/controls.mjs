@@ -38,7 +38,7 @@ export const CONTROLS = [
   ['zoomout', 'Camera further', [null, null], 'camera', 'The same as scrolling the mouse wheel down.'],
   ['mouse', 'Free the mouse / catch it again', [null, null], 'camera', 'Lets the mouse go so you can click windows, or catches it again to turn the camera.'],
   ['mount', 'Call your mount', ['KeyH', null], 'fly', 'Your horse, donkey, camel, dragon or wyvern comes to you. It never puts you on its back.'],
-  ['ride', 'Get on / get off your mount', ['Backquote', null], 'fly', 'Beside your mount: climb on. On its back: get off (a dragon or wyvern lands first).'],
+  ['ride', 'Get on / get off your mount', ['Backquote', null], 'fly', 'Beside your mount: climb on. On its back: get off (a dragon or wyvern lands first). At the helm of your boat: step off her.'],
   ['flyland', 'Land (dragon / wyvern)', ['Backquote', null], 'fly', 'In the air, your dragon or wyvern glides down and lands. Holding Fly down (or Shift) down to the ground lands too.'],
   ['dragon', 'Your dragon: attack / come back', ['Digit7', null], 'fly', 'Sets your tamed dragon or wyvern on the foe in front of you, or calls it back. On its back, it breathes a burst at the dot in the middle of the screen.'],
   ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or spell name.'],
