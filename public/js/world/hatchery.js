@@ -10,6 +10,7 @@
 //   - the hatchling follows you (it flutters after you, and flies with you when you fly), puffs
 //     little breaths, and grows; after 45 minutes with you it is a grown beast you can ride.
 import * as THREE from 'three';
+import { keyName, codeFor } from '../data/controls.mjs';
 import { BEASTS, lairsNear } from '../data/beasts.mjs';
 import { EGGS, HEAT, NEST_EGGS, EGG_RETURNS, TURN_EVERY, GROW_SECS, EGG_NEAR } from '../data/eggs.mjs';
 import { ITEMS } from '../data/items.mjs';
@@ -285,7 +286,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       game.addItem(`tamed_${kind}`, 1);
       game.touch('bag');
       onGrown?.(`tamed_${kind}`, x, z, h);
-      say(`Your ${BEASTS[kind].name.toLowerCase()} is grown! It is big enough to fly you now: press H beside it to climb on`, 'exp');
+      say(`Your ${BEASTS[kind].name.toLowerCase()} is grown! It is big enough to fly you now: press ${keyName(codeFor('ride'))} beside it to climb on`, 'exp');
     }
   }
 

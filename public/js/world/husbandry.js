@@ -8,6 +8,7 @@
 //   - bait: a hunted body with a Hunter's Snare Trap set under it draws a bigger meat-eater, and
 //     the snare holds it fast for a while (creatures.js lureMove)
 import * as THREE from 'three';
+import { keyName, codeFor } from '../data/controls.mjs';
 import { GlowLight } from './lightpool.js';
 import { allFarms } from '../data/farms.mjs';
 import { FARM_HERD, ANIMALS, baitDraws } from '../data/animals.mjs';
@@ -220,6 +221,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const meat = meatCut(a, grow, b.share), full = butcherMeat(a, grow);
     const got = partsOf(a, false, m.trophy, meat);
     for (const [id, n] of got) game.addItem(id, n);
+    game.practise('butchery', 15);
     const lost = a.meat ? Math.max(0, full - meat) : 0;
     say(got.length ? `You cut up the ${sizeWord(grow).toLowerCase()} ${a.name} with your ${b.name}: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}${a.meat ? '. Cook the meat by a fire (E)' : ''}` : `There is nothing on the ${a.name} worth keeping`, 'exp');
     if (lost > 0) say(`Your ${b.name} spoilt about ${lost} cut${lost > 1 ? 's' : ''} of meat. A sharper blade, a Butcher's Knife or a Halal Butcher wastes less`, 'note');
@@ -252,6 +254,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (have < t.kits) { say(`You need ${t.kits} Taxidermy Kit${t.kits > 1 ? 's' : ''} for that (you have ${have}). Butchers, markets and the shop sell them`, 'hurt'); return 'kits'; }
     if (!game.addItem(id, 1)) { say('Your bag is full', 'hurt'); return 'full'; }
     for (let i = 0; i < t.kits; i++) game.giveAway('taxidermy_kit');
+    game.practise('butchery', 25, 0);
     offered = null;
     const rig = m.body.userData.beast;
     if (how === 'full') {
@@ -348,10 +351,10 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
         m.tamed = (m.tamed || 0) + 1;
         if (m.tamed >= TAME_FEEDS) {
           creatures().removeWhere((q) => q === m);
-          game.addItem(tame, 1); game.touch('bag');
+          game.addItem(tame, 1); game.practise('taming', 40); game.touch('bag');
           onTame?.(tame, m);
           floatText('♥ Yours!', top, 'exp');
-          say(`The ${a.name.toLowerCase()} trusts you now. It is yours: press H beside it to ride (it is in your bag as ${ITEMS[tame].name})`, 'exp');
+          say(`The ${a.name.toLowerCase()} trusts you now. It is yours: press ${keyName(codeFor('ride'))} beside it to ride (it is in your bag as ${ITEMS[tame].name})`, 'exp');
           return;
         }
         say(`You feed the ${a.name.toLowerCase()} ${ITEMS[food].name.toLowerCase()}. It is starting to trust you (${m.tamed} of ${TAME_FEEDS})`, 'note');
