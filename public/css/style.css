@@ -1614,6 +1614,10 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .vc-head button { border: 0; }
 .vc-switch { display: block; width: 100%; margin: 8px 0 4px; }
 .vc-switch[aria-pressed="true"] { color: #1a1205 !important; background: var(--gold-2) !important; }
+.vc-lang { display: flex; gap: 6px; margin: 4px 0; }
+.vc-lang button { flex: 1; font-size: 0.78rem; }
+.vc-lang button[aria-pressed="true"] { color: #1a1205; background: var(--gold-2); }
+.vc-help[dir="rtl"] { padding: 0 16px 0 0; }
 .vc-mode, .vc-hint { margin: 6px 0; font-size: 0.76rem; opacity: 0.82; }
 .vc-heard { margin: 6px 0; padding: 4px 6px; background: rgba(255, 255, 255, 0.05); border-radius: 4px; font-size: 0.78rem; }
 .vc-heard span { color: #f5c84c; }
