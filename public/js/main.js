@@ -70,6 +70,7 @@ import { createVoiceCommands } from './voicecmd.js';
 import { createPowers } from './powersui.js';
 import { createRadar } from './radarui.js';
 import { createArena } from './arenaui.js';
+import { createMentors } from './mentorui.js';
 import { POWER_IDS } from './data/staff.mjs';
 
 // Nothing in the game can be selected, copied or right-clicked, except the boxes you type in
@@ -226,6 +227,7 @@ function openCreation(username) {
 let world = null;
 let liveRef = null; // the live link to nearby players (live.js), once it is running
 let arena = null; // the Colosseum (see arenaui.js)
+let mentors = null; // the masters who teach secret techniques (see mentorui.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
@@ -967,6 +969,7 @@ function startGame(character) {
     else if (name === 'rooms') renderRooms(overlay, game, { rentals: ui.rentals, pick: ui.roomPick, message: ui.roomMsg, busy: ui.roomBusy, castle: !!ui.roomsCastle, emperor: !!ui.groups?.nation });
     else if (name === 'appraise') renderAppraise(overlay, game, ui.appraise || {});
     else if (name === 'colosseum') arena?.render(overlay);
+    else if (name === 'mentor') mentors?.render(overlay);
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
     else if (name === 'academy') renderAcademy(overlay, game, { school: ui.academySchool, message: ui.academyMsg || '' });
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
@@ -2201,6 +2204,7 @@ function startGame(character) {
       if (type === 'meeting-room') { ui.roomsCastle = data.id.startsWith('castle'); ui.roomPick = data.id; ui.roomMsg = ''; loadRooms(); if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'rooms') openPanel('rooms'); }
       if (type === 'room-ended') { showArea('Your time in the meeting room is up. You are back in the hallway.'); loadRooms(); }
       // townsfolk: your own parents, other families, and the merchants of the plaza
+      if (type === 'npc' && mentors?.onTalk(data)) return;
       if (type === 'npc' && data.kind === 'parent' && data.mine) {
         game.visitParents();
         ui.parentsVisited = !isChild(character);
@@ -2466,6 +2470,8 @@ function startGame(character) {
     say: (text, kind) => world?.say(text, kind), showArea,
     openPanel, closePanel, drawPanel, isOpen: () => !overlay.classList.contains('hidden') && overlay.dataset.panel === 'colosseum',
   });
+  // The masters who teach secret techniques after a sparring bout (see mentorui.js)
+  mentors = createMentors({ root: $('game'), overlay, world: () => world, game, say: (text, kind) => world?.say(text, kind), showArea, openPanel, closePanel, drawPanel });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
   ui.voiceChat = voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
   // The prayer pause: from 10 minutes before each Iqama to 10 minutes after, the game stops for

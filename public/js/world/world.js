@@ -411,7 +411,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const r = canvas.getBoundingClientRect();
     let best = null, bd = 46;
     for (const s of builtCities()) for (const n of s.built.npcs) {
-      if (Math.hypot(n.x - pos.x, n.z - pos.z) > 14) continue;
+      if (n.away || Math.hypot(n.x - pos.x, n.z - pos.z) > 14) continue;
       talkV.set(n.x, groundAt(n.x, n.z, -Infinity) + 1.1, n.z).project(camera);
       if (talkV.z > 1) continue;
       const d = Math.hypot(r.left + (talkV.x + 1) / 2 * r.width - sx, r.top + (1 - talkV.y) / 2 * r.height - sy);
@@ -490,7 +490,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let touched = null; // the townsperson you last walked into (they talk once, until you step away)
   // townsfolk close enough to talk to
   function npcNear(x, z, r = 2.4) {
-    for (const s of builtCities()) for (const n of s.built.npcs) if (Math.hypot(n.x - x, n.z - z) < r) return n;
+    for (const s of builtCities()) for (const n of s.built.npcs) if (!n.away && Math.hypot(n.x - x, n.z - z) < r) return n;
     return null;
   }
   // Something solid (a wall, a column, a post) in the way of a body of radius r at (x, z)
@@ -1238,7 +1238,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     chatterT = 9;
     for (const s of builtCities()) {
       if (!raids.gatherAt(s.place) || Math.hypot(pos.x - s.place.x, pos.z - s.place.z) > 45) continue;
-      const folk = s.built.npcs.filter((n) => n.kind !== 'teacher' && n.kind !== 'stall' && n.kind !== 'child');
+      const folk = s.built.npcs.filter((n) => n.kind !== 'teacher' && n.kind !== 'stall' && n.kind !== 'child' && n.kind !== 'mentor');
       const n = folk[Math.floor(Math.random() * folk.length)];
       const line = n && raids.talk(s.place.x, s.place.z, Math.floor(Math.random() * 5));
       if (line) say(`${n.name}: "${line}"`, 'note');
@@ -4889,6 +4889,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = spot.heading;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }) };
     },
+    // a master's sparring bout (data/mentors.mjs): the master steps off their mat and their bout self
+    // fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it
+    // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the mat
+    spar(npc, level, { hp = 1, hit = 1, race, onStrike, onYield }) {
+      const city = builtCities().find((q) => q.built.npcs.includes(npc));
+      if (!city || inside || depth) return null;
+      creatures.removeWhere((q) => q.practice);
+      const m = creatures.spawnAt(`mentor_${race}`, level, npc.x, npc.z, { practice: true, keep: true, hurtBy: true, title: npc.name, onStrike, onYield });
+      m.maxHp = m.hp = Math.round(m.maxHp * hp); m.atk = Math.round(m.atk * hit);
+      m.angry = true; m.heading = Math.atan2(pos.x - npc.x, pos.z - npc.z);
+      npc.away = true; city.built.hideNpc(npc, true);
+      return {
+        stop() { creatures.removeWhere((q) => q === m); npc.away = false; city.built.hideNpc(npc, false); },
+        hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }),
+        dist: () => Math.hypot(pos.x - npc.x, pos.z - npc.z),
+      };
+    },
     actOther: (m) => actOther(m),
     get othersNear() { return others.count(); },
     debugOthers: () => others.list(),
@@ -5007,6 +5024,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
     debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
+    // for testing: the masters in the cities near you, and talking to one
+    debugMentors: () => builtCities().flatMap((c) => c.built.npcs.filter((n) => n.kind === 'mentor').map((n) => ({ id: n.mentor, x: n.x, z: n.z, y: groundAt(n.x, n.z, 1e4), away: !!n.away }))),
+    debugTalkMentor(id) { for (const c of builtCities()) { const n = c.built.npcs.find((q) => q.mentor === id); if (n) { pos.set(n.x + 2, groundAt(n.x + 2, n.z, 1e4), n.z); heading = -Math.PI / 2; talkTo(n); return true; } } return false; },
     debugTalkParent() { for (const c of builtCities()) { const n = c.built.npcs.find((q) => q.kind === 'parent' && q.mine); if (n) { pos.set(n.x + 1, pos.y, n.z); talkTo(n); return true; } } return false; },
     // for testing: what a frame draws, grouped by what it is
     debugCensus() {
