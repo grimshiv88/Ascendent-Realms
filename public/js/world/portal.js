@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
 import { heightAt } from '../data/world-layout.mjs';
+import { PORTAL_HALL } from '../data/portals.mjs';
 import { ITEMS } from '../data/items.mjs';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
@@ -11,7 +12,7 @@ import { stoneWallMat, stoneBox } from './city.js';
 // Each portal stands inside a closed hall of the land's own stone with one door (facing south): a
 // buttress with a glowing crystal at each corner, a stepped roof open over the beam of light, and
 // two guards outside the door. The guards are of the land's own people.
-const HALL = 7.5; // half the hall's width
+const HALL = PORTAL_HALL; // half the hall's width
 const HALL_H = 6.5;
 const GUARDS = {
   heart: [['dwarf', 'elf'], { weapon: 'iron_spear', head: 'knight_helm', body: 'knight_plate' }],
@@ -81,13 +82,17 @@ export function buildPortal(p) {
   // the hall: four walls (a doorway in the south one), a roof with an opening over the beam
   const solid = [];
   const put = (lx, lz, r, height = HALL_H) => solid.push({ x: p.x + lx, z: p.z + lz, r, kind: 'wall', height, y });
-  const hallMat = stoneWallMat(HALL_STONE[p.region] || HALL_STONE.heart);
+  const hallMat = stoneWallMat(HALL_STONE[p.region] || HALL_STONE.heart), floorMat = stoneWallMat('#76726a');
   // a block of the hall, w by h by d, its foot at (x, y, z)
   const block = (mat, w, h, d, x, y, z) => { const m = new THREE.Mesh(mat.map ? stoneBox(w, h, d) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
   const wall = (w, d, x, z) => { const m = new THREE.Mesh(stoneBox(w, HALL_H, d), hallMat); m.position.set(x, HALL_H / 2 - 0.2, z); m.castShadow = true; m.receiveShadow = true; group.add(m); };
   const door = 1.8; // half the doorway's width
   wall(HALL * 2 + 0.8, 0.8, 0, -HALL); wall(0.8, HALL * 2, -HALL, 0); wall(0.8, HALL * 2, HALL, 0);
   wall(HALL - door, 0.8, -(HALL + door) / 2, HALL); wall(HALL - door, 0.8, (HALL + door) / 2, HALL);
+  // a floor of stone flags from wall to wall, out through the doorway to a doorstep (the ground
+  // under the hall is levelled, see data/portals.mjs; before, bare grass showed round the dais)
+  block(floorMat, HALL * 2, 0.4, HALL * 2, 0, -0.37, 0).castShadow = false;
+  block(floorMat, door * 2 + 1.4, 0.4, 1.6, 0, -0.37, HALL + 0.8).castShadow = false;
   block(hallMat, door * 2, HALL_H - 3.4, 0.8, 0, 3.2, HALL);
   // the doorway's frame, with a strip of runes glowing over it
   for (const sx of [-1, 1]) block(trimMat, 0.7, 4, 1.2, sx * (door + 0.35), -0.2, HALL + 0.1);
