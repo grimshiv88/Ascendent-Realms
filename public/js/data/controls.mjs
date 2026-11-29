@@ -24,10 +24,11 @@ export const CONTROLS = [
   ['back', 'Walk back', ['KeyS', 'ArrowDown'], 'move'],
   ['left', 'Left', ['KeyA', 'ArrowLeft'], 'move'],
   ['right', 'Right', ['KeyD', 'ArrowRight'], 'move'],
-  ['run', 'Run (hold)', ['ShiftLeft', 'ShiftRight'], 'move'],
-  ['jump', 'Jump', ['Space', null], 'move'],
+  ['run', 'Run (hold)', ['ShiftLeft', 'ShiftRight'], 'move', 'Tap it twice and hold it to sprint (uses stamina).'],
+  ['jump', 'Jump', ['Space', null], 'move', 'Moving at a low fence, wall or rock: vault over it. In front of a ledge your hands reach: pull yourself up. Walk into a cliff to climb it (uses stamina).'],
+  ['slide', 'Slide (while running)', ['KeyE', null], 'move', 'Running: drop into a slide. Shares E with Use: standing or walking, E uses what is in front of you.'],
   ['autowalk', 'Auto-walk on / off', [null, null], 'move', 'Keep walking forward without holding a key.'],
-  ['attack', 'Attack', ['KeyF', null], 'combat', 'Clicking the game attacks too. On a dragon or wyvern, hold it (or the left mouse button) to breathe at the dot; let go and it stops.'],
+  ['attack', 'Attack', [null, null], 'combat', 'Clicking the game attacks (and so does the Use key with nothing in front of you). On a dragon or wyvern, hold the left mouse button (or Use) to breathe at the dot; let go and it stops.'],
   ['spell', 'Change spell (staff)', ['KeyX', null], 'combat'],
   ['unique', 'Unique Skill', ['KeyU', null], 'combat'],
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
@@ -44,7 +45,7 @@ export const CONTROLS = [
   ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or spell name.'],
   ['flyup', 'Fly up / climb', ['Space', null], 'fly', 'On a dragon or wyvern, or with the admin Fly power.'],
   ['flydown', 'Fly down / dive', [null, null], 'fly', 'Pick any key you like. Until you do, Run (Shift) dives.'],
-  ['interact', 'Open / pick up / talk', ['KeyE', null], 'world'],
+  ['interact', 'Use: talk / open / pick up / get on', ['KeyF', 'KeyE'], 'world', 'A prompt on screen says what it does where you stand. With nothing in front of you it swings your weapon.'],
   ['chat', 'Open chat', ['Enter', null], 'world', 'Works while the mouse turns the camera: it frees the mouse and puts you in the chat box. Send or press Esc to go back to the game.'],
   ['sleep', 'Sleep / wake', ['KeyZ', null], 'world'],
   ['torch', 'Torch', ['KeyT', null], 'world'],
@@ -80,7 +81,7 @@ const DEFAULTS = Object.fromEntries(CONTROLS.map(([id, , k]) => [id, [...k]]));
 export const FIXED_KEYS = ['Escape'];
 const BUILD = new Set(CONTROLS.filter((c) => c[3] === 'build' && c[0].startsWith('b_')).map((c) => c[0]));
 // two actions may share a key without it being a clash
-const SHARES = [['jump', 'flyup'], ['ride', 'flyland']]; // (Land works in the air, Get off on the ground)
+const SHARES = [['jump', 'flyup'], ['ride', 'flyland'], ['interact', 'slide']]; // (Land works in the air, Get off on the ground; Slide only while running)
 const canShare = (a, b) => (BUILD.has(a) !== BUILD.has(b)) || SHARES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
 const STORE = 'ar-keys';
@@ -90,6 +91,11 @@ let saver = null; // sends the keys to the account
 // keys as saved: { action: [main, second] }; old saves were { action: 'KeyX' }
 function clean(saved) {
   const out = {};
+  // keys saved before the Use key moved to F (Attack was F, Use was E): F and E both use now, the
+  // mouse attacks, and E also slides while running
+  if (saved && !('slide' in saved) && [saved.attack].flat()[0] === 'KeyF' && [saved.interact].flat()[0] === 'KeyE') {
+    saved = { ...saved, attack: [null, null], interact: ['KeyF', 'KeyE'] };
+  }
   for (const id of Object.keys(DEFAULTS)) {
     let v = saved?.[id];
     if (typeof v === 'string' || v === null) v = [v, DEFAULTS[id][1]];

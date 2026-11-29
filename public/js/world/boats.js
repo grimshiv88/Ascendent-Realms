@@ -702,6 +702,7 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
       if (!nearBoat()) return null;
       return board() ? 'board' : 'no';
     },
+    near: () => !aboard && nearBoat(), // standing beside her (for the use prompt)
     // the boat you left out last time
     restore() {
       const b = cleanBoatOut(game.character.boat);
