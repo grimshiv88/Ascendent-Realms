@@ -206,6 +206,10 @@ let arena = null; // the Colosseum (see arenaui.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
+let adminTake = null; // takes in a change the game's owner made to the character playing now (see startGame)
+let adminHintAt = 0;
+// a save refused for being older than the owner's change (api.js)
+window.addEventListener('ar-admin-change', () => adminTake?.());
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
@@ -310,6 +314,38 @@ function startGame(character) {
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
     },
   });
+
+  // ---------- the game's owner changed you on the admin board ----------
+  // No reload: the change is taken in where you stand. A beam of light comes down round you, a message
+  // says what changed, and you play on. The server says there is a change in its presence replies, at
+  // once through Realtime when that is on (live.js), and by refusing a save that is older than it.
+  let adminTaking = false;
+  const bodyOf = (ch) => JSON.stringify([ch.race, ch.form, ch.stage || 0, ch.look || {}, Math.floor(ageOf(ch))]);
+  adminTake = async () => {
+    if (adminTaking || !world) return;
+    adminTaking = true;
+    const seen = api.adminRevision();
+    try {
+      const fresh = await api.freshCharacter();
+      if (!fresh) { location.reload(); return; } // (the character is gone: back to the title screen)
+      if ((Number(fresh.adminRev) || 0) <= seen) return;
+      const notes = (fresh.adminNotes || []).filter((n) => n.rev > seen);
+      const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
+      const healed = fresh.hp == null || fresh.hp >= 1e6;
+      // what is fresher here than in the server's copy stays: where you stand (unless you were moved),
+      // SP and hunger, and HP and tiredness (unless you were healed)
+      const keep = ['sp', 'hunger', ...(moved ? [] : ['location']), ...(healed ? [] : ['hp', 'fatigue'])];
+      const bodyWas = bodyOf(character);
+      game.replace(fresh, keep);
+      if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();
+      if (moved) world.moveTo(fresh.location.x, fresh.location.z);
+      ui.uniqueTier = uniqueTier(character.level);
+      drawSkillBar();
+      world.blessing();
+      const said = notes.map((n) => n.text).filter(Boolean).join('; ');
+      world.say(`The game's owner changed your character${said ? `: ${said}` : ''}`, 'area');
+    } catch (e) { console.warn('admin change', e); } finally { adminTaking = false; }
+  };
 
   // ---------- not enough coins: "Insufficient funds" in the middle of the screen ----------
   let fundsTimer = null;
@@ -1834,13 +1870,14 @@ function startGame(character) {
   if (!presenceOn) (async () => {
     presenceOn = true;
     const P = await import('./data/presence.mjs');
-    let sentSig = '', sentAt = 0, busy = false;
+    let sentSig = '', sentAt = 0, busy = false, revAsked = 0;
     // live movement: about 10 updates a second between players close by (see live.js)
     let live = null, liveAsked = false;
     const startLiveMoves = async (r) => {
       if (!r.live || !r.me || typeof WebSocket === 'undefined') return;
       const { startLive } = await import('./live.js');
-      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
+      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); },
+        () => { if (Date.now() - adminHintAt > 2000) { adminHintAt = Date.now(); adminTake?.(); } });
       liveRef = live;
       setInterval(() => { if (world && document.visibilityState !== 'hidden') live.update(world.presence(), world.othersNear > 0); }, 50);
     };
@@ -1888,6 +1925,8 @@ function startGame(character) {
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
           if (r.preview) return; // the preview page has nobody else in it
+          // the game's owner made a change this game hasn't taken in (asked about once per change)
+          if (r.rev > api.adminRevision() && r.rev !== revAsked) { revAsked = r.rev; adminTake?.(); }
           world.showOthers(r.players || []);
           ui.nearPlayers = r.players || [];
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }

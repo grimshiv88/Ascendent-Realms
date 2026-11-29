@@ -23,8 +23,11 @@ function roomsFor(place, x, z) {
 const myRoom = (place, x, z) => (place === 'out' ? `ar-out-${Math.floor(x / CELL)}_${Math.floor(z / CELL)}` : roomsFor(place, x, z)[0]);
 
 // { url: 'https://<ref>.supabase.co', key: '<anon key>' }, my account id, and what to do with an update
-// onAct gets the attacks and spells they do (see world.js actOther)
-export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct = () => {}) {
+// onAct gets the attacks and spells they do (see world.js actOther). onAdmin hears that the game's
+// owner just changed your character (the server says so on your own channel, ar-me-<id>): only a nudge
+// to look, as the change itself is always asked of the server.
+export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct = () => {}, onAdmin = () => {}) {
+  const ownRoom = `ar-me-${myId}`;
   let ws = null, ref = 0, beat = null, closed = false, tries = 0;
   let joined = new Map(); // topic -> join ref
   let lastSent = null, lastAt = 0, wantRooms = [], lastSpot = null, near = false, acts = [];
@@ -64,6 +67,8 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
       } else if (m.event === 'broadcast' && m.payload?.event === 'act') {
         const p = m.payload.payload;
         if (p && p.i !== myId && typeof p.k === 'string') onAct(p);
+      } else if (m.event === 'broadcast' && m.payload?.event === 'admin' && m.topic === `realtime:${ownRoom}`) {
+        onAdmin();
       } else if (m.event === 'phx_reply' && m.payload?.status === 'error') onState('refused', m.payload?.response);
     };
     ws.onclose = () => { clearInterval(beat); beat = null; onState('off'); retry(); };
@@ -75,7 +80,7 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
   return {
     // called every frame with where you are; sends when you moved (at most 10 a second)
     update(spot, anyoneNear) {
-      listen(roomsFor(spot.place, spot.x, spot.z));
+      listen([...roomsFor(spot.place, spot.x, spot.z), ownRoom]);
       lastSpot = spot; near = !!anyoneNear;
       if (!anyoneNear || ws?.readyState !== 1) return;
       const now = performance.now();

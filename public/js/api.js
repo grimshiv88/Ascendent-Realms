@@ -47,12 +47,9 @@ async function request(path, { method = 'GET', body } = {}) {
     try { again = sessionStorage.getItem('ar.verify-reload') === '1'; sessionStorage.setItem('ar.verify-reload', '1'); } catch { /* blocked */ }
     if (!again) location.reload();
   }
-  // the game's owner changed this character after it was loaded: load it again instead of saving over the change
-  if (res.status === 409 && data.reload) {
-    let again = false;
-    try { again = Date.now() - (Number(sessionStorage.getItem('ar.admin-reload')) || 0) < 15000; sessionStorage.setItem('ar.admin-reload', String(Date.now())); } catch { /* blocked */ }
-    if (!again) location.reload();
-  }
+  // the game's owner changed this character after it was loaded: the game takes the change in where you
+  // stand (main.js adminTake) instead of saving its older copy over it
+  if (res.status === 409 && data.adminChanged) window.dispatchEvent(new Event('ar-admin-change'));
   // banned while playing: back to the title screen, where signing in shows why
   if (res.status === 403 && data.banned && path !== 'api/me') { token.remove(); location.reload(); }
   if (!res.ok) throw poor(data.error || 'Something went wrong. Please try again.', data.need ?? null);
@@ -62,6 +59,8 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 let adminRev = 0;
+// which of the owner's changes this game has taken in (the server says when there is a newer one)
+export const adminRevision = () => adminRev;
 
 // ---------- private cloud saves ----------
 // Inside the private preview page, accounts, characters and land are also kept in the page's own
@@ -521,6 +520,13 @@ export async function resume() {
     token.remove(); // the session ended on the server
     return null;
   }
+}
+
+// The character as the server has it now, after the game's owner changed it (null: none any more).
+// Asking also moves adminRevision on, so the game's next saves are taken.
+export async function freshCharacter() {
+  if (await isPreviewMode()) return null;
+  return (await request('api/me')).account?.character || null;
 }
 
 export async function signOut() {

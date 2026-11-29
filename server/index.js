@@ -144,12 +144,12 @@ app.post('/api/character/rankup', requireAccount, async (req, res) => {
 });
 app.post('/api/character/location', requireAccount, async (req, res) => {
   const result = await characters.saveLocation(req.account.id, req.body || {});
-  res.status(result.reload ? 409 : result.error ? 400 : 200).json(result);
+  res.status(result.adminChanged ? 409 : result.error ? 400 : 200).json(result);
 });
 
 app.post('/api/character/progress', requireAccount, async (req, res) => {
   const result = await characters.saveProgress(req.account.id, req.body || {});
-  res.status(result.reload ? 409 : result.error ? 400 : 200).json(result);
+  res.status(result.adminChanged ? 409 : result.error ? 400 : 200).json(result);
 });
 
 // Land: everyone's plots, buying one, choosing its purpose, and clearing it
