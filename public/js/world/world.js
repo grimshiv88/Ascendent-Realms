@@ -99,7 +99,7 @@ const STEER_RUN = 0.9;
 
 // `game` is the progress object (HP, bag, gear). `onEvent(type, data)` reports kills, pickups,
 // defeat and level-ups to the page.
-export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, windowOpen, view, pad } = {}) {
+export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, onWheel, windowOpen, view, pad } = {}) {
   allCastles(); // levels the ground under the Monster Kings' castles before any land is built
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
@@ -3370,7 +3370,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else if (dist <= 2 && deltaY < 0) setView('first', true);
     else dist = THREE.MathUtils.clamp(dist + deltaY * 0.01 * feel.zoom, 2, 30);
   }
-  canvas.addEventListener('wheel', (e) => { zoomBy(e.deltaY); e.preventDefault(); }, { passive: false });
+  // (the wheel moves along the item hotbar when the game takes it: then Ctrl + wheel, or a trackpad pinch, zooms)
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!e.ctrlKey && onWheel?.(e.deltaY)) return; zoomBy(e.deltaY); }, { passive: false });
   // catch the mouse for the camera again (after the chat, or the Free the mouse key); a key press
   // counts as the player asking, so the browser allows it
   function lockMouse() {

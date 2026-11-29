@@ -5,6 +5,8 @@ import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
 import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX, stacksOf, stackKey } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
+import { hotSlotHtml } from './hotbar.js';
+import { HOT_SLOTS } from './data/hotbar.mjs';
 import { descHtml } from './skillsui.js';
 import { codeFor, keyName } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
@@ -245,6 +247,8 @@ export function renderBag(el, game, selected) {
         <div class="bag-side">
           ${loose.length > 1 ? itemFilterHtml('bag', loose.map((x) => x.id)) : ''}
           <div class="bag-grid">${slots.join('')}</div>
+          <p class="bag-hint bag-hot-hint">Hotbar: drag things here to have them at hand on screen</p>
+          <div class="bag-hotrow">${Array.from({ length: HOT_SLOTS }, (_, i) => hotSlotHtml(game, i, true)).join('')}</div>
           ${details}
         </div>
       </div>

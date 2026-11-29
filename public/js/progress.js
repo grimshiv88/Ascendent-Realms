@@ -7,8 +7,9 @@ import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, lev
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
-import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces } from './data/items.mjs';
+import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
+import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
 import { deathOutcome, applyRise } from './data/life.mjs';
@@ -99,6 +100,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
     // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
     c.barLook = { order: Array.isArray(c.barLook?.order) ? c.barLook.order.filter((id) => typeof id === 'string') : [], hide: Array.isArray(c.barLook?.hide) ? c.barLook.hide.filter((id) => typeof id === 'string') : [] };
+    // the hotbar's quick slots, and which one is in hand (data/hotbar.mjs)
+    c.hotbar = cleanHotbar(c.hotbar); c.hotPick = cleanHotPick(c.hotPick);
     c.skillPicks ??= Math.max(0, Math.floor(c.level / UPGRADE_EVERY) - c.skills.length);
     // skills are given, not chosen: any still waiting are handed out now
     while (c.skillPicks > 0 && giveSkill(c));
@@ -207,7 +210,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
   });
 
   // worn gear doesn't take up room in the bag; upgrades make it bigger
@@ -354,6 +357,51 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const now = stats();
       c.hp = Math.min(c.hp, now.hp); c.sp = Math.min(c.sp, now.sp);
       changed('gear');
+    },
+    // ---------- the hotbar (data/hotbar.mjs) ----------
+    // the bag entry a hotbar slot stands for: the piece it was set from, or another of the same kind
+    // (a plain one if the piece is gone), or the pile of that item; null when you have none just now
+    hotEntry(i) {
+      const s = c.hotbar[i];
+      if (!s) return null;
+      const e = entry(s.k);
+      if (e && e.id === s.id) return e;
+      if (isGear(ITEMS[s.id])) return plainGear(s.id)[0] || null;
+      return entry(s.id) || null;
+    },
+    // how many a slot has: a pile's count, or every plain piece of that gear
+    hotCount(i) { const e = this.hotEntry(i); return !e ? 0 : e.uid ? (isPlainGear(e) ? Math.max(1, plainGear(e.id).length) : 1) : e.n; },
+    // put a bag thing on slot i (taking it off any other slot), or clear the slot (key null)
+    setHot(i, key) {
+      if (!(i >= 0 && i < HOT_SLOTS)) return;
+      const e = key && entry(key);
+      if (e) c.hotbar = c.hotbar.map((s) => (s && (s.k === key || (!e.uid && s.id === e.id)) ? null : s));
+      c.hotbar[i] = e ? { k: key, id: e.id } : null;
+      changed('hotbar');
+    },
+    swapHot(i, j) { if (i === j) return; [c.hotbar[i], c.hotbar[j]] = [c.hotbar[j], c.hotbar[i]]; changed('hotbar'); },
+    // pick slot i: a weapon there goes into your hand (the hand is empty again when you pick away from it)
+    pickHot(i) {
+      i = ((i % HOT_SLOTS) + HOT_SLOTS) % HOT_SLOTS;
+      const was = this.hotEntry(c.hotPick);
+      c.hotPick = i;
+      const e = this.hotEntry(i);
+      if (e && ITEMS[e.id]?.kind === 'weapon') { if (c.equipped.weapon !== e.uid) this.equip(e.uid); }
+      else if (was && ITEMS[was.id]?.kind === 'weapon' && c.equipped.weapon === was.uid) this.equip(was.uid);
+      changed('hotbar');
+    },
+    // Dragged in the bag: the thing (its whole stack) swaps places with what is at `to`, or goes to
+    // the end when `to` is an empty slot. Worn gear isn't in the bag and keeps its place.
+    moveInBag(key, to) {
+      const worn = new Set(Object.values(c.equipped).filter(Boolean));
+      const out = c.inventory.filter((e) => e.uid && worn.has(e.uid));
+      const stacks = stacksOf(c.inventory.filter((e) => !(e.uid && worn.has(e.uid))));
+      const at = (k) => stacks.findIndex((s) => s.all.includes(entry(k)));
+      const i = at(key), j = to ? at(to) : stacks.length - 1;
+      if (i < 0 || j < 0 || i === j) return;
+      if (to) [stacks[i], stacks[j]] = [stacks[j], stacks[i]]; else stacks.push(...stacks.splice(i, 1));
+      c.inventory = [...stacks.flatMap((s) => s.all), ...out];
+      changed('bag');
     },
     use(key) {
       const e = entry(key);

@@ -9,6 +9,7 @@ const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX } = require('../public/js/data/items.mjs');
+const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
 const { cleanText } = require('../public/js/data/social.mjs');
@@ -408,6 +409,8 @@ async function saveProgress(accountId, p) {
   // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique' or 'mythic')
   const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || !!SKILLS[id]);
   const barLook = { order: [...new Set(Array.isArray(p.barLook?.order) ? p.barLook.order.slice(0, 40).filter(barId) : [])], hide: [...new Set(Array.isArray(p.barLook?.hide) ? p.barLook.hide.slice(0, 40).filter(barId) : [])] };
+  // the item hotbar's quick slots and the one in hand (data/hotbar.mjs)
+  const hotbar = H.cleanHotbar(p.hotbar), hotPick = H.cleanHotPick(p.hotPick);
   // Spells you know, and which one the attack key casts
   const spells = [...new Set((Array.isArray(p.spells) ? p.spells.slice(0, 100) : []).filter((id) => typeof id === 'string' && SPELLS[id]))];
   const spellPick = int(p.spellPick ?? 0, 0, 10) ?? 0;
@@ -465,7 +468,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

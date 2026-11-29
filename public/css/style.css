@@ -551,6 +551,13 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .bag-icon.faint { opacity: 0.35; }
 .bag-n { position: absolute; right: 3px; bottom: 1px; font-size: 0.75rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .bag-many { font-size: 0.85em; color: #f1d27a; }
+/* dragging in the Bag (bagdrag.js) */
+.bag-grid .bag-slot[data-item], .gear-slot.filled { -webkit-touch-callout: none; user-select: none; }
+.bag-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; display: grid; place-items: center; border: 1px solid #f2b51e; border-radius: 4px; background: rgba(38, 28, 8, 0.85); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6); opacity: 0.9; }
+.bag-ghost .item-pic { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
+.bag-ghost .bag-n { position: absolute; right: 3px; bottom: 1px; }
+.drag-from { opacity: 0.35; }
+.drag-over { outline: 2px solid #fff3b0; outline-offset: 1px; }
 .bag-plus { position: absolute; left: 3px; top: 1px; font-size: 0.7rem; color: #8fe36a; font-weight: 600; }
 .bag-eq { position: absolute; right: 3px; top: 1px; font-size: 0.65rem; color: #000; background: #f2b51e; border-radius: 2px; padding: 0 3px; }
 .bag-hint { margin: 12px 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
@@ -1800,3 +1807,27 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .prayer-msg:empty { display: none; }
 .prayer-city { display: grid; gap: 6px; width: 100%; font-size: 0.9rem; }
 .prayer-city select { width: 100%; padding: 8px; font: inherit; color: var(--ink); background: #1a120a; border: 1px solid var(--gold-4); border-radius: 8px; }
+
+/* The item hotbar (hotbar.js): quick slots along the bottom, the skill bar sits just above it */
+#hotbar { position: absolute; left: 50%; bottom: max(12px, calc(env(safe-area-inset-bottom) + 6px)); transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgba(8, 6, 3, 0.55); z-index: 2; }
+#hotbar[hidden] { display: none; }
+.hot-slot { position: relative; width: 50px; height: 50px; padding: 0; display: grid; place-items: center; border: 2px solid #4a3608; border-radius: 6px; background: radial-gradient(circle at 40% 35%, #2a2414, #0d0905); color: #fff3cf; font-size: 1.4rem; cursor: pointer; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.hot-slot .item-pic { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
+.hot-slot .hot-key { position: absolute; left: 3px; top: 1px; font: 700 0.62rem 'Oswald', sans-serif; color: #c9a24a; text-shadow: 0 0 3px #000; }
+.hot-slot.picked { border-color: #fff3b0; box-shadow: 0 0 0 2px rgba(245, 200, 76, 0.6), 0 0 12px rgba(245, 200, 76, 0.35); transform: translateY(-3px); }
+.hot-slot.gone { filter: grayscale(1) brightness(0.55); }
+#skill-bar { bottom: max(78px, calc(env(safe-area-inset-bottom) + 72px)); }
+/* the hotbar row in the Bag window */
+.bag-hot-hint { margin: 10px 0 4px; }
+.bag-hotrow { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.bag-hotrow .hot-slot { width: auto; height: auto; aspect-ratio: 1; }
+@media (pointer: coarse) {
+  .hot-slot { width: 42px; height: 42px; font-size: 1.2rem; }
+  #skill-bar { bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px)); }
+}
+/* narrow phones: the bottom corners belong to the attack and jump buttons, so the bars sit above them */
+@media (pointer: coarse) and (max-width: 700px) {
+  #hotbar { bottom: calc(112px + env(safe-area-inset-bottom)); gap: 3px; padding: 3px; }
+  .hot-slot { width: 38px; height: 38px; }
+  #skill-bar { bottom: calc(160px + env(safe-area-inset-bottom)); }
+}
