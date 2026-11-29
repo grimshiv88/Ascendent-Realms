@@ -756,6 +756,21 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* "Keep me signed in" on the sign-in and sign-up forms */
 .remember { display: flex; align-items: center; gap: 8px; flex-direction: row; font-size: 0.9rem; cursor: pointer; }
 .remember input { width: 18px; height: 18px; accent-color: #f2b51e; margin: 0; }
+.remember.terms-ok { align-items: flex-start; }
+.remember.terms-ok input { flex: none; margin-top: 2px; }
+.link-inline { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
+/* the Terms and Privacy Policy window (termsview.js) */
+.terms-view { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
+.terms-view[hidden] { display: none; }
+.terms-box { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; width: min(720px, 100%); max-height: calc(100dvh - 32px); padding: 22px 20px 16px; background: #120e08; border: 1px solid var(--gold-3); border-radius: 6px; box-shadow: 0 0 40px rgba(245, 200, 76, 0.18); }
+.terms-text { overflow-y: auto; padding-right: 6px; text-align: left; font: 0.9rem/1.5 Georgia, serif; color: var(--ink); }
+.terms-text h3 { margin: 6px 0 2px; color: var(--gold-2); letter-spacing: 0.08em; text-transform: uppercase; font-size: 1.05rem; }
+.terms-text h4 { margin: 14px 0 4px; color: var(--gold-1); font-size: 0.95rem; }
+.terms-text p, .terms-text ul { margin: 0 0 8px; }
+.terms-text ul { padding-left: 20px; }
+.terms-date { color: var(--ink-quiet); font-size: 0.8rem; }
+.terms-close { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--ink-quiet); font-size: 1.1rem; cursor: pointer; }
+.terms-done { justify-self: center; }
 
 /* Settings: change password */
 .pw-change { display: grid; gap: 8px; margin-bottom: 12px; }
@@ -1366,6 +1381,8 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
 .vo-toggle { margin-left: env(safe-area-inset-left); }
 /* voice: talk to Nearby or Party, and the list's section names */
 .vo-to { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 0.78rem; }
+.vo-lang { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.78rem; }
+.vo-lang select { flex: 1; min-width: 0; font: inherit; }
 .vo-to span { margin-right: 4px; opacity: 0.8; }
 .vo-panel .vo-to button { color: var(--gold-2); background: none; border: 1px solid var(--gold-3); }
 .vo-panel .vo-to button[aria-pressed="true"] { color: #1a1205; background: var(--gold-2); }
@@ -1597,6 +1614,10 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .vc-head button { border: 0; }
 .vc-switch { display: block; width: 100%; margin: 8px 0 4px; }
 .vc-switch[aria-pressed="true"] { color: #1a1205 !important; background: var(--gold-2) !important; }
+.vc-lang { display: flex; gap: 6px; margin: 4px 0; }
+.vc-lang button { flex: 1; font-size: 0.78rem; }
+.vc-lang button[aria-pressed="true"] { color: #1a1205; background: var(--gold-2); }
+.vc-help[dir="rtl"] { padding: 0 16px 0 0; }
 .vc-mode, .vc-hint { margin: 6px 0; font-size: 0.76rem; opacity: 0.82; }
 .vc-heard { margin: 6px 0; padding: 4px 6px; background: rgba(255, 255, 255, 0.05); border-radius: 4px; font-size: 0.78rem; }
 .vc-heard span { color: #f5c84c; }
@@ -1679,3 +1700,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .pet-order:focus-visible { outline: 2px solid #fff3cf; outline-offset: 2px; }
 .pet-fallen, .pet-free { margin: 8px 0; padding: 8px 10px; border: 1px solid #d2483a; border-radius: 4px; color: #ffd0c8; background: #2a0d08; }
 .pet-msg { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--gold-3); border-radius: 4px; color: #fff3cf; }
+
+/* The boss bar at the top middle of the screen (bossbar.js); the area name and messages make room for it */
+.boss-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(560px, calc(100% - 32px)); pointer-events: none; text-align: center; color: #f5e6c0; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9); }
+.boss-bar[hidden], #game:has(> #overlay:not(.hidden)) .boss-bar { display: none; }
+.boss-bar .bb-title { display: flex; justify-content: center; align-items: baseline; gap: 10px; font: 700 1.05rem 'Cinzel', Georgia, serif; letter-spacing: 0.05em; }
+.boss-bar .bb-title span { font: 700 0.85rem 'Oswald', sans-serif; color: #f5c84c; }
+.boss-bar .bb-track { height: 12px; margin-top: 4px; border: 1px solid #c8921a; border-radius: 3px; background: rgba(20, 6, 4, 0.85); overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+.boss-bar .bb-track i { display: block; height: 100%; background: linear-gradient(180deg, #e8402a, #8a1a10); transform-origin: left center; transition: transform 0.2s; }
+.boss-bar .bb-hp { margin-top: 2px; font: 600 0.75rem 'Oswald', sans-serif; color: #e8d8b0; }
+.boss-near #area { top: 78px; }
+.boss-near .notices { top: 120px; }
+@media (max-width: 700px) { .boss-near #area { top: 150px; } }
