@@ -32,7 +32,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
 import { caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
-import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS } from '../data/sites.mjs';
+import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
@@ -172,7 +172,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       } else if (d > 1400 && q.built) {
         scene.remove(q.built.group); colliders.remove(q.built.solid); colliders.remove(q.built.seals);
         creatures?.removeWhere((m) => m.site === `castle-${q.c.race}`);
-        q.built = null; q.court = null;
+        q.built = null; q.court = null; q.guards = null;
+      }
+      // a Royal Guard that fell is back at its post 5 to 10 minutes later
+      if (q.guards) for (const g of q.guards) {
+        if (!g.m.dead) continue;
+        if (!g.back) g.back = Date.now() + (5 + Math.random() * 5) * 60000;
+        else if (Date.now() > g.back) { g.m = q.guard(g.gx, g.gz); g.back = 0; }
       }
     }
   }
@@ -186,14 +192,26 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   // The far wilds' Monster Towers and Monster Camps (data/sites.mjs), built when you come near and
-  // manned when you come close. A beaten Warden or chief (and its treasure) comes back after a day.
-  const holds = allSites().map((s) => ({ s, built: null, manned: false }));
+  // manned when you come close. A beaten Warden (and its treasure) comes back after a day; a camp
+  // whose chief is beaten packs up once you leave it (or its warband is all beaten) and is pitched
+  // again somewhere else (see moveCamp).
+  const holds = allSites().map((s) => ({ s, built: null, manned: false, leaving: null }));
   const BEATEN_KEY = 'ar-strongholds-beaten';
   const beaten = (() => { try { return JSON.parse(localStorage.getItem(BEATEN_KEY) || '{}') || {}; } catch { return {}; } })();
   const holdHome = (id) => !(beaten[id] > Date.now() - SITE_RETURNS_MS);
   function beatHold(id) { beaten[id] = Date.now(); try { localStorage.setItem(BEATEN_KEY, JSON.stringify(beaten)); } catch { /* (kept for this visit only) */ } }
+  function dropHold(q, built) {
+    scene.remove(built.group); colliders.remove(built.solid);
+    creatures?.removeWhere((m) => m.site === q.s.id);
+  }
   function updateStrongholds(x, z) {
     for (const q of holds) {
+      if (q.leaving) {
+        const L = q.leaving;
+        if (Math.hypot(x - L.x, z - L.z) > 150 || !creatures?.list.some((m) => m.site === q.s.id && !m.dead)) { dropHold(q, L.built); q.leaving = null; }
+        continue;
+      }
+      if (campAway(q.s)) continue;
       const d = Math.hypot(x - q.s.x, z - q.s.z);
       const near = q.s.kind === 'tower' ? 1600 : 700, gone = q.s.kind === 'tower' ? 2000 : 900;
       if (d < near && !q.built) {
@@ -201,8 +219,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         scene.add(q.built.group); colliders.add(q.built.solid);
         q.manned = false;
       } else if (d > gone && q.built) {
-        scene.remove(q.built.group); colliders.remove(q.built.solid);
-        creatures?.removeWhere((m) => m.site === q.s.id);
+        dropHold(q, q.built);
         q.built = null; q.manned = false;
       }
       if (!q.built || !creatures || !game) continue;
@@ -220,13 +237,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return m;
     };
     const reward = (title) => () => {
-      beatHold(s.id);
+      if (s.kind === 'camp') { q.leaving = { built: q.built, x: s.x, z: s.z }; q.built = null; q.manned = false; moveCamp(s); } else beatHold(s.id);
       const c = game.character;
       const loot = chestLoot(lootCave(s), c.cls, c.level);
       const coins = Math.round(loot.coins * (s.kind === 'tower' ? 1 + s.floors * 0.25 : 1));
       for (const [id, n] of loot.items) game.addItem(id, n);
       game.gainCoins(coins);
-      say(`${title} is beaten! You take the treasure: +${money(coins)}`, 'exp');
+      say(`${title} is beaten! You take the treasure: +${money(coins)}${s.kind === 'camp' ? '. The warband will strike camp and move on' : ''}`, 'exp');
       onEvent?.('chest', { coins, items: loot.items.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`) });
     };
     if (s.kind === 'tower') {
@@ -245,11 +262,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else {
       const T = s.theme;
       built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 6 - 1), x, null, z));
-      if (holdHome(s.id)) {
-        const [x, z] = built.chief;
-        const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
-        c.onDeath = reward(`The chief of the ${s.name}`);
-      }
+      const [x, z] = built.chief;
+      const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
+      c.onDeath = reward(`The chief of the ${s.name}`);
     }
   }
   // put the King, the Overlords and the guards in their places (once per visit)
@@ -262,9 +277,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const extra = (more) => ({ keep: true, site, angry: false, ...more });
     // guards outside the gate, along the avenue and in the keep's Hall of Guards
     const S = q.built.spots;
-    for (const [gx, gz] of S.guards) {
-      creatures.spawnAt(`guard_${race}`, 400 + Math.round(Math.random() * 200), x + gx, z + gz, extra({ guard: { heading: 0 }, title: 'Royal Guard' }));
-    }
+    const guard = (gx, gz) => creatures.spawnAt(`guard_${race}`, 400 + Math.round(Math.random() * 200), x + gx, z + gz, extra({ guard: { heading: 0 }, title: 'Royal Guard' }));
+    q.guards = S.guards.map(([gx, gz]) => ({ gx, gz, m: guard(gx, gz), back: 0 }));
+    q.guard = guard;
     // a boss on each floor of the keep, keeping the stair up sealed until it falls
     S.bosses.forEach((b, i) => {
       const hp = Math.round((8 + b.level * 3.5) * (7 + i));
@@ -806,7 +821,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
     onAmbush(n) { say('Ambush!', 'hurt'); onEvent?.('ambush', { n }); },
@@ -3497,7 +3512,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugSpawnAnimal(id, dx = 0, dz = 6) { return creatures.spawnAt(`a_${id}`, 1, pos.x + dx, pos.z + dz, { keep: true }); },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
-    debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
+    debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
+    debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
