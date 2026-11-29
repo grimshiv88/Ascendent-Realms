@@ -1149,6 +1149,10 @@ function startGame(character) {
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
   }
+  // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
+  overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
+  window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
+  window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close]')) { closePanel(); return; }
     if (overlay.dataset.panel === 'trade' && trade?.click(e)) return;
@@ -1774,7 +1778,9 @@ function startGame(character) {
     game, api, root: $('game'),
     isOpen: () => overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden'),
     open: () => { if (overlay.dataset.panel !== 'trade' || overlay.classList.contains('hidden')) openPanel('trade'); },
-    redraw: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden') && !overlay.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) drawPanel(); },
+    close: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) closePanel(); },
+    // (not while a finger or button is pressed in the window: a button redrawn under it loses the press)
+    redraw: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden') && !overlay.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) { if (ui.pressing) ui.redrawAfterPress = true; else drawPanel(); } },
     say: (text) => showArea(text),
     nearby: () => { const me = world?.position(); return me ? (ui.nearPlayers || []).map((p) => ({ name: p.name, dist: Math.hypot(p.x - me.x, p.z - me.z) })).sort((a, b) => a.dist - b.dist) : []; },
   });
