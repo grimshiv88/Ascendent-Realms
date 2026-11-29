@@ -1,7 +1,9 @@
 // Quests: a board of quests made to fit your level and where you are. Kinds: Hunt (a kind of
 // monster), Slay (any monsters at or above a level), Gather (wood, berries, monster parts), Mine
-// (ore from the caves), Supply (food or potions), and Explore (reach a place). They grow harder as
-// you level: more to do, stronger monsters, further to travel, and bigger rewards.
+// (ore from the caves), Supply (food or potions), Explore (reach a place), Clear Dens (beat Monster
+// Camps, Monster Villages or cave bosses), Conquer Towers (beat a Monster Tower's Warden) and Boss
+// Hunt (beat bosses of any kind). They grow harder as you level: more to do, stronger monsters,
+// further to travel, and bigger rewards.
 // You can take on QUESTS_PER_DAY quests from the board each day of the realm. A finished or
 // abandoned quest isn't replaced at once: a new one is posted every NEW_QUEST_MS (8 hours of the
 // realm's day, 20 real minutes).
@@ -38,7 +40,7 @@ function baseReward(c, effort) {
   return { exp, coins, ...(item ? { item } : {}) };
 }
 
-export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather', 'mine', 'supply', 'explore']), hard = 1) {
+export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather', 'mine', 'supply', 'explore', 'dens', 'towers', 'bosses']), hard = 1) {
   const region = sample(here.x, here.z, {}).region;
   const k = scale(c) * hard;
   const rewardFor = (cc, effort) => baseReward(cc, effort * hard);
@@ -58,6 +60,22 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
     const min = Math.max(1, c.level - 2);
     const need = Math.min(25, Math.round(between(4, 7) * k));
     return { type, min, need, have: 0, title: `Slay: Level ${min}+`, text: `Defeat ${need} monsters of level ${min} or higher, anywhere.`, reward: rewardFor(c, need / 2.6) };
+  }
+  if (type === 'dens') {
+    // a den is a Monster Camp (beat its chief), a Monster Village (beat every monster in it) or a cave
+    // (beat the boss at the bottom)
+    const need = Math.min(6, Math.round(between(2, 3) * Math.sqrt(k)));
+    return { type: 'clear', what: 'den', need, have: 0, title: `Clear ${need} Monster Dens`, text: `Clear ${need} monster dens: beat the chief of a Monster Camp, every monster in a Monster Village, or the boss at the bottom of a cave. They show on your map (M).`, reward: rewardFor(c, need * 1.3) };
+  }
+  if (type === 'towers') {
+    // a Monster Tower is a big climb: only offered from level 10, and never more than 3 at once
+    if (c.level < 10) return makeQuest(c, here, 'dens', hard);
+    const need = Math.min(3, between(1, 2) + Math.floor(c.level / 200));
+    return { type: 'clear', what: 'tower', need, have: 0, title: `Conquer ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`}`, text: `Climb ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`} and beat the Warden on the roof. Towers show on your map (M); green and yellow ones suit your level.`, reward: rewardFor(c, need * 2.5) };
+  }
+  if (type === 'bosses') {
+    const need = Math.min(8, Math.round(between(2, 3) * Math.sqrt(k)));
+    return { type: 'boss', need, have: 0, title: `Boss Hunt: ${need} Bosses`, text: `Defeat ${need} bosses of any kind: a camp's chief, a tower's Warden, a cave boss, a village chief or a great beast.`, reward: rewardFor(c, need * 1.1) };
   }
   if (type === 'mine') {
     const ores = MINE.filter(([, lvl]) => lvl <= c.level);
@@ -216,6 +234,8 @@ export function renderGuild(el, game, message = '', bounty = null) {
       <h3 class="sys-sub">Guild requests</h3>
       <p class="sys-top">Harder than the quest board, and they pay more. Each has a rank; you can hold <b>one</b> at a time.${mins ? ` <span>·</span> Next request in <b>${mins} min</b>` : ''}</p>
       <div class="quest-list">${questCards(game, 'guild') || '<p class="sys-hint">No requests right now. A new one is posted every 20 minutes.</p>'}</div>
+      <h3 class="sys-sub">Cartographer</h3>
+      ${cartographerHtml(c)}
       <h3 class="sys-sub">Bounty Board</h3>
       <p class="sys-hint">Put a price on anyone's head, player or monster. You pay the prize to the guild (plus a 10% fee) and the guild pays whoever brings them down. Each day the guild picks a few wanted names and adds a prize of its own.</p>
       <div class="bounty-list">${bounty ? rows || '<p class="sys-hint">No bounties posted.</p>' : '<p class="sys-hint">Reading the board…</p>'}</div>
@@ -234,6 +254,15 @@ export function renderGuild(el, game, message = '', bounty = null) {
       <p class="sys-hint">Start a party, answer invites, or found a guild of your own here.</p>
       <button type="button" class="gold-button small" data-open-groups>Party and guild</button>
     </div>`;
+}
+
+// The Guild's Cartographer: caves, Dungeons, Monster Towers and Monster Camps are on no map until
+// you find them yourself and have them drawn in here (see data/discovery.mjs)
+function cartographerHtml(c) {
+  const sites = Object.values(c.found?.sites || {});
+  const fresh = sites.filter((v) => v !== 2).length, drawn = sites.length - fresh;
+  return `<p class="sys-hint">Caves, Dungeons, Monster Towers, Monster Camps and the cities under the sea are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
+    <button type="button" class="gold-button small" data-guild-draw ${fresh ? '' : 'disabled'}>${fresh ? `Draw my ${fresh} new find${fresh === 1 ? '' : 's'} on my map` : 'Nothing new to draw'}</button>`;
 }
 
 // hunters for hire, to guard you on a trip (see data/hire.mjs)

@@ -153,7 +153,7 @@ export function createTrade(ctx) {
           <div class="land-actions"><button type="button" class="sys-button" data-trade-yes="${esc(t.id)}" ${dis}>Trade</button><button type="button" class="sys-button ghost" data-trade-no="${esc(t.id)}" ${dis}>No</button></div>`;
     } else {
       const onTable = new Map(t.mine.items.map((it) => [keyOf(it), it.n]));
-      const bag = c.inventory.filter((e) => !game.isEquipped(e) && ITEMS[e.id] && e.n - (onTable.get(keyOf(e)) || 0) > 0);
+      const bag = c.inventory.filter((e) => !game.isEquipped(e) && ITEMS[e.id] && !ITEMS[e.id].artifact && e.n - (onTable.get(keyOf(e)) || 0) > 0);
       const row = (it, btns) => `<div class="estate-row trade-item"><span>${pic(it.id, it.plus || 0)} ${esc(itemName(it.id))}${it.plus ? ` +${it.plus}` : ''}${it.n > 1 ? ` <b>×${it.n}</b>` : ''}</span>${btns}</div>`;
       const side = (o, yours) => `${o.items.map((it) => row(it, yours ? `<span class="bank-btns">${!it.uid && it.n > 1 ? `<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(it))}" ${dis}>−1</button>` : ''}<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(it))}" data-all ${dis}>Take back</button></span>` : '')).join('')}
         ${o.coins ? `<div class="estate-row"><span>🪙 ${money(o.coins)}</span></div>` : ''}${!o.items.length && !o.coins ? '<p class="sys-hint">Nothing yet.</p>' : ''}`;

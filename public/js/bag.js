@@ -1,6 +1,8 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
+import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
+import { BOATS } from './data/boats.mjs';
 import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
@@ -100,25 +102,26 @@ const catTag = (it) => { const k = categoryOf(it); return `<span class="cat-tag"
 // change its numbers for good. `by` is the Blacksmith who made it, `inl` its inlay.
 const forgedTag = (q, w, by, inl) => { const k = qualityOf(q), pct = Math.round((k.mult - 1) * 100), m = makeOf(w); return `${q ? `<br><span style="color:${k.color}">⚒ ${k.name} forging: ${pct > 0 ? '+' : '−'}${Math.abs(pct)}% strength</span>` : ''}${w ? `<br>⚒ ${m.name} make: ${m.text}` : ''}${inlayOf(inl) ? `<br><span class="inlay-${inl}">◈ ${inlayOf(inl).name} inlay: ${inlayOf(inl).text}</span>` : ''}${by ? `<br><span class="faint">Forged by ${esc(by)}</span>` : ''}`; };
 function describe(it, plus = 0, q = 0, w = 0, by = null, inl = null) {
-  if (isGear(it)) return `${catTag(it)} ${describeGear(it, plus, q, w, inl)}${forgedTag(q, w, by, inl)}${it.beast ? `<br><span class="faint">Monster gear · in humanoid form: ${esc(it.human || it.name)}</span>` : ''}`;
+  if (isGear(it)) return `${catTag(it)} ${describeGear(it, plus, q, w, inl)}${forgedTag(q, w, by, inl)}${it.artifact ? `<br><span class="gear-myth">✦ Artifact: the only one in the world · ${giftText(it)}</span>` : ''}${it.beast ? `<br><span class="faint">Monster gear · in humanoid form: ${esc(it.human || it.name)}</span>` : ''}`;
   return describeGear(it, plus);
 }
 function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'weapon') {
     const fx = effectText(it, plus);
     const next = [3, 6, 9].find((n) => n > plus);
-    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
+    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next && !it.artifact ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
   }
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'seed') return '🌱 Plants one bed (E by an empty bed)';
   if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🐎 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
+  if (it.kind === 'boat') return `⛵ Yours to sail · ${BOATS[it.boat].cruise} m/s, ${BOATS[it.boat].full} m/s under full sail · needs water ${BOATS[it.boat].draft} m deep`;
   if (it.kind === 'egg') return '🥚 Set it down to hatch it (it needs the right place, and turning now and then)';
   if (it.kind === 'pet') return '🐣 Follows you everywhere while it is in your bag, and grows up into a beast you can fly';
   if (it.kind === 'stone') return `💠 Skill Stone · set it into Rare or better gear`;
   if (it.kind === 'coating') return `${EFFECTS[it.coat].icon} Coats a weapon for ${it.hits} hits (Blacksmith)`;
   if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${withQuality(upgraded(it.def || 0, plus), q)}${it.mdef ? ` · MDEF +${withQuality(upgraded(it.mdef, plus), q)}` : ''}`;
   if (it.kind === 'food') return [it.heal && (it.heal > 999 ? 'Fills HP' : `Restores ${it.heal} HP`), it.sp && (it.sp > 999 ? 'Fills SP' : `Restores ${it.sp} SP`), it.boost && `+${it.boost.sp} max SP for ${it.boost.minutes} min`,
-    it.buff && `+${it.buff.pct}% ${it.buff.stat === 'speed' ? 'speed' : it.buff.stat.toUpperCase()} for ${it.buff.minutes} min`, it.rest && (it.rest >= 100 ? 'Clears Fatigue' : `-${it.rest} Fatigue`)].filter(Boolean).join(' · ');
+    it.buff && (it.buff.stat === 'breath' ? `Breathe under water for ${it.buff.minutes} min` : `+${it.buff.pct}% ${it.buff.stat === 'speed' ? 'speed' : it.buff.stat.toUpperCase()} for ${it.buff.minutes} min`), it.rest && (it.rest >= 100 ? 'Clears Fatigue' : `-${it.rest} Fatigue`)].filter(Boolean).join(' · ');
   if (it.id === 'torch') return 'Hold it in the dark caves (T), or stand it in the ground; it keeps monsters away';
   if (it.rank != null) return `${rankTag(it)} Mined in the caves`;
   if (it.id === 'tent') return 'Sleep anywhere and clear your Fatigue';
@@ -146,7 +149,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
         ${myth ? `<p class="gear-myth">🌟 <b>${esc(myth.name)}</b> · ${esc(myth.text)}</p>` : ''}
         ${skills.length ? `<p class="bag-stat"><b>Skills set in it:</b> ${skills.map((k) => `${k.icon} ${esc(k.name)}`).join(', ')}</p>` : ''}
         ${isGear(it) && !myth && gearSkillSlots(it, plus) ? `<p class="bag-hint">Holds up to ${gearSkillSlots(it, plus)} skills from Skill Stones.</p>` : ''}
-        <p class="bag-hint">Price in the shop: ${money(it.price)}</p>
+        ${it.artifact ? '' : `<p class="bag-hint">Price in the shop: ${money(it.price)}</p>`}
         ${extra}
       </div></div>
     </div>`;
@@ -204,10 +207,11 @@ export function renderBag(el, game, selected) {
     if (e.id === 'firewood') actions.push(`<button type="button" class="gold-button small" data-campfire>Light a campfire here</button>`);
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
-    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`);
+    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`, `<button type="button" class="gold-button small" data-open="pets">Its stats and orders</button>`);
+    if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
-    else actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);
+    else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);
     details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {

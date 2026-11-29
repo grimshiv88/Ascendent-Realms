@@ -7,7 +7,10 @@ import * as P from './data/citypass.mjs';
 import { setServerNow } from './data/clock.mjs';
 import * as uniqueData from './data/unique.mjs';
 import { moveToNewWorld } from './data/world-layout.mjs';
-import { checkBirthdate, ageOf } from './data/birthdate.mjs';
+import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birthdate.mjs';
+import { TERMS_VERSION } from './data/terms.mjs';
+import { checkText } from './data/social.mjs';
+import * as A from './data/artifacts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -47,10 +50,14 @@ async function request(path, { method = 'GET', body } = {}) {
     try { again = sessionStorage.getItem('ar.verify-reload') === '1'; sessionStorage.setItem('ar.verify-reload', '1'); } catch { /* blocked */ }
     if (!again) location.reload();
   }
-  // the game's owner changed this character after it was loaded: load it again instead of saving over the change
-  if (res.status === 409 && data.reload) {
+  // the game's owner changed this character after it was loaded: the game takes the change in where you
+  // stand (main.js adminTake) instead of saving its older copy over it
+  if (res.status === 409 && data.adminChanged) window.dispatchEvent(new Event('ar-admin-change'));
+  // the game's terms changed (or the age rules stop this account) while playing: back to the title
+  // screen, which asks for them (once, so a refusal can't loop)
+  if (res.status === 403 && (data.needsTerms || data.tooYoung) && path !== 'api/me') {
     let again = false;
-    try { again = Date.now() - (Number(sessionStorage.getItem('ar.admin-reload')) || 0) < 15000; sessionStorage.setItem('ar.admin-reload', String(Date.now())); } catch { /* blocked */ }
+    try { again = sessionStorage.getItem('ar.terms-reload') === '1'; sessionStorage.setItem('ar.terms-reload', '1'); } catch { /* blocked */ }
     if (!again) location.reload();
   }
   // banned while playing: back to the title screen, where signing in shows why
@@ -62,6 +69,8 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 let adminRev = 0;
+// which of the owner's changes this game has taken in (the server says when there is a newer one)
+export const adminRevision = () => adminRev;
 
 // ---------- private cloud saves ----------
 // Inside the private preview page, accounts, characters and land are also kept in the page's own
@@ -127,6 +136,12 @@ async function cloudStart() {
     for (const c of previewCaves.all()) if (!caves.some((q) => q.cave === c.cave)) caves.push(c);
     storage.set('ar.preview.caves', JSON.stringify(caves));
     if (caves.length !== remoteCaves.length) await db.doc('world/caves').set({ caves }).catch(() => {});
+    // the charts of the uncharted lands: whoever charted a land first keeps it
+    const chartSnap = await db.doc('world/charts').get().catch(() => null);
+    const remoteCharts = chartSnap?.exists ? chartSnap.data().charts || {} : {};
+    const charts = { ...previewCharts.all(), ...remoteCharts };
+    storage.set('ar.preview.charts', JSON.stringify(charts));
+    if (Object.keys(charts).length !== Object.keys(remoteCharts).length) await db.doc('world/charts').set({ charts }).catch(() => {});
     // oil derricks: the copy with the latest collection wins
     const wells = new Map(previewOil.all().map((w) => [w.id, w]));
     for (const w of (oilSnap?.exists ? oilSnap.data().wells || [] : [])) if (!wells.has(w.id) || (w.last || 0) > (wells.get(w.id).last || 0)) wells.set(w.id, w);
@@ -175,6 +190,7 @@ const previewAccount = (a) => ({
   email: realEmail(a), username: a.username, character: a.character, emailVerified: !!a.verified, needsEmail: !realEmail(a),
   mustVerify: !realEmail(a) || (!a.verified && !a.welcomed), twofa: a.twofa || null, mail: true, preview: true,
   birthdate: a.birthdate || null, age: ageOf(a.birthdate), needsBirthdate: !a.birthdate, keys: a.keys || null, tutorialDone: !!a.tutorialDone,
+  ...ageRules(a.birthdate), termsVersion: a.terms || 0, needsTerms: (a.terms || 0) < TERMS_VERSION,
 });
 
 // Authenticator-app codes (TOTP, the same as server/totp.js), for the preview
@@ -217,19 +233,22 @@ const preview = {
     email = email.toLowerCase();
     return this.accounts().some((a) => a !== me && a.email !== me?.email && (a.email.toLowerCase() === email || (a.mail || '').toLowerCase() === email));
   },
-  async signUp({ email, password, username, remember, country, birthdate }) {
+  async signUp({ email, password, username, remember, country, birthdate, terms }) {
     email = (email || '').trim(); username = username.trim();
     if (!email) throw new Error('Please enter your email. It is needed to confirm your account and to get it back if you forget your password.');
     if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
     if (password.length < 8) throw new Error('Your password needs at least 8 characters.');
     if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) throw new Error('Usernames are 3 to 16 letters, numbers or underscores.');
+    if (checkText(username).words.length) throw new Error('Please choose a username without bad words.');
     const born = checkBirthdate(birthdate);
     if (born.error) throw new Error(born.error);
+    if (ageOf(born.date) < MIN_AGE) throw new Error(TOO_YOUNG);
+    if (Number(terms) !== TERMS_VERSION) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
     const list = this.accounts();
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
     const digest = await sha256(password);
-    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date };
+    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now() };
     list.push(acc);
     this.save(list, acc);
     token.set(`preview:${email}`, remember);
@@ -413,6 +432,14 @@ export async function setBirthdate(birthdate) {
   return request('api/birthdate', { method: 'POST', body: { birthdate } });
 }
 
+// the game's terms and privacy policy were read and accepted (data/terms.mjs)
+export async function acceptTerms(version) {
+  if (await isPreviewMode()) return updatePreviewAccount((acc) => { acc.terms = version; acc.termsAt = Date.now(); return { ok: true, account: previewAccount(acc) }; });
+  const r = await request('api/terms', { method: 'POST', body: { version } });
+  try { sessionStorage.removeItem('ar.terms-reload'); } catch { /* blocked */ }
+  return r;
+}
+
 // the tutorial for new players was finished or skipped: it isn't shown again on this account
 export async function setTutorialDone() {
   if (await isPreviewMode()) return updatePreviewAccount((acc) => { acc.tutorialDone = true; return { ok: true }; });
@@ -523,6 +550,13 @@ export async function resume() {
   }
 }
 
+// The character as the server has it now, after the game's owner changed it (null: none any more).
+// Asking also moves adminRevision on, so the game's next saves are taken.
+export async function freshCharacter() {
+  if (await isPreviewMode()) return null;
+  return (await request('api/me')).account?.character || null;
+}
+
 export async function signOut() {
   if (!(await isPreviewMode())) await request('api/signout', { method: 'POST' }).catch(() => {});
   token.remove();
@@ -628,6 +662,7 @@ export async function fall() {
     return updatePreviewAccount((acc) => {
       if (!acc.character) return { error: 'No character yet.' };
       forgetPreviewCults(acc.username);
+      previewArtifacts.giveBack(acc.character.name);
       acc.fallen = fallenKeep(acc.character);
       acc.character = null;
       return { ok: true, kept: acc.fallen };
@@ -649,12 +684,58 @@ export async function saveLocation(loc) {
 export async function saveProgress(progress) {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
-      if (acc.character) Object.assign(acc.character, progress);
+      if (acc.character) Object.assign(acc.character, progress, { inventory: A.settleBag(progress.inventory, previewArtifacts.of(acc.character.name)) });
       if (progress.country !== undefined) acc.country = progress.country || null; // (kept for the next life too)
       return { ok: true };
     });
   }
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
+}
+
+// ---------- the Artifacts (see data/artifacts.mjs) ----------
+// Preview: who bears each one is a small document of its own in the page's database, read again
+// before every claim and written at once, so two devices can't both take the same artifact.
+const previewArtifacts = {
+  held() { try { return JSON.parse(storage.get('ar.preview.artifacts')) || {}; } catch { return {}; } },
+  of(name) { return Object.entries(this.held()).filter(([, h]) => h.name === name).map(([id]) => id); },
+  async sync() {
+    if (!cloud) return;
+    try { const snap = await cloud.doc('world/artifacts').get(); if (snap.exists) storage.set('ar.preview.artifacts', JSON.stringify(snap.data().held || {})); } catch (e) { console.warn('Could not read the artifacts', e?.code || e); }
+  },
+  async save(held) {
+    storage.set('ar.preview.artifacts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/artifacts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  // a character who died for good: theirs go back to their guardians
+  giveBack(name) {
+    const held = this.held();
+    const mine = this.of(name);
+    for (const id of mine) delete held[id];
+    if (mine.length) this.save(held);
+  },
+};
+// Every artifact, where the legends put it, who bears it, and which are yours
+export async function artifactsList() {
+  if (await isPreviewMode()) {
+    await previewArtifacts.sync();
+    return { ok: true, artifacts: A.legends(Object.fromEntries(Object.entries(previewArtifacts.held()).map(([id, h]) => [id, h.name]))), mine: previewArtifacts.of(previewMe().character?.name) };
+  }
+  return request('api/artifacts');
+}
+// You have just beaten the artifact's guardian: take it, if it still rests there
+export async function artifactClaim(id) {
+  if (await isPreviewMode()) {
+    await previewArtifacts.sync();
+    const held = previewArtifacts.held();
+    const c = previewMe().character;
+    if (held[id]) return { ok: true, won: false, mine: held[id].name === c.name, bearer: held[id].name };
+    const bar = A.claimBar(id, c, previewArtifacts.of(c.name));
+    if (bar) throw new Error(bar);
+    held[id] = { name: c.name, since: Date.now() };
+    await previewArtifacts.save(held);
+    return { ok: true, won: true, held: previewArtifacts.of(c.name) };
+  }
+  return request('api/artifacts', { method: 'POST', body: { id } });
 }
 
 // ---------- land ----------
@@ -702,6 +783,31 @@ export async function caveBuy(id) {
     });
   }
   return request('api/caves/buy', { method: 'POST', body: { cave: id } });
+}
+
+// ---------- the charts of the uncharted lands (data/discovery.mjs) ----------
+const previewCharts = {
+  all() { try { return JSON.parse(storage.get('ar.preview.charts')) || {}; } catch { return {}; } },
+  save(charts) { storage.set('ar.preview.charts', JSON.stringify(charts)); cloudPush('world/charts', { charts }); },
+};
+export async function chartList() {
+  if (await isPreviewMode()) return { ok: true, charts: previewCharts.all() };
+  return request('api/charts');
+}
+// Chart a land you found: how = 'claim' (make it yours) or 'sell' (to the Guild, for everyone's map)
+export async function chartLand(isle, how, name) {
+  if (await isPreviewMode()) {
+    const D = await import('./data/discovery.mjs');
+    return updatePreviewAccount((acc) => {
+      const charts = D.cleanCharts(previewCharts.all());
+      const r = D.chartLand(charts, acc.character, { isle, how, name });
+      if (r.error) throw new Error(r.error);
+      acc.character.coins += r.reward;
+      previewCharts.save(charts);
+      return { ok: true, reward: r.reward, coins: acc.character.coins, charts };
+    });
+  }
+  return request('api/charts', { method: 'POST', body: { isle, how, name } });
 }
 
 // ---------- houses for sale at the Real Estate office of each great city ----------
@@ -811,11 +917,18 @@ export async function landBuy(list, purpose, at) {
       const check = R.checkPurchase(list, {
         owned: new Set(plots.map((p) => `${p.ix},${p.iz}`)),
         mine: new Set(plots.filter((p) => p.owner === acc.character.name).map((p) => `${p.ix},${p.iz}`)),
-        at,
+        at, me: acc.character.name,
       });
       if (check.error) throw new Error(check.error);
       spend(check.total);
       for (const p of list) plots.push({ ix: p.ix, iz: p.iz, owner: acc.character.name, purpose, flat: null });
+      // a mini-continent's founder used some of their free plots
+      if (Object.keys(check.grants).length) {
+        const charts = previewCharts.all();
+        for (const [isle, n] of Object.entries(check.grants)) if (charts[isle]?.founder) charts[isle].grant = Math.max(0, charts[isle].grant - n);
+        previewCharts.save(charts);
+        R.setLandCharts(charts);
+      }
     });
   }
   return request('api/land/buy', { method: 'POST', body: { plots: list, purpose } });
@@ -878,10 +991,11 @@ export async function landPrepareMany(list, how = 'flatten') {
 export async function landBuild(body) {
   if (await isPreviewMode()) {
     const BM = await import('./data/building.mjs');
+    const { knownOf } = await import('./data/discoveries.mjs');
     return previewLand.run((plots, acc, spend) => {
       const mine = plots.filter((p) => p.owner === acc.character.name);
       for (const p of mine) p.pieces ||= [];
-      const r = BM.applyBuild(mine, body, acc.character.cls, Date.now());
+      const r = BM.applyBuild(mine, body, acc.character.cls, Date.now(), knownOf(acc.character));
       if (r.error) throw new Error(r.error);
       spend(r.cost);
       for (const [k, pieces] of r.byPlot) mine.find((q) => `${q.ix},${q.iz}` === k).pieces = pieces;
@@ -1525,6 +1639,14 @@ export async function presence(spot) {
   if (await isPreviewMode()) return { players: [], preview: true };
   return request('api/presence', { method: 'POST', body: spot });
 }
+// The sign-in token, for the live connection to the game's own server (see live.js)
+export const liveToken = () => token.get();
+// Prayer times where you are, from the server's live source (null in the preview page, which has no
+// server: the game then works them out itself, see data/prayer.mjs)
+export async function prayerTimes({ lat, lon }, country) {
+  if (await isPreviewMode()) return null;
+  return request(`api/prayer?lat=${Number(lat)}&lon=${Number(lon)}&country=${encodeURIComponent(country || '')}`);
+}
 // For admins: everyone in the world right now, and where they are
 export async function onlineNow() {
   if (await isPreviewMode()) return { players: [] };
@@ -1539,6 +1661,12 @@ export async function presenceLeave() {
 export async function voicePass() {
   if (await isPreviewMode()) throw new Error('Voice chat works on the live game only, not in this preview.');
   return request('api/voice/pass', { method: 'POST', body: {} });
+}
+
+// what you said in voice chat, written down by the browser, checked for bad words (a strong one bans you)
+export async function voiceHeard(text) {
+  if (await isPreviewMode()) return { ok: true };
+  return request('api/voice/heard', { method: 'POST', body: { text } });
 }
 
 // ---------- the Colosseum: duels and the Weekly Championship (see server/arena.js) ----------

@@ -7,6 +7,7 @@
 // may pass. Your pass is the highest of:
 //   - where you were born (a family in the Dump, the Common Quarter or the Noble Quarter),
 //   - your level (PASS_LEVEL),
+//   - a job in a great city (data/jobs.mjs): the Common Quarter, where the work is,
 //   - a house you own in the city (a house on a ring lets you in to that ring),
 //   - a crown or an empire (Kings and Emperors may go anywhere),
 //   - a pass granted by the realm's admins (c.cityAccess: 'common', 'noble' or 'castle').
@@ -15,6 +16,7 @@
 // Anyone stopped at a gate can buy a day pass for that ring (DAY_PASS, for one day of the realm).
 import { cityHouses } from './birth.mjs';
 import { DAY_MS } from './clock.mjs';
+import { jobOf } from './jobs.mjs';
 
 export const PASS_ORDER = ['dump', 'common', 'noble', 'castle'];
 export const PASS_NAME = { dump: 'The Dump', common: 'Common Quarter', noble: 'Noble Quarter', castle: 'Castle Hill' };
@@ -51,6 +53,7 @@ export function cityPass(c, perks = {}) {
   let tier = born, why = born === 'dump' ? 'Born in the Dump' : born === 'noble' ? 'Born to a noble house' : 'Born in the Common Quarter';
   const up = (t, w) => { if (rankOf(t) > rankOf(tier)) { tier = t; why = w; } };
   for (const t of ['common', 'noble', 'castle']) if ((c?.level || 1) >= PASS_LEVEL[t]) up(t, `Level ${PASS_LEVEL[t]}`);
+  if (jobOf(c)) up('common', 'Works in the city');
   for (const t of perks.homes || []) up(t, 'Owns a house there');
   if (perks.crowned) up('castle', perks.crowned === true ? 'Crowned' : perks.crowned);
   if (PASS_ORDER.includes(c?.cityAccess)) up(c.cityAccess, 'Granted by the realm');
