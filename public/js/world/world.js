@@ -255,15 +255,33 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     };
     if (s.kind === 'tower') {
       const T = s.theme;
+      // every floor's stair up stays sealed until that floor's monsters are all beaten
+      const left = built.spots.map(() => 0);
       built.spots.forEach((floor, f) => {
         const kinds = T.floors[Math.min(T.floors.length - 1, Math.floor((f / s.floors) * T.floors.length))];
         const lvl = floorLevel(s, f);
-        floor.forEach(([x, y, z], k) => { if (k < 2 || f >= s.floors / 2) put(kinds[k % kinds.length], lvl + Math.round(Math.random() * 4 - 2), x, y, z, { title: `${s.name} · Floor ${f + 1}` }); });
+        built.setSealed(f, true);
+        floor.forEach(([x, y, z], k) => {
+          if (k >= 2 && f < s.floors / 2) return;
+          left[f]++;
+          put(kinds[k % kinds.length], lvl + Math.round(Math.random() * 4 - 2), x, y, z, { title: `${s.name} · Floor ${f + 1}` }).onDeath = () => {
+            if (--left[f] > 0) return;
+            q.built?.setSealed(f, false);
+            say(`Floor ${f + 1} of the ${s.name} is cleared! The stair up to ${f + 1 === s.floors ? 'the roof' : `Floor ${f + 2}`} is open`, 'exp');
+          };
+        });
       });
       if (holdHome(s.id)) {
         const [x, y, z] = built.warden;
         const lvl = wardenLevel(s);
         const w = put(T.warden, lvl, x, y, z, { boss: true, title: `Warden of the ${s.name}`, maxHp: Math.round((8 + lvl * 3.5) * 4), hp: Math.round((8 + lvl * 3.5) * 4) });
+        // (nobody flies up to the roof past the floors: the Warden can't be hurt while one is uncleared)
+        let told = 0;
+        w.shielded = () => {
+          const on = left.some((n) => n > 0);
+          if (on && performance.now() - told > 4000) { told = performance.now(); say(`The Warden is shielded until every floor of the ${s.name} is cleared`); }
+          return on;
+        };
         w.onDeath = reward(`The Warden of the ${s.name}`);
       }
     } else {

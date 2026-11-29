@@ -224,6 +224,28 @@ export function buildTower(site) {
   B.g.position.set(cx, F, cz);
 
   const walk = solidFloors(cx, F, cz, P + steps + 2, B.floors, B.ramps);
+  // Each stair is sealed by a lid of light over its top until the floor it leaves is cleared
+  // (setSealed): nothing walks or flies up through it. lids[f] closes the stair up from floor f.
+  const lidMat = new THREE.MeshStandardMaterial({ color: T.glow, emissive: T.glow, emissiveIntensity: 1.3, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+  const lids = [];
+  for (let f = 0; f < N; f++) {
+    const [z0, z1] = stairZ(f), y = (f + 1) * H;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * STAIR_A, z1 - z0), lidMat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, y - 0.4, (z0 + z1) / 2);
+    B.g.add(mesh);
+    lids.push({ z0, z1, y, mesh });
+  }
+  // the sealed lid over (x, z) whose underside is between `lo` and `hi` (the tower's own heights)
+  const lidOver = (x, z, lo, hi) => {
+    const lx = x - cx, lz = z - cz;
+    if (lx < -STAIR_A || lx > STAIR_A) return null;
+    for (const l of lids) if (l.mesh.visible && lz >= l.z0 && lz <= l.z1 && l.y - 0.8 >= lo && l.y - 0.8 < hi) return l;
+    return null;
+  };
+  const blockAt = (x, z, feet, head) => walk.blockAt(x, z, feet, head) || !!lidOver(x, z, feet - F, head - F);
+  const ceilAt = (x, z, head) => { const l = lidOver(x, z, head - F - 0.05, Infinity); return Math.min(walk.ceilAt(x, z, head), l ? F + l.y - 0.8 : Infinity); };
+  const setSealed = (f, on) => { if (lids[f]) lids[f].mesh.visible = on; };
   // where the monsters stand on each floor (world x, y, z), the Warden's place and the chest
   const spots = [];
   for (let f = 0; f < N; f++) {
@@ -231,7 +253,7 @@ export function buildTower(site) {
     spots.push([[cx - 5, F + f * H, cz + side * 2], [cx + 5, F + f * H, cz + side * 12], [cx, F + f * H, cz + side * 14]]);
   }
   const warden = [cx - 3, F + top, cz + 2];
-  return { group: B.g, solid: B.solids, ...walk, spots, warden, chest: { x: cx + 8, y: F + top, z: cz + 6 }, top: F + top, ground: F, door: { x: cx, z: cz + S + 3 } };
+  return { group: B.g, solid: B.solids, floorAt: walk.floorAt, blockAt, ceilAt, setSealed, spots, warden, chest: { x: cx + 8, y: F + top, z: cz + 6 }, top: F + top, ground: F, door: { x: cx, z: cz + S + 3 } };
 }
 
 // ---------- the camp ----------
