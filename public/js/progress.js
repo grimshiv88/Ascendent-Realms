@@ -971,13 +971,23 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return q.reward;
     },
     // Called when you defeat a monster or move: returns titles of quests that just became complete
-    questKill(kind, level = 0) {
+    // `boss`: it was a boss (a chief, a Warden, a cave boss...), for Boss Hunt quests
+    questKill(kind, level = 0, boss = false) {
       const ready = [];
-      const counts = (q) => q.accepted && ((q.type === 'hunt' && q.kind === kind) || (q.type === 'slay' && level >= q.min));
+      const counts = (q) => q.accepted && ((q.type === 'hunt' && q.kind === kind) || (q.type === 'slay' && level >= q.min) || (q.type === 'boss' && boss));
       for (const q of [...(c.quests || []), ...(c.guildQuests || [])]) {
         if (counts(q) && q.have < q.need) { q.have += 1; if (q.have >= q.need) ready.push(q.title); }
       }
       if (ready.length || [...(c.quests || []), ...(c.guildQuests || [])].some(counts)) changed('quests');
+      return ready;
+    },
+    // Called when you clear a den (a camp, a village, a cave) or a tower: `what` is 'den' or 'tower'
+    questClear(what) {
+      const ready = [];
+      for (const q of [...(c.quests || []), ...(c.guildQuests || [])]) {
+        if (q.accepted && q.type === 'clear' && q.what === what && q.have < q.need) { q.have += 1; if (q.have >= q.need) ready.push(q.title); }
+      }
+      if (ready.length || [...(c.quests || []), ...(c.guildQuests || [])].some((q) => q.accepted && q.type === 'clear' && q.what === what)) changed('quests');
       return ready;
     },
     questVisit(x, z) {

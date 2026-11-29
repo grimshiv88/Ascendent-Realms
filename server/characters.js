@@ -323,7 +323,7 @@ async function saveProgress(accountId, p) {
   const cleanQuests = (list, max) => {
     const quests = [];
     for (const q of Array.isArray(list) ? list.slice(0, max) : []) {
-      if (!['hunt', 'slay', 'gather', 'explore'].includes(q?.type)) continue;
+      if (!['hunt', 'slay', 'gather', 'explore', 'clear', 'boss'].includes(q?.type)) continue;
       const r = q.reward || {};
       const clean = {
         type: q.type, need: int(q.need, 1, 100), have: int(q.have, 0, 100), accepted: q.accepted === true,
@@ -333,6 +333,7 @@ async function saveProgress(accountId, p) {
       if (q.type === 'hunt') clean.kind = str(q.kind, 32);
       if (q.type === 'slay') clean.min = int(q.min, 1, 10000);
       if (q.type === 'gather') clean.item = str(q.item, 32);
+      if (q.type === 'clear') clean.what = ['den', 'tower'].includes(q.what) ? q.what : null;
       if (q.type === 'explore') clean.place = { x: int(q.place?.x, -1e6, 1e6), z: int(q.place?.z, -1e6, 1e6), r: int(q.place?.r, 1, 1000) };
       const flat = JSON.stringify(clean);
       if (flat.includes('null')) continue;

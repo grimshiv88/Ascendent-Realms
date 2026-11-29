@@ -2,6 +2,7 @@
 import { RACES, CLASSES, changeClass, changeRace } from './data/game-data.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
+import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
@@ -256,6 +257,7 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    level: () => character?.level,
   };
   // what lifts your City Pass besides birth and level (see data/citypass.mjs): houses you own, a crown
   const passPerks = () => {
@@ -1703,7 +1705,8 @@ function startGame(character) {
       if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => location.reload()); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
-      if (type === 'kill') for (const title of game.questKill(data.kind, data.level)) questReady(title);
+      if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
+      if (type === 'cleared') for (const title of game.questClear(data.what)) questReady(title);
       // life skills that grow from what just happened in the world (data/lifeskills.mjs)
       if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
       if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
@@ -2118,7 +2121,9 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level });
+  // a boss's name, level and health at the top of the screen while you are near it
+  createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
   // character), after the welcome. It can be skipped, and played again from Settings.
   const who = (myAccount?.username || character.name || '').toLowerCase();

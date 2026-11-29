@@ -1686,3 +1686,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .pet-order:focus-visible { outline: 2px solid #fff3cf; outline-offset: 2px; }
 .pet-fallen, .pet-free { margin: 8px 0; padding: 8px 10px; border: 1px solid #d2483a; border-radius: 4px; color: #ffd0c8; background: #2a0d08; }
 .pet-msg { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--gold-3); border-radius: 4px; color: #fff3cf; }
+
+/* The boss bar at the top middle of the screen (bossbar.js); the area name and messages make room for it */
+.boss-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(560px, calc(100% - 32px)); pointer-events: none; text-align: center; color: #f5e6c0; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9); }
+.boss-bar[hidden], #game:has(> #overlay:not(.hidden)) .boss-bar { display: none; }
+.boss-bar .bb-title { display: flex; justify-content: center; align-items: baseline; gap: 10px; font: 700 1.05rem 'Cinzel', Georgia, serif; letter-spacing: 0.05em; }
+.boss-bar .bb-title span { font: 700 0.85rem 'Oswald', sans-serif; color: #f5c84c; }
+.boss-bar .bb-track { height: 12px; margin-top: 4px; border: 1px solid #c8921a; border-radius: 3px; background: rgba(20, 6, 4, 0.85); overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+.boss-bar .bb-track i { display: block; height: 100%; background: linear-gradient(180deg, #e8402a, #8a1a10); transform-origin: left center; transition: transform 0.2s; }
+.boss-bar .bb-hp { margin-top: 2px; font: 600 0.75rem 'Oswald', sans-serif; color: #e8d8b0; }
+.boss-near #area { top: 78px; }
+.boss-near .notices { top: 120px; }
+@media (max-width: 700px) { .boss-near #area { top: 150px; } }
