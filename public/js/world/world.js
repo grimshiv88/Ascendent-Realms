@@ -3881,6 +3881,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setLandMode(v) { plots.setMode(v); },
     get landMode() { return plots.on; },
     selectPlot(p) { return plots.select(p); },
+    plotInfo(p) { return plots.info(p); },
     choosePlots(list) { plots.setChosen(list); },
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
