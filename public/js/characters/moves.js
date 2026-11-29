@@ -170,3 +170,22 @@ export function endSwim(body) {
   for (const l of rig.legs || []) l.hip.rotation.z = 0;
   if (rig.swim) rig.swim.a = 0;
 }
+
+// The dodge roll: down into a tuck, once round forward over the shoulders, and back up on your
+// feet. k runs 0 -> 1 over the roll; the body turns about the middle of the ball it makes, so it
+// stays where the game puts it. At k = 1 it is upright again (nothing left tipped).
+export function poseRoll(body, x, feetY, z, heading, k) {
+  const rig = body.userData.rig;
+  const H = rig.root.userData.height || body.userData.height || 1.7;
+  const tuck = seg(k, 0, 0.18) * (1 - seg(k, 0.78, 1));
+  if (rig.legs) for (const leg of rig.legs) { leg.hip.rotation.x = -1.7 * tuck; if (leg.knee) leg.knee.rotation.x = 2.1 * tuck; }
+  if (rig.arms) for (const arm of rig.arms) { arm.shoulder.rotation.x = -1.2 * tuck; if (arm.elbow) arm.elbow.rotation.x = -1.6 * tuck; }
+  if (rig.spine) rig.spine.rotation.x = (rig.spineX0 ?? 0) + 0.7 * tuck;
+  if (rig.head) { rig.headX0 ??= rig.head.rotation.x; rig.head.rotation.x = rig.headX0 + 0.5 * tuck; }
+  const a = Math.PI * 2 * seg(k, 0.12, 0.82);
+  const c = H * L(0.5, 0.3, tuck); // the middle of the body, lower while curled up
+  body.rotation.order = 'YXZ';
+  body.rotation.set(k >= 1 ? 0 : a, heading, 0);
+  const lift = c * (1 - Math.cos(a)) * 0.15; // (the shoulders roll over the ground, not into it)
+  body.position.set(x - Math.sin(heading) * c * Math.sin(a), feetY + lift + c - c * Math.cos(a), z - Math.cos(heading) * c * Math.sin(a));
+}
