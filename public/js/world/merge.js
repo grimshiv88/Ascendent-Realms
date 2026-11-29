@@ -14,7 +14,12 @@ import * as THREE from 'three';
 let leanDetail = false;
 export function setLeanDetail(on) { leanDetail = !!on; }
 
-export function mergeStill(group, { cell = 0 } = {}) {
+export function mergeStill(group, opts) { return finish(mergeStillSteps(group, opts)); }
+// Run steps to the end (a city is built a few steps a frame while you are still far off: see
+// buildCitySteps in city.js; close by, or after a portal, it is built all at once)
+export function finish(it) { let r; do r = it.next(); while (!r.done); return r.value; }
+// mergeStill a step at a time: it pauses (yields) every few hundred pieces
+export function* mergeStillSteps(group, { cell = 0 } = {}) {
   group.updateMatrixWorld(true);
   const toLocal = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map();
@@ -30,30 +35,34 @@ export function mergeStill(group, { cell = 0 } = {}) {
   };
   walk(group, false);
   const tmp = new THREE.Vector3();
+  let n = 0;
   for (const [m, det] of meshes) {
-    if (det && leanDetail) { m.parent.remove(m); continue; }
-    const geo = toFlat(m.geometry);
-    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toLocal, m.matrixWorld));
+    if (++n % 400 === 0) yield;
+    m.parent.remove(m);
+    if (det && leanDetail) continue;
+    // (each piece is only measured and sorted here: its corners are written straight into the joined
+    // mesh below, with no copy of every piece made first; that took most of a city's build time)
+    const at = new THREE.Matrix4().multiplyMatrices(toLocal, m.matrixWorld);
     let key = '';
     if (cell) {
-      geo.computeBoundingSphere();
-      tmp.copy(geo.boundingSphere.center);
+      const g = m.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      tmp.copy(g.boundingSphere.center).applyMatrix4(at);
       key = `${Math.floor(tmp.x / cell)},${Math.floor(tmp.z / cell)}`;
     }
     const look = sharedLook(m.material);
     const k = `${look.mat.uuid}|${key}|${det ? 1 : 0}`;
-    if (!buckets.has(k)) buckets.set(k, { mat: look.mat, det, geos: [], tints: look.tint ? [] : null });
-    const b = buckets.get(k);
-    b.geos.push(geo);
-    b.tints?.push(look.tint);
-    m.parent.remove(m);
+    if (!buckets.has(k)) buckets.set(k, { mat: look.mat, det, parts: [] });
+    buckets.get(k).parts.push({ geo: m.geometry, at, tint: look.tint });
   }
   // empty groups left behind
   const empty = [];
   group.traverse((o) => { if (o !== group && !o.isMesh && !o.children.length && !o.userData.keep) empty.push(o); });
   for (const o of empty) o.parent?.remove(o);
-  for (const { mat, det, geos, tints } of buckets.values()) {
-    const mesh = new THREE.Mesh(join(geos, !!mat.map, tints), mat);
+  let size = 0;
+  for (const { mat, det, parts } of buckets.values()) {
+    if ((size += parts.length) > 400) { size = 0; yield; }
+    const mesh = new THREE.Mesh(yield* bake(parts, !!mat.map), mat);
     mesh.castShadow = !det; mesh.receiveShadow = true;
     if (det) mesh.userData.detailFar = true;
     else if (cell) mesh.userData.cellFar = true; // a whole patch of the city: hidden when far (showDetail)
@@ -72,14 +81,12 @@ function joinInto(mover) {
   const toLocal = new THREE.Matrix4().copy(mover.matrixWorld).invert();
   const byMat = new Map();
   for (const m of parts) {
-    const geo = toFlat(m.geometry);
-    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toLocal, m.matrixWorld));
     if (!byMat.has(m.material)) byMat.set(m.material, []);
-    byMat.get(m.material).push(geo);
+    byMat.get(m.material).push({ geo: m.geometry, at: new THREE.Matrix4().multiplyMatrices(toLocal, m.matrixWorld), tint: null });
     m.parent.remove(m);
   }
-  for (const [mat, geos] of byMat) {
-    const mesh = new THREE.Mesh(join(geos, !!mat.map), mat);
+  for (const [mat, list] of byMat) {
+    const mesh = new THREE.Mesh(finish(bake(list, !!mat.map)), mat);
     mesh.castShadow = true; mesh.receiveShadow = true;
     mover.add(mesh);
   }
@@ -98,12 +105,6 @@ export function showDetail(group, x, z, far = 90, cellFar = Infinity) {
   }
 }
 
-function toFlat(g) {
-  const out = g.index ? g.toNonIndexed() : g.clone();
-  for (const k of Object.keys(out.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') out.deleteAttribute(k);
-  return out;
-}
-
 // Houses come in many colours of the same few materials (plaster, timber, tiles, stone...). One
 // mesh per colour per square of ground made a city about a thousand draw calls, so plain colours
 // share one white material each and the colour goes on the corners of the shapes (vertex colours).
@@ -118,22 +119,53 @@ function sharedLook(m) {
   return { mat: s, tint: m.color };
 }
 
-function join(geos, withUv, tints = null) {
+// Things that never move again (a city's merged stone, the trees of a tile): their place is worked
+// out once, and the game stops working it out again every frame for each of them (with ~14,000
+// things in a city that was the biggest steady cost of a frame). Anything moving is left alone: a
+// character (rig, or a townsperson built when near), a piece marked userData.moves, a light. Code that
+// later turns or moves a frozen thing must call its updateMatrix() (see the doors in city.js).
+export function freezeStill(o) {
+  if (o.userData.rig || o.userData.make || o.userData.moves || o.isLight) return;
+  o.updateMatrix();
+  o.matrixAutoUpdate = false;
+  for (const c of o.children) freezeStill(c);
+}
+// The same, all at once (a townsperson's still parts: see bakeCharacter in crowd.js)
+export const joinParts = (parts, withUv) => finish(bake(parts, withUv));
+// One mesh from many pieces: each piece's corners (one per corner of every triangle, so no index),
+// moved by its matrix `at`, with its normals turned to match and, if `tint`, its colour on every corner
+const nm = new THREE.Matrix3();
+function* bake(parts, withUv) {
   let n = 0;
-  for (const g of geos) n += g.attributes.position.count;
+  for (const p of parts) n += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
   const uv = withUv ? new Float32Array(n * 2) : null;
-  const col = tints ? new Float32Array(n * 3) : null;
-  let at = 0;
-  geos.forEach((g, i) => {
-    const c = g.attributes.position.count;
-    pos.set(g.attributes.position.array, at * 3);
-    if (g.attributes.normal) nor.set(g.attributes.normal.array, at * 3);
-    if (uv && g.attributes.uv) uv.set(g.attributes.uv.array, at * 2);
-    if (col) { const t = tints[i]; for (let v = at; v < at + c; v++) { col[v * 3] = t.r; col[v * 3 + 1] = t.g; col[v * 3 + 2] = t.b; } }
-    at += c;
-    g.dispose();
-  });
+  const col = parts.some((p) => p.tint) ? new Float32Array(n * 3) : null;
+  let o = 0;
+  let since = 0;
+  for (const { geo, at, tint } of parts) {
+    if ((since += geo.index ? geo.index.count : geo.attributes.position.count) > 20000) { since = 0; yield; }
+    const P = geo.attributes.position, N = geo.attributes.normal, U = uv && geo.attributes.uv;
+    const idx = geo.index?.array, count = idx ? idx.length : P.count;
+    const e = at.elements;
+    const n3 = nm.getNormalMatrix(at).elements;
+    for (let i = 0; i < count; i++, o++) {
+      const v = idx ? idx[i] : i;
+      const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
+      const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      pos[o * 3] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+      pos[o * 3 + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+      pos[o * 3 + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      if (N) {
+        const a = N.getX(v), b = N.getY(v), c = N.getZ(v);
+        const nx = n3[0] * a + n3[3] * b + n3[6] * c, ny = n3[1] * a + n3[4] * b + n3[7] * c, nz = n3[2] * a + n3[5] * b + n3[8] * c;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        nor[o * 3] = nx / l; nor[o * 3 + 1] = ny / l; nor[o * 3 + 2] = nz / l;
+      }
+      if (U) { uv[o * 2] = U.getX(v); uv[o * 2 + 1] = U.getY(v); }
+      if (col && tint) { col[o * 3] = tint.r; col[o * 3 + 1] = tint.g; col[o * 3 + 2] = tint.b; }
+    }
+  }
   const merged = new THREE.BufferGeometry();
   merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));

@@ -135,10 +135,24 @@ function sizeFor(m) { for (const [k, s] of Object.entries(TEX_SIZE)) if (m.map =
 // small parts (window frames, braces, rails) are marked as detail: the city stops drawing them far away
 let DETAIL = false;
 const detail = (f) => { const was = DETAIL; DETAIL = true; f(); DETAIL = was; };
+// (boxes of the same size share one shape: a city has thousands of the same window frame, and
+// making each anew was a third of the time the Central City took to build. Nothing changes a box's
+// shape after this, and mergeStill copies the corners out, so sharing is safe)
+const BOXES = new Map();
+function boxGeo(w, h, d, tex) {
+  const k = `${w},${h},${d},${tex}`;
+  let geo = BOXES.get(k);
+  if (!geo) {
+    if (BOXES.size > 6000) BOXES.clear(); // (one-off sizes, like a shack's uneven planks, don't pile up)
+    geo = new THREE.BoxGeometry(w, h, d);
+    if (tex) project(geo, tex);
+    geo.computeBoundingSphere();
+    BOXES.set(k, geo);
+  }
+  return geo;
+}
 function box(g, w, h, d, m, x, y, z, rot = null) {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  if (m.map) project(geo, sizeFor(m));
-  const mesh = new THREE.Mesh(geo, m);
+  const mesh = new THREE.Mesh(boxGeo(w, h, d, m.map ? sizeFor(m) : 0), m);
   mesh.position.set(x, y, z);
   if (rot) mesh.rotation.set(rot[0] || 0, rot[1] || 0, rot[2] || 0);
   if (DETAIL) mesh.userData.detail = true;
