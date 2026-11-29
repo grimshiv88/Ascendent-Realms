@@ -183,6 +183,7 @@ function humanoid(P, mats) {
 function headFeatures(rig, mats, f) {
   const { head, headR: r } = rig;
   if (f.snout) {
+    rig.snout = true; // a helm leaves the muzzle clear
     const len = r * f.snout;
     const snout = ellipsoid(r * (f.snoutWide || 0.48), r * 0.42, len, f.snoutMat || mats.skin);
     snout.position.set(0, -r * 0.18, r * 0.55 + len * 0.55);
@@ -226,6 +227,7 @@ function headFeatures(rig, mats, f) {
         ear.scale.z *= 0.5;
         ear.rotation.z = side * -0.3;
         ear.position.set(side * r * 0.55, r * 1.0, -r * 0.15);
+        ear.userData.under = 'helm';
       } else {
         ear = ellipsoid(r * 0.14, r * 0.22, r * 0.1, mats.skin);
         ear.position.set(side * r * 0.95, r * 0.05, 0);
@@ -236,6 +238,7 @@ function headFeatures(rig, mats, f) {
   if (f.hair === 'long' || f.hair === 'curly' || f.hair === 'crest') {
     const cap = ellipsoid(r * 0.97, r * 0.8, r * 1.02, mats.accent);
     cap.position.set(0, r * 0.3, -r * 0.08);
+    cap.userData.under = 'helm'; // the hair on top goes under a helm; long hair still falls behind
     head.add(cap);
     if (f.hair === 'long') {
       const fall = ellipsoid(r * 0.75, r * 1.5, r * 0.35, mats.accent);
@@ -247,6 +250,7 @@ function headFeatures(rig, mats, f) {
         const a = (i / 9) * TAU;
         const c = ellipsoid(r * 0.28, r * 0.28, r * 0.28, mats.accent);
         c.position.set(Math.cos(a) * r * 0.75, r * 0.45 + Math.sin(a * 2) * r * 0.1, Math.sin(a) * r * 0.75 - r * 0.1);
+        c.userData.under = 'helm';
         head.add(c);
       }
     }
@@ -303,6 +307,7 @@ function crown(head, r, mats, points = 5) {
     g.add(p);
   }
   g.position.y = r * 0.75;
+  g.userData.under = 'helm'; // a helm takes the crown's place
   head.add(g);
 }
 
@@ -324,6 +329,7 @@ function shoulderPads(rig, H, mats) {
     const k = rig.padScale || 1;
     const pad = ellipsoid(H * 0.075 * k, H * 0.045 * k, H * 0.07 * k, mats.metal);
     pad.position.set(a.side * H * 0.012 * (k - 1), H * 0.02 * k, 0);
+    pad.userData.under = 'body'; // body armour has shoulder pieces of its own
     a.shoulder.parent.add(pad);
   }
 }
@@ -542,6 +548,7 @@ function dress(rig, raceId) {
       c.scale.copy(part.scale).multiplyScalar(1.07);
       c.position.copy(part.position);
       c.castShadow = true;
+      c.userData.under = 'body'; // worn body armour takes the shirt's place
       part.parent.add(c);
     }
     // muscle shapes sit under the shirt
@@ -551,6 +558,7 @@ function dress(rig, raceId) {
       const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.047 * bulk, H * 0.042 * bulk, a.len * 0.6, 14), shirt);
       sleeve.position.y = -a.len * 0.28;
       sleeve.castShadow = true;
+      sleeve.userData.under = 'body'; // body armour brings its own sleeves
       a.shoulder.add(sleeve);
     }
   }
@@ -570,6 +578,7 @@ function dress(rig, raceId) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.044 * bulk, H * 0.036 * bulk, leg.shinLen * 0.55, 14), boot);
       b.position.y = -leg.shinLen * 0.75;
       b.castShadow = true;
+      b.userData.under = 'feet';
       leg.knee.add(b);
     }
   }
@@ -579,15 +588,18 @@ function dress(rig, raceId) {
     skirt.material.side = THREE.DoubleSide;
     skirt.position.y = -H * 0.045;
     skirt.castShadow = true;
+    skirt.userData.under = 'body';
     rig.hips.add(skirt);
   }
   const belt = new THREE.Mesh(new THREE.TorusGeometry(H * 0.105 * bulk, H * 0.012, 8, 28), clothMat('#2a1e14'));
   belt.rotation.x = Math.PI / 2;
   belt.position.y = H * 0.025;
   belt.scale.z = 0.78;
+  belt.userData.under = 'body';
   rig.hips.add(belt);
   const buckle = ellipsoid(H * 0.016, H * 0.014, H * 0.006, clothMat('#c9a24a', true));
   buckle.position.set(0, H * 0.025, H * 0.08 * bulk);
+  buckle.userData.under = 'body';
   rig.hips.add(buckle);
 }
 
@@ -683,6 +695,7 @@ function tierOutfit(name, c) {
 // Put an evolution outfit on a sculpted body.
 function wearOutfit(rig, m, o, seed) {
   const H = rig.H;
+  if (o.skirt) rig.hipCloth = true; // a loincloth of its own: armour leaves the hips to it
   if (o.skirt) raggedSkirt(rig, { color: o.skirt.color, height: H * o.skirt.height, tears: o.skirt.tears ?? 0.55, seed });
   if (o.front) flap(rig, { color: o.front.color, length: H * o.front.length, trim: o.front.trim, seed: seed + 1 });
   if (o.back) flap(rig, { color: o.back.color, length: H * o.back.length, trim: o.back.trim, back: true, seed: seed + 2 });
@@ -907,6 +920,7 @@ function barkMarkings(rig, m, H) {
     const line = ellipsoid(H * 0.004, H * 0.05, H * 0.004, m.dark);
     line.position.set((i - 2) * H * 0.018, H * 0.2 + (i % 2) * H * 0.02, H * 0.08);
     line.rotation.z = (i - 2) * 0.2;
+    line.userData.under = 'body';
     rig.spine.add(line);
   }
 }
@@ -916,6 +930,7 @@ function rockPlates(rig, m, H) {
     const p = ellipsoid(H * 0.05, H * 0.035, H * 0.02, m.dark);
     p.position.set((i % 2 ? 1 : -1) * H * 0.06, H * 0.12 + i * H * 0.04, -H * 0.075);
     p.rotation.y = 0.3;
+    p.userData.under = 'body';
     rig.spine.add(p);
   }
 }
@@ -1004,6 +1019,7 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   const rig = BUILDERS[race](mats, stage, form);
   rig.race = race;
   rig.form = form;
+  rig.stage = stage;
   if (!rig.root.userData.height) rig.root.userData.height = bodyHeight(race, form);
   const baseHeight = rig.root.userData.height;
   if (rig.arms && !rig.sculpt && (PLAYER_RACES.includes(race) || rig.dressed)) dress(rig, race);
