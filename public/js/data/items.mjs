@@ -511,6 +511,25 @@ export const formName = (it, form) => (it.beast && form === 'humanoid' && it.hum
 export const SLOTS = [['weapon', 'Weapon'], ['head', 'Head'], ['body', 'Body'], ['legs', 'Legs'], ['feet', 'Feet'], ['shield', 'Shield']];
 export const isGear = (it) => it && (it.kind === 'weapon' || it.kind === 'armour');
 export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
+// Plain gear (no upgrade, forging marks, name, skills, spells or coating) is all alike, so pieces of the
+// same kind stack: they show as one "2x" in the bag and share one bag space, as stackable things do.
+// Anything special keeps a space of its own.
+export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length;
+export const stackKey = (e) => (isPlainGear(e) ? `gear:${e.id}` : e.uid || e.id);
+// how many bag spaces a bag uses (worn gear takes none)
+export function bagSpaces(inventory = [], equipped = {}) {
+  const worn = new Set(Object.values(equipped || {}).filter(Boolean));
+  return new Set(inventory.filter((e) => !(e.uid && worn.has(e.uid))).map(stackKey)).size;
+}
+// a list of bag entries as stacks, in bag order: { e: the first of them, n: how many, all: every entry }
+export function stacksOf(list) {
+  const by = new Map();
+  for (const e of list) {
+    const k = stackKey(e), s = by.get(k);
+    if (s) { s.n += e.n || 1; s.all.push(e); } else by.set(k, { key: k, e, n: e.n || 1, all: [e] });
+  }
+  return [...by.values()];
+}
 
 // Sell price: the shop buys things back for 40% of what it sells them for, more for upgraded gear
 // Shops buy at 40% of their price; a Businessman knows how to bargain and gets 70%

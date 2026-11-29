@@ -7,12 +7,14 @@
 // they gave and puts in what they got (and remembers the trade's id, so it never happens twice).
 
 import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
+import { bagSpaces, stacksOf } from './items.mjs';
 
 export const TRADE_NEAR = 10;          // metres: you trade with someone standing close to you
 export const ASK_MS = 60 * 1000;       // an unanswered request to trade lapses after a minute
 export const IDLE_MS = 10 * 60 * 1000; // a trade nobody touches for ten minutes is called off
 export const KEEP_DONE_MS = 30 * 86400 * 1000; // a finished trade waits this long for a player who is away
 export const MAX_ITEMS = 12;           // at most this many different things on each side
+const MAX_PIECES = 200;                // ...and this many entries in all (plain gear is one entry a piece)
 export const MAX_COINS = 1e12;
 export const POLL_MS = 3000;           // how often the game asks about trades
 export const POLL_OPEN_MS = 1200;      // ...and while a trade window is open
@@ -67,13 +69,13 @@ export function answer(s, me, id, accept, now) {
   return { ok: true, trade: t };
 }
 
-// An offer as it is sent: up to MAX_ITEMS entries and a whole number of Copper.
+// An offer as it is sent: up to MAX_ITEMS different things and a whole number of Copper.
 // `cleanItem` checks one entry (the same check as saving the bag); a gear piece is one whole piece.
 export function cleanOffer(o, cleanItem) {
   if (!o || typeof o !== 'object') return { error: 'Bad offer.' };
   const coins = Number(o.coins ?? 0);
   if (!Number.isInteger(coins) || coins < 0 || coins > MAX_COINS) return { error: 'Bad number of coins.' };
-  if (!Array.isArray(o.items) || o.items.length > MAX_ITEMS) return { error: `At most ${MAX_ITEMS} different things on the table.` };
+  if (!Array.isArray(o.items) || o.items.length > MAX_PIECES) return { error: `At most ${MAX_ITEMS} different things on the table.` };
   const items = [];
   for (const raw of o.items) {
     const it = cleanItem(raw);
@@ -83,6 +85,8 @@ export function cleanOffer(o, cleanItem) {
     if (items.some((x) => (it.uid ? x.uid === it.uid : !x.uid && x.id === it.id))) return { error: 'The same thing is on the table twice.' };
     items.push(it);
   }
+  // (pieces of the same plain gear count as one thing, as they share a space in the bag)
+  if (stacksOf(items).length > MAX_ITEMS) return { error: `At most ${MAX_ITEMS} different things on the table.` };
   return { ok: true, offer: { items, coins } };
 }
 
@@ -100,9 +104,9 @@ export function canGive(have, offer) {
   return { ok: true };
 }
 
-// After giving `give` and getting `get`, how many bag spaces would `have` use (worn gear takes none)
+// After giving `give` and getting `get`, how many bag spaces would `have` use (worn gear takes none,
+// plain gear of one kind shares a space)
 export function bagAfter(have, give, get) {
-  const worn = new Set(Object.values(have?.equipped || {}).filter(Boolean));
   const inv = (have?.inventory || []).map((e) => ({ ...e }));
   for (const it of give.items) {
     const e = it.uid ? inv.find((x) => x.uid === it.uid) : inv.find((x) => !x.uid && x.id === it.id);
@@ -113,7 +117,7 @@ export function bagAfter(have, give, get) {
   for (const it of get.items) {
     if (it.uid || !inv.some((x) => !x.uid && x.id === it.id)) inv.push({ ...it });
   }
-  return inv.filter((e) => !(e.uid && worn.has(e.uid))).length;
+  return bagSpaces(inv, have?.equipped);
 }
 
 // `me` puts a new offer on the table (both confirmations are taken back)
