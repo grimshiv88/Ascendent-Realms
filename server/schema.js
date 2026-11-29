@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -260,6 +260,40 @@ CREATE TABLE IF NOT EXISTS deliveries (
   done_at    BIGINT
 );
 CREATE INDEX IF NOT EXISTS deliveries_waiting ON deliveries (account_id, done_at);
+-- the day each account first earned each achievement (see public/js/data/achievements.mjs); they stay
+-- with the account when its character falls
+CREATE TABLE IF NOT EXISTS achievements (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  id         TEXT NOT NULL,
+  at         BIGINT NOT NULL,
+  PRIMARY KEY (account_id, id)
+);
+-- messages to the Support Team from the website (see server/support.js): one row per conversation,
+-- and its messages. *_seen is the newest message each side has read.
+CREATE TABLE IF NOT EXISTS support_threads (
+  id          SERIAL PRIMARY KEY,
+  account_id  INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  username    TEXT NOT NULL,
+  topic       TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'open',
+  created_at  BIGINT NOT NULL,
+  updated_at  BIGINT NOT NULL,
+  last_id     INTEGER NOT NULL DEFAULT 0,
+  player_seen INTEGER NOT NULL DEFAULT 0,
+  staff_seen  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS support_threads_account ON support_threads (account_id, updated_at);
+CREATE INDEX IF NOT EXISTS support_threads_state ON support_threads (state, updated_at);
+CREATE TABLE IF NOT EXISTS support_messages (
+  id         SERIAL PRIMARY KEY,
+  thread_id  INTEGER NOT NULL REFERENCES support_threads(id) ON DELETE CASCADE,
+  from_staff BOOLEAN NOT NULL DEFAULT false,
+  from_name  TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_messages_thread ON support_messages (thread_id, id);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;

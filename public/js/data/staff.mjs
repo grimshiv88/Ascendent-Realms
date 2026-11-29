@@ -10,6 +10,7 @@ export const BOARD_PERMS = [
   ['kick', 'Sign players out', 'Sign a player out on every device.'],
   ['chat', 'Read and clean the chat', 'See the general chat and remove messages.'],
   ['reports', 'Handle reports', 'See players\' reports and close them.'],
+  ['support', 'Answer Support messages', 'Read and answer what players write to the Support Team on the website.'],
   ['announce', 'Announcements', 'Show a message across the top of everyone\'s screen.'],
   ['move', 'Move players', 'Carry a player to a place.'],
   ['heal', 'Heal players', 'Heal a player fully and mend their bones.'],
