@@ -1,5 +1,6 @@
 // The playable world: the whole map as streamed 3D land, your character, monsters, and a third-person camera.
 import { createMarkBeams } from './markbeams.js';
+import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
 import { GlowLight, lightPool } from './lightpool.js';
 import { sharedNotices } from '../notices.js';
@@ -7,6 +8,7 @@ import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail } from './merge.js';
+import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -34,7 +36,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -79,7 +81,7 @@ import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
 import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet } from '../data/pets.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
-import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR } from '../data/hunger.mjs';
+import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
 import { createDrops } from './drops.js';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
@@ -177,7 +179,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function updatePortals(x, z) {
     for (const q of portals) {
       const d = Math.hypot(x - q.p.x, z - q.p.z);
-      if (d < 900 && !q.built) { q.built = buildPortal(q.p); scene.add(q.built.group); colliders.add(q.built.solid); }
+      if (d < 900 && !q.built) { q.built = buildPortal(q.p); addCamBlocks(q.built.group); scene.add(q.built.group); colliders.add(q.built.solid); }
       else if (d > 1200 && q.built) { scene.remove(q.built.group); colliders.remove(q.built.solid); q.built = null; }
     }
   }
@@ -559,6 +561,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (d < 1000 && !s.built) {
         s.built = s.place.cave ? buildCave(s.place) : s.place.city ? buildCity(s.place, { home: homeOf() }) : s.place.village ? buildVillage(s.place) : buildHomeTown(s.place);
         s.built.group.name ||= s.place.id || 'place';
+        if (!s.place.cave) addCamBlocks(s.built.group); // (a cave mouth's rock has its own camera rules)
         scene.add(s.built.group);
         if (s.built.solid) colliders.add(s.built.solid);
         if (cityRaised[s.place.id]) s.built.setRaised?.(true, colliders);
@@ -578,12 +581,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
-  let hiddenPlaces = null;
+  let hiddenPlaces = null, towns = null;
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
     if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    // a town's name goes on your map when you get there
+    towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
+    for (const p of towns) if (Math.abs(p.x - pos.x) < p.near && Math.abs(p.z - pos.z) < p.near && Math.hypot(p.x - pos.x, p.z - pos.z) < p.near && game.findTown(p.id)) say(`You have reached ${p.name}. Its name is on your map now.`, 'note');
     hiddenPlaces ||= [...allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, name: c.name, den: isDen(c) })), ...allSites().map((q) => ({ id: q.id, name: q.name, site: q })), ...allSeaCities().map((c) => ({ id: c.id, x: c.x, z: c.z, name: c.name, sea: true }))];
     for (const m of hiddenPlaces) {
       const at = m.site || m; // (a camp moves when it is beaten)
@@ -735,6 +741,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     scene.add(avatar);
     bodyH = avatar.userData.height;
     bodyR = Math.max(0.25, Math.min(bodyH * 0.18, 0.9));
+    // (what was in your hands goes into the new body's hands)
+    attachTorch();
+    if (heldFood) holdFood(heldFood);
   }
 
   // Camera orbit
@@ -742,6 +751,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pitch = view?.pitch ?? 0.32;
   let dist = view?.dist ?? THREE.MathUtils.clamp(bodyH * 2.6 + 2, 3, 16);
   let camDist = dist;
+  const CAM_GAP = 0.35; // (how far the camera keeps off a wall, so the corners of the view don't go in)
   // 'free': you turn the camera yourself and move relative to it. 'follow': it stays behind your body.
   let cameraMode = view?.camera === 'follow' ? 'follow' : 'free';
   // Free camera while the mouse isn't captured (Free Move mouse, or a touch screen): as you walk,
@@ -749,13 +759,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
   // looking, how fast the wheel zooms, how fast a gamepad's stick turns, and how wide the camera
-  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true };
+  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll, the red edge when hurt)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
     feel.turn = n(f.turn, 0.3, 3, 1); feel.pad = n(f.pad, 0.1, 4, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
-    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false;
+    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false; feel.hurtGlow = f.hurtGlow !== false;
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
   setFeel(view?.feel);
@@ -788,6 +798,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     floaters.push({ el, at: at.clone(), t: 0, dx: num ? (Math.random() - 0.5) * 50 : 0, pop: num ? (kind === 'crit' ? 0.8 : 0.35) : 0 });
   }
   const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel });
+  const hpMax = () => game.stats().hp; // (asked for only when your health changes, or twice a second)
   // messages to you go to the readable stack at the top of the screen (notices.js), not floating off your head
   const say = (text, kind = 'note') => sharedNotices(canvas.parentElement).say(text, kind);
 
@@ -1146,6 +1157,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // your free hand (the rope's end), or your waist if your body has no hands
     getHand: () => { const a = avatar.userData.rig?.arms; const hand = a?.[1]?.hand || a?.[0]?.hand; if (hand) { avatar.updateMatrixWorld(true); return hand.getWorldPosition(new THREE.Vector3()); } return new THREE.Vector3(pos.x, pos.y + bodyH * 0.5, pos.z); },
     onTame: (item, m) => adoptPet(item, m, 1),
+    heldFood: () => heldNow(),
     creatures: () => creatures,
     getPos: () => pos, getHeading: () => heading, isNight: () => night,
     groundAt: (x, z) => groundAt(x, z, pos.y),
@@ -1259,6 +1271,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       let q = mobVillages.get(v.id);
       if (d < 700 && !q) {
         q = { v, built: buildMobVillage(v), out: false };
+        addCamBlocks(q.built.group);
         scene.add(q.built.group);
         colliders.add(q.built.solid);
         if (villageCleared(v)) q.built.unlock();
@@ -1382,6 +1395,31 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     heldTorch.g.visible = v;
     heldTorch.light.intensity = v ? 22 : 0;
     say(v ? 'Torch lit' : 'Torch put out', 'note');
+  }
+  // Food held out in your hand (a cabbage, a carrot, hay…) to feed your horse or an animal: the use
+  // key beside it feeds it that. It goes back in the bag once the last one is eaten.
+  let heldFood = null;
+  const heldFoodG = new THREE.Group();
+  function holdFood(id) {
+    heldFoodG.removeFromParent();
+    heldFoodG.clear();
+    heldFood = id && ITEMS[id]?.feed && game?.has(id) ? id : null;
+    if (!heldFood) return;
+    let obj = null;
+    try { obj = itemModel(heldFood); } catch { obj = null; }
+    if (obj) {
+      const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+      obj.scale.multiplyScalar(0.2 / Math.max(size.x, size.y, size.z, 1e-3));
+      heldFoodG.add(obj);
+    }
+    // in the free hand (the right one while a torch is lit in the left), or at your side
+    const arms = avatar.userData.rig?.arms, hand = (holding ? arms?.[0] : arms?.[1] || arms?.[0])?.hand;
+    if (hand) { heldFoodG.position.set(0, -bodyH * 0.05, 0.04); hand.add(heldFoodG); } else { heldFoodG.position.set(bodyR * 0.8, bodyH * 0.55, bodyR * 0.6); avatar.add(heldFoodG); }
+  }
+  // what you hold, if you still have one in the bag
+  function heldNow() {
+    if (heldFood && !game?.has(heldFood)) holdFood(null);
+    return heldFood;
   }
   // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
   function applyDark() {
@@ -1829,6 +1867,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (myAnvilNear(pos.x, pos.z)) return ['Use your anvil', () => onEvent?.('anvil')];
     const bed = crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst()];
+    // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+    const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
+    if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+      return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food)];
+    }
     const farm = husbandry.useLabel();
     if (farm) return [farm, () => husbandry.interact()];
     const nest = !riding?.riding && hatchery?.useLabel();
@@ -3053,7 +3096,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (best.kind === 'chest') { if (matchMedia('(pointer: coarse)').matches) openChest(best); else say(`Press ${keyName(codeFor('interact'))} to open the chest`, 'note'); return; }
     const info = BREAKABLE[best.kind];
     if (!info) {
-      say(best.built ? 'Change buildings in the Builder View (V)' : best.kind === 'rock' ? 'Too hard to break' : best.kind === 'wall' ? 'Solid rock' : 'Too big to break by hand');
+      say(best.built ? 'Change buildings in the Builder View (V)' : best.kind === 'rock' ? 'Too hard to break' : best.kind === 'wall' ? 'Too solid to break' : 'Too big to break by hand');
       return;
     }
     // big trees need an axe and strength (or huge strength); tell the player what it takes
@@ -3416,15 +3459,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let backWas = false, aboutFace = false, turnLeft = 0, backYaw = 0, backHeading = 0;
   let lastSave = 0;
   let regenAcc = 0;
-  // healing by rest stops at a cap: eat, drink or use a potion or skill for the rest
-  let toldCap = false, toldHungry = false;
+  // healing by rest stops at a cap: eat, drink or use a potion or skill for the rest. How fast it
+  // comes depends on how full you are (data/hunger.mjs healRate): starving, it doesn't come at all
+  let toldCap = false, toldHungry = 0;
   function restHeal(n, asleep) {
-    const max = game.stats().hp, c = game.character;
-    if ((c.hunger ?? 100) < HUNGRY) {
-      if (!toldHungry && c.hp < max) { toldHungry = true; say('Too hungry to heal by resting. Eat something', 'note'); }
-      return;
-    }
-    toldHungry = false;
+    const max = game.stats().hp, c = game.character, h = c.hunger ?? 100;
+    const tier = h <= 0 ? 2 : h < HUNGRY ? 1 : 0;
+    if (tier && toldHungry !== tier && c.hp < max) { toldHungry = tier; say(tier === 2 ? 'Starving: your wounds won\'t heal. Eat something' : 'Hungry: your wounds heal slowly. Eat to heal faster', 'note'); }
+    if (!tier) toldHungry = 0;
+    n *= healRate(h);
+    if (!n) return;
     const cap = Math.floor(max * restCap(c.level, asleep));
     if (c.hp >= cap) {
       if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Eat or drink to heal more.`, 'note'); }
@@ -4009,8 +4053,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
         }
-        // Hunger: you grow hungry as you play (faster running, slower asleep). Hungry, rest stops
-        // healing; starving, you slowly lose health (never below a tenth)
+        // Hunger: you grow hungry as you play (faster running, slower asleep). Hungry, wounds heal slowly;
+        // starving, they don't heal and you slowly lose health (never below a tenth)
         const was = c.hunger ?? 100;
         game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1));
         if (was >= HUNGRY && c.hunger < HUNGRY) { say('You are hungry. Eat something soon', 'hurt'); onEvent?.('hungry'); }
@@ -4035,8 +4079,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         // SP always comes back slowly (faster at rest); HP only when nothing has hit you for a while
         // SP comes back by itself only up to the same cap as HP; drinks and potions do the rest
         const spCap = Math.floor(s.sp * restCap(c.level, sleeping));
-        if (c.sp < spCap) { c.sp = Math.min(spCap, c.sp + s.sp * (t - lastHurt > 6 ? 0.03 : 0.012)); game.touch('sp'); }
-        if (t - lastHurt > 6 && c.hp < s.hp) restHeal(s.hp * 0.015, false);
+        const calm = t - lastHurt > healDelay(c.hunger ?? 100);
+        if (c.sp < spCap) { c.sp = Math.min(spCap, c.sp + s.sp * (calm ? 0.03 : 0.012)); game.touch('sp'); }
+        if (calm && c.hp < s.hp) restHeal(s.hp * 0.015, false);
       }
     }
 
@@ -4152,6 +4197,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
     if (snapCam) camDist = want;
+    // a building's wall, roof, floor or tower in the way: the camera comes in to just in front of
+    // it at once (outdoors; indoors the room keeps it in, below)
+    if (!inside && !eyes) { const t = castCam(focus, dir, camDist + CAM_GAP); if (t < camDist + CAM_GAP) camDist = Math.max(0.3, t - CAM_GAP); }
     const cam = focus.clone().addScaledVector(dir, camDist);
     if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45);
     // (above the waves, or right under them with you once you dive: never cut in half by the surface)
@@ -4181,6 +4229,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else {
       // after going through a door (or a portal), the camera jumps with you instead of flying across
       if (snapCam) camera.position.copy(cam); else camera.position.lerp(cam, Math.min(1, dt * 10));
+      // (easing round a corner, the camera cuts across: never through a building on the way)
+      if (!inside) {
+        v3.subVectors(camera.position, focus);
+        const len = v3.length();
+        if (len > 0.3) { v3.divideScalar(len); const t = castCam(focus, v3, len + CAM_GAP); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0.3, t - CAM_GAP)); }
+      }
       // looking up, the view aims above your head, so you sink to the bottom of the screen and the
       // sky fills the rest
       if (up > 0) {
@@ -4233,7 +4287,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (underNow) stillAir(); else setAir(camera, skyLight, glow, mist, mistGround); // (under water: no sun or mist in the deep's own blue)
     }
     fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
-    fight.tick(dt, t, game?.character, !!lockOn);
+    fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1));
@@ -4308,7 +4362,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (old) { scene.remove(old.group); colliders.remove(old.solid); }
       const group = buildPieces(p.pieces, () => p.flat, { now });
       const solid = pieceColliders(p.pieces, () => p.flat);
-      scene.add(group); colliders.add(solid);
+      addCamBlocks(group); scene.add(group); colliders.add(solid);
       structures.set(k, { group, solid, sig });
     }
     for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); structures.delete(k); }
@@ -4371,7 +4425,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
@@ -4592,7 +4646,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
     // feed your horse, donkey or camel (from the bag): 'ok', 'full', 'food', 'far' or 'none'
-    feedMount: () => riding?.feed() || 'none',
+    feedMount: () => riding?.feed(heldNow()) || 'none',
     mountNow: () => riding?.mount() || null,
     // the realm's keepers move a pet (see gifts.js): to you, home, and whether you are flying on it
     petCome: (id) => riding?.come(id) || 'none',
@@ -4646,6 +4700,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugDiveTo(x, z, d) { this.debugTeleport(x, z); dive = d; },
     debugHitSea(id, dmg = 1e6) { const m = creatures.list.find((q) => q.kind.seaId === id && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, dead: !!m.dead }; },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
+    debugView(p, d) { pitch = p; dist = d; snapCam = true; },
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
@@ -4683,6 +4738,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugCam(at, look, showSelf = false) { camOverride = at ? [at, look, showSelf] : null; if (!at) avatar.visible = true; },
     debugMove(x, z, h) { pos.set(x, groundAt(x, z), z); if (h !== undefined) { heading = h; yaw = h + Math.PI; } },
     debugMonsters: () => creatures.list.filter((m) => !m.dead).map((m) => ({ n: m.title || m.kind.name, x: m.x, y: m.y, z: m.z, g: surfaceAt(m.x, m.z), by: m.body.position.y })),
+    debugCamBlocks: () => camBlockStats(),
     debugRoofs: (r = 80) => colliders.near(pos.x, pos.z, r).filter((e) => e.camOnly).map((e) => [e.x, e.z]),
     debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
     teleport,
@@ -4776,6 +4832,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Redraw your gear after equipping or taking something off
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
+    // hold a food out to feed animals (null puts it away); heldFood() is what you hold
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
+    heldFood: () => heldNow(),
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
     get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },

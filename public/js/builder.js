@@ -2,7 +2,8 @@
 // place on it. Pieces you place go into a plan first; Build pays for the whole plan at once.
 import * as THREE from 'three';
 import { codesFor, actionFor } from './data/controls.mjs';
-import { heightAt, PLOT } from './data/world-layout.mjs';
+import { heightAt, sample, PLOT } from './data/world-layout.mjs';
+import { colourOf } from './world/terrainmap.js';
 import {
   CELL, STOREY, MAX_LEVEL, PIECES, BUILDINGS, COUNTRY_PLOTS, isRuler, homePlot, pieceKey, placeBuilding, buildingSize,
   piecesCost, removeCost, buildingCost, hireMinutes, applyBuild, READY_MARKUP, PIECE_GROUPS, BUILDING_GROUPS, buildingNeeds,
@@ -11,6 +12,7 @@ import { DISCOVERIES, DISCOVERY_IDS, inSight } from './data/discoveries.mjs';
 import { ITEMS } from './data/items.mjs';
 import { buildPieces, storeyY } from './world/buildings.js';
 import { money } from './data/money.mjs';
+import { SHAPES, MAX_SHAPE, outline, shapeSpots } from './data/shapes.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const ghost = (color) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false });
@@ -18,6 +20,12 @@ const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040'), plan: ghost('#6ab4f
 
 // What still locks something that needs these discoveries: named if you can see it coming, a mystery if not
 export const lockText = (lacks, known) => `🔒 Needs ${lacks.map((id) => (inSight(id, known) ? DISCOVERIES[id].name : 'something not discovered yet')).join(' and ')}`;
+// a little picture of each shape, drawn from the same outline the pieces follow
+const shapeIcon = (kind) => {
+  if (kind === 'one') return '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="6" height="6"/></svg>';
+  const pts = kind === 'line' ? outline(kind, { u: 3, v: 17 }, { u: 17, v: 3 }) : kind === 'square' ? outline(kind, { u: 3, v: 4 }, { u: 17, v: 16 }) : outline(kind, { u: 10, v: 10.5 }, { u: 10, v: 2.5 });
+  return `<svg viewBox="0 0 20 20" aria-hidden="true"><polyline points="${pts.map((p) => `${p.u.toFixed(1)},${p.v.toFixed(1)}`).join(' ')}"/></svg>`;
+};
 const WHY_NOT = { known: 'You already know this.', needs: 'You can\'t picture this yet. Discover the basics first.', built: 'You need more building behind you first. Put up more pieces on your land.', parts: 'You don\'t have the materials for the experiment yet.' };
 
 // `opts`: { plots (everyone's, with mine/flat/pieces), cls, coins(), build(body) -> Promise<plots>, onClose, onWalk,
@@ -66,7 +74,10 @@ export function openBuilder(host, opts) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#9cc7e8');
+  // far land fades into a light haze, so there is no empty sky at the edge of the map
+  const HAZE = new THREE.Color('#c3c8b4');
+  scene.background = HAZE;
+  scene.fog = new THREE.Fog(HAZE, 1400, 3400);
   const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 4000);
   scene.add(new THREE.HemisphereLight('#fff6e0', '#4a5a3a', 1.3));
   const sun = new THREE.DirectionalLight('#fff0d0', 2.2);
@@ -74,15 +85,26 @@ export function openBuilder(host, opts) {
   sun.shadow.mapSize.set(2048, 2048);
   scene.add(sun, sun.target);
 
-  // the area to show: your land, with a plot of room around it
+  // the area to show: your land, with a plot of room around it (on even plots, so the map around fits)
   const mine = mineOf();
+  const even = (v, up) => (up ? Math.ceil(v / 2) : Math.floor(v / 2)) * 2;
   let x0 = Math.min(...mine.map((p) => p.ix)) - 1, x1 = Math.max(...mine.map((p) => p.ix)) + 2;
   let z0 = Math.min(...mine.map((p) => p.iz)) - 1, z1 = Math.max(...mine.map((p) => p.iz)) + 2;
   // very wide lands show the part around the middle (you can still pan)
   const MAXP = 40;
   if (x1 - x0 > MAXP) { const c = Math.round((x0 + x1) / 2); x0 = c - MAXP / 2; x1 = c + MAXP / 2; }
   if (z1 - z0 > MAXP) { const c = Math.round((z0 + z1) / 2); z0 = c - MAXP / 2; z1 = c + MAXP / 2; }
+  x0 = even(x0); z0 = even(z0); x1 = even(x1, true); z1 = even(z1, true);
   const W = (x1 - x0) * PLOT, D = (z1 - z0) * PLOT;
+  // land that isn't yours is drawn in the world map's own colours, sea at the water's level
+  const s0 = {};
+  const mapMeshes = []; // the ground and the map round it, freed when the Builder View closes
+  const mapGround = (x, z, col) => {
+    sample(x, z, s0);
+    const [r, g, b] = colourOf(s0);
+    col.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+    return Math.max(s0.h, s0.water);
+  };
   const ground = (() => {
     const seg = Math.min(200, Math.round(Math.max(W, D) / 2));
     const geo = new THREE.PlaneGeometry(W, D, seg, seg);
@@ -93,18 +115,82 @@ export function openBuilder(host, opts) {
     const col = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, heightAt(x, z));
       const p = owner.get(`${Math.floor(x / PLOT)},${Math.floor(z / PLOT)}`);
-      col.set(!p ? '#5d8a3f' : !p.mine ? '#a8584a' : p.flat != null ? '#c9a24e' : '#b07a3a');
+      if (p) { pos.setY(i, heightAt(x, z)); col.set(!p.mine ? '#a8584a' : p.flat != null ? '#c9a24e' : '#b07a3a'); } else pos.setY(i, mapGround(x, z, col));
       colors.push(col.r, col.g, col.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+    const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;
+    // a skirt hanging down from the edge, so no crack of sky shows where the map around meets it
+    const n = seg + 1, edge = [];
+    for (let i = 0; i < n; i++) edge.push(i);
+    for (let i = 1; i < n; i++) edge.push(i * n + n - 1);
+    for (let i = n - 2; i >= 0; i--) edge.push((n - 1) * n + i);
+    for (let i = n - 2; i >= 0; i--) edge.push(i * n);
+    const sp = [], sc = [];
+    for (let k = 1; k < edge.length; k++) {
+      for (const [i, down] of [[edge[k - 1], 0], [edge[k - 1], 1], [edge[k], 0], [edge[k], 0], [edge[k - 1], 1], [edge[k], 1]]) {
+        sp.push(pos.getX(i), pos.getY(i) - down * 8, pos.getZ(i));
+        sc.push(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]);
+      }
+    }
+    const skirt = new THREE.BufferGeometry();
+    skirt.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    skirt.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+    skirt.computeVertexNormals();
+    m.add(new THREE.Mesh(skirt, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
+    mapMeshes.push(m, m.children[0]);
     return m;
   })();
   scene.add(ground);
+
+  // the map all round your land (instead of empty sky), 40 m squares out to the haze. It is worked
+  // out a few rows a frame, so opening the Builder View never stutters, and leaves a hole where
+  // your land is drawn up close.
+  const AROUND = 3600, STEP = PLOT * 2;
+  const surround = (() => {
+    const cx = (x0 + x1) / 2 * PLOT, cz = (z0 + z1) / 2 * PLOT;
+    const ax = Math.floor((cx - AROUND) / STEP) * STEP, az = Math.floor((cz - AROUND) / STEP) * STEP;
+    const n = Math.ceil((AROUND * 2) / STEP) + 1;
+    const pos = new Float32Array(n * n * 3), colors = new Float32Array(n * n * 3);
+    const col = new THREE.Color();
+    let row = 0, mesh = null;
+    return function step(budget = 4) {
+      if (mesh) return;
+      const t0 = performance.now();
+      while (row < n && performance.now() - t0 < budget) {
+        for (let c = 0; c < n; c++) {
+          const x = ax + c * STEP, z = az + row * STEP, i = (row * n + c) * 3;
+          pos[i] = x; pos[i + 2] = z; pos[i + 1] = mapGround(x, z, col);
+          colors[i] = col.r; colors[i + 1] = col.g; colors[i + 2] = col.b;
+        }
+        row++;
+      }
+      if (row < n) return;
+      // two triangles per square, except the squares your land covers
+      const idx = [];
+      for (let r = 0; r < n - 1; r++) {
+        for (let c = 0; c < n - 1; c++) {
+          const x = ax + c * STEP, z = az + r * STEP;
+          if (x >= x0 * PLOT && x < x1 * PLOT && z >= z0 * PLOT && z < z1 * PLOT) continue;
+          const a = r * n + c;
+          idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+      mesh.receiveShadow = true;
+      mapMeshes.push(mesh);
+      scene.add(mesh);
+    };
+  })();
 
   // the 4 m grid over your levelled plots, at the storey you're working on
   let gridLines = null;
@@ -127,6 +213,8 @@ export function openBuilder(host, opts) {
 
   // ---------- state ----------
   let tab = 'ready', choice = 'hut', piece = 'foundation', level = 0, turn = 0;
+  let shape = 'one', fill = true; // pieces: one at a time, or dragged out as a shape (floors filled in or not)
+  let drag = null;        // a shape being pulled out: { a, b, sig, fit }
   let section = { ready: 0, pieces: 0 }; // which section of buildings or pieces is showing
   let plan = [];          // pieces waiting to be paid for
   let removing = new Set(); // keys of built pieces marked to come down
@@ -181,6 +269,7 @@ export function openBuilder(host, opts) {
       ${groups ? `<span class="bv-sections">${groups.map(([name], i) => `<button type="button" class="bv-section${section[tab] === i ? ' on' : ''}" data-section="${i}">${esc(name)}</button>`).join('')}</span>` : ''}
       ${tab === 'pieces' || tab === 'remove' ? `<span class="bv-level">Storey <button type="button" data-bv="down" aria-label="Down a storey" ${level ? '' : 'disabled'}>−</button> <b>${level + 1}</b> <button type="button" data-bv="up" aria-label="Up a storey" ${level < MAX_LEVEL ? '' : 'disabled'}>+</button></span>` : ''}
       ${tab === 'ready' || tab === 'pieces' ? `<button type="button" data-bv="turn">Turn <kbd>R</kbd></button>` : ''}
+      ${tab === 'pieces' ? `<span class="bv-shapes" role="radiogroup" aria-label="Shape">${SHAPES.map(([id, , name]) => `<button type="button" role="radio" aria-checked="${shape === id}" class="bv-shape${shape === id ? ' on' : ''}" data-shape="${id}" title="${name}" aria-label="${name}">${shapeIcon(id)}</button>`).join('')}${PIECES[piece].on === 'cell' && shape !== 'one' && shape !== 'line' ? `<button type="button" class="bv-shape bv-fill${fill ? ' on' : ''}" data-bv="fill" aria-pressed="${fill}">${fill ? 'Filled' : 'Outline'}</button>` : ''}</span>` : ''}
       ${plan.length || removing.size ? `<span class="bv-plan">Plan: ${plan.length ? `${plan.length} piece${plan.length === 1 ? '' : 's'} · <b>${money((planCost - downCost))}</b>` : ''}${removing.size ? ` ${removing.size} to remove (${money(downCost)})` : ''}${plan.length && removing.size ? ` · total <b>${money(planCost)}</b>` : ''}</span>
         <button type="button" class="gold-button" data-bv="build" ${busy ? 'disabled' : ''}>Build</button>
         <button type="button" data-bv="clear">Clear plan</button>` : ''}`;
@@ -248,14 +337,75 @@ export function openBuilder(host, opts) {
     }
     return { u: hit.x / CELL, v: hit.z / CELL };
   }
+  // the chosen piece at a spot ({ x, z } for cells and corners, with e for edges)
+  function pieceOn({ x, z, e }) {
+    const on = PIECES[piece].on;
+    if (on === 'cell') return { t: piece, x, z, l: piece === 'foundation' ? 0 : piece === 'floor' ? Math.max(1, level) : level, ...(piece === 'stairs' || piece === 'roof' ? { r: turn } : {}) };
+    return on === 'edge' ? { t: piece, x, z, l: level, e } : { t: piece, x, z, l: level };
+  }
   function pieceAt(s) {
     const cx = Math.floor(s.u), cz = Math.floor(s.v);
     const on = PIECES[piece].on;
-    if (on === 'cell') return { t: piece, x: cx, z: cz, l: piece === 'foundation' ? 0 : piece === 'floor' ? Math.max(1, level) : level, ...(piece === 'stairs' || piece === 'roof' ? { r: turn } : {}) };
-    if (on === 'corner') return { t: piece, x: Math.round(s.u), z: Math.round(s.v), l: level };
+    if (on === 'cell') return pieceOn({ x: cx, z: cz });
+    if (on === 'corner') return pieceOn({ x: Math.round(s.u), z: Math.round(s.v) });
     const fx = s.u - cx, fz = s.v - cz;
     const d = [[fz, cx, cz, 'n'], [1 - fz, cx, cz + 1, 'n'], [fx, cx, cz, 'w'], [1 - fx, cx + 1, cz, 'w']].sort((a, b) => a[0] - b[0])[0];
-    return { t: piece, x: d[1], z: d[2], l: level, e: d[3] };
+    return pieceOn({ x: d[1], z: d[2], e: d[3] });
+  }
+  // A dragged shape: every piece along it that can go up. Spots already built or planned, off your
+  // levelled land, or with nothing to hold them up are left out (the same rules the server uses).
+  function shapeFit(a, b) {
+    const taken = new Set([...builtPieces().filter((q) => !removing.has(pieceKey(q))), ...plan].map(pieceKey));
+    let all = shapeSpots(shape, a, b, PIECES[piece].on, fill).map(pieceOn);
+    const many = all.length > MAX_SHAPE;
+    if (many) all = all.slice(0, MAX_SHAPE);
+    let ok = all.filter((p) => !taken.has(pieceKey(p)) && homePlot(p, groundOk));
+    let why = ok.length < all.length ? 'Some spots are built on already or not on your levelled land.' : '';
+    for (let i = 0; i < 8 && ok.length; i++) {
+      const r = check({ add: [...plan, ...ok], remove: [...removing] });
+      if (!r.error) break;
+      if (!r.falls) { why = r.error; ok = []; break; }
+      const falls = new Set(r.falls);
+      ok = ok.filter((p) => !falls.has(pieceKey(p)));
+      why = 'Some pieces would have nothing holding them up.';
+    }
+    if (plan.length + ok.length > 500) { ok = ok.slice(0, Math.max(0, 500 - plan.length)); why = 'A plan holds up to 500 pieces. Build these first, then draw more.'; }
+    const okKeys = new Set(ok.map(pieceKey));
+    return { ok, bad: all.filter((p) => !okKeys.has(pieceKey(p))), why: many ? `A shape can have up to ${MAX_SHAPE} pieces.` : why };
+  }
+  // draw the shape under your finger: green where pieces go, red where they can't
+  let shapeQueued = false;
+  function dragTo(e) {
+    const s = spotAt(e);
+    if (!s || !drag) return;
+    drag.b = s;
+    if (shapeQueued) return;
+    shapeQueued = true;
+    requestAnimationFrame(() => {
+      shapeQueued = false;
+      if (!drag) return;
+      const spots = shapeSpots(shape, drag.a, drag.b, PIECES[piece].on, fill);
+      const sig = spots.map((q) => `${q.x},${q.z}${q.e || ''}`).join(';');
+      if (sig === drag.sig) return;
+      drag.sig = sig;
+      drag.fit = shapeFit(drag.a, drag.b);
+      if (ghostGroup) scene.remove(ghostGroup);
+      ghostGroup = new THREE.Group();
+      if (drag.fit.ok.length) ghostGroup.add(buildPieces(drag.fit.ok, flatOf, { look: LOOKS.ok }));
+      if (drag.fit.bad.length) ghostGroup.add(buildPieces(drag.fit.bad, flatOf, { look: LOOKS.bad }));
+      scene.add(ghostGroup);
+      const cost = piecesCost(drag.fit.ok, opts.cls);
+      say(`${SHAPES.find(([id]) => id === shape)[2]}: ${drag.fit.ok.length} ${PIECES[piece].name.toLowerCase()} piece${drag.fit.ok.length === 1 ? '' : 's'} (${money(cost)}). Let go to add ${drag.fit.ok.length === 1 ? 'it' : 'them'} to the plan.${drag.fit.why ? ` ${drag.fit.why}` : ''}`);
+    });
+  }
+  function dropShape() {
+    const fit = drag?.fit;
+    drag = null;
+    drawGhost(null);
+    if (!fit?.ok.length) { say(fit?.why || 'Press and pull across your land to draw the shape.'); return; }
+    plan.push(...fit.ok);
+    drawPlan(); drawPanel();
+    say(`${fit.ok.length} added. ${plan.length} in the plan. Draw more, then press Build.${fit.bad.length ? ` ${fit.bad.length} left out: ${fit.why}` : ''}`);
   }
   function buildingAt(s) {
     const [w, d] = buildingSize(choice, turn);
@@ -339,11 +489,18 @@ export function openBuilder(host, opts) {
     sun.shadow.camera.updateProjectionMatrix();
   }
   const pts = new Map();
-  let downAt = null, pinch = 0, moved = 0;
+  let downAt = null, pinch = 0, twist = null, moved = 0;
+  const drawing = () => tab === 'pieces' && shape !== 'one' && !offer && !busy;
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button]); downAt = [e.clientX, e.clientY]; moved = 0; });
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button]); downAt = [e.clientX, e.clientY]; moved = 0;
+    // with a shape picked, one finger (or the left button) pulls the shape out; a second finger moves the view instead
+    if (pts.size === 1 && e.button === 0 && !e.shiftKey && drawing()) { const a = spotAt(e); drag = a ? { a, b: a, sig: null, fit: null } : null; if (drag) dragTo(e); }
+    else if (drag) { drag = null; drawGhost(null); say('Shape put away. Lift your fingers and draw it again.'); }
+  });
   canvas.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') hoverAt(e); return; }
+    if (drag && pts.size === 1) { dragTo(e); return; }
     const [ox, oy, btn] = pts.get(e.pointerId);
     const dx = e.clientX - ox, dy = e.clientY - oy;
     pts.set(e.pointerId, [e.clientX, e.clientY, btn]);
@@ -353,20 +510,28 @@ export function openBuilder(host, opts) {
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch) dist = Math.min(900, Math.max(12, dist * (pinch / d)));
       pinch = d;
+      // two fingers turning round each other turn the view
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (twist != null) yaw += Math.atan2(Math.sin(ang - twist), Math.cos(ang - twist));
+      twist = ang;
       pan(dx / 2, dy / 2);
     } else if (btn === 2 || e.shiftKey) pan(dx, dy);
-    else { yaw -= dx * 0.006; pitch = Math.min(1.45, Math.max(0.25, pitch + dy * 0.005)); }
+    else { yaw -= dx * 0.006; pitch = Math.min(1.45, Math.max(0.35, pitch + dy * 0.005)); }
     place();
   });
   function pan(dx, dy) {
     const k = dist / 600;
     target.x -= (Math.cos(yaw) * dx + Math.sin(yaw) * dy) * k;
     target.z -= (-Math.sin(yaw) * dx + Math.cos(yaw) * dy) * k;
+    // stay over your land and the map near it
+    target.x = Math.min(x1 * PLOT + 1200, Math.max(x0 * PLOT - 1200, target.x));
+    target.z = Math.min(z1 * PLOT + 1200, Math.max(z0 * PLOT - 1200, target.z));
   }
   const up = (e) => {
     const was = pts.get(e.pointerId);
-    pts.delete(e.pointerId); pinch = 0;
-    if (was && e.type === 'pointerup' && moved < 8 && was[2] === 0 && downAt) tapAt(e);
+    pts.delete(e.pointerId); pinch = 0; twist = null;
+    if (drag) { if (e.type === 'pointerup') dropShape(); else { drag = null; drawGhost(null); } }
+    else if (was && e.type === 'pointerup' && moved < 8 && was[2] === 0 && downAt && !drawing()) tapAt(e);
     downAt = null;
   };
   canvas.addEventListener('pointerup', up);
@@ -384,12 +549,14 @@ export function openBuilder(host, opts) {
       say(r === 'ok' ? `You worked it out: ${DISCOVERIES[v].name}! What it lets you build is now open.` : WHY_NOT[r]);
       drawPanel(); return;
     }
+    if ((v = t('data-shape'))) { shape = v; hover = null; drawGhost(null); drawPanel(); say(v === 'one' ? 'Tap to add one piece at a time. Drag to turn the view.' : `${SHAPES.find(([id]) => id === v)[2]}: press on your land and pull. ${v === 'line' || v === 'square' ? 'It runs from where you press to where you let go.' : 'It is centred where you press; one point sits where you let go.'} Two fingers (or right-drag) move the view, middle-drag turns it.`); return; }
     if ((v = t('data-piece'))) { piece = v; hover = null; if (v === 'foundation') { level = 0; drawGrid(); } drawPanel(); return; }
     switch (t('data-bv')) {
       case 'close': close(); break;
       case 'walk': close(); opts.onWalk?.(); break;
       case 'up': level = Math.min(MAX_LEVEL, level + 1); hover = null; drawGrid(); drawPanel(); break;
       case 'down': level = Math.max(0, level - 1); hover = null; drawGrid(); drawPanel(); break;
+      case 'fill': fill = !fill; drawPanel(); break;
       case 'turn': turn = (turn + 1) % 4; hover = null; drawGhost(null); break;
       case 'clear': plan = []; removing = new Set(); drawPlan(); drawBuilt(); drawPanel(); say('Plan cleared.'); break;
       case 'build': commit({ add: plan, remove: [...removing] }, 'Built!'); break;
@@ -417,10 +584,11 @@ export function openBuilder(host, opts) {
   window.addEventListener('resize', resize);
   resize(); place(); drawGrid(); drawBuilt(); drawPlan(); drawPanel();
   say(mine.some((p) => p.flat != null) ? 'Pick a building, then tap your land to place it. Drag to turn, scroll to zoom, right-drag to move.' : 'Clear and level a plot first (Land window, L): buildings need a proper base.');
-  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  renderer.setAnimationLoop(() => { surround(); renderer.render(scene, camera); });
 
   function close() {
     renderer.setAnimationLoop(null);
+    for (const m of mapMeshes) { m.geometry.dispose(); m.material.dispose(); }
     renderer.dispose();
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', resize);

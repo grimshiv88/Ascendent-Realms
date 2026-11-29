@@ -26,6 +26,7 @@ import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
+import { setCityHomes } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderJobs, cityName } from './jobsui.js';
@@ -675,10 +676,16 @@ function startGame(character) {
   function setHomes(list) {
     ui.homes = list;
     world?.setHomes(list);
+    setCityHomes(list);
     const was = character.social;
     character.social = socialClass(character, list.filter((h) => h.mine)).tier;
     if (was && was !== character.social) showArea(`Your social class is now ${SOCIAL_NAME[character.social]}.`);
     drawSkillBar();
+  }
+  // a house chosen on the Real Estate office's map or list: its ring's list opens with it lit up
+  function pickHome(id) {
+    ui.estatePick = id; ui.estateRing = id.replace(/\d+$/, ''); ui.estateMsg = '';
+    drawPanel();
   }
   setInterval(() => { if (ui.homes) setHomes(ui.homes); }, 60000); // (a week of keeping can end while you play)
   const loadCaves = () => api.caveList().then((r) => { ui.caves = r.caves || []; }).catch(() => {});
@@ -900,7 +907,7 @@ function startGame(character) {
   function drawPanelNow() {
     const name = overlay.dataset.panel;
     if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
-    else if (name === 'bag') { renderBag(overlay, game, ui.selected); preview.mount(overlay.querySelector('[data-preview]')); }
+    else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
     else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy });
@@ -956,7 +963,7 @@ function startGame(character) {
     else if (name === 'harbour' && ui.harbour) renderHarbour(overlay, game, ui.harbour, { out: world?.boatOut(), message: ui.harbourMsg || '', bad: ui.harbourBad });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
-    else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
+    else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
@@ -1623,6 +1630,7 @@ function startGame(character) {
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
+    if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {
@@ -1652,7 +1660,7 @@ function startGame(character) {
     }
     if (t('data-job-collect') != null) { const pay = game.jobCollect(); ui.jobMsg = pay ? `The clerk pays you ${moneyWords(pay)}.` : ''; drawPanel(); return; }
     if (t('data-job-quit') != null) { const pay = game.jobQuit(); ui.jobMsg = `You have left your job${pay ? ` and were paid the ${moneyWords(pay)} you were owed` : ''}.`; drawPanel(); return; }
-    if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; drawPanel(); return; }
+    if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; if (!ui.estatePick?.startsWith(v)) ui.estatePick = null; drawPanel(); return; }
     if ((v = t('data-home-buy')) != null && ui.estateCity) {
       ui.estateBusy = true; drawPanel();
       (async () => {
@@ -1681,6 +1689,7 @@ function startGame(character) {
       })();
       return;
     }
+    if ((v = t('data-home-pick')) != null && ui.estateCity) { pickHome(v); return; }
     if ((v = t('data-cave-buy')) != null) {
       ui.caveBusy = true; drawPanel();
       (async () => {
@@ -1999,7 +2008,7 @@ function startGame(character) {
       if (type === 'market' && data === 'real_estate') {
         const p = world?.outdoors();
         ui.estateCity = p && placesWithPositions().filter((q) => q.city).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-        ui.estateMsg = ''; ui.estateRing ||= 'common';
+        ui.estateMsg = ''; ui.estateRing ||= 'common'; ui.estatePick = null;
         loadHomes().then(drawPanel);
         openPanel('estate');
         return; // the office's own window, not a shop (it used to fall through and open a plain shop)
@@ -2432,7 +2441,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
@@ -2481,7 +2490,7 @@ function showCarcass(d) {
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
       ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'meat')} on this body. A butcher keeps it all.${d.tool ? ` Cut with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
-      <p class="bag-hint">${d.meat ? 'Halal game. Take it whole to a Halal Butcher on a farm (he prepares and cooks it for a small fee), or cut it up here and cook the meat over a fire.' : 'Its meat is not halal and is not eaten, but its hide and fangs can be sold.'}</p>
+      <p class="bag-hint">${d.meat ? 'Halal game. Take it whole to a Butcher on a farm (he prepares and cooks it for a small fee), or cut it up here and cook the meat over a fire.' : 'Its meat is not halal and is not eaten, but its hide and fangs can be sold.'}</p>
       <div class="pop-actions">
         <button type="button" class="gold-button small" data-carcass="drag">Drag it (E)</button>
         <button type="button" class="gold-button small" data-carcass="cut"${d.blade ? '' : ' title="You need a Hunting Knife, or a sword, dagger or axe in your hand"'}>Cut it up (2)${d.blade ? '' : ': needs a blade'}</button>
