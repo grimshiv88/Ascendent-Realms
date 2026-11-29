@@ -1,7 +1,7 @@
 // Trees, rocks, reeds and grass for each terrain tile, chosen by region. Every model is one
 // merged mesh with its colours baked in, drawn many times at once (instancing).
 import * as THREE from 'three';
-import { sample, placesWithPositions, isPrepared, surfaceAt } from '../data/world-layout.mjs';
+import { sample, placesWithPositions, isPrepared, surfaceAt, HOME_TOWN_R } from '../data/world-layout.mjs';
 import { allPortals } from '../data/portals.mjs';
 import { landLevelAt } from '../data/wilds.mjs';
 import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
@@ -196,11 +196,11 @@ export function hideInstance(mesh, index) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-// Keep the shrines and their clearings free of trees and rocks: villages out to their walls, and the
-// portal halls
+// Keep the shrines and their clearings free of trees and rocks: villages and the monster homelands'
+// towns out to their walls, and the portal halls
 let clearings = null;
 function nearPlace(x, z) {
-  clearings ??= [...placesWithPositions().map((p) => ({ x: p.x, z: p.z, r: p.village ? 54 : 32 })), ...allPortals().map((p) => ({ x: p.x, z: p.z, r: 20 }))];
+  clearings ??= [...placesWithPositions().map((p) => ({ x: p.x, z: p.z, r: p.home ? HOME_TOWN_R + 8 : p.village ? 54 : 32 })), ...allPortals().map((p) => ({ x: p.x, z: p.z, r: 20 }))];
   for (const c of clearings) if (Math.abs(x - c.x) < c.r && Math.abs(z - c.z) < c.r) return true;
   return false;
 }

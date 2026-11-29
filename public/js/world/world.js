@@ -8,7 +8,7 @@ import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail } from './merge.js';
 import { createSky, HORIZON } from './sky.js';
-import { buildSpawn } from './spawn.js';
+import { buildHomeTown } from './hometown.js';
 import { buildCity, buildVillage, setCityDetail } from './city.js';
 import { GUILD_HALL_LEVEL } from '../data/guildcard.mjs';
 import { buildInterior } from './interiors.js';
@@ -485,7 +485,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const s of sites) {
       const d = Math.hypot(x - s.place.x, z - s.place.z);
       if (d < 1000 && !s.built) {
-        s.built = s.place.cave ? buildCave(s.place) : s.place.city ? buildCity(s.place, { home: homeOf() }) : s.place.village ? buildVillage(s.place) : buildSpawn(s.place);
+        s.built = s.place.cave ? buildCave(s.place) : s.place.city ? buildCity(s.place, { home: homeOf() }) : s.place.village ? buildVillage(s.place) : buildHomeTown(s.place);
         s.built.group.name ||= s.place.id || 'place';
         scene.add(s.built.group);
         if (s.built.solid) colliders.add(s.built.solid);

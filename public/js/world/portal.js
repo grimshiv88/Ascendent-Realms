@@ -6,9 +6,11 @@ import { ITEMS } from '../data/items.mjs';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
+import { stoneWallMat, stoneBox } from './city.js';
 
-// Each portal stands inside a closed stone hall with one door (facing south) and two guards
-// outside it. The guards are of the land's own people.
+// Each portal stands inside a closed hall of the land's own stone with one door (facing south): a
+// buttress with a glowing crystal at each corner, a stepped roof open over the beam of light, and
+// two guards outside the door. The guards are of the land's own people.
 const HALL = 7.5; // half the hall's width
 const HALL_H = 6.5;
 const GUARDS = {
@@ -18,7 +20,9 @@ const GUARDS = {
   fae: [['fairy', 'fairy'], { weapon: 'spirit_totem', head: 'warlord_crown', body: 'shaman_mantle' }],
   mire: [['lizardman', 'naga'], { weapon: 'tusk_spear', head: 'horned_helm', body: 'scale_mail' }],
 };
-const hallMat = new THREE.MeshStandardMaterial({ color: '#6e6a62', roughness: 0.95 });
+// the stone each land builds its halls of
+const HALL_STONE = { heart: '#8a8478', peaks: '#4a4446', warrens: '#8a7258', fae: '#cfc8de', mire: '#7a8468', frost: '#bcd0dc', sun: '#c8a26a' };
+const trimMat = new THREE.MeshStandardMaterial({ color: '#4a4458', roughness: 0.8 });
 const roofMat = new THREE.MeshStandardMaterial({ color: '#3a3448', roughness: 0.85 });
 const lampMat = new THREE.MeshStandardMaterial({ color: '#d8c0ff', emissive: '#a77bff', emissiveIntensity: 1.4 });
 
@@ -77,13 +81,28 @@ export function buildPortal(p) {
   // the hall: four walls (a doorway in the south one), a roof with an opening over the beam
   const solid = [];
   const put = (lx, lz, r, height = HALL_H) => solid.push({ x: p.x + lx, z: p.z + lz, r, kind: 'wall', height, y });
-  const wall = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, HALL_H, d), hallMat); m.position.set(x, HALL_H / 2 - 0.2, z); m.castShadow = true; m.receiveShadow = true; group.add(m); };
+  const hallMat = stoneWallMat(HALL_STONE[p.region] || HALL_STONE.heart);
+  // a block of the hall, w by h by d, its foot at (x, y, z)
+  const block = (mat, w, h, d, x, y, z) => { const m = new THREE.Mesh(mat.map ? stoneBox(w, h, d) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
+  const wall = (w, d, x, z) => { const m = new THREE.Mesh(stoneBox(w, HALL_H, d), hallMat); m.position.set(x, HALL_H / 2 - 0.2, z); m.castShadow = true; m.receiveShadow = true; group.add(m); };
   const door = 1.8; // half the doorway's width
   wall(HALL * 2 + 0.8, 0.8, 0, -HALL); wall(0.8, HALL * 2, -HALL, 0); wall(0.8, HALL * 2, HALL, 0);
   wall(HALL - door, 0.8, -(HALL + door) / 2, HALL); wall(HALL - door, 0.8, (HALL + door) / 2, HALL);
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(door * 2, HALL_H - 3.4, 0.8), hallMat);
-  lintel.position.set(0, 3.4 + (HALL_H - 3.4) / 2 - 0.2, HALL);
-  group.add(lintel);
+  block(hallMat, door * 2, HALL_H - 3.4, 0.8, 0, 3.2, HALL);
+  // the doorway's frame, with a strip of runes glowing over it
+  for (const sx of [-1, 1]) block(trimMat, 0.7, 4, 1.2, sx * (door + 0.35), -0.2, HALL + 0.1);
+  block(trimMat, door * 2 + 2, 0.6, 1.3, 0, 3.6, HALL + 0.1);
+  block(runeMat, door * 2, 0.22, 0.1, 0, 4.4, HALL + 0.42);
+  // a buttress at each corner, with a crystal burning on top, and a dark band under the roof
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    block(hallMat, 1.9, HALL_H + 1.6, 1.9, sx * HALL, -0.2, sz * HALL);
+    block(trimMat, 2.3, 0.4, 2.3, sx * HALL, HALL_H + 1.4, sz * HALL);
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), lampMat);
+    crystal.scale.y = 1.7; crystal.position.set(sx * HALL, HALL_H + 2.9, sz * HALL);
+    group.add(crystal);
+    put(sx * HALL, sz * HALL, 1.2, HALL_H + 2);
+  }
+  for (const s of [-1, 1]) { block(trimMat, HALL * 2, 0.5, 1, 0, HALL_H - 1.1, s * HALL); block(trimMat, 1, 0.5, HALL * 2, s * HALL, HALL_H - 1.1, 0); }
   for (let t = -HALL; t <= HALL; t += 1.2) {
     put(t, -HALL, 0.6); put(-HALL, t, 0.6); put(HALL, t, 0.6);
     if (Math.abs(t) > door + 0.3) put(t, HALL, 0.6);
@@ -93,6 +112,12 @@ export function buildPortal(p) {
     const roof = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d + 0.8), roofMat);
     roof.position.set(x, HALL_H - 0.2, z); roof.castShadow = true;
     group.add(roof);
+  }
+  // the roof steps up to a stone crown round the opening
+  for (const [w, d, x, z] of [[hole * 2 + 3.6, 1.8, 0, -hole - 0.9], [hole * 2 + 3.6, 1.8, 0, hole + 0.9], [1.8, hole * 2, -hole - 0.9, 0], [1.8, hole * 2, hole + 0.9, 0]]) {
+    block(roofMat, w + 2.4, 0.6, d + (w > d ? 2.4 : 0), x * 1.35, HALL_H + 0.05, z * 1.35);
+    block(hallMat, w, 1.3, d, x, HALL_H + 0.65, z);
+    block(trimMat, w + 0.5, 0.35, d + (w > d ? 0.5 : 0), x, HALL_H + 1.95, z);
   }
   // lamps on the inside walls, and a name over the door
   for (const [lx, lz] of [[-HALL + 0.5, -3], [HALL - 0.5, -3], [-HALL + 0.5, 3], [HALL - 0.5, 3]]) {
