@@ -29,7 +29,7 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
@@ -41,6 +41,7 @@ import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
+import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
 import { challengeBar } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
@@ -295,6 +296,7 @@ function startGame(character) {
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'rank-due') climbRank();
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
+      if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
       if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
@@ -450,7 +452,7 @@ function startGame(character) {
   const skillBar = $('skill-bar');
   let barSig = '';
   function drawSkillBar() {
-    const sig = JSON.stringify([character.skillBar, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
+    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
@@ -651,24 +653,41 @@ function startGame(character) {
     ui.plot = world.selectPlot({ ix, iz });
     return info;
   }
-  // Holding the mouse (or a finger) still on the grid, then moving it, sweeps over plots: your own go
-  // into the ones chosen to clear or flatten, ones for sale into the basket. `done` once let go.
-  function sweepPlots(list, done) {
+  // Holding the mouse (or a finger) still on the grid, then moving it, sweeps over plots (on the Map,
+  // a box of them): your own go into the ones chosen to clear or flatten, ones for sale into the
+  // basket, up to MAX_AT_ONCE of each. `done` once let go.
+  function sweepPlots(list, done, onMap = false) {
     const me = here();
     const mine = new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
-    const has = (arr, p) => arr.some((q) => q.ix === p.ix && q.iz === p.iz);
+    const keys = (arr) => new Set(arr.map((q) => `${q.ix},${q.iz}`));
+    const picked = keys(ui.minePick), chosen = keys(ui.basket);
+    const minePick = [...ui.minePick], basket = [...ui.basket];
+    let full = false, anyMine = false;
     for (const p of list) {
-      if (mine.has(`${p.ix},${p.iz}`)) { if (!has(ui.minePick, p)) ui.minePick = [...ui.minePick, p]; continue; }
-      if (has(ui.basket, p)) continue;
-      const info = world.selectPlot(p);
-      if (!info.owned && !info.why && inReach(p.ix, p.iz, me.x, me.z)) ui.basket = [...ui.basket, p];
+      const k = `${p.ix},${p.iz}`;
+      if (mine.has(k)) {
+        anyMine = true;
+        if (picked.has(k)) continue;
+        if (minePick.length >= MAX_AT_ONCE) { full = true; continue; }
+        picked.add(k); minePick.push({ ix: p.ix, iz: p.iz });
+        continue;
+      }
+      if (chosen.has(k)) continue;
+      const info = world.plotInfo(p);
+      if (info.owned || info.why || !inReach(p.ix, p.iz, me.x, me.z)) continue;
+      if (basket.length >= MAX_AT_ONCE) { full = true; continue; }
+      chosen.add(k); basket.push({ ix: p.ix, iz: p.iz });
     }
+    ui.minePick = minePick; ui.basket = basket;
     world.pickMine(ui.minePick);
     world.choosePlots(ui.basket);
     if (!done) return;
+    ui.landMsg = full ? `Only ${MAX_AT_ONCE} plots can be chosen at once; the rest were left out.` : '';
+    // on the Map, plots for sale stay on the map in the basket; your own open in the Land window
+    if (onMap && !anyMine) { updateMapBasket(); return; }
+    if (!list.length) return;
     const last = list[list.length - 1];
     ui.plot = world.selectPlot(ui.minePick.length ? ui.minePick[ui.minePick.length - 1] : last);
-    ui.landMsg = '';
     overlay.dataset.panel = 'land';
     drawPanel();
     overlay.classList.remove('hidden');
@@ -679,8 +698,8 @@ function startGame(character) {
     if (!bar) return;
     bar.hidden = !ui.basket.length && !ui.landMsg;
     bar.innerHTML = ui.basket.length
-      ? `<span>${ui.basket.length} plot${ui.basket.length === 1 ? '' : 's'} chosen · ${money(basketTotal())}</span><button type="button" class="sys-button" data-land-open>Buy…</button><button type="button" class="sys-button ghost" data-land-clear>Clear</button>`
-      : `<span>${ui.landMsg}</span>`;
+      ? `<span>${ui.basket.length} plot${ui.basket.length === 1 ? '' : 's'} chosen · ${money(basketTotal())}${ui.landMsg ? ` <small>${esc(ui.landMsg)}</small>` : ''}</span><button type="button" class="sys-button" data-land-open>Buy…</button><button type="button" class="sys-button ghost" data-land-clear>Clear</button>`
+      : `<span>${esc(ui.landMsg)}</span>`;
   }
 
   async function landAction(call, okText) {
@@ -728,7 +747,7 @@ function startGame(character) {
   }
   function drawPanelNow() {
     const name = overlay.dataset.panel;
-    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks());
+    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
     else if (name === 'bag') { renderBag(overlay, game, ui.selected); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
@@ -750,7 +769,7 @@ function startGame(character) {
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
     else if (name === 'map') renderMap(overlay, () => world?.position(), [...(character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
       ...(character.villages?.list || []).map((v) => ({ x: v.x, z: v.z, label: villageName(v) }))],
-      { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
+      { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, picked: () => ui.minePick, sweep: (list) => sweepPlots(list, true, true), reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
       world?.landMode ? (x, z) => {
         // tapping squares on the map chooses them to buy together; your own land opens in the Land window
         const info = tapPlot(Math.floor(x / PLOT), Math.floor(z / PLOT));
@@ -1377,6 +1396,8 @@ function startGame(character) {
     if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
+    if ((v = t('data-barmove')) != null) { game.moveBarSkill(v, Number(e.target.closest('[data-dir]').dataset.dir)); drawPanel(); return; }
+    if ((v = t('data-barhide')) != null) { const was = game.barEntries().find((x) => x.id === v)?.hidden; game.toggleBarSkill(v); ui.skillMsg = was ? 'Shown on the skill bar again.' : 'Hidden from the skill bar. Its key still works.'; drawPanel(); return; }
     if ((v = t('data-store')) != null) { game.storeSkill(v); ui.skillMsg = `${SKILLS[v].name} stored.`; drawPanel(); return; }
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
@@ -1492,6 +1513,8 @@ function startGame(character) {
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
+    if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
       const before = character.partyInvites;
@@ -1654,6 +1677,12 @@ function startGame(character) {
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
       if (type === 'kill') for (const title of game.questKill(data.kind, data.level)) questReady(title);
+      // life skills that grow from what just happened in the world (data/lifeskills.mjs)
+      if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
+      if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
+      if (type === 'tamed') game.practise('taming', 200);
+      if (type === 'hatched') game.practise('taming', 60);
+      if (type === 'chest' && !data.village) game.practise('exploring', 20);
       if (type === 'kill') {
         const t = realmTime();
         if (data.chief) deed(t.night ? 'village_chief_night' : 'village_chief');
