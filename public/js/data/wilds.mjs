@@ -76,6 +76,13 @@ export function darkLevelAt(x, z) {
   for (const sc of DARK) best = Math.max(best, 1 - Math.hypot(p.x - sc.px, p.y - sc.py) / sc.r);
   return best > 0 ? Math.round(120 + 360 * best) : 0;
 }
+// How wild the land itself is, whatever players have settled on it since. It never changes, so the
+// forests grow by it: the stronger (and bigger) the monsters of a place, the taller its trees.
+export function landLevelAt(x, z) {
+  let d = Infinity;
+  for (const t of TOWNS) d = Math.min(d, Math.hypot(x - t.x, z - t.z));
+  return Math.min(WILD_MAX, Math.max(wildLevel(d), darkLevelAt(x, z)));
+}
 export const wildLevelAt = (x, z) => Math.min(WILD_MAX, Math.max(wildLevel(settledDistance(x, z)), darkLevelAt(x, z)));
 // the evolution stage a monster of this level has reached (the same levels as players evolve at)
 export const stageForLevel = (level) => [20, 50, 100, 200, 500].filter((l) => level >= l).length;
