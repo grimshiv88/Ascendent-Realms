@@ -26,10 +26,11 @@ const SHOP_LOOK = {
   city_food: ['#e2d2a8', '#8a5a2a', '#c8782a'], tavern: ['#c8b48e', '#6a3a1e', '#8a4a1e'], city_smith: ['#9a8e7e', '#3a3632', '#4a4a4a'],
   city_armoury: ['#b0a690', '#4a4a5a', '#2a4a7a'], furniture_common: ['#e4d6b8', '#7a4a2a', '#6a4a2a'], furniture_noble: ['#efe8da', '#2e3e5e', '#8a6a1a'],
   furniture_dump: ['#7a6a52', '#5a4a3a', '#6a5a3a'], [ESTATE_ID]: ['#e8e0cc', '#2a4a3a', '#1e5a3a'],
-  [BANK_ID]: ['#ece6d6', '#3a3a4a', '#b8902a'],
+  [BANK_ID]: ['#ece6d6', '#3a3a4a', '#b8902a'], [JOB_OFFICE_ID]: ['#e6dcc4', '#5a3a2a', '#2a5a8a'],
 };
 export const ESTATE_NAME = 'Real Estate Office';
 import { BANK_NAME } from '../data/economy.mjs';
+import { JOB_OFFICE_ID, JOB_OFFICE_NAME } from '../data/jobs.mjs';
 
 // The walls: the outer fortress wall, the moat inside it, then the inner wall. Only two gates (north
 // and south), each with a bridge over the moat that can be raised to shut the inner gate.
@@ -396,7 +397,7 @@ export function buildCity(place, opts = {}) {
     fixtures(b, cx + at.bx, cz + at.bz, at.rot, b.position.y, solid, pads);
     return at;
   };
-  const shopName = (id) => (id === 'guild' ? (monster ? DARK_GUILD_NAME : GUILD_NAME) : id === ESTATE_ID ? ESTATE_NAME : id === BANK_ID ? BANK_NAME : MARKETS[id].name);
+  const shopName = (id) => (id === 'guild' ? (monster ? DARK_GUILD_NAME : GUILD_NAME) : id === ESTATE_ID ? ESTATE_NAME : id === BANK_ID ? BANK_NAME : id === JOB_OFFICE_ID ? JOB_OFFICE_NAME : MARKETS[id].name);
   // the Main Guild Hall on Castle Hill, with its bell tower
   {
     const { x, z, w, d, h } = GUILD_SPOT, len = Math.hypot(x, z), fx = -x / len, fz = -z / len;
@@ -414,7 +415,7 @@ export function buildCity(place, opts = {}) {
   plan.shops.forEach((p, i) => {
     const [wall0, roof0, accent] = SHOP_LOOK[p.id];
     const [wall, roof] = monster ? S.tones[i % S.tones.length] : [wall0, roof0];
-    const b = house(p.w, p.d, p.h, wall, roof, shopName(p.id), { style: p.id === ESTATE_ID || p.id === BANK_ID ? 'guild' : 'shop', accent });
+    const b = house(p.w, p.d, p.h, wall, roof, shopName(p.id), { style: [ESTATE_ID, BANK_ID, JOB_OFFICE_ID].includes(p.id) ? 'guild' : 'shop', accent });
     const at = raise(b, p.x, p.z, p.fx, p.fz, p.w, p.d, ringRel(p.tier));
     shops.push({ id: p.id, name: shopName(p.id), x: cx + at.x, z: cz + at.z, building: true });
   });
