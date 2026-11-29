@@ -8,6 +8,7 @@ import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail } from './merge.js';
+import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -178,7 +179,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function updatePortals(x, z) {
     for (const q of portals) {
       const d = Math.hypot(x - q.p.x, z - q.p.z);
-      if (d < 900 && !q.built) { q.built = buildPortal(q.p); scene.add(q.built.group); colliders.add(q.built.solid); }
+      if (d < 900 && !q.built) { q.built = buildPortal(q.p); addCamBlocks(q.built.group); scene.add(q.built.group); colliders.add(q.built.solid); }
       else if (d > 1200 && q.built) { scene.remove(q.built.group); colliders.remove(q.built.solid); q.built = null; }
     }
   }
@@ -560,6 +561,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (d < 1000 && !s.built) {
         s.built = s.place.cave ? buildCave(s.place) : s.place.city ? buildCity(s.place, { home: homeOf() }) : s.place.village ? buildVillage(s.place) : buildHomeTown(s.place);
         s.built.group.name ||= s.place.id || 'place';
+        if (!s.place.cave) addCamBlocks(s.built.group); // (a cave mouth's rock has its own camera rules)
         scene.add(s.built.group);
         if (s.built.solid) colliders.add(s.built.solid);
         if (cityRaised[s.place.id]) s.built.setRaised?.(true, colliders);
@@ -749,6 +751,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pitch = view?.pitch ?? 0.32;
   let dist = view?.dist ?? THREE.MathUtils.clamp(bodyH * 2.6 + 2, 3, 16);
   let camDist = dist;
+  const CAM_GAP = 0.35; // (how far the camera keeps off a wall, so the corners of the view don't go in)
   // 'free': you turn the camera yourself and move relative to it. 'follow': it stays behind your body.
   let cameraMode = view?.camera === 'follow' ? 'follow' : 'free';
   // Free camera while the mouse isn't captured (Free Move mouse, or a touch screen): as you walk,
@@ -1268,6 +1271,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       let q = mobVillages.get(v.id);
       if (d < 700 && !q) {
         q = { v, built: buildMobVillage(v), out: false };
+        addCamBlocks(q.built.group);
         scene.add(q.built.group);
         colliders.add(q.built.solid);
         if (villageCleared(v)) q.built.unlock();
@@ -4192,6 +4196,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
     if (snapCam) camDist = want;
+    // a building's wall, roof, floor or tower in the way: the camera comes in to just in front of
+    // it at once (outdoors; indoors the room keeps it in, below)
+    if (!inside && !eyes) { const t = castCam(focus, dir, camDist + CAM_GAP); if (t < camDist + CAM_GAP) camDist = Math.max(0.3, t - CAM_GAP); }
     const cam = focus.clone().addScaledVector(dir, camDist);
     if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45);
     // (above the waves, or right under them with you once you dive: never cut in half by the surface)
@@ -4221,6 +4228,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else {
       // after going through a door (or a portal), the camera jumps with you instead of flying across
       if (snapCam) camera.position.copy(cam); else camera.position.lerp(cam, Math.min(1, dt * 10));
+      // (easing round a corner, the camera cuts across: never through a building on the way)
+      if (!inside) {
+        v3.subVectors(camera.position, focus);
+        const len = v3.length();
+        if (len > 0.3) { v3.divideScalar(len); const t = castCam(focus, v3, len + CAM_GAP); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0.3, t - CAM_GAP)); }
+      }
       // looking up, the view aims above your head, so you sink to the bottom of the screen and the
       // sky fills the rest
       if (up > 0) {
@@ -4348,7 +4361,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (old) { scene.remove(old.group); colliders.remove(old.solid); }
       const group = buildPieces(p.pieces, () => p.flat, { now });
       const solid = pieceColliders(p.pieces, () => p.flat);
-      scene.add(group); colliders.add(solid);
+      addCamBlocks(group); scene.add(group); colliders.add(solid);
       structures.set(k, { group, solid, sig });
     }
     for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); structures.delete(k); }
@@ -4686,6 +4699,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugDiveTo(x, z, d) { this.debugTeleport(x, z); dive = d; },
     debugHitSea(id, dmg = 1e6) { const m = creatures.list.find((q) => q.kind.seaId === id && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, dead: !!m.dead }; },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
+    debugView(p, d) { pitch = p; dist = d; snapCam = true; },
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
@@ -4723,6 +4737,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugCam(at, look, showSelf = false) { camOverride = at ? [at, look, showSelf] : null; if (!at) avatar.visible = true; },
     debugMove(x, z, h) { pos.set(x, groundAt(x, z), z); if (h !== undefined) { heading = h; yaw = h + Math.PI; } },
     debugMonsters: () => creatures.list.filter((m) => !m.dead).map((m) => ({ n: m.title || m.kind.name, x: m.x, y: m.y, z: m.z, g: surfaceAt(m.x, m.z), by: m.body.position.y })),
+    debugCamBlocks: () => camBlockStats(),
     debugRoofs: (r = 80) => colliders.near(pos.x, pos.z, r).filter((e) => e.camOnly).map((e) => [e.x, e.z]),
     debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
     teleport,

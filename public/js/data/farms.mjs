@@ -1,6 +1,6 @@
 // The farms: one farmstead just outside every village and great city of the free peoples, on
 // ground levelled for good (2 x 2 land plots, 40 m square). Each has a vegetable field, a pen of
-// farm animals, a chicken yard, a barn, a Farm Stand and a Halal Butcher. A farm's front (its
+// farm animals, a chicken yard, a barn, a Farm Stand and a Butcher. A farm's front (its
 // local +z, where the stand and the butcher are) faces the town.
 import { placesWithPositions, sample, PLOT, addFixedFlats, safeRadius, riverDistance, CITY_R } from './world-layout.mjs';
 
@@ -76,7 +76,7 @@ export const LAYOUT = {
   // faces back into the farmyard (face -1: towards -z) where you walk up to it, not out at the
   // empty ground in front of the farm (Mohammed, 2026-11-28: it faced the wrong way)
   stand: { x: -6, z: 14, turn: Math.PI, face: -1 },
-  butcher: { x: 4, z: 15 },                       // the Halal Butcher's shed, with the butcher
+  butcher: { x: 4, z: 15 },                       // the Butcher's shed, with the butcher
   fire: { x: -15, z: 14 },                        // a cooking fire anyone may use
 };
 

@@ -1,6 +1,6 @@
 // Hunting and the farms, out in the world:
 //   - the farmsteads (world/farms.js), built when you come near, with their animals in the pens
-//   - a hunted animal's body: drag it (it follows behind you, slowing you down) to a Halal Butcher,
+//   - a hunted animal's body: drag it (it follows behind you, slowing you down) to a Butcher,
 //     who prepares it for a small fee, or cut it up yourself (a knife, or a sword, dagger or axe)
 //   - cooking: E by a fire (a waystone's, a farm's, or a campfire you light from Firewood) cooks
 //     all the raw meat you carry
@@ -191,7 +191,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     if (dragging && dragging !== m) drop();
     dragging = m; m.dragged = true; offered = null;
-    say(`You drag the ${m.kind.animal.name}. Take it to a Halal Butcher (E at the counter), or E to let go`, 'note');
+    say(`You drag the ${m.kind.animal.name}. Take it to a Butcher (E at the counter), or E to let go`, 'note');
   }
   function drop() {
     if (!dragging) return;
@@ -224,7 +224,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     game.practise('butchery', 15);
     const lost = a.meat ? Math.max(0, full - meat) : 0;
     say(got.length ? `You cut up the ${sizeWord(grow).toLowerCase()} ${a.name} with your ${b.name}: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}${a.meat ? '. Cook the meat by a fire (E)' : ''}` : `There is nothing on the ${a.name} worth keeping`, 'exp');
-    if (lost > 0) say(`Your ${b.name} spoilt about ${lost} cut${lost > 1 ? 's' : ''} of meat. A sharper blade, a Butcher's Knife or a Halal Butcher wastes less`, 'note');
+    if (lost > 0) say(`Your ${b.name} spoilt about ${lost} cut${lost > 1 ? 's' : ''} of meat. A sharper blade, a Butcher's Knife or a Butcher wastes less`, 'note');
     if (!a.meat) say(`${a.name} meat is not halal, so it is not eaten`, 'note');
   }
   function toButcher(n) {
@@ -294,7 +294,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     const a = m.kind.animal;
     if (m.bait) { say(`A snare is already set under the ${a.name}`, 'note'); return; }
-    if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Halal Butcher, a market or the shop)', 'hurt'); return; }
+    if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Butcher, a market or the shop)', 'hurt'); return; }
     const draws = baitDraws(sample(m.x, m.z, {}).look, a.len);
     if (!draws.length) { say('Nothing in this land hunts by the smell of meat', 'note'); return; }
     if (m === dragging) { dragging.dragged = false; dragging = null; }
@@ -404,7 +404,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const p = getPos();
     if (dragging) return npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the butcher' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`;
     const n = npcNear(p.x, p.z);
-    if (n) return n.kind === 'butcher' ? 'Halal Butcher' : 'Farm Stand';
+    if (n) return n.kind === 'butcher' ? 'Butcher' : 'Farm Stand';
     const body = carcassNear(p.x, p.z, 2.6);
     if (body) return `The ${body.kind.animal.name.toLowerCase()}`;
     const fire = fireNear(p.x, p.z);
