@@ -1,4 +1,4 @@
-// Animals you can ride. Buy a horse or a donkey at any Farm Stand, or tame a wild horse or a camel
+// Animals you can ride. Buy a horse, a donkey or a camel at any Farm Stand (or the Shop), or tame a wild horse or a camel
 // by feeding it three times (it has to trust you). The mount's item stays in your bag: while you
 // have it the animal is yours. Press H (or "Call it" in the bag) and it trots to you; the Get on / off
 // key (` at first) beside it gets you on, and again gets you off (H and E never do). It stays where you leave it.
@@ -17,7 +17,7 @@ export const MOUNTS = {
   donkey: { name: 'Donkey', walk: 4, run: 8.5, jump: 3.6, about: 'walks 4 m/s, trots 8.5 m/s' },
 };
 // the item that makes each mount yours, best first (H calls the best one you have)
-export const MOUNT_ITEMS = ['tamed_storm_dragon', 'tamed_fire_dragon', 'tamed_frost_dragon', 'tamed_fire_wyvern', 'tamed_frost_wyvern', 'tamed_peak_wyvern', 'tamed_horse', 'riding_horse', 'tamed_camel', 'riding_donkey'];
+export const MOUNT_ITEMS = ['tamed_storm_dragon', 'tamed_fire_dragon', 'tamed_frost_dragon', 'tamed_fire_wyvern', 'tamed_frost_wyvern', 'tamed_peak_wyvern', 'tamed_horse', 'riding_horse', 'tamed_camel', 'riding_camel', 'riding_donkey'];
 export const TAME_FEEDS = 3;     // feeds it takes to tame a wild horse or camel
 export const TAMEABLE = { wild_horse: 'tamed_horse', camel: 'tamed_camel' };
 export const RIDE_FATIGUE = 0.35; // riding tires you this much as walking does

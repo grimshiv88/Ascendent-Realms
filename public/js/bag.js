@@ -184,7 +184,7 @@ function slotButton({ e, n }, game, chosen) {
 
 // `selected` is the key (gear id or item id) of the item whose details are shown.
 // The 3D character is drawn by the caller into the element marked data-preview.
-export function renderBag(el, game, selected) {
+export function renderBag(el, game, selected, held = null) {
   wearerForm = game.character.form;
   const c = game.character;
   // worn gear sits in its slot under your character, not in the bag; the same things share one space
@@ -217,7 +217,9 @@ export function renderBag(el, game, selected) {
     if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`, `<button type="button" class="gold-button small" data-open="pets">Its stats and orders</button>`);
     if (sel.kind === 'mount' && !MOUNTS[sel.mount]?.beast) actions.push(`<button type="button" class="gold-button small" data-feed-mount>Feed it</button>`);
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
-    if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
+    if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">${sel.feed ? 'Eat it' : 'Use'}</button>`);
+    // horse and animal food (vegetables, apples, hay, grain): held out in your hand to feed them
+    if (sel.feed) actions.push(`<button type="button" class="gold-button small" data-hold-food="${e.id}">${held === e.id ? 'Put it back in the bag' : 'Hold in hand (to feed animals)'}</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">${many > 1 ? 'Drop one' : 'Drop on the ground'}</button>`, ...(many > 1 ? [`<button type="button" class="link-button" data-drop-all="${e.uid ? chosen : keyOf(e)}">Drop all ${many}</button>`] : []));
     const fed = sel.kind === 'mount' ? game.mountFed?.(e.id) : null;

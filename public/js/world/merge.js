@@ -1,6 +1,7 @@
 // Many small still meshes (a city's houses and walls) drawn as a few big ones: one mesh for each
 // material, so the city costs a handful of draw calls instead of thousands.
 import * as THREE from 'three';
+import { addCamBlocks } from './camblock.js';
 
 // Replace every mesh under `group` with merged meshes, one per material. Only for meshes that never
 // move on their own: a mesh marked userData.moves (like a door) keeps its own place, but its parts
@@ -15,6 +16,7 @@ let leanDetail = false;
 export function setLeanDetail(on) { leanDetail = !!on; }
 
 export function mergeStill(group, { cell = 0 } = {}) {
+  addCamBlocks(group); // (the camera's boxes round the big pieces, while they are still apart)
   group.updateMatrixWorld(true);
   const toLocal = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map();

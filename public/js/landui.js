@@ -4,7 +4,9 @@ import { PURPOSES, PURPOSE_FEE, prepareCost, clearCost, PLOT, REACH, plotSpread,
 import { THEMES, SIZES, cavePrice, caveOres, strongCave } from './data/depths.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
-import { cityPlan, HOUSE_PRICE } from './data/citylayout.mjs';
+import { cityPlan, HOUSE_PRICE, ESTATE_ID } from './data/citylayout.mjs';
+import { CITY_R } from './data/citylevels.mjs';
+import { drawCityPlan, MINE_FILL } from './world/cityplan.js';
 import { underColosseum } from './data/arena.mjs';
 import { TIERS } from './data/citylevels.mjs';
 import { socialClass, SOCIAL_NAME, UPKEEP, PERKS, PREPAY_WEEKS, WEEK_MS, KEEP_TO_RISE_MS } from './data/standing.mjs';
@@ -120,32 +122,178 @@ function upkeepHtml(h, own, busy) {
 const SIDES = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
 const side = (a) => SIDES[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 const KIND = { shack: 'Shack', house: 'Town house', manor: 'Manor with a garden' };
-export function renderEstate(el, game, { city, homes = [], ring = 'common', message = '', busy = false, max = 3 } = {}) {
+export function renderEstate(el, game, { city, homes = [], ring = 'common', pick = null, message = '', busy = false, max = 3, onPick = null } = {}) {
   const c = game.character;
   const here = new Map(homes.filter((h) => h.city === city.id).map((h) => [h.house, h]));
   const mineCount = homes.filter((h) => h.mine).length;
-  const list = cityPlan().sale.filter((h) => h.tier === ring && !underColosseum(city.id, h.x, h.z, Math.max(h.w, h.d) / 2 + 2));
-  const rows = list.map((h) => {
+  const all = cityPlan().sale.filter((h) => !underColosseum(city.id, h.x, h.z, Math.max(h.w, h.d) / 2 + 2));
+  const list = all.filter((h) => h.tier === ring);
+  const what = (h) => `${KIND[h.style]}, ${h.floors} floor${h.floors > 1 ? 's' : ''}, ${Math.round(h.w)} m wide <span>·</span> ${side(h.a)} side`;
+  const act = (h) => {
     const own = here.get(h.id);
-    const what = `${KIND[h.style]}, ${h.floors} floor${h.floors > 1 ? 's' : ''}, ${Math.round(h.w)} m wide <span>·</span> ${side(h.a)} side`;
-    const act = own ? (own.mine ? upkeepHtml(h, own, busy) : `Owned by <b>${esc(own.owner)}</b>`)
+    return own ? (own.mine ? upkeepHtml(h, own, busy) : `Owned by <b>${esc(own.owner)}</b>`)
       : mineCount >= max ? `<button type="button" class="sys-button" disabled>You own ${max} already</button>`
       : c.coins < h.price ? `<button type="button" class="sys-button" disabled>Needs ${money(h.price)}</button>`
       : `<button type="button" class="sys-button" data-home-buy="${h.id}" ${busy ? 'disabled' : ''}>Buy for ${money(h.price)}</button>`;
-    return `<div class="estate-row${own?.mine ? ' mine' : ''}"><span>No. ${h.i + 1} <span>·</span> ${what}</span><span>${act}</span></div>`;
-  }).join('');
+  };
+  const rows = list.map((h) => `<div class="estate-row${here.get(h.id)?.mine ? ' mine' : ''}${h.id === pick ? ' on' : ''}" data-home-pick="${h.id}"><span>No. ${h.i + 1} <span>·</span> ${what(h)}</span><span>${act(h)}</span></div>`).join('');
   const tabs = TIERS.filter((t) => HOUSE_PRICE[t.id]).reverse().map((t) => `<button type="button" class="sys-tab${t.id === ring ? ' on' : ''}" data-estate-ring="${t.id}">${esc(t.name)} · ${money(HOUSE_PRICE[t.id])}</button>`).join('');
   const free = list.filter((h) => !here.has(h.id)).length;
+  const picked = all.find((h) => h.id === pick);
+  const card = picked ? `<div class="estate-card"><b>No. ${picked.i + 1}</b> <span>·</span> ${esc(TIERS.find((t) => t.id === picked.tier)?.name || '')}<br>${what(picked)}<div>${act(picked)}</div></div>`
+    : '<div class="estate-card"><small>Tap a house on the map (pinch, scroll or + to look closer), or a row in the list, to see it here.</small></div>';
   el.innerHTML = `
-    <div class="system-window" role="dialog" aria-label="Real Estate Office">
+    <div class="system-window estate-window" role="dialog" aria-label="Real Estate Office">
       <button type="button" class="sys-close" data-close aria-label="Close">×</button>
       <div class="sys-title"><span class="sys-bang">!</span><h2>Real Estate Office · ${esc(city.name)}</h2></div>
       <p class="sys-hint">Houses for sale on every ring of the city. Shacks in the Dump by the walls are cheap; town houses in the Common Quarter cost more; manors with gardens in the Noble Quarter, below Castle Hill, cost the most. A house for sale has a sign by its door, and once you buy it the sign shows your name. You can own up to ${max} houses.</p>
       <p class="sys-top">You have <b>${money(c.coins)}</b> <span>·</span> Your houses: <b>${mineCount}</b> of ${max}</p>
       ${socialHtml(c, homes.filter((h) => h.mine))}
       <div class="sys-tabs">${tabs}</div>
-      <p class="sys-hint">${free} of ${list.length} still for sale on this ring.</p>
       <p class="sys-msg${/need|owns|most|not/i.test(message) ? ' bad' : ''}" role="status">${esc(message)}</p>
-      <div class="estate-list">${rows}</div>
+      <div class="estate-split">
+        <div class="estate-mapbox">
+          <canvas class="estate-map" aria-label="Map of ${esc(city.name)} with the houses for sale"></canvas>
+          <div class="estate-zoom"><button type="button" data-ez="1" aria-label="Zoom in">+</button><button type="button" data-ez="-1" aria-label="Zoom out">−</button><button type="button" data-ez="0" aria-label="Whole city">◎</button></div>
+          <p class="estate-key"><i class="k-sale"></i>For sale <i class="k-sold"></i>Sold <i class="k-mine"></i>Yours <i class="k-here"></i>You are here</p>
+          ${card}
+        </div>
+        <div>
+          <p class="sys-hint">${free} of ${list.length} still for sale on this ring.</p>
+          <div class="estate-list">${rows}</div>
+        </div>
+      </div>
     </div>`;
+  el.querySelector('.estate-row.on')?.scrollIntoView({ block: 'nearest' });
+  estateMap(el, city, all, here, ring, picked, onPick);
+}
+
+// The map in the Real Estate window: the whole city as on the world map (drawn once per view into
+// a picture kept aside), and over it a mark on every house that was for sale. Tap a mark to choose
+// that house; scroll, pinch or drag to look closer. The view is kept while the window is open.
+const VIEW = { zoom: 1, x: 0, z: 0, city: null };
+const SPAN = CITY_R * 2 + 16;
+function estateMap(el, city, all, here, ring, picked, onPick) {
+  const cv = el.querySelector('.estate-map');
+  if (!cv) return;
+  if (VIEW.city !== city.id) Object.assign(VIEW, { zoom: 1, x: 0, z: 0, city: city.id });
+  if (picked && VIEW.zoom > 1.2 && Math.hypot(picked.x - VIEW.x, picked.z - VIEW.z) > SPAN / VIEW.zoom / 2.6) Object.assign(VIEW, { x: picked.x, z: picked.z });
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const S = Math.max(200, Math.round(cv.clientWidth || 320));
+  cv.width = cv.height = Math.round(S * dpr);
+  const ctx = cv.getContext('2d');
+  const base = document.createElement('canvas');
+  base.width = base.height = cv.width;
+  const bctx = base.getContext('2d');
+  let hover = picked?.id || null;
+  const office = cityPlan().shops.find((p) => p.id === ESTATE_ID);
+  const kOf = () => (S / SPAN) * VIEW.zoom;
+  const at = (x, z) => { const k = kOf(); return [S / 2 + (x - VIEW.x) * k, S / 2 + (z - VIEW.z) * k]; };
+  const clampView = () => {
+    VIEW.zoom = Math.min(8, Math.max(1, VIEW.zoom));
+    const lim = Math.max(0, SPAN / 2 - SPAN / VIEW.zoom / 2);
+    VIEW.x = Math.min(lim, Math.max(-lim, VIEW.x)); VIEW.z = Math.min(lim, Math.max(-lim, VIEW.z));
+  };
+  const drawBase = () => {
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bctx.fillStyle = '#1d2a1c'; bctx.fillRect(0, 0, S, S);
+    drawCityPlan(bctx, { ...city, x: 0, z: 0 }, at, kOf(), 1, true);
+  };
+  // a house's mark: its outline in the right colour, and a dot that never gets too small to tap
+  const mark = (h) => {
+    const own = here.get(h.id);
+    const colour = own ? (own.mine ? MINE_FILL : '#d06a5a') : '#5aff7a';
+    const k = kOf(), [x, y] = at(h.x, h.z), on = h.id === hover || h.id === picked?.id;
+    const dim = h.tier !== ring && !on && !own?.mine;
+    ctx.save();
+    ctx.globalAlpha = dim ? 0.45 : 1;
+    ctx.translate(x, y); ctx.rotate(-h.rot);
+    ctx.strokeStyle = colour; ctx.lineWidth = on ? 3 : 1.5;
+    ctx.strokeRect((-h.w / 2) * k, (-h.d / 2) * k, h.w * k, h.d * k);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = dim ? 0.45 : 1;
+    const r = on ? 7 : Math.max(3, Math.min(6, h.w * k * 0.3));
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = colour; ctx.fill();
+    ctx.lineWidth = on ? 2.5 : 1; ctx.strokeStyle = on ? '#ffffff' : 'rgba(0, 0, 0, 0.7)'; ctx.stroke();
+    if (on) {
+      ctx.font = '700 13px Oswald, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'; ctx.strokeText(`No. ${h.i + 1}`, x, y - 9);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(`No. ${h.i + 1}`, x, y - 9);
+    }
+    ctx.restore();
+  };
+  const draw = () => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const h of all) if (h.id !== hover && h.id !== picked?.id) mark(h);
+    for (const h of all) if (h.id === hover || h.id === picked?.id) mark(h);
+    if (office) { // the office you are standing in
+      const [x, y] = at(office.x, office.z);
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fillStyle = '#3d9bff'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    }
+  };
+  const redraw = () => { clampView(); drawBase(); draw(); };
+  redraw();
+  // the house under a spot on the map (the nearest mark within a finger's reach)
+  const under = (px, py, reach) => {
+    let best = null, bd = reach;
+    for (const h of all) { const [x, y] = at(h.x, h.z), d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = h; } }
+    return best;
+  };
+  const local = (e) => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left - cv.clientLeft) * (S / cv.clientWidth), (e.clientY - b.top - cv.clientTop) * (S / cv.clientHeight)]; };
+  const zoomAt = (f, px = S / 2, py = S / 2) => {
+    const k0 = kOf(), wx = VIEW.x + (px - S / 2) / k0, wz = VIEW.z + (py - S / 2) / k0;
+    VIEW.zoom *= f; clampView();
+    const k1 = kOf(); VIEW.x = wx - (px - S / 2) / k1; VIEW.z = wz - (py - S / 2) / k1;
+    redraw();
+  };
+  const setHover = (id) => {
+    if (id === hover) return;
+    hover = id; draw();
+    for (const r of el.querySelectorAll('.estate-row.hl')) r.classList.remove('hl');
+    if (id) el.querySelector(`.estate-row[data-home-pick="${id}"]`)?.classList.add('hl');
+  };
+  // pointers: one drags the map (or taps a house), two pinch to zoom
+  const down = new Map();
+  let moved = 0, pinch = 0;
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); down.set(e.pointerId, local(e)); moved = 0; });
+  cv.addEventListener('pointermove', (e) => {
+    const p = local(e), was = down.get(e.pointerId);
+    if (!was) { const h = under(p[0], p[1], 12); cv.style.cursor = h ? 'pointer' : 'grab'; setHover(h?.id || picked?.id || null); return; }
+    down.set(e.pointerId, p);
+    if (down.size === 2) {
+      const [a, b] = [...down.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      pinch = d; moved = 99; return;
+    }
+    moved += Math.hypot(p[0] - was[0], p[1] - was[1]);
+    if (moved > 6 && VIEW.zoom > 1) { const k = kOf(); VIEW.x -= (p[0] - was[0]) / k; VIEW.z -= (p[1] - was[1]) / k; redraw(); }
+  });
+  const up = (e) => {
+    const p = down.get(e.pointerId);
+    down.delete(e.pointerId);
+    if (down.size < 2) pinch = 0;
+    if (e.type === 'pointerup' && p && moved <= 6 && !down.size) {
+      const h = under(p[0], p[1], e.pointerType === 'touch' ? 22 : 12);
+      if (h) onPick?.(h.id);
+    }
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', () => { if (!down.size) setHover(picked?.id || null); });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, ...local(e)); }, { passive: false });
+  el.querySelector('.estate-zoom')?.addEventListener('click', (e) => {
+    const z = e.target.closest('[data-ez]')?.dataset.ez;
+    if (z == null) return;
+    e.stopPropagation();
+    if (z === '0') { Object.assign(VIEW, { zoom: 1, x: 0, z: 0 }); redraw(); } else zoomAt(z === '1' ? 1.6 : 1 / 1.6);
+  });
+  // the list: pointing at a row lights its house on the map
+  const listEl = el.querySelector('.estate-list');
+  listEl?.addEventListener('pointerover', (e) => setHover(e.target.closest('[data-home-pick]')?.dataset.homePick || picked?.id || null));
+  listEl?.addEventListener('pointerleave', () => setHover(picked?.id || null));
 }

@@ -97,17 +97,19 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   // how full it was when you left it (a new mount comes full)
   const lastFed = (item) => { const s = game.character.mount; return s?.item === item && Number.isFinite(s.fed) ? s.fed : 100; };
   // the food in your bag it likes best
-  const foodFor = () => [...MOUNT_FOOD, ...Object.keys(ITEMS).filter((id) => ITEMS[id].feed)].find((id) => game.has(id)) || null;
+  // (what you hold out in your hand comes first, if it is something a horse eats)
+  const MOUNT_EATS = [...new Set([...MOUNT_FOOD, ...Object.keys(ITEMS).filter((id) => ITEMS[id].feed)])];
+  const foodFor = (prefer = null) => (prefer && MOUNT_EATS.includes(prefer) && game.has(prefer) ? prefer : MOUNT_EATS.find((id) => game.has(id)) || null);
   const hungry = () => !!horse && !horse.beast && horse.fed < 70;
   // Feed your horse, donkey or camel: from the saddle, or standing beside it. 'ok', 'full', 'food', 'far' or 'none'
-  function feed() {
+  function feed(prefer = null) {
     if (!horse || horse.beast) return 'none';
     const p = getPos();
     if (!riding && Math.hypot(horse.x - p.x, horse.z - p.z) > FEED_REACH) return 'far';
     const name = horse.a.name.toLowerCase();
-    if (horse.fed >= 95) { say(`Your ${name} isn't hungry`, 'note'); return 'full'; }
-    const food = foodFor();
-    if (!food) { say(`You have nothing to feed your ${name}. Hay and grain are sold at any Farm Stand; carrots and apples do too`, 'hurt'); return 'food'; }
+    if (horse.fed >= 95) { say(`Your ${name} is full (${Math.round(horse.fed)}%) and won't eat now. Ride it a while and it will be hungry again`, 'note'); return 'full'; }
+    const food = foodFor(prefer);
+    if (!food) { say(`You have nothing to feed your ${name}. Hay, grain, carrots, cabbages and apples are sold at any Farm Stand`, 'hurt'); return 'food'; }
     game.giveAway(food);
     horse.fed = Math.min(100, horse.fed + FEED_FILL);
     warned = 0;
@@ -447,6 +449,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   } : null);
   return {
     toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff, feed,
+    eats: (id) => MOUNT_EATS.includes(id),
     get down() { return horse?.down || 0; },
     // its pace again, after a level or a new skill
     refresh() { if (horse) horse.m = paced(horse.id, petStats(horse.item, horse.pet).speed); },
