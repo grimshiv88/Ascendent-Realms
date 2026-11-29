@@ -7,6 +7,7 @@ import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { poseSwim, endSwim } from '../characters/moves.js';
 import { wearGear } from '../characters/gear.js';
 import { ITEMS } from '../data/items.mjs';
+import { TITLES } from '../data/titles.mjs';
 import { bodySig, GONE_MS } from '../data/presence.mjs';
 import { BEASTS } from '../data/beasts.mjs';
 import { buildBeast, animateBeast } from './beasts.js';
@@ -35,19 +36,26 @@ const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) 
 
 const WALK = 3.4; // (the walking speed the leg swing is timed to, as in world.js)
 
-function nameTag(name) {
+// Their name, and under it the title they wear (data/titles.mjs) in smaller gold letters
+function nameTag(name, title = '') {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 48;
+  c.width = 256; c.height = title ? 76 : 48;
   const g = c.getContext('2d');
-  g.font = 'bold 24px Cinzel, Georgia, serif';
   g.textAlign = 'center';
   g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.85)';
+  g.font = 'bold 24px Cinzel, Georgia, serif';
   g.strokeText(name, 128, 32);
   g.fillStyle = '#9fd8ff'; g.fillText(name, 128, 32);
+  if (title) {
+    g.font = 'italic 600 18px Cinzel, Georgia, serif';
+    g.lineWidth = 4;
+    g.strokeText(title, 128, 62);
+    g.fillStyle = '#f5c84c'; g.fillText(title, 128, 62);
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  s.scale.set(1.8, 0.34, 1);
+  s.scale.set(1.8, 0.34 * c.height / 48, 1); // (the same size of letters with or without a title)
   s.userData.nameTag = true;
   return s;
 }
@@ -82,8 +90,8 @@ function makeBody(b, name) {
   const worn = {};
   for (const [slot, g] of Object.entries(b.gear || {})) if (ITEMS[g.id]) worn[slot] = { ...ITEMS[g.id], plus: g.plus || 0, inl: g.inl || null };
   wearGear(body, worn);
-  const tag = nameTag(name);
-  tag.position.y = (body.userData.height || 1.8) + 0.35;
+  const tag = nameTag(name, TITLES[b.title]?.name);
+  tag.position.y = (body.userData.height || 1.8) + 0.35 + (b.title ? 0.1 : 0);
   body.add(tag);
   return body;
 }

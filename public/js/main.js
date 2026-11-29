@@ -2,6 +2,8 @@
 import { RACES, CLASSES, changeClass, changeRace } from './data/game-data.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
+import { sharedSystemWindow } from './syswin.js';
+import { TITLE_LIST, killGroup, mayClaimFirst, bonusText } from './data/titles.mjs';
 import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
@@ -13,7 +15,7 @@ import { startWorld } from './world/world.js';
 import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord } from './data/discovery.mjs';
-import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
+import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
@@ -247,7 +249,9 @@ const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9
 function startGame(character) {
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
-  const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {} };
+  const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {}, lockLetGo: 0 };
+  // when the browser last let the mouse go (its own Esc): that Esc doesn't also ask to leave the game
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) ui.lockLetGo = performance.now(); });
   // Your own marks on the world map (kept with your character) and where your friends are (asked for
   // every few seconds while friends are shown on the map and you have a friend in the game)
   const friendSpots = { list: [], at: 0, busy: false };
@@ -320,11 +324,37 @@ function startGame(character) {
       const r = await api.rankUp(character);
       if (r?.ok) {
         character.uniqueSkill = r.uniqueSkill;
-        world?.say(`${r.uniqueSkill.name} rose to rank ${r.uniqueSkill.rank}!`, 'exp');
-        showArea(`Your Unique Skill grew: ${r.uniqueSkill.name} is now rank ${r.uniqueSkill.rank}.`);
+        sysWin({ kind: 'rank', main: `${r.uniqueSkill.name}: rank ${r.uniqueSkill.rank}`, lines: ['Your Unique Skill grew stronger.'] });
       }
     } catch { /* not yet, or the rank is full: tried again on the next proof */ }
     climbing = false;
+  }
+  // ---------- the System window and first titles (data/titles.mjs) ----------
+  const sysWin = (w) => sharedSystemWindow($('game')).show(w);
+  // who holds each first title ({ id: { name, mine } }), and the ones already asked for this session
+  ui.firsts = null;
+  const firstTried = new Set();
+  function loadFirsts() {
+    return api.titleFirsts().then((r) => {
+      ui.firsts = r.firsts || {};
+      // (won before, but the character's copy missed it: the server's table is the truth)
+      for (const [id, f] of Object.entries(ui.firsts)) if (f.mine && !character.titlesGiven?.includes(id)) game.gainTitle(id);
+      tryFirsts();
+      if (overlay.dataset.panel === 'status' && !overlay.classList.contains('hidden')) drawPanel();
+    }).catch(() => {});
+  }
+  async function tryFirsts() {
+    if (!ui.firsts) return;
+    for (const t of TITLE_LIST) {
+      if (t.kind !== 'first' || ui.firsts[t.id] || firstTried.has(t.id) || !mayClaimFirst(character, t.id)) continue;
+      firstTried.add(t.id);
+      try {
+        await game.saveNow(); // (the server checks the deed on its own copy)
+        const r = await api.claimFirst(t.id);
+        ui.firsts[t.id] = { name: r.won ? character.name : r.holder, mine: !!r.won };
+        if (r.won) game.gainTitle(t.id);
+      } catch { /* tried again next session */ }
+    }
   }
   const game = createProgress(character, {
     save: (p) => api.saveProgress(p).catch(() => {}),
@@ -337,7 +367,11 @@ function startGame(character) {
       if (what === 'skills') drawSkillBar();
     },
     onEvent(type, data) {
-      if (type === 'level') { world?.say(`Level ${data}!`, 'exp'); showArea(`Level ${data}! New Stat Points and a purse of coins.`); }
+      // (an upgrade or evolution has its own window for the same level)
+      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'Place your points in Status (C).'] });
+      if (type === 'level') tryFirsts();
+      if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear it from Status (C), Titles.'] });
+      if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
@@ -353,7 +387,9 @@ function startGame(character) {
         newPower({ kind: 'spell', id: data.id });
       }
       if (type === 'upgrade') {
-        showArea(data.evolution ? `Level ${data.level}!` : `Level ${data.level} upgrade! Every stat +2.`);
+        ui.sysUpgrade = data.level;
+        sysWin(data.evolution ? { kind: 'evolve', main: `Level ${data.level}`, lines: ['A seal breaks: you evolve.', 'Ten Stat Points, and more of your Unique Skill.'] }
+          : { kind: 'upgrade', main: `Level ${data.level}`, lines: ['Every stat +2.', data.skill ? `New skill: ${SKILLS[data.skill].name}` : ''] });
         if (data.skill) { world?.say(`New skill: ${SKILLS[data.skill].name}`, 'exp'); drawSkillBar(); newPower({ kind: 'skill', id: data.skill }); }
       }
       // an evolution lets more of the Unique Skill out
@@ -570,15 +606,26 @@ function startGame(character) {
   function useHeld() {
     const e = game.hotEntry(character.hotPick), it = e && ITEMS[e.id];
     if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
-    if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    // horse and animal food in hand: fed to the horse or animal beside you, else eaten
+    if (it.feed && world?.feedHere()) { /* fed */ }
+    else if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
+    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to feed it`, 'note');
     else world?.say(`Open your Bag to use the ${it.name}`, 'note');
     hotbar.draw();
   }
+  // horse and animal food picked on the hotbar is held out in your hand, ready to feed
+  let hotFood = null;
+  function syncHeldFood() {
+    const e = game.hotEntry(character.hotPick), id = e && ITEMS[e.id]?.feed ? e.id : null;
+    if (!world || id === hotFood) return;
+    hotFood = id;
+    world.setHeldFood(id);
+  }
   const hotbar = createHotbar($('game'), game, { use: useHeld });
-  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); hotbar.draw(); }, 100);
+  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); hotbar.draw(); syncHeldFood(); }, 100);
   // the Potion-Maker's brewing: finished potions go into the bag
   setInterval(() => {
     const got = game.collectBrews();
@@ -906,7 +953,7 @@ function startGame(character) {
   }
   function drawPanelNow() {
     const name = overlay.dataset.panel;
-    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
+    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen, firsts: ui.firsts });
     else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
@@ -945,6 +992,7 @@ function startGame(character) {
     else if (name === 'controls') renderControlsWindow(overlay, { binding: ui.bindingControl, message: ui.controlMsg || '', tab: ui.ctlTab || 'move', settings, clash: ui.clash, skillBar: character.skillBar, admin: !!ui.adminPowers || !!(myAccount?.powers || []).length });
     else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg });
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
+    else if (name === 'leave') renderLeave(overlay);
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
     else if (name === 'portal' && world?.atPortal) {
       ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, castleRights()) };
@@ -1116,14 +1164,15 @@ function startGame(character) {
     if (act) { toggleMenu(false); drawHud(); runAct(act); return; }
     if (b) { toggleMenu(false); drawHud(); if (b.dataset.open === 'land') toggleLand(); else openPanel(b.dataset.open); }
   });
-  async function logOut(switchAccount = false) {
+  // (`stay`: leave the game for the title screen but stay signed in, from the Esc window)
+  async function logOut(switchAccount = false, stay = false) {
     if (switchAccount) { try { sessionStorage.setItem('ar.switch', '1'); } catch { /* blocked */ } }
     await Promise.resolve(game.saveNow()).catch(() => {});
     world?.stop();
     gamepad.dispose();
     social?.dispose();
     await api.presenceLeave().catch(() => {});
-    await api.signOut();
+    if (!stay) await api.signOut();
     api.leaveQuietly();
     location.reload();
   }
@@ -1478,6 +1527,7 @@ function startGame(character) {
     if ((v = t('data-land-unpick-mine')) != null) { const [ix, iz] = v.split(',').map(Number); ui.minePick = ui.minePick.filter((p) => p.ix !== ix || p.iz !== iz); world.pickMine(ui.minePick); if (ui.minePick.length) ui.plot = world.selectPlot(ui.minePick[ui.minePick.length - 1]); drawPanel(); return; }
     if ((v = t('data-land-prepare')) != null) { landAction(() => api.landPrepare(ui.plot.ix, ui.plot.iz, v), v === 'clear' ? 'Cleared. The trees, rocks and grass are gone; the ground keeps its shape.' : 'Flattened. Ready to build on.'); return; }
     if (t('data-signout') != null) { logOut(); return; }
+    if (t('data-leave') != null) { overlay.innerHTML = '<div class="status-window leave-window" role="dialog"><h2>Saving…</h2></div>'; logOut(false, true); return; }
     if (t('data-switch') != null) { logOut(true); return; }
     if (t('data-show-pw') != null) {
       const btn = e.target.closest('[data-show-pw]');
@@ -1636,6 +1686,7 @@ function startGame(character) {
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
+    if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {
@@ -1784,7 +1835,8 @@ function startGame(character) {
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
-    if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
+    if ((v = t('data-status-page')) != null) { ui.statusPage = v; if (v === 'titles') loadFirsts(); drawPanel(); return; }
+    if ((v = t('data-wear-title')) != null) { game.wearTitle(v || null); drawPanel(); return; }
     if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
@@ -1969,6 +2021,21 @@ function startGame(character) {
       if (type === 'tamed') game.practise('taming', 200);
       if (type === 'hatched') game.practise('taming', 60);
       if (type === 'chest' && !data.village) game.practise('exploring', 20);
+      // deeds counted for titles (data/titles.mjs)
+      if (type === 'kill') {
+        const t = realmTime(), group = killGroup(data.kind);
+        game.deed('kill');
+        if (group) game.deed(`kill:${group}`);
+        if (data.boss) game.deed('boss');
+        if (data.chief) game.deed('chief');
+        if (t.night) game.deed('night');
+        if (!game.weapon()) game.deed('bare');
+        if (data.level >= 50 && Math.floor(t.hour) === 0) game.deed('midnight');
+      }
+      if (type === 'cleared') game.deed(data.what === 'tower' ? 'tower' : 'den');
+      if (type === 'hunt') game.deed('hunt');
+      if (type === 'chest') game.deed('chest');
+      if (type === 'tamed') game.deed('tame');
       if (type === 'kill') {
         const t = realmTime();
         if (data.chief) deed(t.night ? 'village_chief_night' : 'village_chief');
@@ -2149,9 +2216,13 @@ function startGame(character) {
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
       if (act === 'view') { e.preventDefault(); if (!e.repeat) world?.toggleView(); }
       if (act === 'chat') { e.preventDefault(); world?.releaseMouse(); social?.focusChat(); }
-      // Esc closes the window that is open, and frees the mouse. It never opens a window by itself
-      // (the ☰ button opens the menu), so pressing it to let the mouse go doesn't fill the screen.
-      if (e.code === 'Escape' && !overlay.classList.contains('hidden')) closePanel();
+      // Esc closes the window that is open, and frees the mouse. With the mouse already free and no
+      // window open it asks whether to leave the game (so with the mouse caught for the camera, that
+      // is the second Esc: the browser takes the first one to let the mouse go)
+      if (e.code === 'Escape' && !e.repeat) {
+        if (!overlay.classList.contains('hidden')) closePanel();
+        else if (!document.pointerLockElement && performance.now() - ui.lockLetGo > 400 && !ui.builder && !ui.walk && !world?.dead && !document.querySelector('.item-pop') && !e.target.closest?.('.item-pop')) openPanel('leave');
+      }
     },
   });
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
@@ -2258,7 +2329,7 @@ function startGame(character) {
     const myBody = () => {
       const gear = {};
       for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
-      return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear };
+      return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear, ...(character.title ? { title: character.title } : {}) };
     };
     // admins: how many are in the world right now; tap it for who and where
     let onlineBtn = null, onlineList = null;
@@ -2399,6 +2470,9 @@ function startGame(character) {
   setLandBuyer(character.name);
   loadCharts();
   loadHomes();
+  // titles from what you found or became outside the deeds (lands, towns, life skills), and firsts
+  loadFirsts();
+  setInterval(() => { game.checkTitles(); tryFirsts(); }, 5000);
   loadOil();
   setInterval(loadOil, 120000); // derricks' tanks fill, and others put new ones up
   api.kingsList().then((r) => { takeCourts(r.courts); world.setCourts(r.courts); }).catch(() => {});

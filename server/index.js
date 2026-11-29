@@ -254,6 +254,9 @@ app.post('/api/trade', requireAccount, async (req, res) => { const r = await tra
 
 // The Artifacts: who bears each, and taking one from its guardian (see server/artifacts.js)
 const artifacts = require('./artifacts');
+// First titles: who holds each, and claiming one (see server/titles.js)
+app.get('/api/titles/firsts', requireAccount, answer((body, acc) => require('./titles').firsts(acc.id)));
+app.post('/api/titles/first', requireAccount, answer((body, acc) => require('./titles').claim(acc.id, body)));
 app.get('/api/artifacts', requireAccount, answer((body, acc) => artifacts.list(acc.id)));
 app.post('/api/artifacts', requireAccount, answer((body, acc) => artifacts.claim(acc.id, body)));
 

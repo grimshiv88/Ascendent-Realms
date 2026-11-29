@@ -14,6 +14,7 @@ const codesOn = () => mail.ready() || process.env.MAIL_SHOW_CODES === '1';
 const staff = require('./staff');
 const presence = require('./presence');
 const ST = require('../public/js/data/staff.mjs');
+const T = require('../public/js/data/titles.mjs');
 const adminEmails = staff.ownerEmails;
 const isAdmin = staff.isOwner;
 
@@ -140,6 +141,7 @@ async function player({ id }) {
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
         skills: c.skills || [], spells: c.spells || [], pact: c.pact || null, elements: c.elements || [], extraHp: c.extraHp || 0,
         cityAccess: c.cityAccess || null, cityPass: P.cityPass(c), lives: c.lives || 1,
+        titles: T.earnedTitles(c), title: T.wornTitle(c)?.id || null,
       },
       pastLives: await pastLives(a.id),
       pets: c ? await gifts.pets(c) : [],
@@ -318,6 +320,25 @@ function morePowers(c, body, said) {
     c.spells = (c.spells || []).filter((x) => x !== body.removeSpell);
     said.push(`took spell ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
   }
+  // titles (data/titles.mjs): a given title is held whatever the deeds; a taken one is not, even if earned
+  if (body.giveTitle) {
+    const t = T.TITLES[body.giveTitle];
+    if (!t) return { error: 'No such title.' };
+    if (T.holdsTitle(c, t.id)) return { error: 'They hold that title already.' };
+    c.titlesTaken = (c.titlesTaken || []).filter((x) => x !== t.id);
+    if (!T.holdsTitle(c, t.id)) c.titlesGiven = [...(c.titlesGiven || []), t.id];
+    c.titles = T.earnedTitles(c);
+    said.push(`gave title ${t.name}`);
+  }
+  if (body.takeTitle) {
+    const t = T.TITLES[body.takeTitle];
+    if (!t || !T.holdsTitle(c, t.id)) return { error: 'They don\'t hold that title.' };
+    c.titlesGiven = (c.titlesGiven || []).filter((x) => x !== t.id);
+    c.titlesTaken = [...new Set([...(c.titlesTaken || []), t.id])];
+    if (c.title === t.id) c.title = null;
+    c.titles = T.earnedTitles(c);
+    said.push(`took title ${t.name}`);
+  }
   if (body.unique) {
     const u = U.uniqueByName(body.unique.name);
     if (!u) return { error: 'No Unique Skill has that name. Pick one from the list as you type.' };
@@ -345,6 +366,7 @@ function catalogue() {
     skills: Object.values(SKILLS).map((sk) => ({ id: sk.id, name: sk.name, icon: sk.icon, category: skillCategory(sk), power: skillPower(sk), rank: sk.rank,
       classes: skillClasses(sk), general: (sk.cls || []).includes('any'), element: sk.el && sk.el !== 'Steel' && sk.el !== 'Gold' ? sk.el : '', shape: sk.type, magic: !!sk.magic, sp: sk.sp, cd: sk.cd, text: sk.text, desc: sk.desc || '' })),
     spells: Object.values(SPELLS).map((sp) => ({ id: sp.id, name: sp.name, element: sp.element, level: sp.level, rank: spellRank(sp), category: spellCategory(sp), shape: sp.kind, sp: sp.sp, cd: sp.cd, text: spellText(sp), desc: sp.desc || '' })),
+    titles: T.TITLE_LIST.map((t) => ({ id: t.id, name: t.name, how: t.how, kind: t.kind, bonus: T.bonusText(t.bonus) })),
     uniqueRanks: U.UNIQUE_RANKS,
     uniques: [U.APPRAISAL.name, ...U.UNIQUE_SKILLS.map((u) => u.name)],
     // every Unique Skill as [name, power kind, element, class it suits], for the filtered picker
@@ -379,7 +401,7 @@ async function editCharacter(id, fn) {
 }
 
 // body: { id, coins, addCoins, level, exp, stat: {key, value}, points, addItem: {id, n}, removeItem: {index, n}, heal, lives,
-//   rename, race, cls, extraHp, cityAccess, addSkill, removeSkill, addSpell, removeSpell, unique: {name, rank} }
+//   rename, race, cls, extraHp, cityAccess, addSkill, removeSkill, addSpell, removeSpell, unique: {name, rank}, giveTitle, takeTitle }
 async function edit(body, me) {
   const said = [];
   const r = await editCharacter(body.id, (c) => {
