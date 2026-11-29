@@ -284,6 +284,7 @@ input { text-overflow: ellipsis; }
 .coin { display: grid; gap: 0.15rem; color: var(--ink-quiet); font-size: 0.95rem; }
 .coin input { font-family: var(--figures); text-align: right; }
 .activity .threads { margin-bottom: 0.5rem; }
+.field.narrow { max-width: 7rem; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 1250px) { .wordmark-sub { display: none; } }

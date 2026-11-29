@@ -146,4 +146,4 @@ async function answer(acc, body = {}, now = Date.now()) {
   return r.error ? r : { ...(await list(acc, now)), lapsed: r.lapsed };
 }
 
-module.exports = { bag, sell, list, send, answer, waiting };
+module.exports = { bag, sell, list, send, answer, waiting, IN_WORLD, inWorld, wornOf, sameThing, locked, keep, take, put };

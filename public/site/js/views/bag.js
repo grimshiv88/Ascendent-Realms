@@ -3,6 +3,7 @@
 import { h, fill, act, number, ago, dayAndClock } from '../dom.js';
 import { api, session } from '../api.js';
 import { accountPage } from './gate.js';
+import { address } from '../app.js';
 import { ITEMS, evolvedName } from '../../../js/data/items.mjs';
 import { qualityName } from '../../../js/data/forging.mjs';
 import { moneyWords, GOLD, SILVER } from '../../../js/data/money.mjs';
@@ -23,7 +24,7 @@ export function outcome(o) {
 const plain = (label, click, disabled) => h('button.button.small.quiet', { type: 'button', disabled, on: { click } }, label);
 
 // A sum of money typed as Gold, Silver and Copper
-function coinsField(label) {
+export function coinsField(label) {
   const boxes = [['Gold', GOLD], ['Silver', SILVER], ['Copper', 1]].map(([name, worth]) => ({
     name, worth, input: h('input', { type: 'text', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 6, placeholder: '0', autocomplete: 'off', 'aria-label': `${label}, ${name}` }),
   }));
@@ -100,6 +101,7 @@ export default function bag() {
       fill(el,
         h('p.purse', null, h('span', null, 'Purse: ', h('strong', null, moneyWords(data.coins))),
           h('span.quiet', null, `${data.items.filter((e) => !e.worn).length} of ${data.slots} bag spaces used`)),
+        h('p', null, h('a.button.small.quiet', { href: address('orders') }, 'Orders: sell to the townsfolk, or ask for something')),
         data.inWorld ? h('p.notice', null, 'Your character is in the game right now, so selling and accepting wait until you leave it. You can still send offers.') : null,
         said,
         offers.incoming.length ? h('section', null, h('h2', null, 'Offers for you'), h('ul.invite-list', null, offers.incoming.map((o) => offerRow(

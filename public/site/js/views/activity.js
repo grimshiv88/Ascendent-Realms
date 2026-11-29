@@ -6,6 +6,8 @@ import { accountPage } from './gate.js';
 import { address } from '../app.js';
 import { moneyWords } from '../../../js/data/money.mjs';
 import { wordsOf, outcome } from './bag.js';
+import { wanted, fate } from './orders.js';
+import { MAKERS } from '../../../js/data/orders.mjs';
 
 const AGAIN_MS = 30000; // how often the page looks again while it is open
 
@@ -17,8 +19,8 @@ export default function activity() {
       h('span.thread-subject', null, what), note ? h('span.thread-meta', null, note) : null));
 
     async function load() {
-      const [social, arena, groups, offers, support, me] = await Promise.all([
-        api('social?after=999999999'), api('arena'), api('groups'), api('site/offers'), api('support'), session.refresh()]);
+      const [social, arena, groups, offers, orders, support, me] = await Promise.all([
+        api('social?after=999999999'), api('arena'), api('groups'), api('site/offers'), api('site/orders').catch(() => null), api('support'), session.refresh()]);
       if (gone || !me) return;
       const inv = address('invitations');
       const duels = arena.duels || [];
@@ -38,6 +40,11 @@ export default function activity() {
         social.announcement ? h('p.notice', null, h('strong', null, 'From the keepers of the realm: '), social.announcement.text) : null,
         h('section', null, h('h2', null, 'Waiting for you'),
           waiting.length ? h('ul.threads', null, waiting) : h('p.quiet', null, 'Nothing is waiting for you.')),
+        orders ? h('section', null, h('h2', null, 'Orders'), h('ul.threads', null,
+          orders.board.map((o) => row(address('orders'), `${o.from} asks the ${MAKERS[o.maker]}s for ${wanted(o)}`, `Pays ${moneyWords(o.pay)}${o.have ? '. You have it in your bag.' : ''}`, true)),
+          row(address('orders'), `The townsfolk want ${orders.town.filter((o) => !o.done).length} things today`, 'They pay more than a shop does'),
+          orders.mine.slice(0, 5).map((o) => (o.state === 'open' ? row(address('orders'), `Your order for ${wanted(o)} is waiting`, `${moneyWords(o.pay)} held`)
+            : row(address('orders'), fate(o), ago(o.doneAt)))))) : null,
         offers.outgoing.length || offers.past.length ? h('section', null, h('h2', null, 'Your trades'), h('ul.threads', null,
           offers.outgoing.map((o) => row(address('bag'), `Your offer to ${o.with} is waiting`, wordsOf(o))),
           offers.past.slice(0, 6).map((o) => row(address('bag'), outcome(o), `${wordsOf(o)}, ${ago(o.doneAt)}`)))) : null,

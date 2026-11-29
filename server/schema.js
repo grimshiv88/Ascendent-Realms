@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -312,6 +312,31 @@ CREATE TABLE IF NOT EXISTS trade_offers (
 );
 CREATE INDEX IF NOT EXISTS trade_offers_to ON trade_offers (to_id, state);
 CREATE INDEX IF NOT EXISTS trade_offers_from ON trade_offers (from_id, state);
+-- orders for Blacksmiths and Farmers placed on the website (see server/orders.js). The pay is taken
+-- from the asker when the order is placed and held here. state: open, filled, cancelled, lapsed
+CREATE TABLE IF NOT EXISTS orders (
+  id         SERIAL PRIMARY KEY,
+  from_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  from_name  TEXT NOT NULL,
+  maker      TEXT NOT NULL,
+  item       TEXT NOT NULL,
+  n          INTEGER NOT NULL,
+  pay        BIGINT NOT NULL,
+  state      TEXT NOT NULL DEFAULT 'open',
+  filled_by  TEXT,
+  at         BIGINT NOT NULL,
+  until_at   BIGINT NOT NULL,
+  done_at    BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS orders_open ON orders (state, maker);
+CREATE INDEX IF NOT EXISTS orders_from ON orders (from_id, state);
+-- which of a day's townsfolk orders each player has already filled
+CREATE TABLE IF NOT EXISTS town_orders_done (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  day        INTEGER NOT NULL,
+  slot       INTEGER NOT NULL,
+  PRIMARY KEY (account_id, day, slot)
+);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;

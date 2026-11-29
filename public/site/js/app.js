@@ -12,6 +12,7 @@ const PAGES = {
   chat: () => import('./views/chat.js'),
   activity: () => import('./views/activity.js'),
   bag: () => import('./views/bag.js'),
+  orders: () => import('./views/orders.js'),
   invitations: () => import('./views/invitations.js'),
   support: () => import('./views/support.js'),
 };
@@ -19,7 +20,7 @@ const PAGES = {
 // Home, Activity, Bag, Chat, Profile; searching starts from Home)
 const NAV = [['codex', 'Codex'], ['activity', 'Activity'], ['bag', 'Bag'], ['chat', 'Chat'], ['profile', 'Profile'], ['support', 'Support']];
 // pages reached from another page light that page's tab
-const UNDER = { invitations: 'activity', support: 'profile', codex: '' };
+const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', codex: '' };
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
@@ -76,7 +77,7 @@ function mark(at) {
 }
 function drawNav(me) {
   const w = me?.waiting || {};
-  const waiting = { activity: (w.invitations || 0) + (w.trades || 0), support: w.support || 0 };
+  const waiting = { activity: (w.invitations || 0) + (w.trades || 0) + (w.orders || 0), support: w.support || 0 };
   fill(nav, 
     ...NAV.map(([page, name]) => h('a', { href: address(page), 'data-page': page }, name,
       waiting[page] ? h('span.count', { title: `${waiting[page]} waiting` }, String(waiting[page])) : null)),

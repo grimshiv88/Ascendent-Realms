@@ -349,6 +349,10 @@ app.get('/api/site/bag', requireAccount, answer((body, acc) => offers.bag(acc)))
 app.post('/api/site/sell', requireAccount, answer((body, acc) => offers.sell(acc, body)));
 app.get('/api/site/offers', requireAccount, answer((body, acc) => offers.list(acc)));
 app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action === 'send' ? offers.send(acc, body) : offers.answer(acc, body))));
+// orders for Blacksmiths and Farmers, and the townsfolk's daily orders (server/orders.js)
+const orders = require('./orders');
+app.get('/api/site/orders', requireAccount, answer((body, acc) => orders.list(acc)));
+app.post('/api/site/orders', requireAccount, answer((body, acc) => orders.act(acc, body)));
 app.post('/api/support/appeal', answer((body) => support.appeal(body)));
 
 app.post('/api/signout', async (req, res) => {

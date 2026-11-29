@@ -174,3 +174,62 @@ test('selling from the website bag, and a trade offer between friends', { skip }
   assert.match(lapsed.lapsed, /no longer has/);
   assert.equal((await read('st_bram')).inventory.length, 2);
 });
+
+test('orders: a Blacksmith fills a player\'s order, the pay is held, and the townsfolk buy once a day', { skip }, async () => {
+  const { st_ayla: ayla, st_bram: bram, st_owner: owner } = who;
+  const O = await import('../public/js/data/orders.mjs');
+  const ids = {};
+  for (const n of names) ids[n] = (await db.get('SELECT id FROM accounts WHERE username = ?', n)).id;
+  const make = (name, cls, coins, inventory, equipped = {}) => db.run('INSERT INTO characters (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data',
+    ids[name], JSON.stringify({ name, race: 'human', cls, level: 5, coins, stats: {}, inventory, equipped }));
+  const read = async (name) => JSON.parse((await db.get('SELECT data FROM characters WHERE account_id = ?', ids[name])).data);
+  const town = O.townOrders(O.dayOf(Date.now()));
+  const smithJob = town.find((o) => o.maker === 'blacksmith'), anyJob = town.find((o) => o.maker === 'anyone');
+  await db.run('DELETE FROM orders');
+  await db.run('DELETE FROM town_orders_done WHERE account_id = ANY(?)', Object.values(ids));
+  await make('st_ayla', 'warrior', 1000, []);
+  await make('st_bram', 'blacksmith', 0, [{ id: 'bronze_sword', n: 1, uid: 'gw1' }, { id: 'bronze_sword', n: 1, uid: 'gw2', plus: 3 }, { id: smithJob.item, n: 1, uid: 'gw3' }, { id: anyJob.item, n: anyJob.n + 1 }], { weapon: 'gw1' });
+  await make('st_owner', 'farmer', 0, [{ id: 'bronze_sword', n: 1, uid: 'gw9' }]);
+  const post = (token, body) => call('/api/site/orders', { token, body });
+
+  // placing: only things a Blacksmith or Farmer makes, and the pay must be in the purse
+  assert.match((await post(ayla, { action: 'place', item: 'iron_ore', n: 1, pay: 10 })).error, /can't be ordered/);
+  assert.match((await post(ayla, { action: 'place', item: 'bronze_sword', pay: 5000 })).error, /that many coins/);
+  const placed = await post(ayla, { action: 'place', item: 'bronze_sword', n: 5, pay: 300 });
+  assert.deepEqual([placed.mine.length, placed.mine[0].n, placed.coins], [1, 1, 700], placed.error);
+  const id = placed.mine[0].id;
+  // a Farmer doesn't see it and can't fill it; the asker can't fill their own
+  assert.equal((await call('/api/site/orders', { token: owner })).board.length, 0);
+  assert.match((await post(owner, { action: 'fill', id })).error, /Only a Blacksmith/);
+  assert.match((await post(ayla, { action: 'fill', id })).error, /no longer open/);
+  // the Blacksmith sees it, with a count for the Activity tab, and delivers the plain unworn piece
+  const seen = await call('/api/site/orders', { token: bram });
+  assert.deepEqual([seen.board.length, seen.board[0].have, seen.maker], [1, true, 'blacksmith']);
+  assert.equal((await call('/api/site/me', { token: bram })).waiting.orders, 1);
+  const filled = await post(bram, { action: 'fill', id });
+  assert.equal(filled.earned, 300, filled.error);
+  assert.deepEqual((await read('st_ayla')).inventory, [{ id: 'bronze_sword', n: 1, uid: 'gw2', plus: 3 }]);
+  assert.deepEqual([(await read('st_bram')).coins, (await read('st_bram')).equipped.weapon], [300, 'gw1']);
+  assert.match((await post(bram, { action: 'fill', id })).error, /no longer open/);
+  assert.equal((await call('/api/site/orders', { token: ayla })).mine[0].by, 'st_bram');
+
+  // calling an order off gives the pay back; so does letting it lapse
+  const second = await post(ayla, { action: 'place', item: 'carrot', n: 10, pay: 50 });
+  assert.equal(second.coins, 650);
+  assert.equal((await post(ayla, { action: 'cancel', id: second.mine[0].id })).coins, 700);
+  const third = await post(ayla, { action: 'place', item: 'carrot', n: 10, pay: 50 });
+  await db.run('UPDATE orders SET until_at = 1 WHERE id = ?', third.mine[0].id);
+  const after = await call('/api/site/orders', { token: ayla });
+  assert.deepEqual([after.coins, after.mine[0].state], [700, 'lapsed']);
+
+  // the townsfolk: each order once a day, the smith's order only for a Blacksmith
+  assert.equal((await call('/api/site/orders', { token: owner })).town.some((o) => o.maker === 'blacksmith'), false);
+  assert.match((await post(owner, { action: 'town', slot: smithJob.slot })).error, /Only a Blacksmith/);
+  const sold = await post(bram, { action: 'town', slot: anyJob.slot });
+  assert.equal(sold.earned, anyJob.pay, sold.error);
+  assert.match((await post(bram, { action: 'town', slot: anyJob.slot })).error, /already filled/);
+  assert.equal((await post(bram, { action: 'town', slot: smithJob.slot })).earned, smithJob.pay);
+  const b = await read('st_bram');
+  assert.equal(b.coins, 300 + anyJob.pay + smithJob.pay);
+  assert.deepEqual(b.inventory.map((e) => [e.id, e.n]), [['bronze_sword', 1], [anyJob.item, 1]]);
+});
