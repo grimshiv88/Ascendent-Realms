@@ -277,6 +277,7 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    rifts: () => world?.openRifts?.() || [], // (the Gates open now: data/rifts.mjs)
     // what your map shows (data/discovery.mjs); an admin with the Teleport power sees it all
     know: {
       found: () => character.found, charts: () => ui.charts, beaten: (id) => !!character.caves?.[id],
@@ -1983,6 +1984,9 @@ function startGame(character) {
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
       if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Pitch dark: light a torch (T). '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out. ${world?.holding ? '' : 'Pitch dark: light a torch (T).'}`);
+      // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
+      if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
       if (type === 'practice-tip') { showArea(data); return; }
       if (type === 'surface') { ui.atCave = null; drawHud(); $('minimap').classList.remove('hidden'); }
       if (type === 'cave') {
@@ -2181,6 +2185,7 @@ function startGame(character) {
     if (r.deliveries) gifts.take(r.deliveries);
     if (r.monitor) monitorNotice(r.monitor);
     if (r.raids) world?.setRaids(r.raids);
+    if (r.rifts) world?.setRifts(r.rifts);
     if (r.revive !== undefined) {
       const at = r.revive?.at || 0;
       if (reviveSeen !== null && at > reviveSeen) world?.reviveBeasts(r.revive.kind);
@@ -2447,7 +2452,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

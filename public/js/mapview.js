@@ -11,6 +11,7 @@ import { allWonders } from './data/wonders.mjs';
 import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
+import { RANK, riftName, timeLeft } from './data/rifts.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
@@ -131,6 +132,23 @@ function denMark(ctx, x, y, r) {
   ctx.fillText('?', x, y + 0.5);
   ctx.restore();
 }
+// a Gate (data/rifts.mjs): a swirl of its rank's colour with the rank written in it
+function riftMark(ctx, x, y, g, k = 1, label = false) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(k, k);
+  ctx.fillStyle = '#140a20'; ctx.strokeStyle = RANK[g.rank].colour; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.ellipse(0, 0, 8, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = RANK[g.rank].colour; ctx.font = `700 ${g.rank.length > 2 ? 7 : 9}px Cinzel, Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(g.rank, 0, 1);
+  ctx.restore();
+  if (!label) return;
+  const text = `${riftName(g)} · breaks in ${timeLeft(g.breaks - Date.now())}`;
+  ctx.save(); ctx.font = '600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(text, x, y - 16 * k);
+  ctx.fillStyle = '#f5ebd0'; ctx.fillText(text, x, y - 16 * k);
+  ctx.restore();
+}
+
 function diamond(ctx, x, y, label) {
   ctx.save();
   ctx.shadowColor = '#3d9bff'; ctx.shadowBlur = 10;
@@ -618,6 +636,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     // the monster villages are dens too: a ring with the village somewhere inside
     if (view.zoom >= 4) for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx); }
     ctx.restore();
+    // the Gates open now (anywhere in the realm: everyone hears when one opens)
+    for (const g of extra.rifts?.() || []) { const q = toMap(g.x, g.z); riftMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
     for (const m of marks) { const q = toMap(m.x, m.z); diamond(ctx, ...toCanvas(q.x, q.y), m.label); }
     if (pins) for (const m of pins.list()) { const q = toMap(m.x, m.z); drawPin(ctx, ...toCanvas(q.x, q.y), m.colour, m.name, 1, m.id === picked); }
     if (pals && mapShowsFriends()) for (const f of pals.spots()) { const q = toMap(f.x, f.z); drawFriend(ctx, ...toCanvas(q.x, q.y), f); }
@@ -960,6 +980,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       }
       for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
+      for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); if (!edge || Math.hypot(g.x - p.x, g.z - p.z) < 20000) riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); }
       if (mapShowsFriends()) for (const f of extra.friends?.() || []) { const [x, y, edge] = rim(f.x, f.z); drawFriend(ctx, x, y, edge ? { ...f, name: '' } : f, 0.75); }
       drawMe(ctx, SIZE / 2, SIZE / 2, p.heading, 9, t);
       ctx.restore();
