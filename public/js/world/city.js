@@ -10,7 +10,7 @@ import { buildCharacter, animateCharacter, bodyHeight } from '../characters/mode
 import { lazyCharacter, isShown } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { mergeStill, showDetail } from './merge.js';
-import { buildHouse, buildTower, buildShack, paved, pavedGeometry, TOWN_TONES } from './houses.js';
+import { buildHouse, buildTower, buildShack, paved, pavedGeometry, TOWN_TONES, LAYER_LIFT } from './houses.js';
 import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
 import { TIERS, TOP_Y, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMPS, RAMP_IN, RAMP_OUT, RAMP_WALL, ringY, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
@@ -100,6 +100,9 @@ export const stoneWallMat = (color) => {
   if (!STONE_MATS.has(color)) STONE_MATS.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.95, map: stoneTexture() }));
   return STONE_MATS.get(color);
 };
+// Wall blocks that overlap their neighbour are made this much thicker every other one, so the two
+// faces never lie in one plane and flicker into each other where they overlap
+const JOINT = 0.02;
 export function stoneBox(w, h, d) {
   const geo = new THREE.BoxGeometry(w, h, d);
   const uv = geo.attributes.uv;
@@ -255,6 +258,16 @@ let DETAIL_FAR = 90, CELL_FAR = Infinity;
 export function setCityDetail(m, cellFar) { DETAIL_FAR = m || 90; CELL_FAR = cellFar || Infinity; }
 const detailFar = () => DETAIL_FAR;
 
+// a strip of road from its corners (pairs across it) and triangles, facing up
+function roadGeometry(pos, idx) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  if (geo.attributes.normal.getY(0) < 0) { geo.setIndex(idx.map((v, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]])); geo.computeVertexNormals(); }
+  return geo;
+}
+
 export function buildCity(place, opts = {}) {
   const S = STYLES[place.style] || STYLES.heart;
   const monster = !!place.monster;
@@ -291,20 +304,20 @@ export function buildCity(place, opts = {}) {
       }
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    if (geo.attributes.normal.getY(0) < 0) { geo.setIndex(idx.map((v, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]])); geo.computeVertexNormals(); }
-    g.add(pavedGeometry(geo, S.street, 3));
+    g.add(pavedGeometry(roadGeometry(pos, idx), S.street, 3));
   }
-  // the ring roads, and the Dump's dirt track
+  // the ring roads, and the Dump's dirt track. Each lies on the ground as it is, so where it
+  // crosses a ramp it dips down the ramp with it (laid flat at its ring's height, it hung in the
+  // air over the ramp's lower half, a strip of street at the waist of anyone walking down it)
   for (const R of RING_ROADS) {
-    const geo = new THREE.RingGeometry(R.r - R.w / 2, R.r + R.w / 2, 160, 1);
-    geo.rotateX(-Math.PI / 2);
-    const m = pavedGeometry(geo, R.dirt ? '#7a6a52' : S.street, 2);
-    if (R.dirt) m.material = new THREE.MeshStandardMaterial({ color: '#76664c', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); // packed earth, no cobbles
-    m.position.y = ringRel(R.tier) + 0.025;
+    const n = Math.ceil((2 * Math.PI * R.r) / 1.5), pos = [], idx = [];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      for (const r of [R.r - R.w / 2, R.r + R.w / 2]) { const x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, yAt(x, z) + 0.025, z); }
+      if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const m = pavedGeometry(roadGeometry(pos, idx), R.dirt ? '#7a6a52' : S.street, 2);
+    if (R.dirt) m.material = matOf('#76664c', 1); // packed earth, no cobbles
     g.add(m);
   }
 
@@ -335,8 +348,10 @@ export function buildCity(place, opts = {}) {
       const a = (i / n) * Math.PI * 2;
       if (gap(a, face, ROAD_HALF + 0.5)) continue;
       // the face of the wall, from the lower ring up past the higher one (a parapet), and the walk on top
+      // (every other stretch a hair thicker: where neighbours overlap at the joint their faces never
+      // lie in one plane, which made the joints flicker)
       const h = up - low + 1.1;
-      const w = new THREE.Mesh(stoneBox(seg + 0.25, h + 0.6, 1.2), stoneMat);
+      const w = new THREE.Mesh(stoneBox(seg + 0.25, h + 0.6, 1.2 + (i % 2) * JOINT), stoneMat);
       w.position.set(Math.sin(a) * (face - 0.4), low - 0.6 + (h + 0.6) / 2, Math.cos(a) * (face - 0.4));
       w.rotation.y = a;
       fixed.add(w);
@@ -365,11 +380,11 @@ export function buildCity(place, opts = {}) {
       innerGates.push(cityGate(fixed, R, TIERS[k], b + GATE_AT, stoneMat, capMat, cx, cz));
       for (const side of [-1, 1]) {
         const lat = side * (ROAD_HALF + RAMP_WALL / 2);
-        for (let along = lo; along < hi; along += 2) {
+        for (let along = lo, j = 0; along < hi; along += 2, j++) {
           const mid = along + 1, rY = (rampAt(Math.sin(R.a) * mid, Math.cos(R.a) * mid)?.y ?? ringY(mid)) - TOP_Y, gY = ringY(mid) - TOP_Y;
           const top2 = Math.max(rY, gY) + 0.9, bot = Math.min(rY, gY) - 0.6;
           const x = Math.sin(R.a) * mid + Math.cos(R.a) * lat, z = Math.cos(R.a) * mid - Math.sin(R.a) * lat;
-          const w = new THREE.Mesh(stoneBox(RAMP_WALL, top2 - bot, 2.05), stoneMat);
+          const w = new THREE.Mesh(stoneBox(RAMP_WALL + (j % 2) * JOINT, top2 - bot, 2.05), stoneMat); // overlapping blocks a hair apart in thickness (see JOINT)
           w.position.set(x, (top2 + bot) / 2, z);
           w.rotation.y = R.a;
           fixed.add(w);
@@ -688,7 +703,11 @@ export function buildCity(place, opts = {}) {
           // people are solid: wait for you to step aside, and turn back from a wall
           if (you && Math.hypot(cx + nx - you.x, cz + nz - you.z) < 0.75) { speed = 0; w.wait = 0.5; }
           else if (blocked?.(cx + nx, cz + nz, 0.28)) { speed = 0; if (!w.slot && !w.away) { w.tx = b.position.x; w.tz = b.position.z; } }
-          else { b.position.x = nx; b.position.z = nz; }
+          else {
+            b.position.x = nx; b.position.z = nz;
+            // up onto a porch or its steps (and down again), never wading through them
+            b.position.y = padAt(pads, cx + nx, cz + nz) ?? w.hy;
+          }
         }
         if (speed) {
           const want = Math.atan2(dx, dz);
@@ -767,7 +786,7 @@ export function buildCity(place, opts = {}) {
     }
   }
   // ---------- life in the Dump: children playing in the dirt, folk lying or sitting about ----------
-  const dirtMat = matOf('#6e5e46', 1, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 });
+  const dirtMat = matOf('#6e5e46', 1);
   const ballMats = ['#c8402a', '#3a6ab0', '#d8b030'].map((col) => matOf(col, 0.6));
   plan.yards.forEach((Y) => {
     if (cleared(Y)) return;
@@ -782,7 +801,7 @@ export function buildCity(place, opts = {}) {
       addNpc(S.guards[(Y.seed * 3 + k) % S.guards.length], x, z, a + Math.PI, { kind: 'child', name: townName(side, vendorRnd), small: true, range: 3 });
     }
   });
-  const blanketMats = ['#6a5a48', '#7a4a3a', '#5a5a4a', '#8a7a5a'].map((col) => matOf(col, 1, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 }));
+  const blanketMats = ['#6a5a48', '#7a4a3a', '#5a5a4a', '#8a7a5a'].map((col) => matOf(col, 1));
   plan.idlers.forEach((I) => {
     if (cleared(I)) return;
     const y = ringRel(I.tier);
@@ -926,7 +945,7 @@ function ringFloors(S, monster, ringRel) {
     geo.computeVertexNormals();
     if (geo.attributes.normal.getY(0) < 0) { for (let q = 0; q < idx.length; q += 3) [idx[q + 1], idx[q + 2]] = [idx[q + 2], idx[q + 1]]; geo.setIndex(idx); geo.computeVertexNormals(); }
     const color = monster && T.id !== 'dump' ? (S.ground || FLOOR_LOOK[T.id]) : FLOOR_LOOK[T.id];
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, map: floorTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, map: floorTexture(), roughness: 1 }));
     m.receiveShadow = true;
     group.add(m);
   });
@@ -949,8 +968,7 @@ function quarters(g, S, solid, cx, cz, plan, ringRel) {
     const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; sg.add(o); return o; };
     const put = (lx, lz, r, height) => { const w = world(lx, lz); solid.push({ x: cx + w.x, z: cz + w.z, r, kind: 'wall', height }); };
     const flat = (w, d, m, x, z, y = 0.025, layer = 7) => {
-      const lm = matOf('#' + m.color.getHexString(), m.roughness, { polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -4 * layer });
-      const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lm); o.rotation.x = -Math.PI / 2; o.position.set(x, y, z); o.receiveShadow = true; sg.add(o); return o;
+      const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.position.set(x, y + layer * LAYER_LIFT, z); o.receiveShadow = true; sg.add(o); return o;
     };
     // a signpost: a wooden board hung beside its post, the name on both faces
     const sign = (text, x, z, ry) => {

@@ -21,7 +21,7 @@ export function createPlots(scene) {
   let chosen = new Set(); // "ix,iz" of the plots picked to buy together
   const canBuy = new Map(); // cache per plot: { why, river } as if it were beside your land
 
-  const gridMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+  const gridMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
   let grid = null;
   const pickMat = new THREE.MeshBasicMaterial({ color: '#9fd4ff', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
   let pickMeshes = [];
