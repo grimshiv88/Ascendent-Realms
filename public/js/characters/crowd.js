@@ -92,7 +92,7 @@ export const isShown = (b) => b.children[0]?.visible !== false && (!b.userData.m
 export function bakeCharacter(body) {
   const rig = body.userData.rig;
   const keep = new Set();
-  for (const k of ['body', 'core', 'aura']) rig?.[k]?.traverse((o) => keep.add(o));
+  for (const k of ['body', 'core', 'aura', 'awakenFx']) rig?.[k]?.traverse((o) => keep.add(o));
   for (const w of rig?.wings || []) w.traverse((o) => keep.add(o));
   const groups = new Map(); // parent -> material -> meshes
   body.traverse((o) => {

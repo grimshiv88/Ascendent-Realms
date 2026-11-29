@@ -32,6 +32,7 @@ const artifacts = require('./artifacts');
 const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
+const { cleanAwaken } = require('../public/js/data/awakening.mjs');
 const { cleanDeeds, holdsTitle, earnedTitles } = require('../public/js/data/titles.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
@@ -393,6 +394,8 @@ async function saveProgress(accountId, p) {
   // the tallies of deeds that open hidden classes (data/hiddenclasses.mjs); they only ever go up
   const secrets = cleanSecrets(p.secrets, character.secrets);
   const growth = { work: int(p.growth?.work ?? 0, 0, 1e9) ?? 0, trials: int(p.growth?.trials ?? 0, 0, 1e6) ?? 0 };
+  // the Awakening Trials passed (data/awakening.mjs): never past what your level has reached, one at a time
+  const awaken = p.awaken === undefined ? (character.awaken || null) : cleanAwaken(p.awaken, character.awaken, fields.level);
   // a broken bone from a bad fall, and the treatments it has had (one a day)
   // a day pass bought at a city's inner gate: which ring, which city, until when (one day of the realm)
   const dp = p.dayPass;
@@ -487,7 +490,7 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
-  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
   character.titles = earnedTitles(character);
   await store(accountId, character);

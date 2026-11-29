@@ -91,6 +91,7 @@ import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, R
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
+import { awakenLook } from '../data/awakening.mjs';
 import { createDrops } from './drops.js';
 import { createHost } from './host.js';
 import { BIND_SECS, BIND_REACH, REST_SECS, HOST_ORDERS, hostCap, fieldCap, bindChance, bindCost, unbindable, newSoul, soldierStats } from '../data/host.mjs';
@@ -657,7 +658,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   // Your character, wearing your gear
-  let avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: character.look, age: ageOf(character) });
+  let avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
   if (game) wearGear(avatar, game.worn());
   scene.add(avatar);
   const loc = character.location || {};
@@ -769,7 +770,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // A monster player switching between monster and humanoid form: a new body in the same spot
   function rebuildAvatar() {
     const was = avatar;
-    avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: character.look, age: ageOf(character) });
+    avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
     if (game) { wearGear(avatar, game.worn()); showWeapon(); }
     avatar.position.copy(was.position);
     avatar.rotation.copy(was.rotation);
@@ -4889,6 +4890,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = spot.heading;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }) };
     },
+    // an Awakening Trial (data/awakening.mjs, awakening.js): your shadow, the Trial Warden, steps out
+    // in front of you. Like a practice bout its blows never touch your real HP (`onStrike(dmg)`), and
+    // it yields when beaten (`onYield()`). `w`: its { level, hp, atk }; `look`: how it looks
+    awakeningTrial(w, look, { onStrike, onYield }) {
+      if (dead) return { error: 'dead' };
+      if (inside || depth) return { error: 'inside' };
+      if (riding?.riding || sailing?.aboard) return { error: 'mounted' };
+      creatures.removeWhere((q) => q.trial);
+      const x = pos.x + Math.sin(heading) * 7, z = pos.z + Math.cos(heading) * 7;
+      const s = sample(x, z, tmpS);
+      if (s.h < s.water + 0.1 || sample(pos.x, pos.z, tmpS).h < tmpS.water + 0.1) return { error: 'water' };
+      const m = creatures.spawnAt('warden', w.level, x, z, {
+        likeness: { race: character.race, form: character.form, stage: character.stage || 0, look }, practice: true, trial: true, keep: true, hurtBy: true,
+        title: 'Trial Warden', maxHp: w.hp, hp: w.hp, atk: w.atk, onStrike, onYield,
+      });
+      m.angry = true; m.heading = heading + Math.PI;
+      return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), away: () => Math.hypot(m.x - pos.x, m.z - pos.z) };
+    },
     // a master's sparring bout (data/mentors.mjs): the master steps off their mat and their bout self
     // fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it
     // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the mat
@@ -5184,6 +5203,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugDie(name = 'Goblin') { defeated({ kind: { name } }); },
     debugDeaths: () => creatures.list.filter((m) => m.death).map((m) => m.death.t),
     debugLeave() { if (inside) leaveBuilding(); },
+    debugHitTrial(dmg) { const m = creatures.list.find((q) => q.trial && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg)); return { hp: Math.round(m.hp), max: m.maxHp, x: Math.round(m.x - pos.x), z: Math.round(m.z - pos.z) }; },
     debugCounter() { const c = inside?.built?.counter; if (!c) return false; pos.set(c.x, c.y, c.z); useIndoors(); return true; },
     // for testing: the Academy's practice monster (where it is) and a swing
     debugPractice() { const p = inside?.built.practice; practiceHere(); return p ? { x: p.ox + p.body.position.x, z: p.oz + p.body.position.z, school: p.school, facing: p.body.rotation.y, lying: p.body.rotation.z } : null; },

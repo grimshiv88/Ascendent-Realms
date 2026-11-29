@@ -301,7 +301,7 @@ export const mayChangeForm = (c) => c.side === 'monster' && (c.level || 1) >= FO
 export const PAST_LIFE_STATS = 2; // taken from (sinner) or added to (blessed) every main stat
 // (a child who left their parents unvisited is a sinner too)
 export const pastLifeOf = (c) => (c.pact === 'dark' || c.neglect ? 'sinner' : c.pact === 'holy' ? 'blessed' : null);
-export const fallenKeep = (c) => ({ uniqueSkill: { name: c.uniqueSkill?.name, rank: c.uniqueSkill?.rank }, lives: (c.lives || 1) + 1, soul: pastLifeOf(c), fell: new Date().toISOString(),
+export const fallenKeep = (c) => ({ uniqueSkill: { name: c.uniqueSkill?.name, rank: c.uniqueSkill?.rank }, awaken: Math.max(0, Math.min(5, Math.floor(Number(c.awaken?.n) || 0))), lives: (c.lives || 1) + 1, soul: pastLifeOf(c), fell: new Date().toISOString(),
   // your children, any of whom you may be reborn as, and the family house they live in
   name: c.name, children: (c.children || []).slice(0, 6), home: c.family ? { city: c.family.city, house: c.family.house } : null });
 // Born again as one of your children (see data/family.mjs): their race, in your family's house,
@@ -315,6 +315,8 @@ export function rebornWith(character, keep) {
   const skill = uniqueByName(keep?.uniqueSkill?.name);
   // Appraisal is kept only while nobody else has been given it (the server checks)
   if (skill && !(skill.kind === 'appraise' && keep?.appraisalGone)) character.uniqueSkill = uniqueSlot({ ...skill, rank: keep.uniqueSkill.rank });
+  // (its Awakenings go with it: data/awakening.mjs, working again once the new life reaches their levels)
+  if (keep?.awaken > 0) character.awaken = { n: Math.min(5, Math.floor(keep.awaken)), failAt: 0 };
   character.lives = Math.max(2, Number(keep?.lives) || 2);
   const soul = keep?.soul === 'sinner' ? -1 : keep?.soul === 'blessed' ? 1 : 0;
   if (soul) {
