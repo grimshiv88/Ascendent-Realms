@@ -3765,6 +3765,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     return true;
   }
 
+  // The game's owner moved you (the admin board): out of any building or cave, then onto the spot
+  function moveTo(x, z) {
+    if (dead) return false;
+    if (inside) leaveBuilding();
+    if (depth) leaveDepths();
+    return teleport(x, z - 5); // (teleport steps you out in front of a portal's stones)
+  }
+
   // The tutorial's beam of light over the place it wants you to go (see tutorial.js): a tall soft
   // column you can see from across the city, and a gold arrow bobbing over the spot
   let guide = null;
@@ -4070,6 +4078,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugRoofs: (r = 80) => colliders.near(pos.x, pos.z, r).filter((e) => e.camOnly).map((e) => [e.x, e.z]),
     debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
     teleport,
+    moveTo,
+    // the beam of light when the game's owner changes you (see skillfx.js blessing)
+    blessing: () => skillFx.blessing(() => pos, bodyH),
     get atPortal() { return atPortal; },
     set paused(v) { paused = !!v; keys.clear(); },
     // the Monster Kings' courts, from the server
