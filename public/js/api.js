@@ -40,17 +40,24 @@ function poor(text, need = null) {
   if (need != null) window.dispatchEvent(new CustomEvent('ar-no-funds', { detail: { need } }));
   return new Error(text);
 }
+// The game reloads itself (logging out, a new class, the character gone): the browser's
+// "Leave site?" question is for players closing the game, not for these (see world.js askLeave)
+export function leaveQuietly() { window.dispatchEvent(new Event('ar-leaving')); }
 async function request(path, { method = 'GET', body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   const t = token.get();
   if (t) headers.Authorization = `Bearer ${t}`;
-  const res = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
+  const text = body && JSON.stringify(body);
+  // while the page is closing or hidden, a save is sent so that it still arrives after the tab is
+  // gone (browsers only let small ones, under 64 KB, go that way)
+  const keepalive = document.visibilityState === 'hidden' && (!text || text.length < 60000);
+  const res = await fetch(path, { method, headers, body: text, keepalive });
   const data = await res.json().catch(() => ({}));
   // emails were just switched on and this account hasn't confirmed one: back to the title screen to do it
   if (res.status === 403 && data.mustVerify && path !== 'api/me') {
     let again = false;
     try { again = sessionStorage.getItem('ar.verify-reload') === '1'; sessionStorage.setItem('ar.verify-reload', '1'); } catch { /* blocked */ }
-    if (!again) location.reload();
+    if (!again) { leaveQuietly(); location.reload(); }
   }
   // the game's owner changed this character after it was loaded: the game takes the change in where you
   // stand (main.js adminTake) instead of saving its older copy over it
@@ -60,10 +67,10 @@ async function request(path, { method = 'GET', body } = {}) {
   if (res.status === 403 && (data.needsTerms || data.tooYoung) && path !== 'api/me') {
     let again = false;
     try { again = sessionStorage.getItem('ar.terms-reload') === '1'; sessionStorage.setItem('ar.terms-reload', '1'); } catch { /* blocked */ }
-    if (!again) location.reload();
+    if (!again) { leaveQuietly(); location.reload(); }
   }
   // banned while playing: back to the title screen, where signing in shows why
-  if (res.status === 403 && data.banned && path !== 'api/me') { token.remove(); location.reload(); }
+  if (res.status === 403 && data.banned && path !== 'api/me') { token.remove(); leaveQuietly(); location.reload(); }
   if (!res.ok) throw poor(data.error || 'Something went wrong. Please try again.', data.need ?? null);
   // remember which admin change the loaded character has, so saves can say so
   const ch = ['api/me', 'api/signin', 'api/signin/code', 'api/signup'].includes(path) ? data.account?.character : path === 'api/character' ? data.character : null;
@@ -87,6 +94,8 @@ function cloudPush(path, body) {
   if (!cloud) return;
   waiting.set(path, JSON.parse(JSON.stringify(body)));
   clearTimeout(pushTimers.get(path));
+  // (the page is closing or hidden: at once, as it may not be there in 2.5 s)
+  if (document.visibilityState === 'hidden') { send(path); return; }
   pushTimers.set(path, setTimeout(() => send(path), 2500));
 }
 async function send(path) {
