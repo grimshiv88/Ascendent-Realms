@@ -211,19 +211,19 @@ export function pointsForLevels(from, to) {
   for (let l = from + 1; l <= to; l++) n += KEY_LEVELS.includes(l) ? 10 : 3;
   return n;
 }
-// EXP for beating a wild monster, on average (each kill gives between half and one and a half
-// times this). Monsters give more every couple of levels (every 2 levels up to 20, every 3 after),
-// so that about 15 monsters of your own level take you up a level at the start, rising slowly to
-// about 40 by level 500. A level 1 monster gives 1 to 3. An evolved one gives a tenth more for
-// each evolution.
+// EXP for beating a wild monster, on average (each kill gives between 0.8 and 1.2 times this). Every
+// level of monster gives more than the one below it, so that about 15 monsters of your own level take
+// you up a level at the start, rising slowly to about 40 by level 500. A level 1 monster gives 2, a
+// level 10 one about 12. An evolved one gives a tenth more for each evolution.
 export function killExp(level, stage = 0) {
-  const band = level < 20 ? level - ((level - 1) % 2) : level - ((level - 20) % 3);
-  return Math.max(2, normalExp(band) / (15 + band / 20)) * (1 + 0.1 * (stage || 0));
+  return Math.max(2, normalExp(level) / (15 + level / 20)) * (1 + 0.1 * (stage || 0));
 }
-export const rollKillExp = (level, stage = 0, rnd = Math.random) => Math.max(1, Math.round(killExp(level, stage) * (0.5 + rnd())));
-// Monsters far below you teach you little: from 5 levels under you, a tenth less for each level
-// more, down to a fifth
-export const killExpScale = (gap) => (gap <= 5 ? 1 : Math.max(0.2, 1 - (gap - 5) * 0.1));
+export const rollKillExp = (level, stage = 0, rnd = Math.random) => Math.max(1, Math.round(killExp(level, stage) * (0.8 + 0.4 * rnd())));
+// `gap` = your level minus the monster's. A monster above you gives a twentieth more for each level
+// it is above you (up to half as much again). One far below teaches you little: from 5 levels under
+// you, a twelfth less for each level more, down to a quarter (so a level 10 monster still gives
+// several times what a level 1 one does).
+export const killExpScale = (gap) => (gap < 0 ? 1 + Math.min(0.5, -gap * 0.05) : gap <= 5 ? 1 : Math.max(0.25, 1 - (gap - 5) / 12));
 
 // Appearance options offered at creation. Colours are hex strings.
 export const APPEARANCE = {

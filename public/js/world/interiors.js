@@ -19,8 +19,8 @@ const SEAT_H = 0.48;
 const STEPS = 15; // steps on a staircase
 
 // [width, depth, ceiling] of each kind of room (the Guild Hall's ground floor)
-const SIZES = { castle: [30, 34, 12], guild: [24, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
-export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor' }[shopId] || 'tavern');
+const SIZES = { castle: [30, 34, 12], guild: [24, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
+export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
 // an Academy's training floor: a mat on the left, with the teacher beside it (local x, z)
 const MAT = { x: -3.6, z: 5.6, r: 2.6 };
 
@@ -166,7 +166,7 @@ export function buildInterior(shop) {
     for (let s = -w / 2 + 0.4; s <= w / 2; s += 0.8) block(x + s, z, 0.5, 0, 1.2);
     // keepers who work at the counter are tall enough to be seen over it
     const job = { tavern: 'juice', potions: 'brew', food: 'cook', tailor: 'sew', armoury: 'polish' }[kind];
-    const races = job ? ['elf', 'beastkin'] : ['dwarf', 'elf', 'hobbit', 'beastkin'];
+    const races = job || kind === 'jobs' ? ['elf', 'beastkin'] : ['dwarf', 'elf', 'hobbit', 'beastkin'];
     const keeper = buildCharacter({ race: races[(shop.name || '').length % races.length], form: 'humanoid', look: {} });
     keeper.position.set(x, 0, z + 1.1);
     keeper.rotation.y = Math.PI;
@@ -523,6 +523,13 @@ export function buildInterior(shop) {
       rack(-3.2, 3.5, ['#7a2a5a', '#2a5a7a', '#e0d4c0', '#3a6a3a']);
       rack(3.2, 3.5, ['#d8b060', '#5a3a7a', '#a02a2a', '#f0f0e8']);
       box(1.2, 2, 0.08, mat('#bcd0e0', { metalness: 0.9, roughness: 0.05 }), -W / 2 + 0.3, 0, 6.5, Math.PI / 2);
+      lamp(0, H - 0.8, D / 2);
+    } else if (kind === 'jobs') {
+      // the Job Office: the board of work orders on the left wall, benches to wait on along the right
+      box(0.1, 1.8, 3.6, darkWood, -W / 2 + 0.12, 0.9, 4.6);
+      const papers = ['#efe6cc', '#e6d8b0', '#f4eede', '#dccfa6'].map((c) => mat(c));
+      for (let i = 0; i < 8; i++) box(0.02, 0.46, 0.36, papers[i % 4], -W / 2 + 0.19, 1.15 + (i % 2) * 0.74, 3.2 + Math.floor(i / 2) * 0.92);
+      for (const z of [3.2, 6]) { box(0.5, 0.45, 2, wood, W / 2 - 0.6, 0, z); block(W / 2 - 0.6, z - 0.6, 0.45, 0, 1); block(W / 2 - 0.6, z + 0.6, 0.45, 0, 1); }
       lamp(0, H - 0.8, D / 2);
     }
   }
