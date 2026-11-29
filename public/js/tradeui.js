@@ -12,7 +12,7 @@ const pic = (id, plus = 0) => `<span class="trade-pic"><img class="item-pic" dat
 const words = (o) => T.offerWords(o, itemName, moneyWords);
 const keyOf = (it) => it.uid || it.id;
 
-// `ctx`: { game, api, root, isOpen(), open(), redraw(), say(text), nearby() -> [{ name, dist }], onTraded() }
+// `ctx`: { game, api, root, isOpen(), open(), close(), redraw(), say(text), nearby() -> [{ name, dist }], onTraded() }
 export function createTrade(ctx) {
   const { game, api } = ctx;
   let view = { trade: null, asks: [], finished: [] };
@@ -25,10 +25,13 @@ export function createTrade(ctx) {
   card.hidden = true;
   card.setAttribute('role', 'alert');
   ctx.root.append(card);
+  let cardFor = '';
   function drawCard() {
     const a = view.asks[0];
     card.hidden = !a;
-    if (!a) return;
+    // (redrawn only for a new request: buttons replaced under your finger at each check lost the tap)
+    if (!a || cardFor === a.id) return;
+    cardFor = a.id;
     card.innerHTML = `<p><b>${esc(a.from)}</b> wants to trade with you.</p>
       <div><button type="button" class="sys-button" data-trade-yes="${esc(a.id)}">Trade</button><button type="button" class="sys-button ghost" data-trade-no="${esc(a.id)}">No</button></div>`;
   }
@@ -57,7 +60,7 @@ export function createTrade(ctx) {
     for (const a of view.asks) if (!seenAsks.has(a.id)) { seenAsks.add(a.id); ctx.say(`${a.from} wants to trade with you.`); }
     // the other player agreed, or called it off
     const now = view.trade;
-    if (before && now && before.id === now.id && before.state === 'asked' && now.state === 'open' && now.asker) { ctx.say(`${now.with} agreed to trade.`); if (!ctx.isOpen()) ctx.open(); }
+    if (before && now && before.id === now.id && before.state === 'asked' && now.state === 'open' && now.asker) { msg = `${now.with} agreed to trade.`; bad = false; ctx.say(msg); if (!ctx.isOpen()) ctx.open(); }
     if (before && !now && !view.finished.some((f) => f.id === before.id) && !before.endedByMe) { msg = before.state === 'asked' ? `${before.with} didn't take up your offer to trade.` : `${before.with} called off the trade.`; bad = true; if (before.state === 'open') ctx.say(msg); }
     if (now && before && before.id === now.id && JSON.stringify(before.theirs) !== JSON.stringify(now.theirs) && now.state === 'open') { msg = `${now.with} changed the offer: confirm again if you are happy.`; bad = false; }
     lastTrade = now ? { ...now } : null;
@@ -66,13 +69,17 @@ export function createTrade(ctx) {
     const sig = JSON.stringify([view, msg, bad, ctx.isOpen() ? ctx.nearby().map((p) => [p.name, Math.round(p.dist)]) : 0]);
     if (ctx.isOpen() && sig !== shown) { shown = sig; ctx.redraw(); }
   }
+  // what the window says while the request is on its way (so a press always shows at once)
+  const WAITING = { ask: 'Asking...', answer: 'Answering...', offer: 'Putting it on the table...', confirm: 'Confirming...', cancel: 'Calling it off...' };
   async function run(body) {
     if (busy) return null;
-    busy = true; if (ctx.isOpen()) ctx.redraw();
+    busy = true;
+    if (WAITING[body.action]) { msg = WAITING[body.action]; bad = false; }
+    if (ctx.isOpen()) ctx.redraw();
     try {
-      // the server checks your latest save (what you have, and where you stand)
-      await Promise.resolve(game.saveNow()).catch(() => {});
-      await ctx.beforeAct?.();
+      // the server checks your latest save (what you have) before an offer or a confirm; the other
+      // steps don't need it, so they don't wait for a save
+      if (body.action === 'offer' || body.action === 'confirm') await Promise.resolve(game.saveNow()).catch(() => {});
       const r = await api.tradeAct(body);
       if (body.action === 'cancel' && lastTrade) lastTrade.endedByMe = true;
       msg = r.done ? '' : body.action === 'ask' ? `Asked ${body.name}. Waiting for them to answer...` : ''; bad = false;
@@ -86,13 +93,21 @@ export function createTrade(ctx) {
       return null;
     }
   }
+  // One check at a time, ever. (Opening the window asks for a check straight away; before, each
+  // opening while a check was on its way started another endless loop of checks, so the game did
+  // more and more of them and lagged a little more every time the window was opened.)
+  let polling = false, again = false;
   async function poll() {
     if (!alive) return;
+    if (polling) { again = true; return; }
+    polling = true; again = false;
     clearTimeout(timer);
     try { if (!busy) await take(await api.tradeView()); } catch { /* try again shortly */ }
-    timer = setTimeout(poll, view.trade || ctx.isOpen() ? T.POLL_OPEN_MS : T.POLL_MS);
+    polling = false;
+    if (!alive) return;
+    timer = setTimeout(poll, again ? 0 : view.trade || ctx.isOpen() ? T.POLL_OPEN_MS : T.POLL_MS);
   }
-  setTimeout(poll, 1500);
+  timer = setTimeout(poll, 1500);
 
   // ---------- your offer ----------
   const mine = () => view.trade?.mine || { items: [], coins: 0 };
@@ -170,7 +185,13 @@ export function createTrade(ctx) {
     if (d('trade-ask-typed')) { typed = document.getElementById('trade-name')?.value.trim() || ''; if (typed) run({ action: 'ask', name: typed }); return true; }
     if ((b = d('trade-yes'))) { run({ action: 'answer', id: b.dataset.tradeYes, accept: true }); return true; }
     if ((b = d('trade-no'))) { run({ action: 'answer', id: b.dataset.tradeNo, accept: false }); return true; }
-    if (d('trade-cancel') && view.trade) { run({ action: 'cancel', id: view.trade.id }).then((r) => { if (r) { msg = 'Trade called off.'; bad = false; ctx.redraw(); } }); return true; }
+    if (d('trade-cancel') && view.trade) {
+      // Cancel closes the window at once; the trade is called off behind it
+      const id = view.trade.id, who = view.trade.with;
+      ctx.close();
+      run({ action: 'cancel', id }).then((r) => { msg = ''; ctx.say(r ? `Trade with ${who} called off.` : `Couldn't call off the trade with ${who}. Open Trade and try again.`); });
+      return true;
+    }
     if ((b = d('trade-put')) && view.trade) { put(b.dataset.tradePut, b.hasAttribute('data-all')); return true; }
     if ((b = d('trade-back')) && view.trade) { takeBack(b.dataset.tradeBack, b.hasAttribute('data-all')); return true; }
     if (d('trade-coins') && view.trade) {

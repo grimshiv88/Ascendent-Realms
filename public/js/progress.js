@@ -4,8 +4,10 @@ import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, lev
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
-import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
+import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
+import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
+import { cleanText } from './data/social.mjs';
 import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
@@ -82,6 +84,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
   // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
   c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
+  // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
+  c.barLook = { order: Array.isArray(c.barLook?.order) ? c.barLook.order.filter((id) => typeof id === 'string') : [], hide: Array.isArray(c.barLook?.hide) ? c.barLook.hide.filter((id) => typeof id === 'string') : [] };
   c.skillPicks ??= Math.max(0, Math.floor(c.level / UPGRADE_EVERY) - c.skills.length);
   // skills are given, not chosen: any still waiting are handed out now
   while (c.skillPicks > 0 && giveSkill(c));
@@ -98,10 +102,16 @@ export function createProgress(c, { save, onChange, onEvent }) {
     if (v && !c.inventory.some((s) => s.uid === v)) c.equipped[slot] = c.inventory.find((s) => s.id === v)?.uid || null;
   }
 
+  let forging = null; // the piece on the anvil right now: { id, plus }
   const entry = (key) => c.inventory.find((s) => s.uid === key) || c.inventory.find((s) => !s.uid && s.id === key);
   const gearIn = (slot) => {
     const e = c.equipped[slot] && c.inventory.find((s) => s.uid === c.equipped[slot]);
-    return e ? { ...ITEMS[e.id], entry: e, plus: e.plus || 0, coat: e.coat || null } : null;
+    if (!e) return null;
+    const g = { ...ITEMS[e.id], entry: e, plus: e.plus || 0, q: e.q || 0, coat: e.coat || null };
+    // a weapon forged heavy or light hits and swings that way, and a silver inlay makes it a little
+    // stronger (see MAKES and INLAYS in data/forging.mjs)
+    if ((e.w || e.inl) && g.kind === 'weapon') { const m = makeOf(e.w); g.power = Math.round(g.power * m.power * (inlayOf(e.inl)?.power || 1)); g.speed = Math.round(g.speed * m.speed * 100) / 100; }
+    return g;
   };
 
   // Bonuses from what you wear, and from boosters still running
@@ -110,8 +120,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
     for (const [slot] of SLOTS) {
       const g = gearIn(slot);
       if (!g) continue;
-      if (g.kind === 'weapon') b[g.magic ? 'matk' : 'atk'] += upgraded(g.power, g.plus);
-      else { b.def += upgraded(g.def || 0, g.plus); b.mdef += upgraded(g.mdef || 0, g.plus); }
+      // how well a piece was forged counts too (see data/forging.mjs)
+      if (g.kind === 'weapon') b[g.magic ? 'matk' : 'atk'] += withQuality(upgraded(g.power, g.plus), g.q);
+      else { b.def += withQuality(upgraded(g.def || 0, g.plus), g.q); b.mdef += withQuality(upgraded(g.mdef || 0, g.plus), g.q); }
     }
     const now = Date.now();
     c.boosts = c.boosts.filter((x) => x.until > now);
@@ -164,18 +175,19 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, lifeSkills: c.lifeSkills,
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, lifeSkills: c.lifeSkills,
   });
 
   // worn gear doesn't take up room in the bag
   const used = () => c.inventory.filter((s) => !(s.uid && Object.values(c.equipped).includes(s.uid))).length;
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
-  function addItem(id, n = 1, plus = 0) {
+  // `marks` is what a Blacksmith put on a piece they forged: { by, nm, inl } (see forgeEnd)
+  function addItem(id, n = 1, plus = 0, q = 0, w = 0, marks = null) {
     const it = ITEMS[id];
     if (isGear(it)) {
       for (let i = 0; i < n; i++) {
         if (used() >= BAG_SLOTS) { onEvent?.('bag-full'); return false; }
-        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}) });
+        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...marks });
       }
     } else {
       const slot = c.inventory.find((s) => s.id === id);
@@ -461,7 +473,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return 'ok';
     },
     // the city's own shops (bots) pay less than ordinary shops
-    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
+    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
       const e = entry(key);
@@ -600,25 +612,85 @@ export function createProgress(c, { save, onChange, onEvent }) {
       }
       return 'ok';
     },
-    // Blacksmiths forge weapons and armour from ore and coins. Each rank unlocks at a class
-    // advancement; a better metal than the rank needs makes the piece +1 or +2 stronger.
-    // At their own anvil (`workshop`) a Blacksmith can forge the workshop pieces too.
-    forge(id, ore = null, workshop = false) {
+    // Blacksmiths forge weapons and armour at a forge, from real materials (no coins): each rank
+    // unlocks at a class advancement, and a better metal than the rank needs makes the piece +1 or
+    // +2 stronger. `at` is the forge they stand at: 'own' (their own anvil, which makes the workshop
+    // pieces too) or 'public' (a city or market forge). forgeCheck says whether the work can start
+    // (the hammer work itself is forgeui.js, its rules data/forging.mjs).
+    forgeNeed: (id, at) => (at === 'own' ? workshopLevel(id) : forgeLevel(id)),
+    forgeCheck(id, ore = null, at = null) {
       if (c.cls !== 'blacksmith') return 'class';
+      if (!at) return 'forge';
       const it = ITEMS[id];
-      const need = workshop ? workshopLevel(id) : forgeLevel(id);
+      const need = this.forgeNeed(id, at);
       if (!it || !isGear(it) || need === Infinity) return 'pick';
       if (c.level < need) return 'level';
       const cost = forgeCost(it, ore);
       if (!cost) return 'pick';
+      if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
+      if (used() >= BAG_SLOTS) return 'full';
+      return 'ok';
+    },
+    // the billet goes on the anvil: the materials are used now, whatever comes of the work
+    forgeBegin(id, ore = null, at = null) {
+      const r = this.forgeCheck(id, ore, at);
+      if (r !== 'ok') return r;
+      const cost = forgeCost(ITEMS[id], ore);
+      for (const [n, k] of cost.needs) removeItem(n, k);
+      forging = { id, plus: cost.bonus };
+      changed('bag');
+      return 'ok';
+    },
+    // A name for a weapon you forged: '' for none, null if it isn't allowed (bad words, odd letters)
+    weaponName(text) {
+      const t = tidyName(text);
+      if (!t) return '';
+      return nameShape(t) && !cleanText(t).includes('#') ? t : null;
+    },
+    // what an inlay would cost now: true if the ore is in the bag
+    canInlay: (inl) => { const k = inlayOf(inl); return !!k && count(k.ore) >= k.n; },
+    // the work is done: the piece goes in the bag with the quality it earned (null = scrapped), the
+    // make it was given (heavy or light), signed with the smith's name. A weapon can also be given a
+    // name of its own and an inlay of silver or gold (the ore is used now; without it there's none).
+    forgeEnd(q, w = 0, { nm = '', inl = null } = {}) {
+      const job = forging;
+      forging = null;
+      if (!job || q == null) return null;
+      const weapon = ITEMS[job.id].kind === 'weapon';
+      const marks = { by: c.name };
+      if (weapon && (nm = this.weaponName(nm))) marks.nm = nm;
+      if (weapon && this.canInlay(inl)) { removeItem(inlayOf(inl).ore, inlayOf(inl).n); marks.inl = inl; }
+      addItem(job.id, 1, job.plus, q, weapon ? w : 0, marks);
+      work(40);
+      practise('smithing', 40);
+      changed('gear');
+      return job;
+    },
+    // Smelting at a forge: Iron Ore and Firewood into Steel Ingots. Returns how many were made.
+    smelt(at = null, all = false) {
+      if (c.cls !== 'blacksmith' || !at) return 0;
+      const n = Math.min(Math.floor(count(SMELT.ore) / SMELT.n), count(SMELT.fuel), all ? Infinity : 1);
+      if (n < 1) return 0;
+      removeItem(SMELT.ore, n * SMELT.n);
+      removeItem(SMELT.fuel, n);
+      if (!addItem(SMELT.makes, n)) { addItem(SMELT.ore, n * SMELT.n); addItem(SMELT.fuel, n); return 0; }
+      work(5 * n);
+      changed('bag');
+      return n;
+    },
+    // Anyone can have a city smith make a forge-only piece (up to Rare) at a market with a forge:
+    // bring the materials and pay for the labour. A hired smith's work is always Plain.
+    commissions: (market) => (MARKETS[market]?.forge ? Object.values(ITEMS).filter((it) => it.forged && (it.rank || 0) <= 3 && c.level >= forgeLevel(it.id)).sort((a, b) => forgeLevel(a.id) - forgeLevel(b.id)) : []),
+    commission(id, market) {
+      const it = this.commissions(market).find((x) => x.id === id);
+      if (!it) return 'pick';
+      const cost = commissionCost(it);
       if (c.coins < cost.coins) return poor(cost.coins);
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
       if (used() >= BAG_SLOTS) return 'full';
       c.coins -= cost.coins;
       for (const [n, k] of cost.needs) removeItem(n, k);
-      addItem(id, 1, cost.bonus);
-      work(40);
-      practise('smithing', 40);
+      addItem(id, 1);
       changed('gear');
       return 'ok';
     },
@@ -957,6 +1029,29 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     storeSkill(id) { c.skillBar = c.skillBar.filter((b) => b.id !== id); changed('skills'); },
+    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill, then the ready skills)
+    barEntries() {
+      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...c.skillBar.map((b) => b.id)];
+      const at = (id) => { const i = c.barLook.order.indexOf(id); return i < 0 ? 1e3 + ids.indexOf(id) : i; };
+      return ids.sort((a, b) => at(a) - at(b)).map((id) => ({ id, hidden: c.barLook.hide.includes(id) }));
+    },
+    // move a button one place left (-1) or right (+1) on the bar
+    moveBarSkill(id, dir) {
+      const order = this.barEntries().map((e) => e.id);
+      const i = order.indexOf(id), j = i + dir;
+      if (i < 0 || j < 0 || j >= order.length) return false;
+      [order[i], order[j]] = [order[j], order[i]];
+      // (ids no longer on the bar are kept at the end, so a skill put back in storage and readied again keeps its place)
+      c.barLook.order = [...order, ...c.barLook.order.filter((x) => !order.includes(x))].slice(0, 40);
+      changed('skills');
+      return true;
+    },
+    // hide a button from the bar (its key still works), or show it again
+    toggleBarSkill(id) {
+      const h = c.barLook.hide;
+      c.barLook.hide = h.includes(id) ? h.filter((x) => x !== id) : [...h, id].slice(-40);
+      changed('skills');
+    },
     // any key the game doesn't already use; a key taken by another skill moves to this one
     setSkillKey(id, code) {
       if (FIXED_KEYS.includes(code) || actionFor(code)) return 'reserved';

@@ -218,19 +218,76 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 #clouds.closed .cloud-bank.left { transform: translateX(0); }
 #clouds.closed .cloud-bank.right { transform: translateX(0) scaleX(-1); }
 
-#loading {
+/* The loading screen over the closed clouds (loading.js): a ring that fills one notch per step,
+   inked in the brown of an old map so it reads on the pale clouds */
+#loading-screen {
+  --ld-ink: #3a2a12;
+  --ld-gold: #a8760f;
+  --ld-gold-hi: #e2b23c;
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  font-size: 1.2rem;
-  letter-spacing: 0.2em;
-  color: #6b5320;
+  width: min(420px, calc(100vw - 32px));
+  transform: translate(-50%, -46%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 16px 30px;
+  color: var(--ld-ink);
   opacity: 0;
-  transition: opacity 0.4s;
+  transition: opacity 0.45s, transform 0.6s cubic-bezier(.2, .8, .2, 1);
 }
-#clouds.closed #loading { opacity: 1; transition-delay: 0.8s; }
+/* a soft clearing in the clouds behind the words, so they never sit on a bright puff's edge */
+#loading-screen::before {
+  content: '';
+  position: absolute;
+  inset: -40px -60px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(244, 242, 248, 0.96), rgba(244, 242, 248, 0.75) 60%, rgba(244, 242, 248, 0));
+}
+#clouds.closed #loading-screen.open { opacity: 1; transform: translate(-50%, -50%); transition-delay: 0.7s; }
+.ld-ring { width: 132px; height: 132px; overflow: visible; }
+.ld-track { fill: none; stroke: rgba(58, 42, 18, 0.14); stroke-width: 3; }
+.ld-fill { fill: none; stroke: var(--ld-gold); stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease-out; }
+.ld-notch { fill: #f4f2f8; stroke: rgba(58, 42, 18, 0.35); stroke-width: 1.6; transition: fill 0.3s, stroke 0.3s; }
+.ld-notch.now { stroke: var(--ld-gold); }
+.ld-notch.done { fill: var(--ld-gold-hi); stroke: var(--ld-gold); }
+.ld-star { fill: var(--ld-ink); opacity: 0.85; transform-box: view-box; transform-origin: 70px 70px; animation: ld-turn 14s linear infinite; }
+.ld-star .ld-star-small { fill: var(--ld-gold); opacity: 0.9; }
+@keyframes ld-turn { to { transform: rotate(360deg); } }
+.ld-name {
+  margin: 18px 0 0;
+  font: 700 1.55rem/1.1 'Cinzel Decorative', 'Cinzel', serif;
+  letter-spacing: 0.06em;
+  color: var(--ld-ink);
+}
+.ld-step {
+  margin: 10px 0 0;
+  min-height: 1.4em;
+  font: italic 1.05rem/1.4 Georgia, 'Times New Roman', serif;
+  color: #5a4420;
+}
+.ld-tip {
+  margin: 22px 0 0;
+  max-width: 34ch;
+  min-height: 2.9em;
+  font: 0.92rem/1.45 Georgia, 'Times New Roman', serif;
+  color: rgba(58, 42, 18, 0.72);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.ld-tip.in { opacity: 1; }
+@media (max-height: 420px) {
+  #loading-screen { padding-top: 12px; }
+  .ld-ring { width: 88px; height: 88px; }
+  .ld-name { font-size: 1.2rem; margin-top: 10px; }
+  .ld-tip { margin-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-star { animation: none; }
+  #loading-screen, .ld-fill { transition-duration: 0.01s; }
+}
 
 #preview-note {
   position: fixed;
@@ -647,7 +704,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .map-zoom button { width: 36px; height: 36px; font: 700 1.3rem/1 'Oswald', sans-serif; color: #f5c84c; background: rgba(8, 6, 3, 0.8); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
 /* your own marks and your friends on the world map */
-.map-frame canvas.marking { cursor: crosshair; }
+.map-frame canvas.marking, .map-frame canvas.boxing { cursor: crosshair; }
 .map-tools { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 70px); }
 .map-tools button { min-height: 34px; padding: 4px 10px; font: 600 0.85rem Georgia, serif; color: #f5ebd0; background: rgba(8, 6, 3, 0.82); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
 .map-tools button[aria-pressed="true"] { color: #1a1208; background: #f5c84c; }
@@ -724,6 +781,16 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sk-btn kbd { position: absolute; right: 3px; bottom: 2px; font: 700 0.7rem 'Oswald', sans-serif; color: #f2b51e; text-shadow: 0 0 3px #000; }
 .sk-btn .sk-cool { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0, 0, 0, 0.65); pointer-events: none; }
 .sk-btn .sk-time { position: absolute; inset: 0; display: grid; place-items: center; font: 700 1.05rem 'Oswald', sans-serif; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
+/* (display: grid above beats the plain `hidden` attribute, which left the last 0.1 / 0.0 stuck on a ready skill) */
+.sk-btn .sk-time[hidden] { display: none; }
+/* arranging the bottom skill bar in the Skills window */
+.bar-look { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.bar-look .sk-row { padding: 6px 10px; }
+.bar-look .sk-row.bl-hidden { opacity: 0.55; }
+.bar-look .bl-btns { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+.bar-look .bl-move { width: 34px; height: 34px; padding: 0; font-size: 1rem; }
+.bar-look .bl-move:disabled { opacity: 0.3; cursor: default; }
+.bar-look .bl-pos { min-width: 22px; text-align: center; color: #d8b56a; font: 700 0.95rem 'Oswald', sans-serif; }
 .sk-btn.no-sp { filter: grayscale(0.8) brightness(0.7); }
 @media (pointer: coarse) {
   #skill-bar { gap: 6px; bottom: 14px; }
@@ -963,6 +1030,36 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .work-scene canvas { width: 100%; height: 100%; display: block; }
 .work-scene .work-step { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; color: #fff3cf; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); font: 1rem Georgia, serif; text-align: center; }
 .work-scene .work-skip { position: absolute; top: 8px; right: 8px; }
+
+/* the anvil: the hammer work of forging (forgeui.js) */
+.forge-scene { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(8, 6, 4, 0.82); }
+.forge-box { position: relative; display: flex; flex-direction: column; gap: 8px; width: min(900px, calc(100vw - 24px)); max-height: calc(100vh - 16px); padding: 12px 14px; border: 1px solid rgba(232, 178, 90, 0.5); border-radius: 10px; background: #14100b; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7); }
+.forge-head { display: flex; align-items: baseline; gap: 14px; }
+.forge-head h2 { margin: 0; font: 1.3rem Georgia, serif; color: #fff3cf; letter-spacing: 0.04em; }
+.forge-eye { flex: 1; font: italic 0.85rem Georgia, serif; color: #e8b25a; }
+.forge-box canvas { display: block; width: 100%; aspect-ratio: 16 / 8; min-height: 0; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; cursor: crosshair; touch-action: none; }
+.forge-controls { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.forge-controls[hidden] { display: none; }
+.forge-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; color: #f3e6c4; background: #241b11; border: 1px solid rgba(232, 178, 90, 0.35); border-radius: 6px; font: 0.95rem Georgia, serif; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.forge-btn small { color: #b9ab8a; font-size: 0.72rem; }
+.forge-btn.on { background: #4a3413; border-color: #f2b51e; box-shadow: 0 0 12px rgba(242, 181, 30, 0.35) inset; }
+.forge-btn.gold { border-color: #f2b51e; color: #ffd77a; }
+.forge-btn:disabled { opacity: 0.4; cursor: default; }
+.forge-btn:active:not(:disabled) { background: #5a3f17; }
+.forge-tip { min-height: 1.3em; margin: 0; text-align: center; color: #d8cfbd; font: 0.9rem Georgia, serif; }
+.forge-result { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(430px, 88%); padding: 16px 18px; text-align: center; background: rgba(16, 12, 8, 0.94); border: 1px solid rgba(232, 178, 90, 0.6); border-radius: 8px; }
+.forge-result h3 { margin: 2px 0 8px; font: 1.25rem Georgia, serif; color: #fff3cf; }
+.forge-grade { margin: 0; color: var(--q); font: 0.8rem Georgia, serif; letter-spacing: 0.3em; text-transform: uppercase; }
+.forge-sum { margin: 4px 0; color: #d8cfbd; font: 0.88rem Georgia, serif; }
+.forge-sum b { color: #fff3cf; }
+.forge-result .gold-button { margin: 10px auto 0; width: auto; padding: 8px 28px; }
+.forge-name { display: block; margin: 10px 0 6px; color: #d8cfbd; font: 0.88rem Georgia, serif; }
+.forge-name input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px 10px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(232, 178, 90, 0.5); border-radius: 6px; color: #fff3cf; font: 1rem Georgia, serif; text-align: center; }
+.forge-inlays { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.forge-inlays .forge-btn { flex: 1 1 110px; }
+.inlay-silver, .forge-btn.inlay-silver b { color: #dfe6ee; }
+.inlay-gold, .forge-btn.inlay-gold b { color: #f2c75a; }
+@media (max-width: 560px) { .forge-btn { font-size: 0.8rem; padding: 7px 2px; } .forge-btn kbd { display: none; } .forge-box canvas { aspect-ratio: 16 / 10; } }
 
 /* the welcome when you come into the realm */
 .welcome-window { max-width: 420px; text-align: center; }
