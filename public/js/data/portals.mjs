@@ -122,7 +122,7 @@ export function inPortalHall(x, z, pad = 0.6) {
 // may walk into the Emperors' Castle today (Emperors; Guild Masters on council days; an Emperor's
 // invited guests on trade days) and admins. Nobody else can use it or travel to it. For them it
 // is free. `access`: { emperor, guildMaster, guest, admin }
-export const mayUsePrivate = (access = {}, ms = Date.now()) => !!access.admin || mayEnterCastle(access, ms);
+export const mayUsePrivate = (access = {}, ms = Date.now()) => mayEnterCastle(access, ms);
 export const portalShut = (p, access, ms) => !!p.private && !mayUsePrivate(access, ms);
 export const portalById = (id) => allPortals().find((p) => p.id === id) || null;
 // the portals on the same continent as this one (each still needs your level: see portalOpen)

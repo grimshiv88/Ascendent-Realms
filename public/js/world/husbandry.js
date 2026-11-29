@@ -1,6 +1,6 @@
 // Hunting and the farms, out in the world:
 //   - the farmsteads (world/farms.js), built when you come near, with their animals in the pens
-//   - a hunted animal's body: drag it (it follows behind you, slowing you down) to a Halal Butcher,
+//   - a hunted animal's body: drag it (it follows behind you, slowing you down) to a Butcher,
 //     who prepares it for a small fee, or cut it up yourself (a knife, or a sword, dagger or axe)
 //   - cooking: E by a fire (a waystone's, a farm's, or a campfire you light from Firewood) cooks
 //     all the raw meat you carry
@@ -34,7 +34,7 @@ const BIRD_FOOD = ['grain', 'lettuce', 'cabbage', 'carrot'];
 const BAIT_SECS = 6 * 60, BAIT_FIRST = [12, 30], BAIT_NEXT = [45, 90], BAIT_VISITS = 2, BAIT_NEAR = 160;
 const rand = (a, b) => a + Math.random() * (b - a);
 
-export function createHusbandry({ scene, colliders, creatures, game, say, floatText, onEvent, onTame, getPos, getHeading, groundAt, siteFires, getHand = null, isNight = () => false }) {
+export function createHusbandry({ scene, colliders, creatures, game, say, floatText, onEvent, onTame, getPos, getHeading, groundAt, siteFires, getHand = null, isNight = () => false, heldFood = () => null }) {
   // the rope you drag a body by: from your hand to its neck, sagging a little in the middle
   const ropeMat = new THREE.MeshStandardMaterial({ color: '#a8824a', roughness: 0.95 });
   let rope = null;
@@ -191,7 +191,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     if (dragging && dragging !== m) drop();
     dragging = m; m.dragged = true; offered = null;
-    say(`You drag the ${m.kind.animal.name}. Take it to a Halal Butcher (E at the counter), or E to let go`, 'note');
+    say(`You drag the ${m.kind.animal.name}. Take it to a Butcher (E at the counter), or E to let go`, 'note');
   }
   function drop() {
     if (!dragging) return;
@@ -224,7 +224,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     game.practise('butchery', 15);
     const lost = a.meat ? Math.max(0, full - meat) : 0;
     say(got.length ? `You cut up the ${sizeWord(grow).toLowerCase()} ${a.name} with your ${b.name}: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}${a.meat ? '. Cook the meat by a fire (E)' : ''}` : `There is nothing on the ${a.name} worth keeping`, 'exp');
-    if (lost > 0) say(`Your ${b.name} spoilt about ${lost} cut${lost > 1 ? 's' : ''} of meat. A sharper blade, a Butcher's Knife or a Halal Butcher wastes less`, 'note');
+    if (lost > 0) say(`Your ${b.name} spoilt about ${lost} cut${lost > 1 ? 's' : ''} of meat. A sharper blade, a Butcher's Knife or a Butcher wastes less`, 'note');
     if (!a.meat) say(`${a.name} meat is not halal, so it is not eaten`, 'note');
   }
   function toButcher(n) {
@@ -294,7 +294,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     const a = m.kind.animal;
     if (m.bait) { say(`A snare is already set under the ${a.name}`, 'note'); return; }
-    if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Halal Butcher, a market or the shop)', 'hurt'); return; }
+    if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Butcher, a market or the shop)', 'hurt'); return; }
     const draws = baitDraws(sample(m.x, m.z, {}).look, a.len);
     if (!draws.length) { say('Nothing in this land hunts by the smell of meat', 'note'); return; }
     if (m === dragging) { dragging.dragged = false; dragging = null; }
@@ -336,13 +336,21 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   }
 
   // ---------- grazing animals: feed and pet ----------
+  // what an animal would be fed from your bag: what you hold out in your hand first (if it eats that)
+  const eats = (bird) => (bird ? BIRD_FOOD : Object.keys(ITEMS).filter((id) => ITEMS[id].feed && id !== 'grain'));
+  function foodFor(bird) {
+    const list = eats(bird), h = heldFood();
+    return h && list.includes(h) && game.has(h) ? h : list.find((id) => game.has(id));
+  }
+  // (an animal just fed won't eat again for a while; a wild horse or camel being tamed a little sooner)
+  const hungryFor = (m) => !(m.fedT > (!m.farm && TAMEABLE[m.kind.animalId] ? 110 : 30));
   function feedOrPet(m) {
     const a = m.kind.animal;
     const bird = a.shape === 'bird';
-    const food = (bird ? BIRD_FOOD : Object.keys(ITEMS).filter((id) => ITEMS[id].feed && id !== 'grain')).find((id) => game.has(id));
+    const food = foodFor(bird);
     const top = new THREE.Vector3(m.x, m.y + m.height + 0.3, m.z);
     const tame = !m.farm && TAMEABLE[m.kind.animalId];
-    if (food && !(m.fedT > (tame ? 110 : 30))) {
+    if (food && hungryFor(m)) {
       game.giveAway(food);
       m.fedT = 120; m.fleeT = 0; m.petT = 2.5;
       floatText('♥', top, 'exp');
@@ -396,13 +404,13 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const p = getPos();
     if (dragging) return npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the butcher' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`;
     const n = npcNear(p.x, p.z);
-    if (n) return n.kind === 'butcher' ? 'Halal Butcher' : 'Farm Stand';
+    if (n) return n.kind === 'butcher' ? 'Butcher' : 'Farm Stand';
     const body = carcassNear(p.x, p.z, 2.6);
     if (body) return `The ${body.kind.animal.name.toLowerCase()}`;
     const fire = fireNear(p.x, p.z);
     if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return 'Cook your meat';
     const m = creatures().animalNear(p.x, p.z, 2.4);
-    if (m) return `Pet the ${m.kind.animal.name.toLowerCase()}`;
+    if (m) { const h = heldFood(), name = m.kind.animal.name.toLowerCase(); return h && foodFor(m.kind.animal.shape === 'bird') === h && hungryFor(m) ? `Feed the ${name} the ${ITEMS[h].name.toLowerCase()}` : `Pet the ${name}`; }
     if (myFireNear(p.x, p.z)) return 'Put out the campfire';
     return fire ? 'Campfire' : null;
   }

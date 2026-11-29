@@ -23,8 +23,8 @@ export const CASTLE_DAYS = {
   council: { name: 'Council day', text: 'Emperors and Guild Masters meet in the castle.' },
   trade: { name: 'Trade day', text: 'Emperors meet the business guests they invited.' },
 };
-export function mayEnterCastle({ emperor = false, guildMaster = false, guest = false }, ms = Date.now()) {
-  if (emperor) return true;
+export function mayEnterCastle({ emperor = false, guildMaster = false, guest = false, admin = false }, ms = Date.now()) {
+  if (emperor || admin) return true; // (the realm's admins may always go in, as through its portal)
   return castleDay(ms) === 'council' ? guildMaster : guest;
 }
 // how long a room can be rented for (minutes), and its price

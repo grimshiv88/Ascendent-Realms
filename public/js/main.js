@@ -15,6 +15,8 @@ import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
+import { wireBagDrag } from './bagdrag.js';
+import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
 import { ITEMS, isGear, isPlainGear } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
@@ -24,6 +26,7 @@ import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
+import { setCityHomes } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderJobs, cityName } from './jobsui.js';
@@ -369,7 +372,7 @@ function startGame(character) {
     const seen = api.adminRevision();
     try {
       const fresh = await api.freshCharacter();
-      if (!fresh) { location.reload(); return; } // (the character is gone: back to the title screen)
+      if (!fresh) { api.leaveQuietly(); location.reload(); return; } // (the character is gone: back to the title screen)
       if ((Number(fresh.adminRev) || 0) <= seen) return;
       const notes = (fresh.adminNotes || []).filter((n) => n.rev > seen);
       const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
@@ -440,13 +443,12 @@ function startGame(character) {
     castleAccess();
     if (overlay.dataset.panel === 'groups' && !overlay.classList.contains('hidden') && !ui.groupBusy) drawPanel();
   }
-  // who may walk into the Emperors' Castle today
-  const castleRights = () => ({ emperor: !!ui.groups?.nation, guildMaster: !!ui.groups?.guild?.mine, guest: (ui.rentals || []).some((r) => r.room.startsWith('castle') && r.allowed && !r.mine) });
+  // who may walk into the Emperors' Castle today, and use its private portal: the castle's own
+  // people, and admins
+  const castleRights = () => ({ emperor: !!ui.groups?.nation, guildMaster: !!ui.groups?.guild?.mine, guest: (ui.rentals || []).some((r) => r.room.startsWith('castle') && r.allowed && !r.mine), admin: !!ui.isAdmin || !!(myAccount?.powers || []).length });
   function castleAccess() {
     world?.setCastleAccess(castleRights());
   }
-  // who may use the castle's private portal: the castle's own people, and admins
-  const portalRights = () => ({ ...castleRights(), admin: !!ui.isAdmin || !!(myAccount?.powers || []).length });
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
   // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
   function loadNations() { api.nationsList().then((v) => { ui.nations = v; if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
@@ -562,7 +564,20 @@ function startGame(character) {
     e.preventDefault(); e.stopPropagation();
     trySkill(b.dataset.skill);
   });
-  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); }, 100);
+  // ---------- the item hotbar (hotbar.js) ----------
+  // use what is in hand: eat or drink it, hold a torch, put armour on or take it off, take up a weapon
+  function useHeld() {
+    const e = game.hotEntry(character.hotPick), it = e && ITEMS[e.id];
+    if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
+    if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    else if (e.id === 'torch') world?.holdTorch();
+    else if (it.kind === 'armour') game.equip(e.uid);
+    else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
+    else world?.say(`Open your Bag to use the ${it.name}`, 'note');
+    hotbar.draw();
+  }
+  const hotbar = createHotbar($('game'), game, { use: useHeld });
+  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); hotbar.draw(); }, 100);
   // the Potion-Maker's brewing: finished potions go into the bag
   setInterval(() => {
     const got = game.collectBrews();
@@ -660,10 +675,16 @@ function startGame(character) {
   function setHomes(list) {
     ui.homes = list;
     world?.setHomes(list);
+    setCityHomes(list);
     const was = character.social;
     character.social = socialClass(character, list.filter((h) => h.mine)).tier;
     if (was && was !== character.social) showArea(`Your social class is now ${SOCIAL_NAME[character.social]}.`);
     drawSkillBar();
+  }
+  // a house chosen on the Real Estate office's map or list: its ring's list opens with it lit up
+  function pickHome(id) {
+    ui.estatePick = id; ui.estateRing = id.replace(/\d+$/, ''); ui.estateMsg = '';
+    drawPanel();
   }
   setInterval(() => { if (ui.homes) setHomes(ui.homes); }, 60000); // (a week of keeping can end while you play)
   const loadCaves = () => api.caveList().then((r) => { ui.caves = r.caves || []; }).catch(() => {});
@@ -885,7 +906,7 @@ function startGame(character) {
   function drawPanelNow() {
     const name = overlay.dataset.panel;
     if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
-    else if (name === 'bag') { renderBag(overlay, game, ui.selected); preview.mount(overlay.querySelector('[data-preview]')); }
+    else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
     else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy });
@@ -925,7 +946,7 @@ function startGame(character) {
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
     else if (name === 'portal' && world?.atPortal) {
-      ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, portalRights()) };
+      ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, castleRights()) };
       renderMap(overlay, () => world?.position(), [], { plots: ui.myPlots || [], caves: [] }, null, ui.trip, null, { know: mapExtra.know });
     }
     else if (name === 'rankings') renderRankings(overlay, ui.top, character.name, ui.courts || [], ui.legends || []);
@@ -941,7 +962,7 @@ function startGame(character) {
     else if (name === 'harbour' && ui.harbour) renderHarbour(overlay, game, ui.harbour, { out: world?.boatOut(), message: ui.harbourMsg || '', bad: ui.harbourBad });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
-    else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
+    else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
@@ -1102,6 +1123,7 @@ function startGame(character) {
     social?.dispose();
     await api.presenceLeave().catch(() => {});
     await api.signOut();
+    api.leaveQuietly();
     location.reload();
   }
   // Settings: set a new password (for now without the old one)
@@ -1168,7 +1190,7 @@ function startGame(character) {
       character.changedAt = Date.now();
       ui.questMsg = `The scribes write your new name in the Guild's book: you are now ${/^[aeiou]/i.test(to) ? 'an' : 'a'} ${to}. The realm remakes you…`;
       drawPanel();
-      setTimeout(() => location.reload(), 2500);
+      setTimeout(() => { api.leaveQuietly(); location.reload(); }, 2500);
     } catch (err) { ui.questMsg = err.message; drawPanel(); }
   });
   // Settings: the email and 2-step sign-in
@@ -1274,7 +1296,7 @@ function startGame(character) {
         <p class="error">🔒 Monsters there are up to level ${lv}. The portal won't send you until you are level ${lv}.</p>`;
       return;
     }
-    if (portalShut(to, portalRights())) {
+    if (portalShut(to, castleRights())) {
       box.innerHTML = `<p><b>${to.name}</b></p><p class="error">🔒 Private: only the castle's own people may travel there.</p>`;
       return;
     }
@@ -1287,7 +1309,7 @@ function startGame(character) {
   function openPortal() {
     if (world?.underground) { showArea(world.indoors ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
     if (!world?.atPortal) { showArea('Stand on a portal stone to use it. The map (M) shows them as purple rings.'); return; }
-    if (portalShut(world.atPortal, portalRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
+    if (portalShut(world.atPortal, castleRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
     openPanel('portal');
   }
 
@@ -1355,11 +1377,24 @@ function startGame(character) {
     if (act === 'land') toggleLand();
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
+    if (act === 'checkpoint') {
+      world?.saveSpot();
+      Promise.resolve(game.saveNow()).then(() => showArea('Checkpoint saved: you will come back right here.')).catch(() => showArea('Could not save just now. Try again in a moment.'));
+    }
   }
   // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
   window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
+  // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
+  wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
+    hot: (i, key) => { game.setHot(i, key); drawPanel(); },
+    hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
+    move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
+    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
+    takeOff: (key) => { game.equip(key); drawPanel(); },
+    drop: (key) => dropFromBag(key, 1),
+  });
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close]')) { closePanel(); return; }
     if (overlay.dataset.panel === 'trade' && trade?.click(e)) return;
@@ -1379,7 +1414,7 @@ function startGame(character) {
       if (v === 'controls' && tab) { ui.ctlTab = tab; ui.bindingControl = null; ui.clash = null; ui.controlMsg = ''; } overlay.dataset.panel = ''; if (v === 'portal') { closePanel(); openPortal(); } else openPanel(v); return; }
     if ((v = t('data-portal-go')) != null) {
       const to = ui.trip?.to;
-      const r = to ? game.usePortal(ui.trip.from.id, v, portalRights()) : 'pick';
+      const r = to ? game.usePortal(ui.trip.from.id, v, castleRights()) : 'pick';
       if (r === 'ok') {
         closePanel();
         world.teleport(to.x, to.z);
@@ -1599,6 +1634,7 @@ function startGame(character) {
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
+    if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {
@@ -1628,7 +1664,7 @@ function startGame(character) {
     }
     if (t('data-job-collect') != null) { const pay = game.jobCollect(); ui.jobMsg = pay ? `The clerk pays you ${moneyWords(pay)}.` : ''; drawPanel(); return; }
     if (t('data-job-quit') != null) { const pay = game.jobQuit(); ui.jobMsg = `You have left your job${pay ? ` and were paid the ${moneyWords(pay)} you were owed` : ''}.`; drawPanel(); return; }
-    if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; drawPanel(); return; }
+    if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; if (!ui.estatePick?.startsWith(v)) ui.estatePick = null; drawPanel(); return; }
     if ((v = t('data-home-buy')) != null && ui.estateCity) {
       ui.estateBusy = true; drawPanel();
       (async () => {
@@ -1657,6 +1693,7 @@ function startGame(character) {
       })();
       return;
     }
+    if ((v = t('data-home-pick')) != null && ui.estateCity) { pickHome(v); return; }
     if ((v = t('data-cave-buy')) != null) {
       ui.caveBusy = true; drawPanel();
       (async () => {
@@ -1884,6 +1921,7 @@ function startGame(character) {
   world = startWorld($('world'), character, {
     game,
     view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics },
+    onWheel: (dy) => overlay.classList.contains('hidden') && hotbar.wheel(dy),
     onView(v) { settings.view = v; saveSettings(); showArea(v === 'first' ? 'First person view' : 'Third person view'); if (overlay.dataset.panel === 'settings' && !overlay.classList.contains('hidden')) drawPanel(); },
     onArea: (name) => showArea(name),
     onSweep: (list, done) => sweepPlots(list, done),
@@ -1913,7 +1951,7 @@ function startGame(character) {
       // the phone took the graphics away for a moment (see world.js): wait, or reload if they don't come back
       if (type === 'graphicsLost') { showArea('Getting the graphics back...'); return; }
       if (type === 'graphicsBack') { showArea('Graphics are back'); return; }
-      if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => location.reload()); return; }
+      if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => { api.leaveQuietly(); location.reload(); }); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
       if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
@@ -1974,7 +2012,7 @@ function startGame(character) {
       if (type === 'market' && data === 'real_estate') {
         const p = world?.outdoors();
         ui.estateCity = p && placesWithPositions().filter((q) => q.city).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-        ui.estateMsg = ''; ui.estateRing ||= 'common';
+        ui.estateMsg = ''; ui.estateRing ||= 'common'; ui.estatePick = null;
         loadHomes().then(drawPanel);
         openPanel('estate');
         return; // the office's own window, not a shop (it used to fall through and open a plain shop)
@@ -2073,7 +2111,7 @@ function startGame(character) {
       }
       if (type === 'chest') showArea(`The chest held ${money(data.coins)}, ${data.items.join(', ')}.`);
       if (type === 'portal') drawHud();
-      if (type === 'portal' && data) showArea(portalShut(data, portalRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press G (or tap Portal) to travel to another portal on this continent.`);
+      if (type === 'portal' && data) showArea(portalShut(data, castleRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press G (or tap Portal) to travel to another portal on this continent.`);
       if (type === 'wonder' && data) showArea(`${data.name}: ${data.text}`);
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
@@ -2096,6 +2134,12 @@ function startGame(character) {
       if (act === 'powers') document.querySelector('#game .pw-toggle')?.click();
       if (act === 'radar') document.querySelector('#game .rd:not([hidden]) .rd-disc')?.click();
       if (act === 'portal') { if (overlay.dataset.panel === 'portal' && !overlay.classList.contains('hidden')) closePanel(); else openPortal(); }
+      if (overlay.classList.contains('hidden')) {
+        const hot = /^hot([1-8])$/.exec(act || '');
+        if (hot) { game.pickHot(Number(hot[1]) - 1); hotbar.draw(); }
+        if (act === 'hotnext' || act === 'hotprev') { game.pickHot(character.hotPick + (act === 'hotnext' ? 1 : -1)); hotbar.draw(); }
+        if (act === 'useitem' && !e.repeat) useHeld();
+      }
       if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); }
       if (act === 'land') toggleLand();
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
@@ -2113,6 +2157,7 @@ function startGame(character) {
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
   window.addEventListener('pagehide', () => game.saveNow());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') game.saveNow(); }); // (a phone may close a hidden tab)
   // Friends and chat: search at the top right, chat at the bottom left
   // Trading with a player standing close by: the Trade window, and requests to trade as a small card
   trade?.dispose();
@@ -2332,6 +2377,7 @@ function startGame(character) {
   api.isPreviewMode().then((preview) => {
     const radar = (preview || (myAccount?.powers || []).includes('radar')) ? createRadar($('game'), { read: () => world?.radar(), onOpen: () => world?.releaseMouse() }) : null;
     ui.isAdmin = preview || !!(myAccount?.powers || []).length;
+    castleAccess(); // (an admin is let into the castle)
     ui.adminPowers = createPowers($('game'), preview ? POWER_IDS : myAccount?.powers || [], {
       apply(p, down) {
         world?.setPowers(p);
@@ -2401,7 +2447,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
@@ -2450,7 +2496,7 @@ function showCarcass(d) {
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
       ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'meat')} on this body. A butcher keeps it all.${d.tool ? ` Cut with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
-      <p class="bag-hint">${d.meat ? 'Halal game. Take it whole to a Halal Butcher on a farm (he prepares and cooks it for a small fee), or cut it up here and cook the meat over a fire.' : 'Its meat is not halal and is not eaten, but its hide and fangs can be sold.'}</p>
+      <p class="bag-hint">${d.meat ? 'Halal game. Take it whole to a Butcher on a farm (he prepares and cooks it for a small fee), or cut it up here and cook the meat over a fire.' : 'Its meat is not halal and is not eaten, but its hide and fangs can be sold.'}</p>
       <div class="pop-actions">
         <button type="button" class="gold-button small" data-carcass="drag">Drag it (E)</button>
         <button type="button" class="gold-button small" data-carcass="cut"${d.blade ? '' : ' title="You need a Hunting Knife, or a sword, dagger or axe in your hand"'}>Cut it up (2)${d.blade ? '' : ': needs a blade'}</button>
