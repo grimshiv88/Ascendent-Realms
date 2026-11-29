@@ -34,7 +34,7 @@ const BIRD_FOOD = ['grain', 'lettuce', 'cabbage', 'carrot'];
 const BAIT_SECS = 6 * 60, BAIT_FIRST = [12, 30], BAIT_NEXT = [45, 90], BAIT_VISITS = 2, BAIT_NEAR = 160;
 const rand = (a, b) => a + Math.random() * (b - a);
 
-export function createHusbandry({ scene, colliders, creatures, game, say, floatText, onEvent, onTame, getPos, getHeading, groundAt, siteFires, getHand = null, isNight = () => false }) {
+export function createHusbandry({ scene, colliders, creatures, game, say, floatText, onEvent, onTame, getPos, getHeading, groundAt, siteFires, getHand = null, isNight = () => false, heldFood = () => null }) {
   // the rope you drag a body by: from your hand to its neck, sagging a little in the middle
   const ropeMat = new THREE.MeshStandardMaterial({ color: '#a8824a', roughness: 0.95 });
   let rope = null;
@@ -336,13 +336,21 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   }
 
   // ---------- grazing animals: feed and pet ----------
+  // what an animal would be fed from your bag: what you hold out in your hand first (if it eats that)
+  const eats = (bird) => (bird ? BIRD_FOOD : Object.keys(ITEMS).filter((id) => ITEMS[id].feed && id !== 'grain'));
+  function foodFor(bird) {
+    const list = eats(bird), h = heldFood();
+    return h && list.includes(h) && game.has(h) ? h : list.find((id) => game.has(id));
+  }
+  // (an animal just fed won't eat again for a while; a wild horse or camel being tamed a little sooner)
+  const hungryFor = (m) => !(m.fedT > (!m.farm && TAMEABLE[m.kind.animalId] ? 110 : 30));
   function feedOrPet(m) {
     const a = m.kind.animal;
     const bird = a.shape === 'bird';
-    const food = (bird ? BIRD_FOOD : Object.keys(ITEMS).filter((id) => ITEMS[id].feed && id !== 'grain')).find((id) => game.has(id));
+    const food = foodFor(bird);
     const top = new THREE.Vector3(m.x, m.y + m.height + 0.3, m.z);
     const tame = !m.farm && TAMEABLE[m.kind.animalId];
-    if (food && !(m.fedT > (tame ? 110 : 30))) {
+    if (food && hungryFor(m)) {
       game.giveAway(food);
       m.fedT = 120; m.fleeT = 0; m.petT = 2.5;
       floatText('♥', top, 'exp');
@@ -402,7 +410,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const fire = fireNear(p.x, p.z);
     if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return 'Cook your meat';
     const m = creatures().animalNear(p.x, p.z, 2.4);
-    if (m) return `Pet the ${m.kind.animal.name.toLowerCase()}`;
+    if (m) { const h = heldFood(), name = m.kind.animal.name.toLowerCase(); return h && foodFor(m.kind.animal.shape === 'bird') === h && hungryFor(m) ? `Feed the ${name} the ${ITEMS[h].name.toLowerCase()}` : `Pet the ${name}`; }
     if (myFireNear(p.x, p.z)) return 'Put out the campfire';
     return fire ? 'Campfire' : null;
   }
