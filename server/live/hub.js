@@ -5,6 +5,7 @@
 // `buffered` count, so the hub can be tested without a network.
 const N = require('../../public/js/data/livenet.mjs');
 const P = require('../../public/js/data/presence.mjs');
+const W = require('../../public/js/data/weathercall.mjs');
 const { createFights } = require('./pvp');
 
 const CELL = N.SEE_FAR; // players are filed by square, so finding who is near looks at 9 squares, not everyone
@@ -62,12 +63,12 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
 
   // A player signed in: `acc` is their account { id, username }, `conn` their connection,
   // `staff` true for an admin (their own powers let them fly fast and teleport)
-  function join(acc, conn, { staff = false } = {}) {
+  function join(acc, conn, { staff = false, weather = false } = {}) {
     const old = players.get(acc.id);
     if (old) { sendTo(old, { t: 'bye', why: 'You signed in somewhere else.' }); leave(acc.id); old.close?.(); }
     const back = lastSeen.get(acc.id);
     const p = {
-      id: acc.id, name: acc.username, send: conn.send, close: conn.close, buffered: conn.buffered || (() => 0), staff,
+      id: acc.id, name: acc.username, send: conn.send, close: conn.close, buffered: conn.buffered || (() => 0), staff, weather,
       x: 0, y: 0, z: 0, h: 0, s: 0, pose: '', place: 'out', pet: null, body: null, bodySig: '',
       placed: false, movedAt: now(), budget: 0, ver: 0, lineVer: -1, lineText: '',
       sees: new Map(), // the players this one sees -> the version of them last sent
@@ -76,6 +77,7 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
     if (back && now() - back.at < 10 * 60 * 1000) Object.assign(p, { x: back.x, y: back.y, z: back.z, place: back.place, placed: true });
     players.set(p.id, p);
     sendTo(p, { t: 'hi', me: p.id, now: now(), tick: N.TICK_HZ });
+    if (standing().length) sendTo(p, { t: 'w', l: orders });
     return p;
   }
 
@@ -147,6 +149,21 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
     // everyone who sees them gets the new look
     const c = JSON.stringify({ t: 'in', p: [card(p)] });
     for (const q of p.seenBy) sendTo(q, c);
+  }
+
+  // Weather an admin called (the "Call the weather" power, see data/weathercall.mjs): kept here and
+  // sent to everyone, so the whole world sees it. `o`: { k: kind, x, z, mins, h }; k 'natural' ends
+  // every order. Only for an admin who holds that power.
+  let orders = [];
+  const standing = () => (orders = orders.filter((o) => o.until > now()));
+  function callWeather(p, o) {
+    if (!p.weather || !o) return false;
+    const order = o.k === 'natural' ? null : W.makeOrder(o.k, Number(o.x), Number(o.z), Number(o.mins) || W.ORDER_MINS, now(), Number(o.h));
+    if (!order && o.k !== 'natural') return false;
+    orders = order ? [...standing(), order].slice(-W.ORDER_MAX) : [];
+    const text = JSON.stringify({ t: 'w', l: orders });
+    for (const q of players.values()) sendTo(q, text);
+    return true;
   }
 
   // An attack, spell or monster update: passed to the players who see them
@@ -265,7 +282,7 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
   }
 
   return {
-    join, leave, move, setBody, act, tick, sweep, setChampion,
+    join, leave, move, setBody, act, callWeather, tick, sweep, setChampion,
     // fights between players: a blow, your HP, your numbers, and deaths told by the game's server
     hit: (p, m) => fights.hit(p, m),
     reportHp: (p, hp) => fights.reportHp(p, hp),

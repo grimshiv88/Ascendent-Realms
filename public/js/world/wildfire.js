@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { BREAKABLE } from './scenery.js';
 import { GlowLight } from './lightpool.js';
+import { RAIN_OUT } from '../data/weather.mjs';
 
 const BURN_SECS = 9;     // how long a tree burns before it is gone
 const SPREAD_EVERY = 2.2; // seconds between a burning tree's tries to catch its neighbours
@@ -84,19 +85,28 @@ export function createWildfire({ scene, colliders, land }) {
     return null;
   }
 
-  function tick(dt, t) {
+  // `rain` (0 to 1): hard enough, it stops the fire spreading and puts it out, and the tree lives
+  function tick(dt, t, rain = 0) {
+    const wet = rain > RAIN_OUT;
     for (let i = fires.length - 1; i >= 0; i--) {
       const f = fires[i];
-      f.left -= dt; f.age += dt;
+      f.age += dt;
+      if (wet && (f.doused = (f.doused || 0) + dt * rain) > 4) {
+        scene.remove(f.group);
+        fires.splice(i, 1);
+        f.e.burning = false;
+        continue;
+      }
+      f.left -= dt;
       // the flames grow in the first seconds and die down at the end
-      const k = Math.min(1, f.age / 1.5) * Math.min(1, f.left / 2);
+      const k = Math.min(1, f.age / 1.5) * Math.min(1, f.left / 2) * (1 - (f.doused || 0) / 4);
       for (const fl of f.flames) {
         const b = fl.userData.base, flick = 1 + Math.sin(t * 13 + b.ph) * 0.12 + Math.sin(t * 29 + b.ph * 2) * 0.06;
         fl.scale.set(b.w * k * (2 - flick), b.h * k * flick, b.w * k * (2 - flick));
       }
       f.light.intensity = 30 * k + Math.sin(t * 31 + f.e.x) * 6 * k;
       f.spreadT -= dt;
-      if (f.spreadT <= 0 && f.gen < MAX_GEN && f.left > 2) {
+      if (f.spreadT <= 0 && f.gen < MAX_GEN && f.left > 2 && !wet) {
         f.spreadT = SPREAD_EVERY;
         for (const e of colliders.near(f.e.x, f.e.z, SPREAD_R)) {
           if (burnable(e) && Math.hypot(e.x - f.e.x, e.z - f.e.z) < SPREAD_R && Math.random() < SPREAD_CHANCE) light(e, f.gen + 1);

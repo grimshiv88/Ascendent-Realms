@@ -465,7 +465,8 @@ async function liveSignIn(token) {
   if (auth.mustVerify(row)) return { error: 'Please confirm your email first.' };
   const staff = require('./staff').access(row);
   // (an admin's own powers let them fly fast and teleport, so their moves are not checked)
-  return { account: { id: row.id, username: row.username }, staff: !!staff && (staff.owner || staff.perms.some((p) => ['speed', 'teleport', 'fly'].includes(p))) };
+  return { account: { id: row.id, username: row.username }, staff: !!staff && (staff.owner || staff.perms.some((p) => ['speed', 'teleport', 'fly'].includes(p))),
+    weather: !!staff && (staff.owner || staff.perms.includes('weather')) }; // (may call the weather: see data/weathercall.mjs)
 }
 async function liveAllowed(id) {
   const row = await db.get('SELECT banned_until, ban_reason FROM accounts WHERE id = ?', id);

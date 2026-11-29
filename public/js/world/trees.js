@@ -8,10 +8,11 @@ import * as THREE from 'three';
 
 // ---------- the wind (shared by every tree and the grass) ----------
 export const WIND = { uTime: { value: 0 }, uWind: { value: 1 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6).normalize() } };
-// called every frame with the clock's time; the wind rises and falls by itself over a few minutes
-export function tickWind(t) {
+// called every frame with the clock's time; the wind rises and falls by itself over a few minutes,
+// and blows harder in a storm (`gale`: the weather's wind, 0 to 1)
+export function tickWind(t, gale = 0) {
   WIND.uTime.value = t;
-  WIND.uWind.value = 0.75 + 0.35 * Math.sin(t * 0.021) + 0.2 * Math.sin(t * 0.057 + 1.3);
+  WIND.uWind.value = 0.75 + 0.35 * Math.sin(t * 0.021) + 0.2 * Math.sin(t * 0.057 + 1.3) + Math.max(0, gale - 0.3) * 2;
   const a = 0.65 + 0.35 * Math.sin(t * 0.004);
   WIND.uWindDir.value.set(Math.cos(a), Math.sin(a));
 }

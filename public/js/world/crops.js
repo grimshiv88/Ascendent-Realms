@@ -225,5 +225,13 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     interact, interactFirst, useLabel, useLabelFirst, tapTargets, plantSeed, tick, redraw: () => draw(true),
     clear() { for (const d of drawn.values()) scene.remove(d.group); drawn.clear(); },
     beds: () => mine().map((b) => ({ ...b, grown: b.crop ? growth(b, Date.now(), farmer()) : 0 })),
+    // rain waters your beds for you (see hazards.js): the growing beds not yet watered, and watering them
+    dry: () => mine().filter((b) => b.crop && !b.w && Number.isFinite(b.x) && growth(b, Date.now(), farmer()) < 1),
+    water(list) {
+      for (const b of list) b.w = Date.now();
+      saved();
+      say(`The rain waters ${list.length === 1 ? 'your bed' : `${list.length} of your beds`}: ${list.length === 1 ? 'it grows' : 'they grow'} half as fast again`, 'exp');
+      draw(true);
+    },
   };
 }

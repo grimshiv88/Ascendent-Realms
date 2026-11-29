@@ -17,6 +17,7 @@ import { socialClass, SOCIAL_NAME, PERKS } from './data/standing.mjs';
 const socialText = (c) => { const t = c.social || socialClass(c).tier, p = PERKS[t]; return `${SOCIAL_NAME[t]}${p.shop ? ` <small>(${p.shop}% off in shops, +${p.exp}% EXP)</small>` : ''}`; };
 import { PRIVACY, privacyOf, PARTY_INVITES, partyInvitesOf, SHARE_LOCATION, shareLocationOf } from './data/social.mjs';
 import { gameTime, clockText } from './data/clock.mjs';
+import { HERE, KINDS } from './data/weather.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
@@ -69,7 +70,7 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
     ${hudView.hidden ? `<button type="button" class="hud-show" data-hud-show aria-label="Show your status">👤 <b>${esc(c.name)}</b> <span>HP ${hp}</span></button>` : `<div class="hud-card" style="transform: translate(${hudView.x}px, ${hudView.y}px)">
       <div class="hud-tools"><span class="hud-grip" data-hud-drag title="Drag to move" aria-label="Drag to move">⠿</span><button type="button" class="hud-hide" data-hud-hide aria-label="Hide your status">‹</button></div>
       <p class="hud-name">${esc(c.name)} <span>LVL ${c.level} · ${rankFor(c.level)}</span></p>
-      <p class="hud-clock">${(() => { const t = gameTime(); return `${t.night ? '🌙' : '☀️'} ${clockText(t)}${t.night ? ' · Night: stay near light' : ''}`; })()}</p>
+      <p class="hud-clock">${(() => { const t = gameTime(); const [sky, icon] = KINDS[HERE.kind]; return `${t.night ? '🌙' : '☀️'} ${clockText(t)}${icon ? ` · ${icon} ${sky}` : ''}${t.night ? ' · Night: stay near light' : ''}`; })()}</p>
       <div class="hud-bar hp" title="HP"><span style="width:${(hp / d.hp) * 100}%"></span><b>HP ${hp} / ${d.hp}</b></div>
       <div class="hud-bar sp" title="SP"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>SP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
       <div class="hud-bar fatigue" title="Fatigue: sleep (Z) by a fire or torch before it fills"><span style="width:${Math.min(100, c.fatigue || 0)}%"></span><b>FATIGUE ${Math.round(c.fatigue || 0)} / 100</b></div>
@@ -473,6 +474,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
           ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
           ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
+      </div>
+      <h3 class="bag-sub">Sound</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound === 'on'}"><b>Weather sounds on</b><span>Rain, wind, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
+        <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound !== 'on'}"><b>Silent</b><span>The game makes no sound.</span></button>
       </div>
       <h3 class="bag-sub">Camera, mouse and sensitivity</h3>
       <p class="bag-hint">The camera, the mouse, how fast they turn, invert and field of view are in Controls → Sensitivity.</p>

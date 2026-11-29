@@ -152,7 +152,7 @@ export function monsterHit(atk, level, def) {
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
-export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
+export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
 
   // Is something solid (a wall, fence, tree, rock) in the way of `m` stepping to (nx, nz)? Checks
   // its body and its nose, so long animals don't push their heads into walls. Gives back what it hit.
@@ -1053,7 +1053,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // by day only angry monsters come for you; at night they all do (but not guards, which keep
       // to their orders). They notice you from afar and creep closer before they charge; an ambusher
       // that has sprung tracks you down.
-      const sense = m.hunting ? 140 : m.raid ? 45 : m.state === 'chase' ? 40 : night ? NOTICE + 10 : NOTICE;
+      const sense = m.hunting ? 140 : m.raid ? 45 : m.state === 'chase' ? 40 : (night ? NOTICE + 10 : NOTICE) * sight(); // (the weather can hide you)
       const seen = !hidden || (m.post && m.kind.royal && !otherFloor); // (a Royal Guard sees you inside its own city too)
       const chase = (m.angry || (night && !m.post && !m.spared)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : sense);
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
