@@ -162,10 +162,11 @@ function buildQuad(a, root) {
   hd.head.rotation.x = -tilt + 0.15;
   // tail
   const tail = new THREE.Group();
-  tail.position.set(0, torsoY + r * 0.45, -L * 0.3);
+  // a long tail hangs from behind the rump, not from inside the haunches
+  tail.position.set(0, torsoY + r * 0.45, -L * 0.3 - (a.tail === 'long' ? r * 0.1 : 0));
   pose.add(tail);
   const tm = mat(a.tail === 'long' || a.tail === 'tuft' ? a.dark : a.coat, 1);
-  if (a.tail === 'long') { mesh(limb(r * 0.2, r * 0.1, T * 0.55), tm, tail).rotation.x = 0; tail.rotation.x = -0.35; }
+  if (a.tail === 'long') { mesh(limb(r * 0.2, r * 0.1, T * 0.55), tm, tail); tail.rotation.x = 0.4; }
   else if (a.tail === 'tuft') { mesh(limb(r * 0.05, r * 0.04, T * 0.45), mat(a.coat), tail); mesh(sphere(r * 0.12, 8), tm, tail, 0, -T * 0.47, 0).scale.y = 2; tail.rotation.x = -0.15; }
   else if (a.tail === 'brush') { const b = mesh(new THREE.CapsuleGeometry(r * 0.3, L * 0.4, 4, 8), tm, tail, 0, -L * 0.25, 0); mesh(sphere(r * 0.25, 8), mat('#f4f0e8'), b, 0, -L * 0.25, 0); tail.rotation.x = -1.0; }
   else if (a.tail === 'short') { mesh(new THREE.ConeGeometry(r * 0.18, r * 0.6, 8), mat(a.belly), tail, 0, -r * 0.2, 0).rotation.x = Math.PI; tail.rotation.x = -0.5; }
