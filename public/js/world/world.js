@@ -718,7 +718,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // nothing rises through a floor or a stair over its head: the height `y` you may climb to from `from`
   const underCeiling = (y, from) => (y > from ? Math.min(y, Math.max(from, ceilingOver(pos.x, pos.z, from) - TALL)) : y);
-  pos.y = groundAt(pos.x, pos.z);
+  // back where you left off: on the stair, floor or wall walk you stood on, not the ground under it
+  // (see arrive below for the rest)
+  let arrival = Number.isFinite(loc.y) && Number.isFinite(loc.x) ? { x: pos.x, z: pos.z, y: loc.y, at: performance.now() } : null;
+  pos.y = groundAt(pos.x, pos.z, arrival ? arrival.y : -Infinity);
   let area = '';
   let atCave = null; // the cave you're standing in up top
   let lastArea = -10;
@@ -4318,7 +4321,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     : inside ? { x: inside.back.x, y: heightAt(inside.back.x, inside.back.z), z: inside.back.z, heading: inside.back.heading }
       : { x: pos.x, y: pos.y, z: pos.z, heading });
   const saveNow = () => onSaveLocation?.(here());
-  window.addEventListener('pagehide', saveNow);
+  // Leaving the game (closing the tab, refreshing, going back): where you stand is saved at once,
+  // and the browser asks first ("Leave site?": browsers only allow their own plain question there).
+  // Hiding the tab or switching app saves too, as phones often close a hidden tab without a word.
+  let leaveOk = false; // (the game's own reloads, and logging out, don't ask)
+  let leftAt = -1e4;
+  const leaveSave = () => { if (performance.now() - leftAt > 1500) { leftAt = performance.now(); saveNow(); } }; // (hiding and closing come together: saved once)
+  const askLeave = (e) => { if (leaveOk || dead) return; e.preventDefault(); e.returnValue = ''; };
+  const hiddenSave = () => { if (document.visibilityState === 'hidden') leaveSave(); };
+  const letLeave = () => { leaveOk = true; };
+  window.addEventListener('pagehide', leaveSave);
+  window.addEventListener('beforeunload', askLeave);
+  document.addEventListener('visibilitychange', hiddenSave);
+  window.addEventListener('ar-leaving', letLeave);
+
 
   // What everyone has built on their land; redrawn when it changes or a hired builder finishes
   const structures = new Map(); // "ix,iz" -> { group, solid, sig }
@@ -4381,6 +4397,43 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   setInterval(() => { if (lastLands.length) showStructures(lastLands); }, 15000);
+
+  // Back in the world after a refresh: if something solid now stands where you left off (someone
+  // built there, a wall, a rock, a stair), you are set down at the nearest open spot right outside it.
+  // A spot on someone else's built land counts as inside their building, so you step off their land.
+  // Runs at the start, and once more when the land's buildings arrive from the server.
+  const othersBuilt = (x, z) => lastLands.find((p) => !p.mine && p.pieces?.length && p.ix === Math.floor(x / PLOT) && p.iz === Math.floor(z / PLOT));
+  const clearAt = (x, z, y) => !blockedAt(x, z, bodyR, y) && !stoneAt(x, z, y);
+  function openSpotNear(x, z, y) {
+    const theirs = othersBuilt(x, z);
+    for (let r = 0.5; r <= 30; r += 0.5) {
+      const n = Math.ceil((Math.PI * 2 * r) / 0.5), a0 = Math.random() * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * Math.PI * 2, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
+        if (theirs && othersBuilt(nx, nz) === theirs) continue;
+        const ny = groundAt(nx, nz, y);
+        if (clearAt(nx, nz, ny)) return { x: nx, z: nz, y: ny };
+      }
+    }
+    return null;
+  }
+  function arrive(final = false) {
+    if (!arrival || depth || inside) { arrival = null; return; }
+    // (only while you are still standing where you came in, and not long after)
+    if (Math.hypot(pos.x - arrival.x, pos.z - arrival.z) > 1.5 || performance.now() - arrival.at > 60000) { arrival = null; return; }
+    pos.y = Math.max(pos.y, groundAt(pos.x, pos.z, arrival.y)); // (an upper floor of a house drawn only now)
+    if (!clearAt(pos.x, pos.z, pos.y)) {
+      const to = openSpotNear(pos.x, pos.z, pos.y);
+      if (to) {
+        pos.set(to.x, to.y, to.z); velY = 0; snapCam = true;
+        arrival.x = to.x; arrival.z = to.z;
+        say('Something was built where you left off, so you step out right beside it.', 'note');
+        saveNow();
+      }
+    }
+    if (final) arrival = null;
+  }
+  arrive();
 
   // Step out of a portal somewhere else (a few metres in front of its stones)
   function teleport(x, z) {
@@ -4671,6 +4724,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // make every bed `mins` minutes older (for tests)
     debugAgeCrops(mins) { for (const b of game.character.crops) if (b.at) { b.at -= mins * 60000; if (b.w) b.w -= mins * 60000; } crops?.redraw(); },
     debugMount: () => riding?.mount(),
+    debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugBlocked: (x, z, r, y) => { const e = blockedAt(x, z, r, y); return e ? { x: e.x, z: e.z, y: e.y, r: e.r, kind: e.kind, part: !!e.part } : null; },
     debugAnimalYs: () => creatures.list.filter((m) => m.kind.animal).map((m) => ({ id: m.kind.animalId, x: m.x, y: m.y, z: m.z, r: m.radius })),
     debugCalmAnimals() { for (const m of creatures.list) if (m.kind.animal) { m.fedT = Math.min(m.fedT || 0, 20); m.fleeT = 0; } },
@@ -4880,6 +4934,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
     here: () => here(),
+    // the menu's Save checkpoint: where you stand now is where you come back after a refresh
+    saveSpot: () => saveNow(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
@@ -4898,6 +4954,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       crops?.redraw();
       setSettledLand(list); // settled land tames the wilds around it
       showStructures(list);
+      arrive(true); // (the buildings around where you came back in are all here now)
     },
     // let the mouse go (a window is opening)
     releaseMouse() { if (locked()) { letGo = true; document.exitPointerLock(); } },
@@ -4938,7 +4995,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       window.removeEventListener('blur', letGoKeys);
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('pagehide', saveNow);
+      window.removeEventListener('pagehide', leaveSave);
+      window.removeEventListener('beforeunload', askLeave);
+      document.removeEventListener('visibilitychange', hiddenSave);
+      window.removeEventListener('ar-leaving', letLeave);
       renderer.dispose();
     },
   };

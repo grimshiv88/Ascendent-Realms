@@ -372,7 +372,7 @@ function startGame(character) {
     const seen = api.adminRevision();
     try {
       const fresh = await api.freshCharacter();
-      if (!fresh) { location.reload(); return; } // (the character is gone: back to the title screen)
+      if (!fresh) { api.leaveQuietly(); location.reload(); return; } // (the character is gone: back to the title screen)
       if ((Number(fresh.adminRev) || 0) <= seen) return;
       const notes = (fresh.adminNotes || []).filter((n) => n.rev > seen);
       const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
@@ -1123,6 +1123,7 @@ function startGame(character) {
     social?.dispose();
     await api.presenceLeave().catch(() => {});
     await api.signOut();
+    api.leaveQuietly();
     location.reload();
   }
   // Settings: set a new password (for now without the old one)
@@ -1189,7 +1190,7 @@ function startGame(character) {
       character.changedAt = Date.now();
       ui.questMsg = `The scribes write your new name in the Guild's book: you are now ${/^[aeiou]/i.test(to) ? 'an' : 'a'} ${to}. The realm remakes you…`;
       drawPanel();
-      setTimeout(() => location.reload(), 2500);
+      setTimeout(() => { api.leaveQuietly(); location.reload(); }, 2500);
     } catch (err) { ui.questMsg = err.message; drawPanel(); }
   });
   // Settings: the email and 2-step sign-in
@@ -1376,6 +1377,10 @@ function startGame(character) {
     if (act === 'land') toggleLand();
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
+    if (act === 'checkpoint') {
+      world?.saveSpot();
+      Promise.resolve(game.saveNow()).then(() => showArea('Checkpoint saved: you will come back right here.')).catch(() => showArea('Could not save just now. Try again in a moment.'));
+    }
   }
   // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
@@ -1946,7 +1951,7 @@ function startGame(character) {
       // the phone took the graphics away for a moment (see world.js): wait, or reload if they don't come back
       if (type === 'graphicsLost') { showArea('Getting the graphics back...'); return; }
       if (type === 'graphicsBack') { showArea('Graphics are back'); return; }
-      if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => location.reload()); return; }
+      if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => { api.leaveQuietly(); location.reload(); }); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
       if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
@@ -2152,6 +2157,7 @@ function startGame(character) {
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
   window.addEventListener('pagehide', () => game.saveNow());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') game.saveNow(); }); // (a phone may close a hidden tab)
   // Friends and chat: search at the top right, chat at the bottom left
   // Trading with a player standing close by: the Trade window, and requests to trade as a small card
   trade?.dispose();
