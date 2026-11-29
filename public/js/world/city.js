@@ -225,7 +225,7 @@ function placeFacing(g, b, a, r, d) {
 // along the road the gate stands; going in past it means going up into `tier`).
 export const GATE_AT = TERRACE + 1; // the gate's line, this far out from the higher ring's edge
 const GATE_LOOK = { iron: new THREE.MeshStandardMaterial({ color: '#2e2c2a', roughness: 0.5, metalness: 0.6 }) };
-function cityGate(fixed, R, T, line, stoneMat, capMat, cx, cz) {
+function cityGate(fixed, R, T, line, stoneMat, capMat, cx, cz, solid, base) {
   const gg = new THREE.Group();
   const y = (rampAt(Math.sin(R.a) * line, Math.cos(R.a) * line)?.y ?? ringY(line)) - TOP_Y;
   gg.position.set(Math.sin(R.a) * line, y, Math.cos(R.a) * line);
@@ -250,6 +250,11 @@ function cityGate(fixed, R, T, line, stoneMat, capMat, cx, cz) {
     gg.add(sign);
   }
   fixed.add(gg);
+  // solid as drawn: the towers all the way up, and the arch with the portcullis under it (high
+  // over the road: you walk under it, but nobody stands or flies inside it)
+  const put = (lx, r, y0, height, dz = 0) => solid.push({ x: cx + Math.sin(R.a) * (line + dz) + Math.cos(R.a) * lx, z: cz + Math.cos(R.a) * (line + dz) - Math.sin(R.a) * lx, r, kind: 'wall', y: base + y + y0, height });
+  for (const sx of [-1, 1]) for (const dx of [-1.1, 0, 1.1]) for (const dz of [-0.4, 0.4]) put(sx * span + dx, 1.1, -1, H + 0.2, dz);
+  for (let lx = -ROAD_HALF + 0.5; lx <= ROAD_HALF - 0.5; lx += 1) put(lx, 1.3, H - 3.9, 2.5);
   return { k: R.k, tier: T.id, name: T.name, a: R.a, road: R.road, line };
 }
 
@@ -378,9 +383,18 @@ export function buildCity(place, opts = {}) {
     for (const R of ramps) {
       const lo = b - RAMP_IN, hi = b + TERRACE + RAMP_OUT;
       // the gate into the higher ring, where the ramp climbs through the terrace wall
-      innerGates.push(cityGate(fixed, R, TIERS[k], b + GATE_AT, stoneMat, capMat, cx, cz));
+      innerGates.push(cityGate(fixed, R, TIERS[k], b + GATE_AT, stoneMat, capMat, cx, cz, solid, wallBase));
       for (const side of [-1, 1]) {
         const lat = side * (ROAD_HALF + RAMP_WALL / 2);
+        // where the ramp's wall passes through the terrace wall it stands as high as the terrace
+        // wall, so no notch is left open above the ramp's wall between the terrace and the gate
+        {
+          const a0 = b - 0.5, a1 = b + GATE_AT - 1.4, mid = (a0 + a1) / 2;
+          const w = new THREE.Mesh(stoneBox(RAMP_WALL, up - low + 1.7, a1 - a0), stoneMat);
+          w.position.set(Math.sin(R.a) * mid + Math.cos(R.a) * lat, (low - 0.6 + up + 1.1) / 2, Math.cos(R.a) * mid - Math.sin(R.a) * lat);
+          w.rotation.y = R.a;
+          fixed.add(w);
+        }
         for (let along = lo, j = 0; along < hi; along += 2, j++) {
           const mid = along + 1, rY = (rampAt(Math.sin(R.a) * mid, Math.cos(R.a) * mid)?.y ?? ringY(mid)) - TOP_Y, gY = ringY(mid) - TOP_Y;
           const top2 = Math.max(rY, gY) + 0.9, bot = Math.min(rY, gY) - 0.6;
@@ -393,9 +407,16 @@ export function buildCity(place, opts = {}) {
         // the wall is solid right through, ends and all: a row of posts every metre along the
         // road's edge, through the middle and along the outer edge (nobody walks into it, or
         // sinks into it from its open end)
+        // (from its foot to well over its top: too high to jump, but nothing invisible far above
+        // it, and no dragon slips through the part built out high over the lower ring)
         for (let along = lo + 0.5; along < hi; along += 1) {
+          let wTop = -Infinity, wBot = Infinity;
+          for (const m of [along - 1, along + 1]) {
+            const rY = rampAt(Math.sin(R.a) * m, Math.cos(R.a) * m)?.y ?? ringY(m), gY = ringY(m);
+            wTop = Math.max(wTop, rY, gY); wBot = Math.min(wBot, rY, gY);
+          }
           for (const L of [ROAD_HALF + 0.5, ROAD_HALF + 1.6, ROAD_HALF + 2.7, ROAD_HALF + RAMP_WALL - 0.2]) {
-            solid.push({ x: cx + Math.sin(R.a) * along + Math.cos(R.a) * L * side, z: cz + Math.cos(R.a) * along - Math.sin(R.a) * L * side, r: 0.75, kind: 'wall', height: 3 });
+            solid.push({ x: cx + Math.sin(R.a) * along + Math.cos(R.a) * L * side, z: cz + Math.cos(R.a) * along - Math.sin(R.a) * L * side, r: 0.75, kind: 'wall', y: wallBase + wBot - TOP_Y - 0.6, height: wTop - wBot + 3.1 });
           }
         }
       }
@@ -494,7 +515,7 @@ export function buildCity(place, opts = {}) {
     const lx = Math.sin(COLOSSEUM.a) * COLOSSEUM.r, lz = Math.cos(COLOSSEUM.a) * COLOSSEUM.r;
     colosseum = buildColosseum({ fixed, g, lx, lz, turn: COLOSSEUM.a + Math.PI, y: ringRel('dump'), cx, cz, cityY: heightAt(cx, cz), solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races: S.guards });
     shops.push({ id: 'colosseum', name: 'The Colosseum', x: colosseum.board.x, z: colosseum.board.z });
-    colosseumBoard(fixed, colosseum.board.x - cx, ringRel('dump'), colosseum.board.z - cz, colosseum.centre.x - cx, colosseum.centre.z - cz, solid, cx, cz);
+    colosseumBoard(fixed, colosseum.board.x - cx, ringRel('dump'), colosseum.board.z - cz, colosseum.centre.x - cx, colosseum.centre.z - cz, solid, cx, cz, wallBase);
   }
 
   // the walls: outer fortress wall, moat, inner wall (see walls())
@@ -503,7 +524,7 @@ export function buildCity(place, opts = {}) {
   const foot = yAt(0, INNER_R + 6), lowFixed = new THREE.Group(), lowLive = new THREE.Group();
   lowFixed.position.y = foot; lowLive.position.y = foot;
   fixed.add(lowFixed); g.add(lowLive);
-  const bridges = walls(lowFixed, lowLive, S, wallMat, cx, cz, solid);
+  const bridges = walls(lowFixed, lowLive, S, wallMat, cx, cz, solid, wallBase + foot);
   mergeStill(fixed, { cell: 120 }); // the city is big: coarse cells keep the draw calls down
 
   // street lamps round the plaza: an iron post with an arm, a glass lantern under a little iron
@@ -546,7 +567,7 @@ export function buildCity(place, opts = {}) {
       body.rotation.y = a; // facing out, towards those coming in
       g.add(body);
       guards.push(body);
-      solid.push({ x: cx + x, z: cz + z, r: 0.6, kind: 'wall', height: 2 });
+      solid.push({ x: cx + x, z: cz + z, r: 0.6, kind: 'wall', y: heightAt(cx + x, cz + z), height: 2 });
     }
   }
   // two guards at each gate between the rings, on the higher side, who read your City Pass on the
@@ -561,7 +582,7 @@ export function buildCity(place, opts = {}) {
       body.rotation.y = G.a; // facing out, down the ramp, towards those coming up
       g.add(body);
       guards.push(body);
-      solid.push({ x: cx + x, z: cz + z, r: 0.5, kind: 'wall', height: 2 });
+      solid.push({ x: cx + x, z: cz + z, r: 0.5, kind: 'wall', y: wallBase + yAt(x, z), height: 2 });
     }
   });
 
@@ -1068,7 +1089,7 @@ function junkPile(fixed, j, y, solid, cx, cz) {
 }
 
 // The Colosseum's notice board outside its city gate: the fights on now, challenges, the championship
-function colosseumBoard(fixed, x, y, z, fx, fz, solid, cx, cz) {
+function colosseumBoard(fixed, x, y, z, fx, fz, solid, cx, cz, base) {
   const b = new THREE.Group();
   b.position.set(x, y, z);
   b.rotation.y = Math.atan2(x - fx, z - fz); // its face to those coming from the city
@@ -1080,12 +1101,12 @@ function colosseumBoard(fixed, x, y, z, fx, fz, solid, cx, cz) {
   face.position.set(0, 1.75, 0.06); b.add(face);
   b.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   fixed.add(b);
-  solid.push({ x: cx + x, z: cz + z, r: 1.2, kind: 'wall', height: 2.7 });
+  solid.push({ x: cx + x, z: cz + z, r: 1.2, kind: 'wall', y: base + y, height: 2.7 });
 }
 
 // The outer fortress wall at CITY_R with two great gates, the moat inside it, and the inner wall at
 // INNER_R with a gate behind each bridge. Returns the bridges, which can be raised.
-function walls(g, live, S, wallMat, cx, cz, solid) {
+function walls(g, live, S, wallMat, cx, cz, solid, base) {
   const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const inGate = (a, R) => GATE_ANGLES.some((ga) => angleOff(a, ga) < GATE_HALF / R);
   const roofMat = matOf(S.tones[0][1], 0.8);
@@ -1129,6 +1150,8 @@ function walls(g, live, S, wallMat, cx, cz, solid) {
       arch.position.set(Math.sin(ga) * R, height - 1, Math.cos(ga) * R);
       arch.rotation.y = ga;
       g.add(arch);
+      // (solid: high over the gate, so you walk under it but never stand or fly inside it)
+      for (let s2 = -GATE_HALF; s2 <= GATE_HALF; s2 += 1) solid.push({ x: cx + Math.sin(ga) * R + Math.cos(ga) * s2, z: cz + Math.cos(ga) * R - Math.sin(ga) * s2, r: (thick + 0.4) / 2, kind: 'wall', y: base + height - 2, height: 2 });
     }
   };
   ring(CITY_R, 14, 2, 55);  // the outer fortress wall, with towers all the way round

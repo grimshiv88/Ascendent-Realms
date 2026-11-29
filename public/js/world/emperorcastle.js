@@ -272,6 +272,7 @@ export function buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   wallRun(gate + 1.8, C.z1, C.x, C.z1, 0, 1);
   // the gatehouse: two square towers with pointed roofs, the walk over the gate between them
   put(stoneBox(gate * 2, 1.4, 2), wallMat, 0, h - 0.7, C.z1);
+  row(-gate + 0.6, C.z1, gate - 0.6, C.z1, 1, h - 1.4, 1.4); // (solid: you walk under it or along the top, never inside it)
   put(stoneBox(gate * 2 + 0.4, 1.6, 0.7), trimMat, 0, h + 1.4, C.z1 + 1.1);
   for (const sx of [-1, 1]) {
     put(stoneBox(2.2, h + 4.5, 3.2), wallMat, sx * (gate + 1.1), (h + 4.5) / 2, C.z1);
