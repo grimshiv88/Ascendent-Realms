@@ -234,3 +234,37 @@ test('orders: a Blacksmith fills a player\'s order, the pay is held, and the tow
   assert.equal(b.coins, 300 + anyJob.pay + smithJob.pay);
   assert.deepEqual(b.inventory.map((e) => [e.id, e.n]), [['bronze_sword', 1], [anyJob.item, 1]]);
 });
+
+test('a profile: a picture, a bio that keeps real-life details out, and a page only friends can open', { skip }, async () => {
+  const ayla = who.st_ayla, bram = who.st_bram, owner = who.st_owner;
+  const save = (body) => call('/api/site/profile', { token: ayla, body });
+  assert.match((await save({ bio: 'Call me on 050 123 4567' })).error, /Phone numbers/);
+  assert.match((await save({ bio: 'see www.example.com' })).error, /Links/);
+  assert.match((await save({ bio: 'x'.repeat(301) })).error, /300/);
+  assert.match((await save({ bio: 'hello', country: 'zz' })).error, /country/);
+  const saved = await save({ bio: '  Wind mage   of Silvermere. ', style: 'explorer', country: 'ae' });
+  assert.deepEqual([saved.profile.bio, saved.profile.style, saved.profile.country], ['Wind mage of Silvermere.', 'explorer', 'ae']);
+
+  const pic = (body) => call('/api/site/picture', { token: ayla, body });
+  assert.match((await pic({ image: Buffer.from('<svg onload=alert(1)>'.repeat(10)).toString('base64') })).error, /not a picture/);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]).toString('base64');
+  assert.equal((await pic({ image: jpeg })).profile.picture, `data:image/jpeg;base64,${jpeg}`);
+
+  const me = await call('/api/site/me', { token: ayla });
+  assert.equal(me.profile.bio, 'Wind mage of Silvermere.');
+  assert.equal(me.character.looks.race, me.character.race);
+  // a friend sees it, a stranger doesn't
+  const seen = await call('/api/site/player/ST_AYLA', { token: bram });
+  assert.deepEqual([seen.username, seen.bio, seen.style, !!seen.picture, seen.character.name], ['st_ayla', 'Wind mage of Silvermere.', 'explorer', true, me.character.name]);
+  assert.equal(seen.character.coins, undefined);
+  assert.equal((await call('/api/site/player/st_ayla', { token: owner })).status, 403);
+  assert.equal((await pic({ remove: true })).profile.picture, null);
+});
+
+test('an account that has not accepted the Terms is asked for them, and can accept from the website', { skip }, async () => {
+  await db.run("UPDATE accounts SET terms_version = 0 WHERE username = 'st_bram'");
+  const asked = await call('/api/site/me', { token: who.st_bram });
+  assert.deepEqual([asked.status, asked.needsTerms], [403, true]);
+  assert.equal((await call('/api/terms', { token: who.st_bram, body: { version: TERMS_VERSION } })).ok, true);
+  assert.equal((await call('/api/site/me', { token: who.st_bram })).status, 200);
+});
