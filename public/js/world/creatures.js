@@ -217,8 +217,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // a normal monster has less HP than a player of its level and hits harder as it levels, but still
     // needs 5 or more hits to beat even the frailest unarmoured player of its level (see monsterHit);
     // a boss has far more HP and hits twice as hard
-    const maxHp = Math.round((8 + level * 3.5) * (extra.boss ? 6 : 1) * nature.hp);
-    const atk = Math.round((7 + level * 0.75) * (extra.boss ? 2 : 1) * nature.str);
+    // (a Great Cavern's boss: `bossHp` times the HP and `bossHit` times the blows of other bosses)
+    const maxHp = Math.round((8 + level * 3.5) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
+    const atk = Math.round((7 + level * 0.75) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
     const m = {
       kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
       atk, def: 1 + level, speed: kind.speed * nature.spd, radius: Math.max(0.4, h * 0.3), height: h,
@@ -1299,7 +1300,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const y = KINDS[kindId]?.sea ? s.water + KINDS[kindId].sea.ride : feet(x, z, extra.y ?? s.h, s.h);
       const m = make(kindId, Math.max(1, level), x, y, z, extra);
       if (extra.y != null) m.floorY = y;
-      if (extra.boss) { m.body.scale.multiplyScalar(1.45); m.height *= 1.45; m.radius *= 1.45; }
+      if (extra.boss) { const k = extra.bossHp ? 1.9 : 1.45; m.body.scale.multiplyScalar(k); m.height *= k; m.radius *= k; }
       return m;
     },
     // an animal drawn to bait at (x, z): it comes from 50 to 75 m away (`snare`: a trap waits there)

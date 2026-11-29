@@ -8,7 +8,7 @@ const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
-const { ITEMS, EFFECTS } = require('../public/js/data/items.mjs');
+const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX } = require('../public/js/data/items.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
 const { cleanText } = require('../public/js/data/social.mjs');
@@ -289,7 +289,8 @@ async function saveProgress(accountId, p) {
     if (v === null) return { error: `Bad value for ${k}.` };
     trained[k] = v;
   }
-  if (!Array.isArray(p.inventory) || p.inventory.length > 60) return { error: 'Bad inventory.' };
+  // (up to 60 bag slots with every upgrade, plus the gear being worn)
+  if (!Array.isArray(p.inventory) || p.inventory.length > BAG_MAX + 10) return { error: 'Bad inventory.' };
   const sent = [];
   for (const s of p.inventory) {
     const item = cleanItem(s);
@@ -439,7 +440,9 @@ async function saveProgress(accountId, p) {
   // the beds you planted (data/crops.mjs) and where you left your mount (data/mounts.mjs)
   const crops = cleanBeds(p.crops);
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
-    ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10 } : null;
+    ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10, ...(Number.isFinite(p.mount.fed) ? { fed: Math.max(0, Math.min(100, Math.round(p.mount.fed))) } : {}) } : null;
+  // the bag slots added by bag upgrades bought in the Shop
+  const bagExtra = int(p.bagExtra ?? 0, 0, BAG_MAX - BAG_SLOTS) ?? 0;
   // what the character has discovered how to build (data/discoveries.mjs)
   const known = cleanKnown(p.known ?? character.known, character.cls);
   // the boat you left on the water and the one a Shipwright is building for you (data/boats.mjs)
@@ -462,7 +465,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

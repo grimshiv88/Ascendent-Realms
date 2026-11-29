@@ -779,11 +779,11 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .hud-clock { margin: -4px 0 6px; font: 0.78rem 'Oswald', sans-serif; letter-spacing: 0.04em; color: #c9d6e8; }
 
 /* Minimap: top right, under the ☰ menu (the menu opens over it) */
-#minimap { position: absolute; top: 64px; right: 12px; width: 150px; height: 150px; padding: 0; border-radius: 50%; border: 2px solid #c8921a; background: #15110b; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); cursor: pointer; overflow: hidden; }
+#minimap { position: absolute; top: 64px; right: 12px; width: 190px; height: 190px; padding: 0; border-radius: 50%; border: 2px solid #c8921a; background: #15110b; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); cursor: pointer; overflow: hidden; }
 #minimap canvas { display: block; width: 100%; height: 100%; }
 #minimap .mm-n { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); font: 700 0.75rem 'Cinzel', serif; color: #f5c84c; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud { z-index: 2; }
-@media (max-width: 700px) { #minimap { width: 110px; height: 110px; top: 60px; } }
+@media (max-width: 700px) { #minimap { width: 135px; height: 135px; top: 60px; } }
 /* out past the safe ground, where other players may attack (data/pvp.mjs): a small red sign under the minimap */
 body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 220px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
 @media (max-width: 700px) { body.pvp-ground #game::after { top: 174px; width: 110px; } }
@@ -1413,7 +1413,7 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
   #social-top.finding .so-find-btn { background: rgba(60, 44, 10, 0.96); }
   /* a window is open: the friends buttons step aside so they don't sit over its tabs */
   #game:has(#overlay:not(.hidden)) #social-top { display: none; }
-  #minimap { width: 96px; height: 96px; top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
+  #minimap { width: 115px; height: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
   body.pvp-ground #game::after { width: 96px; top: calc(max(12px, env(safe-area-inset-top)) + 152px); }
 }
 /* A phone on its side: little height, so the chat button sits low on the left (not over the
@@ -1462,7 +1462,7 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
 }
 
 /* ---------- an admin's Dragon radar: under the minimap ---------- */
-.rd { position: absolute; top: 224px; right: max(12px, env(safe-area-inset-right)); z-index: 2; width: 150px; font: 0.72rem Georgia, serif; color: #e8f5ea; pointer-events: none; }
+.rd { position: absolute; top: 264px; right: max(12px, env(safe-area-inset-right)); z-index: 2; width: 150px; font: 0.72rem Georgia, serif; color: #e8f5ea; pointer-events: none; }
 .rd-disc { position: relative; display: block; width: 150px; height: 150px; padding: 0; border: 2px solid #5fe08a; border-radius: 50%; background: none; cursor: pointer; overflow: hidden; pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
 .rd-disc canvas { display: block; width: 100%; height: 100%; }
 .rd-range { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font: 600 0.65rem 'Oswald', sans-serif; color: #5fe08a; letter-spacing: 0.05em; }
@@ -1506,8 +1506,8 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
   .rd-side { max-height: 30vh; }
 }
 @media (max-height: 500px) { .rd-big-body { flex-direction: row; } .rd-stage { width: calc(100vh - 90px); } .rd-side { max-height: calc(100vh - 90px); } }
-@media (max-width: 700px) { .rd { top: 180px; width: 110px; } .rd-disc { width: 110px; height: 110px; } .rd .rd-list li small { display: none; } }
-@media (max-height: 500px) { .rd { top: calc(max(12px, env(safe-area-inset-top)) + 154px); width: 96px; } .rd-disc { width: 96px; height: 96px; } .rd .rd-list { display: none; } }
+@media (max-width: 700px) { .rd { top: 185px; width: 115px; } .rd-disc { width: 115px; height: 115px; } .rd .rd-list li small { display: none; } }
+@media (max-height: 500px) { .rd { top: calc(max(12px, env(safe-area-inset-top)) + 173px); width: 115px; } .rd-disc { width: 115px; height: 115px; } .rd .rd-list { display: none; } }
 
 /* ---------- the death screen: the world turns grey, then you wake at a shrine ---------- */
 body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: filter 0.6s; }
@@ -1569,15 +1569,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .arena-window summary { cursor: pointer; color: var(--gold-2); font: 14px Georgia, serif; }
 @media (max-width: 520px) { .arena-hud { top: 46px; font-size: 12px; } .arena-count { font-size: 24px; } }
 /* Admins: how many players are in the world right now (under the map), and who */
-#online-now { position: absolute; top: 222px; right: max(12px, env(safe-area-inset-right)); z-index: 5; padding: 4px 10px; border-radius: 999px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.85); color: #f5e6c0; font: 600 13px Oswald, sans-serif; cursor: pointer; }
+#online-now { position: absolute; top: 262px; right: max(12px, env(safe-area-inset-right)); z-index: 5; padding: 4px 10px; border-radius: 999px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.85); color: #f5e6c0; font: 600 13px Oswald, sans-serif; cursor: pointer; }
 #online-now .on-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #4cd964; box-shadow: 0 0 6px #4cd964; }
-#online-list { position: absolute; top: 254px; right: max(12px, env(safe-area-inset-right)); z-index: 5; width: min(300px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.94); color: #f5e6c0; font: 13px Georgia, serif; }
+#online-list { position: absolute; top: 294px; right: max(12px, env(safe-area-inset-right)); z-index: 5; width: min(300px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.94); color: #f5e6c0; font: 13px Georgia, serif; }
 #online-list h3 { margin: 0 0 6px; font: 600 14px Oswald, sans-serif; color: #e8c860; }
 #online-list ul { margin: 0; padding: 0; list-style: none; }
 #online-list li { padding: 5px 0; border-top: 1px solid rgba(200, 146, 26, 0.25); }
 #online-list li span { opacity: 0.8; }
 #online-list small { display: block; opacity: 0.75; }
-@media (max-width: 700px) { #online-now { top: 178px; } #online-list { top: 210px; } }
+@media (max-width: 700px), (max-height: 500px) { #online-now { top: calc(max(12px, env(safe-area-inset-top)) + 173px); } #online-list { top: calc(max(12px, env(safe-area-inset-top)) + 205px); } }
 
 /* a monster attack on a town: the warning across the screen of the players close by (world/raids.js) */
 .raid-banner { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 61; max-width: min(720px, calc(100vw - 32px));
@@ -1708,8 +1708,9 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 #trade-ask div { display: flex; gap: 8px; justify-content: center; }
 @media (max-width: 560px) { .trade-sides { grid-template-columns: 1fr; } }
 
-/* On-screen messages (notices.js): a stack at the top, one panel per message, never on top of each other */
-.notices { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 3; width: min(520px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+/* On-screen messages (notices.js): a stack at the top, one panel per message, never on top of each other.
+   Above open windows (z-index 4), so "Bought: ..." shows while the Shop is open */
+.notices { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 4; width: min(520px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .notice { pointer-events: auto; cursor: pointer; display: flex; align-items: baseline; gap: 8px; max-width: 100%; box-sizing: border-box; padding: 8px 14px; background: rgba(12, 9, 5, 0.86); border: 1px solid rgba(245, 200, 76, 0.35); border-left: 4px solid #f5e6c0; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); color: #f5e6c0; font: 600 0.98rem/1.4 Georgia, serif; text-align: left; animation: notice-in 0.3s ease-out; transition: opacity 0.4s, transform 0.4s; }
 .notice .notice-count { flex: none; font: 700 0.8rem 'Oswald', sans-serif; color: #f5c84c; }
 .notice .notice-count:empty { display: none; }

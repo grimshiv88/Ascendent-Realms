@@ -22,6 +22,7 @@ export const ITEM_GROUPS = [
   { id: 'egg', name: 'Eggs', icon: '🥚' },
   { id: 'pet', name: 'Pets', icon: '🐲' },
   { id: 'stone', name: 'Skill Stones', icon: '💎' },
+  { id: 'upgrade', name: 'Bag upgrades', icon: '🎒' },
 ];
 // Item ranks (Basic to Mythic) and the letter ranks of the skills inside Skill Stones (F to SSS)
 export const ITEM_RANKS = RANKS.map((r, i) => ({ id: String(i), name: r.name, color: r.color }));

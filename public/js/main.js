@@ -431,6 +431,7 @@ function startGame(character) {
   let seenInvites = null;
   function takeGroups(v) {
     ui.groups = v;
+    world?.setParty(v.party?.members.map((m) => m.name) || []); // (the others in your party glow for you)
     const ids = new Set(v.invites.map((i) => i.id));
     if (!seenInvites && v.invites.length) showArea(`You have ${v.invites.length === 1 ? 'an invite' : `${v.invites.length} invites`} waiting. Press ${keyName(codeFor('groups'))} to answer.`);
     if (seenInvites) for (const i of v.invites) if (!seenInvites.has(i.id)) showArea(`${i.from} invites you to ${i.kind === 'party' ? 'their party' : `the guild ${i.label}`}. Press ${keyName(codeFor('groups'))} to answer.`);
@@ -1200,7 +1201,16 @@ function startGame(character) {
     setInterval(() => { const on = !!world?.hasDragon; if (drag.classList.contains('hidden') === on) drag.classList.toggle('hidden', !on); }, 600);
   }
 
-  const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.' };
+  const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.', gone: 'That has just sold out. The stock changes every hour.', max: 'Your bag is as big as it can get (60 slots).' };
+  // buying from the Shop or a market: what you bought, and where it went, said in the window and on screen
+  function buyFrom(id, market) {
+    const coinsBefore = game.character.coins, r = game.buy(id, market);
+    if (r !== 'ok') { ui.shopMsg = SHOP_SAYS[r]; return; }
+    const it = ITEMS[id], paid = moneyWords(coinsBefore - game.character.coins);
+    ui.shopMsg = it.bagSlots ? `Bought ${it.name} for ${paid}. Your bag now has ${game.bagSlots} slots.` : `Bought ${it.unpack ? `${it.unpack[1]} ${ITEMS[it.unpack[0]].name}` : it.name} for ${paid}. It is in your bag.`;
+    world?.say(it.bagSlots ? `🎒 Bag upgraded: ${game.bagSlots} slots` : `Bought: ${it.name}`, 'exp');
+    drawHud();
+  }
   const BREW_SAYS = { ok: 'Brewing…', class: 'Only a Potion Maker can brew.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already brewing as much as you can.', pick: '' };
   const FORGE_SAYS = { class: 'Only a Blacksmith can forge.', forge: 'You need to be at a forge: a public one, or your own Anvil.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins for the smith\'s labour.', parts: 'You are missing some of the materials.', full: 'Your bag is full.', pick: '' };
   setTabsClass(character.cls);
@@ -1624,6 +1634,7 @@ function startGame(character) {
     if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
     if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
+    if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first (H), then feed it beside it', 'note'); drawPanel(); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
     if ((v = t('data-egg')) != null) { closePanel(); world?.placeEgg(v); return; }
@@ -1731,12 +1742,14 @@ function startGame(character) {
       } else ui.shopMsg = SHOP_SAYS[r];
       drawPanel(); return;
     }
-    if ((v = t('data-buy')) != null) { ui.shopMsg = SHOP_SAYS[game.buy(v, overlay.dataset.panel === 'market' ? ui.market : null)]; drawPanel(); return; }
+    if ((v = t('data-buy')) != null) { buyFrom(v, overlay.dataset.panel === 'market' ? ui.market : null); drawPanel(); return; }
     if ((v = t('data-sell')) != null || (v = t('data-sell-all')) != null) {
-      const all = t('data-sell-all') != null;
-      const n = all ? game.entry(v)?.n : 1;
-      const got = game.sell(v, n, overlay.dataset.panel === 'market' ? ui.market : null);
-      ui.shopMsg = got ? `Sold ${all ? `${n} ` : ''}for ${got} coins.` : '';
+      const all = t('data-sell-all') != null, mkt = overlay.dataset.panel === 'market' ? ui.market : null;
+      // (several pieces of the same plain gear are sold together from one row: 'gear:<item id>')
+      const gear = all && v.startsWith('gear:') ? v.slice(5) : null;
+      const n = gear ? game.plainGear(gear).length : all ? game.entry(v)?.n : 1;
+      const got = gear ? game.sellAllOf(gear, mkt) : game.sell(v, n, mkt);
+      ui.shopMsg = got ? `Sold ${all ? `${n} ` : ''}for ${moneyWords(got)}.` : '';
       if (got) world?.say(`+${money(got)}`, 'exp');
       // a Businessman's trade: a big sale, or a deal at a market stall in the dark
       if (got && character.cls === 'businessman') {
@@ -1872,7 +1885,7 @@ function startGame(character) {
         if (realmTime().night) missionStep('night');
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
-      if (type === 'depths') showArea(`${data.cave.name}: ${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Pitch dark: light a torch (T). '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Pitch dark: light a torch (T). '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'practice-tip') { showArea(data); return; }
       if (type === 'surface') { ui.atCave = null; drawHud(); $('minimap').classList.remove('hidden'); }
       if (type === 'cave') {
@@ -2036,6 +2049,7 @@ function startGame(character) {
   });
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
+  if (ui.groups) world.setParty(ui.groups.party?.members.map((m) => m.name) || []);
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
@@ -2083,7 +2097,7 @@ function startGame(character) {
   if (!presenceOn) (async () => {
     presenceOn = true;
     const P = await import('./data/presence.mjs');
-    let sentSig = '', sentAt = 0, busy = false, revAsked = 0;
+    let sentSig = '', sentAt = 0, busy = false, revAsked = 0, torchSig = '';
     // live movement: about 10 updates a second between players close by (see live.js), or with the
     // game's own server, one open connection that carries everything 20 times a second
     let live = null, liveAsked = false, ownServer = false;
@@ -2173,6 +2187,9 @@ function startGame(character) {
           const body = myBody(), sig = P.bodySig(body);
           // the body goes with the first report, when it changes, and once a minute in case the server forgot it
           if (sig !== sentSig || Date.now() - sentAt > 60000) { spot.body = body; sentSig = sig; sentAt = Date.now(); }
+          // the torches you stood in the ground: sent when they change, for players close by to see
+          const tsig = JSON.stringify(character.torches || []);
+          if (tsig !== torchSig) { spot.torches = character.torches || []; torchSig = tsig; }
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
           if (r.preview) return; // the preview page has nobody else in it
@@ -2180,13 +2197,14 @@ function startGame(character) {
           if (r.rev > api.adminRevision() && r.rev !== revAsked) { revAsked = r.rev; adminTake?.(); }
           // (on the game's own server, who is near comes through the live connection instead)
           if (!ownServer) { world.showOthers(r.players || []); ui.nearPlayers = r.players || []; }
+          if (r.torches) world.showOtherTorches(r.torches);
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }
           if (ownServer) wait = P.POLL_SERVER_MS;
           else if (r.players?.length) wait = live?.on ? P.POLL_LIVE_MS : P.POLL_MS;
           if (r.online != null) showOnline(r.online);
           arena?.take(r.arena);
           if (arena?.fast()) wait = 600; // a fight on: both HP bars keep up
-        } catch (e) { sentSig = ''; console.warn('presence', e); } finally { busy = false; }
+        } catch (e) { sentSig = ''; torchSig = ''; console.warn('presence', e); } finally { busy = false; }
       }
       setTimeout(tick, wait);
     };

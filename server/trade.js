@@ -12,7 +12,7 @@ const characters = require('./characters');
 const nations = require('./nations');
 
 const KEY = 'trades';
-const BAG_SLOTS = 30;
+const { bagSlotsOf: slotsOf } = require('../public/js/data/items.mjs');
 
 const account = (id) => db.get('SELECT id, username FROM accounts WHERE id = ?', id);
 const byName = (name) => db.get('SELECT id, username FROM accounts WHERE lower(username) = lower(?)', String(name || '').trim());
@@ -108,8 +108,8 @@ async function act(me, body = {}) {
       const { give, get } = T.sides(t, acc.username);
       const can = T.canGive(mine, give);
       if (can.error) return can;
-      if (T.bagAfter(mine, give, get) > BAG_SLOTS) return { error: 'Your bag has no room for all of that. Make some space first.' };
-      if (T.bagAfter(theirs, get, give) > BAG_SLOTS) return { error: `${them.username}'s bag has no room for all of that.` };
+      if (T.bagAfter(mine, give, get) > slotsOf(mine)) return { error: 'Your bag has no room for all of that. Make some space first.' };
+      if (T.bagAfter(theirs, get, give) > slotsOf(theirs)) return { error: `${them.username}'s bag has no room for all of that.` };
       r = await change(async (s) => {
         const out = T.confirm(s, acc.username, id, body.v, now);
         if (out.done && out.trade.soil) out.trade.cut = await nations.duty(out.trade.soil, T.coinsGot(out.trade));

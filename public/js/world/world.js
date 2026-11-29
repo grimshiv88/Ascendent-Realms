@@ -31,7 +31,7 @@ import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
-import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
+import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
@@ -813,24 +813,29 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const lantern = new GlowLight('#ffcf8a', 0, 14, 1.6);
   scene.add(lantern);
 
-  // Torches you place light the area and keep monsters away at night
-  const torchGroup = new THREE.Group();
-  scene.add(torchGroup);
+  // Torches you place light the area and keep monsters away at night. Other players' torches near
+  // you show too (from the server), and light the dark and keep monsters off just the same.
+  // All of them are drawn as two instanced meshes (posts and flames): two draw calls however many.
+  const TORCHES_SHOWN = 64;
   const torchWood = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.9 });
   const torchFlame = new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ff8a1a', emissiveIntensity: 3 });
+  const torchPosts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.07, 1.5, 6), torchWood, TORCHES_SHOWN);
+  const torchFlames = new THREE.InstancedMesh(new THREE.ConeGeometry(0.12, 0.35, 8), torchFlame, TORCHES_SHOWN);
+  for (const m of [torchPosts, torchFlames]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
   const torchLights = [];
+  const torchM = new THREE.Matrix4();
+  let otherTorches = []; // [[x, z]] the torches other players placed near you
   function drawTorches() {
-    for (const o of [...torchGroup.children]) torchGroup.remove(o);
     torchLights.length = 0;
-    for (const tch of game?.character.torches || []) {
-      const y = heightAt(tch.x, tch.z);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.5, 6), torchWood);
-      post.position.set(tch.x, y + 0.75, tch.z);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 8), torchFlame);
-      flame.position.set(tch.x, y + 1.62, tch.z);
-      torchGroup.add(post, flame);
-      torchLights.push({ x: tch.x, z: tch.z, y: y + 1.7, flame });
+    const mine = (game?.character.torches || []).map((t) => [t.x, t.z]);
+    for (const [x, z] of [...mine, ...otherTorches].slice(0, TORCHES_SHOWN)) {
+      const y = heightAt(x, z), i = torchLights.length;
+      torchPosts.setMatrixAt(i, torchM.makeTranslation(x, y + 0.75, z));
+      torchFlames.setMatrixAt(i, torchM.makeTranslation(x, y + 1.62, z));
+      torchLights.push({ x, z, y: y + 1.7 });
     }
+    torchPosts.count = torchFlames.count = torchLights.length;
+    torchPosts.instanceMatrix.needsUpdate = torchFlames.instanceMatrix.needsUpdate = true;
   }
   // only the nearest few torches get a real light, to keep the frame rate up
   const torchLamps = [0, 1, 2, 3].map(() => { const l = new GlowLight('#ff9a3a', 0, 16, 1.5); scene.add(l); return l; });
@@ -842,7 +847,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       l.position.set(n.tl.x, n.tl.y, n.tl.z);
       l.intensity = (1.2 - daylight * 0.8) * (8 + Math.sin(t * 13 + i) * 1.2);
     });
-    for (const tl of torchLights) tl.flame.scale.y = 1 + Math.sin(t * 11 + tl.x) * 0.15;
+    // the flames flicker (only those close enough to see)
+    let moved = false;
+    torchLights.forEach((tl, i) => {
+      if (Math.abs(tl.x - pos.x) > 150 || Math.abs(tl.z - pos.z) > 150) return;
+      torchM.makeScale(1, 1 + Math.sin(t * 11 + tl.x) * 0.15, 1).setPosition(tl.x, tl.y - 0.08, tl.z);
+      torchFlames.setMatrixAt(i, torchM);
+      moved = true;
+    });
+    if (moved) torchFlames.instanceMatrix.needsUpdate = true;
   }
   const TORCH_SAFE = 12;
   // Your tent: a canvas ridge tent on two poles
@@ -1312,7 +1325,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const spots = (k) => { const a = Math.random() * Math.PI * 2, r = c.r * (0.3 + Math.random() * 0.4); return [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r]; };
       if (c.boss) {
         if (!game.bossHome(cave.id)) { built.openChest(); return; }
-        const boss = creatures.spawnAt(T.boss, bossLevel(cave, lvl), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${KINDS[T.boss].name} Boss` });
+        // a Great Cavern's boss is bigger, with far more HP, and hits harder
+        const G = greatCave(cave) ? GREAT : null;
+        const boss = creatures.spawnAt(T.boss, bossLevel(cave, lvl), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
         boss.onDeath = () => {
           built.unlockChest();
           game.clearCave(cave.id);
@@ -1324,7 +1339,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         for (let k = 0; k < 2; k++) creatures.spawnAt(T.kinds[0], lvl, ...spots(k), { keep: true, depth: true });
         return;
       }
-      const n = 1 + Math.floor(Math.random() * 3);
+      const n = Math.round((1 + Math.floor(Math.random() * 3)) * (greatCave(cave) ? GREAT.monsters : 1));
       for (let k = 0; k < n; k++) creatures.spawnAt(T.kinds[Math.floor(Math.random() * T.kinds.length)], lvl + Math.round(Math.random() * 3 - 2), ...spots(k), { keep: true, depth: true });
     });
     // the false routes have a few monsters too, so they look like the way on
@@ -4335,6 +4350,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
     },
     showOthers: (list) => others.show(list),
+    setParty: (names) => others.setParty(names), // (your party glows for you)
+    // the torches other players have placed near you: redrawn only when the list changes
+    showOtherTorches(list) {
+      if (JSON.stringify(list) === JSON.stringify(otherTorches)) return;
+      otherTorches = list;
+      drawTorches();
+    },
     // fights between players out in the wild (data/pvp.mjs): the link to the game's server, its news,
     // and whether you stand where players may fight
     setPvp(link) { pvp = link; },
@@ -4440,6 +4462,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
+    // feed your horse, donkey or camel (from the bag): 'ok', 'full', 'food', 'far' or 'none'
+    feedMount: () => riding?.feed() || 'none',
+    mountNow: () => riding?.mount() || null,
     // the realm's keepers move a pet (see gifts.js): to you, home, and whether you are flying on it
     petCome: (id) => riding?.come(id) || 'none',
     // the Pets window: every pet you own with its numbers, its orders, and where it can be sent
