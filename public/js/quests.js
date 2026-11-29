@@ -235,6 +235,8 @@ export function renderGuild(el, game, message = '', bounty = null) {
       <h3 class="sys-sub">Guild requests</h3>
       <p class="sys-top">Harder than the quest board, and they pay more. Each has a rank; you can hold <b>one</b> at a time.${mins ? ` <span>·</span> Next request in <b>${mins} min</b>` : ''}</p>
       <div class="quest-list">${questCards(game, 'guild') || '<p class="sys-hint">No requests right now. A new one is posted every 20 minutes.</p>'}</div>
+      <h3 class="sys-sub">Cartographer</h3>
+      ${cartographerHtml(c)}
       <h3 class="sys-sub">Bounty Board</h3>
       <p class="sys-hint">Put a price on anyone's head, player or monster. You pay the prize to the guild (plus a 10% fee) and the guild pays whoever brings them down. Each day the guild picks a few wanted names and adds a prize of its own.</p>
       <div class="bounty-list">${bounty ? rows || '<p class="sys-hint">No bounties posted.</p>' : '<p class="sys-hint">Reading the board…</p>'}</div>
@@ -271,6 +273,14 @@ function changeHtml(c) {
     <form class="bounty-form" data-change-form>
       ${pick('race', races, RACES)}<button type="submit" class="gold-button small" data-change="race" ${c.coins < RACE_CHANGE ? 'disabled' : ''}>Become this race · ${money(RACE_CHANGE)}</button>
     </form>`}`;
+}
+// The Guild's Cartographer: caves, Dungeons, Monster Towers and Monster Camps are on no map until
+// you find them yourself and have them drawn in here (see data/discovery.mjs)
+function cartographerHtml(c) {
+  const sites = Object.values(c.found?.sites || {});
+  const fresh = sites.filter((v) => v !== 2).length, drawn = sites.length - fresh;
+  return `<p class="sys-hint">Caves, Dungeons, Monster Towers, Monster Camps and the cities under the sea are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
+    <button type="button" class="gold-button small" data-guild-draw ${fresh ? '' : 'disabled'}>${fresh ? `Draw my ${fresh} new find${fresh === 1 ? '' : 's'} on my map` : 'Nothing new to draw'}</button>`;
 }
 
 // hunters for hire, to guard you on a trip (see data/hire.mjs)

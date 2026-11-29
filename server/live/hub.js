@@ -277,6 +277,8 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
     // everyone connected, for the admins' "Online now" list
     list: () => [...players.values()].filter((p) => p.placed).map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, place: p.place, pose: p.pose })),
     stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats() }),
+    // tell one player something without closing their connection (the owner changed their character)
+    tell(id, msg) { const p = players.get(id); if (p) sendTo(p, msg); },
     // say something to one player (a kick, a notice) and close their connection when `close`
     kick(id, why) { const p = players.get(id); if (!p) return; sendTo(p, { t: 'bye', why }); leave(id); p.close?.(); },
   };

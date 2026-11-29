@@ -5,8 +5,10 @@ import { codesFor, actionFor } from './data/controls.mjs';
 import { heightAt, PLOT } from './data/world-layout.mjs';
 import {
   CELL, STOREY, MAX_LEVEL, PIECES, BUILDINGS, COUNTRY_PLOTS, isRuler, homePlot, pieceKey, placeBuilding, buildingSize,
-  piecesCost, removeCost, buildingCost, hireMinutes, applyBuild, READY_MARKUP, PIECE_GROUPS, BUILDING_GROUPS,
+  piecesCost, removeCost, buildingCost, hireMinutes, applyBuild, READY_MARKUP, PIECE_GROUPS, BUILDING_GROUPS, buildingNeeds,
 } from './data/building.mjs';
+import { DISCOVERIES, DISCOVERY_IDS, inSight } from './data/discoveries.mjs';
+import { ITEMS } from './data/items.mjs';
 import { buildPieces, storeyY } from './world/buildings.js';
 import { money } from './data/money.mjs';
 
@@ -14,7 +16,12 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&
 const ghost = (color) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false });
 const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040'), plan: ghost('#6ab4ff'), remove: ghost('#ff9a30') };
 
-// `opts`: { plots (everyone's, with mine/flat/pieces), cls, coins(), build(body) -> Promise<plots>, onClose, onWalk, say(text) }
+// What still locks something that needs these discoveries: named if you can see it coming, a mystery if not
+export const lockText = (lacks, known) => `🔒 Needs ${lacks.map((id) => (inSight(id, known) ? DISCOVERIES[id].name : 'something not discovered yet')).join(' and ')}`;
+const WHY_NOT = { known: 'You already know this.', needs: 'You can\'t picture this yet. Discover the basics first.', built: 'You need more building behind you first. Put up more pieces on your land.', parts: 'You don\'t have the materials for the experiment yet.' };
+
+// `opts`: { plots (everyone's, with mine/flat/pieces), cls, coins(), build(body) -> Promise<plots>, onClose, onWalk,
+//   known() -> discovery ids, count(item) -> how many in the bag, discover(id, built) -> 'ok' or why not }
 export function openBuilder(host, opts) {
   let plots = opts.plots;
   const mineOf = () => plots.filter((p) => p.mine);
@@ -35,6 +42,7 @@ export function openBuilder(host, opts) {
           <button type="button" data-tab="ready" role="tab">Ready buildings</button>
           <button type="button" data-tab="pieces" role="tab">Pieces</button>
           <button type="button" data-tab="remove" role="tab">Remove</button>
+          <button type="button" data-tab="discover" role="tab">Discoveries</button>
         </div>
         <div class="bv-tools"></div>
         <div class="bv-strip">
@@ -159,20 +167,20 @@ export function openBuilder(host, opts) {
   }
 
   // would this go up? (the same rules the server uses)
-  const check = (body) => applyBuild(mineOf().map((p) => ({ ...p, pieces: p.pieces || [] })), body, opts.cls, Date.now());
+  const check = (body) => applyBuild(mineOf().map((p) => ({ ...p, pieces: p.pieces || [] })), body, opts.cls, Date.now(), opts.known());
 
   // ---------- the panel ----------
   function drawPanel() {
     $('.bv-coins').textContent = `${money(opts.coins())}`;
     for (const b of root.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-    const builder = opts.cls === 'builder';
+    const builder = opts.cls === 'builder', known = opts.known();
     const downCost = removeCost(builtPieces().filter((q) => removing.has(pieceKey(q))), opts.cls);
     const planCost = piecesCost(plan, opts.cls) + downCost;
     const groups = tab === 'ready' ? BUILDING_GROUPS : tab === 'pieces' ? PIECE_GROUPS : null;
     $('.bv-tools').innerHTML = `
       ${groups ? `<span class="bv-sections">${groups.map(([name], i) => `<button type="button" class="bv-section${section[tab] === i ? ' on' : ''}" data-section="${i}">${esc(name)}</button>`).join('')}</span>` : ''}
-      ${tab !== 'ready' ? `<span class="bv-level">Storey <button type="button" data-bv="down" aria-label="Down a storey" ${level ? '' : 'disabled'}>−</button> <b>${level + 1}</b> <button type="button" data-bv="up" aria-label="Up a storey" ${level < MAX_LEVEL ? '' : 'disabled'}>+</button></span>` : ''}
-      ${tab !== 'remove' ? `<button type="button" data-bv="turn">Turn <kbd>R</kbd></button>` : ''}
+      ${tab === 'pieces' || tab === 'remove' ? `<span class="bv-level">Storey <button type="button" data-bv="down" aria-label="Down a storey" ${level ? '' : 'disabled'}>−</button> <b>${level + 1}</b> <button type="button" data-bv="up" aria-label="Up a storey" ${level < MAX_LEVEL ? '' : 'disabled'}>+</button></span>` : ''}
+      ${tab === 'ready' || tab === 'pieces' ? `<button type="button" data-bv="turn">Turn <kbd>R</kbd></button>` : ''}
       ${plan.length || removing.size ? `<span class="bv-plan">Plan: ${plan.length ? `${plan.length} piece${plan.length === 1 ? '' : 's'} · <b>${money((planCost - downCost))}</b>` : ''}${removing.size ? ` ${removing.size} to remove (${money(downCost)})` : ''}${plan.length && removing.size ? ` · total <b>${money(planCost)}</b>` : ''}</span>
         <button type="button" class="gold-button" data-bv="build" ${busy ? 'disabled' : ''}>Build</button>
         <button type="button" data-bv="clear">Clear plan</button>` : ''}`;
@@ -191,17 +199,34 @@ export function openBuilder(host, opts) {
     }
     if (tab === 'ready') {
       $('.bv-cards').innerHTML = BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => {
-        const locked = b.ruler && !ruler();
+        const lacks = buildingNeeds(id).filter((k) => !known.includes(k));
+        const locked = (b.ruler && !ruler()) || lacks.length > 0;
         const [w, d] = b.size;
         return `<button type="button" class="bv-card${choice === id ? ' on' : ''}" data-pick="${id}" ${locked ? 'disabled' : ''}>
           <b>${esc(b.name)}</b><small>${w * CELL} × ${d * CELL} m</small>
           <span>Hire: ${money(buildingCost(id, opts.cls, 'hire'))}</span>
           <span>${builder ? 'Builder' : 'Yourself'}: ${money(buildingCost(id, opts.cls, 'self'))}</span>
-          <small>${locked ? `Rulers only (${COUNTRY_PLOTS}+ joined plots)` : esc(b.text)}</small></button>`;
+          <small>${lacks.length ? lockText(lacks, known) : locked ? `Rulers only (${COUNTRY_PLOTS}+ joined plots)` : esc(b.text)}</small></button>`;
       }).join('');
     } else if (tab === 'pieces') {
-      $('.bv-cards').innerHTML = PIECE_GROUPS[section.pieces][1].map((id) => `<button type="button" class="bv-card${piece === id ? ' on' : ''}" data-piece="${id}">
-          <b>${PIECES[id].name}</b><span>${money(Math.round(PIECES[id].price * (builder ? 0.6 : 1)))}</span><small>${PIECES[id].text}</small></button>`).join('');
+      // a piece you haven't discovered is locked; one you can't even picture yet has no name
+      $('.bv-cards').innerHTML = PIECE_GROUPS[section.pieces][1].map((id) => {
+        const know = PIECES[id].know, locked = know && !known.includes(know);
+        if (locked) return `<button type="button" class="bv-card" disabled><b>${inSight(know, known) ? PIECES[id].name : '❓ Unknown'}</b><small>${lockText([know], known)}</small></button>`;
+        return `<button type="button" class="bv-card${piece === id ? ' on' : ''}" data-piece="${id}">
+          <b>${PIECES[id].name}</b><span>${money(Math.round(PIECES[id].price * (builder ? 0.6 : 1)))}</span><small>${PIECES[id].text}</small></button>`;
+      }).join('');
+    } else if (tab === 'discover') {
+      const built = builtPieces().length;
+      $('.bv-cards').innerHTML = DISCOVERY_IDS.map((id) => {
+        const d = DISCOVERIES[id];
+        if (known.includes(id)) return `<div class="bv-card bv-known"><b>${d.icon} ${d.name}</b><span>✓ Discovered</span><small>${d.text}</small></div>`;
+        if (!inSight(id, known)) return '<div class="bv-card bv-mystery"><b>❓ Unknown</b><small>Something nobody has shown you. Discover the basics first.</small></div>';
+        const parts = d.cost.map(([item, n]) => `<i class="${opts.count(item) >= n ? 'ok' : 'short'}">${ITEMS[item].icon} ${n} ${ITEMS[item].name} (${Math.min(opts.count(item), n)}/${n})</i>`).join('');
+        return `<button type="button" class="bv-card" data-discover="${id}"><b>${d.icon} ${d.name}</b><small>${d.text}</small>
+          <small class="bv-needs"><i class="${built >= d.built ? 'ok' : 'short'}">🏗️ ${d.built} pieces built (${Math.min(built, d.built)}/${d.built})</i>${parts}</small>
+          <span>Try the experiment</span></button>`;
+      }).join('');
     } else {
       $('.bv-cards').innerHTML = '<p class="bv-hint">Tap a piece you built to mark it for removal (tap again to keep it), then press Build. Taking pieces down costs about a third of their build price. Pieces holding others up can only come down with them.</p>';
     }
@@ -245,7 +270,7 @@ export function openBuilder(host, opts) {
   }
 
   function hoverAt(e) {
-    if (offer || busy) return;
+    if (offer || busy || tab === 'discover') return;
     if (tab === 'remove') { hover = pickBuilt(e); drawGhost(hover ? [hover] : null, false); return; }
     const s = spotAt(e);
     if (!s) { drawGhost(null); return; }
@@ -269,7 +294,7 @@ export function openBuilder(host, opts) {
     }
   }
   function tapAt(e) {
-    if (offer || busy) return;
+    if (offer || busy || tab === 'discover') return;
     hover = null;
     hoverAt(e);
     if (tab === 'remove') {
@@ -351,9 +376,14 @@ export function openBuilder(host, opts) {
   root.addEventListener('click', (e) => {
     const t = (a) => e.target.closest(`[${a}]`)?.getAttribute(a);
     let v;
-    if ((v = t('data-tab'))) { tab = v; hover = null; offer = null; drawGhost(null); say(v === 'ready' ? 'Pick a building, then tap your land to place it.' : v === 'pieces' ? 'Start with foundations on levelled land, then walls, then floors or a roof.' : ''); drawPanel(); return; }
+    if ((v = t('data-tab'))) { tab = v; hover = null; offer = null; drawGhost(null); say(v === 'ready' ? 'Pick a building, then tap your land to place it.' : v === 'pieces' ? 'Start with foundations on levelled land, then walls, then floors or a roof.' : v === 'discover' ? 'Nobody starts out knowing how to make everything. Each discovery needs the ones before it, some building behind you, and materials for the experiment.' : ''); drawPanel(); return; }
     if ((v = t('data-section')) != null) { section[tab] = Number(v); cards.scrollLeft = 0; drawPanel(); return; }
     if ((v = t('data-pick'))) { choice = v; hover = null; drawPanel(); return; }
+    if ((v = t('data-discover'))) {
+      const r = opts.discover(v, builtPieces().length);
+      say(r === 'ok' ? `You worked it out: ${DISCOVERIES[v].name}! What it lets you build is now open.` : WHY_NOT[r]);
+      drawPanel(); return;
+    }
     if ((v = t('data-piece'))) { piece = v; hover = null; if (v === 'foundation') { level = 0; drawGrid(); } drawPanel(); return; }
     switch (t('data-bv')) {
       case 'close': close(); break;

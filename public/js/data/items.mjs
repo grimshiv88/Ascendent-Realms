@@ -8,6 +8,7 @@
 import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
+import { ARTIFACT_ITEMS } from './artifacts.mjs';
 
 export const ITEMS = {
   // gathered
@@ -36,6 +37,8 @@ export const ITEMS = {
   grand_wardrobe: { name: 'Grand Wardrobe', icon: '🚪', kind: 'furniture', price: 1000, text: 'Dark wood inlaid with silver.' },
 
   berries: { name: 'Wild Berries', icon: '🫐', kind: 'food', heal: 15, price: 3, text: 'Sweet berries from a bush. Restores 15 HP.' },
+  clay: { name: 'Clay', icon: '🟤', kind: 'material', price: 2, text: 'Wet river clay. Shaped and fired, it makes a kiln (see Discoveries in the Builder View).' },
+  sand: { name: 'Sand', icon: '⏳', kind: 'material', price: 2, text: 'Clean river sand. Melted in a kiln, it becomes glass.' },
   reed: { name: 'Reed', icon: '🌾', kind: 'material', price: 2, text: 'A tough marsh reed.' },
   cactus_flesh: { name: 'Cactus Flesh', icon: '🌵', kind: 'food', heal: 20, price: 4, text: 'Watery and bitter. Restores 20 HP.' },
   // monster drops
@@ -45,6 +48,10 @@ export const ITEMS = {
   goblin_ear: { name: 'Goblin Ear', icon: '👂', kind: 'material', price: 6, text: 'Proof of a goblin defeated.' },
   lizard_scale: { name: 'Lizard Scale', icon: '🟢', kind: 'material', price: 8, text: 'A hard green scale.' },
   serpent_fang: { name: 'Serpent Fang', icon: '🦷', kind: 'material', price: 14, text: 'Still slightly venomous.' },
+  shark_tooth: { name: 'Shark Tooth', icon: '🦈', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
+  sea_scale: { name: 'Sea Serpent Scale', icon: '🐉', kind: 'material', rank: 3, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
+  pearl: { name: 'Pearl', icon: '⚪', kind: 'material', rank: 3, price: 220, text: 'Grown in the deep. The creatures of the open sea swallow them.' },
+  kraken_ink: { name: 'Kraken Ink', icon: '🖤', kind: 'material', rank: 5, price: 900, text: 'Black as a night with no stars. It never dries out.' },
   fae_dust: { name: 'Fae Dust', icon: '✨', kind: 'material', price: 12, text: 'Glittering dust from a wisp.' },
   drake_horn: { name: 'Drake Horn', icon: '🦴', kind: 'material', price: 40, text: 'A young drake\'s horn. Prized by smiths.' },
   frost_core: { name: 'Frost Core', icon: '❄️', kind: 'material', price: 25, text: 'A cold heart from a frost slime.' },
@@ -98,6 +105,7 @@ export const ITEMS = {
   // only a Potion-Maker can brew these
   elixir_might: { name: 'Elixir of Might', icon: '🏺', kind: 'food', buff: { stat: 'atk', pct: 50, minutes: 5 }, price: 400, brewOnly: true, text: '+50% ATK for 5 minutes. Only a Potion-Maker can brew it.' },
   elixir_life: { name: 'Elixir of Life', icon: '❤️‍🔥', kind: 'food', heal: 9999, sp: 9999, rest: 100, price: 600, brewOnly: true, text: 'Fills HP and SP and clears all Fatigue. Only a Potion-Maker can brew it.' },
+  air_pearl: { name: 'Air Pearl', icon: '🫧', kind: 'food', buff: { stat: 'breath', pct: 100, minutes: 10 }, price: 150, text: 'A pearl of the Merfolk, full of air. Swallow it and you breathe under water for 10 minutes.' },
   sp_booster: { name: 'SP Booster', icon: '💠', kind: 'food', sp: 9999, boost: { sp: 50, minutes: 10 }, price: 120, text: 'Fills your SP and raises max SP by 50 for 10 minutes.' },
   // armour
   leather_cap: { name: 'Leather Cap', icon: '🧢', kind: 'armour', rank: 0, slot: 'head', def: 2, price: 25, look: { color: '#6b4a2e' }, text: 'A simple leather cap.' },
@@ -192,6 +200,12 @@ export const ITEMS = {
   tamed_storm_dragon: { name: 'Tamed Storm Dragon', icon: '🐲', kind: 'mount', mount: 'storm_dragon', price: 90000, text: 'The Storm Dragon of the Stonecrown Highlands, beaten and tamed. It flies faster than any other.' },
   tamed_frost_dragon: { name: 'Tamed Frost Dragon', icon: '🐲', kind: 'mount', mount: 'frost_dragon', price: 90000, text: 'The Frost Dragon of Frostreach, beaten and tamed. It flies and breathes frost.' },
   tamed_fire_dragon: { name: 'Tamed Fire Dragon', icon: '🐲', kind: 'mount', mount: 'fire_dragon', price: 95000, text: 'A Fire Dragon of the volcanoes, beaten and tamed. It flies and breathes fire.' },
+  // boats (rules and sizes in boats.mjs): each is yours while its item is in your bag. A Harbour Master launches it
+  boat_rowboat: { name: 'Rowboat', icon: '🛶', kind: 'boat', boat: 'rowboat', price: 250, text: 'A small open boat with two oars, for rivers, lakes and the coast. Ask any Harbour Master to put it in the water; the Open key beside it gets you in.' },
+  boat_sailboat: { name: 'Sailboat', icon: '⛵', kind: 'boat', boat: 'sailboat', price: 2200, text: 'One mast, one sail and a tiller: the smallest boat that can cross the sea. Ask any Harbour Master to launch it.' },
+  boat_cog: { name: 'Merchant Cog', icon: '🚢', kind: 'boat', boat: 'cog', price: 14000, text: 'A broad trading ship with a great square sail. Ask any Harbour Master to launch it.' },
+  boat_galleon: { name: 'Great Galleon', icon: '⛴️', kind: 'boat', boat: 'galleon', price: 70000, text: 'Three masts and a high stern: the greatest ship on the sea. Ask any Harbour Master to launch it.' },
+  sailcloth: { name: 'Sailcloth', icon: '🧵', kind: 'material', price: 80, text: 'A bolt of heavy canvas. A Shipwright needs it to build you a boat with sails (he sells it too).' },
   phoenix_feather: { name: 'Phoenix Feather', icon: '🪶', kind: 'material', price: 1500, text: 'A feather of gold fire. Used within 15 seconds of a death, it brings back your fallen pet or a fallen player beside you (press E next to them), or a monster or animal that has just fallen (Use, here in your bag). It burns away as it works.' },
   dragon_bridle: { name: 'Dragon Bridle', icon: '🪢', kind: 'material', price: 12000, text: 'Chains and dragonhide straps. Beat a dragon or wyvern until it lands, worn out, then press E beside it to tame it (the bridle is used up, whether it works or not). Every offering of raw meat it has eaten from you helps the bridle hold.' },
   // clothes: worn for looks, not protection (a little DEF at most)
@@ -285,6 +299,8 @@ export const ITEMS = {
 };
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
+// The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
+Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Rare or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
@@ -370,9 +386,9 @@ const REACH = {
   bow: { reach: 1.0, arc: 0.6, hits: 1, sharp: 1, range: 30, aim: 0.3 },
 };
 // how far each bow shoots, beyond the plain one
-const BOW_RANGE = { longbow: 45, composite_bow: 38, elven_bow: 50, horn_warbow: 40 };
+const BOW_RANGE = { longbow: 45, composite_bow: 38, elven_bow: 50, horn_warbow: 40, stormcaller: 60 };
 // some weapons are longer than others of their kind
-const LONGER = { steel_sword: 0.15, knight_blade: 0.3, dragonbone_sword: 0.5, war_axe: 0.4, crystal_staff: 0.3, steel_glaive: 0.5 };
+const LONGER = { steel_sword: 0.15, knight_blade: 0.3, dragonbone_sword: 0.5, war_axe: 0.4, crystal_staff: 0.3, steel_glaive: 0.5, nightfall: 0.5, scalebreaker_pike: 0.5, hordebreaker: 0.3 };
 export function weaponReach(it) {
   const r = { ...(REACH[it?.type] || REACH.fist) };
   const extra = LONGER[it?.id] || 0;
@@ -437,7 +453,7 @@ export function mergeCost(it, plus = 0) {
 // What the shop sells, and the level at which each item unlocks
 export const SHOP = [
   // potions and food
-  ['water_flask', 1], ['apple', 1], ['bread', 1], ['herbal_tea', 1], ['herb', 1], ['honey_cake', 3], ['roast_meat', 4], ['stew', 12], ['torch', 1], ['tent', 1], ['hunting_knife', 1], ['firewood', 1], ['shovel', 1], ['sp_potion', 2], ['calm_draught', 2], ['poison_potion', 3], ['potion', 5], ['sp_booster', 5],
+  ['water_flask', 1], ['apple', 1], ['bread', 1], ['herbal_tea', 1], ['herb', 1], ['honey_cake', 3], ['roast_meat', 4], ['stew', 12], ['torch', 1], ['tent', 1], ['hunting_knife', 1], ['firewood', 1], ['clay', 1], ['sand', 1], ['shovel', 1], ['sp_potion', 2], ['calm_draught', 2], ['poison_potion', 3], ['potion', 5], ['sp_booster', 5],
   ['dragon_bridle', 200], ['phoenix_feather', 10], ['swift_potion', 5], ['strength_potion', 6], ['stone_potion', 6], ['fire_oil', 8], ['frost_oil', 8], ['big_potion', 20],
   // weapons
   ['arrow_bundle', 1], ['bait_trap', 1], ['taxidermy_kit', 1], ['hunting_bow', 1], ['longbow', 5], ['composite_bow', 12], ['elven_bow', 20],
@@ -488,6 +504,7 @@ export function categoryOf(it) {
   if (it.kind === 'food') return { cat: it.heal || it.sp ? 'Food & drink' : 'Potion', sub: null };
   if (it.kind === 'seed') return { cat: 'Seeds', sub: null };
   if (it.kind === 'mount') return { cat: 'Mount', sub: null };
+  if (it.kind === 'boat') return { cat: 'Boat', sub: null };
   if (it.kind === 'stone') return { cat: 'Skill Stone', sub: null };
   return { cat: 'Material', sub: it.rank != null ? 'Ore' : null };
 }
@@ -565,6 +582,8 @@ export const MARKETS = {
 export const BOT_MARKUP = 1.4, BOT_BUY_SHARE = 0.7;
 const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (ITEMS[id].rank || 0) <= 1 && !ITEMS[id].fashion).map(([id]) => id);
 Object.assign(MARKETS, {
+  // the Pearl Trader of an underwater city (data/seacities.mjs)
+  merfolk: { name: 'The Pearl Grotto', text: 'The Merfolk trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
   city_potions: { bot: true, name: 'The Green Vial', text: 'Small potions and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion'] },
   city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
@@ -653,7 +672,7 @@ export function mythicSkill(it, plus = 0) {
   const h = [...it.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const fx = weaponEffect(it, plus);
   return {
-    id: 'mythic', unique: true, tier: 4, name: art.names[h % art.names.length], icon: '🌟', type: art.type, sp: 30, cd: 40,
+    id: 'mythic', unique: true, tier: 4, name: it.art || art.names[h % art.names.length], icon: '🌟', type: art.type, sp: 30, cd: 40,
     mult: art.mult, radius: art.radius, reach: art.reach, dist: art.dist, magic: !!art.magic,
     element: EFFECT_ELEMENT[fx?.id] || 'Light', effect: fx?.id && fx.id !== 'drain' ? fx.id : null, drain: fx?.id === 'drain' ? 0.3 : null,
     text: `${it.name}'s own skill: ${art.mult}× damage${art.radius ? ` to every foe within ${art.radius} m` : art.reach ? ` up to ${art.reach} m away` : art.dist ? ` after a ${art.dist} m rush` : ''}. 30 SP, rests 40 s.`,

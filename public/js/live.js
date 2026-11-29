@@ -30,8 +30,11 @@ function roomsFor(place, x, z) {
 const myRoom = (place, x, z) => (place === 'out' ? `ar-out-${Math.floor(x / CELL)}_${Math.floor(z / CELL)}` : roomsFor(place, x, z)[0]);
 
 // { url: 'https://<ref>.supabase.co', key: '<anon key>' }, my account id, and what to do with an update
-// onAct gets the attacks and spells they do (see world.js actOther)
-export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct = () => {}) {
+// onAct gets the attacks and spells they do (see world.js actOther). onAdmin hears that the game's
+// owner just changed your character (the server says so on your own channel, ar-me-<id>): only a nudge
+// to look, as the change itself is always asked of the server.
+export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct = () => {}, onAdmin = () => {}) {
+  const ownRoom = `ar-me-${myId}`;
   let ws = null, ref = 0, beat = null, closed = false, tries = 0;
   let joined = new Map(); // topic -> join ref
   let lastSent = null, lastAt = 0, wantRooms = [], lastSpot = null, near = false, acts = [];
@@ -71,6 +74,8 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
       } else if (m.event === 'broadcast' && m.payload?.event === 'act') {
         const p = m.payload.payload;
         if (p && p.i !== myId && typeof p.k === 'string') onAct(p);
+      } else if (m.event === 'broadcast' && m.payload?.event === 'admin' && m.topic === `realtime:${ownRoom}`) {
+        onAdmin();
       } else if (m.event === 'phx_reply' && m.payload?.status === 'error') onState('refused', m.payload?.response);
     };
     ws.onclose = () => { clearInterval(beat); beat = null; onState('off'); retry(); };
@@ -82,7 +87,7 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
   return {
     // called every frame with where you are; sends when you moved (at most 10 a second)
     update(spot, anyoneNear) {
-      listen(roomsFor(spot.place, spot.x, spot.z));
+      listen([...roomsFor(spot.place, spot.x, spot.z), ownRoom]);
       lastSpot = spot; near = !!anyoneNear;
       if (!anyoneNear || ws?.readyState !== 1) return;
       const now = performance.now();
@@ -122,7 +127,8 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
 //   onState(state, why)  'on', 'off', or 'bye' (the server closed the connection and says why)
 //   onFight(m)      a fight between players (see data/pvp.mjs): m.t is 'hit' (your blow landed),
 //                   'hurt' (a player hit you), 'dead' (a player slew you), 'kill' or 'nofight'
-export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () => {}, onState = () => {}, onFight = () => {} }) {
+//   onAdmin()       the game's owner just changed your character (main.js adminTake asks the server for it)
+export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () => {}, onState = () => {}, onFight = () => {}, onAdmin = () => {} }) {
   let ws = null, closed = false, tries = 0, signedIn = false, pinger = null;
   let lastSent = null, lastAt = 0, body = null, bodySent = '', me = null, lastHp = null;
   const seen = new Map(); // id -> their card (body, name, where), for onPlayers
@@ -148,6 +154,7 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
         case 'in': for (const p of m.p || []) seen.set(p.id, p); told(); break;
         case 'out': for (const id of m.ids || []) seen.delete(id); told(); break;
         case 'a': if (m.a && m.a.i !== me) onAct(m.a); break;
+        case 'admin': onAdmin(); break;
         case 'fix': if ([m.x, m.y, m.z].every(Number.isFinite)) { lastSent = null; onFix(m); } break;
         case 'hit': case 'hurt': case 'dead': case 'kill': case 'nofight': onFight(m); break;
         case 'pong': if (Number.isFinite(m.n)) setServerNow(m.n + (performance.now() - (Number(m.c) || 0)) / 2); break;

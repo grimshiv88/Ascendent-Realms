@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -230,6 +230,8 @@ CREATE TABLE IF NOT EXISTS presence (
 CREATE INDEX IF NOT EXISTS presence_place_at ON presence (place, at);
 -- the dragon, wyvern or hatchling with them (see cleanPet in public/js/data/presence.mjs)
 ALTER TABLE presence ADD COLUMN IF NOT EXISTS pet TEXT;
+-- the latest change the game's owner made to this player's character (the game takes it in live, see adminChanged)
+ALTER TABLE presence ADD COLUMN IF NOT EXISTS admin_rev INTEGER NOT NULL DEFAULT 0;
 
 -- Colosseum fights (see server/arena.js): a challenge, a fight waiting for both, a fight on, or one over.
 -- 'friendly' duels and 'cup' fights of the Weekly Championship. The server keeps both fighters' HP.
@@ -362,6 +364,15 @@ CREATE TABLE IF NOT EXISTS town_orders_done (
   slot       INTEGER NOT NULL,
   PRIMARY KEY (account_id, day, slot)
 );
+
+-- the Artifacts that are out in the world, and who bears each (see server/artifacts.js). An artifact's
+-- id is the key, so it can only ever be with one player; no row means it rests with its guardian.
+CREATE TABLE IF NOT EXISTS artifacts (
+  id         TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  since      BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artifacts_account ON artifacts (account_id);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;

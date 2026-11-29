@@ -327,7 +327,13 @@ const FEEL = [
   ['zoom', 'Zoom speed', 20, 400, 10, '%', 'How fast the mouse wheel and the Camera closer / further keys zoom.'],
   ['fov', 'Field of view', 45, 100, 1, '°', 'How wide the camera sees. Wider shows more around you; narrower looks closer.'],
 ];
-export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, zoom: 1, fov: 60, invertY: false };
+export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true };
+// on / off choices under the sliders: [setting, name, about, on label, off label]
+const FEEL_FLAGS = [
+  ['shake', 'Screen shake', 'The camera shakes a little when you land a blow or get hit.', 'On', 'Off'],
+  ['hudFade', 'Status card fades out of a fight', 'Your status card fades away when you are not fighting, and comes back when your health or SP changes (or you point at it).', 'Fades', 'Always shown'],
+  ['tapDodge', 'Tap twice to roll', 'Tapping left, right or back twice quickly does a dodge roll that way.', 'On', 'Off'],
+];
 export const feelShown = (k, v) => (k === 'fov' ? `${Math.round(v)}°` : `${Math.round(v * 100)}%`);
 export function cameraOptions(settings) {
   const opt = (value, title, text) => `<button type="button" class="setting-opt" data-camera="${value}" aria-pressed="${settings.camera === value}"><b>${title}</b><span>${text}</span></button>`;
@@ -358,6 +364,8 @@ function feelPanel(settings = {}) {
     <div class="feel-table">${rows}
       <div class="feel-row"><span class="ctl-name"><b>Invert up / down</b><small>Moving the mouse or a finger up looks down, like a plane's stick.</small></span>
         <span class="feel-flip"><button type="button" class="setting-chip" data-feel-invert="off" aria-pressed="${!f.invertY}">Normal</button><button type="button" class="setting-chip" data-feel-invert="on" aria-pressed="${!!f.invertY}">Inverted</button></span></div>
+      ${FEEL_FLAGS.map(([k, name, about, on, off]) => `<div class="feel-row"><span class="ctl-name"><b>${esc(name)}</b><small>${esc(about)}</small></span>
+        <span class="feel-flip"><button type="button" class="setting-chip" data-feel-flag="${k}" data-flag-on="1" aria-pressed="${!!f[k]}">${on}</button><button type="button" class="setting-chip" data-feel-flag="${k}" data-flag-on="0" aria-pressed="${!f[k]}">${off}</button></span></div>`).join('')}
     </div>
     <div class="ctl-foot"><button type="button" class="link-button" data-feel-reset>Put sensitivity back</button></div>
     ${cameraOptions(settings)}`;
@@ -436,6 +444,9 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <h3 class="bag-sub">Controls</h3>
       <p class="bag-hint">Put any action on any key, give it a second key, or leave it with no key. Every window can be opened from there too.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="move">Change keys</button>
+      ${keys.prayer ? `<h3 class="bag-sub">Prayer times</h3>
+      <p class="bag-hint">The game pauses for every prayer, from 10 minutes before the Iqama until 10 minutes after it. Times for: <b>${esc(keys.prayer)}</b></p>
+      <button type="button" class="gold-button small" data-prayer-setup>Change where I am</button>` : ''}
       <h3 class="bag-sub">Account</h3>
       ${keys.country !== undefined ? `<label class="country-setting">Where you are from <small>(its flag is on your ID)</small><span class="country-field"><select data-country>${countryOptions(keys.country || '')}</select><span data-country-flag>${flagHtml(keys.country)}</span></span></label>` : ''}
       ${keys.account ? accountSettings(keys.account, keys.acct || {}) : ''}
@@ -484,7 +495,7 @@ export function renderChallenge(el, court, me, message = '') {
     </div>`;
 }
 
-export function renderRankings(el, players, me, courts = []) {
+export function renderRankings(el, players, me, courts = [], legends = []) {
   const rows = players === null ? '<p class="bag-hint">Loading…</p>'
     : players.length ? `<ol class="rankings">${players.map((p, i) => `
         <li class="${p.name === me ? 'me' : ''}"><span class="rk-place">${i + 1}</span>
@@ -506,6 +517,10 @@ export function renderRankings(el, players, me, courts = []) {
       <h3>Top players</h3>
       <p class="bag-hint">The highest-level characters right now.</p>
       ${rows}
+      ${legends.length ? `<h3>Artifacts of the realm</h3>
+      <p class="bag-hint">There is one of each in the whole world. Beat its guardian while it still rests there and it is yours, until you die for good.</p>
+      <ul class="crowns">${legends.map((a) => `<li><b>${esc(a.icon)} ${esc(a.name)}</b> <span>${a.bearer ? `Borne by ${esc(a.bearer)}${a.bearer === me ? ' <small>(you)</small>' : ''}` : 'Unclaimed'}</span>
+          <small>${esc(a.rests)} · needs level ${a.level}</small></li>`).join('')}</ul>` : ''}
 
     </div>`;
 }
@@ -533,6 +548,8 @@ export const HELP_HTML = `
       <div class="sw-row"><dt>Jump</dt><dd>Space</dd></div>
       <div class="sw-row"><dt>Camera</dt><dd>Click the game once, then move the mouse to look around and steer; scroll to zoom</dd></div>
       <div class="sw-row"><dt>Attack / punch</dt><dd>Click, or F (touch: the fist button)</dd></div>
+      <div class="sw-row"><dt>Lock on</dt><dd>Middle mouse or Tab holds the camera on the foe in front of you (touch: the target button). You face it and side-step round it. Press again to let go</dd></div>
+      <div class="sw-row"><dt>Dodge roll</dt><dd>Alt, or tap A, S or D twice quickly (touch: the roll button). Nothing can hit you in the middle of a roll. It uses stamina, the small green bar under you</dd></div>
       <div class="sw-row"><dt>Open / pick up</dt><dd>E opens a chest in front of you, picks up a torch, or packs up your tent</dd></div>
       <div class="sw-row"><dt>Trees</dt><dd>Young and dead trees, bushes: by hand. Pines: an axe and 15 STR (or 40 STR). Oaks: an axe and 22 STR (or 50). Swamp and fae trees: an axe and 28 to 32 STR. Great trees: a War Axe and 60 STR. Hitting a tree also tells you what it needs.</dd></div>
       <div class="sw-row"><dt>Esc</dt><dd>Frees the mouse and closes the window that is open. The ☰ button at the top shows every window and its key</dd></div>

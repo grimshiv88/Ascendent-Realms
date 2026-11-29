@@ -5,6 +5,7 @@ const express = require('express');
 const auth = require('./auth');
 const characters = require('./characters');
 const land = require('./land');
+const charts = require('./charts');
 const kings = require('./kings');
 const cults = require('./cults');
 const admin = require('./admin');
@@ -19,6 +20,7 @@ const voice = require('./voice');
 const economy = require('./economy');
 const presence = require('./presence');
 const arena = require('./arena');
+const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
@@ -159,12 +161,12 @@ app.post('/api/character/rankup', requireAccount, async (req, res) => {
 });
 app.post('/api/character/location', requireAccount, async (req, res) => {
   const result = await characters.saveLocation(req.account.id, req.body || {});
-  res.status(result.reload ? 409 : result.error ? 400 : 200).json(result);
+  res.status(result.adminChanged ? 409 : result.error ? 400 : 200).json(result);
 });
 
 app.post('/api/character/progress', requireAccount, async (req, res) => {
   const result = await characters.saveProgress(req.account.id, req.body || {});
-  res.status(result.reload ? 409 : result.error ? 400 : 200).json(result);
+  res.status(result.adminChanged ? 409 : result.error ? 400 : 200).json(result);
 });
 
 // Land: everyone's plots, buying one, choosing its purpose, and clearing it
@@ -202,6 +204,10 @@ app.post('/api/groups', requireAccount, async (req, res) => {
   const r = await groups.act(req.account.id, req.body || {});
   res.status(r.error ? 400 : 200).json(r);
 });
+// The governments of the nations: ministers, the vault, passports (see server/nations.js)
+const nations = require('./nations');
+app.get('/api/nations', requireAccount, async (req, res) => { const r = await nations.list(req.account.id); res.status(r.error ? 400 : 200).json(r); });
+app.post('/api/nations', requireAccount, async (req, res) => { const r = await nations.act(req.account.id, req.body || {}); res.status(r.error ? 400 : 200).json(r); });
 // The Bounty Board in the Guild Hall
 app.get('/api/bounties', requireAccount, async (req, res) => res.json(await bounties.list(req.account.id)));
 app.post('/api/bounties', requireAccount, async (req, res) => {
@@ -217,6 +223,9 @@ app.post('/api/rooms/guests', requireAccount, async (req, res) => {
   const r = await rooms.setGuests(req.account.id, req.body || {});
   res.status(r.error ? 400 : 200).json(r);
 });
+// the charts of the uncharted lands: everyone's, and charting one you found (claim it or sell the chart)
+app.get('/api/charts', requireAccount, async (req, res) => res.json(await charts.list()));
+app.post('/api/charts', requireAccount, answer((body, acc) => charts.chart(acc.id, body)));
 app.get('/api/caves', requireAccount, async (req, res) => res.json(await land.caves(req.account.id)));
 app.post('/api/caves/buy', requireAccount, async (req, res) => {
   const result = await land.buyCave(req.account.id, req.body || {});
@@ -240,6 +249,11 @@ app.post('/api/oil', requireAccount, async (req, res) => { const r = await econo
 const trade = require('./trade');
 app.get('/api/trade', requireAccount, async (req, res) => { const r = await trade.list(req.account.id); res.status(r.error ? 400 : 200).json(r); });
 app.post('/api/trade', requireAccount, async (req, res) => { const r = await trade.act(req.account.id, req.body || {}); res.status(r.error ? 400 : 200).json(r); });
+
+// The Artifacts: who bears each, and taking one from its guardian (see server/artifacts.js)
+const artifacts = require('./artifacts');
+app.get('/api/artifacts', requireAccount, answer((body, acc) => artifacts.list(acc.id)));
+app.post('/api/artifacts', requireAccount, answer((body, acc) => artifacts.claim(acc.id, body)));
 
 // Friends, chat and Status privacy
 app.get('/api/players', requireAccount, async (req, res) => res.json(await social.search(req.account.id, req.query.q)));
@@ -299,7 +313,7 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
   ['edit', admin.edit], ['move', admin.move], ['ban', admin.ban], ['mute', admin.mute], ['chat/delete', admin.deleteMessage], ['reports/close', admin.closeReport],
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
   ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['staff', admin.setStaff],
-  ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive]]) {
+  ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
     if (route === 'edit' && req.body?.wake === true && !result.error) liveServer?.hub.woke(Number(req.body.id));
@@ -355,6 +369,11 @@ app.post('/api/arena', requireAccount, answer((body, acc) => arena.act(acc, body
 app.get('/api/arena/tick', async (req, res) => {
   if (process.env.CRON_SECRET && bearer(req) !== process.env.CRON_SECRET) return res.status(401).json({ error: 'Not allowed.' });
   res.json(await arena.tick());
+});
+// Prayer times where the player is, for the prayer pause (see server/prayer.js)
+app.get('/api/prayer', requireAccount, async (req, res) => {
+  const result = await prayer.times(req.query || {}, req.account);
+  res.status(result.error ? 400 : 200).json(result);
 });
 app.post('/api/presence/leave', requireAccount, answer((body, acc) => presence.leave(acc)));
 
@@ -454,6 +473,8 @@ function serve(port = Number(process.env.PORT) || 3000) {
       origins: (process.env.LIVE_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
       trustProxy: process.env.TRUST_PROXY === '1',
     });
+    // the owner changed a player's character: their game takes it in at once (see presence.adminChanged)
+    presence.hooks.adminChanged = (id, rev) => liveServer.hub.tell(id, { t: 'admin', rev });
   }
   // (Vercel's timer calls /api/arena/tick for the championship's draw; here the server does it itself)
   const cup = setInterval(() => arena.tick().catch((e) => console.error('arena tick:', e)), 5 * 60 * 1000);
