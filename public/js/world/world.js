@@ -4661,7 +4661,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const s = sample(x, z, tmpS);
       if (s.h < s.water + 0.1 || sample(pos.x, pos.z, tmpS).h < tmpS.water + 0.1) return { error: 'water' };
       const m = creatures.spawnAt('warden', w.level, x, z, {
-        body: { race: character.race, form: character.form, stage: character.stage || 0, look }, practice: true, trial: true, keep: true, hurtBy: true,
+        likeness: { race: character.race, form: character.form, stage: character.stage || 0, look }, practice: true, trial: true, keep: true, hurtBy: true,
         title: 'Trial Warden', maxHp: w.hp, hp: w.hp, atk: w.atk, onStrike, onYield,
       });
       m.angry = true; m.heading = heading + Math.PI;

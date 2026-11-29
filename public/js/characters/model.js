@@ -353,10 +353,10 @@ function aura(root, radius, height, mat) {
 // of light over its head. (Lit by their own colour: no lights, a few meshes, no shadows.)
 function awakenFx(root, height, n, tint) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
   for (let i = 0; i < n; i++) {
     const r = height * (0.34 - i * 0.025);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, height * 0.006, 4, 40), mat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, height * 0.009, 4, 40), mat);
     ring.rotation.x = Math.PI / 2 + (i % 2 ? -0.18 : 0.18);
     ring.position.y = height * (0.12 + i * 0.17);
     g.add(ring);

@@ -207,7 +207,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
     if (kind.beast) return makeBeast(kindId, level, x, y, z, extra);
     if (kind.sea) return makeSea(kindId, level, x, y, z, extra);
-    const kb = extra.body || kind.body; // (a Trial Warden is given the body of whoever it shadows)
+    const kb = extra.likeness || kind.body; // (a Trial Warden is given the body of whoever it shadows)
     const stage = extra.stage ?? kb.stage ?? 0;
     const nature = natureFor(kind, kindId, extra);
     const look = { ...(kb.look || {}), size: (kb.size || 1) * nature.size };
