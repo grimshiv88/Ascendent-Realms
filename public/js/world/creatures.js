@@ -36,6 +36,9 @@ export const KINDS = {
   frostslime: { name: 'Frost Slime', body: { race: 'slime', form: 'monster', look: { skin: '#dff3ff' }, size: 0.9 }, levels: [14, 20], aggressive: true, speed: 1.5, drops: [['frost_core', 0.5, 1, 1], ['slime_gel', 0.6, 1, 2]] },
   // the Colosseum's practice fighter (see world.js practice): no loot, it yields when beaten
   gladiator: { name: 'Gladiator', body: { race: 'beastkin', form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3, drops: [] },
+  // an Awakening Trial's Warden (see world.js awakeningTrial): a shadow of whoever takes the trial
+  // (its body is theirs, given when it is made), no loot, it yields when beaten
+  warden: { name: 'Trial Warden', body: { race: 'beastkin', form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3.3, drops: [] },
   sandlizard: { name: 'Sand Lizard', body: { race: 'lizardman', form: 'monster', look: { skin: '#c9a060' } }, levels: [12, 18], aggressive: true, speed: 3, drops: [['lizard_scale', 0.7, 1, 2], ['cactus_flesh', 0.3, 1, 1]] },
 };
 // The Monster Kings' courts: the King (in humanoid form, crowned), the Overlords and the castle guards.
@@ -100,7 +103,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 // Every creature has a nature of its own (data/pets.mjs): its size, speed, strength, health and
 // colour differ from the next of its kind. Kings, their courts and the practice fighter are as written.
 const PLAIN = { seed: 0, size: 1, spd: 1, str: 1, hp: 1, shade: 0, tone: 0 };
-const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' ? PLAIN : natureOf(extra.seed || rollSeed()));
+const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' || kindId === 'warden' ? PLAIN : natureOf(extra.seed || rollSeed()));
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
 function plate(name, level, showLevel = true) {
@@ -204,11 +207,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
     if (kind.beast) return makeBeast(kindId, level, x, y, z, extra);
     if (kind.sea) return makeSea(kindId, level, x, y, z, extra);
-    const stage = extra.stage ?? kind.body.stage ?? 0;
+    const kb = extra.body || kind.body; // (a Trial Warden is given the body of whoever it shadows)
+    const stage = extra.stage ?? kb.stage ?? 0;
     const nature = natureFor(kind, kindId, extra);
-    const look = { ...(kind.body.look || {}), size: (kind.body.size || 1) * nature.size };
-    if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kind.body.race].skin[0], nature);
-    const body = buildCharacter({ race: kind.body.race, form: kind.body.form, stage, look });
+    const look = { ...(kb.look || {}), size: (kb.size || 1) * nature.size };
+    if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kb.race].skin[0], nature);
+    const body = buildCharacter({ race: kb.race, form: kb.form, stage, look });
     joinCrowd(bakeCharacter(body));
     body.position.set(x, y, z);
     const h = body.userData.height;

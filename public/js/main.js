@@ -52,6 +52,7 @@ import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './ski
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
+import { awakenLook, awakened, trialState, awakeningsPassed, AWAKEN_NAMES } from './data/awakening.mjs';
 import { challengeBar } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
@@ -66,6 +67,7 @@ import { createVoiceCommands } from './voicecmd.js';
 import { createPowers } from './powersui.js';
 import { createRadar } from './radarui.js';
 import { createArena } from './arenaui.js';
+import { createAwakening } from './awakening.js';
 import { POWER_IDS } from './data/staff.mjs';
 
 // Nothing in the game can be selected, copied or right-clicked, except the boxes you type in
@@ -222,6 +224,7 @@ function openCreation(username) {
 let world = null;
 let liveRef = null; // the live link to nearby players (live.js), once it is running
 let arena = null; // the Colosseum (see arenaui.js)
+let awakening = null; // Awakening Trials (see awakening.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
@@ -357,6 +360,12 @@ function startGame(character) {
       }
       // an evolution lets more of the Unique Skill out
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
+      // an Awakening Trial is ready (see awakening.js)
+      if (type === 'level' && trialState(character) === 'ok' && ui.awakenTold !== awakeningsPassed(character)) {
+        ui.awakenTold = awakeningsPassed(character);
+        world?.say('Your Unique Skill stirs...', 'exp');
+        showArea(`Your Unique Skill stirs: the ${AWAKEN_NAMES[ui.awakenTold + 1]} is ready. Open Skills to begin its trial.`);
+      }
     },
   });
 
@@ -365,7 +374,7 @@ function startGame(character) {
   // says what changed, and you play on. The server says there is a change in its presence replies, at
   // once through Realtime when that is on (live.js), and by refusing a save that is older than it.
   let adminTaking = false;
-  const bodyOf = (ch) => JSON.stringify([ch.race, ch.form, ch.stage || 0, ch.look || {}, Math.floor(ageOf(ch))]);
+  const bodyOf = (ch) => JSON.stringify([ch.race, ch.form, ch.stage || 0, ch.look || {}, awakened(ch), Math.floor(ageOf(ch))]);
   adminTake = async () => {
     if (adminTaking || !world) return;
     adminTaking = true;
@@ -1081,7 +1090,7 @@ function startGame(character) {
       if (model && k === key) return;
       key = k;
       if (model) stage.scene.remove(model);
-      model = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: character.look, age: ageOf(character) });
+      model = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
       wearGear(model, worn);
       stage.scene.add(model);
       const h = model.userData.height;
@@ -1624,6 +1633,7 @@ function startGame(character) {
       else { ui.cityGateMsg = r === 'coins' ? 'Insufficient funds.' : 'The guard shakes their head.'; drawPanel(); }
       return;
     }
+    if (t('data-awaken-trial') != null) { const why = awakening.start(); if (why) { ui.skillMsg = why; drawPanel(); } else { ui.skillMsg = ''; closePanel(); } return; }
     if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
@@ -2253,7 +2263,7 @@ function startGame(character) {
     const myBody = () => {
       const gear = {};
       for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
-      return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear };
+      return { race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character), gear };
     };
     // admins: how many are in the world right now; tap it for who and where
     let onlineBtn = null, onlineList = null;
@@ -2321,6 +2331,11 @@ function startGame(character) {
     root: $('game'), overlay, api, world: () => world, game, me: () => myAccount,
     say: (text, kind) => world?.say(text, kind), showArea,
     openPanel, closePanel, drawPanel, isOpen: () => !overlay.classList.contains('hidden') && overlay.dataset.panel === 'colosseum',
+  });
+  // Awakening Trials: your shadow to beat, and your Unique Skill and body grow when you do
+  awakening = createAwakening({
+    root: $('game'), world: () => world, game, say: (text, kind) => world?.say(text, kind), showArea,
+    onAwakened() { world?.rebuildAvatar(); drawSkillBar(); },
   });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
   ui.voiceChat = voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });

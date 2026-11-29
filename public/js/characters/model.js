@@ -348,6 +348,29 @@ function aura(root, radius, height, mat) {
   return g;
 }
 
+// An awakened body (data/awakening.mjs): rings of light in its Unique Skill's element turn round it,
+// one more for each Awakening; from the third its eyes burn in that colour, and the last puts a ring
+// of light over its head. (Lit by their own colour: no lights, a few meshes, no shadows.)
+function awakenFx(root, height, n, tint) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (let i = 0; i < n; i++) {
+    const r = height * (0.34 - i * 0.025);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, height * 0.006, 4, 40), mat);
+    ring.rotation.x = Math.PI / 2 + (i % 2 ? -0.18 : 0.18);
+    ring.position.y = height * (0.12 + i * 0.17);
+    g.add(ring);
+  }
+  if (n >= 5) {
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(height * 0.09, height * 0.008, 4, 32), mat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = height * 1.06;
+    g.add(halo);
+  }
+  root.add(g);
+  return g;
+}
+
 // ---------- monster bodies ----------
 
 function quadruped(P, mats) {
@@ -1016,6 +1039,10 @@ export function bodyHeight(raceId, form) {
 // `age` is set for a child (4 to 7): a smaller body, and no beard yet
 export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, look = {}, age = null }) {
   const mats = makeMaterials(race, look, stage);
+  // (Awakenings: data/awakening.mjs)
+  const awaken = Math.min(5, Math.floor(Number(look.awaken) || 0));
+  const tint = typeof look.awakenTint === 'string' ? look.awakenTint : '#fff1a8';
+  if (awaken >= 3) { mats.eye.color.set(tint); mats.eye.emissive.set(tint); mats.eye.emissiveIntensity += awaken * 0.3; }
   const rig = BUILDERS[race](mats, stage, form);
   rig.race = race;
   rig.form = form;
@@ -1024,6 +1051,7 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   const baseHeight = rig.root.userData.height;
   if (rig.arms && !rig.sculpt && (PLAYER_RACES.includes(race) || rig.dressed)) dress(rig, race);
   applyEvolution(rig, race, form, stage, mats);
+  if (awaken > 0) rig.awakenFx = awakenFx(rig.root, rig.root.userData.height, awaken, tint);
   const size = scaleFor(race, form, stage, growth, !!rig.sculpted) * (look.size || 1) * (age != null ? childSize(age) : 1);
   if (age != null) rig.root.traverse((o) => { if (/beard/i.test(o.name)) o.visible = false; });
   const wrapper = new THREE.Group();
@@ -1032,6 +1060,7 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   wrapper.userData.rig = rig;
   wrapper.userData.height = baseHeight * size;
   wrapper.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  rig.awakenFx?.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   return wrapper;
 }
 
@@ -1180,4 +1209,5 @@ export function animateCharacter(character, t, speed = 0) {
   // fliers lean into the way they go, and beat their wings harder
   if (rig.hovers && rig.wings) rig.root.rotation.x = Math.min(speed, 2) * 0.12;
   if (rig.aura) rig.aura.rotation.y = t * 0.6;
+  if (rig.awakenFx) for (let i = 0; i < rig.awakenFx.children.length; i++) rig.awakenFx.children[i].rotation.z = t * (i % 2 ? -0.8 : 1.1);
 }
