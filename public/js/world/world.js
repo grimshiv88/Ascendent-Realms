@@ -723,6 +723,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else if (inside) applyIndoor();
     else scene.environment = sky.env;
   }
+  // (indoors and underground the fill light keeps its plain daytime colours, whatever the hour)
+  const plainHemi = () => { hemi.color.copy(HEMI_SKY[1]); hemi.groundColor.copy(HEMI_GROUND[1]); };
   // a soft glow around you at night, so you can still see your feet
   const lantern = new GlowLight('#ffcf8a', 0, 14, 1.6);
   scene.add(lantern);
@@ -1177,6 +1179,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function applyDark() {
     sun.intensity = 0;
     hemi.intensity = 0.03;
+    plainHemi();
     renderer.toneMappingExposure = 1.1;
     scene.fog.color.set('#000000');
     scene.fog.density = 0.05;
@@ -1252,6 +1255,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function applyIndoor() {
     sun.intensity = 0;
     hemi.intensity = 0.55;
+    plainHemi();
     renderer.toneMappingExposure = 1;
     scene.fog.color.set('#1a120a');
     scene.fog.density = 0.004;
