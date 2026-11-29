@@ -16,6 +16,7 @@ import { BEASTS, BEAST_RETURNS, lairsNear } from '../data/beasts.mjs';
 import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
+import { inPortalHall } from '../data/portals.mjs';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
 // [name, body to build, level range, aggressive?, speed m/s, drops [item, chance, min, max]]
@@ -676,7 +677,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   function spot(px, pz, d, a = Math.random() * Math.PI * 2) {
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
-    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z)) return null; // never in the water, a safe zone or built land
+    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone, built land or a portal's hall
     return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
   }
 
@@ -864,7 +865,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const nx = m.x + Math.sin(h) * step, nz = m.z + Math.cos(h) * step;
     const s = sample(nx, nz, tmp);
     if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
-      || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))) return true;
+      || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))
+      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall)
     const wall = wallAhead(m, nx, nz, h);
     if (wall) return wall;
     const ny = feet(nx, nz, m.y, s.h);
@@ -918,7 +920,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const a = Math.random() * Math.PI * 2, d = m.storey || m.floorY != null ? rand(2, 5) : rand(5, ROAM);
       const x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d;
       const s = sample(x, z, tmp);
-      if (s.h <= s.water + 0.3 || !!isInsideCave?.(x, z) !== inCave || (!m.kind.royal && safeZoneAt(x, z))) continue;
+      if (s.h <= s.water + 0.3 || !!isInsideCave?.(x, z) !== inCave || (!m.kind.royal && safeZoneAt(x, z)) || inPortalHall(x, z, 2)) continue;
       r.tx = x; r.tz = z; r.left = (d / (m.speed * 0.45)) * 2 + 3;
       return;
     }

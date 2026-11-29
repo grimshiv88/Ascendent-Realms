@@ -122,7 +122,8 @@ export function allCaves() {
     if (theme === 'goblin' && i % 3 === 0) theme = 'slime'; // a third of the Heartland's caves are slime grottos
     const far = Math.hypot(p.x, p.z);
     let size = far < 3000 ? 'small' : far < 12000 ? (rnd() < 0.6 ? 'medium' : 'small') : rnd() < 0.5 ? 'deep' : 'medium';
-    const dungeon = !!p.ruin || heightAt(p.x, p.z) >= DUNGEON_HEIGHT;
+    const dungeon = !!p.ruin || (p.mount ? i % 4 === 0 : heightAt(p.x, p.z) >= DUNGEON_HEIGHT); // (of the many caves added to the mountains, one in four)
+    if (p.mount || p.gorge) { const r = rnd(); size = r < 0.3 ? 'small' : r < 0.65 ? 'medium' : 'deep'; } // (the newer caves: of every size, wherever they are)
     if (dungeon) size = p.ruin ? 'deep' : BIGGER[size];
     if (far >= GREAT_FROM && seeded(i * 7 + 101)() < GREAT_CHANCE) size = 'great'; // (its own dice, so the other caves stay as they were)
     return { id: p.id, index: i, place: p, theme, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };

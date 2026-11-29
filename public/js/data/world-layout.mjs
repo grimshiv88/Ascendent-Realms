@@ -293,8 +293,9 @@ export const HOME_TOWN_R = 100;
 const PLACE_POS = [];
 const LAKE_POS = [];
 const GRID = 1000;
-const placeGrid = new Map(), lakeGrid = new Map();
+const placeGrid = new Map(), lakeGrid = new Map(), siteGrid = new Map(); // (siteGrid: where no gorge is cut, { x, z, r })
 let flattenOn = true;
+let gorgesOn = false; // (off while the places are laid out, so the canyons move nothing that was there)
 function gridAdd(map, x, z, r, item) {
   for (let i = Math.floor((x - r) / GRID); i <= Math.floor((x + r) / GRID); i++) {
     for (let j = Math.floor((z - r) / GRID); j <= Math.floor((z + r) / GRID); j++) {
@@ -320,11 +321,13 @@ export const frozenLake = (i) => !!LAKE_POS[i] && isFrozen(LAKE_POS[i]); // (by 
 function lakeLevel(L) {
   L.level = 0;
   let low = Infinity;
-  const tmp = {};
+  const tmp = {}, gorges = gorgesOn;
+  gorgesOn = false; // (the water stands where it always did)
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     low = Math.min(low, sample(L.x + Math.cos(a) * L.r * 1.3, L.z + Math.sin(a) * L.r * 1.3, tmp, false).h);
   }
+  gorgesOn = gorges;
   return Math.max(SEA_LEVEL + 0.5, low - 1.5);
 }
 
@@ -392,6 +395,8 @@ export function sample(x, z, out = {}, withLakes = true) {
         forest *= 1 - smoothstep(crags * away, 70, 160); // bare rock on the crag tops
         forest *= 1 - smoothstep(base, 520, 820);        // and above the tree line
         dark = mix.dark;
+        // the open plains are broken by gorges and lone rock tables, well away from Central City
+        if (gorgesOn) base = brokenLand(x, z, base, (1 - smoothstep(mix.hills, 0.2, 0.5)) * smoothstep(Math.hypot(x, z), 2500, 6000), 3);
         break;
       }
       case 'peaks': {
@@ -419,6 +424,7 @@ export function sample(x, z, out = {}, withLakes = true) {
         // a jagged range along the north of the wastes
         base += Math.pow(ridged(x / 3000, z / 3000 + 4), 1.5) * 800 * smoothstep(400, 330, py) * smoothstep(coast, 300, 3000);
         forest = 0.05;
+        if (gorgesOn) base = brokenLand(x, z, base, smoothstep(coast, 400, 2000), 11, 0);
         break;
       }
       case 'fae':
@@ -449,6 +455,7 @@ export function sample(x, z, out = {}, withLakes = true) {
         const dunes = Math.abs(Math.sin((x * 0.8 + z * 0.35) / 140 + fbm(x / 900, z / 900, 3) * 7));
         base = 10 + dunes * 18 + roll * 70;
         forest = 0.02;
+        if (gorgesOn) base = brokenLand(x, z, base, smoothstep(coast, 400, 2000), 7);
         break;
       }
       case UNCHARTED: {
@@ -600,6 +607,24 @@ export function canyonCut(x, z, seed = 0) {
   const line = Math.abs(fbm(x / 2100 + seed * 1.7, z / 2100 - seed, 4) - 0.5); // 0 along a winding line
   return 1 - smoothstep(line, 0.008, 0.026);
 }
+// The wide flat lands (the plains, the desert, the wastes) are broken up: gorges up to 70 m deep
+// with raised rims wind through them, and lone flat-topped rocks stand on them (`tables`: how tall
+// those may be, 0 for none). `much` (0-1) is how strongly, by the kind of land. Nothing is cut
+// near a town, a village, a cave, a tower, a camp or any other named place. Gives the new height of the ground.
+function brokenLand(x, z, base, much, seed, tables = 1) {
+  if (much < 0.01) return base;
+  const line = Math.abs(fbm(x / 2100 + seed * 1.7, z / 2100 - seed, 3) - 0.5); // 0 along a winding line
+  const table = tables ? smoothstep(fbm(x / 430 + seed * 3.1, z / 430 - seed, 2), 0.73, 0.76) : 0;
+  if (line > 0.1 && !table) return base;
+  for (const p of gridAt(placeGrid, x, z)) if (!p.gorge) much *= smoothstep(Math.hypot(x - p.x, z - p.z), p.home ? 200 : 120, p.home ? 270 : 180);
+  for (const p of gridAt(siteGrid, x, z)) much *= smoothstep(Math.hypot(x - p.x, z - p.z), p.r, p.r * 1.5);
+  for (const c of CITY_FLATS) much *= smoothstep(Math.hypot(x - c.x, z - c.z), CITY_R + 60, CITY_R + 260);
+  if (much < 0.01) return base;
+  const rim = (1 - smoothstep(line, 0.03, 0.1)) * 16;
+  const cut = (1 - smoothstep(line, 0.008, 0.026)) * Math.min(70, Math.max(0, base + rim - 5));
+  const rock = table * smoothstep(line, 0.03, 0.06) * (28 + fbm(x / 1700, z / 1700 + seed, 2) * 34); // (never in a gorge)
+  return base + (rim - cut + rock) * much;
+}
 // The flat top of a mesa at (x, z), or 0 off it: tall, with steep cliff sides
 export function mesaTop(x, z) {
   const m = fbm(x / 2200 - 3, z / 2200 + 17, 4);
@@ -610,11 +635,15 @@ export function mesaTop(x, z) {
 function placeBaseHeight(p) {
   p.y = 0; // guard against recursion while sampling
   flattenOn = false; // sample without any flattening
+  const gorges = gorgesOn;
+  gorgesOn = !!p.gorge; // (nor any canyons: every place stands as high as it always did; only a gorge's own cave is down in it)
   let sum = 0;
   const tmp = {};
-  for (const [dx, dz] of [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]]) sum += sample(p.x + dx, p.z + dz, tmp, false).h;
+  const around = p.gorge ? [[0, 0]] : [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]];
+  for (const [dx, dz] of around) sum += sample(p.x + dx, p.z + dz, tmp, false).h;
   flattenOn = true;
-  return Math.max(sum / 5, 2.5);
+  gorgesOn = gorges;
+  return Math.max(sum / around.length, 2.5);
 }
 
 // ---------- land plots ----------
@@ -916,11 +945,47 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
   add('camp', 'heart', 22, { minOut: 30, gap: 14 });
   add('camp', 'peaks', 6, { gap: 14 }); add('camp', 'warrens', 6, { gap: 14 }); add('camp', 'mire', 6, { gap: 14 }); add('camp', 'frost', 5, { gap: 14 }); add('camp', 'sun', 5, { gap: 14 }); add('camp', 'fae', 3, { gap: 12 });
 })();
+
+// ---------- the caves of the mountains and the gorges ----------
+// Many more caves: high on the mountains of every land that has them ('mount'), and in the floors
+// of the gorges that cut through the flat lands ('gorge'). Added last, with dice of their own, so
+// every cave that was already there keeps its number. A mountain cave is an ordinary cave three
+// times in four (depths.mjs), unlike the older caves up there, which are all dungeons.
+(function highCaves() {
+  const rnd = seededRnd(20261129);
+  const raw = {};
+  const rawAt = (px, py) => sample((px - ORIGIN_PX.x) * METRES_PER_PX, (py - ORIGIN_PX.y) * METRES_PER_PX, raw, false);
+  const far = (list, px, py, d) => list.every((q) => Math.hypot(q[0] - px, q[1] - py) >= d);
+  const placeSpots = PLACES.map((p) => [p.px, p.py]);
+  const caveSpots = CAVES.map(([x, y]) => [x, y]);
+  const siteSpots = WILD_SITES.map(([, x, y]) => [x, y]);
+  const add = (kind, region, n, minH = 0) => {
+    const box = regionBox(region);
+    for (let tries = 0, made = 0; made < n && tries < n * 3000; tries++) {
+      const px = box.x0 + rnd() * (box.x1 - box.x0), py = box.y0 + rnd() * (box.y1 - box.y0);
+      if (inlandOf(px, py, region) < 3 || !far(placeSpots, px, py, 6) || !far(caveSpots, px, py, 4) || !far(siteSpots, px, py, 3)) continue;
+      const s0 = rawAt(px, py), h0 = s0.h;
+      if (h0 < Math.max(3, minH) || s0.lake > 0.01 || h0 < s0.water + 1.5) continue;
+      if (kind === 'gorge') { // on the floor of a gorge at least 15 m deep
+        gorgesOn = true;
+        const deep = h0 - rawAt(px, py).h;
+        gorgesOn = false;
+        if (deep < 15) continue;
+      }
+      caveSpots.push([px, py]); CAVES.push([Math.round(px * 100) / 100, Math.round(py * 100) / 100, Math.round(rnd() * 628) / 100, kind]); made++;
+    }
+  };
+  add('mount', 'heart', 36, 160); add('mount', 'peaks', 18, 300); add('mount', 'frost', 12, 200); add('mount', 'warrens', 10, 150);
+  add('gorge', 'heart', 8); add('gorge', 'sun', 6); add('gorge', 'warrens', 4);
+})();
 for (const p of PLACES) PLACE_POS.push({ ...p, ...toWorld(p.px, p.py) });
-CAVES.forEach(([px, py, facing, ruin], i) => PLACE_POS.push({ id: `cave${i}`, name: ruin ? 'Ruined Dungeon' : 'Cave', cave: true, ...(ruin ? { ruin: true } : {}), px, py, facing, ...toWorld(px, py) }));
+CAVES.forEach(([px, py, facing, kind], i) => PLACE_POS.push({ id: `cave${i}`, name: kind === 'ruin' ? 'Ruined Dungeon' : 'Cave', cave: true, ...(kind ? { [kind]: true } : {}), px, py, facing, ...toWorld(px, py) }));
 LAKES.forEach(([px, py, r], i) => LAKE_POS.push({ ...toWorld(px, py), r: r * METRES_PER_PX, seed: 50 + i, depth: 3 + r * 0.8 }));
 for (const p of PLACE_POS) gridAdd(placeGrid, p.x, p.z, p.home ? 275 : 185, p);
 for (const L of LAKE_POS) gridAdd(lakeGrid, L.x, L.z, L.r * 1.8, L);
+for (const [, px, py] of WILD_SITES) { const w = toWorld(px, py); gridAdd(siteGrid, w.x, w.z, 185, { ...w, r: 120 }); }
+// (the two King castles that stand in gorge country, see kings.mjs: the land under them stays as it was)
+for (const [x, z] of [[-218100, -42320], [-237620, 36720]]) gridAdd(siteGrid, x, z, 425, { x, z, r: 280 });
 
 // Level the ground under the cities for good (it also keeps trees and rocks out); inside the inner
 // wall the rings rise from there (CITY_FLATS)
@@ -938,3 +1003,4 @@ for (const city of PLACES.filter((p) => p.city)) {
   }
   addFixedFlats(flats);
 }
+gorgesOn = true; // every place is where it always was: now the gorges are cut

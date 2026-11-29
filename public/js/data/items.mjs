@@ -192,6 +192,7 @@ export const ITEMS = {
   riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press H (or Call it, here in your bag) and it trots over; the Get on / off key (` at first) beside it to get on, run to gallop, the same key to get off.' },
   riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press H (or Call it, here in your bag) and it trots over; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
   tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
+  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press H (or Call it, here in your bag) and it comes; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
   tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
   tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🐉', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
@@ -467,6 +468,8 @@ export const SHOP = [
   ['leather_armor', 3], ['mage_hat', 3], ['mage_robe', 5], ['iron_helm', 6], ['iron_boots', 6], ['chainmail', 8],
   ['chain_leggings', 8], ['iron_shield', 8], ['steel_helm', 15], ['steel_plate', 15], ['steel_greaves', 15],
   ['steel_boots', 15], ['tower_shield', 18], ['knight_helm', 25], ['knight_plate', 25],
+  // mounts to ride (also sold at every Farm Stand)
+  ['riding_donkey', 1], ['riding_camel', 1], ['riding_horse', 1],
   // bag upgrades (the Traveller's Pack only turns up now and then: see shopStock)
   ['bag_pouch', 1], ['bag_pack', 1],
 ];
@@ -511,6 +514,25 @@ export const formName = (it, form) => (it.beast && form === 'humanoid' && it.hum
 export const SLOTS = [['weapon', 'Weapon'], ['head', 'Head'], ['body', 'Body'], ['legs', 'Legs'], ['feet', 'Feet'], ['shield', 'Shield']];
 export const isGear = (it) => it && (it.kind === 'weapon' || it.kind === 'armour');
 export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
+// Plain gear (no upgrade, forging marks, name, skills, spells or coating) is all alike, so pieces of the
+// same kind stack: they show as one "2x" in the bag and share one bag space, as stackable things do.
+// Anything special keeps a space of its own.
+export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length;
+export const stackKey = (e) => (isPlainGear(e) ? `gear:${e.id}` : e.uid || e.id);
+// how many bag spaces a bag uses (worn gear takes none)
+export function bagSpaces(inventory = [], equipped = {}) {
+  const worn = new Set(Object.values(equipped || {}).filter(Boolean));
+  return new Set(inventory.filter((e) => !(e.uid && worn.has(e.uid))).map(stackKey)).size;
+}
+// a list of bag entries as stacks, in bag order: { e: the first of them, n: how many, all: every entry }
+export function stacksOf(list) {
+  const by = new Map();
+  for (const e of list) {
+    const k = stackKey(e), s = by.get(k);
+    if (s) { s.n += e.n || 1; s.all.push(e); } else by.set(k, { key: k, e, n: e.n || 1, all: [e] });
+  }
+  return [...by.values()];
+}
 
 // Sell price: the shop buys things back for 40% of what it sells them for, more for upgraded gear
 // Shops buy at 40% of their price; a Businessman knows how to bargain and gets 70%
@@ -633,7 +655,7 @@ Object.assign(MARKETS, {
   stall_sweets: { bot: true, name: 'Sweets & Dates', text: 'Honey cakes, dates and fresh berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Halal Roast', text: 'Halal roast meat and cooked poultry, with bread.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses and donkeys to ride (buy one, press H to call it, then ` beside it to get on), fresh vegetables, hay and grain straight from the fields, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press H to call it, then ` beside it to get on), fresh vegetables, hay and grain straight from the fields, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Halal Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   tavern: { bot: true, name: 'Tavern', text: 'Halal food, fresh drinks and rooms to rent. No alcohol is served here.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask', 'herbal_tea', 'lentil_soup', 'bread'] },
 });
