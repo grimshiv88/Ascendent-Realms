@@ -34,7 +34,8 @@ export const KINDS = {
   sandlizard: { name: 'Sand Lizard', body: { race: 'lizardman', form: 'monster', look: { skin: '#c9a060' } }, levels: [12, 18], aggressive: true, speed: 3, drops: [['lizard_scale', 0.7, 1, 2], ['cactus_flesh', 0.3, 1, 1]] },
 };
 // The Monster Kings' courts: the King (in humanoid form, crowned), the Overlords and the castle guards.
-// They leave you alone unless you strike first.
+// They leave you alone unless you strike first, except the guards, who turn on any outsider (anyone
+// who isn't a monster) who comes close.
 const ROYAL_RACES = { goblin: {}, slime: { look: { skin: '#6fb8e8' } }, fairy: { size: 1.4 }, lizardman: {}, naga: {}, dragonewt: {} };
 for (const [race, b] of Object.entries(ROYAL_RACES)) {
   const loot = [['big_potion', 1, 2, 4], ['moonstone', 0.8, 1, 3], ['dragonite', 0.5, 1, 2]];
@@ -42,7 +43,7 @@ for (const [race, b] of Object.entries(ROYAL_RACES)) {
   KINDS[`overlord_${race}`] = { name: 'Overlord', body: { race, form: 'humanoid', stage: 4, ...b }, levels: [990, 999], aggressive: false, speed: 3.2, royal: true, drops: loot };
   // the bosses of the floors of a King's keep (see kingcastle.js): they fight whoever comes up to them
   KINDS[`floorboss_${race}`] = { name: 'Floor Boss', body: { race, form: 'monster', stage: 4, ...b }, levels: [500, 999], aggressive: true, speed: 3.4, royal: true, drops: [...loot, ['knight_blade', 0.3, 1, 1], ['steel_plate', 0.25, 1, 1]] };
-  KINDS[`guard_${race}`] = { name: 'Royal Guard', body: { race, form: 'monster', stage: 3, ...b }, levels: [400, 600], aggressive: false, speed: 3, royal: true, drops: [['big_potion', 0.6, 1, 2], ['gold_ore', 0.5, 1, 3]] };
+  KINDS[`guard_${race}`] = { name: 'Royal Guard', body: { race, form: 'monster', stage: 3, ...b }, levels: [400, 600], aggressive: false, speed: 3, royal: true, watch: true, drops: [['big_potion', 0.6, 1, 2], ['gold_ore', 0.5, 1, 3]] };
 }
 export const BY_REGION = {
   heart: ['slime', 'slime', 'goblin'], warrens: ['goblin', 'hobgoblin', 'hobgoblin', 'slime'], peaks: ['drake'],
@@ -135,13 +136,13 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   // Is something solid (a wall, fence, tree, rock) in the way of `m` stepping to (nx, nz)? Checks
   // its body and its nose, so long animals don't push their heads into walls. Gives back what it hit.
-  function wallAhead(m, nx, nz) {
+  function wallAhead(m, nx, nz, h = m.heading) {
     if (!blockedAt) return null;
     const r = m.radius * 0.8;
     const hit = blockedAt(nx, nz, r, m.y);
     if (hit) return hit;
     const reach = m.kind.animal ? m.kind.animal.len * (m.grow || 1) * 0.45 : m.radius * 0.7;
-    return blockedAt(nx + Math.sin(m.heading) * reach, nz + Math.cos(m.heading) * reach, Math.max(0.1, r * 0.5), m.y);
+    return blockedAt(nx + Math.sin(h) * reach, nz + Math.cos(h) * reach, Math.max(0.1, r * 0.5), m.y);
   }
   // after moving: slide out of anything it has ended up inside
   const tmpP = { x: 0, z: 0, y: 0 };
@@ -206,6 +207,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       atk, def: 1 + level, speed: kind.speed, radius: Math.max(0.4, h * 0.3), height: h,
       state: 'wander', timer: 0, attackCd: 0, angry: kind.aggressive, hurt: 0, dead: 0, ...extra,
     };
+    if (m.guard) m.post = { x, z, hostile: !!m.angry, calm: 0, reset: rand(...GUARD_RESET), back: false };
     list.push(m);
     return m;
   }
@@ -721,6 +723,95 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     list.splice(list.indexOf(m), 1);
   }
 
+  // ---------- finding the way ----------
+  // Is the step from `m` along heading `h` blocked? Monsters stay out of the water, caves they
+  // weren't in, the safe zones round the waystones, land with buildings on it or that belongs to a
+  // nation, and walls, fences, trees and rocks. Gives back what is in the way (true: the land
+  // itself), or null with the spot it would step to in `to`.
+  const to = { x: 0, z: 0, y: 0 };
+  function blockedTo(m, h, step) {
+    const nx = m.x + Math.sin(h) * step, nz = m.z + Math.cos(h) * step;
+    const s = sample(nx, nz, tmp);
+    if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
+      || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))) return true;
+    const wall = wallAhead(m, nx, nz, h);
+    if (wall) return wall;
+    const ny = feet(nx, nz, m.y, s.h);
+    if (m.floorY != null && Math.abs(ny - m.floorY) > 1.2) return true; // (it keeps to its own floor)
+    to.x = nx; to.z = nz; to.y = ny;
+    return null;
+  }
+  // Walk `m` towards heading `want`. When something is in the way (a tree, a wall, water) it tries a
+  // little to one side, then the other, then further, keeping to the side it went round last time,
+  // so it walks round the thing instead of into it. Gives back how fast it really went (0: stuck).
+  const SIDESTEP = [0, 0.45, 0.9, 1.35, 1.8, 2.3];
+  function walk(m, want, speed, dt) {
+    if (m.blockT > 0) { m.blockT -= dt; return 0; }
+    const side = m.side || 1;
+    for (let i = 0; i < SIDESTEP.length * 2 - 1; i++) {
+      const k = SIDESTEP[(i + 1) >> 1] * (i % 2 ? side : -side);
+      const hit = blockedTo(m, want + k, speed * dt);
+      if (!hit) {
+        if (k) m.side = Math.sign(k);
+        m.x = to.x; m.z = to.z; m.y = to.y;
+        turnTo(m, want + k, 9, dt);
+        m.stuck = 0;
+        return speed;
+      }
+      // a charging wolf or bear crashes into what's in its way (and may break a fence)
+      if (!i && hit !== true && m.kind.animal && speed >= 5 && !(m.crashT > 0)) { m.crashT = 0.8; onCrash?.(m, hit, speed); }
+    }
+    // boxed in: it waits a moment and tries round the other side
+    m.side = -side; m.blockT = 0.4; m.stuck = (m.stuck || 0) + 0.4;
+    return 0;
+  }
+  // Out in the wild a monster walks from spot to spot round the place it first stood, stopping at
+  // each to look about for a while
+  const ROAM = 18;
+  function roam(m, dt) {
+    const r = (m.roam ||= { x: m.x, z: m.z, tx: m.x, tz: m.z, wait: rand(0.5, 3), left: 0, want: m.heading });
+    if (r.wait > 0) {
+      r.wait -= dt;
+      if (r.wait > 0) return 0;
+      pickRoam(m, r);
+    }
+    r.left -= dt;
+    const dx = r.tx - m.x, dz = r.tz - m.z;
+    if (Math.hypot(dx, dz) < 1 || r.left <= 0 || m.stuck > 1.5) { r.wait = rand(2, 6); m.stuck = 0; return 0; }
+    r.want = Math.atan2(dx, dz);
+    return m.speed * 0.45;
+  }
+  function pickRoam(m, r) {
+    const inCave = !!isInsideCave?.(m.x, m.z);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2, d = m.storey || m.floorY != null ? rand(2, 5) : rand(5, ROAM);
+      const x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d;
+      const s = sample(x, z, tmp);
+      if (s.h <= s.water + 0.3 || !!isInsideCave?.(x, z) !== inCave || (!m.kind.royal && safeZoneAt(x, z))) continue;
+      r.tx = x; r.tz = z; r.left = (d / (m.speed * 0.45)) * 2 + 3;
+      return;
+    }
+    r.tx = r.x; r.tz = r.z; r.left = 20; // (nowhere better: back to where it started)
+  }
+  // ---------- guards ----------
+  // A guard goes no further than GUARD_REACH from its post after anyone. A Royal Guard turns on an
+  // outsider (anyone who isn't a monster) who comes within GUARD_WARN of it. Left in peace for 5 to
+  // 10 minutes after a fight, a guard is fresh again: its wounds healed and its temper back to what
+  // it was (world.js brings back the guards that fell, after the same wait).
+  const GUARD_REACH = 30, GUARD_WARN = 14;
+  const GUARD_RESET = [300, 600];
+  function guardWatch(m, dt, p, dist, other) {
+    const P = m.post;
+    const away = Math.hypot(m.x - P.x, m.z - P.z);
+    if (P.back && away < 1.5) P.back = false;
+    if (!P.back && away > GUARD_REACH) { P.back = true; m.hurtBy = false; }
+    if (P.back) { m.angry = false; return; }
+    if (m.state !== 'chase' && !(m.hurt > 0)) P.calm += dt;
+    else if (P.calm) { P.calm = 0; P.reset = rand(...GUARD_RESET); }
+    if (P.calm > P.reset && (m.hp < m.maxHp || m.hurtBy || m.angry !== P.hostile)) { m.hp = m.maxHp; m.tag.draw(1); m.hurtBy = false; m.angry = P.hostile; }
+    if (!m.angry) m.angry = P.hostile || (!!m.kind.watch && !p.dead && !p.monster && !other && dist < GUARD_WARN);
+  }
+
   function update(dt, t) {
     const p = getPlayer();
     spawnTimer -= dt;
@@ -795,67 +886,57 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         if (!p.dead && (dist < 13 || m.hurtBy)) spring(m.pack);
         else { animate(m, t, 0); continue; }
       }
-      // by day only angry monsters come for you; at night they all do. They notice you from afar
-      // and creep closer before they charge; an ambusher that has sprung tracks you down.
+      // a guard fights whoever strikes it (a Royal Guard also anyone who isn't a monster coming close
+      // to its post), never strays far from its post, and walks back to it once the fight is over
+      if (m.post) guardWatch(m, dt, p, dist, other);
+      // by day only angry monsters come for you; at night they all do (but not guards, which keep
+      // to their orders). They notice you from afar and creep closer before they charge; an ambusher
+      // that has sprung tracks you down.
       const sense = m.hunting ? 140 : m.raid ? 45 : m.state === 'chase' ? 40 : night ? NOTICE + 10 : NOTICE;
-      const chase = (m.angry || night) && !p.dead && !hidden && dist < sense;
-      const stalk = !chase && m.angry && !p.dead && !hidden && dist < STALK;
+      const seen = !hidden || (m.post && m.kind.royal && !otherFloor); // (a Royal Guard sees you inside its own city too)
+      const chase = (m.angry || (night && !m.post)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : sense);
+      const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
       const baited = m.kind.animal ? lureMove(m, dt, p, dist, dx, dz) : -1;
+      let want = m.heading;
       if (baited >= 0) {
         m.state = 'wander';
         speed = baited;
       } else if (stalk) {
         m.state = 'stalk';
-        m.heading = Math.atan2(dx, dz);
+        want = Math.atan2(dx, dz);
         speed = m.speed * 0.5;
       } else if (chase) {
         m.state = 'chase';
-        m.heading = Math.atan2(dx, dz);
+        want = Math.atan2(dx, dz);
         const reach = m.radius + p.radius + 0.6;
         if (dist > reach) speed = m.speed * 1.25;
+        else m.heading = want; // (face who it strikes)
         m.attackCd -= dt;
         if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) {
           m.attackCd = 1.6;
           m.lunge = 0.3;
           if (!other) onHitPlayer(m);
         }
-      } else if (!stalk && m.guard) {
-        // guards hold their post, watching the way in
+      } else if (m.post) {
+        // back to its post, then it stands facing the way in
         m.state = 'wander';
-        m.heading = m.guard.heading;
-      } else if (!stalk && m.leash && Math.hypot(m.leash.x - m.x, m.leash.z - m.z) > m.leash.r) {
+        const hx = m.post.x - m.x, hz = m.post.z - m.z, hd = Math.hypot(hx, hz);
+        if (hd > 0.8) { want = Math.atan2(hx, hz); speed = Math.min(m.speed * 0.8, hd * 2); } else turnTo(m, m.guard.heading, 3, dt);
+      } else if (m.leash && Math.hypot(m.leash.x - m.x, m.leash.z - m.z) > m.leash.r) {
         // (monsters attacking a town keep close to it: back they go)
         m.state = 'wander';
-        m.heading = Math.atan2(m.leash.x - m.x, m.leash.z - m.z);
+        want = Math.atan2(m.leash.x - m.x, m.leash.z - m.z);
         speed = m.speed * 0.6;
-      } else if (!stalk) {
+      } else {
         m.state = 'wander';
-        m.timer -= dt;
-        if (m.timer <= 0) { m.timer = 2 + Math.random() * 4; m.walking = Math.random() < 0.6; m.heading += (Math.random() - 0.5) * 2.5; }
-        if (m.walking) speed = m.speed * 0.45;
+        speed = roam(m, dt);
+        want = m.roam.want;
       }
       // frost slows a monster to half speed for a while
       if (m.slow > 0) { m.slow -= dt; speed *= 0.5; }
       // a pinned monster (a skill or spell that holds it) can't move or strike until it breaks free
       if (m.stun > 0) { m.stun -= dt; speed = 0; }
-      if (speed > 0) {
-        const nx = m.x + Math.sin(m.heading) * speed * dt;
-        const nz = m.z + Math.cos(m.heading) * speed * dt;
-        const s = sample(nx, nz, tmp);
-        // monsters stay out of the water, caves they weren't in, the safe zones round the waystones,
-        // and land with buildings on it or that belongs to a nation
-        let blocked = s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z)) || (!m.kind.royal && safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z))
-          || (!m.kind.royal && wardedAt(nx, nz) && !wardedAt(m.x, m.z))
-          || wallAhead(m, nx, nz);
-        const ny = blocked ? 0 : feet(nx, nz, m.y, s.h);
-        if (!blocked && m.floorY != null && Math.abs(ny - m.floorY) > 1.2) blocked = true; // (it keeps to its own floor)
-        if (!blocked) { m.x = nx; m.z = nz; m.y = ny; } else {
-          // a charging wolf or bear crashes into what's in its way (and may break a fence)
-          const wall = m.kind.animal && speed >= 5 && !(m.crashT > 0) && blocked !== true ? blocked : null;
-          if (wall) { m.crashT = 0.8; onCrash?.(m, wall, speed); }
-          m.heading += Math.PI * 0.7;
-        }
-      }
+      if (speed > 0) speed = walk(m, want, speed, dt);
       unstick(m);
       if (m.crashT > 0) m.crashT -= dt;
       m.hurt = Math.max(0, m.hurt - dt);
@@ -982,7 +1063,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   // `how`: the kind of blow (deaths.js howOf), and whether it was a hard one (a crit, or a big share
   // of its health), for what it does to the body
   function hit(m, dmg, how = 'blunt', strong = false) {
-    if (m.dead) return null;
+    if (m.dead || m.shielded?.()) return null;
     if (m.ghost) { onNet?.('mobhit', { o: m.ghost.owner, n: m.ghost.nid, d: Math.round(dmg), how: String(how || 'blunt') }); m.lastHow = String(how || 'blunt').slice(0, 12); }
     if (m.nid && !m.ghost) m.lastHow = String(how || 'blunt').slice(0, 12);
     const before = m.hp;

@@ -1025,8 +1025,6 @@ const previewSocial = {
       d.bounties = [...bounties.values()];
       // parties and guilds: the newest copy wins
       if (remote.groups && (remote.groups.t || 0) > (d.groups?.t || 0)) d.groups = remote.groups;
-      // trades between players: the newest copy wins
-      if (remote.trades && (remote.trades.t || 0) > (d.trades?.t || 0)) d.trades = remote.trades;
       // the cults and the Order: the newest copy wins
       if (remote.cults && (remote.cults.t || 0) > (d.cults?.t || 0)) d.cults = remote.cults;
       storage.set('ar.preview.social', JSON.stringify(d));
@@ -1289,13 +1287,52 @@ export async function groupsAct(body) {
 }
 
 // ---------- trading between players (see data/trade.mjs) ----------
+// Preview: the trades are one small document of their own in the page's database, written at once
+// after each change (not on the 2.5 s delay the rest of the social data uses). The two players
+// change it in turn within seconds, so a delayed write let one player's change overwrite the
+// other's, and the trade never got anywhere. Only this small document is read at each check.
+const previewTrades = {
+  load() { try { return JSON.parse(storage.get('ar.preview.trades')) || null; } catch { return null; } },
+  keep(s) { storage.set('ar.preview.trades', JSON.stringify(s)); },
+  async sync() {
+    if (!cloud) return;
+    try {
+      const snap = await cloud.doc('world/trades').get();
+      const remote = snap.exists ? snap.data() : null, local = this.load();
+      if (!remote || !Array.isArray(remote.list)) return;
+      // the newer copy wins, but a Confirm (or a "taken") the older copy has for the same offers is
+      // kept, so two players pressing Confirm at nearly the same moment both count
+      const remoteWins = (remote.t || 0) > (local?.t || 0);
+      const [win, lose] = remoteWins ? [remote, local] : [local, remote];
+      let added = false;
+      for (const t of win.list) {
+        const o = lose?.list?.find((x) => x.id === t.id && x.v === t.v);
+        if (!o) continue;
+        const ok = { ...o.ok, ...t.ok }, taken = { ...o.taken, ...t.taken };
+        if (Object.keys(ok).length + Object.keys(taken).length === Object.keys(t.ok || {}).length + Object.keys(t.taken || {}).length) continue;
+        t.ok = ok; t.taken = taken; added = true;
+        if (t.state === 'open' && ok.a && ok.b) { t.state = 'done'; t.doneAt = t.t; }
+      }
+      if (remoteWins) this.keep(remote);
+      if (added) { win.t = Date.now(); await this.save(win); } // (then the other player's game sees it too)
+    } catch { /* stay with what this browser has */ }
+  },
+  async save(s) {
+    this.keep(s);
+    if (!cloud) return;
+    await pushing.get('world/trades'); // one write at a time
+    const p = cloud.doc('world/trades').set(JSON.parse(JSON.stringify(s))).catch((e) => console.warn('Cloud save failed', e?.code || e));
+    pushing.set('world/trades', p);
+    await p;
+  },
+};
 // The preview page has nobody else in it, so there a trade is between two accounts of the owner's
 // (on two devices); standing close together isn't checked there.
 export async function tradeView() {
   if (await isPreviewMode()) {
     const T = await import('./data/trade.mjs');
-    await previewSocial.sync();
-    return { ok: true, ...T.view(previewSocial.load().trades || T.emptyTrades(), previewMe().username, Date.now()) };
+    await previewTrades.sync();
+    return { ok: true, ...T.view(previewTrades.load() || T.emptyTrades(), previewMe().username, Date.now()) };
   }
   return request('api/trade');
 }
@@ -1304,9 +1341,9 @@ export async function tradeAct(body) {
   if (await isPreviewMode()) {
     const T = await import('./data/trade.mjs');
     const { ITEMS } = await import('./data/items.mjs');
-    await previewSocial.sync();
-    const me = previewMe(), d = previewSocial.load(), now = Date.now();
-    const s = d.trades || T.emptyTrades();
+    await previewTrades.sync();
+    const me = previewMe(), now = Date.now();
+    const s = previewTrades.load() || T.emptyTrades();
     const id = String(body.id || '');
     let r;
     if (body.action === 'ask') {
@@ -1333,8 +1370,7 @@ export async function tradeAct(body) {
     else r = { error: 'Do what?' };
     if (r.error) throw new Error(r.error);
     s.t = now;
-    d.trades = s;
-    previewSocial.save(d);
+    await previewTrades.save(s);
     return { ok: true, done: !!r.done, ...T.view(s, me.username, now) };
   }
   return request('api/trade', { method: 'POST', body });
