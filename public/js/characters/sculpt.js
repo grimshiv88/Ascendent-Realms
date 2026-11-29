@@ -26,7 +26,7 @@ const JOINTS = {
     shoulder: [0.11, 0.655, 0.03], elbow: [0.15, 0.5, 0.03], wrist: [0.17, 0.42, 0.05],
     hip: [0.06, 0.39, 0.03], knee: [0.09, 0.21, 0.06], ankle: [0.1, 0.06, 0.04],
     eyes: [0.032, 0.84, 0.12], wing: [0.07, 0.68, -0.06], tail: [0, 0.35, -0.05], tailEnd: [0, 0.08, -0.15],
-    broaden: 0, chestR: 0.11, eyeR: 0.006,
+    broaden: 0, chestR: 0.11, eyeR: 0.006, bareHead: true, // a crown of horns: no room for a helm or hat
   },
 };
 
@@ -218,6 +218,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   const palette = REGIONS[race].map((r) => new THREE.Color(colors[r] || '#808080'));
   const at = new THREE.Vector3(), wingAt = J.wing && new THREE.Vector3(...J.wing), tailAt = J.tail && new THREE.Vector3(...J.tail);
   const shoulderAt = new THREE.Vector3(...J.shoulder);
+  const part = new Uint8Array(S.nv); // which bone mostly moves each vertex (for armour covers)
   for (let i = 0; i < S.nv; i++) {
     const x = S.pos[i * 3], y = S.pos[i * 3 + 1], z = S.pos[i * 3 + 2];
     const k = broad(y);
@@ -250,6 +251,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
     if (g === WING || g === TAIL) arm = 0;
     const leg = g === WING || g === TAIL ? 0 : (1 - arm) * (1 - smooth(J.hips[1] - 0.04, J.hips[1] + 0.02, y));
     const body = g === WING || g === TAIL ? 0 : 1 - arm - leg;
+    part[i] = g === WING || g === TAIL ? OTHER : arm > 0.5 ? (y < J.elbow[1] ? FORE : UPPER) : leg > 0.5 ? (y < J.knee[1] ? SHIN : THIGH) : y > chinY ? HEAD : TORSO;
     if (arm > 0) {
       const fore = 1 - smooth(J.elbow[1] - 0.03, J.elbow[1] + 0.03, y);
       w.push([B(arms[side].shoulder), arm * (1 - fore)], [B(arms[side].elbow), arm * fore]);
@@ -343,7 +345,134 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   root.userData.height = H;
   // the arms already rest a little out from the body (armRest), so the animation doesn't push them further
   const tail = tails.length ? { userData: { parts: tails } } : null;
-  return { root, H, wingBones: wings, tail, bulk: 1.4, muscle: 0.5, muscleParts: [], hips, spine, neck, head, headR: J.headR * H, chest, arms, legs, torsoLen: tl, sculpt: mesh, sculpted: true, shirt: true, armRest: 0.12, backZ: H * 0.2, padScale: 1.7 };
+  const fit = sculptFit(race, H, broad(0), v3, { head, arms });
+  // a skinned cover for one armour slot, in the armour's material (see COVER above)
+  const cover = (slot, mat) => {
+    const m = new THREE.SkinnedMesh(coverGeo(`${race}|${H}|${stage}`, slot, race, geo, part, H), mat);
+    m.castShadow = true;
+    m.frustumCulled = false;
+    root.add(m);
+    m.bind(mesh.skeleton, mesh.bindMatrix);
+    bonesRelative(m);
+    return m;
+  };
+  return { root, H, fit, cover, wingBones: wings, tail, bulk: 1.4, muscle: 0.5, muscleParts: [], hips, spine, neck, head, headR: J.headR * H, chest, arms, legs, torsoLen: tl, sculpt: mesh, sculpted: true, shirt: true, armRest: 0.12, backZ: H * 0.2, padScale: 1.7 };
+}
+
+// ---------- armour on a sculpt ----------
+// A sculpted body wears armour as a second skin: the parts of its own surface that a piece covers
+// (the tunic and sleeves for body armour, the trousers, the boots), lifted a little and drawn in
+// the armour's material. So it fits exactly, folds and all, and bends with the body. Which parts
+// those are is told by what each vertex is (`r`, a region name), which bone moves it (`part`) and
+// how high it sits (`y`, as a share of the body's height).
+const TORSO = 0, HEAD = 1, UPPER = 2, FORE = 3, THIGH = 4, SHIN = 5, OTHER = 6;
+const COVER = {
+  dwarf: {
+    body: ({ r }) => r === 'tunic' || r === 'sleeves' || r === 'belt' || r === 'leather',
+    legs: ({ r }) => r === 'trousers',
+    feet: ({ r }) => r === 'boots',
+  },
+  dragon: {
+    body: ({ r, part, y }, J) => (r === 'scales' || r === 'belly') && ((part === TORSO && y > J.hips[1] && y < J.neck[1] + 0.02) || ((part === UPPER || part === FORE) && y > J.wrist[1] + 0.015)),
+    legs: ({ r, part, y }, J) => (r === 'scales' || r === 'belly') && (part === THIGH || part === SHIN) && y > J.ankle[1] + 0.03 && y < J.hip[1] - 0.02,
+    feet: ({ r, part, y }, J) => r === 'scales' && part === SHIN && y <= J.ankle[1] + 0.045,
+  },
+};
+const covers = new Map();
+// The shape of one slot's cover for a body. Bodies of the same race, size and stage share it.
+function coverGeo(key, slot, race, body, part, H) {
+  const k = `${key}|${slot}`;
+  if (covers.has(k)) return covers.get(k);
+  const S = loaded[race], J = JOINTS[race], names = REGIONS[race], keep = COVER[race][slot];
+  const { nv } = S, src = body.attributes.position.array;
+  const on = new Uint8Array(nv), v = {};
+  for (let i = 0; i < nv; i++) { v.r = names[S.region[i]]; v.part = part[i]; v.y = S.pos[i * 3 + 1]; on[i] = keep(v, J) ? 1 : 0; }
+  const index = [], all = body.index.array;
+  // a face with even one corner in the piece is kept: its other corners stay down on the body,
+  // so the edge of the piece closes onto the surface instead of ending in a ragged gap
+  for (let f = 0; f < all.length; f += 3) if (on[all[f]] || on[all[f + 1]] || on[all[f + 2]]) index.push(all[f], all[f + 1], all[f + 2]);
+  // lifted off the body along its own surface; boots over trousers over nothing, the tunic over both
+  const lift = H * (slot === 'body' ? 0.011 : slot === 'feet' ? 0.009 : 0.007);
+  const pos = new Float32Array(src), uv = new Float32Array(nv * 2);
+  for (let i = 0; i < nv; i++) {
+    if (on[i]) for (let c = 0; c < 3; c++) pos[i * 3 + c] += S.nor[i * 3 + c] * lift;
+    uv[i * 2] = (src[i * 3] + src[i * 3 + 2]) / H * 16; uv[i * 2 + 1] = src[i * 3 + 1] / H * 16;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  for (const name of ['normal', 'skinIndex', 'skinWeight']) geo.setAttribute(name, body.attributes[name]);
+  geo.setIndex(index);
+  geo.boundingSphere = body.boundingSphere;
+  covers.set(k, geo);
+  return geo;
+}
+
+// What the loose pieces (a helm, shoulder caps, a shield) need to know about a sculpt,
+// read off the model once per race in shares of its height: the head as stacked rings (half-width,
+// depth to the front, depth to the back), and how thick the arm is.
+function measure(race) {
+  const S = loaded[race], J = JOINTS[race];
+  if (S.measure) return S.measure;
+  const horn = REGIONS[race].indexOf('horn');
+  const { nv, pos, region, group } = S;
+  const armTo = J.armTo ?? J.shoulder[0] + 0.04;
+  const head = [];
+  let top = 0;
+  // (only what is close round the head joint counts: not horns, and not wings that rise behind it)
+  const reach = J.headR * 1.7;
+  const skull = (i) => region[i] !== horn && group[i] !== WING && Math.abs(pos[i * 3]) < reach && Math.abs(pos[i * 3 + 2] - J.head[2]) < reach;
+  for (let i = 0; i < nv; i++) if (skull(i) && pos[i * 3 + 1] > top) top = pos[i * 3 + 1];
+  const brow = J.eyes[1] + J.eyeR * 3.2;
+  const ys = [J.head[1] - J.headR * 0.5, J.head[1] - J.headR * 0.15, brow - 0.012];
+  for (let k = 0; k < 7; k++) ys.push(brow + (top - 0.006 - brow) * (k / 6));
+  for (const y of ys) {
+    let rx = 0, zf = -1e9, zb = 1e9;
+    for (let i = 0; i < nv; i++) {
+      if (Math.abs(pos[i * 3 + 1] - y) > 0.01 || !skull(i)) continue;
+      rx = Math.max(rx, Math.abs(pos[i * 3])); zf = Math.max(zf, pos[i * 3 + 2]); zb = Math.min(zb, pos[i * 3 + 2]);
+    }
+    head.push({ y: y - J.head[1], rx, zf: zf - J.head[2], zb: J.head[2] - zb });
+  }
+  // below the brow the helm follows the skull, not the nose and beard
+  for (let i = 0; i < 3; i++) { head[i].zf = head[3].zf; head[i].rx = Math.min(head[i].rx, head[3].rx * 1.08); head[i].zb = Math.min(head[i].zb, head[3].zb * 1.15); }
+  // arms: how far the surface sits from the line between two joints, near its top and its bottom
+  // (`cap`, in head sizes, leaves out anything too far off to be the arm)
+  const limb = (a, b, cap) => {
+    const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], L2 = ax * ax + ay * ay + az * az;
+    const near = [], far = [];
+    for (let i = 0; i < nv; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      if (x <= 0 || !(group[i] === ARM || (group[i] === 0 && x > armTo - 0.01))) continue;
+      const t = ((x - a[0]) * ax + (y - a[1]) * ay + (z - a[2]) * az) / L2;
+      if (t < 0.12 || t > 0.9) continue;
+      const d = Math.hypot(x - a[0] - ax * t, y - a[1] - ay * t, z - a[2] - az * t);
+      if (d < cap * J.headR) (t < 0.5 ? near : far).push(d);
+    }
+    const pct = (arr, fallback) => (arr.length > 12 ? arr.sort((p, q) => p - q)[Math.floor(arr.length * 0.9)] : fallback);
+    const r2 = pct(far, cap * J.headR * 0.5);
+    return { r1: Math.min(pct(near, r2 * 1.2), r2 * 1.25), r2 };
+  };
+  S.measure = {
+    head, top: top - J.head[1], brow: brow - J.head[1],
+    upper: limb(J.shoulder, J.elbow, 0.8), fore: limb(J.elbow, J.wrist, 0.75),
+  };
+  return S.measure;
+}
+
+// Those measurements for one body: `H` metres tall and `k` times as broad below the chin
+function sculptFit(race, H, k, v3, { head, arms }) {
+  const M = measure(race), J = JOINTS[race];
+  const seg = (on, a, b, side, m) => {
+    const from = v3(a, side), to = v3(b, side);
+    return { on, dir: to.clone().sub(from).normalize(), len: from.distanceTo(to), r1: m.r1 * H * k, r2: m.r2 * H * k };
+  };
+  return {
+    H,
+    head: J.bareHead ? null : { on: head, r: J.headR * H, rings: M.head.map((r) => ({ y: r.y * H, rx: r.rx * H, zf: r.zf * H, zb: r.zb * H, cz: 0 })), top: M.top * H, brow: M.brow * H },
+    boxy: 0.1, // a sculpted head is squarer than an egg; a helm leaves room at the corners
+    arms: arms.map((a) => ({ side: a.side, pad: { on: a.shoulder.parent, r: M.upper.r1 * H * k }, fore: seg(a.elbow, J.elbow, J.wrist, a.side, M.fore) })),
+  };
 }
 
 // Inside buildings (and in caves) you are more than a thousand kilometres from the middle of the
@@ -363,7 +492,10 @@ function keepSharp(mesh) {
     }
     if (this.boneTexture) this.boneTexture.needsUpdate = true;
   };
+  bonesRelative(mesh);
+}
+// (the bones are already relative to the body, so nothing more is taken off in the shader)
+function bonesRelative(mesh) {
   const update = mesh.updateMatrixWorld.bind(mesh);
-  // (the bones are already relative to the body, so nothing more is taken off in the shader)
   mesh.updateMatrixWorld = (force) => { update(force); mesh.bindMatrixInverse.identity(); };
 }
