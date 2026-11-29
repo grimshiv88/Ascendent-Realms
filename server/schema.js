@@ -225,6 +225,8 @@ CREATE TABLE IF NOT EXISTS presence (
 CREATE INDEX IF NOT EXISTS presence_place_at ON presence (place, at);
 -- the dragon, wyvern or hatchling with them (see cleanPet in public/js/data/presence.mjs)
 ALTER TABLE presence ADD COLUMN IF NOT EXISTS pet TEXT;
+-- the latest change the game's owner made to this player's character (the game takes it in live, see adminChanged)
+ALTER TABLE presence ADD COLUMN IF NOT EXISTS admin_rev INTEGER NOT NULL DEFAULT 0;
 
 -- Colosseum fights (see server/arena.js): a challenge, a fight waiting for both, a fight on, or one over.
 -- 'friendly' duels and 'cup' fights of the Weekly Championship. The server keeps both fighters' HP.

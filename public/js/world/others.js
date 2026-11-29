@@ -13,10 +13,13 @@ import { buildBeast, animateBeast } from './beasts.js';
 import { animateAnimal } from './animalbody.js';
 import { saddledAnimal, poseRide, seatRider } from './riding.js';
 import { MOUNTS } from '../data/mounts.mjs';
+import { BOATS } from '../data/boats.mjs';
+import { buildBoat, poseBoat } from './boats.js';
 
-// a player's dragon, wyvern, hatchling ('h:<kind>') or saddled horse, donkey or camel ('m:<kind>'),
-// drawn like the real thing
+// a player's dragon, wyvern, hatchling ('h:<kind>'), saddled horse, donkey or camel ('m:<kind>') or the
+// boat they sail ('b:<kind>'), drawn like the real thing
 function makePet(k) {
+  if (k.startsWith('b:')) return BOATS[k.slice(2)] ? { k, root: buildBoat(k.slice(2)), boat: true } : null;
   if (k.startsWith('m:')) {
     const id = k.slice(2);
     if (!MOUNTS[id] || MOUNTS[id].beast) return null;
@@ -217,10 +220,11 @@ export function createOthers(scene, hooks = {}) {
           q.air += ((q.to?.air || 0) - q.air) * k;
           if (q.hatch) q.root.scale.setScalar(q.to?.s || q.base);
           q.root.position.set(q.x, q.y, q.z);
+          const v = Math.hypot(q.x - was.x, q.z - was.z) / Math.max(dt, 1e-3);
+          if (q.boat) { poseBoat(q.root, t, dt, q.to?.s || 0, q.h, v); continue; }
           q.root.rotation.y = q.h;
           // on a horse: their legs down its sides, feet in its stirrups (fitted once to their body)
           if (astride && q.steed) seatRider(o.body, q.root);
-          const v = Math.hypot(q.x - was.x, q.z - was.z) / Math.max(dt, 1e-3);
           if (q.steed) animateAnimal(q.root, t, astride ? o.speed : v);
           else animateBeast(q.root, t, { air: o.pose === 'fly' ? 6 : o.pose === 'ride' ? 0 : q.air, speed: q.air > 0.8 ? 0 : v });
         }
