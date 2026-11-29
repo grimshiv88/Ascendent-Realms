@@ -3,6 +3,7 @@ import { RACES } from './data/game-data.mjs';
 import { sharedNotices } from './notices.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
+import { createLoading } from './loading.js';
 import * as api from './api.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
@@ -137,13 +138,23 @@ api.resume().then((r) => {
 
 // Clouds roll in from both sides, the next screen loads behind them, then they roll away.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function cloudTransition(loadNext) {
+// While they are closed the loading screen (loading.js) shows how far along the world is, and the
+// clouds only part once it is truly ready.
+const loading = createLoading($('clouds'));
+async function cloudTransition(loadNext, text) {
   const clouds = $('clouds');
   clouds.classList.add('closed');
+  loading.open(text);
   await wait(1300);
-  await Promise.all([loadNext(), wait(1200)]);
-  clouds.classList.remove('closed');
+  try {
+    await Promise.all([loadNext(), wait(1200)]);
+    await loading.finish();
+  } finally {
+    loading.close();
+    clouds.classList.remove('closed');
+  }
 }
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
 // After signing in: character creation for a new account, otherwise straight into the world.
 let myAccount = null; // the signed-in account (its email and 2-step sign-in, for Settings)
@@ -154,13 +165,14 @@ function enterRealm({ account }) {
   myAccount = account;
   useAccountKeys(account.keys, sendKeys);
   return cloudTransition(async () => {
+    if (account.character) loading.step('self', 0);
     await sculptsReady; // the sculpted bodies, so characters are built from them
     intro.stop();
     $('scene').classList.add('hidden');
     $('ui').classList.add('hidden');
-    if (account.character) await startGame(account.character);
+    if (account.character) { loading.step('self', 0.6); await nextPaint(); await startGame(account.character); }
     else openCreation(account.username);
-  });
+  }, account.character ? 'Loading the realm' : 'Opening character creation');
 }
 
 let creator = null;
@@ -176,6 +188,8 @@ function openCreation(username) {
     },
     async onEnter(character) {
       await cloudTransition(async () => {
+        loading.step('self', 0.3);
+        await nextPaint();
         creator.close();
         $('creator-root').classList.add('hidden');
         await startGame(character);
@@ -2009,7 +2023,7 @@ function startGame(character) {
   runJourney();
   openPanel('welcome');
   // the loading clouds stay up until the world has caught up (see world.settle)
-  return world.settle?.() || Promise.resolve();
+  return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }
 
 // The region name fades in at the top of the screen when you enter a new area

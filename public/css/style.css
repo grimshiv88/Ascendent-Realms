@@ -218,19 +218,76 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 #clouds.closed .cloud-bank.left { transform: translateX(0); }
 #clouds.closed .cloud-bank.right { transform: translateX(0) scaleX(-1); }
 
-#loading {
+/* The loading screen over the closed clouds (loading.js): a ring that fills one notch per step,
+   inked in the brown of an old map so it reads on the pale clouds */
+#loading-screen {
+  --ld-ink: #3a2a12;
+  --ld-gold: #a8760f;
+  --ld-gold-hi: #e2b23c;
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  font-size: 1.2rem;
-  letter-spacing: 0.2em;
-  color: #6b5320;
+  width: min(420px, calc(100vw - 32px));
+  transform: translate(-50%, -46%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 16px 30px;
+  color: var(--ld-ink);
   opacity: 0;
-  transition: opacity 0.4s;
+  transition: opacity 0.45s, transform 0.6s cubic-bezier(.2, .8, .2, 1);
 }
-#clouds.closed #loading { opacity: 1; transition-delay: 0.8s; }
+/* a soft clearing in the clouds behind the words, so they never sit on a bright puff's edge */
+#loading-screen::before {
+  content: '';
+  position: absolute;
+  inset: -40px -60px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(244, 242, 248, 0.96), rgba(244, 242, 248, 0.75) 60%, rgba(244, 242, 248, 0));
+}
+#clouds.closed #loading-screen.open { opacity: 1; transform: translate(-50%, -50%); transition-delay: 0.7s; }
+.ld-ring { width: 132px; height: 132px; overflow: visible; }
+.ld-track { fill: none; stroke: rgba(58, 42, 18, 0.14); stroke-width: 3; }
+.ld-fill { fill: none; stroke: var(--ld-gold); stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease-out; }
+.ld-notch { fill: #f4f2f8; stroke: rgba(58, 42, 18, 0.35); stroke-width: 1.6; transition: fill 0.3s, stroke 0.3s; }
+.ld-notch.now { stroke: var(--ld-gold); }
+.ld-notch.done { fill: var(--ld-gold-hi); stroke: var(--ld-gold); }
+.ld-star { fill: var(--ld-ink); opacity: 0.85; transform-box: view-box; transform-origin: 70px 70px; animation: ld-turn 14s linear infinite; }
+.ld-star .ld-star-small { fill: var(--ld-gold); opacity: 0.9; }
+@keyframes ld-turn { to { transform: rotate(360deg); } }
+.ld-name {
+  margin: 18px 0 0;
+  font: 700 1.55rem/1.1 'Cinzel Decorative', 'Cinzel', serif;
+  letter-spacing: 0.06em;
+  color: var(--ld-ink);
+}
+.ld-step {
+  margin: 10px 0 0;
+  min-height: 1.4em;
+  font: italic 1.05rem/1.4 Georgia, 'Times New Roman', serif;
+  color: #5a4420;
+}
+.ld-tip {
+  margin: 22px 0 0;
+  max-width: 34ch;
+  min-height: 2.9em;
+  font: 0.92rem/1.45 Georgia, 'Times New Roman', serif;
+  color: rgba(58, 42, 18, 0.72);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.ld-tip.in { opacity: 1; }
+@media (max-height: 420px) {
+  #loading-screen { padding-top: 12px; }
+  .ld-ring { width: 88px; height: 88px; }
+  .ld-name { font-size: 1.2rem; margin-top: 10px; }
+  .ld-tip { margin-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-star { animation: none; }
+  #loading-screen, .ld-fill { transition-duration: 0.01s; }
+}
 
 #preview-note {
   position: fixed;
