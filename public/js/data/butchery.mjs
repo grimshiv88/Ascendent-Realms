@@ -5,7 +5,7 @@
 // full meat on a body is its kind's usual `cuts` times grow squared, so a huge old stag gives
 // about twice what a small young one does.
 //
-// The blade: a Halal Butcher wastes nothing. Cutting it up yourself, you keep only a share of
+// The blade: a Butcher wastes nothing. Cutting it up yourself, you keep only a share of
 // that full meat, by the tool you cut with:
 //   - its kind: a knife is made for the job, a dagger nearly so, a sword is long and clumsy for
 //     it, and an axe hacks the meat to pieces

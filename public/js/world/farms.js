@@ -1,6 +1,6 @@
 // A farmstead (see data/farms.mjs): a fenced vegetable field in rows (carrots, cabbages, wheat,
 // lettuce, potatoes, onions, pumpkins, turnips), a pen of farm animals and a chicken yard, a red
-// barn with hay bales, the farmer's Farm Stand, the Halal Butcher's shed and a cooking fire.
+// barn with hay bales, the farmer's Farm Stand, the Butcher's shed and a cooking fire.
 // The animals themselves are spawned by world.js (creatures), penned in by `pens`.
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
@@ -354,7 +354,7 @@ function stall(g, solid, toW, S, label, colors, goods) {
 
 function butcherShed(g, solid, toW) {
   const S = LAYOUT.butcher;
-  const s = stall(g, solid, toW, S, 'Halal Butcher', ['#f0ece4', '#2a6a3a'], ['#a83a2a', '#b8483a', '#c8a070']);
+  const s = stall(g, solid, toW, S, 'Butcher', ['#f0ece4', '#2a6a3a'], ['#a83a2a', '#b8483a', '#c8a070']);
   // a shed of boards round the back and sides, up to the cloth (a bare white back wall stood out
   // behind the stall like a loose sheet: Mohammed, 2026-11-29), a chopping block and the cooling room door
   const boards = mat('#6e4e30'), frame = mat('#4a321e');
@@ -432,7 +432,7 @@ export function buildFarm(f) {
   for (const s of solid) s.y = f.flat; // (everything stands on the farm's level ground)
   // the farmer behind the stand and the butcher behind the counter, each facing the buyers
   const npcs = [];
-  for (const [kind, S, name] of [['farmer', LAYOUT.stand, 'Farmer'], ['butcher', LAYOUT.butcher, 'Halal Butcher']]) {
+  for (const [kind, S, name] of [['farmer', LAYOUT.stand, 'Farmer'], ['butcher', LAYOUT.butcher, 'Butcher']]) {
     const body = person(kind), face = S.face || 1;
     body.position.set(S.x, 0, S.z - 0.4 * face);
     body.rotation.y = S.turn || 0;
