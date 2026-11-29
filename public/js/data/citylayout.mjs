@@ -25,6 +25,14 @@ const tier = (id) => TIERS.find((t) => t.id === id);
 // ---------- Castle Hill ----------
 export const PLAZA_R = 34;                       // the plaza round the shrine (paved a little wider)
 export const CASTLE_SPOT = { x: 0, z: -63 };     // the keep's middle; it faces the plaza
+// the castle's plan, in metres from its spot (x across, z towards the plaza): the stone base the
+// keep stands on, the keep's bottom tier, the walled forecourt in front, and the great stairs
+export const CASTLE_PLAN = {
+  base: { x: 27, z0: -21, z1: 13, top: 3 },
+  keep: { w: 46, d: 26, z: -4 },
+  court: { x: 27, z1: 29, wall: 6, gate: 4 },
+  stair: { half: 6, rise: 0.2, run: 0.5, landing: 2.5 },
+};
 export const GUILD_SPOT = { x: -50, z: -40, w: 18, d: 12, h: 9 };
 export const PORTAL_CLEAR = { x: 56, z: -52, r: 14 }; // the city's portal stands here (data/portals.mjs)
 
