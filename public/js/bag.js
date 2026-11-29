@@ -1,11 +1,12 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
 import { MOUNTS } from './data/mounts.mjs';
-import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX } from './data/items.mjs';
+import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
 import { money, MINT } from './data/money.mjs';
+import { withQuality, qualityName, qualityOf, makeOf, inlayOf, clarity } from './data/forging.mjs';
 import { DAY_TEXT } from './data/clock.mjs';
 import { ITEM_GROUPS, ITEM_RANKS, ITEM_TYPES, STONE_RANKS, itemInfo, itemMatches, emptyItemFilter } from './data/itemfilter.mjs';
 
@@ -15,7 +16,8 @@ const keyOf = (e) => e.uid || e.id;
 const pic = (id, plus = 0, cls = 'bag-icon') => `<img class="item-pic" data-icon="${id}" data-plus="${plus}" alt=""><span class="${cls}">${ITEMS[id]?.icon || '?'}</span>`;
 // monster gear goes by another name while its wearer is in humanoid form (set by each window)
 let wearerForm = null;
-const nameOf = (e) => `${ITEMS[e.id] ? evolvedName({ ...ITEMS[e.id], name: formName(ITEMS[e.id], wearerForm) }, e.plus || 0) : e.id}${e.plus ? ` +${e.plus}` : ''}`;
+// a weapon its smith named shows its own name first: "Dawnfang, Fine Iron Sword +2"
+const nameOf = (e) => `${e.nm ? `${e.nm}, ` : ''}${ITEMS[e.id] ? qualityName(evolvedName({ ...ITEMS[e.id], name: formName(ITEMS[e.id], wearerForm) }, e.plus || 0), e.q) : e.id}${e.plus ? ` +${e.plus}` : ''}`;
 // A weapon's rank as a coloured tag
 const rankTag = (it, plus = 0) => { const r = RANKS[rankOf(it, plus)]; return `<span class="rank-tag" style="--rank:${r.color}">${r.name}</span>`; };
 
@@ -94,15 +96,18 @@ export function tabsHtml(active) {
 // "Weapon › Sword", "Armour › Helmet": what an item can be merged with
 const catTag = (it) => { const k = categoryOf(it); return `<span class="cat-tag">${k.cat}${k.sub ? ` › ${k.sub}` : ''}</span>`; };
 
-function describe(it, plus = 0) {
-  if (isGear(it)) return `${catTag(it)} ${describeGear(it, plus)}${it.beast ? `<br><span class="faint">Monster gear · in humanoid form: ${esc(it.human || it.name)}</span>` : ''}`;
+// `q` is how well a piece was forged and `w` the make it was given (see data/forging.mjs): they
+// change its numbers for good. `by` is the Blacksmith who made it, `inl` its inlay.
+const forgedTag = (q, w, by, inl) => { const k = qualityOf(q), pct = Math.round((k.mult - 1) * 100), m = makeOf(w); return `${q ? `<br><span style="color:${k.color}">⚒ ${k.name} forging: ${pct > 0 ? '+' : '−'}${Math.abs(pct)}% strength</span>` : ''}${w ? `<br>⚒ ${m.name} make: ${m.text}` : ''}${inlayOf(inl) ? `<br><span class="inlay-${inl}">◈ ${inlayOf(inl).name} inlay: ${inlayOf(inl).text}</span>` : ''}${by ? `<br><span class="faint">Forged by ${esc(by)}</span>` : ''}`; };
+function describe(it, plus = 0, q = 0, w = 0, by = null, inl = null) {
+  if (isGear(it)) return `${catTag(it)} ${describeGear(it, plus, q, w, inl)}${forgedTag(q, w, by, inl)}${it.beast ? `<br><span class="faint">Monster gear · in humanoid form: ${esc(it.human || it.name)}</span>` : ''}`;
   return describeGear(it, plus);
 }
-function describeGear(it, plus = 0) {
+function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'weapon') {
     const fx = effectText(it, plus);
     const next = [3, 6, 9].find((n) => n > plus);
-    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${upgraded(it.power, plus)} · ${it.speed}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
+    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
   }
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
@@ -112,7 +117,7 @@ function describeGear(it, plus = 0) {
   if (it.kind === 'pet') return '🐣 Follows you everywhere while it is in your bag, and grows up into a beast you can fly';
   if (it.kind === 'stone') return `💠 Skill Stone · set it into Rare or better gear`;
   if (it.kind === 'coating') return `${EFFECTS[it.coat].icon} Coats a weapon for ${it.hits} hits (Blacksmith)`;
-  if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${upgraded(it.def || 0, plus)}${it.mdef ? ` · MDEF +${upgraded(it.mdef, plus)}` : ''}`;
+  if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${withQuality(upgraded(it.def || 0, plus), q)}${it.mdef ? ` · MDEF +${withQuality(upgraded(it.mdef, plus), q)}` : ''}`;
   if (it.kind === 'food') return [it.heal && (it.heal > 999 ? 'Fills HP' : `Restores ${it.heal} HP`), it.sp && (it.sp > 999 ? 'Fills SP' : `Restores ${it.sp} SP`), it.boost && `+${it.boost.sp} max SP for ${it.boost.minutes} min`,
     it.buff && `+${it.buff.pct}% ${it.buff.stat === 'speed' ? 'speed' : it.buff.stat.toUpperCase()} for ${it.buff.minutes} min`, it.rest && (it.rest >= 100 ? 'Clears Fatigue' : `-${it.rest} Fatigue`)].filter(Boolean).join(' · ');
   if (it.id === 'torch') return 'Hold it in the dark caves (T), or stand it in the ground; it keeps monsters away';
@@ -137,7 +142,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
       <div class="bag-detail"><span class="bag-big">${pic(id, plus, '')}</span><div>
         <h3>${esc(name)}</h3>
         <p>${esc(it.text || '')}</p>
-        <p class="bag-stat">${describe(it, plus)}${e?.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p>
+        <p class="bag-stat">${describe(it, plus, e?.q, e?.w, e?.by, e?.inl)}${e?.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p>
         ${stone ? `<p class="bag-stat">${stone.icon} <b>${esc(stone.name)}</b> · ${esc(stone.text)}</p>` : ''}
         ${myth ? `<p class="gear-myth">🌟 <b>${esc(myth.name)}</b> · ${esc(myth.text)}</p>` : ''}
         ${skills.length ? `<p class="bag-stat"><b>Skills set in it:</b> ${skills.map((k) => `${k.icon} ${esc(k.name)}`).join(', ')}</p>` : ''}
@@ -201,14 +206,14 @@ export function renderBag(el, game, selected) {
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
     if (sel.kind === 'mount') {
-      actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`);
+      actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`);
       if (!MOUNTS[sel.mount]?.beast) actions.push(`<button type="button" class="gold-button small" data-feed-mount>Feed it</button>`);
     }
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);
     const fed = sel.kind === 'mount' ? game.mountFed?.(e.id) : null;
-    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus)}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
+    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {
     const it = ITEMS[r.makes];
@@ -278,6 +283,16 @@ export function renderShop(el, game, message = '', market = null) {
     return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${n} · shop price ${money(it.price)}</small></span>
       <span class="sys-price">${money(each)}</span><span class="sys-sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${n > 1 ? `<button type="button" class="sys-button" data-sell-all="${all}">Sell all ${n} · ${money(each * n)}</button>` : ''}</span></div>`;
   }).join('') : '<p class="sys-hint">Nothing to sell yet. Gather wood and berries, or defeat monsters for their drops. Take gear off before selling it.</p>';
+  // A market with a forge: its smith makes forge-only pieces to order, and a Blacksmith may use the forge
+  const orders = mk?.forge ? game.commissions(market) : [];
+  const forgeHtml = !mk?.forge ? '' : `<div><h3 class="sys-sub">Made to order <small>forge-only pieces: bring the materials, pay for the labour</small></h3>
+    ${c.cls === 'blacksmith' ? '<div class="sys-row"><span class="sys-name"><b>Use the forge yourself</b><small>Smelt steel and forge at the anvil here. Your own hands can make better than Plain.</small></span><button type="button" class="sys-button" data-use-forge>Step up to the anvil</button></div>' : ''}
+    ${orders.map((it) => {
+      const fc = commissionCost(it), ok = c.coins >= fc.coins && fc.needs.every(([n, k]) => game.count(n) >= k);
+      return `<div class="sys-row" data-info="${it.id}"><span class="sys-mini">${pic(it.id)}</span><span class="sys-name"><b>${esc(it.name)}</b><small>${fc.needs.map(([n, k]) => `${k} ${esc(ITEMS[n].name)} (you have ${game.count(n)})`).join(' · ')}</small></span>
+        <span class="sys-price">${money(fc.coins)}</span><button type="button" class="sys-button" data-commission="${it.id}" ${ok ? '' : 'disabled'}>${ok ? 'Have it made' : 'Not enough'}</button></div>`;
+    }).join('') || '<p class="sys-hint">Nothing the smith can make for you at your level yet.</p>'}
+    <p class="sys-hint">A hired smith's work is always Plain, and stops at Rare. For Fine work or better, and for Epic and Legendary pieces, find a Blacksmith player.</p></div>`;
   const bad = /\bnot\b|\bneed|bag is full|sold out|as big as/i.test(message);
   el.innerHTML = `
     <div class="system-window${dark ? ' dark-market' : ''}" role="dialog" aria-label="${mk ? esc(mk.name) : dark ? 'Dark Market' : 'Shop'}">
@@ -293,6 +308,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${itemFilterHtml('shop', [...open.map(([id]) => id), ...sellable.map((e) => e.id)])}
       ${market === 'tavern' ? roomHtml(game) : ''}
       ${market === 'city_potions' ? treatHtml(game) : ''}
+      ${forgeHtml}
       ${group('Weapons', 'weapon')}
       ${group(market === 'city_tailor' ? 'Clothes' : 'Armour', 'armour')}
       ${group(mk?.bot && market !== 'city_potions' ? 'Food and drink (all halal)' : 'Potions and food', 'food')}
@@ -327,7 +343,8 @@ function roomHtml(game) {
 }
 
 // Merging: pick a piece, then a second of the same sub-category; the merge book shows what each
-// pair makes. At their own anvil (`workshop`) a Blacksmith can forge the workshop pieces too.
+// pair makes. Forging needs a forge: `at` is 'own' (the smith's own anvil, which makes the workshop
+// pieces too), 'public' (a city or market forge) or null (away from any forge: the list only).
 const KIND_SAYS = { same: 'the same piece, stronger', new: 'a new piece', up: 'the stronger piece, +1' };
 function mergeBook(game, a) {
   const have = new Set(game.character.inventory.map((e) => e.id));
@@ -344,7 +361,8 @@ function mergeBook(game, a) {
   }).join('');
   return `<h3 class="bag-sub">Merge Book <small>(${MERGE_COUNT} merges; gold lines are ones you can make with what you carry)</small></h3>${byLadder}`;
 }
-export function renderSmith(el, game, pick = [], message = '', { workshop = false } = {}) {
+export function renderSmith(el, game, pick = [], message = '', { at = null } = {}) {
+  const workshop = at === 'own';
   wearerForm = game.character.form;
   const c = game.character;
   const can = game.canMerge();
@@ -384,22 +402,28 @@ export function renderSmith(el, game, pick = [], message = '', { workshop = fals
       <span class="shop-name"><b>${esc(ITEMS[id].name)}</b><small>Each one mints ${money(v)} · you have ${n}</small></span>
       <button type="button" class="gold-button small" data-mint="${id}" ${n ? '' : 'disabled'}>${n ? `Mint ${n} into ${money(n * v)}` : 'None to mint'}</button></div>`;
   }).join('');
+  // What a piece needs, as a row of tags (green once you carry enough)
+  const needTags = (needs) => needs.map(([n, k]) => `<span class="need${game.count(n) >= k ? ' ok' : ''}">${ITEMS[n].icon} ${k} ${esc(ITEMS[n].name)} <small>(you have ${game.count(n)})</small></span>`).join('');
+  // Smelting: Iron Ore and Firewood into the Steel Ingots every finer piece is built on
+  const smeltN = Math.min(Math.floor(game.count(SMELT.ore) / SMELT.n), game.count(SMELT.fuel));
+  const smeltHtml = `<div class="shop-row forge-row" data-info="${SMELT.makes}"><span class="smith-pic">${pic(SMELT.makes)}</span>
+    <span class="shop-name"><b>${esc(ITEMS[SMELT.makes].name)}</b><span class="forge-needs">${needTags([[SMELT.ore, SMELT.n], [SMELT.fuel, 1]])}</span></span>
+    <span class="forge-btns"><button type="button" class="gold-button small" data-smelt ${can && at && smeltN ? '' : 'disabled'}>${at ? 'Smelt one' : 'At a forge'}</button>${smeltN > 1 && at ? `<button type="button" class="gold-button small" data-smelt="all" ${can ? '' : 'disabled'}>Smelt ${smeltN}</button>` : ''}</span></div>`;
   // Forging: only what the smith's level allows. Each rank opens at a class advancement, and a
-  // better metal than the rank needs gives a stronger piece (+1 or +2).
-  const forgeRow = ([id]) => {
+  // better metal than the rank needs gives a stronger piece (+1 or +2). It takes materials, not
+  // coins, and the hammer work at the anvil decides how good the piece is.
+  const forgeRow = ([id, lvl]) => {
     const it = ITEMS[id];
     const opts = forgeOres(it).map((ore) => forgeCost(it, ore)).filter((fc, i) => i === 0 || game.count(fc.ore) >= fc.needs[0][1]);
     const btns = opts.map((fc) => {
-      const pay = c.coins >= fc.coins && fc.needs.every(([n, k]) => game.count(n) >= k);
-      return `<button type="button" class="gold-button small" data-forge="${id}" data-ore="${fc.ore}"${workshop ? ' data-workshop' : ''} ${can && pay ? '' : 'disabled'}
-        title="${fc.needs.map(([n, k]) => `${k} ${ITEMS[n].name} (you have ${game.count(n)})`).join(', ')}">${fc.bonus ? `+${fc.bonus} with ${esc(ITEMS[fc.ore].name)}` : 'Forge'} · ${money(fc.coins)}</button>`;
+      const have = fc.needs.every(([n, k]) => game.count(n) >= k);
+      return `<button type="button" class="gold-button small" data-forge="${id}" data-ore="${fc.ore}" ${can && at && have ? '' : 'disabled'}
+        title="${fc.needs.map(([n, k]) => `${k} ${ITEMS[n].name} (you have ${game.count(n)})`).join(', ')}">${!at ? 'At a forge' : fc.bonus ? `+${fc.bonus} with ${esc(ITEMS[fc.ore].name)}` : 'Forge'}</button>`;
     }).join('');
-    const base = opts[0];
-    const need = base.needs.map(([n, k]) => `<span class="need${game.count(n) >= k ? ' ok' : ''}">${ITEMS[n].icon} ${k} ${esc(ITEMS[n].name)} <small>(you have ${game.count(n)})</small></span>`).join('');
     return `<div class="shop-row forge-row" data-info="${id}">
       <span class="smith-pic">${pic(id)}</span>
       <span class="shop-name"><b>${esc(it.name)}${it.forged ? ' <em class="forged-tag">· forged only</em>' : it.workshop ? ' <em class="forged-tag">· own anvil</em>' : ''}</b>
-        <span class="forge-needs">${need}<span class="need${c.coins >= base.coins ? ' ok' : ''}">${money(base.coins)} <small>for the smith's labour</small></span></span></span>
+        <span class="forge-needs">${needTags(opts[0].needs)}<span class="need ok"><small>outline ${Math.round(clarity(c.level, lvl) * 100)}% clear</small></span></span></span>
       <span class="forge-btns">${btns}</span></div>`;
   };
   const forgeable = [...FORGE, ...(workshop ? FORGE_WORKSHOP : [])].filter(([, lvl]) => c.level >= lvl).sort((x, y) => x[1] - y[1]);
@@ -416,7 +440,9 @@ export function renderSmith(el, game, pick = [], message = '', { workshop = fals
       <h2>${workshop ? 'Your Anvil' : 'Blacksmith'}</h2>
       <p class="bag-top">${can ? '<span>As a Blacksmith you can merge, coat and forge.</span>' : '<span><b>Only the Blacksmith class can merge, coat and forge.</b> You can still see how it works here.</span>'}<span>Coins: <b>${money(c.coins)}</b></span></p>
       <p class="bag-hint">Merging: two pieces of the same sub-category. Two of the same piece make it +1 and keep both pieces' upgrades. Two different pieces of about the same strength make a new, stronger piece. A weak piece melted into a much stronger one makes the stronger one +1. Each + is 12% stronger, up to +10. Weapons evolve at +3, +6 and +9 and climb a rank.</p>
-      ${workshop ? `<p class="bag-hint"><b>Your own anvil:</b> here you can also forge the ${FORGE_WORKSHOP.length} workshop pieces (marked “own anvil”), which no shop sells.</p>` : `<p class="bag-hint">Build an Anvil on your own land to forge ${FORGE_WORKSHOP.length} more pieces there.</p>`}
+      ${workshop ? `<p class="bag-hint"><b>Your own anvil:</b> here you can also forge the ${FORGE_WORKSHOP.length} workshop pieces (marked “own anvil”), which no shop sells.</p>`
+    : at ? `<p class="bag-hint"><b>The public forge:</b> you can smelt and forge here. Build an Anvil on your own land to forge ${FORGE_WORKSHOP.length} more pieces there.</p>`
+    : `<p class="bag-hint"><b>Smelting and forging need a forge.</b> Use the forge at the City Forge, the Crossroads Armoury or the Peak Forge, or build an Anvil on your own land (which also makes ${FORGE_WORKSHOP.length} pieces no shop sells).</p>`}
       <p class="shop-msg" role="status">${esc(message)}</p>
       ${summary}
       <p class="bag-hint">Touch a picture to see what a piece does.</p>
@@ -429,8 +455,11 @@ export function renderSmith(el, game, pick = [], message = '', { workshop = fals
       <h3 class="bag-sub">Mint Coins <small>(anyone can; 100 Copper make 1 Silver, 100 Silver make 1 Gold)</small></h3>
       <p class="bag-hint">Bring ore from the caves and the Blacksmith strikes it into coins. Bigger veins break into more ore, so a huge copper vein makes about 16 Copper and a small one 2.</p>
       <div class="smith-list">${mintHtml}</div>
-      <h3 class="bag-sub">Can Build <small>(forge from ore and coins; better and higher-ranked pieces cost more)</small></h3>
+      <h3 class="bag-sub">Smelt Steel</h3>
+      <div class="smith-list">${smeltHtml}</div>
+      <h3 class="bag-sub">Can Build <small>(forged from materials, no coins; better pieces need rarer metal)</small></h3>
       <p class="bag-hint">${forgeNote} A better metal than a piece needs makes it stronger (+1 or +2).</p>
+      <p class="bag-hint">Forging is done by hand at the anvil: hammer the hot metal to the gold outline with light and strong hits, quench it, then grind and strop it. How well you do it makes the piece Flawed, Plain, Fine, Superior or a Masterwork, and that changes its strength for good. The outline grows clearer as your level rises. The materials are used when the work starts.</p>
       <h4 class="bag-sub2">Weapons</h4>
       <div class="smith-list">${forgeWeapons || '<p class="bag-hint">No weapons you can forge yet.</p>'}</div>
       <h4 class="bag-sub2">Items <small>(armour and shields)</small></h4>

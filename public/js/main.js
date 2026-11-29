@@ -3,6 +3,7 @@ import { RACES } from './data/game-data.mjs';
 import { sharedNotices } from './notices.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
+import { createLoading } from './loading.js';
 import * as api from './api.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
@@ -13,8 +14,10 @@ import { villageName } from './data/mobvillages.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, forgeCost } from './data/items.mjs';
+import { ITEMS } from './data/items.mjs';
 import { playWork } from './workscene.js';
+import { playForge } from './forgeui.js';
+import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
@@ -137,13 +140,23 @@ api.resume().then((r) => {
 
 // Clouds roll in from both sides, the next screen loads behind them, then they roll away.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function cloudTransition(loadNext) {
+// While they are closed the loading screen (loading.js) shows how far along the world is, and the
+// clouds only part once it is truly ready.
+const loading = createLoading($('clouds'));
+async function cloudTransition(loadNext, text) {
   const clouds = $('clouds');
   clouds.classList.add('closed');
+  loading.open(text);
   await wait(1300);
-  await Promise.all([loadNext(), wait(1200)]);
-  clouds.classList.remove('closed');
+  try {
+    await Promise.all([loadNext(), wait(1200)]);
+    await loading.finish();
+  } finally {
+    loading.close();
+    clouds.classList.remove('closed');
+  }
 }
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
 // After signing in: character creation for a new account, otherwise straight into the world.
 let myAccount = null; // the signed-in account (its email and 2-step sign-in, for Settings)
@@ -154,13 +167,14 @@ function enterRealm({ account }) {
   myAccount = account;
   useAccountKeys(account.keys, sendKeys);
   return cloudTransition(async () => {
+    if (account.character) loading.step('self', 0);
     await sculptsReady; // the sculpted bodies, so characters are built from them
     intro.stop();
     $('scene').classList.add('hidden');
     $('ui').classList.add('hidden');
-    if (account.character) await startGame(account.character);
+    if (account.character) { loading.step('self', 0.6); await nextPaint(); await startGame(account.character); }
     else openCreation(account.username);
-  });
+  }, account.character ? 'Loading the realm' : 'Opening character creation');
 }
 
 let creator = null;
@@ -176,6 +190,8 @@ function openCreation(username) {
     },
     async onEnter(character) {
       await cloudTransition(async () => {
+        loading.step('self', 0.3);
+        await nextPaint();
         creator.close();
         $('creator-root').classList.add('hidden');
         await startGame(character);
@@ -724,7 +740,7 @@ function startGame(character) {
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
     else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, perks: passPerks() });
     else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, perks: passPerks(), message: ui.cityGateMsg || '' });
-    else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { workshop: !!ui.workshop });
+    else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
@@ -781,7 +797,7 @@ function startGame(character) {
     overlay.dataset.panel = name;
     tutorial?.saw('panel', name);
     if (name !== 'power') ui.powers = [];
-    ui.workshop = false;
+    ui.forgeAt = null; // the forge you stand at: 'own' | 'public' (set after the window opens)
     ui.shopMsg = ''; ui.smithMsg = ''; ui.questMsg = ''; ui.passwordMsg = ''; ui.acct = {}; ui.skillMsg = ''; ui.binding = null; ui.bindingControl = null; ui.clash = null; ui.controlMsg = '';
     if (name === 'groups') { ui.groupMsg = ''; loadGroups(); }
     if (name === 'trade') trade?.opened();
@@ -1065,9 +1081,8 @@ function startGame(character) {
     drawHud();
   }
   const BREW_SAYS = { ok: 'Brewing…', class: 'Only a Potion Maker can brew.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already brewing as much as you can.', pick: '' };
-  const FORGE_SAYS = { ok: 'Forged! It is in your bag.', class: 'Only a Blacksmith can forge.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins.', parts: 'You need more ore.', full: 'Your bag is full.', pick: '' };
+  const FORGE_SAYS = { class: 'Only a Blacksmith can forge.', forge: 'You need to be at a forge: a public one, or your own Anvil.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins for the smith\'s labour.', parts: 'You are missing some of the materials.', full: 'Your bag is full.', pick: '' };
   setTabsClass(character.cls);
-  const ORE_COLORS = { iron_ore: '#5a5a60', silver_ore: '#c8ccd4', gold_ore: '#e0b040', ruby: '#c0202a', dragonite: '#7a2a24' };
   const SMITH_SAYS = { ok: 'Merged! The item is stronger.', evolved: 'Merged, and the weapon evolved! It climbed a rank.', coins: 'Not enough coins to pay for the merge.', parts: 'You need more monster parts for this merge.', class: 'Only a Blacksmith can merge.', pick: 'Pick two items.', kind: 'Those two are different kinds.', max: 'That item is already at its strongest.' };
   // Portals: after picking where to go on the portal's map, the fee shows before you pay
   const PRIVATE_PORTAL_SAYS = 'This is the castle\'s private portal. Only Emperors, Guild Masters on council days and an Emperor\'s invited guests on trade days may use it. The public portal stands outside the south gate.';
@@ -1159,6 +1174,10 @@ function startGame(character) {
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
   }
+  // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
+  overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
+  window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
+  window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close]')) { closePanel(); return; }
     if (overlay.dataset.panel === 'trade' && trade?.click(e)) return;
@@ -1419,6 +1438,7 @@ function startGame(character) {
     if ((v = t('data-plant')) != null) { closePanel(); world?.plantSeed(v); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
     if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first (H), then feed it beside it', 'note'); drawPanel(); return; }
+    if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
     if ((v = t('data-egg')) != null) { closePanel(); world?.placeEgg(v); return; }
     if ((v = t('data-cult')) != null) {
@@ -1560,14 +1580,27 @@ function startGame(character) {
       drawPanel(); return;
     }
     if ((v = t('data-forge')) != null) {
-      const ore = t('data-ore') || null;
-      const r = game.forge(v, ore, t('data-workshop') != null);
-      const fc = forgeCost(ITEMS[v], ore);
-      const bonus = r === 'ok' ? fc.bonus : 0;
-      ui.smithMsg = r === 'ok' ? `Forged a ${ITEMS[v].name}${bonus ? ` +${bonus}` : ''}! It is in your bag.` : FORGE_SAYS[r];
-      if (r === 'ok') playWork('smith', character, game.worn(), { ore: true, oreColor: ORE_COLORS[fc.ore], result: { item: ITEMS[v], plus: bonus }, doneText: `${ITEMS[v].name}${bonus ? ` +${bonus}` : ''}, forged!` }, drawPanel);
+      // the materials go on the anvil, then the hammer work decides how good the piece is
+      const at = ui.forgeAt, r = game.forgeBegin(v, t('data-ore') || null, at);
+      ui.smithMsg = r === 'ok' ? '' : FORGE_SAYS[r];
+      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), nameOk: (t) => game.weaponName(t), canInlay: game.canInlay }, (made) => {
+        const job = game.forgeEnd(made ? made.quality.q : null, made?.w, made || {});
+        ui.smithMsg = job ? `Forged: ${made.nm ? `${made.nm}, ` : ''}${qualityName(ITEMS[v].name, made.quality.q)}${job.plus ? ` +${job.plus}` : ''} (score ${made.total} of 100). It is in your bag.` : 'You scrapped the piece. The materials are gone.';
+        drawPanel();
+      });
       drawPanel(); return;
     }
+    if ((v = t('data-smelt')) != null) {
+      const n = game.smelt(ui.forgeAt, v === 'all');
+      ui.smithMsg = n ? `Smelted ${n} Steel Ingot${n > 1 ? 's' : ''}.` : 'You need 2 Iron Ore and a bundle of Firewood for each ingot.';
+      drawPanel(); return;
+    }
+    if ((v = t('data-commission')) != null) {
+      const r = game.commission(v, ui.market);
+      ui.shopMsg = r === 'ok' ? `The smith forges you a ${ITEMS[v].name}. It is in your bag.` : FORGE_SAYS[r];
+      drawPanel(); return;
+    }
+    if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
     if ((v = t('data-coat')) != null) {
       const r = game.coat(game.gearIn('weapon')?.entry.uid, v);
       ui.smithMsg = r === 'ok' ? 'Your weapon is coated.' : r === 'class' ? 'Only a Blacksmith can coat weapons.' : 'Equip a weapon first.';
@@ -1694,7 +1727,7 @@ function startGame(character) {
         // your own anvil: the Blacksmith window, with the workshop pieces to forge too (Blacksmiths only)
         openPanel('smith');
         if (character.cls !== 'blacksmith') return;
-        ui.workshop = true;
+        ui.forgeAt = 'own';
         drawPanel();
       }
       if (type === 'castle-denied') showArea(data.day === 'council' ? "Today is a council day: only Emperors and Guild Masters may enter the Emperors' Castle." : "Today is a trade day: only Emperors and the guests they invited may enter the Emperors' Castle.");
@@ -1788,7 +1821,9 @@ function startGame(character) {
     game, api, root: $('game'),
     isOpen: () => overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden'),
     open: () => { if (overlay.dataset.panel !== 'trade' || overlay.classList.contains('hidden')) openPanel('trade'); },
-    redraw: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden') && !overlay.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) drawPanel(); },
+    close: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) closePanel(); },
+    // (not while a finger or button is pressed in the window: a button redrawn under it loses the press)
+    redraw: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden') && !overlay.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) { if (ui.pressing) ui.redrawAfterPress = true; else drawPanel(); } },
     say: (text) => showArea(text),
     nearby: () => { const me = world?.position(); return me ? (ui.nearPlayers || []).map((p) => ({ name: p.name, dist: Math.hypot(p.x - me.x, p.z - me.z) })).sort((a, b) => a.dist - b.dist) : []; },
   });
@@ -1825,7 +1860,7 @@ function startGame(character) {
     };
     const myBody = () => {
       const gear = {};
-      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0 };
+      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
       return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear };
     };
     // admins: how many are in the world right now; tap it for who and where
@@ -2027,7 +2062,7 @@ function startGame(character) {
   runJourney();
   openPanel('welcome');
   // the loading clouds stay up until the world has caught up (see world.settle)
-  return world.settle?.() || Promise.resolve();
+  return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }
 
 // The region name fades in at the top of the screen when you enter a new area

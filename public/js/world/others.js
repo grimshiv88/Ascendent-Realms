@@ -77,7 +77,7 @@ function partyGlow(height) {
 function makeBody(b, name) {
   const body = buildCharacter({ race: b.race, form: b.form, stage: b.stage || 0, look: b.look || {}, age: b.age });
   const worn = {};
-  for (const [slot, g] of Object.entries(b.gear || {})) if (ITEMS[g.id]) worn[slot] = { ...ITEMS[g.id], plus: g.plus || 0 };
+  for (const [slot, g] of Object.entries(b.gear || {})) if (ITEMS[g.id]) worn[slot] = { ...ITEMS[g.id], plus: g.plus || 0, inl: g.inl || null };
   wearGear(body, worn);
   const tag = nameTag(name);
   tag.position.y = (body.userData.height || 1.8) + 0.35;

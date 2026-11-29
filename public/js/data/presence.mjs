@@ -68,7 +68,7 @@ export function cleanBody(b) {
   const gear = {};
   for (const slot of SLOTS) {
     const g = b.gear?.[slot];
-    if (g && typeof g.id === 'string' && /^\w{1,40}$/.test(g.id)) gear[slot] = { id: g.id, plus: Math.round(num(g.plus, 0, 99)) };
+    if (g && typeof g.id === 'string' && /^\w{1,40}$/.test(g.id)) gear[slot] = { id: g.id, plus: Math.round(num(g.plus, 0, 99)), ...(g.inl === 'silver' || g.inl === 'gold' ? { inl: g.inl } : {}) };
   }
   return {
     race: word(b.race, 24), form: word(b.form, 16) || 'monster', stage: Math.round(num(b.stage, 0, 20)),
