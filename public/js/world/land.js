@@ -393,7 +393,7 @@ export function makeColliderGrid() {
             const d = Math.hypot(ox, oz);
             const min = t.r + radius;
             // something built on an upper storey only stops you on that storey (you walk under or over it)
-            if (t.y !== undefined && pos.y !== undefined && (pos.y >= t.y + (t.height || 8) - 0.4 || pos.y + 1.7 < t.y)) continue;
+            if (t.y !== undefined && pos.y !== undefined && (pos.y >= t.y + (t.height || 8) - 0.4 || pos.y + 1.7 < t.y - (t.sink || 0))) continue;
             if (groundOf && t.y === undefined && pos.y >= groundOf(t.x, t.z) + (t.height || 8) - 0.4) continue;
             // low things you can climb onto (a log, a step) don't stop you: you walk up onto them
             if (t.step && pos.y !== undefined && t.y + t.height <= pos.y + 0.8) continue;
