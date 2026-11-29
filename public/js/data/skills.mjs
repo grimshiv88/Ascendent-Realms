@@ -15,6 +15,7 @@ import { SKILL_DESC } from './descriptions.mjs';
 import { EXTRA_SKILLS } from './skills-extra.mjs';
 import { affinity } from './elements.mjs';
 import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
+import { SECRET_SKILLS } from './mentors.mjs';
 const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it', drain: 'drain its life' };
 const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'MATK' };
 export const SKILLS = {
@@ -185,6 +186,14 @@ add('lucky_strike', 'Lucky Strike', '🍀', 'advanced', ['treasure_seeker'], 'Go
   });
 }
 
+// the secret techniques, taught only by masters after a sparring bout (data/mentors.mjs): ranked
+// already, never given at random and never found as Skill Stones
+for (const [id, name, icon, rank, el, move, n, about, desc] of SECRET_SKILLS) {
+  if (SKILLS[id]) throw new Error(`skill ${id} twice`);
+  add(id, name, icon, rank, ['any'], el, move, n, about);
+  Object.assign(SKILLS[id], { mastery: true, desc0: desc });
+}
+
 for (const [id, s] of Object.entries(SKILLS)) {
   s.id = id;
   if (!s.text) s.text = `${s.about} ${skillDetails(s)}.`;
@@ -250,7 +259,7 @@ export const keyLabel = (code) => (code || '').replace(/^Key/, '').replace(/^Dig
 export function randomSkill(c, rnd = Math.random) {
   const known = new Set(c.skills || []);
   // (never one in the element opposite yours: you could not call on it)
-  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && !SKILLS[id].secret && affinity(c, SKILLS[id].el) !== 'opposite');
+  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && !SKILLS[id].secret && !SKILLS[id].mastery && affinity(c, SKILLS[id].el) !== 'opposite');
   if (!unknown.length) return null;
   let pool = unknown.filter((id) => rankInfo(SKILLS[id].rank).from <= (c.level || 1));
   if (!pool.length) { const low = Math.min(...unknown.map((id) => rankIndex(SKILLS[id].rank))); pool = unknown.filter((id) => rankIndex(SKILLS[id].rank) === low); }

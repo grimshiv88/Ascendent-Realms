@@ -39,6 +39,9 @@ export const KINDS = {
   // an Awakening Trial's Warden (see world.js awakeningTrial): a shadow of whoever takes the trial
   // (its body is theirs, given when it is made), no loot, it yields when beaten
   warden: { name: 'Trial Warden', body: { race: 'beastkin', form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3.3, drops: [] },
+  // a master's sparring partner self (see data/mentors.mjs and world.js spar): it yields when beaten
+  ...Object.fromEntries(['dwarf', 'hobbit', 'beastkin', 'giant', 'elf', 'goblin', 'dragonewt', 'slime', 'fairy', 'naga', 'lizardman']
+    .map((race) => [`mentor_${race}`, { name: 'Master', body: { race, form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3.4, mentor: true, drops: [] }])),
   sandlizard: { name: 'Sand Lizard', body: { race: 'lizardman', form: 'monster', look: { skin: '#c9a060' } }, levels: [12, 18], aggressive: true, speed: 3, drops: [['lizard_scale', 0.7, 1, 2], ['cactus_flesh', 0.3, 1, 1]] },
 };
 // The Monster Kings' courts: the King (in humanoid form, crowned), the Overlords and the castle guards.
@@ -103,7 +106,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 // Every creature has a nature of its own (data/pets.mjs): its size, speed, strength, health and
 // colour differ from the next of its kind. Kings, their courts and the practice fighter are as written.
 const PLAIN = { seed: 0, size: 1, spd: 1, str: 1, hp: 1, shade: 0, tone: 0 };
-const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' || kindId === 'warden' ? PLAIN : natureOf(extra.seed || rollSeed()));
+const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' || kind.mentor || kindId === 'warden' ? PLAIN : natureOf(extra.seed || rollSeed()));
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
 function plate(name, level, showLevel = true) {

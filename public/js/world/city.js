@@ -16,6 +16,7 @@ import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, fami
 import { TIERS, TOP_Y, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMPS, RAMP_IN, RAMP_OUT, RAMP_WALL, ringY, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
 import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, tierY, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
+import { mentorsIn, mentorQuarter } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
@@ -654,6 +655,7 @@ export function* buildCitySteps(place, opts = {}) {
     npcs.push(npc);
     // townsfolk stroll about near their spot: parents in front of their house, traders round the plaza
     walkers.push({ body, npc, hx: x, hy: body.position.y, hz: z, range: info.still ? 0.4 : info.range ?? (info.kind === 'parent' ? 2.6 : info.kind === 'child' ? 7 : 5), tx: x, tz: z, wait: 1 + rnd2() * 4, talk: 0 });
+    return npc;
   };
   const walkers = [];
   let seed2 = 7;
@@ -668,7 +670,7 @@ export function* buildCitySteps(place, opts = {}) {
     if (on === gathering) return;
     gathering = on;
     walkers.forEach((w, i) => {
-      if (w.npc.kind === 'teacher' || w.npc.kind === 'stall') return;
+      if (w.npc.kind === 'teacher' || w.npc.kind === 'stall' || w.npc.kind === 'mentor') return;
       const a = (i * 2.399963) % (Math.PI * 2), r = 9.5 + (i % 3) * 1.3;
       if (on) {
         w.slot = { x: Math.cos(a) * r, z: Math.sin(a) * r };
@@ -904,12 +906,59 @@ export function* buildCitySteps(place, opts = {}) {
     return { x: cx + Math.sin(ga) * d, z: cz + Math.cos(ga) * d };
   };
 
+  // ---------- the masters who teach secret techniques (data/mentors.mjs) ----------
+  // Each stands on a round training mat beside a ring road of the quarter that fits their rank (the
+  // plaza for Castle Hill): the first clear spot round the ring from a place of their own, away from
+  // the main roads, the ramps, the shop doors, anything solid and the other townsfolk.
+  const mats = new THREE.Group(); g.add(mats);
+  const matMat = matOf('#b89a6a', 0.95), rimMat = matOf('#6a4a2a', 0.9);
+  const MAT_R = 2.2;
+  // what is in the way round each ring, as a ring of narrow slices (so a city's many thousand solids
+  // are looked at once, not once for every spot tried)
+  const BIN = 0.01, BINS = Math.ceil((Math.PI * 2) / BIN), rings = new Map();
+  const slice = (a) => ((Math.floor(a / BIN) % BINS) + BINS) % BINS;
+  const block = (taken, a, half) => { for (let b = a - half; b <= a + half; b += BIN / 2) taken[slice(b)] = 1; };
+  const ringTaken = (r) => {
+    if (rings.has(r)) return rings.get(r);
+    const taken = new Uint8Array(BINS);
+    for (const o of solid) {
+      const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz), reach = (o.r || 0.5) + MAT_R + 0.6;
+      if (Math.abs(d - r) < reach) block(taken, Math.atan2(dx, dz), reach / r);
+    }
+    for (const o of [...npcs, ...shops]) { const dx = o.x - cx, dz = o.z - cz; if (Math.abs(Math.hypot(dx, dz) - r) < 7) block(taken, Math.atan2(dx, dz), 7 / r); }
+    rings.set(r, taken);
+    return taken;
+  };
+  for (const m of mentorsIn(place.id)) {
+    const road = RING_ROADS.find((rr) => rr.tier === mentorQuarter(m));
+    const r = road ? road.r - road.w / 2 + 1.2 : 17, taken = ringTaken(r);
+    const a0 = seeded(`${place.id}:${m.id}`)() * Math.PI * 2;
+    let at = null;
+    for (let k = 0; k < 600 && !at; k++) {
+      const a = a0 + k * 0.011, x = Math.sin(a) * r, z = Math.cos(a) * r;
+      if (taken[slice(a)] || rampAt(x, z, RAMP_WALL + 6)) continue;
+      // (the main roads only cross the rings below the plaza)
+      if (road && Object.values(ROAD_ANGLES).some((ra) => Math.abs(Math.sin(a - ra)) * r < ROAD_HALF + 9 && Math.cos(a - ra) > 0)) continue;
+      at = { x, z, a };
+    }
+    if (!at) continue;
+    block(taken, at.a, 7 / r);
+    const y = heightAt(cx + at.x, cz + at.z) - heightAt(cx, cz);
+    const mat = new THREE.Mesh(new THREE.CylinderGeometry(MAT_R, MAT_R, 0.06, 24), matMat); mat.position.set(at.x, y + 0.07, at.z); mats.add(mat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(MAT_R, 0.07, 6, 32), rimMat); rim.rotation.x = Math.PI / 2; rim.position.set(at.x, y + 0.11, at.z); mats.add(rim);
+    // (on the road's inner edge, facing out across it)
+    addNpc(m.race, at.x, at.z, at.a, { kind: 'mentor', mentor: m.id, name: m.name, title: m.title, still: true });
+  }
+  mergeStill(mats);
+  // a master steps off the mat for a sparring bout (their bout self fights you instead)
+  const hideNpc = (npc, on) => { const w = walkers.find((q) => q.npc === npc); if (w) w.body.visible = !on; };
+
   // the houses for sale: show who owns each (`owners`: house id -> owner's name)
   const setOwners = (owners) => { for (const [id, sign] of saleSigns) sign.set(owners?.[id] || null, plan.sale.find((h) => h.id === id)); };
   setOwners({});
   // the city itself never moves (what moves in it keeps working out its own place)
   g.updateMatrix(); g.matrixAutoUpdate = false;
-  return { group: g, update, gather, shops, solid, gates, innerGates, npcs, setRaised, deckAt, inMoat, rescue, setOwners, doors, colosseum, centre: { x: cx, z: cz }, checkpoint: { x: cx + plan.checkpoint.x + plan.checkpoint.fx * 3.4, z: cz + plan.checkpoint.z + plan.checkpoint.fz * 3.4 } };
+  return { group: g, update, gather, shops, solid, gates, innerGates, npcs, hideNpc, setRaised, deckAt, inMoat, rescue, setOwners, doors, colosseum, centre: { x: cx, z: cz }, checkpoint: { x: cx + plan.checkpoint.x + plan.checkpoint.fx * 3.4, z: cz + plan.checkpoint.z + plan.checkpoint.fz * 3.4 } };
 }
 
 // The rings' floors (see buildCity): grassy lawns on Castle Hill, in the Noble and the Common
