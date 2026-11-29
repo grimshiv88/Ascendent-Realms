@@ -1,5 +1,5 @@
 // The keys the game listens to. Every action can be put on any key (or a mouse button), with a main
-// key and a second key, and any action can be left with no key at all. The choice is saved with the
+// key and a second key, and on a gamepad button (the third slot); any of them can be left empty. The choice is saved with the
 // player's account (and in this browser), so it follows them to any computer.
 // Only Esc can't be taken: it always opens the menu, so nobody can lock themselves out.
 
@@ -76,7 +76,29 @@ export const CONTROLS = [
   ['radar', 'Dragon radar range', [null, null], 'admin', 'For accounts with the Dragon radar power.'],
 ];
 export const CONTROL = Object.fromEntries(CONTROLS.map((c) => [c[0], { id: c[0], name: c[1], keys: c[2], tab: c[3], about: c[4] || '' }]));
-const DEFAULTS = Object.fromEntries(CONTROLS.map(([id, , k]) => [id, [...k]]));
+
+// Gamepad buttons are keys named Pad0 to Pad16, numbered as every browser numbers a standard pad
+// (see gamepad.js, which presses them). The sticks are not keys: left moves you, right turns the camera.
+// Where each action starts on a pad (the rest start with no button; the player can change them all):
+const PAD_DEFAULTS = {
+  jump: 'Pad0', flyup: 'Pad0', dodge: 'Pad1', interact: 'Pad2', ride: 'Pad3', flyland: 'Pad3',
+  spell: 'Pad4', unique: 'Pad5', run: 'Pad6', attack: 'Pad7', map: 'Pad8', bag: 'Pad9',
+  autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', mount: 'Pad12', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
+  b_place: 'Pad2', b_turn: 'Pad3', b_up: 'Pad12', b_down: 'Pad13',
+};
+export const PAD_SLOT = 2; // the gamepad's slot of an action: [main key, second key, gamepad button]
+const SLOTS = [0, 1, PAD_SLOT];
+export const isPad = (code) => /^Pad\d+$/.test(code || '');
+// what the buttons are called on the two kinds of pad
+const PAD_NAMES = {
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Xbox button'],
+  ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS button'],
+};
+let padStyle = 'xbox', padInUse = false;
+// the pad in the player's hands: its kind (for the names), and whether it was the last thing they used (for hints)
+export function usePad(inUse, style = padStyle) { padInUse = inUse; padStyle = PAD_NAMES[style] ? style : 'xbox'; }
+
+const DEFAULTS = Object.fromEntries(CONTROLS.map(([id, , k]) => [id, [...k, PAD_DEFAULTS[id] || null]]));
 // keys no action can take
 export const FIXED_KEYS = ['Escape'];
 const BUILD = new Set(CONTROLS.filter((c) => c[3] === 'build' && c[0].startsWith('b_')).map((c) => c[0]));
@@ -88,7 +110,8 @@ const STORE = 'ar-keys';
 let keys = clean({});
 let saver = null; // sends the keys to the account
 
-// keys as saved: { action: [main, second] }; old saves were { action: 'KeyX' }
+// keys as saved: { action: [main, second, gamepad] }; older saves had no gamepad slot (it takes
+// the starting button), and the oldest were { action: 'KeyX' }
 function clean(saved) {
   const out = {};
   // keys saved before the Use key moved to F (Attack was F, Use was E): F and E both use now, the
@@ -100,7 +123,8 @@ function clean(saved) {
     let v = saved?.[id];
     if (typeof v === 'string' || v === null) v = [v, DEFAULTS[id][1]];
     if (!Array.isArray(v)) v = DEFAULTS[id];
-    out[id] = [0, 1].map((i) => (typeof v[i] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v[i]) && !FIXED_KEYS.includes(v[i]) ? v[i] : null));
+    if (v.length <= PAD_SLOT) v = [v[0], v[1], DEFAULTS[id][PAD_SLOT]];
+    out[id] = SLOTS.map((i) => (typeof v[i] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v[i]) && !FIXED_KEYS.includes(v[i]) && isPad(v[i]) === (i === PAD_SLOT) ? v[i] : null));
   }
   return out;
 }
@@ -130,26 +154,27 @@ export function useAccountKeys(saved, send) {
 }
 export const allKeys = () => keys;
 
-// the main key of an action (or its second one, if the main is empty), for hints like "Press E"
-export const codeFor = (id) => keys[id]?.[0] || keys[id]?.[1] || null;
-export const codesFor = (id) => keys[id] || [null, null];
-export const isDefault = (id) => keys[id][0] === DEFAULTS[id][0] && keys[id][1] === DEFAULTS[id][1];
+// the main key of an action (or its second one, if the main is empty), for hints like "Press E";
+// while the player is on a gamepad, its button comes first
+export const codeFor = (id) => { const k = keys[id]; return !k ? null : (padInUse && k[PAD_SLOT]) || k[0] || k[1] || k[PAD_SLOT] || null; };
+export const codesFor = (id) => keys[id] || [null, null, null];
+export const isDefault = (id) => SLOTS.every((i) => keys[id][i] === DEFAULTS[id][i]);
 // the action a key does while playing (building keys only while building)
 export function actionFor(code, { building = false } = {}) {
   if (!code) return null;
-  for (const [id, k] of Object.entries(keys)) if ((k[0] === code || k[1] === code) && BUILD.has(id) === building) return id;
+  for (const [id, k] of Object.entries(keys)) if (k.includes(code) && BUILD.has(id) === building) return id;
   return null;
 }
 // is this one of the action's keys? (for actions that share a key, such as Get on / off and Land)
-export const keyIs = (code, id) => !!code && !!keys[id] && (keys[id][0] === code || keys[id][1] === code);
+export const keyIs = (code, id) => !!code && !!keys[id] && keys[id].includes(code);
 // is this key held for the action? (keys = the Set of keys down)
-export const isHeld = (down, id) => !!keys[id] && ((keys[id][0] && down.has(keys[id][0])) || (keys[id][1] && down.has(keys[id][1])));
+export const isHeld = (down, id) => !!keys[id] && keys[id].some((k) => k && down.has(k));
 
 // Who else uses this key (a clash), leaving out the action's own slot
 export function clashFor(id, code, slot = 0) {
   if (!code) return null;
   for (const [other, k] of Object.entries(keys)) {
-    for (const i of [0, 1]) {
+    for (const i of SLOTS) {
       if (other === id && i === slot) continue;
       if (k[i] === code && (other === id || !canShare(id, other))) return { id: other, slot: i };
     }
@@ -159,14 +184,15 @@ export function clashFor(id, code, slot = 0) {
 // Every key used twice: { 'action:slot': true } for each clashing slot (shown red)
 export function clashes() {
   const out = {};
-  for (const [id, k] of Object.entries(keys)) for (const i of [0, 1]) if (k[i] && clashFor(id, k[i], i)) out[`${id}:${i}`] = true;
+  for (const [id, k] of Object.entries(keys)) for (const i of SLOTS) if (k[i] && clashFor(id, k[i], i)) out[`${id}:${i}`] = true;
   return out;
 }
 
 // Put a key on one slot of an action. how: 'swap' (the other action gets your old key), 'take'
-// (the other action loses it) or 'both' (keep both, a clash). Returns false for a key nobody may use.
+// (the other action loses it) or 'both' (keep both, a clash). Returns false for a key nobody may use
+// (and for a gamepad button on a keyboard slot, or a key on the gamepad slot).
 export function setKey(id, code, slot = 0, how = 'swap') {
-  if (!(id in DEFAULTS) || (code && FIXED_KEYS.includes(code))) return false;
+  if (!(id in DEFAULTS) || (code && (FIXED_KEYS.includes(code) || isPad(code) !== (slot === PAD_SLOT)))) return false;
   if (code && how !== 'both') {
     let give = how === 'swap' ? keys[id][slot] : null; // (only the first clash gets your old key)
     for (let c = clashFor(id, code, slot); c; c = clashFor(id, code, slot)) { keys[c.id][c.slot] = give; give = null; }
@@ -186,9 +212,10 @@ export function resetKeys(tab) {
 // A mouse button as a key: the middle button and the two side buttons can be used
 export const mouseCode = (button) => ({ 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' })[button] || null;
 
-// A key's name as printed on the keyboard
+// A key's name as printed on the keyboard (or on the gamepad)
 export function keyName(code) {
   if (!code) return '—';
+  if (isPad(code)) return PAD_NAMES[padStyle][Number(code.slice(3))] || `Button ${code.slice(3)}`;
   const named = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', MetaLeft: 'Cmd / Win', MetaRight: 'Right Cmd / Win', Enter: 'Enter', NumpadEnter: 'Num Enter', Backspace: 'Backspace', CapsLock: 'Caps Lock', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', PageUp: 'Page Up', PageDown: 'Page Down', Mouse3: 'Middle mouse', Mouse4: 'Mouse back', Mouse5: 'Mouse forward', ContextMenu: 'Menu' };
   return named[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
 }

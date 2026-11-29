@@ -4,7 +4,9 @@
 // Left out on purpose: what a character evolves or advances into, Unique Skills, cults and the
 // Dark Side, the Monster Kings' powers, where lairs and hidden caves lie, and anything the game
 // marks `hidden` or `dark`. Players find those out by playing.
-import { ITEMS, RANKS, MARKETS, EFFECTS, sellPrice, weaponReach, marketStock, effectText } from '../../js/data/items.mjs';
+import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, commissionCost, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
+import { MERGES } from '../../js/data/merges.mjs';
+import { CROPS } from '../../js/data/crops.mjs';
 import { itemInfo, ITEM_GROUPS, ITEM_SOURCES } from '../../js/data/itemfilter.mjs';
 import { SKILLS, SKILL_CATEGORIES, SKILL_RANKS, SKILL_SHAPES, skillCategory, skillClasses, skillDetails } from '../../js/data/skills.mjs';
 import { SPELLS, spellRank, spellCategory, spellText } from '../../js/data/spells.mjs';
@@ -50,11 +52,13 @@ const ref = (cat, id) => `${cat}/${id}`;
 const SECRET = /\bcult|dark side|\bpact\b|unique skill|\badmin/i;
 const entries = [];
 const byKey = new Map();
-// facts: [label, value] rows (empty ones are dropped); links: [label, [entry keys]]
+// facts: [label, value] rows (empty ones are dropped); links: [label, [entry keys]];
+// facets: { 'Source': ['Sold in shops'] }, what the page's extra filters offer for this entry;
+// level and price are numbers to sort by; makes: the ways it is made (see waysToMake)
 function add(cat, id, e) {
   if (SECRET.test(`${e.name} ${e.text} ${e.more || ''}`)) return;
   const entry = {
-    key: ref(cat, id), cat, id, icon: '', kind: '', rank: null, text: '', more: '', tags: [], links: [], ...e,
+    key: ref(cat, id), cat, id, icon: '', kind: '', rank: null, text: '', more: '', tags: [], links: [], facets: {}, level: null, price: null, makes: [], ...e,
     facts: (e.facts || []).filter(([, v]) => v !== null && v !== undefined && v !== ''),
   };
   entries.push(entry);
@@ -70,9 +74,46 @@ for (const id of Object.keys(MARKETS)) {
   // (level 1000 stock: everything the market ever sells)
   for (const item of marketStock(id, 1000)) (soldAt[item] ||= []).push(id);
 }
+
+// How a thing is made, from the game's own crafting rules: [{ title, note, needs: [[item id, how many]],
+// coins, pairs: [[item id, item id]] }]. `needs` are all needed together; `pairs` are either-or.
+const mergedFrom = {};
+for (const [pair, m] of MERGES) if (m.kind === 'new') (mergedFrom[m.makes] ||= []).push(pair.split('|'));
+const cookedFrom = {}, grownFrom = {};
+for (const [id, it] of Object.entries(ITEMS)) if (it.raw) cookedFrom[it.raw] = id;
+for (const c of Object.values(CROPS)) grownFrom[c.gives] = c;
+function waysToMake(id, it) {
+  const ways = [];
+  const atForge = forgeLevel(id), atAnvil = workshopLevel(id);
+  if (Number.isFinite(atAnvil)) {
+    const own = !Number.isFinite(atForge);
+    ways.push({
+      title: 'Forged by a Blacksmith', needs: forgeCost(it).needs,
+      note: `A Blacksmith of level ${atAnvil} or higher forges it${own ? ' at an anvil of their own, built on their land' : ' at any forge'}. ${it.ore ? '' : 'A better metal than the one listed makes the piece stronger. '}How well the hammer work goes decides its quality.`,
+    });
+    // (the same rule as the game's own list of what a city smith takes on: progress.js, commissions)
+    if (it.forged && (it.rank || 0) <= 3 && !own) {
+      const c = commissionCost(it);
+      ways.push({ title: 'Made to order by a city smith', needs: c.needs, coins: c.coins, note: `Any class can order it at a market with a forge, from level ${atForge}. You bring the materials and pay for the work.` });
+    }
+  }
+  if (mergedFrom[id]) ways.push({ title: 'Merged at a smithy', pairs: mergedFrom[id], note: 'A Blacksmith melts two pieces of the same kind into this one. Any one of these pairs makes it. Merging costs coins, and monster parts for the higher ranks.' });
+  const byHand = RECIPES.find((r) => r.makes === id);
+  if (byHand) ways.push({ title: 'Made by hand', needs: byHand.needs, note: 'Anyone can make it from what they carry, from the bag.' });
+  if (id === SMELT.makes) ways.push({ title: 'Smelted at a forge', needs: [[SMELT.ore, SMELT.n], [SMELT.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
+  if (BREWS.includes(id)) ways.push({ title: 'Brewed by a Potion Maker', needs: [['herb', brewHerbs(id)]], coins: brewCost(id), note: `Only the Potion Maker class brews. It takes ${brewSeconds(id)} seconds.` });
+  if (cookedFrom[id]) ways.push({ title: 'Cooked over a campfire', needs: [[cookedFrom[id], 1]], note: 'Light a campfire with Firewood, then cook the meat at it.' });
+  if (grownFrom[id]) { const c = grownFrom[id]; ways.push({ title: 'Grown in a farm bed', needs: [[c.seed, 1]], note: `Ripe in about ${c.mins} minutes, sooner if it is watered. One bed gives ${c.n[0]} to ${c.n[1]}, and a Farmer picks two more.` }); }
+  if (it.trophy) ways.push({ title: 'Made by taxidermy', needs: [['taxidermy_kit', TAXIDERMY[it.trophy].kits]], note: `Made beside a hunted ${ANIMALS[it.animal]?.name || 'animal'}.` });
+  return ways;
+}
+const usedIn = {};  // item id -> ids of what it helps to make
+
 for (const [id, it] of Object.entries(ITEMS)) {
   if (it.kind === 'stone' || it.kind === 'gift') continue; // a Skill Stone is listed with its skill
   const info = itemInfo(id);
+  const makes = waysToMake(id, it);
+  for (const w of makes) for (const [part] of [...(w.needs || []), ...(w.pairs || []).flat().map((p) => [p])]) if (part !== id) (usedIn[part] ||= new Set()).add(id);
   const reach = it.kind === 'weapon' ? weaponReach(it) : null;
   const effect = it.effect && EFFECTS[it.effect.id];
   add(itemCat(it), id, {
@@ -80,6 +121,8 @@ for (const [id, it] of Object.entries(ITEMS)) {
     kind: info.sub || groupName[info.group] || cap(it.kind),
     rank: it.kind === 'weapon' || it.kind === 'armour' ? gearRank(info.rank) : null,
     tags: [info.sub, groupName[info.group], it.metal, effect?.name, ...info.from.map((f) => ITEM_SOURCES[f])],
+    level: info.level, price: it.price || null, makes,
+    facets: { 'How you get it': [info.shop != null && 'Sold in shops', makes.length && 'Can be made', !makes.length && info.shop == null && 'Found only'].filter(Boolean) },
     facts: [
       ['Attack power', it.power],
       ['Reach', reach && `${Math.round(reach.reach * 10) / 10} m`],
@@ -108,6 +151,7 @@ for (const [id, s] of Object.entries(SKILLS)) {
     name: s.name, icon: s.icon, text: s.text, more: s.desc || '',
     kind: skillKind[skillCategory(s)], rank: letterRank(s.rank),
     tags: [skillKind[skillCategory(s)], s.el, SKILL_SHAPES[s.type], ...classes.map(className)],
+    facets: { Class: [(s.cls || []).includes('any') && 'Every class', ...classes.map(className)].filter(Boolean) },
     facts: [
       ['What it does', skillDetails(s)],
       ['Reaches', SKILL_SHAPES[s.type]],
@@ -126,7 +170,7 @@ for (const [id, sp] of Object.entries(SPELLS)) {
   add('spells', id, {
     name: sp.name, icon: ELEMENT_ICON[sp.element] || '✨', text: `${spellText(sp)}.`, more: sp.desc || '',
     kind: `${sp.element} spell`, rank: letterRank(spellRank(sp)),
-    tags: [sp.element, skillKind[spellCategory(sp)], 'magic'],
+    tags: [sp.element, skillKind[spellCategory(sp)], 'magic'], level: sp.level, facets: { Kind: [skillKind[spellCategory(sp)]] },
     facts: [['Element', sp.element], ['Learnt from level', sp.level], ['Costs', `${sp.sp} SP`], ['Ready again in', `${sp.cd} s`], ['Kind', skillKind[spellCategory(sp)]]],
   });
 }
@@ -161,7 +205,8 @@ for (const [id, c] of Object.entries(CLASSES)) {
 const dropLinks = (ids) => [['Can drop', ids.map(itemKey).filter(Boolean)]];
 for (const [id, name, lo, hi, fierce, drops] of WILD_MONSTERS) {
   add('creatures', id, {
-    name, icon: '👾', kind: 'Wild monster', tags: ['monster', lands(MONSTER_LANDS[id])],
+    name, icon: '👾', kind: 'Wild monster', tags: ['monster', lands(MONSTER_LANDS[id])], level: lo,
+    facets: { Land: (MONSTER_LANDS[id] || []).map((l) => regionName[l]).filter(Boolean) },
     text: `${fierce ? 'Attacks on sight' : 'Leaves you alone unless struck'}. Found in ${lands(MONSTER_LANDS[id]) || 'the wilds'}.`,
     facts: [['Levels', `${lo} to ${hi}`], ['Temper', fierce ? 'Attacks on sight' : 'Peaceful unless struck'], ['Lives in', lands(MONSTER_LANDS[id])]],
     links: dropLinks(drops),
@@ -170,6 +215,7 @@ for (const [id, name, lo, hi, fierce, drops] of WILD_MONSTERS) {
 for (const [id, a] of Object.entries(ANIMALS)) {
   add('creatures', `animal-${id}`, {
     name: a.name, icon: '🦌', kind: a.where ? 'Wild animal' : 'Farm animal', tags: ['animal', 'hunting', lands(a.where)],
+    facets: { Land: (a.where || []).map((l) => regionName[l]).filter(Boolean) },
     text: a.where ? `${TEMPERS[a.temper]}. Roams ${lands(a.where)}${a.woods ? ', mostly in the woods' : ''}.` : 'Kept on farms.',
     facts: [['Temper', TEMPERS[a.temper]], ['Health', `${a.hp} HP`], ['Runs at', `${a.speed} m/s`], ['Lives in', lands(a.where)], ['Herd', a.herd && `${a.herd[0]} to ${a.herd[1]} together`]],
     links: dropLinks([a.meat].filter(Boolean)),
@@ -178,7 +224,7 @@ for (const [id, a] of Object.entries(ANIMALS)) {
 for (const [id, b] of Object.entries(BEASTS)) {
   if (!shown(b)) continue;
   add('creatures', `beast-${id}`, {
-    name: b.name, icon: '🐉', kind: 'Great beast', tags: ['boss', b.shape, b.breath],
+    name: b.name, icon: '🐉', kind: 'Great beast', tags: ['boss', b.shape, b.breath], level: b.levels[0],
     text: `One of the great beasts of the realm. ${b.peaceful ? 'It does not attack unless it is struck first.' : 'It attacks whoever comes too near its lair.'}`,
     facts: [['Levels', b.levels[0] === b.levels[1] ? b.levels[0] : `${b.levels[0]} to ${b.levels[1]}`], ['Breath', b.breath && cap(b.breath)], ['Length', `${b.len} m`]],
     links: dropLinks((b.drops || []).map(([item]) => item)),
@@ -217,7 +263,7 @@ for (const r of REGIONS) {
 }
 for (const s of SECTIONS) {
   add('places', `wild-${s.name.toLowerCase().replace(/[^a-z]+/g, '-')}`, {
-    name: s.name, icon: '🌲', kind: 'Wild country', tags: [s.biome, regionName[s.region]],
+    name: s.name, icon: '🌲', kind: 'Wild country', tags: [s.biome, regionName[s.region]], facets: { Land: [regionName[s.region]] },
     text: `${cap(s.biome)} country in ${regionName[s.region]}.`, facts: [['Land', regionName[s.region]], ['Country', cap(s.biome)]],
     links: [['Part of', [ref('places', `land-${s.region}`)]]],
   });
@@ -225,7 +271,7 @@ for (const s of SECTIONS) {
 for (const p of PLACES) {
   const kind = p.city ? (p.monster ? 'Monster City' : 'City') : p.village ? 'Village' : 'Homeland';
   add('places', `town-${p.id}`, {
-    name: p.name, icon: p.city ? '🏰' : '🏘️', kind, tags: [regionName[p.region], kind],
+    name: p.name, icon: p.city ? '🏰' : '🏘️', kind, tags: [regionName[p.region], kind], facets: { Land: [regionName[p.region]] },
     text: p.city ? (p.monster ? `The Monster City of ${regionName[p.region]}, owned by no one and built in its land's own style.` : 'The great city at the heart of the realm, owned by no one. Every player race starts here.')
       : p.village ? `A village of the Heartland with a waystone, property to buy or rent and a tavern with rooms.` : `Where the monsters of ${p.home} first open their eyes.`,
     facts: [['Land', regionName[p.region]]],
@@ -241,7 +287,7 @@ for (const [id, m] of Object.entries(MARKETS)) {
   });
 }
 for (const w of WONDERS) {
-  add('places', `wonder-${w.id}`, { name: w.name, icon: '✨', kind: 'Wonder', text: w.text, tags: ['wonder', regionName[w.region]], facts: [['Land', regionName[w.region]]], links: [['Found in', [ref('places', `land-${w.region}`)]]] });
+  add('places', `wonder-${w.id}`, { name: w.name, icon: '✨', kind: 'Wonder', text: w.text, tags: ['wonder', regionName[w.region]], facets: { Land: [regionName[w.region]] }, facts: [['Land', regionName[w.region]]], links: [['Found in', [ref('places', `land-${w.region}`)]]] });
 }
 
 // ---------- moves and controls ----------
@@ -255,14 +301,25 @@ for (const [id, name, keys, tab, about] of CONTROLS) {
   });
 }
 
+// the other way round: what a material goes into, and which creatures drop a thing
+const droppedBy = {};
+for (const e of entries) for (const [label, keys] of e.links) if (label === 'Can drop') for (const k of keys) (droppedBy[k] ||= []).push(e.key);
+for (const e of entries) {
+  if (!['weapons', 'armour', 'items'].includes(e.cat)) continue;
+  e.links.push(['Used to make', [...(usedIn[e.id] || [])].map(itemKey).filter(Boolean)], ['Dropped by', droppedBy[e.key] || []]);
+}
+
 // what a search reads, lower-cased once: the name, then everything else
 for (const e of entries) {
   e.tags = e.tags.filter(Boolean);
   e.nameLow = e.name.toLowerCase();
   e.restLow = [e.kind, ...e.tags, e.rank?.name, e.text].filter(Boolean).join(' ').toLowerCase();
   e.links = e.links.map(([label, keys]) => [label, [...new Set(keys)]]).filter(([, keys]) => keys.length);
+  for (const [k, v] of Object.entries(e.facets)) { if (!v.length) delete e.facets[k]; }
 }
 
 export const ENTRIES = entries;
 export const entry = (key) => byKey.get(key) || null;
+// the Codex page of an item (null for what the Codex doesn't list)
+export const itemEntry = (id) => byKey.get(itemKey(id)) || null;
 export const countIn = (cat) => entries.reduce((n, e) => n + (e.cat === cat), 0);

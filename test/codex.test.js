@@ -74,6 +74,35 @@ test('the search puts the best answer first, forgives a slip and keeps to a cate
   assert.ok(byRank[0].rank.order >= byRank.at(-1).rank.order);
 });
 
+test('a list is in order: by rank then name, by type, by level or by price', () => {
+  const list = (sort) => find(codex.ENTRIES, '', { cat: 'weapons', sort });
+  const inOrder = (xs, cmp) => xs.every((x, i) => !i || cmp(xs[i - 1], x) <= 0);
+  assert.ok(inOrder(list('rank-low'), (a, b) => a.rank.order - b.rank.order || a.name.localeCompare(b.name)));
+  assert.ok(inOrder(list('name'), (a, b) => a.name.localeCompare(b.name)));
+  assert.ok(inOrder(list('type'), (a, b) => a.kind.localeCompare(b.kind)));
+  assert.ok(inOrder(list('price').filter((e) => e.price != null), (a, b) => a.price - b.price));
+  // what has no level comes last
+  const levels = list('level').map((e) => e.level);
+  assert.ok(levels.indexOf(null) === -1 || levels.slice(levels.indexOf(null)).every((l) => l === null));
+});
+
+test('what can be made says what it takes, from the game\'s own crafting rules', async () => {
+  const I = await load('js/data/items.mjs');
+  const sword = codex.entry('weapons/iron_sword');
+  assert.deepEqual(sword.makes.find((w) => w.title === 'Forged by a Blacksmith').needs, I.forgeCost(I.ITEMS.iron_sword).needs);
+  assert.ok(sword.makes.some((w) => w.title === 'Merged at a smithy' && w.pairs.length));
+  assert.ok(sword.facets['How you get it'].includes('Can be made'));
+  assert.deepEqual(codex.entry('items/steel_ingot').makes[0].needs, [['iron_ore', 2], ['firewood', 1]]);
+  assert.deepEqual(codex.entry('items/potion').makes[0].needs, [['herb', I.brewHerbs('potion')]]);
+  assert.equal(codex.entry('items/cooked_beef').makes[0].needs[0][0], 'raw_beef');
+  assert.equal(codex.entry('items/carrot').makes[0].needs[0][0], 'seed_carrot');
+  // every ingredient has a page of its own, and says what it goes into
+  for (const e of codex.ENTRIES) for (const w of e.makes) for (const id of [...(w.needs || []).map(([part]) => part), ...(w.pairs || []).flat()]) assert.ok(codex.itemEntry(id), `${id} (for ${e.key})`);
+  assert.ok(codex.entry('items/steel_ingot').links.find(([label]) => label === 'Used to make')[1].includes('weapons/iron_sword'));
+  // nothing Mythic is ever made
+  assert.ok(codex.ENTRIES.filter((e) => e.rank?.name === 'Mythic').every((e) => !e.makes.length));
+});
+
 test('achievements are earned from facts alone', async () => {
   const A = await load('js/data/achievements.mjs');
   assert.deepEqual(A.earnedIds(A.factsOf(null)), []);

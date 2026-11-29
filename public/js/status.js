@@ -1,7 +1,7 @@
 // The in-game HUD and the Status Window (laid out like Mohammed's black-and-gold design).
 import { HUNGRY, hungerWord } from './data/hunger.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
-import { CONTROLS, CATEGORIES, CONTROL, codeFor, codesFor, keyName, clashes, isDefault } from './data/controls.mjs';
+import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, codeFor, codesFor, keyName, clashes, isDefault } from './data/controls.mjs';
 import {
   RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL,
 } from './data/game-data.mjs';
@@ -324,10 +324,11 @@ const FEEL = [
   ['mouse', 'Mouse look speed', 10, 400, 5, '%', 'How far the camera turns when you move the mouse (or drag with it).'],
   ['touch', 'Touch look speed', 10, 400, 5, '%', 'How far the camera turns when you drag a finger on a phone or tablet.'],
   ['turn', 'Key turn speed', 30, 300, 5, '%', 'How fast left and right turn you while walking (Follow your body camera).'],
+  ['pad', 'Gamepad look speed', 10, 400, 5, '%', 'How fast a gamepad\'s right stick turns the camera.'],
   ['zoom', 'Zoom speed', 20, 400, 10, '%', 'How fast the mouse wheel and the Camera closer / further keys zoom.'],
   ['fov', 'Field of view', 45, 100, 1, '°', 'How wide the camera sees. Wider shows more around you; narrower looks closer.'],
 ];
-export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true };
+export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true };
 // on / off choices under the sliders: [setting, name, about, on label, off label]
 const FEEL_FLAGS = [
   ['shake', 'Screen shake', 'The camera shakes a little when you land a blow or get hit.', 'On', 'Off'],
@@ -379,6 +380,7 @@ export function renderControlsWindow(el, keys = {}) {
       <p class="bag-hint ctl-more"><button type="button" class="link-button" data-open="settings">Settings</button><button type="button" class="link-button" data-switch>Switch account</button></p>
     </div>`;
 }
+const SLOT_NAMES = ['Key', 'Second key', 'Gamepad button'];
 export function renderControls(keys = {}) {
   const tabs = CATEGORIES.filter(([id]) => id !== 'admin' || keys.admin);
   const tab = tabs.some(([id]) => id === keys.tab) ? keys.tab : 'move';
@@ -388,10 +390,10 @@ export function renderControls(keys = {}) {
   if (tab === 'feel') return `${tabRow}<div role="tabpanel">${feelPanel(keys.settings)}</div>`;
   const slot = (id, i) => {
     const code = codesFor(id)[i], waiting = keys.binding === `${id}:${i}`;
-    return `<span class="ctl-slot${bad[`${id}:${i}`] ? ' clash' : ''}"><button type="button" class="sk-key${waiting ? ' waiting' : ''}${code ? '' : ' empty'}" data-control="${id}:${i}" aria-label="${i ? 'Second key' : 'Key'} for ${esc(CONTROL[id].name)}: ${esc(code ? keyName(code) : 'none')}">${waiting ? 'Press a key…' : code ? esc(keyName(code)) : 'No key'}</button>${code && !waiting ? `<button type="button" class="ctl-x" data-control-clear="${id}:${i}" aria-label="Leave it with no key" title="Leave it with no key">×</button>` : ''}</span>`;
+    return `<span class="ctl-slot${bad[`${id}:${i}`] ? ' clash' : ''}"><button type="button" class="sk-key${waiting ? ' waiting' : ''}${code ? '' : ' empty'}" data-control="${id}:${i}" aria-label="${SLOT_NAMES[i]} for ${esc(CONTROL[id].name)}: ${esc(code ? keyName(code) : 'none')}">${waiting ? (i === PAD_SLOT ? 'Press a button…' : 'Press a key…') : code ? esc(keyName(code)) : i === PAD_SLOT ? 'No button' : 'No key'}</button>${code && !waiting ? `<button type="button" class="ctl-x" data-control-clear="${id}:${i}" aria-label="Leave it with no key" title="Leave it with no key">×</button>` : ''}</span>`;
   };
   const rows = CONTROLS.filter((c) => c[3] === tab).map(([id, name, , , about]) => `
-    <div class="ctl-row"><span class="ctl-name"><b>${esc(name)}</b>${about ? `<small>${esc(about)}</small>` : ''}</span>${openBtn(id)}${slot(id, 0)}${slot(id, 1)}
+    <div class="ctl-row"><span class="ctl-name"><b>${esc(name)}</b>${about ? `<small>${esc(about)}</small>` : ''}</span>${openBtn(id)}${slot(id, 0)}${slot(id, 1)}${slot(id, PAD_SLOT)}
       <button type="button" class="ctl-undo" data-control-default="${id}" aria-label="Back to the first key" title="Back to the first key"${isDefault(id) ? ' disabled' : ''}>↺</button></div>`).join('');
   const skills = tab === 'combat' && keys.skillBar?.length ? `<h4 class="ctl-group">Skill bar</h4><div class="ctl-table">${keys.skillBar.map((b) => `
     <div class="ctl-row"><span class="ctl-name"><b>${esc(SKILLS[b.id]?.icon || '')} ${esc(SKILLS[b.id]?.name || b.id)}</b></span><span class="ctl-slot"><button type="button" class="sk-key${b.key ? '' : ' empty'}" data-open="skills">${b.key ? esc(keyName(b.key)) : 'No key'}</button></span></div>`).join('')}</div>
@@ -407,6 +409,7 @@ export function renderControls(keys = {}) {
       </div></div>` : '';
   return `${tabRow}
     <p class="bag-hint">Click a key, then press the key (or mouse side button) you want. × leaves it with no key, ↺ puts it back. Esc always frees the mouse and closes windows.</p>
+    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, A (✕) presses, B (○) closes and the right stick scrolls.</p>
     ${ask}
     <p class="shop-msg" role="status">${esc(keys.message || '')}${Object.keys(bad).length ? `${keys.message ? ' ' : ''}<span class="ctl-warn">Keys in red are on two actions at once.</span>` : ''}</p>
     <div class="ctl-table" role="tabpanel">${rows}</div>
@@ -433,8 +436,8 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
-          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
-          ['medium', 'Balanced', 'Shadows and a medium view distance.'],
+          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
+          ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
           ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
       </div>

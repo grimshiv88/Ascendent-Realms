@@ -11,12 +11,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // the longer description (what it looks like, when to use it): hidden under the numbers until you
 // click or tap the skill, and it stays open while the game runs (data/descriptions.mjs)
 const openDesc = new Set();
-const descHtml = (d) => (d ? ` <span class="sk-more" data-desc="${esc(d)}">${openDesc.has(d) ? '▾ Hide description' : '▸ Description'}</span><span class="sk-desc"${openDesc.has(d) ? '' : ' hidden'}>${esc(d)}</span>` : '');
-// one listener for every window: a click on a skill's name or text (not its buttons) opens or closes it
+export const descHtml = (d) => (d ? ` <span class="sk-more" data-desc="${esc(d)}">${openDesc.has(d) ? '▾ Hide description' : '▸ Description'}</span><span class="sk-desc"${openDesc.has(d) ? '' : ' hidden'}>${esc(d)}</span>` : '');
+// one listener for every window (and the skills set in gear, bag.js): a click on a skill's name or text
+// (not its buttons) opens or closes it
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     if (e.target.closest('button, select, input, a')) return;
-    const box = e.target.closest('.sk-name, .power-card');
+    const box = e.target.closest('.sk-name, .power-card, .gear-skill');
     const more = box?.querySelector('[data-desc]');
     if (!more) return;
     const d = more.dataset.desc, open = !openDesc.has(d);

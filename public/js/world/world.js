@@ -7,7 +7,9 @@ import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail } from './merge.js';
+import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
+import { createSunRays } from './sunrays.js';
 import { buildHomeTown } from './hometown.js';
 import { buildCity, buildVillage, setCityDetail } from './city.js';
 import { GUILD_HALL_LEVEL } from '../data/guildcard.mjs';
@@ -48,7 +50,7 @@ import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
-import { gameTime, now as realmNow } from '../data/clock.mjs';
+import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText } from '../data/elements.mjs';
@@ -85,6 +87,8 @@ import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseCli
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
 const RUN = 8;
+const STEP = 0.2;      // the longest single step of movement checked against walls and trees (metres)
+const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster than anything goes)
 // how hard you push off the ground to jump (m/s): about 1.5 m high, up to 1.9 m with high agility
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
@@ -95,7 +99,7 @@ const STEER_RUN = 0.9;
 
 // `game` is the progress object (HP, bag, gear). `onEvent(type, data)` reports kills, pickups,
 // defeat and level-ups to the page.
-export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, windowOpen, view } = {}) {
+export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, windowOpen, view, pad } = {}) {
   allCastles(); // levels the ground under the Monster Kings' castles before any land is built
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
@@ -124,9 +128,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the lamps, fires and glows near you share a few real lights (see lightpool.js)
   const glowLights = lightPool(scene, camera, quality.lights);
 
-  // Light: warm afternoon sun, sky fill, and a sun shadow that follows the player
+  // Light: the sun (or the moon), sky fill, and a shadow that follows the player
   const sunDir = new THREE.Vector3(60, 90, 40).normalize();
-  const sky = createSky(scene, renderer, sunDir);
+  const sky = createSky(scene, renderer);
+  const sunRays = createSunRays(renderer);
   const hemi = new THREE.HemisphereLight('#dfeaff', '#4a5a30', 0.8);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d0', 2.8);
@@ -157,6 +162,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setCityDetail(q.detailFar, q.cityFar);
     sun.castShadow = q.shadows;
     glowLights.setSize(q.lights);
+    sunRays.setSteps(q.rays);
     if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (!depth && !inside) scene.fog.density = q.fog;
     land.setQuality(q);
@@ -481,7 +487,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function blockedAt(x, z, r, y) {
     for (const e of colliders.near(x, z, r)) {
       if (e.r <= 0 || e.step || e.camOnly || e.kind === 'chest') continue;
-      if (e.y !== undefined && (y === undefined || y >= e.y + (e.height || 8) - 0.4 || y + 1.2 < e.y)) continue;
+      if (e.y !== undefined && (y === undefined || y >= e.y + (e.height || 8) - 0.4 || y + 1.2 < e.y - (e.sink || 0))) continue;
       if (Math.hypot(e.x - x, e.z - z) < e.r + r) return e;
     }
     return null;
@@ -742,13 +748,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the camera swings round behind you on its own, unless the player turned that off in Settings
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
-  // looking, how fast the wheel zooms, and how wide the camera sees (field of view, in degrees)
-  // (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, fov: 60, shake: true, hudFade: true, tapDodge: true };
+  // looking, how fast the wheel zooms, how fast a gamepad's stick turns, and how wide the camera
+  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true };
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
-    feel.turn = n(f.turn, 0.3, 3, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
+    feel.turn = n(f.turn, 0.3, 3, 1); feel.pad = n(f.pad, 0.1, 4, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
     feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false;
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
@@ -786,34 +792,54 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const say = (text, kind = 'note') => sharedNotices(canvas.parentElement).say(text, kind);
 
   // ---------- day and night ----------
-  // A day of the realm is DAY_MINUTES real minutes (data/clock.mjs). The sun crosses the sky; at night a dim moon lights the land.
-  let night = false, daylight = 1;
-  const SUN_COLOR = new THREE.Color('#fff0d0'), MOON_COLOR = new THREE.Color('#7f98d8');
-  const lightDir = new THREE.Vector3();
+  // A day of the realm is DAY_MINUTES real minutes (data/clock.mjs). The sun crosses the sky, low and
+  // golden at dawn and dusk; at night a dim moon lights the land. A mist lies low at dawn.
+  let night = false, daylight = 1, warm = 0, mist = 0, mistGround = null, timeShift = 0;
+  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#7f98d8');
+  const HEMI_SKY = [new THREE.Color('#9db0e6'), new THREE.Color('#dfeaff'), new THREE.Color('#ffc9a0')]; // night, day, dawn and dusk
+  const HEMI_GROUND = [new THREE.Color('#3a4660'), new THREE.Color('#4a5a30')];
+  const GLOW = [new THREE.Color(0.05, 0.07, 0.12), new THREE.Color(0.16, 0.13, 0.08), new THREE.Color(0.6, 0.25, 0.06)]; // moon, high sun, low sun
+  const MIST = 0.002; // the thickest the dawn mist gets (per metre, at the ground)
+  const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
+  const near = (hour, peak, wide) => Math.max(0, 1 - Math.abs(hour - peak) / wide);
   let underNow = false; // is the camera under water? (set each frame, far below)
   function applyTime() {
-    const gt = gameTime();
+    const gt = gameTime(realmNow() + timeShift);
     night = gt.night;
     daylight = gt.daylight;
     const a = ((gt.hour - 6) / 24) * Math.PI * 2; // sunrise at 6, noon overhead
     sunDir.set(Math.cos(a), Math.sin(a), 0.35).normalize();
+    warm = Math.max(0, 1 - Math.abs(sunDir.y) / 0.32); // the sun is near the horizon (above or just below it)
     // the shadow-casting light is the sun by day and the moon (opposite the sun) by night
-    lightDir.copy(sunDir.y > 0 ? sunDir : sunDir.clone().negate());
+    skyLight.copy(sunDir).multiplyScalar(sunDir.y > 0 ? 1 : -1);
+    lightDir.copy(skyLight);
     lightDir.y = Math.max(lightDir.y, 0.25);
     lightDir.normalize();
-    sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight);
-    sun.intensity = 0.35 + daylight * 2.45;
-    hemi.intensity = 0.18 + daylight * 0.62;
+    // (as one sets and the other rises the light dims for a moment, so the shadows never jump)
+    const up = THREE.MathUtils.smoothstep(Math.abs(sunDir.y), 0, 0.12);
+    sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight).lerp(LOW_SUN, warm * daylight * 0.8);
+    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up);
+    hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
+    hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
+    hemi.intensity = 1.05 - daylight * 0.25 + (1 - up) * 0.2; // (by day the sky's own light does the rest: see sky.js)
     renderer.toneMappingExposure = 0.6 + daylight * 0.4;
-    scene.fog.color.copy(sky.setTime(daylight, sunDir));
+    glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up);
+    // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
+    // some days are mistier than others (the same for everyone)
+    mist = MIST * (0.55 + 0.45 * Math.abs(Math.sin(gt.day * 12.9898))) * Math.max(0.04, near(gt.hour, 6.2, 2.4), 0.4 * near(gt.hour, 19.5, 2), 0.3 * (1 - daylight));
+    scene.fog.color.copy(sky.setTime({ daylight, warm, sun: sunDir, light: skyLight, glow, day: gt.day }));
     if (underNow) scene.fog.color.copy(DEEP_BLUE).multiplyScalar(0.3 + daylight * 0.7); // (under water: the blue of the deep)
     lantern.intensity = (1 - daylight) * 6;
     if (depth) applyDark();
-    if (inside) applyIndoor();
+    else if (inside) applyIndoor();
+    else scene.environment = sky.env;
   }
+  // (indoors and underground the fill light keeps its plain daytime colours, whatever the hour)
+  const plainHemi = () => { hemi.color.copy(HEMI_SKY[1]); hemi.groundColor.copy(HEMI_GROUND[1]); };
   // a soft glow around you at night, so you can still see your feet
   const lantern = new GlowLight('#ffcf8a', 0, 14, 1.6);
   scene.add(lantern);
+  applyTime();
 
   // Torches you place light the area and keep monsters away at night. Other players' torches near
   // you show too (from the server), and light the dark and keep monsters off just the same.
@@ -1321,7 +1347,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- the depths below each cave ----------
   let holding = false; // a lit torch in your hand
-  const skyEnv = scene.environment;
   const heldTorch = (() => {
     const g = new THREE.Group();
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.55, 6), torchWood);
@@ -1362,10 +1387,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function applyDark() {
     sun.intensity = 0;
     hemi.intensity = 0.03;
+    plainHemi();
     renderer.toneMappingExposure = 1.1;
     scene.fog.color.set('#000000');
     scene.fog.density = 0.05;
     scene.environment = null;
+    stillAir();
     scene.background = new THREE.Color('#000000');
     lantern.intensity = 0.35;
     sky.setVisible(false);
@@ -1430,7 +1457,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pos.set(back.x, heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     scene.fog.density = quality.fog;
-    scene.environment = skyEnv;
     scene.background = null;
     sky.setVisible(true);
     applyTime();
@@ -1441,10 +1467,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function applyIndoor() {
     sun.intensity = 0;
     hemi.intensity = 0.55;
+    plainHemi();
     renderer.toneMappingExposure = 1;
     scene.fog.color.set('#1a120a');
     scene.fog.density = 0.004;
     scene.environment = null;
+    stillAir();
     scene.background = new THREE.Color('#1a120a');
     lantern.intensity = 0;
     sky.setVisible(false);
@@ -1493,7 +1521,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pos.set(back.x, heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     scene.fog.density = quality.fog;
-    scene.environment = skyEnv;
     scene.background = null;
     sky.setVisible(true);
     applyTime();
@@ -2837,69 +2864,52 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     skillFx.spell(element, from, to);
     share({ k: 'spell', el: element, f: vec(from), t: vec(to), plain: true });
   }
-  // ---------- the city gates: the guards check your ID on the way in ----------
+  // ---------- the city line: the guards check your ID going in and out ----------
   // Everyone carries an ID, so the guards glance at it and wave you through, in and out, with no
   // ID screen. Only those they turn away are stopped: a monster at the Central City (or a player at
-  // a Monster City), and children leaving before their Ceremony. Arriving by waystone or portal
-  // needs no check.
-  const gate = { cleared: null, prev: null, asked: 0, out: false, leaving: false };
-  function checkGates(t) {
-    // the nearest city (the Central City, or a Monster City)
-    const city = sites.filter((s) => s.place.city && s.built?.gates).sort((a, b) => Math.hypot(pos.x - a.place.x, pos.z - a.place.z) - Math.hypot(pos.x - b.place.x, pos.z - b.place.z))[0];
-    if (!city) { gate.prev = null; return; }
-    const { x: cx, z: cz } = city.built.centre;
-    const d = Math.hypot(pos.x - cx, pos.z - cz);
-    if (gate.cleared === null) gate.cleared = d < CITY_R; // starting inside the city
-    if (d > CITY_R + 40) gate.cleared = false;
-    if (d < CITY_R - 30) gate.out = false; // back in town: leaving again means showing your ID again
-    const prev = gate.prev;
-    gate.prev = d;
-    // going out through the outer gate: the guards check your ID, and children may not leave at all
-    if (prev !== null && gate.cleared && !gate.out && prev < CITY_R - 1 && d >= CITY_R - 1 && d - prev < 3) {
-      if (!isChild(character)) {
-        gate.out = true;
-        if (t - gate.asked > 4) { gate.asked = t; say('Guard: "ID checked. Safe travels."', 'exp'); }
-        return;
-      }
-      const k = (CITY_R - 1.8) / d;
-      pos.x = cx + (pos.x - cx) * k; pos.z = cz + (pos.z - cz) * k;
-      gate.prev = CITY_R - 1.8;
-      autoWalk = false;
+  // a Monster City), and children leaving before their Ceremony. The line is the outer wall and,
+  // above it, an unseen wall in the sky all the way up: flying in or out (on a dragon, say) the
+  // guards on the wall check you just as at the gate, and those turned away can't fly past it.
+  // Arriving by waystone or portal crosses no line, so needs no check. An admin with any of their
+  // powers on goes where they like.
+  const gate = { asked: 0, city: null };
+  let lineCity = null;
+  // the walled city whose line is close enough to cross this frame (the Central City, a Monster City)
+  function cityLineNear() {
+    for (const s of sites) {
+      if (!s.place.city || !s.built?.gates) continue;
+      const c = s.built.centre, d = Math.hypot(pos.x - c.x, pos.z - c.z);
+      if (Math.abs(d - CITY_R) < 80) return s;
+    }
+    return null;
+  }
+  // after a step from (px, pz): did it cross the line, and may you?
+  function crossCityLine(px, pz, t) {
+    const { x: cx, z: cz } = lineCity.built.centre;
+    const d0 = Math.hypot(px - cx, pz - cz), d1 = Math.hypot(pos.x - cx, pos.z - cz);
+    if ((d0 < CITY_R) === (d1 < CITY_R)) return;
+    const city = lineCity.place, leaving = d1 >= CITY_R;
+    const monster = RACES[character.race].side === 'monster';
+    const ok = Object.values(powers).some(Boolean) || (leaving ? !isChild(character) : monster === !!city.monster);
+    const aloft = pos.y > groundAt(pos.x, pos.z, pos.y) + 4; // (over the wall, not through the gate)
+    if (ok) {
       if (t - gate.asked > 4) {
         gate.asked = t;
-        gate.city = city.place;
-        if (isChild(character)) { say('Guard: "Children stay inside the walls until their Ceremony."', 'hurt'); return; }
-        gate.leaving = true;
-        say('Guard: "Show your ID before you leave."', 'hurt');
-        onEvent?.('gate', { barred: false, monster: RACES[character.race].side === 'monster', city: city.place.name, leaving: true });
+        if (leaving) say(aloft ? 'A guard on the wall checks your ID: "Safe travels."' : 'Guard: "ID checked. Safe travels."', 'exp');
+        else say(aloft ? `A guard on the wall checks your ID: "Welcome to ${city.name}."` : `Guard: "ID checked. Welcome to ${city.name}."`, 'exp');
       }
       return;
     }
-    if (gate.cleared || prev === null || prev < CITY_R + 1 || d >= CITY_R + 1 || prev - d > 3) {
-      if (prev !== null && prev - d > 3 && d < CITY_R) gate.cleared = true; // came in by magic
-      return;
-    }
-    // at the gate: the guard checks your ID as you walk past, unless you are not allowed in
-    const monster = RACES[character.race].side === 'monster';
-    const barred = monster !== !!city.place.monster;
-    if (!barred) {
-      gate.cleared = true;
-      gate.city = city.place;
-      if (t - gate.asked > 4) { gate.asked = t; say(`Guard: "ID checked. Welcome to ${city.place.name}."`, 'exp'); }
-      return;
-    }
-    // turned away: back a step, and the guard says why
-    const k = (CITY_R + 1.6) / d;
+    // turned away: held on your own side of the line (sliding along it), and the guard says why
+    const k = (leaving ? CITY_R - 0.6 : CITY_R + 0.6) / Math.max(d1, 1e-3);
     pos.x = cx + (pos.x - cx) * k; pos.z = cz + (pos.z - cz) * k;
-    gate.prev = CITY_R + 1.6;
     autoWalk = false;
     if (t - gate.asked > 4) {
       gate.asked = t;
-      // monsters may not enter the Central City, and players may not enter a Monster City
-      gate.city = city.place;
-      gate.leaving = false;
-      say(barred ? (monster ? 'Guard: "Halt, monster! You may not enter."' : 'Guard: "Halt, outsider! This city is for monsters."') : 'Guard: "Halt! Show your ID."', 'hurt');
-      onEvent?.('gate', { barred, monster, city: city.place.name });
+      gate.city = city;
+      if (leaving) { say(aloft ? 'A guard shouts from the wall: "Children stay inside the walls until their Ceremony!"' : 'Guard: "Children stay inside the walls until their Ceremony."', 'hurt'); return; }
+      say(monster ? 'Guard: "Halt, monster! You may not enter."' : 'Guard: "Halt, outsider! This city is for monsters."', 'hurt');
+      onEvent?.('gate', { barred: true, monster, city: city.name });
     }
   }
   // ---------- the gates between a city's rings: the guards read your City Pass going in ----------
@@ -2972,17 +2982,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     ring.last = null;
     if (t - ring.warned > 4) { ring.warned = t; say(`Guards found you in the ${name} without a pass and walked you down to the gate checkpoint`, 'hurt'); }
   }
+  // the ID card shown at the gate: the guards only stop those they turn away, so it never opens the way
   function passGate() {
-    if (gate.leaving) {
-      gate.leaving = false;
-      if (isChild(character)) return false;
-      gate.out = true;
-      say(`Guard: "All in order. Safe travels."`, 'exp');
-      return true;
-    }
     const monster = RACES[character.race].side === 'monster';
     if (monster !== !!gate.city?.monster) return false;
-    gate.cleared = true;
     say(`Guard: "All in order. Welcome to ${gate.city?.name || 'Central City'}."`, 'exp');
     return true;
   }
@@ -3062,7 +3065,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return;
     }
     best.hp -= chop * (1 + str / 100); // stronger arms chop faster
-    floatText(best.hp > 0 ? 'Crack!' : '', new THREE.Vector3(best.x, best.y + best.height * 0.6, best.z), 'dmg');
+    floatText(best.hp > 0 ? 'Crack!' : '', new THREE.Vector3(best.x, best.y + Math.min(best.height * 0.6, 2), best.z), 'dmg');
     if (best.hp <= 0) {
       land.breakThing(best);
       for (const [id, min, max] of info.drops) {
@@ -3073,6 +3076,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
 
   // ---------- input ----------
+  const NO_STICKS = { lx: 0, ly: 0, rx: 0, ry: 0 };
   const keys = new Set();
   // Auto-walk: tap forward (W or ↑) twice quickly and you keep walking on your own; tap forward
   // or back again to stop
@@ -3125,7 +3129,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let rollT = -1, rollDir = 0, rollWant = null, rolled = false, tiredSaid = -9;
   const tapAt = { left: 0, right: 0, back: 0 };
   function startRoll(want, fx, fz, t) {
-    if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || rollT >= 0 || windowOpen?.()) return;
+    if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || sailing?.aboard || rollT >= 0 || windowOpen?.()) return; // (not at a ship's helm)
     if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too out of breath to roll', 'note'); } return; }
     const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'back' ? 0 : fx;
     const iz = want === 'back' ? -1 : want === 'input' ? fz : 0;
@@ -3551,6 +3555,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a window or the chat is open: the mouse is always free to use it, even while you keep walking
     if (locked() && windowOpen?.()) { letGo = true; document.exitPointerLock(); }
 
+    // a gamepad: its buttons are pressed as keys, its left stick moves you, its right stick turns the camera
+    const sticks = pad ? pad.poll(dt) : NO_STICKS;
+    if (sticks.rx || sticks.ry) {
+      yaw -= sticks.rx * dt * 2.8 * feel.pad;
+      pitch = THREE.MathUtils.clamp(pitch + sticks.ry * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
+      lookEnded = t;
+    }
+
     // Movement relative to the camera, in any direction
     let fx = 0, fz = 0;
     if (dead || sleeping) autoWalk = false;
@@ -3559,7 +3571,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (held('back')) fz -= 1;
       if (held('left')) fx -= 1;
       if (held('right')) fx += 1;
-      fx += stick.x; fz -= stick.y;
+      fx += stick.x + sticks.lx; fz -= stick.y + sticks.ly;
     }
     // sitting: any move gets you up; until then you stay in the chair
     if (sitting) {
@@ -3678,7 +3690,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else slipping = false;
     // locked on: you keep facing the foe (and the camera stays behind you, looking at it)
     keepLock();
-    if (lockOn && !aloftNow) {
+    if (lockOn && !aloftNow && !atHelm) {
       const at = Math.atan2(lockOn.x - pos.x, lockOn.z - pos.z);
       if (!fp && rollT < 0) heading += wrapA(at - heading) * Math.min(1, dt * 10);
       yaw += wrapA(at + Math.PI - yaw) * Math.min(1, dt * 6);
@@ -3708,34 +3720,42 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (k >= 1) { rollT = -1; rolled = true; speedNow = Math.min(speedNow, target); }
     }
     if (speedNow > 0.01 && !feat) {
-      const px = pos.x, pz = pos.z;
-      pos.x += move.x * speedNow * dt;
-      pos.z += move.z * speedNow * dt;
-      // (flying a dragon or wyvern: over the trees, rocks and roofs, not through them)
-      const aloft = riding?.flying;
-      if (!aloft) pushOffFolk(pos, bodyR);
-      colliders.push(pos, bodyR, aloft ? (x, z) => sample(x, z, tmpS).h : null);
-      if (depth) {
-        // the cave walls: slide along them instead of walking in
-        const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
-        if (!open(pos.x, pos.z)) {
-          if (open(pos.x, pz)) pos.z = pz;
-          else if (open(px, pos.z)) pos.x = px;
-          else { pos.x = px; pos.z = pz; }
+      // Moved in short steps, each checked against everything solid: fast (sprinting, a slow frame,
+      // a dragon at full speed) you never jump past a wall or a tree in one step and out the far side
+      const aloft = riding?.flying; // (flying a dragon or wyvern: over the trees, rocks and roofs, not through them)
+      const tops = aloft ? (x, z) => sample(x, z, tmpS).h : null;
+      const go = speedNow * dt, steps = Math.min(MAX_STEPS, Math.ceil(go / STEP)), d = go / steps;
+      lineCity = cityLineNear();
+      for (let i = 0; i < steps; i++) {
+        const px = pos.x, pz = pos.z;
+        pos.x += move.x * d;
+        pos.z += move.z * d;
+        if (!aloft && i === steps - 1) pushOffFolk(pos, bodyR);
+        colliders.push(pos, bodyR, tops);
+        if (depth) {
+          // the cave walls: slide along them instead of walking in
+          const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
+          if (!open(pos.x, pos.z)) {
+            if (open(pos.x, pz)) pos.z = pz;
+            else if (open(px, pos.z)) pos.x = px;
+            else { pos.x = px; pos.z = pz; }
+          }
+        } else if (inside) {
+          // never out through the walls, whatever the colliders miss
+          inside.built.clampPos(pos);
+        } else {
+          pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
+          pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
+          // stairs and floors are solid from the side too: slide along them instead of walking or
+          // flying in (never when already inside one, so nothing can trap you)
+          if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
+            if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
+            else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
+            else { pos.x = px; pos.z = pz; }
+          }
+          if (lineCity) crossCityLine(px, pz, t);
         }
-      } else if (inside) {
-        // never out through the walls, whatever the colliders miss
-        inside.built.clampPos(pos);
-      } else {
-        pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
-        pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
-        // stairs and floors are solid from the side too: slide along them instead of walking or
-        // flying in (never when already inside one, so nothing can trap you)
-        if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
-          if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
-          else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
-          else { pos.x = px; pos.z = pz; }
-        }
+        if (pos.x === px && pos.z === pz) break; // (stopped dead: the rest of the way is blocked too)
       }
     }
 
@@ -4001,7 +4021,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         } else starveAcc = 0;
         game.touch('fatigue');
       }
-      if (sleeping && (held('forward') || held('back') || held('left') || held('right') || Math.hypot(stick.x, stick.y) > 0.3)) { sleeping = false; say('You wake up', 'note'); }
+      if (sleeping && (held('forward') || held('back') || held('left') || held('right') || Math.hypot(stick.x + sticks.lx, stick.y + sticks.ly) > 0.3)) { sleeping = false; say('You wake up', 'note'); }
     }
 
     // Rest heals you when nothing has hit you for a while
@@ -4046,7 +4066,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     if (!depth && !inside) {
-      checkGates(t);
       checkInnerGates(t);
       keepToPass(t);
       // walk into a townsperson and they talk to you
@@ -4198,17 +4217,25 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     wildfire?.tick(dt, t);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
-    sky.follow(camera);
+    sky.follow(camera, t);
 
     if (camOverride) { camera.position.set(...camOverride[0]); camera.lookAt(...camOverride[1]); avatar.visible = !!camOverride[2]; }
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
     placeTags(camera, canvas.clientWidth, canvas.clientHeight, depth ? caveTags(creatures.tags(), t) : creatures.tags());
+    const outdoors = !depth && !inside;
+    if (outdoors) {
+      // the mist lies on the land around you (and stays there as you jump or fly up out of it)
+      const g = heightAt(pos.x, pos.z);
+      mistGround = mistGround === null ? g : mistGround + (g - mistGround) * Math.min(1, dt * 0.5);
+      if (underNow) stillAir(); else setAir(camera, skyLight, glow, mist, mistGround); // (under water: no sun or mist in the deep's own blue)
+    }
     fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
     fight.tick(dt, t, game?.character, !!lockOn);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
+    if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1));
     fight.shakeOff(camera);
     restoreTags();
 
@@ -4624,6 +4651,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
+    debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
     debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
     debugTalkParent() { for (const c of builtCities()) { const n = c.built.npcs.find((q) => q.kind === 'parent' && q.mine); if (n) { pos.set(n.x + 1, pos.y, n.z); talkTo(n); return true; } } return false; },
@@ -4817,6 +4845,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setGraphics(choice) { applyQuality(pickQuality(choice)); return quality.key; },
     get graphics() { return quality.key; },
     debug: { scene, renderer, camera }, // (tests: what is drawn, and how much)
+    debugHour(h) { timeShift += (((h - gameTime(realmNow() + timeShift).hour) % 24 + 24) % 24) / 24 * DAY_MS; applyTime(); }, // (tests: jump to an hour of the day)
     setCameraMode(mode) { cameraMode = mode === 'follow' ? 'follow' : 'free'; },
     setCameraFollow(on) { camFollow = on !== 'off' && on !== false; },
     setFeel,
@@ -4833,6 +4862,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       skillFx.clear();
       land.dispose();
       sky.dispose();
+      sunRays.dispose();
+      stillAir();
       floatLayer.remove();
       fight.dispose();
       plots.dispose();

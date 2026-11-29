@@ -782,12 +782,17 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* Minimap: top right, under the ☰ menu (the menu opens over it) */
 #minimap { position: absolute; top: 64px; right: 12px; width: 190px; height: 190px; padding: 0; border-radius: 50%; border: 2px solid #c8921a; background: #15110b; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); cursor: pointer; overflow: hidden; }
 #minimap canvas { display: block; width: 100%; height: 100%; }
-#minimap .mm-n { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); font: 700 0.75rem 'Cinzel', serif; color: #f5c84c; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+/* N, E, S, W round the rim of the minimap (pointer-events off so a tap still opens the map) */
+#minimap .mm-d { position: absolute; font: 700 0.75rem/1 'Cinzel', serif; color: #f5c84c; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+#minimap .mm-n { top: 3px; left: 50%; transform: translateX(-50%); }
+#minimap .mm-s { bottom: 3px; left: 50%; transform: translateX(-50%); }
+#minimap .mm-e { right: 4px; top: 50%; transform: translateY(-50%); }
+#minimap .mm-w { left: 4px; top: 50%; transform: translateY(-50%); }
 #hud { z-index: 2; }
 @media (max-width: 700px) { #minimap { width: 135px; height: 135px; top: 60px; } }
 /* out past the safe ground, where other players may attack (data/pvp.mjs): a small red sign under the minimap */
-body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 220px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
-@media (max-width: 700px) { body.pvp-ground #game::after { top: 174px; width: 110px; } }
+body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+@media (max-width: 700px) { body.pvp-ground #game::after { top: 199px; width: 135px; } }
 .device-accounts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .device-accounts li { padding: 8px 10px; border: 1px solid rgba(200, 146, 26, 0.4); border-radius: 4px; background: rgba(0, 0, 0, 0.3); font-size: 0.9rem; }
 .device-accounts small { color: #b9ab8a; }
@@ -1020,6 +1025,8 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 220p
 .ctl-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ctl-name small { color: var(--ink-quiet); font-size: 0.75rem; }
 .ctl-slot { position: relative; display: inline-flex; }
+/* a gamepad is in use: show plainly which button it is on */
+body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .ctl-slot .sk-key { min-width: 104px; }
 .ctl-slot .sk-key.empty { color: var(--ink-quiet); border-style: dashed; font-weight: 400; }
 .ctl-slot.clash .sk-key { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 0 1px var(--danger) inset; }
@@ -1171,6 +1178,11 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 220p
 .gear-skills { margin-top: 10px; padding: 8px 10px; border: 1px solid rgba(242, 181, 30, 0.35); border-radius: 8px; }
 .gear-skills ul { margin: 6px 0; padding-left: 18px; }
 .gear-skills li { margin: 3px 0; }
+.gear-skills .gear-stones { list-style: none; padding-left: 0; }
+.gear-skills .gear-stones li { margin: 8px 0; }
+.gear-skill-text { display: block; margin-top: 2px; font-size: 0.85rem; color: #b9ab8a; line-height: 1.35; }
+.gear-skill:has([data-desc]) { cursor: pointer; }
+.gear-skill .sk-desc { font-size: 0.9rem; }
 .gear-myth { margin-top: 8px; color: #ffb0a0; }
 /* the monster players' shop */
 .system-window.dark-market { --sys-edge: #a050ff; border-color: #7a3ac8; background: linear-gradient(180deg, rgba(30, 10, 40, 0.96), rgba(12, 4, 18, 0.97)); box-shadow: 0 0 24px rgba(140, 60, 220, 0.45); }
@@ -1415,7 +1427,7 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
   /* a window is open: the friends buttons step aside so they don't sit over its tabs */
   #game:has(#overlay:not(.hidden)) #social-top { display: none; }
   #minimap { width: 115px; height: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
-  body.pvp-ground #game::after { width: 96px; top: calc(max(12px, env(safe-area-inset-top)) + 152px); }
+  body.pvp-ground #game::after { width: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 171px); }
 }
 /* A phone on its side: little height, so the chat button sits low on the left (not over the
    status card) and the round buttons shrink a little */
