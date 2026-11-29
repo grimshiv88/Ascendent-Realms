@@ -14,7 +14,7 @@ import { CASTLE_PLAN } from '../data/citylayout.mjs';
 import { textTexture } from './spawn.js';
 import { animateCharacter } from '../characters/model.js';
 import { isShown } from '../characters/crowd.js';
-import { mergeStill } from './merge.js';
+import { mergeStillSteps } from './merge.js';
 import { GlowLight } from './lightpool.js';
 
 const { base: B, keep: K, court: C, stair: ST } = CASTLE_PLAN;
@@ -72,8 +72,9 @@ function battered(geo, flare) {
 }
 
 // kit: { matOf, stoneWallMat, stoneBox, guard(race) } from the city (its shared materials and guards)
-// Returns { group, door: where you go in (world), topAt(x, z), update(t, you, mayEnter) }
-export function buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
+// A generator, built a step at a time with the city (see buildCitySteps): it returns
+// { group, door: where you go in (world), topAt(x, z), update(t, you, mayEnter) }
+export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   const { matOf, stoneBox } = kit;
   const ox = cx + spot.x, oz = cz + spot.z, ground = heightAt(ox, oz);
   const c = Math.cos(rot), s = Math.sin(rot);
@@ -344,7 +345,8 @@ export function buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   guard(-gate - 0.9, C.z1 + 2.2, 0, 0, 'dwarf'); guard(gate + 0.9, C.z1 + 2.2, 0, 0, 'elf');
   guard(-14, C.z1, h, 0, 'elf'); guard(14, C.z1, h, 0, 'beastkin');
 
-  mergeStill(still);
+  yield;
+  yield* mergeStillSteps(still);
 
   // what you stand on: the wall-walk and its stairs, the great stairs, the terrace, the keep's roofs
   const onWall = (lx, lz) => Math.abs(lz - C.z1) < 0.8 && Math.abs(lx) < C.x + 0.8 || Math.abs(Math.abs(lx) - C.x) < 0.8 && lz > B.z1 && lz < C.z1 + 0.8;

@@ -10,6 +10,7 @@
 import { ITEMS } from './data/items.mjs';
 import { expToNext, CLASSES, RACES, GUILD_CLASSES } from './data/game-data.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, changeBlocked } from './data/standing.mjs';
+import { HIDDEN_CLASSES, pathsOpen } from './data/hiddenclasses.mjs';
 import { placesWithPositions, regionName, sample } from './data/world-layout.mjs';
 import { gameTime, now, DAY_MS } from './data/clock.mjs';
 import { KINDS, BY_REGION, GOBLIN_LINE } from './world/creatures.js';
@@ -263,10 +264,13 @@ export function renderGuild(el, game, message = '', bounty = null) {
 function changeHtml(c) {
   if (c.child) return '<p class="sys-hint">Children can\'t change class or race. Come back after your Ceremony.</p>';
   const wait = changeBlocked({ ...c, coins: Infinity }, {});
-  const classes = GUILD_CLASSES.filter((id) => id !== c.cls);
+  const classes = [...GUILD_CLASSES, ...(c.awakened || [])].filter((id) => id !== c.cls); // (and a hidden class you once awakened)
   const races = Object.keys(RACES).filter((id) => id !== c.race && RACES[id].side === RACES[c.race]?.side);
   const pick = (name, ids, names) => `<select name="${name}" aria-label="${name === 'cls' ? 'Class' : 'Race'}">${ids.map((id) => `<option value="${id}">${esc(names[id].name)}${names[id].minLevel ? ` (from level ${names[id].minLevel})` : ''}</option>`).join('')}</select>`;
-  return `<p class="sys-hint">The Guild's scribes can write you anew: a new class costs ${money(CLASS_CHANGE)}, a new race of your own side ${money(RACE_CHANGE)}. Your level, skills, coins and Unique Skill stay yours; the old class's (or race's) bonus points give way to the new one's. Once every 7 days. Only the Guild makes Soulbinders, who bind the souls of beaten monsters and lead them as a host.</p>
+  // a hidden class whose deed you have done waits here until you take it (free)
+  const paths = pathsOpen(c).map((id) => `<p class="sys-hint"><b>A hidden path is open to you: the ${esc(HIDDEN_CLASSES[id].name)}.</b> ${esc(HIDDEN_CLASSES[id].blurb)}</p>
+    <button type="button" class="gold-button small" data-awaken="${id}">Take the path · free</button>`).join('');
+  return `${paths}<p class="sys-hint">The Guild's scribes can write you anew: a new class costs ${money(CLASS_CHANGE)}, a new race of your own side ${money(RACE_CHANGE)}. Your level, skills, coins and Unique Skill stay yours; the old class's (or race's) bonus points give way to the new one's. Once every 7 days. Only the Guild makes Soulbinders, who bind the souls of beaten monsters and lead them as a host.</p>
     ${wait ? `<p class="sys-hint"><b>${esc(wait)}</b></p>` : `<form class="bounty-form" data-change-form>
       ${pick('cls', classes, CLASSES)}<button type="submit" class="gold-button small" data-change="cls" ${c.coins < CLASS_CHANGE ? 'disabled' : ''}>Become this class · ${money(CLASS_CHANGE)}</button>
     </form>

@@ -242,6 +242,11 @@
           </form>
           <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Town</th><th>Attackers</th><th>When</th><th>Status</th><th></th></tr></thead><tbody id="raids"></tbody></table></div>
         </div>
+        <div class="card" data-need="world" style="grid-column: 1 / -1">
+          <h2>World bosses</h2>
+          <p class="quiet">Great foes asleep under a seal at their lairs. A seal breaks when 10 players strong enough stand before it, and at most 30 can fight. Everyone in the realm hears when one rises, wakes, falls or flees. Breaking a seal here starts the fight with whoever is there (its health is for that many, so you can test it with fewer).</p>
+          <div class="tablewrap"><table><thead><tr><th>Boss</th><th>Where</th><th>Status</th><th>Health</th><th></th></tr></thead><tbody id="worldbosses"></tbody></table></div>
+        </div>
         <div class="card" data-need="world">
           <h2>Dragons and great beasts</h2>
           <p class="quiet">Bring a slain dragon, wyvern or the Spirit King back to life: its empty lair has it again at once, in every game that is open (otherwise a slain beast comes back after 10 minutes, the King of the Wild Dragons after a day).</p>
@@ -468,6 +473,7 @@ document.addEventListener('toggle', (e) => {
 function soon(fn, ms = 160) { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 const typed = (e) => e.type === 'input' && (e.target.type === 'search' || e.target.type === 'number' || e.target.type === 'text');
 const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Dark'];
+const titleName = (id) => catalogue.titles?.find((t) => t.id === id)?.name || id;
 const rankName = (id) => catalogue.ranks?.find((r) => r.id === id)?.name || id;
 const rankTag = (id) => (id ? `<span class="rk rk-${esc(id)}">${esc(rankName(id))}</span>` : '');
 function pickFilter(kind) { return (pickState[kind] ||= { cat: 'all', rank: 'all', cls: 'all', el: 'all', shape: 'all', q: '' }); }
@@ -805,6 +811,11 @@ function drawCard(p) {
       ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `
       ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
       ${pickerHtml('skill', c.skills)}`)}
+      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.title ? `, wears ${esc(titleName(c.title))}` : ''})</span>`, () => `
+      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${id === c.title ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
+      <p class="row"><select id="give-title" aria-label="Title to give">${(catalogue.titles || []).filter((t) => !(c.titles || []).includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.bonus)}${t.kind === 'deed' ? '' : `, ${esc(t.kind)}`})</option>`).join('')}</select>
+        <button type="button" data-give-title>Give title</button></p>
+      <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
       ${fold('card-spells', `Spells <span class="quiet">(${c.spells.length})</span>`, () => `
       <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No spells. Mages and the Dark Side learn them.</p>'}</div>
       ${pickerHtml('spell', c.spells)}`)}
@@ -927,10 +938,12 @@ async function change(path, body, done) {
   } catch (err) { say(err.message); return false; }
 }
 $('pcard').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-give-skill], button[data-give-spell], button[data-give-unique]');
+  const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-give-skill], button[data-give-spell], button[data-give-unique], button[data-untitle], button[data-give-title]');
   if (!b) return;
   const name = $('pcard').dataset.name;
   if (b.dataset.giveUnique) return change('api/admin/edit', { unique: { name: b.dataset.giveUnique, rank: uFilter('ugive').give || 'B' } }, `${name}'s Unique Skill is now ${b.dataset.giveUnique}.`);
+  if (b.dataset.untitle) return change('api/admin/edit', { takeTitle: b.dataset.untitle }, `Title taken from ${name}.`);
+  if (b.hasAttribute('data-give-title')) { const id = $('give-title')?.value; if (!id) return say('Choose a title.'); return change('api/admin/edit', { giveTitle: id }, `Title given to ${name}.`); }
   if (b.dataset.giveSkill) return change('api/admin/edit', { addSkill: b.dataset.giveSkill }, `Skill given to ${name}.`);
   if (b.dataset.giveSpell) return change('api/admin/edit', { addSpell: b.dataset.giveSpell }, `Spell given to ${name}.`);
   if (b.dataset.pet) {
@@ -1175,6 +1188,27 @@ async function drawRaids() {
   const rv = raidInfo.revive;
   $('revive-last').textContent = rv ? `Last brought back: ${rv.kind === 'all' ? 'every great beast' : raidInfo.beasts.find((b) => b.id === rv.kind)?.name || rv.kind}, ${ago(rv.at)}.` : '';
 }
+// ---------- world bosses (World tab) ----------
+const BOSS_STATE = { sleeping: 'Asleep under its seal', awake: 'Fighting', slain: 'Slain', fled: 'Broke free' };
+async function drawWorldBosses(list) {
+  list ||= (await call('api/admin/worldbosses')).worldBosses;
+  $('worldbosses').innerHTML = list.map((b) => {
+    const acts = b.state === 'sleeping' ? `<button type="button" data-wb="${esc(b.id)}" data-act="wake">Break the seal</button>`
+      : b.state === 'awake' ? `<button type="button" data-wb="${esc(b.id)}" data-act="sleep">End the fight</button>`
+        : `<button type="button" data-wb="${esc(b.id)}" data-act="back">Bring it back now</button>`;
+    const status = b.state === 'sleeping' ? `${b.waiting} of 10 at the seal` : b.state === 'awake' ? `Phase ${b.phase + 1} · ${b.fighters} fighters · since ${new Date(b.wokeAt).toLocaleTimeString()}` : b.state === 'slain' ? `by ${esc((b.top || []).join(', ') || '?')} · back ${new Date(b.backAt).toLocaleString()}` : `back ${new Date(b.backAt).toLocaleTimeString()}`;
+    return `<tr><td><b>${esc(b.name)}</b> <span class="quiet">Lv ${b.level} (fighters Lv ${b.minLevel}+)</span></td><td>${esc(b.place)} <span class="quiet">(${Math.round(b.x)}, ${Math.round(b.z)})</span></td>
+      <td><span class="tag${b.state === 'awake' ? ' bad' : ''}">${BOSS_STATE[b.state] || b.state}</span> <span class="quiet">${status}</span></td>
+      <td>${b.state === 'awake' ? `${b.hp.toLocaleString()} / ${b.maxHp.toLocaleString()}` : ''}</td><td>${acts}</td></tr>`;
+  }).join('');
+}
+$('worldbosses').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-wb]');
+  if (!b) return;
+  const name = b.closest('tr').querySelector('b').textContent;
+  if (b.dataset.act === 'sleep' && !confirm(`End the fight with ${name}? Nobody gets anything.`)) return;
+  try { const r = await call('api/admin/worldboss', { id: b.dataset.wb, act: b.dataset.act }); say(`${name}: done. Players see it within a few seconds.`, true); drawWorldBosses(r.worldBosses); } catch (err) { say(err.message); }
+});
 $('raidform').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target.elements;
@@ -1246,7 +1280,7 @@ $('monitor').addEventListener('click', async (e) => {
 // ---------- world ----------
 const CITIES = [['central', 'Central City'], ['emberfall', 'Emberfall'], ['ashgrave', 'Ashgrave'], ['lumenhollow', 'Lumenhollow'], ['mirehaven', 'Mirehaven']];
 async function drawWorld() {
-  if (can('world')) { drawTuning().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); }
+  if (can('world')) { drawTuning().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); drawWorldBosses().catch((err) => say(err.message)); }
   const w = await call('api/admin/world');
   $('ann-now').innerHTML = w.announcement ? `Showing now: “${esc(w.announcement.text)}” until ${when(w.announcement.until)}` : 'Nothing is showing now.';
   $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span></td><td>${c.king.npc ? '' : `<button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button>`}</td></tr>`).join('');
