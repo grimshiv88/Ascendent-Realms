@@ -192,6 +192,12 @@ export const ITEMS = {
   tamed_storm_dragon: { name: 'Tamed Storm Dragon', icon: '🐲', kind: 'mount', mount: 'storm_dragon', price: 90000, text: 'The Storm Dragon of the Stonecrown Highlands, beaten and tamed. It flies faster than any other.' },
   tamed_frost_dragon: { name: 'Tamed Frost Dragon', icon: '🐲', kind: 'mount', mount: 'frost_dragon', price: 90000, text: 'The Frost Dragon of Frostreach, beaten and tamed. It flies and breathes frost.' },
   tamed_fire_dragon: { name: 'Tamed Fire Dragon', icon: '🐲', kind: 'mount', mount: 'fire_dragon', price: 95000, text: 'A Fire Dragon of the volcanoes, beaten and tamed. It flies and breathes fire.' },
+  // boats (rules and sizes in boats.mjs): each is yours while its item is in your bag. A Harbour Master launches it
+  boat_rowboat: { name: 'Rowboat', icon: '🛶', kind: 'boat', boat: 'rowboat', price: 250, text: 'A small open boat with two oars, for rivers, lakes and the coast. Ask any Harbour Master to put it in the water; the Open key beside it gets you in.' },
+  boat_sailboat: { name: 'Sailboat', icon: '⛵', kind: 'boat', boat: 'sailboat', price: 2200, text: 'One mast, one sail and a tiller: the smallest boat that can cross the sea. Ask any Harbour Master to launch it.' },
+  boat_cog: { name: 'Merchant Cog', icon: '🚢', kind: 'boat', boat: 'cog', price: 14000, text: 'A broad trading ship with a great square sail. Ask any Harbour Master to launch it.' },
+  boat_galleon: { name: 'Great Galleon', icon: '⛴️', kind: 'boat', boat: 'galleon', price: 70000, text: 'Three masts and a high stern: the greatest ship on the sea. Ask any Harbour Master to launch it.' },
+  sailcloth: { name: 'Sailcloth', icon: '🧵', kind: 'material', price: 80, text: 'A bolt of heavy canvas. A Shipwright needs it to build you a boat with sails (he sells it too).' },
   dragon_bridle: { name: 'Dragon Bridle', icon: '🪢', kind: 'material', price: 12000, text: 'Chains and dragonhide straps. Beat a dragon or wyvern until it lands, worn out, then press E beside it to tame it (the bridle is used up, whether it works or not).' },
   // clothes: worn for looks, not protection (a little DEF at most)
   linen_shirt: { name: 'Linen Shirt', icon: '👕', kind: 'armour', slot: 'body', rank: 0, def: 1, fashion: true, price: 35, look: { color: '#e8e0cc' }, text: 'Light, clean linen.' },
@@ -487,6 +493,7 @@ export function categoryOf(it) {
   if (it.kind === 'food') return { cat: it.heal || it.sp ? 'Food & drink' : 'Potion', sub: null };
   if (it.kind === 'seed') return { cat: 'Seeds', sub: null };
   if (it.kind === 'mount') return { cat: 'Mount', sub: null };
+  if (it.kind === 'boat') return { cat: 'Boat', sub: null };
   if (it.kind === 'stone') return { cat: 'Skill Stone', sub: null };
   return { cat: 'Material', sub: it.rank != null ? 'Ore' : null };
 }

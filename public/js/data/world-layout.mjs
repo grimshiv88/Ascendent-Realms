@@ -636,8 +636,11 @@ export const SAFE_R = 60;
 // The Central City: owned by no one, walled, on levelled ground, and safe all the way to its walls
 export { CITY_R };
 export const safeRadius = (p) => (p.city ? CITY_R + 8 : SAFE_R);
+const SAFE_EXTRA = []; // safe ground that is not a named place: the harbours ({ id, name, x, z, r }, see boats.mjs)
+export function addSafeZone(zone) { SAFE_EXTRA.push(zone); }
 export function safeZoneAt(x, z) {
   for (const p of placesWithPositions()) if (!p.cave && (p.x - x) ** 2 + (p.z - z) ** 2 < safeRadius(p) ** 2) return p;
+  for (const p of SAFE_EXTRA) if ((p.x - x) ** 2 + (p.z - z) ** 2 < p.r * p.r) return p;
   return null;
 }
 

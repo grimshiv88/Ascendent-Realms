@@ -1,6 +1,7 @@
 // Land you can buy: square plots of the Heartland (the central forest continent).
 // Shared by the game and the server, so both agree on what can be bought and what it costs.
 import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, CITY_R, setPreparedPlots } from './world-layout.mjs';
+import { harbourNear, HARBOUR_R } from './boats.mjs';
 
 export { PLOT };
 export const PURPOSE_FEE = 50; // to change what a plot is for
@@ -47,6 +48,7 @@ export function whyNot(ix, iz, besideMine = null) {
   const cx = (ix + 0.5) * PLOT, cz = (iz + 0.5) * PLOT;
   if (placesWithPositions().some((p) => p.city && Math.hypot(p.x - cx, p.z - cz) < CITY_R + 40)) return 'The cities belong to no one: their land can\'t be bought.';
   if (placesWithPositions().some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.cave ? 40 : 90))) return 'This land belongs to everyone: it is too close to a landmark.';
+  if (harbourNear(cx, cz, HARBOUR_R)) return 'The harbours belong to everyone: their land can\'t be bought.';
   const spread = Math.max(...hs.map((p) => p.h)) - Math.min(...hs.map((p) => p.h));
   if (spread > 12) return 'Too steep to build on.';
   return null;
