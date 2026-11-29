@@ -580,6 +580,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let airborne = false;
   let fallFrom = 0; // the height a fall started from
   let depth = null; // { cave, built, back, leftExit } while you're underground
+  // Underground a monster's tag shows only when it is close and in plain sight: never through rock,
+  // round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
+  // (Checked a few times a second per monster, not every frame.)
+  const CAVE_TAG_RANGE = 28;
+  const caveSight = new WeakMap(); // sprite -> { at, ok }
+  function caveTags(list, t) {
+    const out = [];
+    for (const g of list) {
+      const p = g.sprite.position;
+      if (Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
+      let c = caveSight.get(g.sprite);
+      if (!c) caveSight.set(g.sprite, (c = { at: -1, ok: false }));
+      if (t - c.at > 0.25) { c.at = t; c.ok = depth.built.sees(pos.x, pos.z, p.x, p.z); }
+      if (c.ok) out.push(g);
+    }
+    return out;
+  }
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
@@ -3387,7 +3404,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, canvas.clientWidth, canvas.clientHeight, creatures.tags());
+    placeTags(camera, canvas.clientWidth, canvas.clientHeight, depth ? caveTags(creatures.tags(), t) : creatures.tags());
     renderer.render(scene, camera);
     restoreTags();
 
