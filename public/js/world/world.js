@@ -1347,6 +1347,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const [lo, hi] = e.size?.ore || [1, 3];
     const n = lo + Math.floor(Math.random() * (hi - lo + 1));
     if (!game.addItem(e.ore, n)) return;
+    game.practise('mining', 8 * n);
     say(`+${n} ${ITEMS[e.ore].name}${e.size ? ` (${e.size.name.toLowerCase()} vein)` : ''}`, 'exp');
     colliders.remove([e]);
     depth.built.removeSolid(e);
@@ -1445,6 +1446,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const got = harvest(m);
     if (!got) return;
     for (const [id, n] of got) game.addItem(id, n);
+    game.practise('butchery', 10);
     say(`You cut up the body: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}`, 'exp');
   }
   // Taming a worn-out dragon or wyvern with a Dragon Bridle (see creatures.js and data/mounts.mjs)
@@ -2379,7 +2381,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       land.breakThing(best);
       for (const [id, min, max] of info.drops) {
         const n = min + Math.floor(Math.random() * (max - min + 1));
-        if (game.addItem(id, n)) onEvent?.('pickup', { id, n });
+        if (game.addItem(id, n)) { onEvent?.('pickup', { id, n }); if (id === 'log') game.practise('woodcutting', 3 * n); }
       }
     }
   }
