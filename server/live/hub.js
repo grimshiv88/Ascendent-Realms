@@ -296,6 +296,8 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
     stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats() }),
     // tell one player something without closing their connection (the owner changed their character)
     tell(id, msg) { const p = players.get(id); if (p) sendTo(p, msg); },
+    // tell everyone connected (a world boss rose or fell)
+    tellAll(msg) { const text = JSON.stringify(msg); for (const p of players.values()) if (p.placed) sendTo(p, text); },
     // say something to one player (a kick, a notice) and close their connection when `close`
     kick(id, why) { const p = players.get(id); if (!p) return; sendTo(p, { t: 'bye', why }); leave(id); p.close?.(); },
   };

@@ -1,10 +1,12 @@
 // The Skills window (K): put your skills on keys, keep spare ones in storage.
 // Also the skill bar at the bottom of the screen, which works by key on desktop and by tap on touch.
+import { SECRET_IDS } from './data/mentors.mjs';
 import { SKILLS, SKILL_BAR, UPGRADE_EVERY, keyLabel, SKILL_CATEGORIES, skillCategory, byCategory, SKILL_RANKS, rankInfo } from './data/skills.mjs';
 import { SPELLS, spellName, darkSpells, spellRank, spellCategory, spellText } from './data/spells.mjs';
 import { DARK_SPELL_EVERY } from './data/cults.mjs';
 import { keyName, codeFor } from './data/controls.mjs';
 import { uniqueAbility, nextTierLevel, TIER_NAMES, UNBOUND_LEVEL } from './data/unique.mjs';
+import { awakeningHtml } from './awakening.js';
 import { affinity, affinityTag } from './data/elements.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,11 +30,11 @@ if (typeof document !== 'undefined') {
 }
 // how strong its element is in your hands (data/elements.mjs): yours, another's, or the opposite
 const elTag = (c, el) => { const t = c && affinityTag(c, el); return t ? ` <span class="sk-el sk-el-${affinity(c, el)}">${esc(el)}: ${esc(t)}</span>` : ''; };
-const what = (sk, c) => `${esc(sk.text)}${descHtml(sk.desc)} <span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
+export const what = (sk, c) => `${esc(sk.text)}${descHtml(sk.desc)} <span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
 // the kind of a skill, from defence to attack (data/skills.mjs SKILL_CATEGORIES)
 const kindTag = (sk) => { const k = SKILL_CATEGORIES.find((x) => x.id === skillCategory(sk)); return k ? ` <em class="forged-tag">${k.icon} ${esc(k.name)}</em>` : ''; };
 
-const rankTag = (r) => ` <em class="sk-rank sk-rank-${esc(r)}">${esc(rankInfo(r).name)}</em>`;
+export const rankTag = (r) => ` <em class="sk-rank sk-rank-${esc(r)}">${esc(rankInfo(r).name)}</em>`;
 
 // ---------- the filter ----------
 // Above your stored skills and spells: show only one kind (Attack, Defence, Support...), one rank,
@@ -94,12 +96,12 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
   const c = game.character;
   const known = game.knownSkills(), fromGear = game.gearSkills().filter((id) => !c.skills.includes(id));
   const stored = known.filter((id) => !c.skillBar.some((b) => b.id === id));
-  const tag = (id) => (fromGear.includes(id) ? ' <em class="forged-tag">gear</em>' : !known.includes(id) ? ' <em class="forged-tag">gear not worn</em>' : '');
+  const tag = (id) => (SKILLS[id].mastery ? ' <em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? ' <em class="forged-tag">gear</em>' : !known.includes(id) ? ' <em class="forged-tag">gear not worn</em>' : '');
   const bar = c.skillBar.length ? c.skillBar.map((b) => { const sk = SKILLS[b.id]; return `
     <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(b.id)}${kindTag(sk)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
       <button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
       <button type="button" class="link-button" data-store="${b.id}">Store</button></div>`; }).join('')
-    : '<p class="bag-hint">No skills ready yet. Your first comes at level ${UPGRADE_EVERY}.</p>';
+    : `<p class="bag-hint">No skills ready yet. Your first comes at level ${UPGRADE_EVERY}.</p>`;
   // stored skills, sorted by kind from defence to attack, the strongest first in each
   const kept = stored.length ? byCategory(stored).map((k) => `<p class="bag-hint sk-kind">${k.icon} <b>${esc(k.name)}</b></p>` + k.skills.map((id) => { const sk = SKILLS[id]; return `
     <div class="sk-row" ${rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name)}><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(id)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
@@ -112,7 +114,9 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
       <p class="bag-hint">Every ${UPGRADE_EVERY} levels you grow a little stronger and learn a new skill, given at random. Up to ${SKILL_BAR} are ready at once, each on a key of your choice; on a phone or iPad they are buttons at the bottom middle of the screen.</p>
       <p class="shop-msg" role="status">${esc(message)}</p>
       ${uniqueHtml(c)}
+      ${awakeningHtml(c)}
       ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
+      <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
       <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
       ${bar}
       ${barLookHtml(game)}

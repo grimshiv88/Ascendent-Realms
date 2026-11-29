@@ -5,14 +5,37 @@ import { ITEMS } from './data/items.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf } from './data/pets.mjs';
 import { keyName, codeFor } from './data/controls.mjs';
+import { HOST_ORDERS, REST_SECS, KILLS_PER_LEVEL } from './data/host.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pct = (v) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
 const bar = (cls, now, max, label) => `<div class="pet-bar ${cls}" role="img" aria-label="${esc(label)}"><i style="width:${Math.max(0, Math.min(100, (now / max) * 100)).toFixed(1)}%"></i><span>${esc(label)}</span></div>`;
 const WHERE = { out: 'With you', riding: 'You are riding it', land: 'Waiting on your land', home: 'Resting at home', away: 'Not called', fallen: 'Fallen' };
 
+// A Soulbinder's host (world.hostList()): the orders for all of them, and each soul bound
+const HOST_WHERE = { out: 'Beside you', waiting: 'Waiting: too many out at once', lantern: 'In your Soul Lantern', resting: 'Resting in the lantern' };
+function hostHtml(h, freeing) {
+  const order = (id) => `<button type="button" class="pet-order" data-host-order="${id}" aria-pressed="${h.order === id}" title="${esc(HOST_ORDERS[id].text)}">${esc(HOST_ORDERS[id].name)}</button>`;
+  const rows = h.souls.map((q) => `<li class="host-soul ${q.where}">
+      <b>${esc(q.title)}</b> <small>Lv ${q.level}</small> <span class="sys-hint">${esc(HOST_WHERE[q.where])}${q.where === 'resting' ? ` · ${q.left} s` : ''}</span>
+      ${bar('hp', q.hp, q.maxHp, `Health ${q.hp} / ${q.maxHp}`)}
+      <span class="sys-hint">ATK ${q.atk} · DEF ${q.def} · ${q.kills} foes beaten (${KILLS_PER_LEVEL - (q.kills % KILLS_PER_LEVEL)} more for a level)</span>
+      <span class="pet-actions">${q.out ? `<button type="button" class="link-button" data-host-in="${q.id}">Into the lantern</button>` : `<button type="button" class="link-button" data-host-out="${q.id}">Call out</button>`}
+      ${freeing === `s${q.id}` ? `<button type="button" class="gold-button small" data-host-free-yes="${q.id}">Yes, set it free for good</button> <button type="button" class="link-button" data-pet-free="">Keep it</button>` : `<button type="button" class="link-button" data-pet-free="s${q.id}">Set free</button>`}</span>
+    </li>`).join('');
+  return `<section class="pet-card host-card">
+      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} souls</small></h3>
+        <p>${h.field} can stand beside you at once; the rest wait in your Soul Lantern. More of both as you level.</p></div></header>
+      <p class="sys-hint">Beat a monster, then stand beside its body and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its soul (it costs SP, and stronger souls slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
+      <h4>Orders</h4>
+      <div class="pet-orders">${Object.keys(HOST_ORDERS).map(order).join('')}</div>
+      <div class="pet-actions"><button type="button" class="gold-button small" data-host-out="all">Call them all out</button> <button type="button" class="gold-button small" data-host-in="all">All into the lantern</button></div>
+      ${rows ? `<ul class="host-souls">${rows}</ul>` : '<p class="sys-hint">No souls bound yet.</p>'}
+    </section>`;
+}
+
 // `pets`: world.pets(); `places`: world.petPlaces(); `names`: what you named them; `freeing`: the pet you are about to set free
-export function renderPets(el, game, { pets = [], places = [], names = {}, message = '', freeing = null } = {}) {
+export function renderPets(el, game, { pets = [], places = [], names = {}, message = '', freeing = null, host = null } = {}) {
   const feathers = game.count(REVIVE_ITEM);
   const cards = pets.map(({ item, rec, st, where, left }) => {
     const it = ITEMS[item], m = MOUNTS[mountOf(item)], n = st.nature, beast = isBeastPet(item);
@@ -63,6 +86,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       <h2 class="sys-title">Pets</h2>
       <p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds).</p>
       ${message ? `<p class="pet-msg" role="status">${esc(message)}</p>` : ''}
+      ${host ? hostHtml(host, freeing) : ''}
       ${cards || '<p class="sys-hint">You have no pets yet. Buy a horse or a donkey at a Farm Stand, feed a wild horse or camel three times, or tame a wyvern or dragon: offer it raw meat again and again, or wear it down and use a Dragon Bridle.</p>'}
     </div>`;
 }

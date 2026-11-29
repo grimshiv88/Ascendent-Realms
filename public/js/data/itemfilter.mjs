@@ -19,6 +19,7 @@ export const ITEM_GROUPS = [
   { id: 'furniture', name: 'Furniture', icon: '🪑' },
   { id: 'seed', name: 'Seeds', icon: '🌱' },
   { id: 'mount', name: 'Mounts', icon: '🐎' },
+  { id: 'livestock', name: 'Farm animals', icon: '🐄' },
   { id: 'egg', name: 'Eggs', icon: '🥚' },
   { id: 'pet', name: 'Pets', icon: '🐲' },
   { id: 'stone', name: 'Skill Stones', icon: '💎' },

@@ -36,6 +36,12 @@ export const KINDS = {
   frostslime: { name: 'Frost Slime', body: { race: 'slime', form: 'monster', look: { skin: '#dff3ff' }, size: 0.9 }, levels: [14, 20], aggressive: true, speed: 1.5, drops: [['frost_core', 0.5, 1, 1], ['slime_gel', 0.6, 1, 2]] },
   // the Colosseum's practice fighter (see world.js practice): no loot, it yields when beaten
   gladiator: { name: 'Gladiator', body: { race: 'beastkin', form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3, drops: [] },
+  // an Awakening Trial's Warden (see world.js awakeningTrial): a shadow of whoever takes the trial
+  // (its body is theirs, given when it is made), no loot, it yields when beaten
+  warden: { name: 'Trial Warden', body: { race: 'beastkin', form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3.3, drops: [] },
+  // a master's sparring partner self (see data/mentors.mjs and world.js spar): it yields when beaten
+  ...Object.fromEntries(['dwarf', 'hobbit', 'beastkin', 'giant', 'elf', 'goblin', 'dragonewt', 'slime', 'fairy', 'naga', 'lizardman']
+    .map((race) => [`mentor_${race}`, { name: 'Master', body: { race, form: 'humanoid' }, levels: [1, 1], aggressive: true, speed: 3.4, mentor: true, drops: [] }])),
   sandlizard: { name: 'Sand Lizard', body: { race: 'lizardman', form: 'monster', look: { skin: '#c9a060' } }, levels: [12, 18], aggressive: true, speed: 3, drops: [['lizard_scale', 0.7, 1, 2], ['cactus_flesh', 0.3, 1, 1]] },
 };
 // The Monster Kings' courts: the King (in humanoid form, crowned), the Overlords and the castle guards.
@@ -100,7 +106,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 // Every creature has a nature of its own (data/pets.mjs): its size, speed, strength, health and
 // colour differ from the next of its kind. Kings, their courts and the practice fighter are as written.
 const PLAIN = { seed: 0, size: 1, spd: 1, str: 1, hp: 1, shade: 0, tone: 0 };
-const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' ? PLAIN : natureOf(extra.seed || rollSeed()));
+const natureFor = (kind, kindId, extra) => (kind.royal || kind.beast?.king || kind.beast?.shape === 'spirit' || kindId === 'gladiator' || kind.mentor || kindId === 'warden' ? PLAIN : natureOf(extra.seed || rollSeed()));
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
 function plate(name, level, showLevel = true) {
@@ -146,7 +152,7 @@ export function monsterHit(atk, level, def) {
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
-export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null }) {
+export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
 
   // Is something solid (a wall, fence, tree, rock) in the way of `m` stepping to (nx, nz)? Checks
   // its body and its nose, so long animals don't push their heads into walls. Gives back what it hit.
@@ -204,11 +210,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
     if (kind.beast) return makeBeast(kindId, level, x, y, z, extra);
     if (kind.sea) return makeSea(kindId, level, x, y, z, extra);
-    const stage = extra.stage ?? kind.body.stage ?? 0;
+    const kb = extra.likeness || kind.body; // (a Trial Warden is given the body of whoever it shadows)
+    const stage = extra.stage ?? kb.stage ?? 0;
     const nature = natureFor(kind, kindId, extra);
-    const look = { ...(kind.body.look || {}), size: (kind.body.size || 1) * nature.size };
-    if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kind.body.race].skin[0], nature);
-    const body = buildCharacter({ race: kind.body.race, form: kind.body.form, stage, look });
+    const look = { ...(kb.look || {}), size: (kb.size || 1) * nature.size };
+    if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kb.race].skin[0], nature);
+    const body = buildCharacter({ race: kb.race, form: kb.form, stage, look });
     joinCrowd(bakeCharacter(body));
     body.position.set(x, y, z);
     const h = body.userData.height;
@@ -681,6 +688,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
   }
 
+  // A pack's monsters are made one a frame (each body takes 10-45 ms to build: five at once was a
+  // stutter every time a pack turned up)
+  const toMake = [];
+  const later = (f) => toMake.push(f);
   function spawn(p) {
     for (let tries = 0; tries < 6; tries++) {
       const at = spot(p.x, p.z, SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN));
@@ -693,9 +704,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // goblins roam in small packs
       const n = Math.round(rand(...(kind.pack || [1, 1])));
       for (let i = 0; i < n; i++) {
-        const q = i ? spot(at.x, at.z, rand(2, 5)) : at;
-        if (!q) continue;
-        share(make(pick.id, i ? levelFor(q.x, q.z) : level, q.x, q.y, q.z, pick.stage ? { stage: pick.stage, title: pick.title } : {}));
+        later(() => {
+          const q = i ? spot(at.x, at.z, rand(2, 5)) : at;
+          if (q) share(make(pick.id, i ? levelFor(q.x, q.z) : level, q.x, q.y, q.z, pick.stage ? { stage: pick.stage, title: pick.title } : {}));
+        });
       }
       return;
     }
@@ -715,14 +727,16 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const pack = ++packs;
     const n = Math.round(rand(3, 5));
     for (let i = 0; i < n; i++) {
-      const level = levelFor(at.x, at.z);
-      const id = evolveFor(i === 0 ? lead : pickOne(kinds), level).id;
-      const q = i ? spot(at.x, at.z, rand(3, 7), Math.random() * 6.28) : at;
-      if (!q) continue;
-      const m = share(make(id, level, q.x, q.y, q.z, { state: 'lurk', pack }));
-      m.heading = Math.atan2(p.x - q.x, p.z - q.z);
-      m.tag.sprite.visible = false;
-      m.body.scale.y = 0.72; // crouched low in the grass
+      later(() => {
+        const level = levelFor(at.x, at.z);
+        const id = evolveFor(i === 0 ? lead : pickOne(kinds), level).id;
+        const q = i ? spot(at.x, at.z, rand(3, 7), Math.random() * 6.28) : at;
+        if (!q) return;
+        const m = share(make(id, level, q.x, q.y, q.z, { state: 'lurk', pack }));
+        m.heading = Math.atan2(p.x - q.x, p.z - q.z);
+        m.tag.sprite.visible = false;
+        m.body.scale.y = 0.72; // crouched low in the grass
+      });
     }
   }
   // the whole pack charges at once
@@ -947,6 +961,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   function update(dt, t) {
     const p = getPlayer();
+    if (toMake.length) toMake.shift()();
     spawnTimer -= dt;
     nowT = t;
     const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast && !m.kind.sea);
@@ -1018,6 +1033,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.nid && folk.length && !m.kind.animal) {
         for (const o of folk) { if (o.dead) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < dist - 1) { dist = d; dx = o.x - m.x; dz = o.z - m.z; other = o; } }
       }
+      // a foe that a Soulbinder's soldier struck turns on that soldier while it stands near (host.js)
+      if (m.vs) {
+        const s = m.vs, d = s.gone || s.fade ? 1e9 : Math.hypot(s.x - m.x, s.z - m.z);
+        if (d > 30) m.vs = null;
+        else if (d < dist + 2 || p.dead) { dist = d; dx = s.x - m.x; dz = s.z - m.z; other = s; }
+      }
       // (a monster on a tower's floor only comes for you when you're on the same floor)
       const otherFloor = m.storey && !other && Math.abs((p.y ?? m.y) - m.y) > 3.5;
       const hidden = (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor; // a torch or a campfire keeps you hidden (but not from monsters attacking a town)
@@ -1056,6 +1077,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
           m.attackCd = 1.6;
           m.lunge = 0.3;
           if (!other) onHitPlayer(m);
+          else if (other.ally) onHitAlly?.(m, other);
         }
       } else if (m.post) {
         // back to its post, then it stands facing the way in
@@ -1214,6 +1236,13 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
   function strike(m, dmg, how = 'blunt', strong = false) {
     if (m.dead || m.noHit || m.shielded?.()) return null;
+    // a world boss (see worldbosses.js): the blow is sent to the server, which holds its health and
+    // says when it falls; here it never drops below 1
+    if (m.wb) {
+      m.hp = Math.max(1, m.hp - dmg); m.hurt = 0.25; m.tag.draw(m.hp / m.maxHp);
+      m.wb.blow(dmg);
+      return null;
+    }
     if (m.ghost) { onNet?.('mobhit', { o: m.ghost.owner, n: m.ghost.nid, d: Math.round(dmg), how: String(how || 'blunt') }); m.lastHow = String(how || 'blunt').slice(0, 12); }
     if (m.nid && !m.ghost) m.lastHow = String(how || 'blunt').slice(0, 12);
     const before = m.hp;
@@ -1299,7 +1328,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       for (const m of list) { if (m.dead || !m.kind.animal || m.kind.aggressive) continue; const d = Math.hypot(m.x - x, m.z - z) - m.radius; if (d < bd) { bd = d; best = m; } }
       return best;
     },
-    clear() { for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
+    clear() { toMake.length = 0; for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
     // put a monster somewhere on purpose (cave guards, cave dwellers, bosses)
     // (`extra.y`: stand on the floor at that height, such as a floor of a castle's keep; it then keeps
     //  to that floor, and only fights someone on it)
@@ -1384,6 +1413,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     },
     beastNear: (x, z, r) => list.find((m) => m.kind.beast && !m.dead && Math.hypot(m.x - x, m.z - z) < r) || null,
     removeWhere(fn) { for (const m of [...list]) if (fn(m)) remove(m); },
+    // it falls without a reward here (a world boss: the server hands out the rewards)
+    slay(m, how = 'slash') { if (m.dead) return; m.hp = 0; m.dead = 0.001; m.tag.draw(0); startDeath(m, how, scene, { strong: true }); },
     get list() { return list; },
   };
 }
