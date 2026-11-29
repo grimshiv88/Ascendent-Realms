@@ -1493,6 +1493,8 @@ export async function presence(spot) {
   if (await isPreviewMode()) return { players: [], preview: true };
   return request('api/presence', { method: 'POST', body: spot });
 }
+// The sign-in token, for the live connection to the game's own server (see live.js)
+export const liveToken = () => token.get();
 // For admins: everyone in the world right now, and where they are
 export async function onlineNow() {
   if (await isPreviewMode()) return { players: [] };
