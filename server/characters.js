@@ -7,7 +7,7 @@ const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
-const { ITEMS, EFFECTS } = require('../public/js/data/items.mjs');
+const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX } = require('../public/js/data/items.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { CARD_RANKS } = require('../public/js/data/guildcard.mjs');
@@ -239,7 +239,8 @@ async function saveProgress(accountId, p) {
     if (v === null) return { error: `Bad value for ${k}.` };
     trained[k] = v;
   }
-  if (!Array.isArray(p.inventory) || p.inventory.length > 60) return { error: 'Bad inventory.' };
+  // (up to 60 bag slots with every upgrade, plus the gear being worn)
+  if (!Array.isArray(p.inventory) || p.inventory.length > BAG_MAX + 10) return { error: 'Bad inventory.' };
   const inventory = [];
   for (const s of p.inventory) {
     const item = cleanItem(s);
@@ -382,7 +383,9 @@ async function saveProgress(accountId, p) {
   // the beds you planted (data/crops.mjs) and where you left your mount (data/mounts.mjs)
   const crops = cleanBeds(p.crops);
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
-    ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10 } : null;
+    ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10, ...(Number.isFinite(p.mount.fed) ? { fed: Math.max(0, Math.min(100, Math.round(p.mount.fed))) } : {}) } : null;
+  // the bag slots added by bag upgrades bought in the Shop
+  const bagExtra = int(p.bagExtra ?? 0, 0, BAG_MAX - BAG_SLOTS) ?? 0;
   // trades whose goods this game has already taken in (so a trade never lands twice)
   const tradesTaken = (Array.isArray(p.tradesTaken) ? p.tradesTaken : []).filter((id) => typeof id === 'string' && /^t[a-z0-9]{1,24}$/.test(id)).slice(-50);
   // the names you gave your dragons and mounts (for voice commands), by their item id
@@ -393,7 +396,7 @@ async function saveProgress(accountId, p) {
       if (clean) petNames[item] = clean;
     }
   }
-  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, bagExtra, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

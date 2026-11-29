@@ -1,7 +1,7 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
 import { MOUNTS } from './data/mounts.mjs';
-import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill } from './data/items.mjs';
+import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
@@ -105,6 +105,7 @@ function describeGear(it, plus = 0) {
     return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${upgraded(it.power, plus)} · ${it.speed}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
   }
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
+  if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
   if (it.kind === 'seed') return '🌱 Plants one bed (E by an empty bed)';
   if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🐎 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
   if (it.kind === 'egg') return '🥚 Set it down to hatch it (it needs the right place, and turning now and then)';
@@ -199,11 +200,15 @@ export function renderBag(el, game, selected) {
     if (e.id === 'firewood') actions.push(`<button type="button" class="gold-button small" data-campfire>Light a campfire here</button>`);
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
-    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`);
+    if (sel.kind === 'mount') {
+      actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`);
+      if (!MOUNTS[sel.mount]?.beast) actions.push(`<button type="button" class="gold-button small" data-feed-mount>Feed it</button>`);
+    }
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);
-    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus)}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
+    const fed = sel.kind === 'mount' ? game.mountFed?.(e.id) : null;
+    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus)}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {
     const it = ITEMS[r.makes];
@@ -243,27 +248,37 @@ export function renderShop(el, game, message = '', market = null) {
   const mk = market && MARKETS[market];
   // a spawn-point market sells its own speciality stock (and unlocks it a few levels early)
   const list = shopFor(c), dark = !mk && c.side === 'monster';
-  const open = mk ? marketStock(market, c.level).map((id) => [id, 0]) : list.filter(([, lvl]) => c.level >= lvl);
+  // the Shop's stock changes every hour: common things are always there, better gear comes and goes
+  const open = mk ? marketStock(market, c.level).map((id) => [id, 0]) : list.filter(([id, lvl]) => c.level >= lvl && inStock(id));
+  const full = game.bagSlots >= BAG_MAX;
   const next = mk ? Infinity : list.filter(([, lvl]) => c.level < lvl).reduce((m, [, lvl]) => Math.min(m, lvl), Infinity);
   const group = (title, kind) => {
     const cards = open.filter(([id]) => ITEMS[id].kind === kind).map(([id]) => {
       const it = ITEMS[id];
       const price = mk ? marketPrice(market, id) : it.price;
-      const poor = c.coins < price;
-      return `<div class="sys-card sys-item${poor ? ' poor' : ''}" data-info="${id}" data-fid="${id}" data-fprice="${price}" title="Touch to see what it does">
+      const poor = c.coins < price, maxed = it.bagSlots && full;
+      return `<div class="sys-card sys-item${poor || maxed ? ' poor' : ''}" data-info="${id}" data-fid="${id}" data-fprice="${price}" title="Touch to see what it does">
         <div class="sys-pic">${pic(id, 0, 'sys-emoji')}</div>
         <div class="sys-side"><b>${esc(formName(it, c.form))}</b><span class="sys-price">${money(price)}</span>
-        <button type="button" class="sys-button" data-buy="${id}">${poor ? 'Not enough' : 'Buy'}</button></div></div>`;
+        <button type="button" class="sys-button" data-buy="${id}">${maxed ? 'Bag is as big as it gets' : poor ? 'Not enough' : 'Buy'}</button></div></div>`;
     }).join('');
     return cards ? `<div class="sys-group"><h3 class="sys-sub">${title}</h3><div class="sys-grid">${cards}</div></div>` : '';
   };
   const sellable = c.inventory.filter((e) => !game.isEquipped(e) && !ITEMS[e.id]?.bound);
-  const sell = sellable.length ? sellable.map((e) => {
-    const it = ITEMS[e.id];
-    return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${e.n} · shop price ${money(it.price)}</small></span>
-      <span class="sys-price">${money(game.sellPrice(e, market))}</span><span class="sys-sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${e.n > 1 ? `<button type="button" class="sys-button" data-sell-all="${keyOf(e)}">Sell all ${e.n} · ${money(game.sellPrice(e, market) * e.n)}</button>` : ''}</span></div>`;
+  // pieces of gear that are all the same (no upgrades or skills in them) share one row, so two War
+  // Axes read "You have 2" and not as the same axe listed twice
+  const rows = [], plain = new Set();
+  for (const e of sellable) {
+    const same = e.uid ? game.plainGear(e.id) : [];
+    if (same.includes(e)) { if (plain.has(e.id)) continue; plain.add(e.id); rows.push({ e, n: same.length, all: `gear:${e.id}` }); }
+    else rows.push({ e, n: e.n, all: keyOf(e) });
+  }
+  const sell = rows.length ? rows.map(({ e, n, all }) => {
+    const it = ITEMS[e.id], each = game.sellPrice(e, market);
+    return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${n} · shop price ${money(it.price)}</small></span>
+      <span class="sys-price">${money(each)}</span><span class="sys-sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${n > 1 ? `<button type="button" class="sys-button" data-sell-all="${all}">Sell all ${n} · ${money(each * n)}</button>` : ''}</span></div>`;
   }).join('') : '<p class="sys-hint">Nothing to sell yet. Gather wood and berries, or defeat monsters for their drops. Take gear off before selling it.</p>';
-  const bad = /\bnot\b|\bneed|bag is full/i.test(message);
+  const bad = /\bnot\b|\bneed|bag is full|sold out|as big as/i.test(message);
   el.innerHTML = `
     <div class="system-window${dark ? ' dark-market' : ''}" role="dialog" aria-label="${mk ? esc(mk.name) : dark ? 'Dark Market' : 'Shop'}">
       <button type="button" class="sys-close" data-close aria-label="Close">×</button>
@@ -271,7 +286,8 @@ export function renderShop(el, game, message = '', market = null) {
       <div class="sys-title"><span class="sys-bang">!</span><h2>${mk ? esc(mk.name) : dark ? 'Dark Market' : 'Shop'}</h2></div>
       ${dark ? '<p class="sys-hint">Gear made for monsters: cut for claws, horns, tails and hides. When you take humanoid form it reshapes to fit you.</p>' : ''}
       ${mk ? `<p class="sys-hint">${esc(mk.text)}${mk.bot ? ' City shops charge more and pay less than player shops.' : ''}</p>` : ''}
-      <p class="sys-top">Coins <b>${money(c.coins)}</b> <span>·</span> Level <b>${c.level}</b>${next < Infinity ? ` <span>·</span> New items at level <b>${next}</b>` : ''}</p>
+      <p class="sys-top">Coins <b>${money(c.coins)}</b> <span>·</span> Level <b>${c.level}</b> <span>·</span> Bag <b>${game.bagSlots} slots</b>${next < Infinity ? ` <span>·</span> New items at level <b>${next}</b>` : ''}</p>
+      ${mk?.bot ? '' : `<p class="sys-hint">The stock changes every hour (next in ${restockIn()} min). Everyday things are always here; better gear comes and goes${mk ? '' : ", and a Traveller's Pack only turns up now and then"}.</p>`}
       <p class="sys-msg${bad ? ' bad' : ''}" role="status">${esc(message)}</p>
       <p class="sys-hint">Touch an item to see what it does.</p>
       ${itemFilterHtml('shop', [...open.map(([id]) => id), ...sellable.map((e) => e.id)])}
@@ -282,7 +298,10 @@ export function renderShop(el, game, message = '', market = null) {
       ${group(mk?.bot && market !== 'city_potions' ? 'Food and drink (all halal)' : 'Potions and food', 'food')}
       ${group('Coatings for weapons', 'coating')}
       ${group('Furniture', 'furniture')}
+      ${group('Mounts to ride', 'mount')}
+      ${group('Seeds', 'seed')}
       ${group('Tools', 'material')}
+      ${group('Bag upgrades', 'upgrade')}
       <h3 class="sys-sub">Sell <small>for less than the shop price</small></h3>
       ${sell}
     </div>`;  wireItemFilter(el, 'shop', c.coins);

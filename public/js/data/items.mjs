@@ -191,6 +191,9 @@ export const ITEMS = {
   tamed_storm_dragon: { name: 'Tamed Storm Dragon', icon: '🐲', kind: 'mount', mount: 'storm_dragon', price: 90000, text: 'The Storm Dragon of the Stonecrown Highlands, beaten and tamed. It flies faster than any other.' },
   tamed_frost_dragon: { name: 'Tamed Frost Dragon', icon: '🐲', kind: 'mount', mount: 'frost_dragon', price: 90000, text: 'The Frost Dragon of Frostreach, beaten and tamed. It flies and breathes frost.' },
   tamed_fire_dragon: { name: 'Tamed Fire Dragon', icon: '🐲', kind: 'mount', mount: 'fire_dragon', price: 95000, text: 'A Fire Dragon of the volcanoes, beaten and tamed. It flies and breathes fire.' },
+  // bag upgrades: used up as you buy them, each gives your bag more slots for good (see BAG_SLOTS)
+  bag_pouch: { name: 'Extra Pouch', icon: '👝', kind: 'upgrade', bagSlots: 5, price: 1500, text: 'A stout leather pouch stitched onto your bag: 5 more slots for good. Always in the Shop.' },
+  bag_pack: { name: "Traveller's Pack", icon: '🎒', kind: 'upgrade', bagSlots: 10, price: 2000, text: "A big pack with many pockets: 10 more slots for good. Only now and then in the Shop (about one time in ten), so buy it when you see it." },
   dragon_bridle: { name: 'Dragon Bridle', icon: '🪢', kind: 'material', price: 12000, text: 'Chains and dragonhide straps. Beat a dragon or wyvern until it lands, worn out, then press E beside it to tame it (the bridle is used up, whether it works or not).' },
   // clothes: worn for looks, not protection (a little DEF at most)
   linen_shirt: { name: 'Linen Shirt', icon: '👕', kind: 'armour', slot: 'body', rank: 0, def: 1, fashion: true, price: 35, look: { color: '#e8e0cc' }, text: 'Light, clean linen.' },
@@ -446,6 +449,8 @@ export const SHOP = [
   ['leather_armor', 3], ['mage_hat', 3], ['mage_robe', 5], ['iron_helm', 6], ['iron_boots', 6], ['chainmail', 8],
   ['chain_leggings', 8], ['iron_shield', 8], ['steel_helm', 15], ['steel_plate', 15], ['steel_greaves', 15],
   ['steel_boots', 15], ['tower_shield', 18], ['knight_helm', 25], ['knight_plate', 25],
+  // bag upgrades (the Traveller's Pack only turns up now and then: see shopStock)
+  ['bag_pouch', 1], ['bag_pack', 1],
 ];
 
 // The Dark Market: the monster players' shop (food and potions as in the Shop, all halal; the gear is monster gear)
@@ -459,6 +464,28 @@ export const MONSTER_SHOP = [
 ];
 // the shop a character buys from: monster players get the Dark Market
 export const shopFor = (c) => (c?.side === 'monster' ? MONSTER_SHOP : SHOP);
+
+// Your bag starts with 30 slots; bag upgrades add more, up to 60
+export const BAG_SLOTS = 30, BAG_MAX = 60;
+
+// The Shop's stock changes every hour, the same for everyone. Common things (food, potions, tools,
+// Basic and Common gear) are always there; Uncommon and better gear is in stock 3 hours in 5, and
+// the Traveller's Pack 1 hour in 10.
+export const STOCK_MS = 3600 * 1000;
+const RARE_STOCK = 0.6, PACK_STOCK = 0.1;
+const stockRoll = (id, period) => {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ period, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+export const alwaysStocked = (id) => id !== 'bag_pack' && (!isGear(ITEMS[id]) || (ITEMS[id].rank || 0) <= 1);
+export function inStock(id, now = Date.now()) {
+  if (alwaysStocked(id)) return true;
+  return stockRoll(id, Math.floor(now / STOCK_MS)) < (id === 'bag_pack' ? PACK_STOCK : RARE_STOCK);
+}
+// minutes until the stock changes
+export const restockIn = (now = Date.now()) => Math.ceil((STOCK_MS - (now % STOCK_MS)) / 60000);
 // a piece of monster gear's name in its wearer's form
 export const formName = (it, form) => (it.beast && form === 'humanoid' && it.human ? it.human : it.name);
 export const SLOTS = [['weapon', 'Weapon'], ['head', 'Head'], ['body', 'Body'], ['legs', 'Legs'], ['feet', 'Feet'], ['shield', 'Shield']];
@@ -580,12 +607,12 @@ Object.assign(MARKETS, {
 });
 // what a market charges for an item, and pays for one
 export const marketPrice = (marketId, id) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1));
-// What a market sells to a character of `level`
+// What a market sells to a character of `level` (its gear changes with the Shop's hourly stock)
 export function marketStock(marketId, level) {
   const m = MARKETS[marketId];
   if (!m) return [];
   if (m.items) return m.items.filter((id) => ITEMS[id] && level >= (SHOP.find(([sid]) => sid === id)?.[1] ?? 1) - 5);
-  const out = SHOP.filter(([id, lvl]) => m.kinds.includes(ITEMS[id].kind) && (!m.only || m.only({ ...ITEMS[id], id })) && level >= Math.max(1, lvl - 5)).map(([id]) => id);
+  const out = SHOP.filter(([id, lvl]) => m.kinds.includes(ITEMS[id].kind) && (!m.only || m.only({ ...ITEMS[id], id })) && level >= Math.max(1, lvl - 5) && inStock(id)).map(([id]) => id);
   for (const id of m.extra) if (ITEMS[id] && !out.includes(id)) out.push(id);
   return out;
 }

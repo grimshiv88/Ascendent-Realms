@@ -592,32 +592,34 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   requestAnimationFrame(frame);
 }
 
-// The round minimap in the corner: the real ground about 400 m across, north at the top.
+// The round minimap in the corner: the real ground about 560 m across, north at the top.
 // `extra` = { pins: () => your marks, friends: () => your friends' spots (when shown) }
 export function createMinimap(el, getPlayer, onOpen, extra = {}) {
-  const SIZE = 180;          // canvas pixels
-  const SPAN = 400;          // metres across the minimap
+  const SIZE = 240;          // canvas pixels
+  const SPAN = 560;          // metres across the minimap
   el.innerHTML = `<canvas width="${SIZE}" height="${SIZE}" aria-hidden="true"></canvas><span class="mm-n">N</span>`;
   el.title = 'Open the world map (M)';
   el.addEventListener('click', onOpen);
   const cv = el.querySelector('canvas');
   const ctx = cv.getContext('2d');
-  const ground = createTerrainPainter(72, 72); // 900 m square, 12.5 m per cell
-  const AREA = 900;
+  const ground = createTerrainPainter(96, 96); // 1200 m square, 12.5 m per cell
+  const AREA = 1200;
   let asked = null;
   const places = placesWithPositions().filter((p) => !p.cave);
-  let alive = true;
+  let alive = true, last = 0;
 
+  // (drawn 20 times a second, not every frame: plenty for a map, and lighter on the game)
   function frame(t) {
     if (!alive) return;
-    const p = getPlayer();
+    const p = t - last >= 50 && getPlayer();
     if (p && !el.hidden) {
-      if (!asked || Math.abs(p.x - (asked.x0 + AREA / 2)) > 180 || Math.abs(p.z - (asked.z0 + AREA / 2)) > 180) {
+      last = t;
+      if (!asked || Math.abs(p.x - (asked.x0 + AREA / 2)) > 240 || Math.abs(p.z - (asked.z0 + AREA / 2)) > 240) {
         const cx = Math.round(p.x / 50) * 50, cz = Math.round(p.z / 50) * 50;
         asked = { x0: cx - AREA / 2, z0: cz - AREA / 2, x1: cx + AREA / 2, z1: cz + AREA / 2 };
         ground.want(asked);
       }
-      ground.step(3);
+      ground.step(5);
       const k = SIZE / SPAN; // canvas pixels per metre
       const at = (x, z) => [SIZE / 2 + (x - p.x) * k, SIZE / 2 + (z - p.z) * k];
       ctx.clearRect(0, 0, SIZE, SIZE);

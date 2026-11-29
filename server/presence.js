@@ -104,11 +104,22 @@ async function today(since, now = Date.now()) {
   };
 }
 
-// POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet? } -> { players: [...] }
+// POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet?, torches? } -> { players: [...], torches?: [[x, z]] }
+// `torches` (your placed torches) is sent only when they change; out in the world you hear back the
+// torches other players have placed near you
 async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
   const me = P.cleanSpot(body);
   const look = P.cleanBody(body.body);
   const pet = P.cleanPet(body.pet);
+  const mine = P.cleanTorches(body.torches);
+  if (mine) {
+    await db.run('DELETE FROM torches WHERE account_id = ?', acc.id);
+    if (mine.length) await db.run(`INSERT INTO torches (account_id, x, z) VALUES ${mine.map(() => '(?, ?, ?)').join(', ')}`, ...mine.flatMap(([x, z]) => [acc.id, x, z]));
+  }
+  const torches = me.place !== 'out' ? null : await db.all(`SELECT x, z FROM torches
+      WHERE account_id != ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
+      ORDER BY (x - ?) * (x - ?) + (z - ?) * (z - ?) LIMIT 50`,
+  acc.id, me.x - P.TORCH_SEE_FAR, me.x + P.TORCH_SEE_FAR, me.z - P.TORCH_SEE_FAR, me.z + P.TORCH_SEE_FAR, me.x, me.x, me.z, me.z);
   await db.run(`INSERT INTO presence (account_id, name, x, y, z, heading, speed, place, pose, body, pet, at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (account_id) DO UPDATE SET name = EXCLUDED.name, x = EXCLUDED.x, y = EXCLUDED.y, z = EXCLUDED.z,
@@ -130,6 +141,7 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
     me: acc.id,
     ...(body.wantLive ? { live: liveConfig() } : {}),
     ...(isAdmin ? { online: await onlineCount(now) } : {}),
+    ...(torches ? { torches: torches.map((t) => [t.x, t.z]) } : {}),
     players: rows.map((r) => ({
       id: r.account_id, name: r.name, x: r.x, y: r.y, z: r.z, heading: r.heading, speed: r.speed, pose: r.pose,
       body: r.body ? JSON.parse(r.body) : null,

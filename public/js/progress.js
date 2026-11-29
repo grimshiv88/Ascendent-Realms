@@ -4,7 +4,7 @@ import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, lev
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
-import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
+import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
@@ -30,7 +30,6 @@ import { actionFor, FIXED_KEYS } from './data/controls.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
 
-const BAG_SLOTS = 30;
 const uid = () => `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 // Hand out one waiting skill at random, ready on the first free key if the bar has room
@@ -71,7 +70,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   c.hunger ??= HUNGER_MAX; // how full you are (data/hunger.mjs)
   c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
   c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
-  c.mount ??= null; // where you left your mount: { item, x, z }
+  c.mount ??= null; // where you left your mount: { item, x, z, fed }
+  c.bagExtra = Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra || 0)); // slots added by bag upgrades
   c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
   c.caves ??= {}; // cave id -> when you last beat its boss
   c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
@@ -90,8 +90,22 @@ export function createProgress(c, { save, onChange, onEvent }) {
   while (c.spells.length < spellsDue(c) && giveSpell(c));
   // time away counts as rest: fatigue falls 2 points per real minute you were gone
   if (c.savedAt) c.fatigue = Math.max(0, c.fatigue - ((Date.now() - c.savedAt) / 60000) * 2);
-  // Gear doesn't stack: each piece has its own id so it can be equipped and upgraded
-  for (const s of c.inventory) if (isGear(ITEMS[s.id]) && !s.uid) s.uid = uid();
+  // Gear doesn't stack: each piece has its own id so it can be equipped and upgraded. A piece listed
+  // twice under the same id is one piece (kept once), a pile of gear is split into single pieces, and
+  // two piles of the same thing become one pile, so nothing shows up twice in the bag or the Shop.
+  {
+    const seen = new Set(), tidy = [];
+    for (const s of c.inventory) {
+      if (isGear(ITEMS[s.id])) {
+        if (s.uid && seen.has(s.uid)) continue;
+        for (let i = 0; i < Math.max(1, s.n); i++) { const one = { ...s, n: 1, uid: i === 0 && s.uid ? s.uid : uid() }; seen.add(one.uid); tidy.push(one); }
+      } else {
+        const pile = !s.uid && tidy.find((x) => !x.uid && x.id === s.id);
+        if (pile) pile.n += s.n; else tidy.push(s);
+      }
+    }
+    c.inventory = tidy;
+  }
   // older saves stored the equipped weapon by item id
   for (const [slot, v] of Object.entries(c.equipped)) {
     if (v && !c.inventory.some((s) => s.uid === v)) c.equipped[slot] = c.inventory.find((s) => s.id === v)?.uid || null;
@@ -150,29 +164,31 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
+    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, bagExtra: c.bagExtra, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
   });
 
-  // worn gear doesn't take up room in the bag
+  // worn gear doesn't take up room in the bag; upgrades make it bigger
+  const bagSlots = () => BAG_SLOTS + c.bagExtra;
   const used = () => c.inventory.filter((s) => !(s.uid && Object.values(c.equipped).includes(s.uid))).length;
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
   function addItem(id, n = 1, plus = 0) {
     const it = ITEMS[id];
     if (isGear(it)) {
       for (let i = 0; i < n; i++) {
-        if (used() >= BAG_SLOTS) { onEvent?.('bag-full'); return false; }
+        if (used() >= bagSlots()) { onEvent?.('bag-full'); return false; }
         c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}) });
       }
     } else {
       const slot = c.inventory.find((s) => s.id === id);
       if (slot) slot.n += n;
-      else if (used() < BAG_SLOTS) c.inventory.push({ id, n });
+      else if (used() < bagSlots()) c.inventory.push({ id, n });
       else { onEvent?.('bag-full'); return false; }
     }
     changed('bag');
     return true;
   }
+  const plainGear = (id) => c.inventory.filter((e) => e.id === id && e.uid && isGear(ITEMS[id]) && !e.plus && !e.skills?.length && !e.coat && !e.spells?.length && !Object.values(c.equipped).includes(e.uid));
   // `key` is a gear piece's uid, or a stackable item's id
   function removeItem(key, n = 1) {
     const e = entry(key);
@@ -190,7 +206,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   return {
     character: c,
-    bagSlots: BAG_SLOTS,
+    get bagSlots() { return bagSlots(); },
     stats,
     count,
     entry,
@@ -207,12 +223,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     putBack(e) {
       if (e.uid && c.inventory.some((x) => x.uid === e.uid)) return true;
-      if (used() >= BAG_SLOTS) return false;
+      if (used() >= bagSlots()) return false;
       c.inventory.push({ ...e, n: 1 });
       changed('bag');
       return true;
     },
-    bagFull: () => used() >= BAG_SLOTS,
+    bagFull: () => used() >= bagSlots(),
     // A trade with another player (see data/trade.mjs): what was given leaves, what was got comes in
     // (even past a full bag: the server checked there was room, and nothing traded may be lost).
     // Each trade is taken in once: its id is remembered and saved with the bag.
@@ -307,8 +323,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
       if (market ? !marketStock(market, c.level).includes(id) : c.level < unlock) return 'locked';
+      if (!market && !inStock(id)) return 'gone';
       const price = market ? marketPrice(market, id) : it.price;
+      if (it.bagSlots && bagSlots() >= BAG_MAX) return 'max';
       if (c.coins < price) return poor(price);
+      // a bag upgrade is used at once: the bag is bigger for good
+      if (it.bagSlots) {
+        c.bagExtra = Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra + it.bagSlots);
+        c.coins -= price;
+        changed('coins'); changed('bag');
+        return 'ok';
+      }
       // a bundle (of arrows) opens into the bag as what it holds
       if (!(it.unpack ? addItem(it.unpack[0], it.unpack[1]) : addItem(id, 1))) return 'full';
       c.coins -= price;
@@ -459,6 +484,15 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('coins');
       return price * n;
     },
+    // sells every loose plain piece of one kind of gear (no upgrades or skills set in it); returns the coins earned
+    sellAllOf(id, market = null) {
+      let got = 0;
+      for (const e of plainGear(id)) got += this.sell(e.uid, 1, market);
+      return got;
+    },
+    // the loose pieces of one kind of gear that are all the same (no upgrades, skills, coating or spells),
+    // shown in the Shop as one row
+    plainGear,
     canCraft: (r) => r.needs.every(([id, n]) => count(id) >= n),
     craft(r) {
       if (!r.needs.every(([id, n]) => count(id) >= n)) return;
@@ -596,7 +630,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!cost) return 'pick';
       if (c.coins < cost.coins) return poor(cost.coins);
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
-      if (used() >= BAG_SLOTS) return 'full';
+      if (used() >= bagSlots()) return 'full';
       c.coins -= cost.coins;
       for (const [n, k] of cost.needs) removeItem(n, k);
       addItem(id, 1, cost.bonus);
@@ -685,7 +719,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const pm = c.potionMaker;
       if (!pm?.queue.length) return [];
       const got = [];
-      const fits = (id) => c.inventory.some((e) => e.id === id) || used() < BAG_SLOTS;
+      const fits = (id) => c.inventory.some((e) => e.id === id) || used() < bagSlots();
       while (pm.queue.length && pm.queue[0].ready <= Date.now() && fits(pm.queue[0].id) && addItem(pm.queue[0].id, 1)) got.push(ITEMS[pm.queue.shift().id].name);
       if (got.length) changed('bag');
       return got;
@@ -947,6 +981,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // Something changed that only the HUD shows (fatigue ticking)
     touch(what) { changed(what); },
+    // how full your horse, donkey or camel is (0-100; see riding.js)
+    mountFed: (item) => (c.mount?.item === item && Number.isFinite(c.mount.fed) ? c.mount.fed : 100),
     // Torches: take one from the bag and stand it in the ground (up to 10 burn at once)
     placeTorch(x, z) {
       if (c.torches.length >= 10) return 'max';
