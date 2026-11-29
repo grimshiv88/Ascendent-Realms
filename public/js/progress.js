@@ -8,6 +8,7 @@ import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, me
 import { mergeOutcome } from './data/merges.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
+import { DISCOVERIES, knownOf, discoverCheck } from './data/discoveries.mjs';
 import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
@@ -159,7 +160,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
   });
 
@@ -645,6 +646,19 @@ export function createProgress(c, { save, onChange, onEvent }) {
       work(40);
       changed('gear');
       return job;
+    },
+    // Discoveries (data/discoveries.mjs): what you know how to build. Working one out uses up the
+    // materials of the experiment; `built` is how many pieces stand on your land.
+    known: () => knownOf(c),
+    discoverCheck: (id, built) => discoverCheck(id, knownOf(c), built, count),
+    discover(id, built) {
+      const r = this.discoverCheck(id, built);
+      if (r !== 'ok') return r;
+      for (const [item, n] of DISCOVERIES[id].cost) removeItem(item, n);
+      c.known = [...(c.known || []), id];
+      work(60);
+      changed('bag');
+      return 'ok';
     },
     // Smelting at a forge: Iron Ore and Firewood into Steel Ingots. Returns how many were made.
     smelt(at = null, all = false) {

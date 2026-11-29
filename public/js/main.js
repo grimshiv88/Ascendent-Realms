@@ -1117,6 +1117,7 @@ function startGame(character) {
       plots: list,
       cls: character.cls,
       coins: () => character.coins,
+      known: () => game.known(),
       async build(body) {
         await game.saveNow();
         const r = await api.landBuild(body);
@@ -1141,6 +1142,9 @@ function startGame(character) {
       plots: list,
       cls: character.cls,
       coins: () => character.coins,
+      known: () => game.known(),
+      count: (item) => game.count(item),
+      discover: (id, built) => game.discover(id, built),
       async build(body) {
         await game.saveNow(); // so the server charges from your latest coins
         const r = await api.landBuild(body);

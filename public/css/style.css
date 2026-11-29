@@ -810,6 +810,14 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .bv-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bv-offer p { margin: 0; width: 100%; }
 .bv-hint { font-size: 0.8rem; opacity: 0.8; margin: 0; }
+.bv-known, .bv-mystery { font-family: sans-serif; }
+.bv-known { cursor: default; border-color: #6fbf73; }
+.bv-known span { color: #9be09f; }
+.bv-mystery { cursor: default; opacity: 0.55; border-style: dashed; }
+.bv-needs { display: grid; gap: 1px; opacity: 1; }
+.bv-needs i { font-style: normal; }
+.bv-needs .ok { color: #9be09f; }
+.bv-needs .short { color: #ff9a8a; }
 .crowns { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .crowns li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid rgba(200, 146, 26, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.3); }
 .crowns b { color: #ffd76a; font-family: 'Cinzel', serif; }
@@ -1096,6 +1104,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .wb-chip { flex: none; background: rgba(40, 30, 14, 0.9); color: #f3e2b8; border: 1px solid #6b5426; border-radius: 6px; padding: 5px 9px; font: 600 0.78rem 'Cinzel', serif; }
 .wb-chip.on { border-color: var(--gold-2); background: rgba(90, 66, 20, 0.95); color: #ffe08a; }
 .wb-chip small { opacity: 0.75; font-weight: 400; }
+.wb-chip:disabled { opacity: 0.45; }
 .wb-tools, .wb-offer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .wb-level button { width: 26px; padding: 2px 0 !important; }
 .walkbuild kbd { font-size: 0.7rem; opacity: 0.8; }
