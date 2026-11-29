@@ -753,6 +753,13 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-list li i.pal { background: #3fdc7a; }
 .map-list li small { color: #9a8d6c; margin-left: auto; text-align: right; }
 .map-list p { margin: 6px 0 2px; }
+/* the uncharted lands you found: name one, then claim it or sell its chart */
+.map-list li i.isle { background: #4fb0c8; }
+.map-list li.isle-new { flex-wrap: wrap; }
+.isle-chart { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; margin: 2px 0 6px 16px; }
+.isle-chart input { flex: 1; min-width: 120px; padding: 4px 6px; font: inherit; color: #f5ebd0; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 3px; }
+.isle-chart button { padding: 4px 8px; font: inherit; color: #1a1206; background: #e0b040; border: 0; border-radius: 3px; cursor: pointer; }
+.isle-chart button:disabled { opacity: 0.5; cursor: default; }
 .map-link { padding: 2px 0; font: inherit; color: #f5ebd0; background: none; border: 0; text-decoration: underline dotted; cursor: pointer; text-align: left; }
 .map-x { margin-left: auto; width: 26px; height: 26px; font: 700 1rem/1 Georgia, serif; color: #ffb0a8; background: none; border: 1px solid rgba(255, 176, 168, 0.4); border-radius: 4px; cursor: pointer; }
 @media (max-width: 700px) { .map-tools button { min-height: 30px; padding: 2px 8px; font-size: 0.78rem; } .map-pin-edit { right: 10px; bottom: 10px; } }
@@ -1712,6 +1719,10 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 @media (max-height: 500px) { .notices { top: 96px; width: min(460px, calc(100% - 240px)); } .notice { font-size: 0.85rem; padding: 5px 10px; } }
 @media (prefers-reduced-motion: reduce) { .notice, .notice.bump { animation: none; transition: opacity 0.4s; } .notice.out { transform: none; } }
 
+/* Holding your breath under water: a bar of air above the middle of the screen */
+#breath { position: absolute; left: 50%; top: 18%; width: 160px; height: 9px; margin-left: -80px; border-radius: 5px; background: rgba(4, 20, 32, .6); border: 1px solid rgba(160, 220, 255, .55); pointer-events: none; z-index: 5; display: none; overflow: hidden; }
+#breath i { display: block; height: 100%; background: linear-gradient(90deg, #5ad0ff, #c8f4ff); }
+#breath.low i { background: #ff7a5a; }
 /* ---------- the Pets window (petsui.js) ---------- */
 .pet-card { margin: 12px 0; padding: 12px 14px; background: #0d0a05; border: 1px solid #4a3608; border-radius: 6px; color: #fff3cf; }
 .pet-card.fallen { border-color: #d2483a; background: #1a0a06; }

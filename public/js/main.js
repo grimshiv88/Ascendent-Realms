@@ -9,9 +9,9 @@ import * as api from './api.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
-import { renderMap, createMinimap, mapShowsFriends } from './mapview.js';
+import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
-import { villageName } from './data/mobvillages.mjs';
+import { wildLand, landWord } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
@@ -33,12 +33,11 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice, MAX_AT_ONCE } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, purchaseCost, setLandCharts, setLandBuyer, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
 import { fillIcons, warmIcons } from './characters/icons.js';
-import { warmWorldMap } from './world/mapdraw.js';
 import { SPELLS, spellName } from './data/spells.mjs';
 import { renderIdCard } from './idcard.js';
 import { renderRooms } from './roomsui.js';
@@ -240,7 +239,7 @@ const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9
 function startGame(character) {
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
-  const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [] };
+  const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {} };
   // Your own marks on the world map (kept with your character) and where your friends are (asked for
   // every few seconds while friends are shown on the map and you have a friend in the game)
   const friendSpots = { list: [], at: 0, busy: false };
@@ -270,8 +269,28 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    // what your map shows (data/discovery.mjs); an admin with the Teleport power sees it all
+    know: {
+      found: () => character.found, charts: () => ui.charts, beaten: (id) => !!character.caves?.[id],
+      dens: () => character.villages?.list || [],
+      get all() { return !!ui.adminPowers?.on('teleport'); },
+      // name a land you found and claim it, or sell its chart to the Guild
+      async chart(isle, how, name) {
+        await game.saveNow(); // (the server must know you found it)
+        const r = await api.chartLand(isle, how, name);
+        takeCharts(r.charts);
+        game.setCoins(r.coins);
+        const w = wildLand(isle), called = r.charts[isle].name;
+        return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
+          : w.kind === 'island' ? `${called} is your nation. Land on it is free for you: stand on it, open the land grid and take what you need.`
+          : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
+      },
+    },
     level: () => character?.level,
   };
+  // the charts of the uncharted lands: what each was named and whose it is
+  function takeCharts(charts) { ui.charts = charts || {}; setLandCharts(ui.charts); world?.setCharts(ui.charts); }
+  const loadCharts = () => api.chartList().then((r) => takeCharts(r.charts)).catch(() => {});
   // what lifts your City Pass besides birth and level (see data/citypass.mjs): houses you own, a crown
   const passPerks = () => {
     const homes = (ui.homes || []).filter((h) => h.mine).map((h) => ({ city: h.city, tier: String(h.house).replace(/\d+$/, '') }));
@@ -743,7 +762,7 @@ function startGame(character) {
     drawPanel();
     overlay.classList.remove('hidden');
   }
-  const basketTotal = () => ui.basket.reduce((a, p) => a + plotPrice(p.ix, p.iz), 0);
+  const basketTotal = () => purchaseCost(ui.basket).total;
   function updateMapBasket() {
     const bar = overlay.querySelector('.map-basket');
     if (!bar) return;
@@ -819,8 +838,7 @@ function startGame(character) {
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
-    else if (name === 'map') renderMap(overlay, () => world?.position(), [...(character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
-      ...(character.villages?.list || []).map((v) => ({ x: v.x, z: v.z, label: villageName(v) }))],
+    else if (name === 'map') renderMap(overlay, () => world?.position(), (character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
       { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, picked: () => ui.minePick, sweep: (list) => sweepPlots(list, true, true), reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
       world?.landMode ? (x, z) => {
         // tapping squares on the map chooses them to buy together; your own land opens in the Land window
@@ -840,7 +858,7 @@ function startGame(character) {
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
     else if (name === 'portal' && world?.atPortal) {
       ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, portalRights()) };
-      renderMap(overlay, () => world?.position(), [], { plots: ui.myPlots || [], caves: [] }, null, ui.trip);
+      renderMap(overlay, () => world?.position(), [], { plots: ui.myPlots || [], caves: [] }, null, ui.trip, null, { know: mapExtra.know });
     }
     else if (name === 'rankings') renderRankings(overlay, ui.top, character.name, ui.courts || []);
     else if (name === 'cult') renderCult(overlay, character, ui.cult, { message: ui.cultMsg || '', counts: missionCount });
@@ -856,7 +874,7 @@ function startGame(character) {
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
-    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })),
+    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
     if (name !== 'bag') preview.unmount();
@@ -1176,7 +1194,8 @@ function startGame(character) {
     lock.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.lockOn?.(); lock.classList.toggle('on', !!world?.lockedOn); });
     setInterval(() => { const on = !!world?.lockedOn; if (lock.classList.contains('on') !== on) lock.classList.toggle('on', on); }, 500);
   }
-  // on a dragon or wyvern: hold to fly down (tap jump to climb); shown only while you fly
+  // on a dragon or wyvern: hold to fly down (tap jump to climb); swimming: hold to dive (tap jump to
+  // come up). Shown only while you fly or swim
   {
     const dive = document.createElement('button');
     dive.type = 'button'; dive.id = 'dive-btn'; dive.className = 'hidden'; dive.setAttribute('aria-label', 'Fly down');
@@ -1185,7 +1204,7 @@ function startGame(character) {
     const set = (on) => (e) => { e.preventDefault(); e.stopPropagation(); world?.flyDown?.(on); };
     dive.addEventListener('pointerdown', set(true));
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) dive.addEventListener(ev, set(false));
-    setInterval(() => { const on = !!world?.flying; if (dive.classList.contains('hidden') === on) dive.classList.toggle('hidden', !on); if (!on) world?.flyDown?.(false); }, 400);
+    setInterval(() => { const on = !!world?.flying || !!world?.swimming; if (dive.classList.contains('hidden') === on) dive.classList.toggle('hidden', !on); if (!on) world?.flyDown?.(false); }, 400);
     // your tamed dragon: tap to set it on the foe in front of you (or call it back); on its back, it breathes
     const drag = document.createElement('button');
     drag.type = 'button'; drag.id = 'dragon-btn'; drag.className = 'hidden'; drag.setAttribute('aria-label', 'Your dragon: attack or come back');
@@ -1411,6 +1430,11 @@ function startGame(character) {
         ui.groupBusy = false; drawPanel();
       })();
       return;
+    }
+    if (t('data-guild-draw') != null) {
+      const n = game.drawFoundSites();
+      ui.questMsg = n ? `The Cartographer drew ${n} place${n === 1 ? '' : 's'} on your map.` : '';
+      drawPanel(); return;
     }
     if (t('data-card-request') != null) {
       const r = game.requestCard();
@@ -1768,7 +1792,7 @@ function startGame(character) {
   if (safeStart) setTimeout(() => showArea('The game closed last time, so it is on Battery saver for now (Settings to change it)'), 4000);
 
   // painted now, behind the loading clouds, so the first look at the map or the bag doesn't stall
-  try { warmWorldMap(); warmIcons([...(character.inventory || []).map((e) => e.id), ...Object.values(character.equipped || {}).map((e) => e?.id).filter(Boolean)]); } catch { /* only a head start */ }
+  try { warmMap(mapExtra.know); warmIcons([...(character.inventory || []).map((e) => e.id), ...Object.values(character.equipped || {}).map((e) => e?.id).filter(Boolean)]); } catch { /* only a head start */ }
   world = startWorld($('world'), character, {
     game,
     view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics },
@@ -1948,6 +1972,12 @@ function startGame(character) {
       if (type === 'portal') drawHud();
       if (type === 'portal' && data) showArea(portalShut(data, portalRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press G (or tap Portal) to travel to another portal on this continent.`);
       if (type === 'wonder' && data) showArea(`${data.name}: ${data.text}`);
+      if (type === 'found-isle') {
+        const w = wildLand(data), chart = ui.charts[data];
+        showArea(chart ? `Land ahead: ${chart.name}, charted by ${chart.by}${chart.owner ? `, the nation of ${chart.owner}` : ''}.`
+          : `You found an uncharted ${landWord(w)}! No map shows it. Open your map (M) to name it, then claim it or sell its chart to the Guild. Do neither and it stays your secret.`);
+        loadCharts();
+      }
       if (type === 'ambush') showArea(`Ambush! ${data.n} goblins leap out of hiding!`);
       if (type === 'tired') showArea('You are getting very tired. Sleep (Z) by a fire or a torch before you collapse.');
       if (type === 'collapsed') showArea('You collapsed from exhaustion! Monsters may find you…');
@@ -2194,6 +2224,8 @@ function startGame(character) {
   // Everyone's land: posts on owned plots, and levelled ground
   api.landList().then((r) => setLands(r.plots || [])).catch(() => {});
   loadCaves();
+  setLandBuyer(character.name);
+  loadCharts();
   loadHomes();
   loadOil();
   setInterval(loadOil, 120000); // derricks' tanks fill, and others put new ones up
@@ -2248,7 +2280,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Death is final: heal or run', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

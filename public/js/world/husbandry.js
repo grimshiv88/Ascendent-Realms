@@ -295,7 +295,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const a = m.kind.animal;
     if (m.bait) { say(`A snare is already set under the ${a.name}`, 'note'); return; }
     if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Halal Butcher, a market or the shop)', 'hurt'); return; }
-    const draws = baitDraws(sample(m.x, m.z, {}).region, a.len);
+    const draws = baitDraws(sample(m.x, m.z, {}).look, a.len);
     if (!draws.length) { say('Nothing in this land hunts by the smell of meat', 'note'); return; }
     if (m === dragging) { dragging.dragged = false; dragging = null; }
     game.giveAway('bait_trap');

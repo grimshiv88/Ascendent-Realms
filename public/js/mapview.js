@@ -1,8 +1,10 @@
 // The world map window (M) and the minimap in the corner. Both follow you as you move.
 // Zoom in far enough and the map shows the real ground at its true size.
-import { drawWorldMap } from './world/mapdraw.js';
+import { allSeaCities } from './data/seacities.mjs';
+import { drawWorldMap, warmWorldMap } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
-import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT } from './data/world-layout.mjs';
+import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
+import { knowsLand, isDen, denRing, chartReward, landWord, landSize, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
@@ -79,9 +81,48 @@ function siteMark(ctx, x, y, kind, lv, me, k = 1) {
 let caveMarks = null, markList = null, markAt = 0;
 function siteMarks() {
   if (markList && Date.now() - markAt < 2000) return markList;
-  caveMarks ||= allCaves().map((c) => ({ x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: c.danger }));
+  caveMarks ||= allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: c.danger, den: isDen(c) }));
   markAt = Date.now();
-  return (markList = [...caveMarks, ...allSites().filter((s) => !campAway(s)).map((s) => ({ x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, floors: s.floors }))]);
+  return (markList = [...caveMarks, ...allSites().filter((s) => !campAway(s)).map((s) => ({ id: s.id, x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, floors: s.floors }))]);
+}
+
+// ---------- what your map shows (data/discovery.mjs) ----------
+// `know` is { found(), charts(), beaten(cave id), dens() (the monster villages), all (an admin sees
+// everything) }; without one, everything is shown.
+const landCache = new WeakMap(); // a thing on the map -> the land it stands on
+const tmpS = {};
+function landOf(o) {
+  let v = landCache.get(o);
+  if (!v) { const q = sample(o.x, o.z, tmpS); landCache.set(o, (v = { region: q.region, isle: q.isle })); }
+  return v;
+}
+const seesAll = (know) => !know || know.all;
+// is the land under this thing on your map?
+const sees = (know, o) => { if (seesAll(know)) return true; const l = landOf(o); return knowsLand(know.found(), know.charts(), l.region, l.isle); };
+// the lands to paint: { lands, isles: [{ id, name }] }, or null for all of them
+function knownLands(know) {
+  if (seesAll(know)) return null;
+  const found = know.found(), charts = know.charts();
+  return { lands: found.lands, isles: WILD_LANDS.filter((w) => found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || '' })) };
+}
+// paint the map this player knows ahead of time (while the game is idle), so it opens at once
+export const warmMap = (know) => warmWorldMap(knownLands(know));
+// How a cave, tower or camp shows: 'mark' (drawn in), 'ring' (a den hides somewhere in a ring), or null.
+// A den is marked once beaten; anything else once you found it and the Guild's Cartographer drew it.
+function siteShows(know, m) {
+  if (seesAll(know)) return 'mark';
+  if (m.den) return know.beaten(m.id) ? 'mark' : sees(know, m) ? 'ring' : null;
+  return know.found().sites[m.id] === 2 ? 'mark' : null;
+}
+// a den's ring: dashed, with a question mark (`r` is the ring's size in canvas pixels)
+function denMark(ctx, x, y, r) {
+  ctx.save();
+  ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6; ctx.strokeStyle = '#ffcf8a'; ctx.fillStyle = 'rgba(60, 30, 10, 0.35)';
+  ctx.beginPath(); ctx.arc(x, y, Math.max(7, r), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '700 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffcf8a';
+  ctx.fillText('?', x, y + 0.5);
+  ctx.restore();
 }
 function diamond(ctx, x, y, label) {
   ctx.save();
@@ -161,6 +202,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   const pins = !pick && !travel ? extra.pins : null;
   const myLevel = () => extra.level?.() ?? travel?.level;
   const pals = !travel ? extra.friends : null;
+  const know = extra.know || null;
   let marking = false;   // the next tap puts a mark down
   let picked = null;     // the id of the mark being named or moved
   const portals = allPortals();
@@ -200,17 +242,27 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
-      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Purple rings are portals. Caves, Dungeons (stone gates), Monster Towers and Monster Camps each have their own mark; its edge shows how dangerous it is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. The danger rises the further you go from where your side starts. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
+      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
   const full = document.createElement('canvas');
   full.width = W * 2; full.height = H * 2;
-  drawWorldMap(full);
   const cv = el.querySelector('canvas');
   const ctx = cv.getContext('2d');
-  const ground = createTerrainPainter(200, 125);
+  const ground = createTerrainPainter(200, 125, seesAll(know) ? null : (q) => !knowsLand(know.found(), know.charts(), q.region, q.isle));
   let asked = null; // the area of real ground asked for
   const places = placesWithPositions().filter((p) => !p.cave); // (caves have marks of their own: see siteMark)
+  // the painted map shows the lands you know; it is painted again when you find or chart another
+  let knownKey = null, knownAt = -1e9;
+  function paintKnown(t) {
+    knownAt = t;
+    const known = knownLands(know), key = JSON.stringify(known);
+    if (key === knownKey) return;
+    knownKey = key;
+    drawWorldMap(full, { known });
+    ground.stale(); asked = null;
+  }
+  paintKnown(0);
 
   const clampView = () => {
     view.zoom = Math.min(MAX_ZOOM, Math.max(1, view.zoom));
@@ -250,6 +302,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const p = getPlayer();
     const me = p ? toMap(p.x, p.z) : null;
     if (view.follow && me) { view.cx = me.x; view.cy = me.y; }
+    if (t - knownAt > 1000) paintKnown(t);
     // choosing a box of squares: near the edge, the map scrolls along under your finger
     if (box) {
       const push = (v, max) => (v < EDGE ? (v - EDGE) / EDGE : v > max - EDGE ? (v - max + EDGE) / EDGE : 0);
@@ -285,7 +338,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const k = view.zoom / METRES_PER_PX;
       const cityAlpha = Math.min(1, Math.max(0, (k * CITY_R * 2 - 160) / 160));
       if (cityAlpha > 0) for (const pl of places) {
-        if (!pl.city) continue;
+        if (!pl.city || !sees(know, pl)) continue;
         const m = toMap(pl.x, pl.z), [x, y] = toCanvas(m.x, m.y), r = CITY_R * k;
         if (x < -r || y < -r || x > W + r || y > H + r) continue;
         drawCityPlan(ctx, pl, (wx, wz) => { const q = toMap(wx, wz); return toCanvas(q.x, q.y); }, k, cityAlpha);
@@ -297,7 +350,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       for (const pl of places) {
         const m = toMap(pl.x, pl.z);
         const [x, y] = toCanvas(m.x, m.y);
-        if (x < -100 || y < -40 || x > W + 100 || y > H + 40) continue;
+        if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, pl)) continue;
         ctx.fillStyle = '#8a1f1a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(pl.name, x, y - 12);
@@ -308,7 +361,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       for (const f of allFarms()) {
         const st = standOf(f), m = toMap(st.x, st.z);
         const [x, y] = toCanvas(m.x, m.y);
-        if (x < -100 || y < -40 || x > W + 100 || y > H + 40) continue;
+        if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, f)) continue;
         ctx.fillStyle = '#3d7a2a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.font = '12px serif'; ctx.fillText('🐎', x, y + 4);
@@ -320,7 +373,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       for (const hb of HARBOURS) {
         const m = toMap(hb.x, hb.z);
         const [x, y] = toCanvas(m.x, m.y);
-        if (x < -100 || y < -40 || x > W + 100 || y > H + 40) continue;
+        if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, hb)) continue;
         ctx.globalAlpha = 1;
         anchorMark(ctx, x, y, 8);
         ctx.globalAlpha = detail;
@@ -409,7 +462,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     for (const pt of portals) {
       const q = toMap(pt.x, pt.z);
       const [x, y] = toCanvas(q.x, q.y);
-      if (x < -60 || y < -30 || x > W + 60 || y > H + 30) continue;
+      if (x < -60 || y < -30 || x > W + 60 || y > H + 30 || !sees(know, pt)) continue;
       const open = !travel || reachable.includes(pt), here = travel && pt === travel.from, chosen = travel && pt === travel.to;
       if (travel && !open && !here) { ctx.globalAlpha = 0.25; }
       const shut = open && !here && locked(pt);
@@ -428,6 +481,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     ctx.save();
     ctx.font = '700 14px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
     for (const c of allCastles()) {
+      if (!sees(know, c)) continue;
       const q = toMap(c.x, c.z);
       const [x, y] = toCanvas(q.x, q.y);
       ctx.fillStyle = '#3a2a4a'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2;
@@ -441,6 +495,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     ctx.save();
     ctx.font = 'italic 600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
     for (const w of allWonders()) {
+      if (!sees(know, w)) continue;
       const q = toMap(w.x, w.z);
       const [x, y] = toCanvas(q.x, q.y);
       ctx.fillStyle = '#bfe8ff'; ctx.strokeStyle = '#123'; ctx.lineWidth = 1.5;
@@ -451,15 +506,32 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.fillStyle = '#bfe8ff'; ctx.fillText(w.name, x, y + 22);
     }
     ctx.restore();
+    // the Merfolk's underwater cities you have found and had drawn in: a pearl in a ring of water
+    ctx.save();
+    ctx.font = 'italic 600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+    for (const c of allSeaCities()) {
+      if (!seesAll(know) && know.found().sites[c.id] !== 2) continue;
+      const [x, y] = toCanvas(c.px, c.py);
+      if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
+      ctx.strokeStyle = '#7ae8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(c.name, x, y + 21);
+      ctx.fillStyle = '#bff3ff'; ctx.fillText(c.name, x, y + 21);
+    }
+    ctx.restore();
     // caves (once zoomed in), dungeons, Monster Towers and Monster Camps, with names and levels close up
     ctx.save();
     ctx.font = '600 14px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+    const ringPx = (50 / METRES_PER_PX) * view.zoom; // a den's ring (DEN_RADIUS), in canvas pixels
     for (const m of siteMarks()) {
       const show = m.kind === 'tower' ? 1 : m.kind === 'dungeon' || m.kind === 'camp' ? 2 : 4;
       if (view.zoom < show) continue;
       const q = toMap(m.x, m.z);
       const [x, y] = toCanvas(q.x, q.y);
       if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
+      const how = siteShows(know, m);
+      if (!how) continue;
+      if (how === 'ring') { const r = denRing(m.x, m.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx); continue; }
       siteMark(ctx, x, y, m.kind, m.lv, myLevel(), view.zoom < 2 ? 1.1 : 1.6);
       const named = m.kind === 'cave' ? view.zoom >= 8 : m.kind === 'tower' ? view.zoom >= 3 : view.zoom >= 5;
       if (!named) continue;
@@ -467,6 +539,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, x, y - 21);
       ctx.fillStyle = '#f5ebd0'; ctx.fillText(label, x, y - 21);
     }
+    // the monster villages are dens too: a ring with the village somewhere inside
+    if (view.zoom >= 4) for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx); }
     ctx.restore();
     for (const m of marks) { const q = toMap(m.x, m.z); diamond(ctx, ...toCanvas(q.x, q.y), m.label); }
     if (pins) for (const m of pins.list()) { const q = toMap(m.x, m.z); drawPin(ctx, ...toCanvas(q.x, q.y), m.colour, m.name, 1, m.id === picked); }
@@ -634,12 +708,35 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (focus) { const i = editEl.querySelector('input'); i.focus(); i.select(); }
   }
   const change = (id, fn) => pins.save(pins.list().map((q) => (q.id === id ? { ...q, ...fn(q) } : q)));
+  // The uncharted lands you found: name each one and claim it, sell its chart to the Guild, or
+  // leave it be and it stays your secret (see data/discovery.mjs)
+  const typed = {}; // isle id -> the name being typed
+  let charting = false;
+  function discoveriesHtml() {
+    if (!know?.chart) return '';
+    const found = know.found(), charts = know.charts();
+    const mine = WILD_LANDS.filter((w) => found.isles[w.id]);
+    if (!mine.length) return '';
+    const fresh = mine.filter((w) => !charts[w.id]);
+    const row = (w) => {
+      const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across`;
+      if (c) return `<li><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${esc(c.name)}</button><small>${size} · charted by ${esc(c.by)}${c.owner ? ` · the nation of ${esc(c.owner)}` : c.founder ? ` · founded by ${esc(c.founder)}` : ' · on everyone\'s map'}</small></li>`;
+      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it</small>
+        <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] || '')}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
+        <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation: land on it is free for you, and no one else can take any' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land, and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
+        <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
+    };
+    return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary>Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
+      <ul>${mine.map(row).join('')}</ul>
+      ${fresh.length ? '<p>Name a land, then claim it or sell its chart. Do neither and it stays a secret: on your map and no one else\'s, until someone else finds it.</p>' : ''}</details>`;
+  }
   function drawLists() {
     if (!listsEl) return;
     const list = pins ? pins.list() : [];
     const spots = pals && mapShowsFriends() ? pals.spots() : [];
     listsEl.innerHTML = `
       ${noteText ? `<p class="map-tools-note">${esc(noteText)}</p>` : ''}
+      ${discoveriesHtml()}
       ${pins ? `<details class="map-list" ${list.length ? '' : 'open'}><summary>Your marks (${list.length}/${MAX_MAP_MARKS})</summary>
         ${list.length ? `<ul>${list.map((m) => `<li><i style="background:${m.colour}"></i><button type="button" class="map-link" data-pin-go="${m.id}">${esc(m.name)}</button><button type="button" class="map-x" data-pin-del="${m.id}" aria-label="Remove ${esc(m.name)}">×</button></li>`).join('')}</ul>`
         : '<p>Press 📍 Mark a place, then tap anywhere on the map. A pillar of light in its colour rises there in the world. Only you can see your marks.</p>'}</details>` : ''}
@@ -679,7 +776,19 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (act === 'remove' && picked) { pins.save(pins.list().filter((q) => q.id !== picked)); picked = null; drawPinEdit(); drawLists(); }
     if (act === 'done') { picked = null; drawPinEdit(); drawLists(); }
   });
+  listsEl?.addEventListener('input', (e) => { if (e.target.matches('[data-isle-name]')) typed[e.target.dataset.isleName] = e.target.value; });
   listsEl?.addEventListener('click', (e) => {
+    const isleGo = e.target.closest('[data-isle-go]')?.dataset.isleGo;
+    if (isleGo) { const w = WILD_LANDS.find((q) => q.id === isleGo), at = toWorld(w.px, w.py); centreOn(at.x, at.z); view.zoom = Math.max(4, Math.min(view.zoom, 1000 / (w.r * 4))); saveView(); return; }
+    const chartBtn = e.target.closest('[data-isle-chart]');
+    if (chartBtn && !charting) {
+      const id = chartBtn.dataset.isle;
+      charting = true; note('The Cartographer is drawing it in…');
+      know.chart(id, chartBtn.dataset.isleChart, (typed[id] || '').trim())
+        .then((msg) => { delete typed[id]; charting = false; note(msg); paintKnown(performance.now()); })
+        .catch((err) => { charting = false; note(err.message); });
+      return;
+    }
     const go = e.target.closest('[data-pin-go]')?.dataset.pinGo;
     if (go) { const m = pins.list().find((q) => q.id === go); if (m) { centreOn(m.x, m.z); picked = m.id; drawPinEdit(); } return; }
     const del = e.target.closest('[data-pin-del]')?.dataset.pinDel;
@@ -742,13 +851,18 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hb.name, x, y - 11);
         ctx.fillStyle = '#cfe6ff'; ctx.fillText(hb.name, x, y - 11);
       }
+      const know = extra.know || null;
       for (const m of siteMarks()) {
         const [x, y] = at(m.x, m.z);
-        if (x < -20 || y < -20 || x > SIZE + 20 || y > SIZE + 20) continue;
+        if (x < -40 || y < -40 || x > SIZE + 40 || y > SIZE + 40) continue;
+        const how = siteShows(know, m);
+        if (!how) continue;
+        if (how === 'ring') { const r = denRing(m.x, m.z); denMark(ctx, ...at(r.x, r.z), r.r * k); continue; }
         siteMark(ctx, x, y, m.kind, m.lv, extra.level?.(), 0.8);
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(m.name, x, y - 12);
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(m.name, x, y - 12);
       }
+      for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), [x, y] = at(r.x, r.z); if (x > -40 && y > -40 && x < SIZE + 40 && y < SIZE + 40) denMark(ctx, x, y, r.r * k); }
       // your marks and your friends; ones beyond the edge sit on the rim, pointing the way
       const rim = (x, z) => {
         let [cx, cy] = at(x, z);

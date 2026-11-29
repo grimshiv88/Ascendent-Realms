@@ -31,13 +31,16 @@ import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
-import { caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
+import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
 import { createCombatFeel } from './combatfeel.js';
+import { createSeaCities } from './seacity.js';
+import { allSeaCities, CITY_NEAR } from '../data/seacities.mjs';
 import { createOthers } from './others.js';
 import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R } from '../data/arena.mjs';
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
@@ -250,7 +253,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return m;
     };
     const reward = (title) => () => {
-      if (s.kind === 'camp') { q.leaving = { built: q.built, x: s.x, z: s.z }; q.built = null; q.manned = false; moveCamp(s); } else beatHold(s.id);
+      if (s.kind === 'camp') { q.leaving = { built: q.built, x: s.x, z: s.z }; q.built = null; q.manned = false; moveCamp(s); game?.forgetSite(s.id); } else beatHold(s.id);
       const c = game.character;
       const loot = chestLoot(lootCave(s), c.cls, c.level);
       const coins = Math.round(loot.coins * (s.kind === 'tower' ? 1 + s.floors * 0.25 : 1));
@@ -441,6 +444,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const it of doorsNear(pos.x, pos.z, 14)) list.push([it.d.x, it.d.y, it.d.z, 6, () => useDoor(it)]);
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
+    if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
     if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
     for (const e of colliders.near(pos.x, pos.z, 12)) if (e.kind === 'chest') list.push([e.x, (e.y ?? g(e.x, e.z)) + 0.6, e.z, e.r + 1.6, () => openChest(e)]);
     const r = canvas.getBoundingClientRect();
@@ -524,7 +528,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (tr && Math.hypot(tr.x - pos.x, tr.z - pos.z) < tr.r) return inside.shop.school;
     return null;
   }
+  const seaCities = createSeaCities(scene); // the Merfolk's cities on the sea bed (seacity.js)
+  // beside a city's Pearl Trader: say once how to trade
+  let traderSaid = 0;
+  function traderHint(t) {
+    if (!swimming || t - traderSaid < 30 || !seaCities.traderNear(pos.x, pos.y, pos.z)) return;
+    traderSaid = t;
+    say(`The Pearl Trader greets you. Press ${keyName(codeFor('interact'))} to trade`, 'note');
+  }
   function updateSites(x, z) {
+    seaCities.update(x, z, creatures);
     updatePortals(x, z);
     updateCastles(x, z);
     updateWonders(x, z);
@@ -549,6 +562,25 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   const insideCave = (x, z) => sites.some((s) => s.built?.inside?.(x, z));
+  // ---------- discovery (data/discovery.mjs) ----------
+  // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
+  // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
+  let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
+  let hiddenPlaces = null;
+  function discover() {
+    const s = sample(pos.x, pos.z, tmpS);
+    if (!game) return s;
+    if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
+    else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    hiddenPlaces ||= [...allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, name: c.name, den: isDen(c) })), ...allSites().map((q) => ({ id: q.id, name: q.name, site: q })), ...allSeaCities().map((c) => ({ id: c.id, x: c.x, z: c.z, name: c.name, sea: true }))];
+    for (const m of hiddenPlaces) {
+      const at = m.site || m; // (a camp moves when it is beaten)
+      const near = m.sea ? CITY_NEAR : SITE_NEAR;
+      if (Math.abs(at.x - pos.x) > near || Math.abs(at.z - pos.z) > near || (m.site && campAway(m.site))) continue;
+      if (game.findSite(m.id)) say(m.sea ? `Lights under the waves: you found ${m.name}, a city of the Merfolk. The Guild's Cartographer can draw it on your map.` : m.den ? `You found a den: ${m.name}. Beat it and it is marked on your map.` : `You found ${m.name}. The Guild's Cartographer can draw it on your map.`, 'note');
+    }
+    return s;
+  }
   // Goblin dens keep guards at the door while their boss is home
   function postGuards(s) {
     const cave = caveById(s.place.id);
@@ -752,6 +784,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let night = false, daylight = 1;
   const SUN_COLOR = new THREE.Color('#fff0d0'), MOON_COLOR = new THREE.Color('#7f98d8');
   const lightDir = new THREE.Vector3();
+  let underNow = false; // is the camera under water? (set each frame, far below)
   function applyTime() {
     const gt = gameTime();
     night = gt.night;
@@ -767,6 +800,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hemi.intensity = 0.18 + daylight * 0.62;
     renderer.toneMappingExposure = 0.6 + daylight * 0.4;
     scene.fog.color.copy(sky.setTime(daylight, sunDir));
+    if (underNow) scene.fog.color.copy(DEEP_BLUE).multiplyScalar(0.3 + daylight * 0.7); // (under water: the blue of the deep)
     lantern.intensity = (1 - daylight) * 6;
     if (depth) applyDark();
     if (inside) applyIndoor();
@@ -909,7 +943,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
     onAmbush(n) { say('Ambush!', 'hurt'); onEvent?.('ambush', { n }); },
@@ -1648,6 +1682,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inside) return indoorUse();
     if (depth) return null;
     if (sitting) return ['Stand up', standUp];
+    if (swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk')];
     // your boat: off her if you are aboard, aboard if you stand beside her
     if (sailing?.aboard) return ['Step off the boat', () => stepOff()];
     const bo = sailing?.near() && sailing.out();
@@ -3230,6 +3265,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1.2 : 4), 3.5);
   };
   let swimming = false;
+  // Diving: while you swim, the Dive key (Run, until you choose one) takes you under and Jump brings
+  // you up. You hold your breath for BREATH seconds; after that the sea takes your health. Near an
+  // underwater city's Pearl Lantern the water is full of air and you breathe freely.
+  const BREATH = 60, DIVE_SPEED = 4, DEEP_BLUE = new THREE.Color('#0f4a66');
+  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0;
+  const breathBar = document.createElement('div');
+  breathBar.id = 'breath';
+  breathBar.setAttribute('aria-hidden', 'true');
+  breathBar.innerHTML = '<i></i>';
+  canvas.parentElement.appendChild(breathBar);
+  let breathShown = -1;
+  function showBreath(f) {
+    const v = f >= 1 ? -1 : Math.round(f * 50);
+    if (v === breathShown) return;
+    breathShown = v;
+    breathBar.style.display = v < 0 ? 'none' : 'block';
+    if (v >= 0) { breathBar.firstChild.style.width = `${v * 2}%`; breathBar.classList.toggle('low', v < 13); }
+  }
   let wasSwimming = false, weaponWet = false; // (the swim pose is showing; the weapon is hidden for it)
   const tmpS = {};
   const v3 = new THREE.Vector3();
@@ -3538,8 +3591,27 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const water = sample(pos.x, pos.z, tmpS).water;
     const floatAt = water - bodyH * 0.7;
     swimming = ground < floatAt;
-    if (swimming) ground = floatAt;
     if (atHelm) { ground = pos.y; swimming = false; } // (on her deck, wherever the swell has it)
+    if (swimming) {
+      if (jumpQueued) riseFor = 0.8; // (a tap of the jump button on a phone swims up for a moment)
+      riseFor = Math.max(0, riseFor - dt);
+      if (!dead && !riding?.riding) dive += ((flyDownHeld() || flyDown ? 1 : 0) - (held('jump') || riseFor > 0 ? 1 : 0)) * DIVE_SPEED * dt;
+      dive = Math.max(0, Math.min(dive, floatAt - ground - 0.4)); // (no deeper than the sea bed)
+      ground = floatAt - dive;
+    } else dive = 0;
+    // holding your breath
+    const under = dive > 1 && !dead;
+    if (under && !seaCities.airAt(pos.x, pos.z) && !(game?.boostPct('breath') > 0)) {
+      if (!diveTold) { diveTold = true; say(`You are under water. Hold ${keyName(codeFor('jump'))} to come up for air.`, 'note'); }
+      breath -= dt;
+      if (breath <= 0 && game && (drownT += dt) >= 1) {
+        drownT = 0;
+        const dmg = Math.max(1, Math.ceil(game.stats().hp * 0.08));
+        floatText(`-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+        if (game.damage(dmg)) defeated({ kind: { name: 'the deep' } }, 'drown');
+      }
+    } else { breath = Math.min(BREATH, breath + dt * (under ? 20 : 12)); drownT = 0; }
+    showBreath(breath / BREATH);
     // an admin's Fly power (outdoors, on foot): Jump goes up, Fly down goes down, and you hang in the air
     const flying = powers.fly && !dead && !inside && !depth && !riding?.riding;
     // in the air, moving on towards a ledge your hands reach: you catch it and pull yourself up
@@ -3827,11 +3899,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : regionName(sample(pos.x, pos.z, tmpS).region);
+        const land = landNameAt(discover(), charts);
+        here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
         const wonder = wonders.find((q) => Math.hypot(pos.x - q.w.x, pos.z - q.w.z) < q.w.r + 150);
-        if (castle) { const room = castle.built?.roomAt?.(pos.x, pos.z, pos.y); here = `${regionName(sample(pos.x, pos.z, tmpS).region)} · ${castle.c.castle}${room ? ` · ${room}` : ''}`; }
+        if (castle) { const room = castle.built?.roomAt?.(pos.x, pos.z, pos.y); here = `${land} · ${castle.c.castle}${room ? ` · ${room}` : ''}`; }
         else if (wonder) {
           here = `${regionName(wonder.w.region)} · ${wonder.w.name}`;
           if (!wonder.seen) { wonder.seen = true; say(`You found ${wonder.w.name}`, 'note'); onEvent?.('wonder', wonder.w); }
@@ -3877,7 +3950,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (snapCam) camDist = want;
     const cam = focus.clone().addScaledVector(dir, camDist);
     if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45);
-    cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5, water + 0.3);
+    // (above the waves, or right under them with you once you dive: never cut in half by the surface)
+    const camUnder = swimming && dive > 1.2 && !depth && !inside;
+    cam.y = camUnder ? Math.max(Math.min(cam.y, water - 0.5), heightAt(cam.x, cam.z) + 0.5) : Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5, water + 0.3);
+    if (camUnder !== underNow) { underNow = camUnder; if (!depth && !inside) scene.fog.density = underNow ? 0.022 : quality.fog; }
     // (the roof over the camera, or over you where the camera is in the rock: the rock's nearest
     // chamber can be a deeper one, whose roof would drag the camera far below you)
     if (depth) cam.y = Math.min(cam.y, Math.max(depth.built.roofAt(cam.x, cam.z), depth.built.roofAt(pos.x, pos.z)) - 0.5);
@@ -3934,7 +4010,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -4167,6 +4243,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       return { x: pos.x, z: pos.z, yaw, beasts: out.sort((a, b) => a.dist - b.dist) };
     },
+    get swimming() { return swimming; },
     get flying() { return !!riding?.flying; },
     get flyer() { return !!riding?.flyer(); },
     position: () => ({ x: pos.x, z: pos.z, heading }),
@@ -4331,6 +4408,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugCreatures: () => creatures,
     debugPet: (foe) => { if (foe) sicOn = foe; return { down: petDown && { ...petDown }, sic: sicOn ? sicOn.kind.name : null }; },
     debugSpawnAnimal(id, dx = 0, dz = 6) { return creatures.spawnAt(`a_${id}`, 1, pos.x + dx, pos.z + dz, { keep: true }); },
+    debugSpawnSea(id, dx = 0, dz = 12, level = 20, extra = {}) { const m = creatures.spawnAt(`s_${id}`, level, pos.x + dx, pos.z + dz, extra); return m && { hp: m.maxHp, atk: m.atk, y: m.y }; },
+    debugSea: () => creatures.debugSea(),
+    debugDive: () => ({ dive: +dive.toFixed(1), breath: Math.round(breath), y: +pos.y.toFixed(1), swimming, under: underNow }),
+    debugDiveTo(x, z, d) { this.debugTeleport(x, z); dive = d; },
+    debugHitSea(id, dmg = 1e6) { const m = creatures.list.find((q) => q.kind.seaId === id && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, dead: !!m.dead }; },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
@@ -4502,6 +4584,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
     here: () => here(),
+    setCharts(c) { charts = c || {}; plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
       // a plot redraws when it is cleared or flattened
