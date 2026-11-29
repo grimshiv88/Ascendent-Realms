@@ -908,6 +908,13 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260p
 .bv-tabs button, .bv-tools button:not(.gold-button), .bv-offer button:not(.gold-button) { font: 0.85rem 'Cinzel', serif; color: var(--ink); background: rgba(40, 30, 12, 0.7); border: 1px solid var(--gold-3); border-radius: 4px; padding: 6px 10px; cursor: pointer; }
 .bv-tabs [aria-selected="true"] { background: var(--gold-3); color: #1a1206; }
 .bv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 8px; margin-bottom: 6px; }
+.bv-shapes { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.bv-tools .bv-shape { padding: 4px 6px; line-height: 0; min-width: 34px; min-height: 34px; }
+.bv-tools .bv-shape.on { background: #6b4d14; border-color: var(--gold-2); }
+.bv-shape svg { width: 22px; height: 22px; fill: none; stroke: #f0dfae; stroke-width: 1.8; stroke-linejoin: round; }
+.bv-shape svg rect { fill: #f0dfae; stroke: none; }
+.bv-tools .bv-fill { line-height: 1.2; font-size: 0.75rem; }
+@media (max-height: 500px) { .bv-tools .bv-shape { min-width: 30px; min-height: 30px; padding: 3px 4px; } .bv-shape svg { width: 18px; height: 18px; } }
 .bv-level b { display: inline-block; min-width: 1.4em; text-align: center; color: #ffe08a; }
 .bv-plan { font-size: 0.9rem; }
 .bv-strip { display: flex; align-items: stretch; gap: 6px; }
