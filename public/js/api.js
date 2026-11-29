@@ -8,6 +8,7 @@ import { setServerNow } from './data/clock.mjs';
 import * as uniqueData from './data/unique.mjs';
 import { moveToNewWorld } from './data/world-layout.mjs';
 import { checkBirthdate, ageOf } from './data/birthdate.mjs';
+import * as A from './data/artifacts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -628,6 +629,7 @@ export async function fall() {
     return updatePreviewAccount((acc) => {
       if (!acc.character) return { error: 'No character yet.' };
       forgetPreviewCults(acc.username);
+      previewArtifacts.giveBack(acc.character.name);
       acc.fallen = fallenKeep(acc.character);
       acc.character = null;
       return { ok: true, kept: acc.fallen };
@@ -649,12 +651,58 @@ export async function saveLocation(loc) {
 export async function saveProgress(progress) {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
-      if (acc.character) Object.assign(acc.character, progress);
+      if (acc.character) Object.assign(acc.character, progress, { inventory: A.settleBag(progress.inventory, previewArtifacts.of(acc.character.name)) });
       if (progress.country !== undefined) acc.country = progress.country || null; // (kept for the next life too)
       return { ok: true };
     });
   }
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
+}
+
+// ---------- the Artifacts (see data/artifacts.mjs) ----------
+// Preview: who bears each one is a small document of its own in the page's database, read again
+// before every claim and written at once, so two devices can't both take the same artifact.
+const previewArtifacts = {
+  held() { try { return JSON.parse(storage.get('ar.preview.artifacts')) || {}; } catch { return {}; } },
+  of(name) { return Object.entries(this.held()).filter(([, h]) => h.name === name).map(([id]) => id); },
+  async sync() {
+    if (!cloud) return;
+    try { const snap = await cloud.doc('world/artifacts').get(); if (snap.exists) storage.set('ar.preview.artifacts', JSON.stringify(snap.data().held || {})); } catch (e) { console.warn('Could not read the artifacts', e?.code || e); }
+  },
+  async save(held) {
+    storage.set('ar.preview.artifacts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/artifacts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  // a character who died for good: theirs go back to their guardians
+  giveBack(name) {
+    const held = this.held();
+    const mine = this.of(name);
+    for (const id of mine) delete held[id];
+    if (mine.length) this.save(held);
+  },
+};
+// Every artifact, where the legends put it, who bears it, and which are yours
+export async function artifactsList() {
+  if (await isPreviewMode()) {
+    await previewArtifacts.sync();
+    return { ok: true, artifacts: A.legends(Object.fromEntries(Object.entries(previewArtifacts.held()).map(([id, h]) => [id, h.name]))), mine: previewArtifacts.of(previewMe().character?.name) };
+  }
+  return request('api/artifacts');
+}
+// You have just beaten the artifact's guardian: take it, if it still rests there
+export async function artifactClaim(id) {
+  if (await isPreviewMode()) {
+    await previewArtifacts.sync();
+    const held = previewArtifacts.held();
+    const c = previewMe().character;
+    if (held[id]) return { ok: true, won: false, mine: held[id].name === c.name, bearer: held[id].name };
+    const bar = A.claimBar(id, c, previewArtifacts.of(c.name));
+    if (bar) throw new Error(bar);
+    held[id] = { name: c.name, since: Date.now() };
+    await previewArtifacts.save(held);
+    return { ok: true, won: true, held: previewArtifacts.of(c.name) };
+  }
+  return request('api/artifacts', { method: 'POST', body: { id } });
 }
 
 // ---------- land ----------

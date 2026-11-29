@@ -18,7 +18,9 @@ const { LIVES, UNDYING_LEVEL, canMarry } = require('../public/js/data/life.mjs')
 const { MAX_CHILDREN } = require('../public/js/data/family.mjs');
 const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
+const { settleBag } = require('../public/js/data/artifacts.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
+const artifacts = require('./artifacts');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
 const { cleanTuning } = require('../public/js/data/game-data.mjs');
@@ -164,6 +166,8 @@ async function fall(accountId) {
     // the whole of the life is kept too, so an admin can look at it, change it, or bring the player back to it
     await t.run('INSERT INTO past_lives (account_id, at, cause, data) VALUES (?, ?, ?, ?)', accountId, Date.now(), 'died', JSON.stringify(character));
     await t.run('DELETE FROM characters WHERE account_id = ?', accountId);
+    // any artifact they bore goes back to its guardian
+    await t.run('DELETE FROM artifacts WHERE account_id = ?', accountId);
   });
   return { ok: true, kept: keep };
 }
@@ -260,12 +264,14 @@ async function saveProgress(accountId, p) {
     trained[k] = v;
   }
   if (!Array.isArray(p.inventory) || p.inventory.length > 60) return { error: 'Bad inventory.' };
-  const inventory = [];
+  const sent = [];
   for (const s of p.inventory) {
     const item = cleanItem(s);
     if (!item) return { error: 'Bad inventory item.' };
-    inventory.push(item);
+    sent.push(item);
   }
+  // artifacts are in the bag only if the artifacts table says this player bears them (and then always)
+  const inventory = settleBag(sent, await artifacts.heldBy(accountId));
   const equipped = {};
   for (const slot of ['weapon', 'head', 'body', 'legs', 'feet', 'shield']) {
     const v = p.equipped?.[slot];

@@ -85,6 +85,8 @@ const U = require('../public/js/data/unique.mjs');
 const DS = require('../public/js/data/descriptions.mjs');
 const P = require('../public/js/data/citypass.mjs');
 const cults = require('./cults');
+const artifacts = require('./artifacts');
+const { settleBag } = require('../public/js/data/artifacts.mjs');
 const CU = require('../public/js/data/cults.mjs');
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -325,7 +327,7 @@ function morePowers(c, body, said) {
 // What the board can give: every item, and every named place to send someone to
 function catalogue() {
   return {
-    items: Object.entries(ITEMS).map(([id, it]) => ({ id, name: it.name, icon: it.icon || '', kind: it.kind })).sort((x, y) => x.name.localeCompare(y.name)),
+    items: Object.entries(ITEMS).filter(([, it]) => !it.artifact).map(([id, it]) => ({ id, name: it.name, icon: it.icon || '', kind: it.kind })).sort((x, y) => x.name.localeCompare(y.name)),
     places: PLACES.map((p) => ({ id: p.id, name: p.name, city: !!p.city })),
     races: Object.keys(K.CASTLES),
     allRaces: Object.entries(G.RACES).map(([id, r]) => ({ id, name: r.name, side: r.side })),
@@ -385,6 +387,7 @@ async function edit(body, me) {
       const n = int(body.addItem.n ?? 1, 1, 1e6);
       const it = ITEMS[body.addItem.id];
       if (!it || n === null) return { error: 'Choose an item and how many.' };
+      if (it.artifact) return { error: 'An artifact is given from the Artifacts list on the World tab.' };
       c.inventory ||= [];
       const gear = it.kind === 'weapon' || it.kind === 'armour';
       if (gear) {
@@ -400,6 +403,7 @@ async function edit(body, me) {
       const i = int(body.removeItem.index, 0, 59);
       const s = i !== null && c.inventory?.[i];
       if (!s) return { error: 'That bag slot is empty.' };
+      if (ITEMS[s.id]?.artifact) return { error: 'An artifact is taken back from the Artifacts list on the World tab.' };
       const n = Math.min(s.n, int(body.removeItem.n ?? s.n, 1, 1e6) || s.n);
       s.n -= n;
       if (s.n <= 0) {
@@ -528,7 +532,7 @@ async function world() {
     const c = row ? JSON.parse(row.data) : K.startingCourt(race);
     courts.push({ race, king: c.king, slainAt: c.slainAt || 0, challenge: c.challenge && !c.challenge.settled ? c.challenge : null });
   }
-  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, announcement: await announcement() };
+  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, artifacts: await artifacts.board(), announcement: await announcement() };
 }
 
 // Take something back from a player: all their land, a cave, or a house
@@ -547,6 +551,23 @@ async function take(body, me) {
     if (!changes) return { error: 'Nobody owns that house.' };
     await log(me, 'take house', null, `${short(body.city, 40)} ${short(body.house, 40)}`);
   } else return { error: 'Take what?' };
+  return { ok: true, ...(await world()) };
+}
+
+// Give an artifact to a player (taking it from whoever bears it), or send it back to its guardian
+// body: { artifact, username (none: back to its guardian) }
+async function artifact(body, me) {
+  const id = short(body.artifact, 40);
+  const to = body.username ? await db.get('SELECT id, username FROM accounts WHERE lower(username) = lower(?)', short(body.username, 40)) : null;
+  if (body.username && !to) return { error: 'No such player.' };
+  const r = await artifacts.move(id, to?.id || null);
+  if (r.error) return r;
+  // the bags that changed are put right at once, and an open game loads its character again
+  for (const accId of r.changed) {
+    const held = await artifacts.heldBy(accId);
+    await editCharacter(accId, (c) => { c.inventory = settleBag(c.inventory, held); });
+  }
+  await log(me, to ? 'give artifact' : 'return artifact', to?.username || null, ITEMS[id].name);
   return { ok: true, ...(await world()) };
 }
 
@@ -694,5 +715,5 @@ module.exports = {
   pastLives, editPastLife, restoreLife, appointLeader, tuning, setTuning, skillsBoard, leaders: async () => ({ leaders: await cults.leaders() }),
   isAdmin, accounts, setPassword, setBirthdate, signOutEverywhere, remove, log,
   gift, unsendGift, giftsSent, pet, raidsBoard, raid, endRaid, revive,
-  stats, player, catalogue, edit, move, ban, mute, chat, deleteMessage, reports, closeReport, announce, announcement, world, take, resetKing, adminLog, skipChildhood, report,
+  stats, player, catalogue, edit, move, ban, mute, chat, deleteMessage, reports, closeReport, announce, announcement, world, take, artifact, resetKing, adminLog, skipChildhood, report,
 };

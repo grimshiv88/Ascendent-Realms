@@ -1,5 +1,6 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
+import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
@@ -100,14 +101,14 @@ const catTag = (it) => { const k = categoryOf(it); return `<span class="cat-tag"
 // change its numbers for good. `by` is the Blacksmith who made it, `inl` its inlay.
 const forgedTag = (q, w, by, inl) => { const k = qualityOf(q), pct = Math.round((k.mult - 1) * 100), m = makeOf(w); return `${q ? `<br><span style="color:${k.color}">⚒ ${k.name} forging: ${pct > 0 ? '+' : '−'}${Math.abs(pct)}% strength</span>` : ''}${w ? `<br>⚒ ${m.name} make: ${m.text}` : ''}${inlayOf(inl) ? `<br><span class="inlay-${inl}">◈ ${inlayOf(inl).name} inlay: ${inlayOf(inl).text}</span>` : ''}${by ? `<br><span class="faint">Forged by ${esc(by)}</span>` : ''}`; };
 function describe(it, plus = 0, q = 0, w = 0, by = null, inl = null) {
-  if (isGear(it)) return `${catTag(it)} ${describeGear(it, plus, q, w, inl)}${forgedTag(q, w, by, inl)}${it.beast ? `<br><span class="faint">Monster gear · in humanoid form: ${esc(it.human || it.name)}</span>` : ''}`;
+  if (isGear(it)) return `${catTag(it)} ${describeGear(it, plus, q, w, inl)}${forgedTag(q, w, by, inl)}${it.artifact ? `<br><span class="gear-myth">✦ Artifact: the only one in the world · ${giftText(it)}</span>` : ''}${it.beast ? `<br><span class="faint">Monster gear · in humanoid form: ${esc(it.human || it.name)}</span>` : ''}`;
   return describeGear(it, plus);
 }
 function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'weapon') {
     const fx = effectText(it, plus);
     const next = [3, 6, 9].find((n) => n > plus);
-    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
+    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next && !it.artifact ? `<br><span class="faint">Evolves at +${next}</span>` : ''}`;
   }
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'seed') return '🌱 Plants one bed (E by an empty bed)';
@@ -146,7 +147,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
         ${myth ? `<p class="gear-myth">🌟 <b>${esc(myth.name)}</b> · ${esc(myth.text)}</p>` : ''}
         ${skills.length ? `<p class="bag-stat"><b>Skills set in it:</b> ${skills.map((k) => `${k.icon} ${esc(k.name)}`).join(', ')}</p>` : ''}
         ${isGear(it) && !myth && gearSkillSlots(it, plus) ? `<p class="bag-hint">Holds up to ${gearSkillSlots(it, plus)} skills from Skill Stones.</p>` : ''}
-        <p class="bag-hint">Price in the shop: ${money(it.price)}</p>
+        ${it.artifact ? '' : `<p class="bag-hint">Price in the shop: ${money(it.price)}</p>`}
         ${extra}
       </div></div>
     </div>`;
@@ -207,7 +208,7 @@ export function renderBag(el, game, selected) {
     if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
-    else actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);
+    else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);
     details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {

@@ -72,7 +72,7 @@ async function publicAccount(row) {
     // admin access: the powers in the game this account has (fly, can't die, ...), and whether it can open the Admin Board
     powers: require('./staff').powersOf(row),
     adminBoard: require('./staff').canBoard(require('./staff').access(row)),
-    character: character ? await require('./characters').withTuning(JSON.parse(character.data)) : null,
+    character: character ? await require('./characters').withTuning(await require('./artifacts').settled(row.id, JSON.parse(character.data))) : null,
   };
 }
 

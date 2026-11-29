@@ -46,7 +46,7 @@ export const ROUTE_PERMS = {
   // doing
   'POST mute': 'mute', 'POST ban': 'ban', 'POST signout': 'kick', 'POST chat/delete': 'chat', 'POST reports/close': 'reports',
   'POST announce': 'announce', 'POST move': 'move', 'POST edit': 'edit', 'POST skip/childhood': 'edit',
-  'POST gates': 'world', 'POST take': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST sects': 'world',
+  'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST sects': 'world',
   // gifts and pets (Change characters), monster attacks and bringing back the great beasts (Run the world)
   'GET gifts': 'edit', 'POST gift': 'edit', 'POST gift/unsend': 'edit', 'POST pet': 'edit',
   'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world',

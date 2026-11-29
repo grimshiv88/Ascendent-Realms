@@ -2,6 +2,7 @@
 // buildings that are just sets of those pieces. Shared by the game and the server, so both agree on
 // what stands where, what holds it up and what it costs.
 import { PLOT } from './world-layout.mjs';
+import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
 
 export const CELL = 4;                 // metres a side
 export const CELLS_PER_PLOT = PLOT / CELL;
@@ -351,6 +352,7 @@ export function applyBuild(plots, body, cls, now) {
 // Put a piece of gear on one of your display stands ({ x, z, l }), or take it off (item null).
 // Changes the stand in `plots` and returns { plot, old } (old: what was on it), or { error }.
 export function setStand(plots, at, item, now = Date.now()) {
+  if (item && isArtifact(item.id)) return { error: ARTIFACT_NO };
   for (const p of plots) {
     for (const q of p.pieces || []) {
       if (q.t !== 'stand' || q.x !== at?.x || q.z !== at?.z || q.l !== at?.l) continue;

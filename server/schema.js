@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'artifacts'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -260,6 +260,15 @@ CREATE TABLE IF NOT EXISTS deliveries (
   done_at    BIGINT
 );
 CREATE INDEX IF NOT EXISTS deliveries_waiting ON deliveries (account_id, done_at);
+
+-- the Artifacts that are out in the world, and who bears each (see server/artifacts.js). An artifact's
+-- id is the key, so it can only ever be with one player; no row means it rests with its guardian.
+CREATE TABLE IF NOT EXISTS artifacts (
+  id         TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  since      BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artifacts_account ON artifacts (account_id);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
