@@ -41,6 +41,21 @@ export const withQuality = (value, q) => (q ? Math.round(value * qualityOf(q).mu
 // its name with the quality in front ("Fine Iron Sword"); plain pieces keep their own name
 export const qualityName = (name, q) => (q ? `${qualityOf(q).name} ${name}` : name);
 
+// An inlay a Blacksmith sets into a weapon they have just forged, paid for in ore. `inl` is what a
+// bag entry stores. Silver is the metal monsters fear, so it makes the weapon a little stronger;
+// gold is soft and only for show, but the piece is worth far more when it is sold.
+export const INLAYS = {
+  silver: { name: 'Silver', ore: 'silver_ore', n: 3, power: 1.04, worth: 1.15, text: '4% stronger: monsters fear silver' },
+  gold: { name: 'Gold', ore: 'gold_ore', n: 2, power: 1, worth: 1.5, text: 'worth half as much again when sold' },
+};
+export const inlayOf = (inl) => INLAYS[inl] || null;
+
+// A Blacksmith can name a weapon they forge. The name is checked with the chat's bad-word filter
+// before it is kept; this only tidies it and says whether its letters are allowed.
+export const NAME_MAX = 20;
+export const tidyName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+export const nameShape = (s) => /^[\p{L}\p{N}][\p{L}\p{N} '-]*$/u.test(s);
+
 // The make of a weapon, chosen before the work starts: a heavy make is left thicker, hits harder
 // and swings slower; a light make is drawn thinner, hits softer and swings quicker. `w` is what a
 // bag entry stores (a balanced piece stores nothing). `speed` multiplies the seconds per swing.

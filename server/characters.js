@@ -9,6 +9,8 @@ const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rank
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { ITEMS, EFFECTS } = require('../public/js/data/items.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
+const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
+const { cleanText } = require('../public/js/data/social.mjs');
 const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { CARD_RANKS } = require('../public/js/data/guildcard.mjs');
 const { VILLAGE_RACES } = require('../public/js/data/mobvillages.mjs');
@@ -207,6 +209,12 @@ function cleanItem(s) {
   }
   // the Blacksmith who forged it (their name stays on the piece); anything that isn't a name is dropped
   if (typeof s.by === 'string' && /^[\p{L}\p{N}_ '-]{1,24}$/u.test(s.by)) item.by = s.by;
+  // a weapon's own name from its smith, and its inlay; a name that isn't allowed is dropped
+  if (typeof s.nm === 'string' && ITEMS[s.id]?.kind === 'weapon' && tidyName(s.nm) === s.nm && nameShape(s.nm) && !cleanText(s.nm).includes('#')) item.nm = s.nm;
+  if (s.inl !== undefined) {
+    if (!INLAYS[s.inl] || ITEMS[s.id]?.kind !== 'weapon') return null;
+    item.inl = s.inl;
+  }
   // a coating a Blacksmith put on a weapon: its effect and the hits left
   if (s.coat !== undefined) {
     if (!EFFECTS[s.coat?.id] || int(s.coat?.hits, 1, 100) === null) return null;

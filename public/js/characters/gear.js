@@ -26,6 +26,11 @@ const METALS = {
 };
 // a piece made of another metal (copper, diamond, orichalcum) draws its steel parts in that metal
 let swap = null;
+// a weapon its smith inlaid with silver or gold ('silver' | 'gold'), while it is being drawn
+let inlay = null, inlaid = false;
+// inlay metal catches the light a little more than the steel round it, so it reads in the hand
+const INLAY_COLORS = { silver: '#eef2f8', gold: '#f2c24a' };
+const inlayMat = () => mat(`inlay|${inlay}`, null, { color: INLAY_COLORS[inlay], emissive: INLAY_COLORS[inlay], emissiveIntensity: 0.35, metalness: 1, roughness: 0.2 });
 function metal(name, plus = 0) {
   if (swap && (name === 'steel' || name === 'iron' || name === 'rust')) name = swap;
   const [color, metalness, roughness] = METALS[name];
@@ -60,9 +65,11 @@ function blade(len, width, m, { tip = 0.16, taper = 0.85, curve = 0, notch = 0, 
   return mesh(geo, m, (o) => { o.rotation.x = Math.PI / 2; });
 }
 // A straight groove down the middle of each face of a blade
+// (on an inlaid blade the groove is filled with the inlay's metal)
 function fuller(len, width, at, depth) {
   const g = new THREE.Group();
-  for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(width, 0.0015, len), metal('dark'), (o) => { o.position.set(0, side * depth, at + len / 2); }));
+  if (inlay) inlaid = true;
+  for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(width, 0.0015, len), inlay ? inlayMat() : metal('dark'), (o) => { o.position.set(0, side * depth, at + len / 2); }));
   return g;
 }
 // A leather-wrapped grip from z=-len to 0 with ridges where the strap crosses
@@ -145,7 +152,25 @@ function bow(len, bend, limb, wood, { recurve = 0, tips = null, string = '#e8e0c
 export function weaponModel(item, plus = 0) {
   const own = item.id || item.entry?.id;
   swap = item.metal || ITEMS[own]?.metal || null;
-  try { return shapeWeapon(item, own, plus); } finally { swap = null; }
+  inlay = item.entry?.inl || item.inl || null; inlaid = false;
+  try {
+    const g = shapeWeapon(item, own, plus);
+    if (inlay) addInlay(g, item.type || ITEMS[own]?.type);
+    return g;
+  } finally { swap = null; inlay = null; }
+}
+// The inlay: a ring of it round the top of the grip, and on a blade with no groove to fill, a line
+// of it down the middle of each face
+// with a small diamond of it where the blade leaves the guard
+function addInlay(g, type) {
+  const m = inlayMat();
+  g.add(mesh(new THREE.TorusGeometry(0.021, 0.004, 6, 18), m, (o) => { o.position.z = -0.035; }));
+  if (type !== 'sword' && type !== 'dagger') return;
+  const dagger = type === 'dagger';
+  for (const side of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(0.02, 0.0015, 0.02), m, (o) => { o.position.set(0, side * 0.0078, 0.05); o.rotation.y = Math.PI / 4; }));
+    if (!inlaid) g.add(mesh(new THREE.BoxGeometry(0.006, 0.0015, dagger ? 0.12 : 0.34), m, (o) => { o.position.set(0, side * 0.0078, dagger ? 0.13 : 0.25); }));
+  }
 }
 function shapeWeapon(item, own, plus) {
   const g = new THREE.Group();
