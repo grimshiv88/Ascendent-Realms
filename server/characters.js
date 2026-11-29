@@ -22,6 +22,7 @@ const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
+const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
@@ -414,6 +415,8 @@ async function saveProgress(accountId, p) {
   const crops = cleanBeds(p.crops);
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
     ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10 } : null;
+  // what the character has discovered how to build (data/discoveries.mjs)
+  const known = cleanKnown(p.known ?? character.known, character.cls);
   // the boat you left on the water and the one a Shipwright is building for you (data/boats.mjs)
   const outBoat = cleanBoatOut(p.boat);
   const boat = outBoat && (outBoat.hire || inventory.some((s) => s.id === boatItem(outBoat.id))) ? outBoat : null;
@@ -430,7 +433,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { tradesTaken, petNames, pets, crops, mount, boat, boatBuild, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, boat, boatBuild, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

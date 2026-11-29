@@ -905,10 +905,11 @@ export async function landPrepareMany(list, how = 'flatten') {
 export async function landBuild(body) {
   if (await isPreviewMode()) {
     const BM = await import('./data/building.mjs');
+    const { knownOf } = await import('./data/discoveries.mjs');
     return previewLand.run((plots, acc, spend) => {
       const mine = plots.filter((p) => p.owner === acc.character.name);
       for (const p of mine) p.pieces ||= [];
-      const r = BM.applyBuild(mine, body, acc.character.cls, Date.now());
+      const r = BM.applyBuild(mine, body, acc.character.cls, Date.now(), knownOf(acc.character));
       if (r.error) throw new Error(r.error);
       spend(r.cost);
       for (const [k, pieces] of r.byPlot) mine.find((q) => `${q.ix},${q.iz}` === k).pieces = pieces;
