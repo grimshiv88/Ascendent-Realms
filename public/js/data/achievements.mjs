@@ -64,7 +64,7 @@ const count = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number
 export function factsOf(c, held = {}, now = Date.now()) {
   return {
     level: c ? count(c.level || 1) : 0,
-    grown: c && c.cls !== 'child' ? 1 : 0,
+    grown: c?.cls && c.cls !== 'child' ? 1 : 0,
     skills: count(c?.skills?.length),
     coins: count(c?.coins),
     bosses: c?.caves && typeof c.caves === 'object' ? Object.keys(c.caves).length : 0,

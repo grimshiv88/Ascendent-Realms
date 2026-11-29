@@ -37,6 +37,14 @@ Players near each other can talk. Voices fade with distance and can't be heard p
 
 The age comes from the birth date given at sign-up. `VOICE_AGE_CHECK=id` makes voice also need `accounts.voice_verified`, for when an ID check service (for example Yoti) is added.
 
+### The website (the Codex)
+
+`/site/` is the game's website, outside the game: a search over every weapon, armour, item, skill, spell, race, class, creature, person, place and control (built from the game's own rules in `public/js/data`, so it never falls behind), with the trailer on its front page. Signed in with their game account, players see their profile and achievements, chat, answer friend requests and Colosseum challenges, and write to the Support Team.
+
+- **Support:** the owner (`ADMIN_EMAILS`) reads and answers every message on the same Support page, signed in with their own account. On the Admin Board the owner can tick **Answer Support messages** for another admin. With emails on, the owner is told of new messages (at most one email every 10 minutes) and a player is told when they are answered. A banned player can send one appeal from the sign-in page.
+- **What it never shows:** what a race evolves into or a class advances into, Unique Skills, cults and the Dark Side, and the Monster Kings' powers. `test/codex.test.js` checks this.
+- **Tests:** `node --test` (set `DATABASE_URL` to an empty test database to run the Support and profile tests too).
+
 Every change pushed to `main` goes live by itself. No secret key is ever kept in the code: they live only in Vercel's settings.
 
 The tables have Row Level Security switched on with no rules, so Supabase's public web API can't read or change them. Only the game's own server can.

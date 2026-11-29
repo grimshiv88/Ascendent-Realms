@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="same-origin">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1626">
+  <meta name="description" content="The Codex of Ascendant Realms: search every weapon, skill, spell, race, creature and place in the game, see your achievements, chat with friends and write to the Support Team.">
+  <title>Ascendant Realms Codex</title>
+  <link rel="preload" href="fonts/cinzel-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/alegreya-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#view">Skip to the page</a>
+  <header class="top">
+    <a class="wordmark" href="#/" aria-label="Ascendant Realms Codex, home">
+      <span class="wordmark-name">Ascendant Realms</span>
+      <span class="wordmark-sub">Codex</span>
+    </a>
+    <form class="top-search" id="top-search" role="search" hidden>
+      <label class="sr" for="top-q">Search the Codex</label>
+      <input id="top-q" type="search" name="q" placeholder="Search the Codex" autocomplete="off" spellcheck="false" maxlength="60">
+    </form>
+    <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Pages"></nav>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <footer class="foot">
+    <p>Ascendant Realms is played in your browser. <a href="../">Enter the realm</a></p>
+    <p class="foot-quiet">This Codex shows what any traveller can learn. What your character will become is for you to find out in the game.</p>
+  </footer>
+  <noscript><p class="noscript">The Codex needs JavaScript switched on in your browser.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

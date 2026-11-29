@@ -58,12 +58,12 @@ test('a player writes to Support and only they and the team can read it', { skip
   // the team's inbox has it, unread; reading marks it read; the answer reaches the player as unread
   const inbox = await call('/api/support', { token: owner });
   assert.equal(inbox.team, true);
-  assert.deepEqual(inbox.inbox.map((t) => [t.from, t.unread]), [['st_ayla', true]]);
-  assert.equal((await call('/api/site/me', { token: owner })).waiting.support, 1);
+  assert.deepEqual(inbox.inbox.filter((t) => names.includes(t.from)).map((t) => [t.from, t.unread]), [['st_ayla', true]]);
+  const waitingBefore = (await call('/api/site/me', { token: owner })).waiting.support;
   const seen = await call(`/api/support/thread?id=${made.id}`, { token: owner });
   assert.equal(seen.messages[0].text, 'My sword vanished\n\nfrom my bag.');
   assert.equal(seen.thread.own, false);
-  assert.equal((await call('/api/site/me', { token: owner })).waiting.support, 0);
+  assert.equal((await call('/api/site/me', { token: owner })).waiting.support, waitingBefore - 1);
   const answered = await call('/api/support/reply', { token: owner, body: { id: made.id, text: 'It is back in your bag.' } });
   assert.deepEqual(answered.messages.map((m) => [m.team, m.from]), [[false, 'st_ayla'], [true, 'Support Team']]);
   assert.equal(answered.thread.state, 'answered');
