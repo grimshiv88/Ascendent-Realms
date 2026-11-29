@@ -357,8 +357,8 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
-          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
-          ['medium', 'Balanced', 'Shadows and a medium view distance.'],
+          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
+          ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
           ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
       </div>
