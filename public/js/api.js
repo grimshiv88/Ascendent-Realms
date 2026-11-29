@@ -1502,6 +1502,12 @@ export async function presence(spot) {
 }
 // The sign-in token, for the live connection to the game's own server (see live.js)
 export const liveToken = () => token.get();
+// Prayer times where you are, from the server's live source (null in the preview page, which has no
+// server: the game then works them out itself, see data/prayer.mjs)
+export async function prayerTimes({ lat, lon }, country) {
+  if (await isPreviewMode()) return null;
+  return request(`api/prayer?lat=${Number(lat)}&lon=${Number(lon)}&country=${encodeURIComponent(country || '')}`);
+}
 // For admins: everyone in the world right now, and where they are
 export async function onlineNow() {
   if (await isPreviewMode()) return { players: [] };
