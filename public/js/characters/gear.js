@@ -1,6 +1,7 @@
-// Draws equipped weapons and armour on a character built by model.js.
+// Draws equipped weapons on a character built by model.js, and hands the armour to armour.js.
 import * as THREE from 'three';
 import { ITEMS } from '../data/items.mjs';
+import { wearArmour } from './armour.js';
 
 const cache = new Map();
 function mat(color, metal, props) {
@@ -25,6 +26,11 @@ const METALS = {
 };
 // a piece made of another metal (copper, diamond, orichalcum) draws its steel parts in that metal
 let swap = null;
+// a weapon its smith inlaid with silver or gold ('silver' | 'gold'), while it is being drawn
+let inlay = null, inlaid = false;
+// inlay metal catches the light a little more than the steel round it, so it reads in the hand
+const INLAY_COLORS = { silver: '#eef2f8', gold: '#f2c24a' };
+const inlayMat = () => mat(`inlay|${inlay}`, null, { color: INLAY_COLORS[inlay], emissive: INLAY_COLORS[inlay], emissiveIntensity: 0.35, metalness: 1, roughness: 0.2 });
 function metal(name, plus = 0) {
   if (swap && (name === 'steel' || name === 'iron' || name === 'rust')) name = swap;
   const [color, metalness, roughness] = METALS[name];
@@ -59,9 +65,11 @@ function blade(len, width, m, { tip = 0.16, taper = 0.85, curve = 0, notch = 0, 
   return mesh(geo, m, (o) => { o.rotation.x = Math.PI / 2; });
 }
 // A straight groove down the middle of each face of a blade
+// (on an inlaid blade the groove is filled with the inlay's metal)
 function fuller(len, width, at, depth) {
   const g = new THREE.Group();
-  for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(width, 0.0015, len), metal('dark'), (o) => { o.position.set(0, side * depth, at + len / 2); }));
+  if (inlay) inlaid = true;
+  for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(width, 0.0015, len), inlay ? inlayMat() : metal('dark'), (o) => { o.position.set(0, side * depth, at + len / 2); }));
   return g;
 }
 // A leather-wrapped grip from z=-len to 0 with ridges where the strap crosses
@@ -144,7 +152,25 @@ function bow(len, bend, limb, wood, { recurve = 0, tips = null, string = '#e8e0c
 export function weaponModel(item, plus = 0) {
   const own = item.id || item.entry?.id;
   swap = item.metal || ITEMS[own]?.metal || null;
-  try { return shapeWeapon(item, own, plus); } finally { swap = null; }
+  inlay = item.entry?.inl || item.inl || null; inlaid = false;
+  try {
+    const g = shapeWeapon(item, own, plus);
+    if (inlay) addInlay(g, item.type || ITEMS[own]?.type);
+    return g;
+  } finally { swap = null; inlay = null; }
+}
+// The inlay: a ring of it round the top of the grip, and on a blade with no groove to fill, a line
+// of it down the middle of each face
+// with a small diamond of it where the blade leaves the guard
+function addInlay(g, type) {
+  const m = inlayMat();
+  g.add(mesh(new THREE.TorusGeometry(0.021, 0.004, 6, 18), m, (o) => { o.position.z = -0.035; }));
+  if (type !== 'sword' && type !== 'dagger') return;
+  const dagger = type === 'dagger';
+  for (const side of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(0.02, 0.0015, 0.02), m, (o) => { o.position.set(0, side * 0.0078, 0.05); o.rotation.y = Math.PI / 4; }));
+    if (!inlaid) g.add(mesh(new THREE.BoxGeometry(0.006, 0.0015, dagger ? 0.12 : 0.34), m, (o) => { o.position.set(0, side * 0.0078, dagger ? 0.13 : 0.25); }));
+  }
 }
 function shapeWeapon(item, own, plus) {
   const g = new THREE.Group();
@@ -261,12 +287,6 @@ function shapeWeapon(item, own, plus) {
   return g;
 }
 
-function armourMat(item, plus) {
-  const c = new THREE.Color(item.look?.color || '#777');
-  if (plus >= 5) c.lerp(new THREE.Color('#e8c860'), 0.35);
-  return mat(`#${c.getHexString()}`, !!item.look?.metal);
-}
-
 // Put the worn items on the character. `worn` is { weapon, head, body, legs, feet, shield }.
 export function wearGear(character, worn) {
   const rig = character.userData.rig;
@@ -274,8 +294,13 @@ export function wearGear(character, worn) {
   const old = [];
   rig.root.traverse((o) => { if (o.userData.gear) old.push(o); });
   for (const o of old) o.parent.remove(o);
-  if (rig.muscleParts) for (const m of rig.muscleParts) m.visible = !rig.shirt;
   if (!rig.arms || !rig.legs) return; // creature bodies (slimes, serpents, beasts) don't show gear
+  // armour replaces what it covers: bare muscle and loose clothes under body armour, the body's
+  // own boots under worn ones, a loincloth under a long robe, and hair and upright ears under a helm
+  // (a hat sits on top of them)
+  const covered = { body: !!worn.body, robe: !!worn.body?.look?.robe, feet: !!worn.feet, helm: !!worn.head && !worn.head.look?.hat };
+  for (const m of rig.muscleParts || []) m.visible = !rig.shirt && !worn.body;
+  rig.root.traverse((o) => { if (o.userData.under) o.visible = !covered[o.userData.under]; });
   const H = rig.H || character.userData.height;
   const tag = (o) => { o.userData.gear = true; return o; };
   const scale = H / 1.8;
@@ -297,69 +322,5 @@ export function wearGear(character, worn) {
     if (type === 'sword' || type === 'dagger') w.rotation.set(0.7, 0, Math.PI / 2);
     rig.arms[0].hand.add(w);
   }
-  if (worn.shield) {
-    const m = armourMat(worn.shield, worn.shield.plus);
-    const big = worn.shield.def >= 15;
-    const s = tag(mesh(new THREE.CylinderGeometry(H * (big ? 0.2 : 0.14), H * (big ? 0.2 : 0.14), H * 0.02, big ? 4 : 24), m, (o) => {
-      o.rotation.z = Math.PI / 2;
-      o.position.set(H * 0.03, -rig.arms[1].foreLen * 0.5, 0);
-      if (big) o.scale.set(1, 1, 1.5);
-    }));
-    rig.arms[1].elbow.add(s);
-  }
-  if (worn.body) {
-    const m = armourMat(worn.body, worn.body.plus);
-    const plate = tag(new THREE.Mesh(rig.chest.geometry, m));
-    plate.scale.copy(rig.chest.scale).multiplyScalar(rig.shirt ? 1.11 : 1.07);
-    plate.castShadow = true;
-    rig.chest.parent.add(plate);
-    for (const p of rig.muscleParts || []) p.visible = false;
-    for (const a of rig.arms) {
-      const pad = tag(mesh(new THREE.SphereGeometry(H * 0.045, 16, 10), m));
-      pad.scale.y = 0.75;
-      pad.position.y = H * 0.012;
-      a.shoulder.parent.add(pad);
-    }
-    if (worn.body.look?.robe) {
-      const robe = tag(mesh(new THREE.CylinderGeometry(H * 0.1, H * 0.16, H * 0.4, 20, 1, true), m));
-      robe.material = m.clone();
-      robe.material.side = THREE.DoubleSide;
-      robe.position.y = -H * 0.17;
-      rig.hips.add(robe);
-    }
-  }
-  if (worn.head) {
-    const m = armourMat(worn.head, worn.head.plus);
-    const r = rig.headR;
-    if (worn.head.look?.hat) {
-      const brim = tag(mesh(new THREE.CylinderGeometry(r * 1.5, r * 1.5, r * 0.08, 24), m, (o) => { o.position.y = r * 0.55; }));
-      const cone = tag(mesh(new THREE.ConeGeometry(r * 0.85, r * 1.9, 20), m, (o) => { o.position.y = r * 1.4; o.rotation.x = -0.15; }));
-      rig.head.add(brim, cone);
-    } else {
-      const helm = tag(mesh(new THREE.SphereGeometry(r * 1.08, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), m, (o) => { o.position.y = r * 0.08; }));
-      rig.head.add(helm);
-      if (worn.head.look?.metal) {
-        const guard = tag(mesh(new THREE.BoxGeometry(r * 0.12, r * 0.6, r * 0.12), m, (o) => { o.position.set(0, -r * 0.05, r * 1.0); }));
-        rig.head.add(guard);
-      }
-    }
-  }
-  if (worn.legs) {
-    const m = armourMat(worn.legs, worn.legs.plus);
-    for (const l of rig.legs) {
-      const thigh = tag(mesh(new THREE.CylinderGeometry(H * 0.052, H * 0.04, l.thighLen * 0.9, 14), m, (o) => { o.position.y = -l.thighLen * 0.48; }));
-      l.hip.add(thigh);
-      const shin = tag(mesh(new THREE.CylinderGeometry(H * 0.037, H * 0.03, l.shinLen * 0.6, 14), m, (o) => { o.position.y = -l.shinLen * 0.35; }));
-      l.knee.add(shin);
-    }
-  }
-  if (worn.feet) {
-    const m = armourMat(worn.feet, worn.feet.plus);
-    for (const l of rig.legs) {
-      const boot = tag(mesh(new THREE.CylinderGeometry(H * 0.034, H * 0.03, l.shinLen * 0.4, 14), m, (o) => { o.position.y = -l.shinLen * 0.8; }));
-      l.knee.add(boot);
-      const toe = tag(mesh(new THREE.SphereGeometry(1, 14, 8), m, (o) => { o.scale.set(H * 0.036, H * 0.03, H * 0.075); o.position.set(0, -l.shinLen - H * 0.01, H * 0.03); }));
-      l.knee.add(toe);
-    }
-  }
+  wearArmour(rig, worn, tag);
 }

@@ -71,8 +71,8 @@ export function buildDepths(cave) {
       const x = minX + i * STEP, z = minZ + j * STEP, v = j * nx + i;
       const s = shape(x, z);
       sampleAt(x, z, tmp);
-      floorPos.set([x, tmp.h, z], v * 3);
-      roofPos.set([x, s.floor + CEILING + wobble(x * 1.7, z * 1.3) * 0.8 - Math.max(0, -s.d - 6) * 0.15, z], v * 3);
+      floorPos.set([x - minX, tmp.h, z - minZ], v * 3); // (kept close to the corner: see sheet below)
+      roofPos.set([x - minX, s.floor + CEILING + wobble(x * 1.7, z * 1.3) * 0.8 - Math.max(0, -s.d - 6) * 0.15, z - minZ], v * 3);
       col.copy(dark).lerp(base, Math.min(1, Math.max(0, s.d + 1.5) / 3) * 0.7 + (bump(x * 3, z * 3) + 0.4) * 0.3);
       if (s.pit && s.d < 0) col.multiplyScalar(0.35); // (a chasm's depths are dark)
       cols.set([col.r, col.g, col.b], v * 3);
@@ -87,6 +87,10 @@ export function buildDepths(cave) {
       idx.push(a, c, b, b, c, d);
     }
   }
+  // The caves lie more than a million metres out (see data/depths.mjs), where a graphics card's
+  // numbers only hold a position to the nearest 12 cm or so: points stored that far out make the
+  // whole cave jump a little every time the camera moves (it shook as you walked). So the sheets
+  // keep their points close to their own corner, and the mesh is moved out there instead.
   const sheet = (positions, side) => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -95,6 +99,7 @@ export function buildDepths(cave) {
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side }));
     m.receiveShadow = true;
+    m.position.set(minX, 0, minZ);
     return m;
   };
   g.add(sheet(floorPos, THREE.FrontSide), sheet(roofPos, THREE.BackSide));

@@ -8,6 +8,7 @@
 //   - bait: a hunted body with a Hunter's Snare Trap set under it draws a bigger meat-eater, and
 //     the snare holds it fast for a while (creatures.js lureMove)
 import * as THREE from 'three';
+import { keyName, codeFor } from '../data/controls.mjs';
 import { GlowLight } from './lightpool.js';
 import { allFarms } from '../data/farms.mjs';
 import { FARM_HERD, ANIMALS, baitDraws } from '../data/animals.mjs';
@@ -351,7 +352,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
           game.addItem(tame, 1); game.touch('bag');
           onTame?.(tame, m);
           floatText('♥ Yours!', top, 'exp');
-          say(`The ${a.name.toLowerCase()} trusts you now. It is yours: press H beside it to ride (it is in your bag as ${ITEMS[tame].name})`, 'exp');
+          say(`The ${a.name.toLowerCase()} trusts you now. It is yours: press ${keyName(codeFor('ride'))} beside it to ride (it is in your bag as ${ITEMS[tame].name})`, 'exp');
           return;
         }
         say(`You feed the ${a.name.toLowerCase()} ${ITEMS[food].name.toLowerCase()}. It is starting to trust you (${m.tamed} of ${TAME_FEEDS})`, 'note');

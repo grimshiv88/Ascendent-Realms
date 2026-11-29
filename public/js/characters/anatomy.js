@@ -325,7 +325,7 @@ export function sculptedHumanoid(P, mats) {
     thigh.end.add(knee);
     const shin = limb(shinLen, H * 0.029 * b * (1 + m * 0.15), H * 0.018 * b, lower, { bulge: 0.15 + m * 0.28, at: 0.28 });
     thigh.end.add(shin.joint);
-    let ankle = shin.end;
+    let ankle = shin.end, metaJoint = null;
     if (digi) {
       thigh.joint.rotation.x = -0.35;
       shin.joint.rotation.x = 0.75;
@@ -333,13 +333,56 @@ export function sculptedHumanoid(P, mats) {
       meta.joint.rotation.x = -0.4;
       shin.end.add(meta.joint);
       ankle = meta.end;
+      metaJoint = meta.joint;
     }
     const f = foot(H, b * (P.bigFeet || 1), P.footMat || skin, { scale: P.footScale ?? 1, toes: P.toes ?? true, claws: clawMat });
     ankle.add(f);
-    rig.legs.push({ hip: thigh.joint, knee: shin.joint, ankle, side, digi, shinLen, thighLen });
+    rig.legs.push({ hip: thigh.joint, knee: shin.joint, ankle, meta: metaJoint, side, digi, shinLen, thighLen });
   }
 
   root.userData.height = H;
+
+  // The body's measurements, for armour to be shaped around (see armour.js): the torso and hips as
+  // rings (half-width, depth to the front and to the back), each limb as a tapering length
+  const mm = (P.belly || 0);
+  const torsoRing = (k) => {
+    const r = rAt(k);
+    let zf = r * depth;
+    const by = (k - 0.3) / 0.22;
+    if (Math.abs(by) < 1) zf = Math.max(zf, mm * bellyR * 0.25 + bellyR * depth * (0.95 + mm * 0.5) * Math.sqrt(1 - by * by));
+    return { y: k * tl, rx: r, zf, zb: r * depth, cz: 0 };
+  };
+  const down = new THREE.Vector3(0, -1, 0);
+  const sH = H * (P.footScale ?? 1), fb = b * (P.bigFeet || 1);
+  const hipR = H * 0.046 * b + H * 0.045 * b * (1 + m * 0.22);
+  rig.fit = {
+    H,
+    torso: { on: spine, rings: [0.04, 0.12, 0.22, 0.34, 0.45, 0.56, 0.66, 0.74, 0.82, 0.88, 0.93, 0.97, 1.0, 1.035].map(torsoRing) },
+    hips: { on: hips, rings: [
+      { y: H * 0.02 + 0.12 * tl, ...torsoRing(0.12), cz: 0 },
+      { y: H * 0.01, rx: Math.max(H * 0.084 * b, hipR * 0.97), zf: H * 0.064 * b, zb: H * 0.066 * b, cz: 0 },
+      { y: -H * 0.05, rx: hipR, zf: H * 0.06 * b, zb: H * 0.064 * b, cz: 0 },
+      { y: -H * 0.2, rx: hipR, zf: H * 0.058 * b, zb: H * 0.06 * b, cz: 0 },
+    ] },
+    neck: { y: tl * 1.035, r: neckR * 1.15 },
+    head: { on: head, r: headR, rings: [-0.5, -0.2, 0.1, 0.35, 0.6, 0.8, 0.95, 1.05, 1.1].map((k) => {
+      const s = Math.sqrt(Math.max(0.02, 1 - (Math.max(0, k) / 1.12) ** 2));
+      return { y: k * headR, rx: headR * 0.98 * s, zf: headR * 1.0 * s, zb: headR * 1.17 * s, cz: 0 }; // (room behind for a head of hair)
+    }), top: headR * 1.12, brow: headR * 0.44 },
+    arms: rig.arms.map((a) => ({
+      side: a.side,
+      pad: { on: a.shoulder.parent, r: H * 0.036 * b * (1 + m * 0.4) },
+      upper: { on: a.shoulder, dir: down, len: a.len, r1: H * 0.028 * b * (1 + m * 0.35), r2: H * 0.021 * b * (1 + m * 0.2), bulge: 0.08 + m * 0.25, at: 0.45 },
+      fore: { on: a.elbow, dir: down, len: a.foreLen, r1: H * 0.024 * b * (1 + m * 0.35), r2: H * 0.016 * b * (1 + m * 0.15), bulge: 0.1 + m * 0.22, at: 0.25 },
+    })),
+    legs: rig.legs.map((l) => ({
+      side: l.side,
+      thigh: { on: l.hip, dir: down, len: l.thighLen, r1: H * 0.045 * b * (1 + m * 0.22), r2: H * 0.029 * b * (1 + m * 0.1), bulge: 0.08 + m * 0.16, at: 0.35 },
+      shin: { on: l.knee, dir: down, len: l.shinLen, r1: H * 0.029 * b * (1 + m * 0.15), r2: H * 0.018 * b, bulge: 0.15 + m * 0.28, at: 0.28 },
+      meta: l.meta ? { on: l.meta, dir: down, len: legLen * 0.2, r1: H * 0.024 * b, r2: H * 0.02 * b, bulge: 0, at: 0.5 } : null,
+      foot: { on: l.ankle, w: sH * 0.034 * fb, front: sH * ((P.toes ?? true) ? 0.108 : 0.097), back: sH * 0.043, top: sH * 0.018, drop: sH * 0.04, cx: 0 },
+    })),
+  };
   return rig;
 }
 
@@ -424,6 +467,7 @@ export function hair(head, r, baseMat, { volume = 1, length = 0, seed = 7, spiky
   }
   // hair throws no shadow, so the face isn't striped by the clumps above it
   g.traverse((o) => { o.castShadow = false; });
+  g.userData.under = 'helm';
   head.add(g);
   return g;
 }
@@ -553,6 +597,7 @@ export function raggedSkirt(rig, { color, height, flare = 1.25, seed = 3, tears 
   skirt.position.y = -height / 2 + H * 0.03;
   skirt.scale.z = 0.8;
   skirt.castShadow = true;
+  skirt.userData.under = 'robe'; // a long robe hangs over the loincloth
   rig.hips.add(skirt);
   return skirt;
 }
@@ -590,6 +635,7 @@ export function flap(rig, { color, length, width, back = false, trim = null, see
   }
   g.position.set(0, H * 0.035, (back ? -1 : 1) * H * 0.064 * b);
   if (back) g.rotation.y = Math.PI;
+  g.userData.under = 'robe';
   rig.hips.add(g);
   return g;
 }
@@ -648,6 +694,7 @@ export function chestStrap(rig, color) {
   strap.scale.set(1.05, 1.0, 0.7);
   strap.rotation.set(Math.PI / 2, 0.75, 0);
   strap.position.y = tl * 0.62;
+  strap.userData.under = 'body';
   rig.spine.add(strap);
 }
 
@@ -668,6 +715,7 @@ export function furMantle(rig, color, seed = 11) {
   const pad = ellipsoid(H * 0.06 * b, H * 0.03, H * 0.055 * b, mat);
   pad.position.set(-H * 0.06 * b, tl * 0.95, 0);
   g.add(pad);
+  g.userData.under = 'body';
   rig.spine.add(g);
 }
 
@@ -687,6 +735,7 @@ export function toothNecklace(rig, mats) {
     const p = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r * 0.8);
     g.add(spike(p, new THREE.Vector3(0, -1, -0.5), H * (i === 3 ? 0.03 : 0.022), H * 0.005, mats.bone));
   }
+  g.userData.under = 'body';
   rig.spine.add(g);
 }
 
@@ -734,6 +783,7 @@ export function spikedCrown(head, r, { color = '#c99a3a', gem = '#2a1a3a', point
   g.add(stone);
   g.position.set(0, r * 0.62, -r * 0.05);
   g.rotation.x = -0.12;
+  g.userData.under = 'helm';
   head.add(g);
   return g;
 }
