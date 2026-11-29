@@ -177,7 +177,7 @@ export function createOthers(scene, hooks = {}) {
         }
         o.body.position.set(x, y, z);
         o.body.rotation.y = h;
-        const lying = o.pose === 'lie';
+        const lying = o.pose === 'lie' || o.pose === 'dead';
         o.body.rotation.z = lying ? Math.PI / 2 : 0;
         const astride = o.pose === 'ride' || o.pose === 'fly';
         animateCharacter(o.body, t, lying || o.pose === 'sit' || astride ? 0 : o.speed / WALK * 1.6);
@@ -234,7 +234,9 @@ export function createOthers(scene, hooks = {}) {
       return out;
     },
     // where every player close by is (monsters may go for them too: see creatures.js)
-    spots: () => [...seen.values()].filter((o) => o.snaps.length).map((o) => ({ x: o.body.position.x, z: o.body.position.z, dead: o.pose === 'lie' })),
+    // a player lying dead close by who can still be revived (pose 'dead': see world.js presence)
+    fallenNear(x, z, r) { for (const [id, o] of seen) if (o.pose === 'dead' && o.snaps.length && Math.hypot(o.body.position.x - x, o.body.position.z - z) < r) return { id, name: o.name }; return null; },
+    spots: () => [...seen.values()].filter((o) => o.snaps.length).map((o) => ({ x: o.body.position.x, z: o.body.position.z, dead: o.pose === 'lie' || o.pose === 'dead' })),
     clear() { for (const id of [...seen.keys()]) drop(id); },
     // one player by their account id: where they stand now (for a duel in the Colosseum)
     get(id) { const o = seen.get(id); return o ? { x: o.body.position.x, y: o.body.position.y, z: o.body.position.z, height: o.body.userData.height || 1.8, name: o.name } : null; },
