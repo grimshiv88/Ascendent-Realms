@@ -186,6 +186,22 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
   }
   // (last of all: dig a bed on your own Farm land)
   const interact = () => dig();
+  // what those would do here, for the use key's prompt (world.js useHere)
+  function useLabelFirst() {
+    const p = getPos();
+    const bed = bedAt(p.x, p.z);
+    if (bed) {
+      const e = bed.entry;
+      if (!e?.crop) return 'Plant seeds';
+      if (growth(e, Date.now(), farmer()) >= 1) return `Harvest the ${CROPS[e.crop].name.toLowerCase()}`;
+      return !e.w && game.has('watering_can_full') ? 'Water the bed' : `Look at the ${CROPS[e.crop].name.toLowerCase()}`;
+    }
+    return game.has('watering_can') && waterNear(p.x, p.z) ? 'Fill your watering can' : null;
+  }
+  function useLabel() {
+    const p = getPos(), h = getHeading();
+    return plotUnder(p.x + Math.sin(h) * 1.6, p.z + Math.cos(h) * 1.6) ? 'Dig a bed' : null;
+  }
   function tapTargets(list) {
     const p = getPos();
     for (const b of bedsNear(p.x, p.z, 12)) list.push([b.x, (b.y ?? groundAt(b.x, b.z)) + 0.4, b.z, REACH + 0.6, () => useBed(b)]);
@@ -204,7 +220,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
   }
 
   return {
-    interact, interactFirst, tapTargets, plantSeed, tick, redraw: () => draw(true),
+    interact, interactFirst, useLabel, useLabelFirst, tapTargets, plantSeed, tick, redraw: () => draw(true),
     clear() { for (const d of drawn.values()) scene.remove(d.group); drawn.clear(); },
     beds: () => mine().map((b) => ({ ...b, grown: b.crop ? growth(b, Date.now(), farmer()) : 0 })),
   };
