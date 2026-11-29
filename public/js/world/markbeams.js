@@ -72,9 +72,9 @@ export function createMarkBeams(scene, hidden = () => false, me = () => null) {
       if (far) return;
       const p = me();
       sprite.userData.distance(markDistance(p ? Math.hypot(p.x - m.x, p.z - m.z) : d));
-      const k = Math.max(8, d * 0.03);
+      const k = Math.max(5, d * 0.4);
       sprite.scale.set(k, k * 0.3125, 1);
-      sprite.position.y = 9 + d * 0.02 + Math.sin(t * 1.6) * 0.4;
+      sprite.position.y = Math.min(HEIGHT * 0.8, 9 + d * 0.06) + Math.sin(t * 1.6) * 0.4;
     };
     return {
       group,
