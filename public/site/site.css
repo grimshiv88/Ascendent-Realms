@@ -97,6 +97,8 @@ select { width: auto; padding-right: 2rem; }
 textarea { resize: vertical; min-height: 6rem; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; border-color: var(--gold); }
 ::placeholder { color: #7f8798; opacity: 1; }
+/* words that don't fit a box end in … instead of being cut through */
+input { text-overflow: ellipsis; }
 .field { display: block; }
 .field-label { display: block; margin-bottom: 0.3rem; font: 500 0.9rem/1.3 var(--display); letter-spacing: 0.04em; color: var(--ink-quiet); }
 .stack { display: grid; gap: 1.1rem; max-width: 34rem; margin: 1.2rem 0 1.6rem; }

@@ -24,7 +24,7 @@ function trailer() {
 
 export default function home() {
   const film = trailer();
-  const q = h('input.plaque-input', { id: 'q', type: 'search', name: 'q', placeholder: 'A weapon, a skill, a creature, a place…', autocomplete: 'off', spellcheck: false, maxLength: 60 });
+  const q = h('input.plaque-input', { id: 'q', type: 'search', name: 'q', placeholder: 'Weapons, skills, places', autocomplete: 'off', spellcheck: false, maxLength: 60 });
   const search = h('form.plaque', { role: 'search', on: { submit(e) { e.preventDefault(); location.hash = address('codex', [], { q: q.value.trim() }); } } },
     h('label.sr', { for: 'q' }, 'Search the Codex'), q, h('button.plaque-go', { type: 'submit' }, 'Search'));
   const index = h('ol.catalogue', { 'aria-busy': 'true' });
