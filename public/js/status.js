@@ -16,6 +16,8 @@ import { PRIVACY, privacyOf, PARTY_INVITES, partyInvitesOf, SHARE_LOCATION, shar
 import { gameTime, clockText } from './data/clock.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { money } from './data/money.mjs';
+import { jobOf } from './data/jobs.mjs';
+import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
 import { setHtml } from './morph.js';
 
@@ -116,6 +118,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${row('Name', esc(c.name))}
           ${row('Race', `${race.name}${c.stage > 0 && EVOLUTIONS[c.race]?.[c.stage] ? ` (${esc(EVOLUTIONS[c.race][c.stage])})` : ''}${isMonster ? ` <small>(${c.form === 'humanoid' ? 'humanoid form' : 'monster form'})</small>` : ''}${isMonster ? (mayChangeForm(c) ? ` <button type="button" class="sw-form" data-form>Change to ${c.form === 'humanoid' ? 'monster' : 'humanoid'} form</button>` : ` <small>· humanoid form opens at Lv ${FORM_SWITCH_LEVEL}</small>`) : ''}`)}
           ${row('Class', className)}
+          ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
           ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
           ${row('Lives', c.level >= UNDYING_LEVEL ? `${livesLeft(c)} <small>(undying: only another player's hand can take one)</small>` : (livesLeft(c) > LIVES ? `${livesLeft(c)}` : `${livesLeft(c)} of ${LIVES}`))}
           ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', passed away'})</small>`).join(', ')) : ''}

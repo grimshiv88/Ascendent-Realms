@@ -9,6 +9,7 @@ import { mergeOutcome } from './data/merges.mjs';
 import { withQuality, qualityOf, makeOf } from './data/forging.mjs';
 import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
+import { JOBS, jobOf, newJob, startShift, shiftTasks, shiftDone, shiftBonus, forgedWage, SHIFT_EXP, WATCH_BELOW } from './data/jobs.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
 import { cleanCountry } from './data/countries.mjs';
 import { WEDDING_FEE, ADOPT_FEE, MAX_CHILDREN, newChild, nextChildIn } from './data/family.mjs';
@@ -158,7 +159,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, job: c.job || null,
   });
 
   // worn gear doesn't take up room in the bag
@@ -762,6 +763,82 @@ export function createProgress(c, { save, onChange, onEvent }) {
       c.hp = stats().hp;
       c.sp = stats().sp;
       changed('hp');
+    },
+    // ---------- a job in a great city (data/jobs.mjs) ----------
+    // the job you hold (with today's work order), or null
+    job() {
+      const job = jobOf(c);
+      if (!job) { if (c.job) { c.coins += c.job.owed || 0; c.job = null; changed('coins'); } return null; } // (a new class ends the old job, paid up)
+      if (job.day !== gameTime().day) { startShift(job, c.level, gameTime().day); changed('job'); }
+      return job;
+    },
+    // apply at the Job Office of `city`: 'ok', 'child', 'class' or 'one'
+    jobApply(id, city) {
+      if (c.child) return 'child';
+      if (!JOBS[id]?.classes.includes(c.cls)) return 'class';
+      if (this.job()) return 'one';
+      c.job = newJob(id, city, c.level, gameTime().day);
+      changed('job');
+      return 'ok';
+    },
+    // wages still owed are paid at the office; returns the coins paid
+    jobCollect() {
+      const job = this.job(), pay = job?.owed || 0;
+      if (!pay) return 0;
+      job.owed = 0;
+      this.gainCoins(pay);
+      return pay;
+    },
+    // leave your job (paid up first); returns the coins paid
+    jobQuit() {
+      const pay = this.jobCollect();
+      c.job = null;
+      changed('job');
+      return pay;
+    },
+    // the whole day's order done: the bonus (paid with your wages), EXP, and a day towards promotion
+    jobShiftEnd(job) {
+      if (job.bonus || !shiftDone(job)) return false;
+      job.owed += shiftBonus(job);
+      job.bonus = true; job.shifts += 1;
+      this.gainExp(Math.round(expToNext(c.level, c.race) * SHIFT_EXP));
+      work(40);
+      return true;
+    },
+    // what you could hand in now for task i of today's order: { n, pay }
+    jobReady(i) {
+      const job = this.job(), t = job && shiftTasks(job)[i];
+      if (!t || t.kills) return { n: 0, pay: 0 };
+      const left = t.need - job.done[i];
+      if (t.item) { const n = Math.min(left, count(t.item)); return { n, pay: n * t.wage }; }
+      const worn = Object.values(c.equipped);
+      const pieces = c.inventory.filter((e) => !worn.includes(e.uid) && forgedWage(e, t, job, c.name)).slice(0, left);
+      return { n: pieces.length, pay: pieces.reduce((a, e) => a + forgedWage(e, t, job, c.name), 0), pieces };
+    },
+    // hand in work for task i at the office: paid at once, with anything else owed. Returns
+    // { n, pay, done } (done: the day's order is now finished)
+    jobHandIn(i) {
+      const job = this.job(), t = job && shiftTasks(job)[i];
+      const r = this.jobReady(i);
+      if (!r.n) return { n: 0, pay: 0, done: false };
+      if (t.item) removeItem(t.item, r.n); else for (const e of r.pieces) removeItem(e.uid, 1);
+      job.done[i] += r.n;
+      work(5 * r.n);
+      const done = this.jobShiftEnd(job);
+      job.owed += r.pay;
+      return { n: r.n, pay: this.jobCollect(), done };
+    },
+    // a monster of `level` fell within the watch of `city`: counts for a City Watch job there.
+    // Returns 'done' when that finishes the day's order, true if it counted
+    jobKill(level, city) {
+      const job = this.job();
+      if (!job || job.city !== city || level < job.lv - WATCH_BELOW) return false;
+      const tasks = shiftTasks(job), i = tasks.findIndex((q) => q.kills), t = tasks[i];
+      if (!t || job.done[i] >= t.need) return false;
+      job.done[i] += 1; job.owed += t.wage;
+      const done = this.jobShiftEnd(job);
+      changed('job');
+      return done ? 'done' : true;
     },
     // Hire a bodyguard at the guild for `mins` minutes (see data/hire.mjs): 'hired', 'coins' or 'busy'
     hireGuard(tier, mins) {
