@@ -143,14 +143,18 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   // Put out one of your campfires: the flames die, and the cold stones and charred logs stay a
   // little while before they are gone
   const myFireNear = (x, z, r = 3.2) => fires.find((f) => Math.hypot(f.x - x, f.z - z) < r) || null;
-  function putOut(f) {
+  function putOut(f, how = 'You put out the campfire') {
     fires.splice(fires.indexOf(f), 1);
     for (const fl of f.flames) f.group.remove(fl);
     f.group.remove(f.light);
     f.light.dispose?.();
     f.group.userData.log?.color.set('#1e1a18'); // charred
     ashes.push({ group: f.group, left: PUT_OUT_SECS });
-    say('You put out the campfire', 'note');
+    say(how, 'note');
+  }
+  // rain falling on your campfires: after a little while of it they go out (`wet`: seconds of rain, by how hard)
+  function rain(wet) {
+    for (const f of [...fires]) if ((f.wet = (f.wet || 0) + wet) > 12) putOut(f, 'The rain puts out your campfire');
   }
   function putOutNear() {
     const p = getPos(), f = myFireNear(p.x, p.z);
@@ -454,7 +458,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   }
 
   return {
-    updateFarms, tick, interact, useLabel, tapTargets, lightCampfire, putOutNear, burningAt, drag: () => drag(), cut: () => cut(), bait: () => setBait(), stuff: (how) => stuff(how), drop,
+    updateFarms, tick, interact, useLabel, tapTargets, lightCampfire, putOutNear, burningAt, rain, drag: () => drag(), cut: () => cut(), bait: () => setBait(), stuff: (how) => stuff(how), drop,
     // (tests) the next beast comes now; bring a coming one to `d` metres from its bait
     debugBaitNow() { for (const b of baits) b.wait = 0; },
     debugPullVisitor(d = 4) { for (const b of baits) if (b.visitor) { b.visitor.x = b.x + d; b.visitor.z = b.z; } },

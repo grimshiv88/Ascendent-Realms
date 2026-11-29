@@ -99,7 +99,7 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
         signing = false;
         if (who.error) { bye(who.error, who.banned ? 4003 : 4001); return; }
         clearTimeout(hello);
-        player = hub.join(who.account, conn, { staff: !!who.staff });
+        player = hub.join(who.account, conn, { staff: !!who.staff, weather: !!who.weather });
         readFighter();
         return;
       }
@@ -113,6 +113,7 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
           break;
         case 'b': hub.setBody(player, m.body); break;
         case 'a': hub.act(player, m.a); break;
+        case 'w': hub.callWeather(player, m); break;
         case 'h': hub.hit(player, m); break;
         case 'hp': hub.reportHp(player, Number(m.hp)); break;
         case 'ping': send(JSON.stringify({ t: 'pong', c: Number(m.c) || 0, n: now() })); break;

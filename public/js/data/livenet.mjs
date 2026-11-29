@@ -21,12 +21,14 @@ export { SEE_FAR, MAX_SEEN };
 //                   m  {x,y,z,h,s,p,pl,pt}  where you are (pl: place, pt: your pet, or null)
 //                   b  {body}         how you look (sent again when your body or gear changes)
 //                   a  {a}            an attack, spell or monster update for the players near you
+//                   w  {k,x,z,mins,h} an admin calls the weather (see weathercall.mjs)
 //                   ping {c}          (c: your clock, sent back as it was)
 //   server -> game  hi {me,now}       signed in
 //                   in {p:[...]}      players who came into view (or changed how they look)
 //                   out {ids}         players who left your view
 //                   s  {n,m:[[id,x,y,z,h,s,p,pt],...]}  where the players you see are now
 //                   a  {a}            something a player near you did (a.i is who)
+//                   w  {l:[...]}      the weather the admins have called, whenever it changes
 //                   fix {x,y,z}       the server did not accept your last move: you are here
 //                   pong {c,n}        n: the server's clock
 //                   bye {why}         the server closed your connection (why says why)
@@ -35,7 +37,7 @@ export const MAX_MESSAGE = 24 * 1024;      // bytes; anything bigger closes the 
 export const MAX_ACT = 4 * 1024;           // an attack or spell, as text
 export const MAX_MOBS = 16 * 1024;         // a monster update (the monsters near one player)
 export const MAX_PER_SECOND = 80;          // messages a game may send in one second, whatever they are
-export const ACTS = ['swing', 'arrow', 'skill', 'self', 'spell', 'mobs', 'mobhit', 'mobwon'];
+export const ACTS = ['swing', 'arrow', 'skill', 'self', 'spell', 'mobs', 'mobhit', 'mobwon', 'haz'];
 // how many of each a game may send in one second (more are dropped, not passed on)
 export const ACT_RATE = { mobs: 6, mobhit: 12, mobwon: 12, other: 8 };
 

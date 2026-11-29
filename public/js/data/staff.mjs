@@ -23,6 +23,7 @@ export const GAME_POWERS = [
   ['nodeath', 'Can\'t die', 'Nothing can kill them: they stay on at least 1 HP and never die.'],
   ['speed', 'Run fast', 'Walk and run three times as fast.'],
   ['teleport', 'Teleport', 'Tap any place on the world map to go there at once.'],
+  ['weather', 'Call the weather', 'Call rain, a thunderstorm, snow, a blizzard, a sandstorm, ashfall, fog, heat or a tornado where they stand, for everyone there, for 5 minutes; or clear the sky.'],
   ['radar', 'Dragon radar', 'A radar of every dragon and wyvern: where each one is, how far, and whether it is alive or slain.'],
 ];
 export const ALL_PERMS = [...BOARD_PERMS, ...GAME_POWERS].map(([id]) => id);

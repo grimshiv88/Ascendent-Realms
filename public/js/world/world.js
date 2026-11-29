@@ -12,6 +12,10 @@ import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
+import { createWeatherFx } from './weatherfx.js';
+import { createHazards } from './hazards.js';
+import { createWeatherSound } from '../weathersound.js';
+import { HERE, hungerIn, tiringIn, sightIn, makeOrder } from '../data/weather.mjs';
 import { buildHomeTown } from './hometown.js';
 import { buildCity, buildVillage, setCityDetail } from './city.js';
 import { GUILD_HALL_LEVEL } from '../data/guildcard.mjs';
@@ -134,6 +138,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sunDir = new THREE.Vector3(60, 90, 40).normalize();
   const sky = createSky(scene, renderer);
   const sunRays = createSunRays(renderer);
+  // the weather over you: how it looks (weatherfx.js) and sounds; what it does to you is `hazards`, made further down
+  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
+  const weatherSound = createWeatherSound(view?.sound === 'on');
+  const weather = weatherFx.now;
+  let hazards = null, hemiBase = 0.8;
   const hemi = new THREE.HemisphereLight('#dfeaff', '#4a5a30', 0.8);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d0', 2.8);
@@ -165,6 +174,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.castShadow = q.shadows;
     glowLights.setSize(q.lights);
     sunRays.setSteps(q.rays);
+    weatherFx.setDrops(q.drops);
     if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (!depth && !inside) scene.fog.density = q.fog;
     land.setQuality(q);
@@ -832,16 +842,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (as one sets and the other rises the light dims for a moment, so the shadows never jump)
     const up = THREE.MathUtils.smoothstep(Math.abs(sunDir.y), 0, 0.12);
     sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight).lerp(LOW_SUN, warm * daylight * 0.8);
-    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up);
+    // (under the weather's clouds the sun is dimmed, and the haze no longer glows toward it)
+    const air = weatherFx.look;
+    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = 1.05 - daylight * 0.25 + (1 - up) * 0.2; // (by day the sky's own light does the rest: see sky.js)
-    renderer.toneMappingExposure = 0.6 + daylight * 0.4;
-    glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up);
+    hemi.intensity = hemiBase = (1.05 - daylight * 0.25 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    renderer.toneMappingExposure = (0.6 + daylight * 0.4) * (1 - air.dim * 0.4);
+    glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
     // some days are mistier than others (the same for everyone)
     mist = MIST * (0.55 + 0.45 * Math.abs(Math.sin(gt.day * 12.9898))) * Math.max(0.04, near(gt.hour, 6.2, 2.4), 0.4 * near(gt.hour, 19.5, 2), 0.3 * (1 - daylight));
-    scene.fog.color.copy(sky.setTime({ daylight, warm, sun: sunDir, light: skyLight, glow, day: gt.day }));
+    scene.fog.color.copy(sky.setTime({ daylight, warm, sun: sunDir, light: skyLight, glow, day: gt.day, air }));
     if (underNow) scene.fog.color.copy(DEEP_BLUE).multiplyScalar(0.3 + daylight * 0.7); // (under water: the blue of the deep)
     lantern.intensity = (1 - daylight) * 6;
     if (depth) applyDark();
@@ -1047,6 +1059,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     onNet: (k, a) => share({ k, ...a }),
     getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
+    sight: () => (depth || inside ? 1 : sightIn(weather)), // (fog, driving snow and blowing sand hide you)
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
     onAmbush(n) { say('Ambush!', 'hurt'); onEvent?.('ambush', { n }); },
     // one of your animals or monsters reached a thing lying on the ground: it eats it or takes it
@@ -1202,6 +1215,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sailing.restore();
     // trees set alight by your dragon's fire (see wildfire.js)
     wildfire = createWildfire({ scene, colliders, land });
+    // lightning, tornadoes, the cold, falling trees, rockslides, quicksand and floods (see hazards.js)
+    hazards = createHazards({
+      scene, fx: weatherFx, sound: weatherSound, colliders, land, wildfire, heightAt, say, share: (a) => share(a),
+      hurt: hazardHurt, toss: hazardToss, fireNear: (x, z, r) => husbandry.fireNear(x, z, r) || nearTorch(x, z, r),
+    });
     // dragon eggs: the nests at the lairs, hatching, and the hatchling that follows you (see hatchery.js)
     hatchery = createHatchery({
       scene, game, say, onEvent,
@@ -1320,6 +1338,30 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     dead = true;
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
+  // Hurt by the weather or the land (lightning, a tornado, the cold, a rockslide, quicksand): `part`
+  // of your full health. Inside a city's walls it can't kill you; `floor`: never below this share.
+  function hazardHurt(part, by, cause, floor = 0) {
+    if (!game || dead) return;
+    const full = game.stats().hp;
+    const inCity = builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R);
+    const keep = Math.max(inCity ? 1 : 0, Math.ceil(full * floor));
+    const dmg = Math.min(Math.max(1, Math.round(full * part)), keep ? Math.max(0, Math.ceil(game.character.hp) - keep) : Infinity);
+    if (dmg <= 0) return;
+    floatText(`-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+    lastHurt = clock.elapsedTime;
+    if (game.damage(dmg)) defeated({ kind: { name: by } }, cause);
+  }
+  // Thrown by a blow (a bolt, a boulder, a tornado): flung along the ground, dying away, and up
+  const shove = new THREE.Vector3();
+  function hazardToss(vx, vz, up) {
+    shove.x += vx; shove.z += vz;
+    if (shove.length() > 22) shove.setLength(22);
+    autoWalk = false;
+    if (up > 0 && !swimming && !riding?.riding && !inside && !depth) { velY = up; airborne = true; fallFrom = pos.y; }
+  }
+  const nearTorch = (x, z, r) => (game?.character.torches || []).some((q) => Math.hypot(q.x - x, q.z - z) < r);
+  let safeHere = false, safeChecked = -1;
+  const CALM = { pace: 1, driftX: 0, driftZ: 0, sunk: 0, water: -Infinity, stuck: false };
   // Standing in a lit campfire burns you, a little every half second, until you step out (jump over
   // it and it can't). Inside a city's walls it can't kill you: it leaves you at 1 HP at worst.
   let burnFor = 0;
@@ -2685,6 +2727,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function actOther(m) {
     // their monsters, and their blows on yours
+    if (m.k === 'haz') { hazards?.fromOther(m, { pos, outdoors: !depth && !inside, safe: safeHere, dead }); return; } // (a bolt or a rockslide beside a player near you)
     if (m.k === 'mobs') { if (!inside) creatures.netApply(m.i, m.l); return; }
     // another player's blow killed one of your monsters: the kill is theirs, so tell their game
     if (m.k === 'mobhit') { if (creatures.netHit(m.n, Number(m.d), m.how)) share({ k: 'mobwon', o: m.i, n: m.n }); return; }
@@ -3599,7 +3642,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (a slow frame still moves you the full distance; just after a heavy blow, time nearly stops)
     const dt = fight.slow(Math.min(clock.getDelta(), 0.1));
     const t = clock.elapsedTime;
-    tickWind(t); // (the trees and grass sway)
+    tickWind(t, weather.wind); // (the trees and grass sway, harder in a storm)
     showPrompt(t);
     // a window or the chat is open: the mouse is always free to use it, even while you keep walking
     if (locked() && windowOpen?.()) { letGo = true; document.exitPointerLock(); }
@@ -3631,6 +3674,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Follow camera: back turns you round. Free camera: you turn and walk towards the camera, which
     // stays where it is. First person: back is a step back.
     const aloftNow = !!riding?.flying, atHelm = !!sailing?.aboard;
+    // the weather here, and what it does to you this frame (see weatherfx.js, hazards.js)
+    const outside = !depth && !inside;
+    const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight);
+    HERE.kind = weather.kind;
+    if (t - safeChecked > 1) { safeChecked = t; safeHere = outside && !!safeZoneAt(pos.x, pos.z); }
+    const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
+      pos, outdoors: outside, safe: safeHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: atHelm, speed: speedNow, jump: held('jump') || jumpQueued,
+    }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
     if (fz > -0.1) aboutFace = false;
@@ -3709,7 +3760,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * (swimming ? SWIM : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
     }
     if (sprinting) target *= SPRINT;
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
@@ -3808,6 +3859,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
 
+    // carried by the wind or the water (a tornado's pull, a flood's current), or thrown by a blow
+    if ((hz.driftX || hz.driftZ || shove.lengthSq() > 0.04) && outside && !atHelm && !feat) {
+      pos.x = THREE.MathUtils.clamp(pos.x + (hz.driftX + shove.x) * dt, B.minX + 50, B.maxX - 50);
+      pos.z = THREE.MathUtils.clamp(pos.z + (hz.driftZ + shove.z) * dt, B.minZ + 50, B.maxZ - 50);
+      colliders.push(pos, bodyR, null);
+      shove.multiplyScalar(Math.max(0, 1 - dt * 2.2));
+    } else shove.set(0, 0, 0);
     // in a Colosseum fight: kept on the sand (the gates are shut to the fighters)
     if (arenaLock && !inside && !depth) {
       const c = colosseumPlace(), dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), max = FLOOR_R - 0.7;
@@ -3831,7 +3889,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     // Ground, jumping, the shrine platforms, and swimming in deep water
     let ground = groundAt(pos.x, pos.z);
-    const water = sample(pos.x, pos.z, tmpS).water;
+    const water = Math.max(sample(pos.x, pos.z, tmpS).water, hz.water); // (the sea or a lake, or a flood)
     const floatAt = water - bodyH * 0.7;
     swimming = ground < floatAt;
     if (atHelm) { ground = pos.y; swimming = false; } // (on her deck, wherever the swell has it)
@@ -3897,7 +3955,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
     else if ((jumpPress || jumpQueued) && !airborne && !atHelm && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
-    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
+    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
     jumpQueued = false; jumpPress = false;
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
@@ -3931,6 +3989,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const eyes = firstNow();
     if (eyes && !sitting) heading = yaw - Math.PI; // in first person your body faces where you look
     avatar.position.copy(pos);
+    if (hz.sunk > 0) avatar.position.y -= hz.sunk * bodyH * 0.5; // (sinking into quicksand)
     // the body leans into a turn, more the faster you go (none on a horse, in the water or on a cliff)
     let turned = Math.atan2(Math.sin(heading - lastHeading), Math.cos(heading - lastHeading)) / Math.max(dt, 1e-3);
     lastHeading = heading;
@@ -4052,7 +4111,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           c.fatigue = Math.max(0, c.fatigue - step * 0.6);
           if (collapsed <= 0) say('You get back on your feet', 'note');
         } else {
-          c.fatigue = Math.min(100, c.fatigue + step * (100 / 5400) * (riding?.riding ? RIDE_FATIGUE : running && speedNow > WALK ? 2.5 : 1) * (night ? 1.3 : 1));
+          c.fatigue = Math.min(100, c.fatigue + step * (100 / 5400) * (riding?.riding ? RIDE_FATIGUE : running && speedNow > WALK ? 2.5 : 1) * (night ? 1.3 : 1) * (outside ? tiringIn(weather) : 1));
           if (c.fatigue >= 100) { collapsed = 25; say('Exhausted! You collapse', 'hurt'); onEvent?.('collapsed'); }
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
@@ -4060,7 +4119,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         // Hunger: you grow hungry as you play (faster running, slower asleep). Hungry, wounds heal slowly;
         // starving, they don't heal and you slowly lose health (never below a tenth)
         const was = c.hunger ?? 100;
-        game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1));
+        game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1) * (outside ? hungerIn(weather) : 1));
         if (was >= HUNGRY && c.hunger < HUNGRY) { say('You are hungry. Eat something soon', 'hurt'); onEvent?.('hungry'); }
         if (was > 0 && c.hunger <= 0) say('You are starving! Eat, or you will grow weak', 'hurt');
         if (c.hunger <= 0) {
@@ -4274,10 +4333,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
     if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
-    wildfire?.tick(dt, t);
+    wildfire?.tick(dt, t, outside ? weather.rain : 0);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
-    sky.follow(camera, t);
+    sky.follow(camera, t, air.flash);
+    if (outside) hemi.intensity = hemiBase + air.flash * 3; // (lightning lights the land for a moment)
 
     if (camOverride) { camera.position.set(...camOverride[0]); camera.lookAt(...camOverride[1]); avatar.visible = !!camOverride[2]; }
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
@@ -4289,13 +4349,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
       const g = heightAt(pos.x, pos.z);
       mistGround = mistGround === null ? g : mistGround + (g - mistGround) * Math.min(1, dt * 0.5);
-      if (underNow) stillAir(); else setAir(camera, skyLight, glow, mist, mistGround); // (under water: no sun or mist in the deep's own blue)
+      if (underNow) stillAir(); else { setAir(camera, skyLight, glow, mist, mistGround); scene.fog.density = quality.fog + air.haze; } // (under water: no sun or mist in the deep's own blue)
     }
     fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
     fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
-    if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1));
+    if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
     restoreTags();
 
@@ -4963,7 +5023,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setMouseMode(mode) { freeMouse = mode === 'free'; if (freeMouse && locked()) { letGo = true; document.exitPointerLock(); } },
     setGraphics(choice) { applyQuality(pickQuality(choice)); return quality.key; },
     get graphics() { return quality.key; },
-    debug: { scene, renderer, camera }, // (tests: what is drawn, and how much)
+    debug: { scene, renderer, camera, weatherFx, get hazards() { return hazards; } }, // (tests: what is drawn, and how much)
+    get weather() { return weather; },
+    setSound(on) { weatherSound.turn(on === 'on' || on === true); },
+    // an admin calls the weather where they stand (a tornado sets off ahead of you, to cross your path)
+    weatherOrder(kind) {
+      const f = [Math.sin(heading), Math.cos(heading)], far = kind === 'tornado' ? 110 : 0, off = kind === 'tornado' ? 70 : 0;
+      return makeOrder(kind, pos.x + f[0] * far - f[1] * off, pos.z + f[1] * far + f[0] * off, undefined, realmNow(), Math.atan2(-f[0], f[1]));
+    },
     debugHour(h) { timeShift += (((h - gameTime(realmNow() + timeShift).hour) % 24 + 24) % 24) / 24 * DAY_MS; applyTime(); }, // (tests: jump to an hour of the day)
     setCameraMode(mode) { cameraMode = mode === 'follow' ? 'follow' : 'free'; },
     setCameraFollow(on) { camFollow = on !== 'off' && on !== false; },
@@ -4982,6 +5049,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       land.dispose();
       sky.dispose();
       sunRays.dispose();
+      weatherFx.dispose();
+      hazards?.dispose();
+      weatherSound.dispose();
       stillAir();
       floatLayer.remove();
       fight.dispose();

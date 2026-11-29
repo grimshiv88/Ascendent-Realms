@@ -64,6 +64,7 @@ import { createVoice } from './voice.js';
 import { createPrayer } from './prayer.js';
 import { createVoiceCommands } from './voicecmd.js';
 import { createPowers } from './powersui.js';
+import { setOrders, getOrders } from './data/weather.mjs';
 import { createRadar } from './radarui.js';
 import { createArena } from './arenaui.js';
 import { POWER_IDS } from './data/staff.mjs';
@@ -1783,6 +1784,7 @@ function startGame(character) {
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-sound')) != null) { settings.sound = v; saveSettings(); world?.setSound(v); drawPanel(); return; }
     if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
     if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
@@ -1920,7 +1922,7 @@ function startGame(character) {
   });
   world = startWorld($('world'), character, {
     game,
-    view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics },
+    view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics, sound: settings.sound },
     onWheel: (dy) => overlay.classList.contains('hidden') && hotbar.wheel(dy),
     onView(v) { settings.view = v; saveSettings(); showArea(v === 'first' ? 'First person view' : 'Third person view'); if (overlay.dataset.panel === 'settings' && !overlay.classList.contains('hidden')) drawPanel(); },
     onArea: (name) => showArea(name),
@@ -2219,6 +2221,7 @@ function startGame(character) {
           onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
           onFight: (m) => world?.fightNews(m),
           onAdmin: () => adminTake?.(),
+          onWeather: (list) => setOrders(list), // (weather an admin called, for everyone)
         });
         liveRef = live;
         // fights between players out in the wild go through this connection (data/pvp.mjs)
@@ -2386,6 +2389,15 @@ function startGame(character) {
         radar?.show(!!p.radar);
       },
       say: (text) => world?.say(text, 'note'),
+      // "Call the weather": through the game's own server it is for everyone; without one (the
+      // preview) it is on this computer only
+      weather(kind) {
+        if (!world) return;
+        if (kind === 'natural') { if (liveRef?.callWeather) liveRef.callWeather({ k: kind }); else setOrders([]); return; }
+        const o = world.weatherOrder(kind);
+        if (liveRef?.callWeather) liveRef.callWeather({ k: o.k, x: o.x, z: o.z, h: o.h });
+        else setOrders([...getOrders().filter((q) => q.until > o.from), o]);
+      },
     });
   }).catch(() => {});
   // Everyone's land: posts on owned plots, and levelled ground
