@@ -7,6 +7,7 @@ import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, lev
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
+import { cleanHerd } from './data/livestock.mjs';
 import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -82,6 +83,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.fatigue ??= 0;
     c.hunger ??= HUNGER_MAX; // how full you are (data/hunger.mjs)
     c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
+    c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
     c.mount ??= null; // where you left your mount: { item, x, z, fed }
     c.bagExtra = Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra || 0)); // slots added by bag upgrades
@@ -209,7 +211,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
   });
 

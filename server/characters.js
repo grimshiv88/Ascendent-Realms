@@ -24,6 +24,7 @@ const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
 const { settleBag } = require('../public/js/data/artifacts.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
+const { cleanHerd } = require('../public/js/data/livestock.mjs');
 const artifacts = require('./artifacts');
 const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
@@ -442,6 +443,7 @@ async function saveProgress(accountId, p) {
   if ((p.form === 'monster' || p.form === 'humanoid') && mayChangeForm({ ...character, level: fields.level ?? character.level })) character.form = p.form;
   // the beds you planted (data/crops.mjs) and where you left your mount (data/mounts.mjs)
   const crops = cleanBeds(p.crops);
+  const livestock = cleanHerd(p.livestock); // your farm animals on your land (data/livestock.mjs)
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
     ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10, ...(Number.isFinite(p.mount.fed) ? { fed: Math.max(0, Math.min(100, Math.round(p.mount.fed))) } : {}) } : null;
   // the bag slots added by bag upgrades bought in the Shop
@@ -468,7 +470,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }
