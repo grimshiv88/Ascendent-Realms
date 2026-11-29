@@ -7,7 +7,7 @@ import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
 import { allCaves } from './data/depths.mjs';
-import { allSites } from './data/sites.mjs';
+import { allSites, campAway } from './data/sites.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan } from './world/cityplan.js';
@@ -73,12 +73,14 @@ function siteMark(ctx, x, y, kind, lv, k = 1) {
   }
   ctx.restore();
 }
-// every cave (and dungeon), tower and camp, for the maps
-let markList = null;
-const siteMarks = () => (markList ||= [
-  ...allCaves().map((c) => ({ x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: c.danger })),
-  ...allSites().map((s) => ({ x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, floors: s.floors })),
-]);
+// every cave (and dungeon), tower and camp, for the maps (camps move: see moveCamp)
+let caveMarks = null, markList = null, markAt = 0;
+function siteMarks() {
+  if (markList && Date.now() - markAt < 2000) return markList;
+  caveMarks ||= allCaves().map((c) => ({ x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: c.danger }));
+  markAt = Date.now();
+  return (markList = [...caveMarks, ...allSites().filter((s) => !campAway(s)).map((s) => ({ x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, floors: s.floors }))]);
+}
 function diamond(ctx, x, y, label) {
   ctx.save();
   ctx.shadowColor = '#3d9bff'; ctx.shadowBlur = 10;

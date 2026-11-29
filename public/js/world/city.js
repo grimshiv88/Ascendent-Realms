@@ -17,6 +17,7 @@ import { TIERS, TOP_Y, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMPS, RAMP_IN,
 import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, tierY, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
 import { buildColosseum } from './colosseum.js';
+import { GlowLight } from './lightpool.js';
 
 export { PLAZA_R, INNER_R };
 // the look of the city's own buildings: [wall, roof, awning or banner colour]
@@ -522,18 +523,28 @@ export function buildCity(place, opts = {}) {
   const bridges = walls(lowFixed, lowLive, S, wallMat, cx, cz, solid);
   mergeStill(fixed, { cell: 120 }); // the city is big: coarse cells keep the draw calls down
 
-  // street lamps round the plaza
+  // street lamps round the plaza: an iron post with an arm, a glass lantern under a little iron
+  // roof, glowing warm, and a real glow on the stones around it at night (see lightpool.js: only the
+  // nearest few cast light, so sixteen lamps cost no more than four)
   const lampMat = new THREE.MeshStandardMaterial({ color: S.lamp[0], emissive: S.lamp[1], emissiveIntensity: 1.6 });
-  const iron = new THREE.MeshStandardMaterial({ color: '#2e2a26', roughness: 0.6, metalness: 0.4 });
+  const iron = matOf('#2e2a26', 0.6, { metalness: 0.4 });
+  const lampIron = new THREE.Group(); g.add(lampIron); // merged below, posts and glass alike
   for (let i = 0; i < 16; i++) {
     const a = ((i + 0.5) / 16) * Math.PI * 2; // between the shop doors
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3, 6), iron);
-    pole.position.set(Math.cos(a) * (PLAZA_R - 2), 1.5, Math.sin(a) * (PLAZA_R - 2));
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.3), lampMat);
-    lamp.position.set(pole.position.x, 3.1, pole.position.z);
-    g.add(pole, lamp);
-    solid.push({ x: cx + pole.position.x, z: cz + pole.position.z, r: 0.15, kind: 'wall', height: 3.3 });
+    const px = Math.cos(a) * (PLAZA_R - 2), pz = Math.sin(a) * (PLAZA_R - 2);
+    const post = new THREE.Group(); post.position.set(px, 0, pz); post.rotation.y = Math.atan2(-px, -pz); lampIron.add(post);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.4, 8), iron); pole.position.y = 1.7; post.add(pole);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 8), iron); base.position.y = 0.15; post.add(base);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.6), iron); arm.position.set(0, 3.3, 0.28); post.add(arm);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.26, 4), iron); roof.position.set(0, 3.12, 0.55); roof.rotation.y = Math.PI / 4; post.add(roof);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.34), iron); cap.position.set(0, 2.42, 0.55); post.add(cap);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.3), lampMat);
+    glass.position.set(px + Math.sin(post.rotation.y) * 0.55, 2.72, pz + Math.cos(post.rotation.y) * 0.55);
+    lampIron.add(glass);
+    const glow = new GlowLight(S.lamp[1], 6, 11, 1.6); glow.position.set(glass.position.x, 2.6, glass.position.z); g.add(glow);
+    solid.push({ x: cx + px, z: cz + pz, r: 0.18, kind: 'wall', height: 3.4 });
   }
+  mergeStill(lampIron);
 
   // two guards at each gate, in plate with spears, who check everyone's ID on the way in
   const guards = [];

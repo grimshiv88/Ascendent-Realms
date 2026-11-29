@@ -58,6 +58,7 @@ export const ITEMS = {
   // mined in the depths; rank shows how rare each one is
   copper_ore: { name: 'Copper Ore', icon: '🟠', kind: 'material', rank: 1, price: 3, text: 'Soft reddish ore, common in shallow caves. Minted into Copper coins, or forged into cheap copper gear.' },
   iron_ore: { name: 'Iron Ore', icon: '⚫', kind: 'material', rank: 1, price: 14, text: 'The smith\'s bread and butter.' },
+  steel_ingot: { name: 'Steel Ingot', icon: '🧱', kind: 'material', price: 40, text: 'Iron smelted hard in a Blacksmith\'s forge (2 Iron Ore and a bundle of Firewood). Every piece above Common is built on steel.' },
   crystal_shard: { name: 'Crystal Shard', icon: '🔷', kind: 'material', rank: 2, price: 22, text: 'A shard of the glowing crystal that lights the caves.' },
   silver_ore: { name: 'Silver Ore', icon: '🩶', kind: 'material', rank: 2, price: 30, text: 'Bright ore that monsters seem to fear. Four of them mint a Silver coin.' },
   gold_ore: { name: 'Gold Ore', icon: '🪙', kind: 'material', rank: 3, price: 120, text: 'Heavy, soft and valuable. Each one mints a Silver coin; a hundred of them, a Gold coin.' },
@@ -117,8 +118,8 @@ export const ITEMS = {
   steel_greaves: { name: 'Steel Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 3, def: 15, price: 800, look: { color: '#c0c6ce', metal: true }, text: 'Steel leg plates.' },
   steel_boots: { name: 'Steel Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 3, def: 9, price: 500, look: { color: '#c0c6ce', metal: true }, text: 'Steel sabatons.' },
   tower_shield: { name: 'Tower Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 3, def: 18, price: 1200, look: { color: '#b0b6be', metal: true }, text: 'A wall you can carry.' },
-  knight_helm: { name: 'Knight\'s Helm', icon: '👑', kind: 'armour', slot: 'head', rank: 4, def: 20, mdef: 5, price: 1800, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed and plumed.' },
-  knight_plate: { name: 'Knight\'s Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 4, def: 34, mdef: 8, price: 3000, look: { color: '#d9c27a', metal: true }, text: 'Armour of the realm\'s knights.' },
+  knight_helm: { name: 'Knight\'s Helm', icon: '👑', kind: 'armour', slot: 'head', rank: 4, def: 20, mdef: 5, price: 1800, look: { color: '#c9ced6', trim: '#d9b45a', metal: true }, text: 'Gold-trimmed and plumed.' },
+  knight_plate: { name: 'Knight\'s Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 4, def: 34, mdef: 8, price: 3000, look: { color: '#c9ced6', trim: '#d9b45a', metal: true }, text: 'Armour of the realm\'s knights.' },
   // Central City food hall and tavern: all halal. Meals heal and give a short buff.
   lentil_soup: { name: 'Lentil Soup', icon: '🥣', kind: 'food', heal: 60, rest: 10, price: 18, text: 'Warm and filling. Restores 60 HP and eases Fatigue a little.' },
   falafel_wrap: { name: 'Falafel Wrap', icon: '🌯', kind: 'food', heal: 90, buff: { stat: 'speed', pct: 10, minutes: 5 }, price: 30, text: 'Restores 90 HP and +10% speed for 5 minutes.' },
@@ -274,7 +275,7 @@ export const ITEMS = {
   runed_staff: { name: 'Runed Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 16, speed: 0.6, chop: 0.8, magic: true, rank: 3, effect: { id: 'burn', chance: 0.2 }, price: 900, workshop: true, text: 'Runes burned down its length. Uses MATK.' },
   starwood_staff: { name: 'Starwood Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 46, speed: 0.6, chop: 0.8, magic: true, rank: 5, effect: { id: 'drain', chance: 0.35 }, price: 20000, workshop: true, text: 'Wood from a tree struck by a falling star. Uses MATK.' },
   studded_leggings: { name: 'Studded Leggings', icon: '👖', kind: 'armour', slot: 'legs', rank: 1, def: 5, price: 110, workshop: true, look: { color: '#5e4430' }, text: 'Leather with iron studs.' },
-  knight_greaves: { name: 'Knight\'s Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 4, def: 24, mdef: 5, price: 2400, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed leg plates.' },
+  knight_greaves: { name: 'Knight\'s Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 4, def: 24, mdef: 5, price: 2400, workshop: true, look: { color: '#c9ced6', trim: '#d9b45a', metal: true }, text: 'Gold-trimmed leg plates.' },
   dragonscale_greaves: { name: 'Dragonscale Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 5, def: 42, mdef: 14, price: 17000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'Dragon scales over steel.' },
   studded_boots: { name: 'Studded Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 1, def: 3, price: 70, workshop: true, look: { color: '#4a3020' }, text: 'Boots with iron toe caps.' },
   knight_sabatons: { name: 'Knight\'s Sabatons', icon: '🥾', kind: 'armour', slot: 'feet', rank: 4, def: 14, mdef: 4, price: 1500, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Jointed steel shoes, trimmed in gold.' },
@@ -491,8 +492,6 @@ export function categoryOf(it) {
   return { cat: 'Material', sub: it.rank != null ? 'Ore' : null };
 }
 
-// Forging: a Blacksmith makes weapons and armour from ore and coins. Better and higher-ranked
-// pieces cost a lot more, and need rarer ore.
 // Forging. A Blacksmith unlocks a rank of gear at each class advancement: Basic from the start,
 // Common at level 20, Uncommon at 50, Rare at 100, Epic at 200, Legendary at 500. Mythic is never
 // forged; only the Kings hold those. What a smith can make: everything in the shop plus the forge-only pieces.
@@ -517,20 +516,31 @@ export const FORGE_WORKSHOP = Object.values(ITEMS).filter((it) => it.workshop)
   .map((it) => [it.id, FORGE_RANK_LEVEL[it.rank || 0] + Math.min(40, Math.round(it.price / 600))])
   .sort((a, b) => a[1] - b[1]);
 export const workshopLevel = (id) => FORGE_WORKSHOP.find(([f]) => f === id)?.[1] ?? forgeLevel(id);
-// the cost to forge `it` with `ore` (the rank's own metal when left out): coins, materials and the bonus
+// What forging `it` with `ore` takes (the rank's own metal when left out): real materials, never
+// coins. The metal, Steel Ingots for every rank above Common, what the piece is fitted with (a hide for a
+// grip or straps, logs for a haft) and firewood for the fire. `coins` is only what a city smith
+// charges for the labour when they make it for you (see commission in progress.js).
 const oreTier = (it) => Math.min(Math.max(0, (it.rank || 0) - 1), 4);
+// Steel is smelted at a forge: two Iron Ore and one Firewood make one Steel Ingot
+export const SMELT = { ore: 'iron_ore', n: 2, fuel: 'firewood', makes: 'steel_ingot' };
+const FITTINGS = { sword: ['animal_hide', 1], dagger: ['animal_hide', 1], axe: ['log', 1], mace: ['log', 1], club: ['log', 2], spear: ['log', 2], staff: ['log', 2],
+  head: ['animal_hide', 1], body: ['animal_hide', 2], legs: ['animal_hide', 2], feet: ['animal_hide', 1], shield: ['log', 1] };
 export function forgeCost(it, ore = null) {
   const r = oreTier(it);
-  if (it.ore) {
-    if (ore && ore !== it.ore) return null;
-    return { coins: Math.round((it.price * 0.45 * (1 + r * 0.6)) / 5) * 5 || 5, bonus: 0, ore: it.ore,
-      needs: [[it.ore, it.ore === 'copper_ore' ? 4 : 2 + r], ...(r >= 2 ? [['iron_ore', 3]] : [])] };
-  }
-  const tier = ore ? FORGE_ORES.indexOf(ore) : r;
-  if (tier < r) return null;
-  const bonus = Math.min(FORGE_MAX_BONUS, tier - r);
-  return { coins: Math.round((it.price * 0.45 * (1 + r * 0.6) * (1 + bonus * 0.25)) / 5) * 5, bonus, ore: FORGE_ORES[tier],
-    needs: [[FORGE_ORES[tier], 2 + r * 2], ...(r >= 2 ? [['iron_ore', 3]] : [])] };
+  const tier = it.ore ? r : ore ? FORGE_ORES.indexOf(ore) : r;
+  if (it.ore ? ore && ore !== it.ore : tier < r) return null;
+  const bonus = it.ore ? 0 : Math.min(FORGE_MAX_BONUS, tier - r);
+  const metal = it.ore || FORGE_ORES[tier];
+  return { coins: Math.round((it.price * 0.45 * (1 + r * 0.6) * (1 + bonus * 0.25)) / 5) * 5 || 5, bonus, ore: metal,
+    needs: [[metal, it.ore ? (it.ore === 'copper_ore' ? 4 : 2 + r) : 2 + r * 2], ...(r >= 1 ? [['steel_ingot', 1 + r]] : []),
+      FITTINGS[it.kind === 'weapon' ? it.type : it.slot] || ['animal_hide', 1], ['firewood', 1 + Math.floor(r / 2)]] };
+}
+// What a city smith asks to make `it` for you: the same materials, but Iron Ore in place of the
+// Steel Ingots (the smith smelts it), and coins for the labour
+export function commissionCost(it) {
+  const cost = forgeCost(it), needs = new Map();
+  for (const [id, n] of cost.needs) { const [as, k] = id === SMELT.makes ? [SMELT.ore, n * SMELT.n] : [id, n]; needs.set(as, (needs.get(as) || 0) + k); }
+  return { coins: cost.coins, needs: [...needs] };
 }
 // the metals a piece can be forged with: its own, then up to two better ones
 export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(it), oreTier(it) + 1 + FORGE_MAX_BONUS));
@@ -540,7 +550,7 @@ export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(i
 // stock things the ordinary shop doesn't (ore, wood, gems, more food).
 export const MARKETS = {
   central: { name: 'Central Market', text: 'A bit of everything, and plenty of food.', kinds: ['food', 'weapon', 'armour', 'coating'], extra: ['arrow_bundle', 'bait_trap', 'taxidermy_kit', 'log', 'iron_ore', 'roast_meat', 'stew', 'apple', 'water_flask'] },
-  crossroads: { name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore'] },
+  crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore'] },
   riverhold: { name: 'Riverhold Apothecary', text: 'Potions, herbs and food.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
   hills: { name: 'Hillfort Outfitters', text: 'Armour and shields.', kinds: ['armour'], extra: ['iron_ore', 'copper_ore', 'silver_ore', 'log'] },
   warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and food.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
@@ -548,7 +558,7 @@ export const MARKETS = {
   glade: { name: 'Glade Bazaar', text: 'Magic: staves, robes and fae goods.', kinds: ['weapon', 'armour', 'food'], only: (it) => it.kind === 'food' || it.magic || /mage/.test(it.id || ''), extra: ['fae_dust', 'herb', 'crystal_shard'] },
   temple: { name: 'Temple Market', text: 'Potions and gems from the lake.', kinds: ['food', 'coating'], extra: ['sapphire', 'emerald', 'serpent_fang', 'herb'] },
   marsh: { name: 'Marsh Market', text: 'Scale armour and spears.', kinds: ['armour', 'weapon'], only: (it) => it.kind === 'armour' || it.type === 'spear', extra: ['lizard_scale', 'reed', 'herb'] },
-  nests: { name: 'Peak Forge', text: 'The finest weapons and armour, for those who can afford them.', kinds: ['weapon', 'armour'], extra: ['drake_horn', 'gold_ore', 'iron_ore'] }, // (rare ores and gems are never sold: only strong Dungeons hold them)
+  nests: { forge: true, name: 'Peak Forge', text: 'The finest weapons and armour, for those who can afford them.', kinds: ['weapon', 'armour'], extra: ['drake_horn', 'gold_ore', 'iron_ore'] }, // (rare ores and gems are never sold: only strong Dungeons hold them)
 };
 // The Central City's shops are run by the city (bots), not players: everything costs more there
 // and they buy for less. Every dish and drink is halal.
@@ -556,7 +566,7 @@ export const BOT_MARKUP = 1.4, BOT_BUY_SHARE = 0.7;
 const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (ITEMS[id].rank || 0) <= 1 && !ITEMS[id].fashion).map(([id]) => id);
 Object.assign(MARKETS, {
   city_potions: { bot: true, name: 'The Green Vial', text: 'Small potions and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion'] },
-  city_smith: { bot: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
+  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
   city_food: { bot: true, name: 'The Olive Tree', text: 'Halal meals that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },

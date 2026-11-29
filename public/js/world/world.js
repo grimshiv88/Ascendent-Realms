@@ -32,7 +32,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
 import { caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
-import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS } from '../data/sites.mjs';
+import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
@@ -130,7 +130,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Graphics quality (see quality.js): sharpness, shadows, how far you see, and a frame cap on phones
   // On Automatic the sharpness also follows how smoothly the game runs (see createSmoothness)
   const smooth = createSmoothness();
-  const sharpness = () => Math.min(window.devicePixelRatio, quality.pixelRatio) * (quality.auto ? smooth.scale : 1);
+  // (on a computer the automatic sharpness never drops below one dot per screen pixel: any lower
+  // and the whole picture goes blurry, which was the blur after a refresh; phones can go lower)
+  const phone = isMobile();
+  const sharpness = () => {
+    const base = Math.min(window.devicePixelRatio, quality.pixelRatio), s = base * (quality.auto ? smooth.scale : 1);
+    return phone ? s : Math.max(Math.min(base, 1), s);
+  };
   function applyQuality(q) {
     quality = q;
     smooth.reset();
@@ -174,7 +180,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       } else if (d > 1400 && q.built) {
         scene.remove(q.built.group); colliders.remove(q.built.solid); colliders.remove(q.built.seals);
         creatures?.removeWhere((m) => m.site === `castle-${q.c.race}`);
-        q.built = null; q.court = null;
+        q.built = null; q.court = null; q.guards = null;
+      }
+      // a Royal Guard that fell is back at its post 5 to 10 minutes later
+      if (q.guards) for (const g of q.guards) {
+        if (!g.m.dead) continue;
+        if (!g.back) g.back = Date.now() + (5 + Math.random() * 5) * 60000;
+        else if (Date.now() > g.back) { g.m = q.guard(g.gx, g.gz); g.back = 0; }
       }
     }
   }
@@ -188,14 +200,26 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   // The far wilds' Monster Towers and Monster Camps (data/sites.mjs), built when you come near and
-  // manned when you come close. A beaten Warden or chief (and its treasure) comes back after a day.
-  const holds = allSites().map((s) => ({ s, built: null, manned: false }));
+  // manned when you come close. A beaten Warden (and its treasure) comes back after a day; a camp
+  // whose chief is beaten packs up once you leave it (or its warband is all beaten) and is pitched
+  // again somewhere else (see moveCamp).
+  const holds = allSites().map((s) => ({ s, built: null, manned: false, leaving: null }));
   const BEATEN_KEY = 'ar-strongholds-beaten';
   const beaten = (() => { try { return JSON.parse(localStorage.getItem(BEATEN_KEY) || '{}') || {}; } catch { return {}; } })();
   const holdHome = (id) => !(beaten[id] > Date.now() - SITE_RETURNS_MS);
   function beatHold(id) { beaten[id] = Date.now(); try { localStorage.setItem(BEATEN_KEY, JSON.stringify(beaten)); } catch { /* (kept for this visit only) */ } }
+  function dropHold(q, built) {
+    scene.remove(built.group); colliders.remove(built.solid);
+    creatures?.removeWhere((m) => m.site === q.s.id);
+  }
   function updateStrongholds(x, z) {
     for (const q of holds) {
+      if (q.leaving) {
+        const L = q.leaving;
+        if (Math.hypot(x - L.x, z - L.z) > 150 || !creatures?.list.some((m) => m.site === q.s.id && !m.dead)) { dropHold(q, L.built); q.leaving = null; }
+        continue;
+      }
+      if (campAway(q.s)) continue;
       const d = Math.hypot(x - q.s.x, z - q.s.z);
       const near = q.s.kind === 'tower' ? 1600 : 700, gone = q.s.kind === 'tower' ? 2000 : 900;
       if (d < near && !q.built) {
@@ -203,8 +227,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         scene.add(q.built.group); colliders.add(q.built.solid);
         q.manned = false;
       } else if (d > gone && q.built) {
-        scene.remove(q.built.group); colliders.remove(q.built.solid);
-        creatures?.removeWhere((m) => m.site === q.s.id);
+        dropHold(q, q.built);
         q.built = null; q.manned = false;
       }
       if (!q.built || !creatures || !game) continue;
@@ -222,13 +245,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return m;
     };
     const reward = (title) => () => {
-      beatHold(s.id);
+      if (s.kind === 'camp') { q.leaving = { built: q.built, x: s.x, z: s.z }; q.built = null; q.manned = false; moveCamp(s); } else beatHold(s.id);
       const c = game.character;
       const loot = chestLoot(lootCave(s), c.cls, c.level);
       const coins = Math.round(loot.coins * (s.kind === 'tower' ? 1 + s.floors * 0.25 : 1));
       for (const [id, n] of loot.items) game.addItem(id, n);
       game.gainCoins(coins);
-      say(`${title} is beaten! You take the treasure: +${money(coins)}`, 'exp');
+      say(`${title} is beaten! You take the treasure: +${money(coins)}${s.kind === 'camp' ? '. The warband will strike camp and move on' : ''}`, 'exp');
       onEvent?.('chest', { coins, items: loot.items.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`) });
     };
     if (s.kind === 'tower') {
@@ -247,11 +270,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else {
       const T = s.theme;
       built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 6 - 1), x, null, z));
-      if (holdHome(s.id)) {
-        const [x, z] = built.chief;
-        const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
-        c.onDeath = reward(`The chief of the ${s.name}`);
-      }
+      const [x, z] = built.chief;
+      const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
+      c.onDeath = reward(`The chief of the ${s.name}`);
     }
   }
   // put the King, the Overlords and the guards in their places (once per visit)
@@ -264,9 +285,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const extra = (more) => ({ keep: true, site, angry: false, ...more });
     // guards outside the gate, along the avenue and in the keep's Hall of Guards
     const S = q.built.spots;
-    for (const [gx, gz] of S.guards) {
-      creatures.spawnAt(`guard_${race}`, 400 + Math.round(Math.random() * 200), x + gx, z + gz, extra({ guard: { heading: 0 }, title: 'Royal Guard' }));
-    }
+    const guard = (gx, gz) => creatures.spawnAt(`guard_${race}`, 400 + Math.round(Math.random() * 200), x + gx, z + gz, extra({ guard: { heading: 0 }, title: 'Royal Guard' }));
+    q.guards = S.guards.map(([gx, gz]) => ({ gx, gz, m: guard(gx, gz), back: 0 }));
+    q.guard = guard;
     // a boss on each floor of the keep, keeping the stair up sealed until it falls
     S.bosses.forEach((b, i) => {
       const hp = Math.round((8 + b.level * 3.5) * (7 + i));
@@ -819,7 +840,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
     onAmbush(n) { say('Ambush!', 'hurt'); onEvent?.('ambush', { n }); },
@@ -3442,7 +3463,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pp), Math.sin(pp), Math.cos(yaw) * Math.cos(pp));
     let want = dist;
     // (indoors the walls keep the camera in instead: pulling it in for every chair and table made it shake)
-    for (let d = 1; d < (inside ? 0 : dist); d += 0.75) {
+    // (down a cave the rock is checked in finer steps, so the camera eases along the tunnel walls
+    // instead of hopping in and out by most of a metre at a time)
+    for (let d = 1; d < (inside ? 0 : dist); d += depth ? 0.3 : 0.75) {
       const px = focus.x + dir.x * d, py = focus.y + dir.y * d, pz = focus.z + dir.z * d;
       const hit = (depth && depth.built.shape(px, pz).d > -0.4) || colliders.near(px, pz, 0.6).some(camBlocks(px, py, pz));
       if (hit) { want = Math.max(1.2, d - 0.6); break; }
@@ -3869,7 +3892,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugSpawnAnimal(id, dx = 0, dz = 6) { return creatures.spawnAt(`a_${id}`, 1, pos.x + dx, pos.z + dz, { keep: true }); },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
-    debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
+    debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
+    debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
@@ -3924,18 +3948,55 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // at a time in front of you (the townsfolk in view, the last pieces of land) and get every
     // shader ready, so the world is smooth the moment the clouds part (it used to lag after a
     // refresh while all of that caught up). Never waits longer than `maxMs`.
-    async settle(maxMs = 8000) {
+    // `onStep(key, frac)` tells the loading screen how far along it is (see loading.js). The last
+    // step waits for the frames themselves to come steadily, so the clouds only part when the
+    // world truly runs smoothly. Never waits longer than `maxMs`.
+    async settle(maxMs = 14000, onStep = () => {}) {
       const end = performance.now() + maxMs;
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
       const left = () => Math.max(0, end - performance.now());
+      onStep('world', 0);
       await frame(); await frame(); // (the camera is in place)
+      let first = 0;
+      while (left() > 0 && !depth && !inside) {
+        const n = land.update(pos.x, pos.z, 40);
+        if (n <= 0) break;
+        first = Math.max(first, n);
+        onStep('world', 1 - n / first);
+        await frame();
+      }
+      onStep('folk', 0);
+      await frame();
       updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene, Infinity);
-      while (left() > 0 && !depth && !inside && land.update(pos.x, pos.z, 40) > 0) await frame();
+      onStep('light', 0);
+      await frame();
       // every material in the world, hidden ones too (far city detail, townsfolk just built),
       // compiled side by side instead of one by one as each first comes into view
       try { await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, left()))]); } catch { /* only a head start */ }
-      await frame(); await frame();
-      smooth.reset(); // (the slow frames behind the clouds don't count against the sharpness)
+      // and every picture sent to the graphics card now (a first look at each one used to stall a frame)
+      const pics = new Set();
+      scene.traverse((o) => {
+        for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'aoMap']) if (m[k]?.isTexture) pics.add(m[k]);
+      });
+      let done = 0;
+      for (const t of pics) {
+        if (left() <= 0) break;
+        try { renderer.initTexture(t); } catch { /* only a head start */ }
+        if (++done % 12 === 0) { onStep('light', done / pics.size); await frame(); }
+      }
+      // steady: draw until 20 frames in a row come quickly (or the time runs out). A slow computer
+      // that never gets there still goes in, just after the wait.
+      onStep('steady', 0);
+      let last = performance.now(), good = 0;
+      const need = 20, quick = 1000 / 24;
+      while (left() > 0 && good < need) {
+        await frame();
+        const now = performance.now();
+        good = now - last < quick ? good + 1 : 0;
+        last = now;
+        onStep('steady', good / need);
+      }
+      smooth.reset(true); // (the slow frames behind the clouds don't count against the sharpness)
     },
     // build a little more of the land around you (`ms` of work); returns how many pieces are left
     catchUpLand: (ms = 12) => (depth || inside ? 0 : land.update(pos.x, pos.z, ms)),

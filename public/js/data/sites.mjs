@@ -1,7 +1,7 @@
 // The far wilds' strongholds: Monster Towers and Monster Camps (where they stand: WILD_SITES in
 // world-layout.mjs). Shared by the game and the map. Each land builds them in its own way and fills
 // them with its own monsters, and the further from Central City they stand, the stronger those are.
-import { WILD_SITES, PLACES, toWorld, heightAt } from './world-layout.mjs';
+import { WILD_SITES, PLACES, toWorld, toMap, heightAt, sample, safeZoneAt, WORLD_BOUNDS } from './world-layout.mjs';
 import { wildLevelAt, WILD_MAX } from './wilds.mjs';
 
 // Where each side starts out: Central City, and each monster race's homeland and Monster City.
@@ -65,7 +65,42 @@ export function allSites() {
     if (kind === 'tower') s.floors = towerFloors(level);
     return s;
   });
+  for (const s of cache) if (moved[s.id]) pitch(s, moved[s.id]);
   return cache;
+}
+
+// A beaten Monster Camp packs up and goes, and CAMP_RETURNS_MS later it is pitched again somewhere
+// else in the same land, 1.5 to 6 km away, with a new warband and chief. Each player's camps move
+// for them alone (kept in this browser, like the beaten Wardens).
+export const CAMP_RETURNS_MS = 30 * 60 * 1000;
+const MOVED_KEY = 'ar-camps-moved';
+const moved = (() => { try { return JSON.parse(localStorage.getItem(MOVED_KEY) || '{}') || {}; } catch { return {}; } })();
+function pitch(s, at) {
+  s.x = at.x; s.z = at.z;
+  const q = toMap(at.x, at.z); s.px = q.x; s.py = q.y;
+  s.level = dangerAt(at.x, at.z);
+}
+// is this camp packed up and on the move (not yet pitched in its new place)?
+export const campAway = (s) => s.kind === 'camp' && (moved[s.id]?.back || 0) > Date.now();
+export function moveCamp(s, rnd = Math.random) {
+  const B = WORLD_BOUNDS, look = {};
+  const others = allSites().filter((o) => o !== s);
+  for (let tries = 0; tries < 80; tries++) {
+    const a = rnd() * Math.PI * 2, d = 1500 + rnd() * 4500;
+    const x = Math.round(s.x + Math.cos(a) * d), z = Math.round(s.z + Math.sin(a) * d);
+    if (x < B.minX + 500 || x > B.maxX - 500 || z < B.minZ + 500 || z > B.maxZ - 500) continue;
+    const g = sample(x, z, look);
+    if (g.region !== s.region || g.h < 3 || g.lake > 0.01 || g.h < g.water + 1.5 || g.forest > (tries < 50 ? 0.3 : 0.6)) continue;
+    if (safeZoneAt(x, z) || others.some((o) => Math.hypot(o.x - x, o.z - z) < 1200)) continue;
+    // (dry ground right across the camp)
+    if ([[16, 0], [-16, 0], [0, 16], [0, -16]].some(([dx, dz]) => { const q = sample(x + dx, z + dz, look); return q.h < q.water + 0.5; })) continue;
+    moved[s.id] = { x, z, back: Date.now() + CAMP_RETURNS_MS };
+    break;
+  }
+  // (nowhere fit nearby: it comes back where it was)
+  if (!moved[s.id] || moved[s.id].back < Date.now()) moved[s.id] = { x: s.x, z: s.z, back: Date.now() + CAMP_RETURNS_MS };
+  pitch(s, moved[s.id]);
+  try { localStorage.setItem(MOVED_KEY, JSON.stringify(moved)); } catch { /* (kept for this visit only) */ }
 }
 export const siteById = (id) => allSites().find((s) => s.id === id) || null;
 // the ground a site stands on (the highest point under it, so nothing pokes through its floor)
