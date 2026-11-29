@@ -13,6 +13,9 @@ import { CORPSE_SECS, animalWounds, tickAnimalBlood } from './deaths.js';
 import { TAMEABLE, TAME_FEEDS, BEAST_TAME } from '../data/mounts.mjs';
 import { natureOf, rollSeed, tint, tintAll, REVIVE_SECS, REVIVE_HP, OFFER_CALM } from '../data/pets.mjs';
 import { BEASTS, BEAST_RETURNS, lairsNear } from '../data/beasts.mjs';
+import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
+import { buildSea, animateSea } from './seabody.js';
+import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
 // [name, body to build, level range, aggressive?, speed m/s, drops [item, chance, min, max]]
@@ -59,6 +62,10 @@ for (const [id, a] of Object.entries(ANIMALS)) {
 for (const [id, b] of Object.entries(BEASTS)) {
   KINDS[`b_${id}`] = { name: b.name, beast: b, beastId: id, levels: b.levels, aggressive: !b.peaceful, speed: b.fly, drops: b.drops };
 }
+// The life of the sea (data/sealife.mjs) swims as kinds named `s_<id>`
+for (const [id, d] of Object.entries(SEA)) {
+  KINDS[`s_${id}`] = { name: d.name, sea: d, seaId: id, levels: d.levels, aggressive: d.temper === 'fierce', speed: d.speed, drops: d.drops };
+}
 export const GOBLIN_LINE = ['goblin', 'hobgoblin', 'chieftain', 'goblinlord', 'ogrelord', 'emperor'];
 
 // Goblin land: the closer to the Goblin Warrens, the further evolved the goblins.
@@ -81,6 +88,7 @@ export function kindsAt(x, z, region) {
 
 const MAX_NEAR = 8;           // monsters around you at once
 const MAX_ANIMALS = 12;       // wild animals around you at once
+const MAX_SEA = 6;            // creatures of the sea around you at once
 const SHY_RANGE = 10, SHY_RUN = 20; // shy animals bolt when you come this close (further when you run)
 const SPAWN_MIN = 45, SPAWN_MAX = 110, DESPAWN = 190;
 const NOTICE = 30;            // aggressive monsters notice you this far away by day (night: further)
@@ -159,7 +167,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }  const list = [];
   const tmp = {};
   const feet = (x, z, fromY, h) => (groundAt ? groundAt(x, z, fromY) : h);
-  let spawnTimer = 0, animalTimer = 1;
+  let spawnTimer = 0, animalTimer = 1, seaTimer = 2;
   const animate = (m, t, speed) => (m.kind.animal ? animateAnimal(m.body, t, speed) : animateCharacter(m.body, t, speed / 1.6));
 
   // A wild monster's level comes from where it is, not from you: weak near towns, villages and
@@ -171,7 +179,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   // The kind to spawn here: whatever lives in this part of the land
   function kindFor(s, x, z) {
-    const kinds = kindsAt(x, z, s.region);
+    const kinds = kindsAt(x, z, s.look);
     return kinds ? { id: pickOne(kinds) } : null;
   }
 
@@ -194,6 +202,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const kind = KINDS[kindId];
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
     if (kind.beast) return makeBeast(kindId, level, x, y, z, extra);
+    if (kind.sea) return makeSea(kindId, level, x, y, z, extra);
     const stage = extra.stage ?? kind.body.stage ?? 0;
     const nature = natureFor(kind, kindId, extra);
     const look = { ...(kind.body.look || {}), size: (kind.body.size || 1) * nature.size };
@@ -551,6 +560,101 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const [dx, dz] of [[25, 0], [-25, 0], [0, 25], [0, -25], [18, 18], [-18, -18]]) { const q = sample(x + dx, z + dz, tmp); if (q.h < q.water) return true; }
     return false;
   }
+  // A creature of the sea: it swims with its back at the water's surface (`ride` above or below it)
+  function makeSea(kindId, level, x, y, z, extra = {}) {
+    const kind = KINDS[kindId], d = kind.sea;
+    const body = buildSea(d);
+    body.position.set(x, y, z);
+    const fierce = d.temper !== 'calm' || !!d.fights;
+    const tag = plate(extra.title || d.name, level, fierce && !extra.noHit);
+    tag.sprite.visible = fierce;
+    scene.add(body, tag.sprite);
+    const maxHp = Math.max(1, Math.round(fierce ? (8 + level * 3.5) * (d.hp / 50) * (d.boss ? 6 : 1) : d.hp));
+    const m = {
+      kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp,
+      atk: Math.round((7 + level * 0.75) * (d.atk || 1)), def: fierce ? 1 + level : 0, speed: d.speed,
+      radius: Math.min(d.len * 0.3, 3), height: body.userData.height, boss: !!d.boss, state: 'wander', timer: 0, attackCd: 0,
+      angry: d.temper === 'fierce', hurt: 0, dead: 0, fleeT: 0, turn: rand(2, 6), leap: -1, base: y, dy: 0, ...extra,
+    };
+    list.push(m);
+    return m;
+  }
+  // The sea around you fills with its own life: more of it, and stronger, the further from land
+  function spawnSea(p) {
+    for (let tries = 0; tries < 4; tries++) {
+      const a = Math.random() * Math.PI * 2, d = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
+      const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+      const s = sample(x, z, tmp);
+      if (!(s.coast < 0) || s.ice || seaCityNear(x, z, SAFE_RADIUS)) continue; // (salt water only: not a lake, a river or the frozen sea; and never by a city of the Merfolk)
+      const open = -s.coast, deep = s.water - s.h;
+      const kinds = seaLifeAt(open, deep).filter((id) => !SEA[id].one || !list.some((m) => m.kind.sea?.one && !m.dead));
+      if (!kinds.length) continue;
+      const id = pickOne(kinds), def = SEA[id];
+      const n = Math.round(rand(...(def.pod || [1, 1])));
+      for (let i = 0; i < n; i++) make(`s_${id}`, seaLevel(def, open), x + (i ? rand(-6, 6) : 0), s.water + def.ride, z + (i ? rand(-6, 6) : 0));
+      return;
+    }
+  }
+  // A creature of the sea swims about; a hunter comes for a swimmer (and the great ones for a boat),
+  // a jellyfish stings whoever swims into it, a dolphin keeps a boat company. None leaves the water.
+  function stepSea(m, dt, t, p, dx, dz, dist) {
+    const d = m.kind.sea;
+    if (m.dead) {
+      // it rolls over and sinks
+      m.dead += dt;
+      m.body.rotation.z = Math.min(Math.PI, m.dead * 1.5);
+      m.body.position.y -= dt * 0.8;
+      if (m.dead > 6) remove(m);
+      return;
+    }
+    const afloat = !p.dead && (p.swim || p.boat);
+    const prey = afloat && (p.swim || d.boats) && (d.temper === 'fierce' || (m.angry && d.fights)); // (`fights`: gentle until it is struck)
+    const reach = m.radius + (d.boats ? 5 : 1.6);
+    const hunting = prey && dist < (d.notice || 30);
+    // how far under the surface it swims: a hunter goes down after a diver; the folk of an
+    // underwater city keep to its depth (`deepHome`)
+    const wantDy = hunting && p.swim ? Math.min(0, p.y + 0.4 - m.base) : m.deepHome || 0;
+    m.dy += Math.max(-2.5 * dt, Math.min(2.5 * dt, wantDy - m.dy));
+    let speed = d.speed * 0.3, want = m.heading;
+    m.attackCd -= dt;
+    if (m.stun > 0) { m.stun -= dt; speed = 0; }
+    else if (m.fleeT > 0) { m.fleeT -= dt; want = Math.atan2(-dx, -dz); speed = d.speed; }
+    else if (hunting) {
+      want = Math.atan2(dx, dz);
+      speed = dist > reach ? d.speed : 0;
+      if (dist < reach + 0.5 && (p.boat || Math.abs(p.y - m.y) < reach + 1.5) && m.attackCd <= 0) { m.attackCd = d.boss ? 2.6 : 2; m.lunge = 0.5; onHitPlayer(m); }
+    } else if (d.temper === 'drift') {
+      if (p.swim && dist < m.radius + 0.9 && Math.abs(p.y - m.y) < 2 && m.attackCd <= 0) { m.attackCd = 2.5; onHitPlayer(m); }
+    } else if (d.leaps && p.boat && dist < 70) {
+      // dolphins race a boat: up alongside her, then leaping ahead
+      want = dist > 9 ? Math.atan2(dx, dz) : p.heading;
+      speed = d.speed * (dist > 9 ? 1 : 0.8);
+      if (m.leap < 0 && Math.random() < dt * 0.25) m.leap = 0;
+    }
+    if (m.slow > 0) { m.slow -= dt; speed *= 0.5; }
+    // (the folk of a city turn back when they stray from it)
+    if (m.leash && !hunting && !(m.fleeT > 0) && Math.hypot(m.x - m.leash.x, m.z - m.leash.z) > m.leash.r) want = Math.atan2(m.leash.x - m.x, m.leash.z - m.z);
+    // wandering: a new way to go now and then
+    m.turn -= dt;
+    if (m.turn <= 0) { m.turn = rand(3, 8); m.wander = m.heading + rand(-1.2, 1.2); }
+    if (want === m.heading && m.wander != null) want = m.wander;
+    turnTo(m, want, d.temper === 'fierce' ? 2.2 : 1.2, dt);
+    if (speed > 0) {
+      const nx = m.x + Math.sin(m.heading) * speed * dt, nz = m.z + Math.cos(m.heading) * speed * dt;
+      const s = sample(nx, nz, tmp);
+      // it keeps to water deep enough for it: at the shallows it turns back out to sea
+      if (s.coast < 0 && s.water - s.h >= d.deep && !s.ice) { m.x = nx; m.z = nz; m.base = s.water + d.ride; m.dy = Math.max(m.dy, s.h + 1 - m.base); } else { m.wander = m.heading + Math.PI * 0.8; m.turn = 3; speed = 0; }
+    }
+    m.y = m.base + Math.min(0, m.dy);
+    if (m.leap >= 0) { m.leap += dt / 1.3; if (m.leap >= 1) m.leap = -1; }
+    m.hurt = Math.max(0, m.hurt - dt);
+    m.lunge = Math.max(0, (m.lunge || 0) - dt);
+    m.body.position.set(m.x, m.y + Math.sin(t * 1.3 + m.x) * 0.06, m.z);
+    m.body.rotation.y = m.heading;
+    animateSea(m.body, t, speed, m.lunge * 2, m.leap);
+    m.tag.sprite.position.set(m.x, m.y + m.height + 0.6, m.z);
+  }
+
   function spawnAnimals(p) {
     for (let tries = 0; tries < 6; tries++) {
       const at = spot(p.x, p.z, SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN));
@@ -573,7 +677,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
     if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z)) return null; // never in the water, a safe zone or built land
-    return { x, z, y: feet(x, z, s.h, s.h), region: s.region, s: { ...s } };
+    return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
   }
 
   function spawn(p) {
@@ -663,7 +767,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const r of rows) {
       if (!Array.isArray(r) || r.length < 14) continue;
       const [nid, kindId, level, stage, title, x, y, z, heading, hp, maxHp, mode, speed, how, seed] = r;
-      if (!KINDS[kindId] || KINDS[kindId].animal || KINDS[kindId].beast || ![x, y, z, heading, hp, maxHp].every(Number.isFinite)) continue;
+      if (!KINDS[kindId] || KINDS[kindId].animal || KINDS[kindId].beast || KINDS[kindId].sea || ![x, y, z, heading, hp, maxHp].every(Number.isFinite)) continue;
       const key = `${owner}:${nid}`;
       got.add(key);
       let m = ghosts.get(key);
@@ -842,7 +946,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const p = getPlayer();
     spawnTimer -= dt;
     nowT = t;
-    const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast);
+    const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast && !m.kind.sea);
     // night brings more monsters, and every one of them hunts
     const night = isNight();
     if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead) {
@@ -854,6 +958,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (animalTimer <= 0 && !p.dead && !p.underground) {
       animalTimer = 2;
       if (list.filter((m) => m.kind.animal && !m.dead && !m.farm).length < MAX_ANIMALS) spawnAnimals(p);
+    }
+    // the life of the sea, while you are on or by the water
+    seaTimer -= dt;
+    if (seaTimer <= 0 && !p.dead && !p.underground) {
+      seaTimer = 2.5;
+      if (list.filter((m) => m.kind.sea && !m.dead).length < MAX_SEA) spawnSea(p);
     }
     // the dragons, wyverns and the Spirit King at their lairs near you
     beastTimer -= dt;
@@ -877,6 +987,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.ghost && !m.dead) { stepGhost(m, dt, t, p, dist); continue; }
       // (one of yours that another player is near stays for them)
       if (dist > DESPAWN && !m.keep && !(m.nid && folk.some((o) => Math.hypot(o.x - m.x, o.z - m.z) < DESPAWN))) { remove(m); continue; }
+      if (m.kind.sea) { stepSea(m, dt, t, p, dx, dz, dist); continue; }
       if (m.dead && m.kind.animal) {
         // a fallen animal rolls onto its side and lies there until it is cut up, taken to the
         // Butcher, or left to rot (a body being dragged doesn't rot)
@@ -1095,7 +1206,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     return r;
   }
   function strike(m, dmg, how = 'blunt', strong = false) {
-    if (m.dead || m.shielded?.()) return null;
+    if (m.dead || m.noHit || m.shielded?.()) return null;
     if (m.ghost) { onNet?.('mobhit', { o: m.ghost.owner, n: m.ghost.nid, d: Math.round(dmg), how: String(how || 'blunt') }); m.lastHow = String(how || 'blunt').slice(0, 12); }
     if (m.nid && !m.ghost) m.lastHow = String(how || 'blunt').slice(0, 12);
     const before = m.hp;
@@ -1117,6 +1228,16 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       try { animalWounds(m, how, scene); } catch { /* the wounds are only for show */ }
       const a = m.kind.animal;
       return { exp: Math.max(1, Math.round(a.temper === 'fierce' ? monsterExp(m.level, 0) : a.hp / 12)), coins: 0, drops: [], name: a.name, kind: m.kindId, level: m.level, animal: m.kind.animalId };
+    }
+    if (m.kind.sea) {
+      // strike one of the Merfolk and their whole city turns on you; a turtle or a dolphin makes off
+      if (m.kind.sea.fights) { for (const q of list) if (q.kind === m.kind && q.site === m.site && !q.noHit) q.angry = true; }
+      else if (m.kind.sea.temper !== 'fierce') m.fleeT = 6;
+      if (m.hp > 0) return null;
+      m.dead = 0.001;
+      m.tag.sprite.visible = false;
+      const r = rewardFor(m);
+      return m.boss ? { ...r, exp: r.exp * 5, coins: r.coins * 10 } : m.kind.sea.temper === 'calm' ? { ...r, exp: Math.max(1, Math.round(m.maxHp / 12)), coins: 0 } : r;
     }
     if (m.kind.beast) {
       if (m.kind.beast.king && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
@@ -1173,9 +1294,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // put a monster somewhere on purpose (cave guards, cave dwellers, bosses)
     // (`extra.y`: stand on the floor at that height, such as a floor of a castle's keep; it then keeps
     //  to that floor, and only fights someone on it)
+    debugSea: () => list.filter((m) => m.kind.sea).map((m) => ({ id: m.kind.seaId, lv: m.level, hp: m.hp, dead: +(+m.dead).toFixed(1), x: Math.round(m.x), z: Math.round(m.z), y: +m.y.toFixed(2) })),
     spawnAt(kindId, level, x, z, extra = {}) {
       const s = sample(x, z, tmp);
-      const y = feet(x, z, extra.y ?? s.h, s.h);
+      const y = KINDS[kindId]?.sea ? s.water + KINDS[kindId].sea.ride : feet(x, z, extra.y ?? s.h, s.h);
       const m = make(kindId, Math.max(1, level), x, y, z, extra);
       if (extra.y != null) m.floorY = y;
       if (extra.boss) { const k = extra.bossHp ? 1.9 : 1.45; m.body.scale.multiplyScalar(k); m.height *= k; m.radius *= k; }

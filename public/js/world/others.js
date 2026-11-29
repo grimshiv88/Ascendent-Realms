@@ -13,10 +13,13 @@ import { buildBeast, animateBeast } from './beasts.js';
 import { animateAnimal } from './animalbody.js';
 import { saddledAnimal, poseRide, seatRider } from './riding.js';
 import { MOUNTS } from '../data/mounts.mjs';
+import { BOATS } from '../data/boats.mjs';
+import { buildBoat, poseBoat } from './boats.js';
 
-// a player's dragon, wyvern, hatchling ('h:<kind>') or saddled horse, donkey or camel ('m:<kind>'),
-// drawn like the real thing
+// a player's dragon, wyvern, hatchling ('h:<kind>'), saddled horse, donkey or camel ('m:<kind>') or the
+// boat they sail ('b:<kind>'), drawn like the real thing
 function makePet(k) {
+  if (k.startsWith('b:')) return BOATS[k.slice(2)] ? { k, root: buildBoat(k.slice(2)), boat: true } : null;
   if (k.startsWith('m:')) {
     const id = k.slice(2);
     if (!MOUNTS[id] || MOUNTS[id].beast) return null;
@@ -250,10 +253,11 @@ export function createOthers(scene, hooks = {}) {
           q.air += ((q.to?.air || 0) - q.air) * k;
           if (q.hatch) q.root.scale.setScalar(q.to?.s || q.base);
           q.root.position.set(q.x, q.y, q.z);
+          const v = Math.hypot(q.x - was.x, q.z - was.z) / Math.max(dt, 1e-3);
+          if (q.boat) { poseBoat(q.root, t, dt, q.to?.s || 0, q.h, v); continue; }
           q.root.rotation.y = q.h;
           // on a horse: their legs down its sides, feet in its stirrups (fitted once to their body)
           if (astride && q.steed) seatRider(o.body, q.root);
-          const v = Math.hypot(q.x - was.x, q.z - was.z) / Math.max(dt, 1e-3);
           if (q.steed) animateAnimal(q.root, t, astride ? o.speed : v);
           else animateBeast(q.root, t, { air: o.pose === 'fly' ? 6 : o.pose === 'ride' ? 0 : q.air, speed: q.air > 0.8 ? 0 : v });
         }
@@ -281,6 +285,17 @@ export function createOthers(scene, hooks = {}) {
     setParty(names) {
       party = new Set((names || []).map((n) => String(n).toLowerCase()));
       for (const o of seen.values()) setGlow(o);
+    },
+    // the players on their feet (not lying down) whose bodies are within r metres of (x, z), for
+    // blows between players out in the wild (see data/pvp.mjs): { id, x, y, z, height, name }
+    targets(x, z, r) {
+      const out = [];
+      for (const [id, o] of seen) {
+        const b = o.body.position;
+        if (o.pose === 'lie' || !o.snaps.length || Math.abs(b.x - x) > r || Math.abs(b.z - z) > r) continue;
+        out.push({ id, x: b.x, y: b.y, z: b.z, height: o.body.userData.height || 1.8, name: o.name });
+      }
+      return out;
     },
     // one player by their account id: where they stand now (for a duel in the Colosseum)
     get(id) { const o = seen.get(id); return o ? { x: o.body.position.x, y: o.body.position.y, z: o.body.position.z, height: o.body.userData.height || 1.8, name: o.name } : null; },

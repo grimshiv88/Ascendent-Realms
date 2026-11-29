@@ -11,6 +11,7 @@ const { createHub } = require('./hub');
 const MAX_PER_IP = Number(process.env.LIVE_MAX_PER_IP) || 8; // connections from one address
 const BEAT_MS = 20000;     // the server checks each connection is still alive this often
 const RECHECK_MS = 60000;  // ...and that the account is still allowed in (a ban takes them out)
+const FIGHTER_MS = 30000;  // a player's fighting numbers (level, gear, skills) are read again this often
 
 // Where a long jump may land: a portal (any portal: the trip costs coins in the game) or a town or
 // landmark (where players come back to life, and where the Colosseum summons them)
@@ -31,10 +32,12 @@ function makeAnchors() {
 //   signIn(token) -> { account, staff } | { error }   (see index.js)
 //   stillAllowed(id) -> true while the account may play (not banned)
 //   onFlag(player, why)   a player keeps sending moves that can't be real
+//   fighter(id) -> their numbers for fights between players (data/pvp.mjs fighterOf), or null
+//   onKill(killer, victim) -> until when the victim rests (a player's blow slew them)
 //   origins       other web addresses allowed to open it, besides the game's own (LIVE_ORIGINS)
 //   trustProxy    true behind Caddy or nginx: the player's address is in X-Forwarded-For
-function startLive({ server, signIn, stillAllowed = async () => true, onFlag = () => {}, origins = [], trustProxy = false, now = Date.now }) {
-  const hub = createHub({ now, anchors: makeAnchors(), onFlag });
+function startLive({ server, signIn, stillAllowed = async () => true, onFlag = () => {}, fighter = async () => null, onKill, origins = [], trustProxy = false, now = Date.now }) {
+  const hub = createHub({ now, anchors: makeAnchors(), onFlag, onKill });
   const wss = new WebSocketServer({ noServer: true, maxPayload: N.MAX_MESSAGE, perMessageDeflate: false, clientTracking: false });
   const perIp = new Map();
   const sockets = new Set();
@@ -74,6 +77,8 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
       if (!player) return;
       try { if (!(await stillAllowed(player.id))) bye('You were taken out of the game by an admin.', 4003); } catch { /* the database is busy; try next time */ }
     }, RECHECK_MS);
+    const readFighter = async () => { if (player) try { hub.setFighter(player.id, await fighter(player.id)); } catch { /* the database is busy; try next time */ } };
+    const refight = setInterval(readFighter, FIGHTER_MS);
 
     ws.on('message', async (data, isBinary) => {
       if (closed) return;
@@ -95,6 +100,7 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
         if (who.error) { bye(who.error, who.banned ? 4003 : 4001); return; }
         clearTimeout(hello);
         player = hub.join(who.account, conn, { staff: !!who.staff });
+        readFighter();
         return;
       }
       if (hub.get(player.id) !== player) return; // (signed in again elsewhere; this one is closing)
@@ -107,13 +113,15 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
           break;
         case 'b': hub.setBody(player, m.body); break;
         case 'a': hub.act(player, m.a); break;
+        case 'h': hub.hit(player, m); break;
+        case 'hp': hub.reportHp(player, Number(m.hp)); break;
         case 'ping': send(JSON.stringify({ t: 'pong', c: Number(m.c) || 0, n: now() })); break;
         default: break;
       }
     });
     ws.on('close', () => {
       closed = true;
-      clearTimeout(hello); clearInterval(beat); clearInterval(recheck);
+      clearTimeout(hello); clearInterval(beat); clearInterval(recheck); clearInterval(refight);
       sockets.delete(ws);
       const n = (perIp.get(ip) || 1) - 1;
       if (n > 0) perIp.set(ip, n); else perIp.delete(ip);

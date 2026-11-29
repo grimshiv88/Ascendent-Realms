@@ -9,6 +9,7 @@ const db = require('./db');
 const T = require('../public/js/data/trade.mjs');
 const P = require('../public/js/data/presence.mjs');
 const characters = require('./characters');
+const nations = require('./nations');
 
 const KEY = 'trades';
 const { bagSlotsOf: slotsOf } = require('../public/js/data/items.mjs');
@@ -41,10 +42,17 @@ async function near(aId, bId, bName, now = Date.now()) {
   return { ok: true };
 }
 
+// what a player is shown, with the tax of the nation whose land the trade stands on
+async function seen(name) {
+  const v = T.view(await load(), name, Date.now());
+  if (v.trade?.soil) v.trade.duty = await nations.dutyView(v.trade.soil, name);
+  return v;
+}
+
 async function list(me) {
   const acc = await account(me);
   if (!acc) return { error: 'Please sign in again.' };
-  return { ok: true, ...T.view(await load(), acc.username, Date.now()) };
+  return { ok: true, ...(await seen(acc.username)) };
 }
 
 // body: { action: 'ask'|'answer'|'offer'|'confirm'|'cancel'|'taken', name, id, accept, offer, v }
@@ -72,7 +80,9 @@ async function act(me, body = {}) {
         const them = t && await byName(t.a);
         if (them) { const n = await near(me, them.id, them.username, now); if (n.error) return n; }
       }
-      r = await change((s) => T.answer(s, acc.username, id, body.accept === true, now));
+      // a trade on a nation's land pays that nation's tax
+      const soil = body.accept === true ? await nations.soilOf(me) : null;
+      r = await change((s) => { const out = T.answer(s, acc.username, id, body.accept === true, now); if (soil && out.trade) out.trade.soil = soil; return out; });
       break;
     }
     case 'offer': {
@@ -100,7 +110,11 @@ async function act(me, body = {}) {
       if (can.error) return can;
       if (T.bagAfter(mine, give, get) > slotsOf(mine)) return { error: 'Your bag has no room for all of that. Make some space first.' };
       if (T.bagAfter(theirs, get, give) > slotsOf(theirs)) return { error: `${them.username}'s bag has no room for all of that.` };
-      r = await change((s) => T.confirm(s, acc.username, id, body.v, now));
+      r = await change(async (s) => {
+        const out = T.confirm(s, acc.username, id, body.v, now);
+        if (out.done && out.trade.soil) out.trade.cut = await nations.duty(out.trade.soil, T.coinsGot(out.trade));
+        return out;
+      });
       break;
     }
     case 'cancel': r = await change((s) => T.cancel(s, acc.username, id, now)); break;
@@ -108,7 +122,7 @@ async function act(me, body = {}) {
     default: return { error: 'Do what?' };
   }
   if (r?.error) return r;
-  return { ok: true, done: !!r?.done, ...T.view(await load(), acc.username, Date.now()) };
+  return { ok: true, done: !!r?.done, ...(await seen(acc.username)) };
 }
 
 module.exports = { list, act };

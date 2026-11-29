@@ -112,20 +112,21 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false, others 
   const me = P.cleanSpot(body);
   const look = P.cleanBody(body.body);
   const pet = P.cleanPet(body.pet);
-  const mine = P.cleanTorches(body.torches);
-  if (mine) {
+  const myTorches = P.cleanTorches(body.torches);
+  if (myTorches) {
     await db.run('DELETE FROM torches WHERE account_id = ?', acc.id);
-    if (mine.length) await db.run(`INSERT INTO torches (account_id, x, z) VALUES ${mine.map(() => '(?, ?, ?)').join(', ')}`, ...mine.flatMap(([x, z]) => [acc.id, x, z]));
+    if (myTorches.length) await db.run(`INSERT INTO torches (account_id, x, z) VALUES ${myTorches.map(() => '(?, ?, ?)').join(', ')}`, ...myTorches.flatMap(([x, z]) => [acc.id, x, z]));
   }
   const torches = me.place !== 'out' ? null : await db.all(`SELECT x, z FROM torches
       WHERE account_id != ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
       ORDER BY (x - ?) * (x - ?) + (z - ?) * (z - ?) LIMIT 50`,
   acc.id, me.x - P.TORCH_SEE_FAR, me.x + P.TORCH_SEE_FAR, me.z - P.TORCH_SEE_FAR, me.z + P.TORCH_SEE_FAR, me.x, me.x, me.z, me.z);
-  await db.run(`INSERT INTO presence (account_id, name, x, y, z, heading, speed, place, pose, body, pet, at)
+  const mine = await db.run(`INSERT INTO presence (account_id, name, x, y, z, heading, speed, place, pose, body, pet, at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (account_id) DO UPDATE SET name = EXCLUDED.name, x = EXCLUDED.x, y = EXCLUDED.y, z = EXCLUDED.z,
         heading = EXCLUDED.heading, speed = EXCLUDED.speed, place = EXCLUDED.place, pose = EXCLUDED.pose,
-        body = COALESCE(EXCLUDED.body, presence.body), pet = EXCLUDED.pet, at = EXCLUDED.at`,
+        body = COALESCE(EXCLUDED.body, presence.body), pet = EXCLUDED.pet, at = EXCLUDED.at
+      RETURNING admin_rev`,
   acc.id, acc.username, me.x, me.y, me.z, me.heading, me.speed, me.place, me.pose, look ? JSON.stringify(look) : null, pet ? JSON.stringify(pet) : null, now);
   const rows = !others ? [] : await db.all(`SELECT account_id, name, x, y, z, heading, speed, pose, body, pet FROM presence
       WHERE account_id != ? AND at > ? AND place = ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
@@ -140,6 +141,7 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false, others 
   return {
     ok: true,
     me: acc.id,
+    rev: mine.rows?.[0]?.admin_rev || 0, // the owner's latest change to this character: the game takes it in when it is newer than its copy
     ...(body.wantLive && others ? { live: liveConfig() } : {}),
     ...(isAdmin ? { online: await onlineCount(now) } : {}),
     ...(torches ? { torches: torches.map((t) => [t.x, t.z]) } : {}),
@@ -151,7 +153,27 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false, others 
   };
 }
 
+// The game's owner changed this player's character (server/admin.js): their open game hears it on its
+// next report, and at once through Realtime (their own channel, ar-me-<id>, see live.js) when that is on.
+// The message only says "look again": the game then loads its character from the server as itself.
+// On the game's own server (server/live), index.js sets hooks.adminChanged to tell the player's open
+// connection at once.
+const hooks = { adminChanged: null };
+async function adminChanged(accountId, rev) {
+  await db.run('UPDATE presence SET admin_rev = ? WHERE account_id = ?', rev, accountId).catch(() => {});
+  hooks.adminChanged?.(accountId, rev);
+  const live = liveConfig();
+  if (!live || typeof fetch !== 'function') return;
+  const sent = fetch(`${live.url.replace(/\/$/, '')}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: { apikey: live.key, Authorization: `Bearer ${live.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: [{ topic: `ar-me-${accountId}`, event: 'admin', payload: { rev } }] }),
+  }).catch(() => {});
+  // (waited for, briefly: a serverless function may be stopped as soon as it answers)
+  await Promise.race([sent, new Promise((r) => setTimeout(r, 1500))]);
+}
+
 // Signing out or closing the game: gone at once instead of after a few seconds
 const leave = (acc) => db.run('DELETE FROM presence WHERE account_id = ?', acc.id).then(() => ({ ok: true }));
 
-module.exports = { liveConfig, report, leave, online, today, onlineCount, whereIs };
+module.exports = { liveConfig, report, leave, adminChanged, hooks, online, today, onlineCount, whereIs };

@@ -16,12 +16,17 @@ const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { cleanPets } = require('../public/js/data/pets.mjs');
 const { CARD_RANKS } = require('../public/js/data/guildcard.mjs');
 const { VILLAGE_RACES } = require('../public/js/data/mobvillages.mjs');
-const { LIVES, UNDYING_LEVEL, canMarry } = require('../public/js/data/life.mjs');
+const { UNDYING_LEVEL, canMarry, deathOutcome } = require('../public/js/data/life.mjs');
 const { MAX_CHILDREN } = require('../public/js/data/family.mjs');
 const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
+const { settleBag } = require('../public/js/data/artifacts.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
+const artifacts = require('./artifacts');
+const { cleanKnown } = require('../public/js/data/discoveries.mjs');
+const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
+const { cleanFound } = require('../public/js/data/discovery.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
 const { cleanTuning } = require('../public/js/data/game-data.mjs');
@@ -167,14 +172,36 @@ async function fall(accountId) {
     // the whole of the life is kept too, so an admin can look at it, change it, or bring the player back to it
     await t.run('INSERT INTO past_lives (account_id, at, cause, data) VALUES (?, ?, ?, ?)', accountId, Date.now(), 'died', JSON.stringify(character));
     await t.run('DELETE FROM characters WHERE account_id = ?', accountId);
+    // any artifact they bore goes back to its guardian
+    await t.run('DELETE FROM artifacts WHERE account_id = ?', accountId);
   });
   return { ok: true, kept: keep };
 }
 
+// A death the player rises from: the server starts the wait (see data/life.mjs) and keeps it, so
+// leaving the game and coming back does not cut it short. A wait already running (a player's
+// killing blow, written by the live world) is never made shorter.
+const DEATH_CAUSES = ['monster', 'fall', 'drown', 'fire', 'age', 'player'];
+async function died(accountId, body = {}, now = Date.now()) {
+  const character = await load(accountId);
+  if (!character) return { error: 'No character yet.' };
+  const cause = DEATH_CAUSES.includes(body.cause) ? body.cause : 'monster';
+  const out = deathOutcome(character, cause);
+  return { ok: true, ...(await startWait(accountId, character, out.waitMs, typeof body.by === 'string' ? body.by.slice(0, 40) : '', cause, now)) };
+}
+async function startWait(accountId, character, waitMs, by, cause, now = Date.now()) {
+  const until = Math.max(Number(character.downUntil) || 0, now + waitMs);
+  if (waitMs > 0) Object.assign(character, { downUntil: until, downBy: by || null, downCause: cause });
+  character.hp = null; // (the shrine heals you)
+  character.injury = null;
+  await store(accountId, character);
+  return { downUntil: waitMs > 0 ? until : 0 };
+}
+
 // The character was changed after the game loaded it (by an admin, or by its player on the website):
-// the game must load it again instead of saving its older copy over the change
+// the game must take the change in (see adminTake in public/js/main.js) instead of saving its older copy over it
 const staleCopy = (character, p) => ((character.adminRev || 0) > (Number(p?.adminRev) || 0)
-  ? { error: 'Your character was changed outside this window. Loading it again...', reload: true } : null);
+  ? { error: 'Your character was changed outside this window.', adminChanged: true } : null);
 
 async function saveLocation(accountId, loc) {
   const character = await load(accountId);
@@ -264,12 +291,14 @@ async function saveProgress(accountId, p) {
   }
   // (up to 60 bag slots with every upgrade, plus the gear being worn)
   if (!Array.isArray(p.inventory) || p.inventory.length > BAG_MAX + 10) return { error: 'Bad inventory.' };
-  const inventory = [];
+  const sent = [];
   for (const s of p.inventory) {
     const item = cleanItem(s);
     if (!item) return { error: 'Bad inventory item.' };
-    inventory.push(item);
+    sent.push(item);
   }
+  // artifacts are in the bag only if the artifacts table says this player bears them (and then always)
+  const inventory = settleBag(sent, await artifacts.heldBy(accountId));
   const equipped = {};
   for (const slot of ['weapon', 'head', 'body', 'legs', 'feet', 'shield']) {
     const v = p.equipped?.[slot];
@@ -351,8 +380,6 @@ async function saveProgress(accountId, p) {
   const journey = p.journey === undefined ? (character.journey || null) : p.journey && Array.isArray(p.journey.seen)
     ? { seen: [...new Set(p.journey.seen.filter((s) => typeof s === 'string' && /^[a-z_]{1,20}$/.test(s)))].slice(0, 40), off: p.journey.off === true } : null;
   const lastChildPlay = int(p.lastChildPlay ?? character.lastChildPlay ?? 0, 0, 1e15) ?? 0;
-  const storedLives = Number.isInteger(character.livesLeft) ? character.livesLeft : LIVES;
-  const livesLeft = Math.min(storedLives, int(p.livesLeft ?? storedLives, 0, 1e9) ?? storedLives); // (an admin may give more than 3)
   const ageShift = character.level >= UNDYING_LEVEL && Number.isFinite(p.ageShift) && p.ageShift <= 0 && p.ageShift > -1e5 ? p.ageShift : (character.ageShift || 0);
   const lifeSkills = p.lifeSkills === undefined ? (character.lifeSkills || {}) : cleanLifeSkills(p.lifeSkills);
   const growth = { work: int(p.growth?.work ?? 0, 0, 1e9) ?? 0, trials: int(p.growth?.trials ?? 0, 0, 1e6) ?? 0 };
@@ -416,6 +443,16 @@ async function saveProgress(accountId, p) {
     ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10, ...(Number.isFinite(p.mount.fed) ? { fed: Math.max(0, Math.min(100, Math.round(p.mount.fed))) } : {}) } : null;
   // the bag slots added by bag upgrades bought in the Shop
   const bagExtra = int(p.bagExtra ?? 0, 0, BAG_MAX - BAG_SLOTS) ?? 0;
+  // what the character has discovered how to build (data/discoveries.mjs)
+  const known = cleanKnown(p.known ?? character.known, character.cls);
+  // the boat you left on the water and the one a Shipwright is building for you (data/boats.mjs)
+  const outBoat = cleanBoatOut(p.boat);
+  const boat = outBoat && (outBoat.hire || inventory.some((s) => s.id === boatItem(outBoat.id))) ? outBoat : null;
+  const boatBuild = cleanBoatBuild(p.boatBuild);
+  // what you have discovered (data/discovery.mjs): a land once found is never lost again (the hidden
+  // places are as the game last had them: a beaten camp moves away and must be found anew)
+  const seen = cleanFound(p.found), had = cleanFound(character.found);
+  const found = p.found ? { lands: [...new Set([...had.lands, ...seen.lands])], isles: { ...had.isles, ...seen.isles }, sites: seen.sites } : had;
   // trades whose goods this game has already taken in (so a trade never lands twice)
   const tradesTaken = (Array.isArray(p.tradesTaken) ? p.tradesTaken : []).filter((id) => typeof id === 'string' && /^t[a-z0-9]{1,24}$/.test(id)).slice(-50);
   // the names you gave your dragons and mounts (for voice commands), by their item id
@@ -428,7 +465,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { tradesTaken, petNames, pets, crops, mount, bagExtra, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }
@@ -446,4 +483,4 @@ async function top(limit = 10) {
     .slice(0, limit);
 }
 
-module.exports = { tuning, withTuning, cleanItem, create, fall, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
+module.exports = { tuning, withTuning, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };

@@ -1,6 +1,16 @@
-// Land you can buy: square plots of the Heartland (the central forest continent).
+// Land you can buy: square plots of every continent, and of the uncharted lands once they are
+// charted (an island's Emperor takes land there free; see discovery.mjs).
 // Shared by the game and the server, so both agree on what can be bought and what it costs.
-import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, CITY_R, setPreparedPlots } from './world-layout.mjs';
+import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlot, CITY_R, setPreparedPlots, UNCHARTED } from './world-layout.mjs';
+import { harbourNear, HARBOUR_R } from './boats.mjs';
+import { isleLandWhyNot, freePlots } from './discovery.mjs';
+
+// The charts of the uncharted lands (who named and owns each), kept in step by the game and the server
+let charts = {};
+export function setLandCharts(c) { charts = c || {}; }
+// In the game: the name of the character doing the buying (the server passes it with each purchase)
+let buyer = null;
+export function setLandBuyer(name) { buyer = name; }
 
 export { PLOT };
 export const PURPOSE_FEE = 50; // to change what a plot is for
@@ -22,7 +32,7 @@ function plotHeights(ix, iz) {
   const out = [];
   for (const [fx, fz] of [[0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95], [0.5, 0.5]]) {
     sample((ix + fx) * PLOT, (iz + fz) * PLOT, tmp);
-    out.push({ h: tmp.h, water: tmp.water, region: tmp.region });
+    out.push({ h: tmp.h, water: tmp.water, region: tmp.region, isle: tmp.isle });
   }
   return out;
 }
@@ -37,9 +47,10 @@ const RIVER_ALONE = 'River land can only be bought beside land you own (or land 
 
 // Why a plot can't be bought, or null if it can. `besideMine(ix, iz)` says whether a plot next to it
 // is yours (river plots need one).
-export function whyNot(ix, iz, besideMine = null) {
+export function whyNot(ix, iz, besideMine = null, me = buyer) {
   const hs = plotHeights(ix, iz);
-  if (hs.some((p) => p.region !== 'heart')) return 'Only land in the Heartland can be bought for now.';
+  if (hs.some((p) => p.region !== hs[0].region || p.isle !== hs[0].isle)) return 'This plot is under water.';
+  if (hs[0].region === UNCHARTED) { const why = isleLandWhyNot(hs[0].isle, charts, me); if (why) return why; }
   if (hs.some((p) => p.h < p.water + 0.5)) {
     if (!isRiver(ix, iz)) return 'This plot is under water.';
     return besideMine?.(ix, iz) ? null : RIVER_ALONE;
@@ -47,6 +58,8 @@ export function whyNot(ix, iz, besideMine = null) {
   const cx = (ix + 0.5) * PLOT, cz = (iz + 0.5) * PLOT;
   if (placesWithPositions().some((p) => p.city && Math.hypot(p.x - cx, p.z - cz) < CITY_R + 40)) return 'The cities belong to no one: their land can\'t be bought.';
   if (placesWithPositions().some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.cave ? 40 : 90))) return 'This land belongs to everyone: it is too close to a landmark.';
+  if (harbourNear(cx, cz, HARBOUR_R)) return 'The harbours belong to everyone: their land can\'t be bought.';
+  if (isFixedPlot(ix, iz)) return 'This ground belongs to a landmark: it can\'t be bought.';
   return null; // steep land can be bought too: it must be flattened before anything is built on it
 }
 
@@ -64,7 +77,8 @@ export const inReach = (ix, iz, x, z) => Math.abs((ix + 0.5) * PLOT - x) <= REAC
 // `mine` the ones that are yours, `at` where you stand. River plots must touch your land, or land
 // bought with them (a river plot touching another river plot that does, counts too).
 // Returns { total } or { error }.
-export function checkPurchase(list, { owned, mine, at }) {
+// `me` is the buyer's name. `grants` in the answer: free plots used up on each mini-continent.
+export function checkPurchase(list, { owned, mine, at, me = buyer }) {
   if (!Array.isArray(list) || !list.length) return { error: 'Choose some land first.' };
   if (list.length > MAX_AT_ONCE) return { error: `You can buy up to ${MAX_AT_ONCE} plots at once.` };
   const key = (p) => `${p.ix},${p.iz}`;
@@ -72,15 +86,14 @@ export function checkPurchase(list, { owned, mine, at }) {
   if (keys.size !== list.length) return { error: 'The same plot is chosen twice.' };
   const rivers = [];
   const anchored = new Set(mine);
-  let total = 0;
   for (const p of list) {
     if (owned.has(key(p))) return { error: `Plot ${key(p)} already belongs to someone.` };
     if (!at || !inReach(p.ix, p.iz, at.x, at.z)) return { error: `Plot ${key(p)} is too far away. You can buy land up to ${REACH} m from where you stand.` };
-    const why = whyNot(p.ix, p.iz, () => true);
+    const why = whyNot(p.ix, p.iz, () => true, me);
     if (why) return { error: `Plot ${key(p)}: ${why}` };
     if (isRiver(p.ix, p.iz) && plotHeights(p.ix, p.iz).some((h) => h.h < h.water + 0.5)) rivers.push(p); else anchored.add(key(p));
-    total += plotPrice(p.ix, p.iz);
   }
+  const { total, grants } = purchaseCost(list, me);
   // river plots join on, one after another, while they touch something already anchored
   let left = rivers;
   for (let grew = true; grew && left.length;) {
@@ -91,15 +104,33 @@ export function checkPurchase(list, { owned, mine, at }) {
     });
   }
   if (left.length) return { error: `Plot ${key(left[0])}: ${RIVER_ALONE}` };
-  return { total };
+  return { total, grants };
 }
 
-// Land near the towns of the Heartland costs more
+// Land near a town costs more
 export function plotPrice(ix, iz) {
   const cx = (ix + 0.5) * PLOT, cz = (iz + 0.5) * PLOT;
   let d = Infinity;
-  for (const p of placesWithPositions()) if (!p.cave && p.region === 'heart') d = Math.min(d, Math.hypot(p.x - cx, p.z - cz));
+  for (const p of placesWithPositions()) if (!p.cave) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz));
   return Math.round((60 + 440 * Math.exp(-d / 2500)) / 10) * 10;
+}
+// What `me` pays for these plots: the price of each, less the ones that are free on an uncharted
+// land (all of them for an island's Emperor; a mini-continent founder's grant, counted in `grants`)
+export function purchaseCost(list, me = buyer) {
+  let total = 0;
+  const onIsle = {}, grants = {};
+  for (const p of list) {
+    total += plotPrice(p.ix, p.iz);
+    sample((p.ix + 0.5) * PLOT, (p.iz + 0.5) * PLOT, tmp);
+    if (tmp.isle) (onIsle[tmp.isle] ||= []).push(plotPrice(p.ix, p.iz));
+  }
+  for (const [isle, prices] of Object.entries(onIsle)) {
+    const free = freePlots(isle, charts, me, prices.length);
+    if (!free) continue;
+    grants[isle] = free;
+    total -= prices.sort((a, b) => b - a).slice(0, free).reduce((a, b) => a + b, 0);
+  }
+  return { total, grants };
 }
 
 // Clearing and levelling costs more on steep ground; Builders pay half

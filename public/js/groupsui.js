@@ -39,13 +39,14 @@ export function renderGroups(el, game, v, { message = '', busy = false } = {}) {
          <div class="room-form"><label>${G} name <input type="text" data-guild-name maxlength="24" placeholder="3 to 24 letters" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="found" data-kind="guild" ${c.level < GUILD_LEVEL ? 'disabled' : ''}>Found a ${G.toLowerCase()} (${money(GUILD_FEE)})</button></div>`;
     const nation = v.nation
-      ? `<p class="bag-hint">You are <b>Emperor of ${esc(v.nation.name)}</b>. It shows on your ID card at the city gates.</p>
+      ? `<p class="bag-hint">You are <b>Emperor of ${esc(v.nation.name)}</b>. It shows on your ID card at the city gates. Build a Castle, open its Head Office and appoint your ministers under Nations and passports below.</p>
          <div class="room-form"><label>Rename your nation <input type="text" data-nation-name maxlength="24" value="${esc(v.nation.name)}" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="rename-nation">Rename</button></div>`
       : `<p class="bag-hint">Own ${COUNTRY_PLOTS} plots of land, all joined up, and you can found a nation, name it, and become its Emperor. Your biggest joined-up land: <b>${v.territory ?? 0} of ${COUNTRY_PLOTS}</b> plots.</p>
          ${(v.territory ?? 0) >= COUNTRY_PLOTS ? `<div class="room-form"><label>Nation name <input type="text" data-nation-name maxlength="24" placeholder="3 to 24 letters" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="nation">Found the nation</button></div>` : ''}`;
-    body = `${invites}<h3 class="bag-sub">Party</h3>${party}<h3 class="bag-sub">${G}</h3>${guild}<h3 class="bag-sub">Nation</h3>${nation}`;
+    body = `${invites}<h3 class="bag-sub">Party</h3>${party}<h3 class="bag-sub">${G}</h3>${guild}<h3 class="bag-sub">Nation</h3>${nation}
+      <p class="bag-hint">Every nation, its ministers, its money and your passports: <button type="button" class="link-button" data-open-nations>Nations and passports</button></p>`;
   }
   el.innerHTML = `
     <div class="status-window skills-window" role="dialog" aria-label="Party and guild">
