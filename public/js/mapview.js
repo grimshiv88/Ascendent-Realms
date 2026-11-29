@@ -14,7 +14,7 @@ import { allSites, campAway } from './data/sites.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
-import { drawCityPlan } from './world/cityplan.js';
+import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -249,7 +249,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
-      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. A small purple dot is a town you have not been to yet: its name is written once you get there. From far away only the lands are named; zoom in for the great cities, then every city, then the towns. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
+      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. A small purple dot is a town you have not been to yet: its name is written once you get there. From far away only the lands are named; zoom in for the great cities, then every city, then the towns. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length || myHomeSpots().length ? `<b>Gold is yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'} and ${myHomeSpots().length} house${myHomeSpots().length === 1 ? '' : 's'}.` : 'Land, caves and houses you buy show here in gold.'}</p>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
   const full = document.createElement('canvas');
@@ -509,6 +509,15 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.beginPath(); ctx.moveTo(x - 9, y + 6); ctx.lineTo(x, y - 9); ctx.lineTo(x + 9, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(c.name, x, y - 14);
       ctx.fillStyle = '#ffd76a'; ctx.fillText(c.name, x, y - 14);
+    }
+    // the houses you own in the cities: a gold house (the house itself turns gold on the city's plan)
+    for (const hm of myHomeSpots()) {
+      const q = toMap(hm.x, hm.z);
+      const [x, y] = toCanvas(q.x, q.y);
+      if (x < -60 || y < -30 || x > W + 60 || y > H + 30) continue;
+      homeMark(ctx, x, y, 8);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hm.name, x, y - 13);
+      ctx.fillStyle = '#ffd76a'; ctx.fillText(hm.name, x, y - 13);
     }
     ctx.restore();
     // portals: on a portal's map, the ones you can go to glow and carry their names
@@ -942,6 +951,14 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         if (d > max) { cx = SIZE / 2 + (dx / d) * max; cy = SIZE / 2 + (dy / d) * max; }
         return [cx, cy, d > max];
       };
+      // what you own, in gold: your land plots and your houses
+      for (const q of extra.plots?.() || []) {
+        const [x, y] = at(q.ix * PLOT, q.iz * PLOT), w = Math.max(3, PLOT * k);
+        if (x < -w || y < -w || x > SIZE || y > SIZE) continue;
+        ctx.fillStyle = 'rgba(232, 178, 40, 0.55)'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 1.5;
+        ctx.fillRect(x, y, w, w); ctx.strokeRect(x, y, w, w);
+      }
+      for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
       if (mapShowsFriends()) for (const f of extra.friends?.() || []) { const [x, y, edge] = rim(f.x, f.z); drawFriend(ctx, x, y, edge ? { ...f, name: '' } : f, 0.75); }
       drawMe(ctx, SIZE / 2, SIZE / 2, p.heading, 9, t);

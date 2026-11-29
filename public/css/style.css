@@ -1322,6 +1322,32 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .estate-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 8px; font-size: 0.85rem; background: rgba(255, 255, 255, 0.04); }
 .estate-row.mine { background: rgba(80, 200, 120, 0.14); }
 .estate-row > span:first-child > span { opacity: 0.5; }
+.estate-row { cursor: pointer; }
+.estate-row .sys-button { white-space: nowrap; }
+.estate-row.hl { background: rgba(61, 155, 255, 0.16); }
+.estate-row.on { background: rgba(61, 155, 255, 0.26); box-shadow: inset 3px 0 0 var(--sys-hi); }
+.estate-row.mine.on { background: rgba(80, 200, 120, 0.26); }
+/* the map beside the list: side by side on a wide screen, one above the other on a phone */
+.estate-window { width: min(1100px, 100%); }
+.estate-split { display: grid; grid-template-columns: minmax(260px, 44%) 1fr; gap: 14px; align-items: start; }
+.estate-mapbox { position: relative; }
+.estate-map { display: block; width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; border: 1px solid rgba(61, 155, 255, 0.45); background: #1d2a1c; }
+.estate-zoom { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 4px; }
+.estate-zoom button { width: 32px; height: 32px; font: 700 1.1rem 'Oswald', sans-serif; color: #fff; background: rgba(10, 20, 40, 0.75); border: 1px solid var(--sys-hi); cursor: pointer; }
+.estate-key { margin: 6px 0 4px; font-size: 0.78rem; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.estate-key i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: -8px; vertical-align: middle; }
+.estate-key .k-sale { background: #5aff7a; } .estate-key .k-sold { background: #d06a5a; }
+.estate-key .k-mine { background: #e8b228; } .estate-key .k-here { background: #3d9bff; }
+.estate-card { padding: 8px 10px; font-size: 0.85rem; line-height: 1.5; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(61, 155, 255, 0.3); }
+.estate-card > span, .estate-card span span { opacity: 0.5; }
+.estate-card > div { margin-top: 6px; }
+.estate-split .estate-list { max-height: min(62vh, 620px); }
+@media (max-width: 760px) {
+  .estate-split { grid-template-columns: 1fr; }
+  .estate-mapbox { width: 100%; max-width: 46vh; margin: 0 auto; }
+  .estate-split .estate-list { max-height: 40vh; }
+  .estate-row { flex-wrap: wrap; }
+}
 /* the Bank window */
 .bank-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 .bank-amount { flex: 1 1 140px; min-width: 0; padding: 6px 8px; font: inherit; color: #eaf3ff; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(61, 155, 255, 0.45); }
