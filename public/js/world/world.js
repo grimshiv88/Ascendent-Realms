@@ -36,7 +36,8 @@ import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway,
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
-import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim } from '../characters/moves.js';
+import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
+import { createCombatFeel } from './combatfeel.js';
 import { createOthers } from './others.js';
 import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R } from '../data/arena.mjs';
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
@@ -69,7 +70,7 @@ import { RIDE_FATIGUE } from '../data/mounts.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
-import { createParkour, createStamina, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
+import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
 const RUN = 8;
@@ -548,6 +549,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const rig = o.body.userData.rig, h = o.body.userData.height || 1.8;
       if (!rig?.root) return;
       if (a.kind === 'swing') poseAttack(rig, Math.min(1, a.t / a.dur), a.armed, a.bow, a.blade, h);
+      else if (a.kind === 'roll') { const b = o.body; poseRoll(b, b.position.x, b.position.y, b.position.z, b.rotation.y, Math.min(1, a.t / a.dur)); }
       else poseSkill(rig, a, { bodyH: h, avatar: o.body, heading: o.body.rotation.y });
     },
   });
@@ -642,11 +644,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
   // looking, how fast the wheel zooms, and how wide the camera sees (field of view, in degrees)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, fov: 60 };
+  // (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, fov: 60, shake: true, hudFade: true, tapDodge: true };
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
     feel.turn = n(f.turn, 0.3, 3, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
+    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false;
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
   setFeel(view?.feel);
@@ -674,8 +678,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     el.className = `floater ${kind}`;
     el.textContent = text;
     floatLayer.appendChild(el);
-    floaters.push({ el, at: at.clone(), t: 0 });
+    // (numbers pop in and drift a little to one side, so several blows don't print over each other)
+    const num = kind === 'dmg' || kind === 'crit' || kind === 'hurt';
+    floaters.push({ el, at: at.clone(), t: 0, dx: num ? (Math.random() - 0.5) * 50 : 0, pop: num ? (kind === 'crit' ? 0.8 : 0.35) : 0 });
   }
+  const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel });
   // messages to you go to the readable stack at the top of the screen (notices.js), not floating off your head
   const say = (text, kind = 'note') => sharedNotices(canvas.parentElement).say(text, kind);
 
@@ -823,6 +830,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed }
   let powers = {};
   let lastHurt = -99;
+  let rollSafe = -1; // nothing can hit you until then (the middle of a dodge roll)
   let lastFoe = null, sicOn = null, dragonCd = 0; // (your tamed dragon: what attacked you, what you set it on)
   let wildfire = null;
   const SMALL_TREES = new Set(['young', 'bush', 'dead', 'cactus', 'reeds']); // (a low-flying dragon snaps these)
@@ -890,6 +898,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // flying on a dragon or wyvern, out of reach above it: a monster on the ground can't bite or
       // claw you (only great beasts in the sky, and ranged attacks, reach you up there)
       if (riding?.flying && !breath && !m.kind.beast && !m.kind.ranged && pos.y > m.y + m.height + 0.6) return;
+      // rolled out of the way
+      if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
+      fight.shake(breath ? 0.45 : 0.3);
+      fight.fought(clock.elapsedTime);
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
@@ -1902,7 +1914,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (riding?.flyer()) { comboQueued = false; if (!mouseHeld && !held('attack')) riderBreath(0.5); return; }
     if (cooldown > 0) { if (attackT >= 0 || sinceSwing < 0.3) comboQueued = true; return; }
     comboQueued = false;
+    if (rollT >= 0) return; // (mid-roll)
     if (sheathed) { sayPutAway(); return; }
+    faceLock();
     if (swimming) { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('You can\'t fight while swimming. Get out of the water first', 'note'); } return; }
     const w = game?.weapon();
     // a bow needs an arrow for every shot
@@ -2029,6 +2043,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (crit) dmg *= 1.6;
     dmg = Math.max(1, Math.round(dmg));
     floatText(`${dmg}${crit ? '!' : ''}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), crit ? 'crit' : 'dmg');
+    // the blow lands: sparks (or dust, or a flash of magic) where it hit, a little shake, and on a
+    // heavy blow (a critical hit, the last hit of a combo, a strong skill) a moment's freeze
+    const heavy = crit || mult >= 1.4;
+    const toward = Math.atan2(pos.x - m.x, pos.z - m.z), skin = Math.min(m.radius || 0.5, 1.5);
+    fight.sparks(m.x + Math.sin(toward) * skin, m.y + m.height * 0.6, m.z + Math.cos(toward) * skin, useMagic ? 'magic' : w ? 'blade' : 'blunt', heavy ? 18 : 9);
+    fight.shake(heavy ? 0.3 : 0.14);
+    if (heavy) fight.hitStop(0.07);
+    fight.fought(clock.elapsedTime);
     // the weapon's own effect, and a coating's, if it has one
     if (w && !magic) {
       const own = weaponEffect(w, w.plus);
@@ -2122,7 +2144,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const b = o.body, p = b.position.clone(), h = b.userData.height || 1.8, hd = b.rotation.y;
     if (Math.hypot(p.x - pos.x, p.z - pos.z) > 150) return;
     const pose = (move, dur) => others.act(m.i, { move, t: 0, dur });
-    if (m.k === 'swing') others.act(m.i, { kind: 'swing', t: 0, dur: Math.min(2, Math.max(0.2, Number(m.d) || 0.4)), armed: !!m.armed, blade: !!m.blade, bow: false });
+    if (m.k === 'roll') others.act(m.i, { kind: 'roll', t: 0, dur: ROLL_TIME });
+    else if (m.k === 'swing') others.act(m.i, { kind: 'swing', t: 0, dur: Math.min(2, Math.max(0.2, Number(m.d) || 0.4)), armed: !!m.armed, blade: !!m.blade, bow: false });
     else if (m.k === 'arrow') {
       const from = toVec(m.f), to = toVec(m.t);
       others.act(m.i, { kind: 'swing', t: 0, dur: Math.min(2, Math.max(0.2, Number(m.d) || 0.6)), armed: true, bow: true, blade: false });
@@ -2165,6 +2188,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     const c = game.character;
     if (c.sp < sk.sp) return 'sp';
+    faceLock();
     const reachNear = bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8);
     const look = { p: pos.clone(), h: bodyH, heading };
     // a Unique Skill hits with whichever is stronger, ATK or MATK, and carries its element's effect
@@ -2557,6 +2581,71 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Auto-walk: tap forward (W or ↑) twice quickly and you keep walking on your own; tap forward
   // or back again to stop
   let autoWalk = false, lastForward = 0;
+
+  // ---------- lock-on ----------
+  // Middle mouse (or Tab): the camera holds on the nearest foe in front of you, you face it and
+  // side-step round it, and your swings and skills go at it. Again lets go. If it dies the lock
+  // moves to the next foe close by, or lets go.
+  let lockOn = null, lockView = 0;
+  const lockPt = new THREE.Vector3();
+  const LOCK_REACH = 30, LOCK_LOSE = 40;
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function pickFoe(range = LOCK_REACH, not = null) {
+    const look = yaw + Math.PI; // (the way the camera faces)
+    let best = null, bestScore = Infinity;
+    for (const m of creatures.list) {
+      if (m === not || m.dead || m.hp <= 0 || m.farm) continue;
+      const dx = m.x - pos.x, dz = m.z - pos.z;
+      if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
+      const d = Math.hypot(dx, dz);
+      const off = Math.abs(wrapA(Math.atan2(dx, dz) - look));
+      if (d > range || off > 1.2) continue;
+      const score = d + off * 12; // near, and near the middle of the screen
+      if (score < bestScore) { best = m; bestScore = score; }
+    }
+    return best;
+  }
+  let lockSaid = -9;
+  function toggleLock() {
+    if (lockOn) { lockOn = null; return; }
+    if (dead || !game || riding?.flyer()) return;
+    lockOn = pickFoe();
+    if (!lockOn && clock.elapsedTime - lockSaid > 2) { lockSaid = clock.elapsedTime; say('No foe in front of you to lock on to', 'note'); }
+  }
+  function keepLock() {
+    if (!lockOn) return;
+    const m = lockOn;
+    if (dead || riding?.flyer()) { lockOn = null; return; }
+    if (m.dead || m.hp <= 0) { lockOn = pickFoe(15, m); return; }
+    if (Math.hypot(m.x - pos.x, m.z - pos.z) > LOCK_LOSE || !creatures.list.includes(m)) lockOn = null;
+  }
+  // turn to the locked foe at once (a swing or a skill goes at it)
+  function faceLock() { if (lockOn) heading = Math.atan2(lockOn.x - pos.x, lockOn.z - pos.z); }
+
+  // ---------- the dodge roll ----------
+  // Alt (or tapping left, right or back twice): a quick roll the way you are moving, or back if you
+  // stand still. For most of it nothing can hit you. It costs stamina, which comes back on its own.
+  const ROLL_TIME = 0.5, ROLL_SAFE = 0.36, ROLL_COST = 25, ROLL_SPEED = 8.5;
+  let rollT = -1, rollDir = 0, rollWant = null, rolled = false, tiredSaid = -9;
+  const tapAt = { left: 0, right: 0, back: 0 };
+  function startRoll(want, fx, fz, t) {
+    if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || rollT >= 0 || windowOpen?.()) return;
+    if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too out of breath to roll', 'note'); } return; }
+    const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'back' ? 0 : fx;
+    const iz = want === 'back' ? -1 : want === 'input' ? fz : 0;
+    if (Math.hypot(ix, iz) < 0.1) rollDir = heading + Math.PI; // standing still: back, away from what's in front
+    else {
+      const cx = -Math.sin(yaw), cz = -Math.cos(yaw); // (the way the camera faces, as you walk)
+      rollDir = Math.atan2(cx * iz - cz * ix, cz * iz + cx * ix);
+    }
+    // a roll cuts a swing short (the blow never lands)
+    if (attackT >= 0) { attackT = -1; swingDone = true; }
+    comboQueued = false;
+    rollT = 0;
+    rollSafe = t + ROLL_SAFE;
+    share({ k: 'roll' });
+  }
+
   const down = (e) => {
     if (e.target.closest && e.target.closest('input, textarea')) return;
     keys.add(e.code);
@@ -2573,6 +2662,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!e.repeat && autoWalk && act === 'back') { autoWalk = false; say('Auto-walk off', 'note'); }
     // tap Run twice quickly and hold it the second time: sprint
     if (!e.repeat && keyIs(e.code, 'run')) { const now = performance.now(); sprintOn = now - sprintTap < 320; sprintTap = now; }
+    if (act === 'lockon' && !e.repeat && !e.altKey) toggleLock(); // (not Alt+Tab, going to another window)
+    if (act === 'dodge' && !e.repeat) rollWant = 'input';
+    if (!e.repeat && feel.tapDodge && (act === 'left' || act === 'right' || act === 'back')) {
+      const now = performance.now();
+      if (now - tapAt[act] < 280) { rollWant = act; tapAt[act] = 0; } else tapAt[act] = now;
+    }
     if (act === 'attack') attack();
     if (act === 'sleep') toggleSleep();
     if (act === 'torch') placeTorch();
@@ -2593,7 +2688,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'jump' && !e.repeat) jumpPress = true;
     onKey?.(e);
   };
-  const up = (e) => keys.delete(e.code);
+  const up = (e) => { keys.delete(e.code); if ((e.code === 'AltLeft' || e.code === 'AltRight') && actionFor(e.code)) e.preventDefault(); };
   const held = (action) => isHeld(keys, action);
   // the middle and side mouse buttons can be keys too (Settings → Controls)
   const fakeKey = (code, repeat = false) => ({ code, key: code, repeat, target: document.body, shiftKey: false, preventDefault() {} });
@@ -2674,7 +2769,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
   document.addEventListener('mousemove', (e) => {
     if (!locked() || windowOpen?.()) return;
-    yaw -= e.movementX * 0.0025 * feel.mouse;
+    if (!lockOn) yaw -= e.movementX * 0.0025 * feel.mouse; // (locked on, the camera holds on the foe)
     pitch = THREE.MathUtils.clamp(pitch + e.movementY * 0.0018 * feel.mouse * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
   });
   canvas.addEventListener('pointerdown', (e) => {
@@ -2733,7 +2828,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const dx = look.mouse && e.movementX != null ? e.movementX : e.clientX - look.x;
       const dy = look.mouse && e.movementY != null ? e.movementY : e.clientY - look.y;
       if (look.mouse && !look.hid && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) >= 8) { look.hid = true; canvas.style.cursor = 'none'; }
-      yaw -= dx * 0.006 * k;
+      if (!lockOn) yaw -= dx * 0.006 * k;
       pitch = THREE.MathUtils.clamp(pitch + dy * 0.004 * k * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
       look.x = e.clientX; look.y = e.clientY;
     }
@@ -2787,8 +2882,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const move = new THREE.Vector3();
   let speedNow = 0;
   // Moving with weight (parkour.js): sprint (tap Run twice and hold), cliffs to climb, ledges to pull
-  // up onto, low things to vault, slides
-  const stamina = createStamina();
+  // up onto, low things to vault, slides. They use the same stamina as the dodge roll (fight, combatfeel.js)
   const parkour = createParkour({ groundAt, colliders, blockedAt });
   let sprintTap = 0, sprintOn = false, sprinting = false;
   let feat = null; // a pull-up or vault carrying you along: { kind, t, dur, x0, y0, z0, x, y, z, top }
@@ -2807,9 +2901,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function tryFeat(t) {
     if (!canParkour() || feat) return false;
     const v = speedNow > WALK * 0.5 ? parkour.vaultAhead(pos.x, pos.y, pos.z, heading, bodyR, bodyH) : null;
-    if (v) { if (!stamina.use(COST.vault, t)) return false; startFeat('vault', v); return true; }
+    if (v) { if (!fight.useStamina(COST.vault, t)) return false; startFeat('vault', v); return true; }
     const l = parkour.ledgeAhead(pos.x, pos.y, pos.z, heading, bodyR, bodyH);
-    if (l && stamina.use(COST.mantle, t)) { startFeat('mantle', l); return true; }
+    if (l && fight.useStamina(COST.mantle, t)) { startFeat('mantle', l); return true; }
     return false;
   }
   // Pressing back turns you round to face behind you (the camera swings round too); keep holding it
@@ -2934,10 +3028,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const want = quality.fps || 60;
       if (smooth.frame(now, want * 0.9) !== null) renderer.setPixelRatio(sharpness());
     }
-    const dt = Math.min(clock.getDelta(), 0.1); // a slow frame still moves you the full distance
+    // (a slow frame still moves you the full distance; just after a heavy blow, time nearly stops)
+    const dt = fight.slow(Math.min(clock.getDelta(), 0.1));
     const t = clock.elapsedTime;
     tickWind(t); // (the trees and grass sway)
-    stamina.tick(dt, t);
     showPrompt(t);
     // a window or the chat is open: the mouse is always free to use it, even while you keep walking
     if (locked() && windowOpen?.()) { letGo = true; document.exitPointerLock(); }
@@ -2961,7 +3055,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Follow camera: back turns you round. Free camera: you turn and walk towards the camera, which
     // stays where it is. First person: back is a step back.
     const aloftNow = !!riding?.flying;
-    const backNow = cameraMode === 'follow' && !fp && !aloftNow && fz < -0.4 && Math.abs(fx) < 0.6;
+    const backNow = cameraMode === 'follow' && !fp && !aloftNow && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
     if (fz > -0.1) aboutFace = false;
     backWas = backNow;
@@ -2977,7 +3071,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!held('run')) sprintOn = false;
     // sprinting uses stamina; when it runs out you drop back to a run (tap Run twice again to sprint)
     sprinting = sprintOn && fz > 0.3 && !aloftNow && !riding?.riding && !swimming && !climbing && !slide && !feat;
-    if (sprinting && !stamina.use(COST.sprint * dt, t)) { sprinting = sprintOn = false; }
+    if (sprinting && !fight.useStamina(COST.sprint * dt, t)) { sprinting = sprintOn = false; }
     const amount = Math.min(1, Math.hypot(fx, fz));
     let target = 0;
     flyLift = 0;
@@ -2998,7 +3092,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const lean = THREE.MathUtils.clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.05) * 1.5, -1, 1); // (+ looking up)
         flyLift = lean * Math.max(0, speedNow) * 0.85;
       }
-    } else if (cameraMode === 'follow' && !fp) {
+    } else if (cameraMode === 'follow' && !fp && !lockOn) {
       // Follow camera: left and right turn your body, forward and back walk the way you face,
       // and the camera swings round behind you
       heading -= fx * dt * (running ? STEER_RUN * (sprinting ? 0.75 : 1) : STEER) * feel.turn;
@@ -3014,7 +3108,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else if (amount > 0.05) {
       // Steering: while you go forward (walking or sprinting), left and right turn you gently,
       // as much as you press, and the camera turns with you. Only sideways on its own steps sideways.
-      const steering = fz > 0.1 && !look && !fp; // in first person, left and right step sideways
+      const steering = fz > 0.1 && !look && !fp && !lockOn; // in first person (or locked on), left and right step sideways
       if (steering) { const turn = fx * dt * (running ? STEER_RUN : STEER) * feel.turn; yaw -= turn; backYaw -= turn; }
       const ya = aboutFace ? backYaw : yaw; // turning round: walk the new way while the camera catches up
       const camFwd = v3.set(-Math.sin(ya), 0, -Math.cos(ya));
@@ -3028,7 +3122,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // the mouse is free (not captured): the camera comes round behind you while you walk, so it
       // looks where you go. Never while you drag it, nor for a moment after; never while you walk
       // towards the camera (it would spin round and round)
-      if (camFollow && !fp && !locked() && !look && t - lookEnded > 0.8 && turnLeft <= 0) {
+      if (camFollow && !fp && !lockOn && !locked() && !look && t - lookEnded > 0.8 && turnLeft <= 0) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
@@ -3046,7 +3140,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const steep = Math.hypot(gx, gz);
       const along = target > 0 ? (gx * move.x + gz * move.z) : 0;
       if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne) {
-        if (!slipping && stamina.use(COST.climb * dt * (target > 0 ? 1 : 0.5), t)) {
+        if (!slipping && fight.useStamina(COST.climb * dt * (target > 0 ? 1 : 0.5), t)) {
           climbing = true; climbFace = Math.atan2(gx, gz);
           if (target > 0) { target = Math.min(target, climbSpeed() / Math.max(1, Math.abs(along))); climbP += dt * 4.5; }
           slide = null;
@@ -3061,10 +3155,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (target > 0) target *= along > 0 ? 1 / (1 + along * 1.2) : 1 + Math.min(0.1, -along * 0.2);
       }
     } else slipping = false;
+    // locked on: you keep facing the foe (and the camera stays behind you, looking at it)
+    keepLock();
+    if (lockOn && !aloftNow) {
+      const at = Math.atan2(lockOn.x - pos.x, lockOn.z - pos.z);
+      if (!fp && rollT < 0) heading += wrapA(at - heading) * Math.min(1, dt * 10);
+      yaw += wrapA(at + Math.PI - yaw) * Math.min(1, dt * 6);
+    }
     // a heavy body: it takes a moment to get going and to stop (horses and dragons as before)
     speedNow += (target - speedNow) * Math.min(1, dt * (riding?.riding ? 8 : target > speedNow ? (sprinting ? 2.5 : 4.5) : 7));
     // the Slide key while running: you drop and slide on along the ground, slowing as you go
-    if (slidePress && !slide && !feat && !climbing && !airborne && canParkour() && speedNow > WALK * 1.3 && stamina.use(COST.slide, t)) {
+    if (slidePress && !slide && !feat && !climbing && !airborne && canParkour() && speedNow > WALK * 1.3 && fight.useStamina(COST.slide, t)) {
       slide = { t: 0, v: speedNow * 1.15, dx: move.x, dz: move.z }; autoWalk = false;
     }
     slidePress = false;
@@ -3074,6 +3175,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       speedNow = slide.v * (1 - 0.75 * k);
       move.set(slide.dx, 0, slide.dz);
       if (k >= 1 || swimming || !canParkour()) slide = null;
+    }
+    // the dodge roll: fast at first, slowing as you come up
+    if (rollWant) { slide = null; startRoll(rollWant, fx, fz, t); rollWant = null; }
+    if (rollT >= 0) {
+      rollT += dt;
+      const k = Math.min(1, rollT / ROLL_TIME);
+      heading = rollDir;
+      move.set(Math.sin(rollDir), 0, Math.cos(rollDir));
+      speedNow = ROLL_SPEED * Math.sqrt(agiSpeed()) * (1 - 0.6 * k);
+      if (k >= 1) { rollT = -1; rolled = true; speedNow = Math.min(speedNow, target); }
     }
     if (speedNow > 0.01 && !feat) {
       const px = pos.x, pz = pos.z;
@@ -3133,7 +3244,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (airborne && !feat && fz > 0.3 && velY < 3 && canParkour() && t - grabTry > 0.08) {
       grabTry = t;
       const l = parkour.ledgeAhead(pos.x, pos.y, pos.z, heading, bodyR, bodyH);
-      if (l && stamina.use(COST.mantle, t)) startFeat('mantle', l);
+      if (l && fight.useStamina(COST.mantle, t)) startFeat('mantle', l);
     }
     if (feat) {
       // a pull-up (up first, then in over the edge) or a vault (an arc over the top)
@@ -3205,7 +3316,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     let turned = Math.atan2(Math.sin(heading - lastHeading), Math.cos(heading - lastHeading)) / Math.max(dt, 1e-3);
     lastHeading = heading;
     turned = THREE.MathUtils.clamp(turned, -3, 3);
-    const leanTo = canParkour() && !eyes && !climbing && !feat && !airborne ? THREE.MathUtils.clamp(-turned * speedNow * 0.017, -0.28, 0.28) : 0;
+    const leanTo = canParkour() && !eyes && rollT < 0 && !climbing && !feat && !airborne ? THREE.MathUtils.clamp(-turned * speedNow * 0.017, -0.28, 0.28) : 0;
     lean += (leanTo - lean) * Math.min(1, dt * 6);
     avatar.rotation.order = 'YXZ'; // (so a lean or a tilt is about the body's own axes)
     avatar.rotation.y = climbing ? climbFace : heading; // on a cliff you face into it
@@ -3239,8 +3350,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a blade (sword, axe, club...) is held ready: the hand in front at the waist, the blade pointing ahead
     else if (bladeHeld() && !sleeping && !dead && rig.arms) { rig.arms[0].shoulder.rotation.x = READY[0]; rig.arms[0].elbow.rotation.x = READY[1]; }
     if (wasSwimming && !(swimming && !onHorse && !dead && !sleeping)) { wasSwimming = false; endSwim(avatar); }
+    // the dodge roll, round about the middle of the body (in first person you slide, so the view stays level)
+    if (rollT >= 0 && !eyes) poseRoll(avatar, pos.x, pos.y, pos.z, heading, rollT / ROLL_TIME);
+    else if (rolled) { rolled = false; avatar.rotation.x = 0; }
     // climbing, pulling up, vaulting and sliding (parkour.js)
-    if (!swimming && !onHorse && !dead) {
+    if (!swimming && !onHorse && !dead && rollT < 0) {
       if (feat?.kind === 'mantle') poseMantle(rig, feat.t / feat.dur);
       else if (feat) { const k = feat.t / feat.dur; poseVault(rig, k); avatar.rotation.z = -0.45 * Math.sin(Math.PI * Math.min(1, k)); }
       else if (climbing) poseClimb(rig, climbP);
@@ -3421,6 +3535,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
     // Camera follows behind and above, pulled in so trees, walls, stall awnings and cave walls don't block the view
     const focus = new THREE.Vector3(pos.x, pos.y + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85, pos.z);
+    // locked on: the camera rises a little (and below, looks half way to the foe), so the foe is seen over you
+    lockView += ((lockOn && !eyes ? 1 : 0) - lockView) * Math.min(1, dt * 5);
+    if (lockView > 0.01) focus.y += bodyH * 0.35 * lockView;
+    if (lockOn) lockPt.set(lockOn.x, lockOn.y + lockOn.height * 0.5, lockOn.z); // (kept a moment after letting go, as the camera eases back)
     // (tilted below level in third person, the camera stays behind you at full distance and sinks
     // towards the ground instead, then looks up: see below)
     const up = eyes ? 0 : Math.max(0, -pitch);
@@ -3472,7 +3590,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const toHead = Math.atan2(focus.y + bodyH * 0.25 - camera.position.y, flat);
         const a = Math.max(up * 1.45, toHead);
         camera.lookAt(focus.x, camera.position.y + Math.tan(a) * flat, focus.z);
-      } else camera.lookAt(focus);
+      } else if (lockView > 0.01) camera.lookAt(v3.copy(lockPt).lerp(focus, 1 - 0.5 * lockView));
+      else camera.lookAt(focus);
     }
     snapCam = false;
 
@@ -3506,16 +3625,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
     placeTags(camera, canvas.clientWidth, canvas.clientHeight, creatures.tags());
+    fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
+    fight.tick(dt, t, game?.character, !!lockOn);
+    if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
+    fight.shakeOff(camera);
     restoreTags();
 
     // floating text rises and fades
     const w = canvas.clientWidth, h = canvas.clientHeight;
     for (const f of [...floaters]) {
       f.t += dt;
-      v3.copy(f.at).add(new THREE.Vector3(0, f.t * 0.8, 0)).project(camera);
+      v3.copy(f.at); v3.y += f.t * 0.8; v3.project(camera);
       if (f.t > 1.4 || v3.z > 1) { f.el.remove(); floaters.splice(floaters.indexOf(f), 1); continue; }
-      f.el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px, ${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
+      const grow = 1 + f.pop * Math.max(0, 1 - f.t / 0.18);
+      f.el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w + f.dx * Math.min(1, f.t * 2)}px, ${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)${grow > 1 ? ` scale(${grow.toFixed(2)})` : ''}`;
       f.el.style.opacity = String(Math.min(1, 2.2 - f.t * 1.6));
     }
 
@@ -3665,6 +3789,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // indoors or down a cave (the arrow points outside the world then)
     guideView: () => ({ x: pos.x, z: pos.z, yaw, inside: !!inside, depth: !!depth }),
     jump() { jumpQueued = true; },
+    // the phone's roll and lock-on buttons
+    dodge() { rollWant = 'input'; },
+    lockOn: () => toggleLock(),
+    get lockedOn() { return !!lockOn; },
     // an admin's powers turned on or off; landing after flying never hurts
     setPowers(p) {
       if (powers.fly && !p.fly) fallFrom = -Infinity;
@@ -3850,7 +3978,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
-    debugMoves: () => ({ stamina: Math.round(stamina.value), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
+    debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
     debugTalkParent() { for (const c of builtCities()) { const n = c.built.npcs.find((q) => q.kind === 'parent' && q.mine); if (n) { pos.set(n.x + 1, pos.y, n.z); talkTo(n); return true; } } return false; },
     // for testing: what a frame draws, grouped by what it is
@@ -4047,6 +4175,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       land.dispose();
       sky.dispose();
       floatLayer.remove();
+      fight.dispose();
       plots.dispose();
       oil?.dispose();
       stickEl.remove();

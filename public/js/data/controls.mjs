@@ -32,6 +32,8 @@ export const CONTROLS = [
   ['spell', 'Change spell (staff)', ['KeyX', null], 'combat'],
   ['unique', 'Unique Skill', ['KeyU', null], 'combat'],
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
+  ['lockon', 'Lock on to a foe', ['Mouse3', 'Tab'], 'combat', 'The camera holds on the nearest foe in front of you and your blows aim at it. Press again to let go.'],
+  ['dodge', 'Dodge roll', ['AltLeft', null], 'combat', 'A quick roll the way you are moving (or back, standing still). Nothing can hit you in the middle of it. Uses stamina. Tapping left, right or back twice rolls too (Sensitivity can turn that off).'],
   ['view', 'First / third person', ['F5', null], 'camera'],
   ['zoomin', 'Camera closer', [null, null], 'camera', 'The same as scrolling the mouse wheel up.'],
   ['zoomout', 'Camera further', [null, null], 'camera', 'The same as scrolling the mouse wheel down.'],

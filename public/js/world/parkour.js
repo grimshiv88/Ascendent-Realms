@@ -13,22 +13,11 @@
 
 export const CLIFF = 1.0; // rise per metre along the ground (1 = 45°) where walking turns into climbing
 export const SPRINT = 1.3; // sprint speed, as a share of running
-// stamina: per second while sprinting or climbing, per move for the others
+// stamina (the dodge roll's pool, combatfeel.js): per second while sprinting or climbing, per move for the others
 export const COST = { sprint: 9, climb: 14, mantle: 12, vault: 8, slide: 10 };
 export const MANTLE_S = 0.6; // seconds to pull up onto a ledge
 export const VAULT_S = 0.5;
 export const SLIDE_S = 0.8;
-
-// Until the combat stamina bar (the lock-on / dodge work) is in the game: the same rules as it, a
-// pool of 100 that refills 34 a second, starting 0.6 s after it was last used.
-export function createStamina() {
-  let v = 100, last = -9;
-  return {
-    get value() { return v; },
-    use(n, t) { if (v < n) return false; v -= n; last = t; return true; },
-    tick(dt, t) { if (t - last > 0.6) v = Math.min(100, v + 34 * dt); },
-  };
-}
 
 // groundAt(x, z, fromY): the ground there (the highest surface you could step up to from fromY)
 // blockedAt(x, z, r, y): the solid thing in the way of a body of radius r with its feet at y, or null
