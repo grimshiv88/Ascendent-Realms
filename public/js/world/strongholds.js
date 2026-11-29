@@ -1,15 +1,18 @@
 // The far wilds' strongholds (data/sites.mjs): Monster Towers and Monster Camps, built when you come near.
 //
-// A tower is a square stone keep 20 m a side, `floors` storeys of 7 m each and an open roof with a
-// parapet. One door on the south side. On every floor a stair runs up along a wall to the floor
-// above (north wall on even floors, south wall on odd ones), so the way up zig-zags to the roof,
-// where the Warden waits beside the treasure. Floors and stairs are real: you (and the monsters)
-// stand on them (floorAt), and the walls are solid.
+// A tower is a great square keep 48 m a side on a stone plinth, `floors` storeys of 14 m each (room
+// for the biggest monsters, and for a dragon to walk in at the door), round turrets at its corners
+// and an open roof behind battlements. One tall door on the south side. On every floor a broad
+// stair runs up along a wall to the floor above (north wall on even floors, south wall on odd
+// ones), so the way up zig-zags to the roof, where the Warden waits beside the treasure.
+// Floors, stairs and walls are solid from every side (solidfloors.js): you stand on them, and you
+// can't walk, jump or fly through them.
 // A camp is a ring of hide tents round a big fire, behind a broken stake fence.
 import * as THREE from 'three';
 import { stoneWallMat, stoneBox } from './city.js';
 import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
+import { solidFloors } from './solidfloors.js';
 import { heightAt } from '../data/world-layout.mjs';
 import { FLOOR_H, siteGround } from '../data/sites.mjs';
 
@@ -26,57 +29,52 @@ function maker(cx, F, cz) {
   const add = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); return mesh; };
   const B = {
     g, solids, floors, ramps, lights,
-    box(mat, x, y, z, w, h, d, ry = 0) {
+    box(mat, x, y, z, w, h, d) {
       const stone = !!mat.map;
       const m = new THREE.Mesh(stone ? stoneBox(w, h, d) : UNIT, mat);
       if (!stone) m.scale.set(w, h, d);
-      m.position.set(x, y + h / 2, z); m.rotation.y = ry;
+      m.position.set(x, y + h / 2, z);
       return add(m);
     },
-    mesh(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return add(m); },
+    mesh(geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return add(m); },
     cyl(mat, x, y, z, r, h, seg = 12, rTop = r) { return B.mesh(new THREE.CylinderGeometry(rTop, r, h, seg), mat, x, y + h / 2, z); },
     cone(mat, x, y, z, r, h, seg = 12) { return B.mesh(new THREE.ConeGeometry(r, h, seg), mat, x, y + h / 2, z); },
+    solid(x, z, r, y, h) { solids.push({ x: cx + x, z: cz + z, r, kind: 'wall', built: true, y: F + y, height: h }); },
     solidLine(x0, z0, x1, z1, y, h, r) {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / Math.max(0.5, r * 1.1)));
-      for (let i = 0; i <= n; i++) { const t = i / n; solids.push({ x: cx + x0 + (x1 - x0) * t, z: cz + z0 + (z1 - z0) * t, r, kind: 'wall', built: true, y: F + y, height: h }); }
+      for (let i = 0; i <= n; i++) { const t = i / n; B.solid(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r, y, h); }
     },
-    solid(x, z, r, y, h) { solids.push({ x: cx + x, z: cz + z, r, kind: 'wall', built: true, y: F + y, height: h }); },
-    floor(x0, x1, z0, z1, y) { floors.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y }); },
-    // a stair from a0 (height y0) to a1 (height y1) along x, z0..z1 wide, drawn as steps
-    stair(mat, z0, z1, a0, a1, y0, y1) {
-      const r = { x0: Math.min(a0, a1), x1: Math.max(a0, a1), z0, z1, a0, a1, y0, y1 };
-      ramps.push(r);
-      const n = Math.ceil((y1 - y0) / 0.5);
+    // a big round thing (a turret): a ring of small circles and one in the middle (the collision
+    // grid only looks one 8 m square around you, so one huge circle could be missed)
+    solidDisc(x, z, R, y, h) {
+      const n = Math.ceil((Math.PI * 2 * (R - 1.4)) / 2);
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; B.solid(x + Math.cos(a) * (R - 1.4), z + Math.sin(a) * (R - 1.4), 1.4, y, h); }
+      B.solid(x, z, R - 2.6, y, h);
+    },
+    floor(x0, x1, z0, z1, y, t = 0.8) { floors.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y, t }); },
+    // a stair of stone steps climbing along `axis` from a0 (height y0) to a1 (height y1), solid
+    // from `base` up to its steps; (p0, p1) is how wide it is across
+    stair(mat, axis, p0, p1, a0, a1, y0, y1, base = Math.min(y0, y1)) {
+      const lo = Math.min(a0, a1), hi = Math.max(a0, a1);
+      ramps.push(axis === 'x' ? { x0: lo, x1: hi, z0: p0, z1: p1, axis, a0, a1, y0, y1, base } : { x0: p0, x1: p1, z0: lo, z1: hi, axis, a0, a1, y0, y1, base });
+      const n = Math.ceil(Math.abs(y1 - y0) / 0.5);
       for (let i = 0; i < n; i++) {
         const s0 = a0 + ((a1 - a0) * i) / n, s1 = a0 + ((a1 - a0) * (i + 1)) / n;
-        const top = y0 + ((y1 - y0) * (i + 1)) / n;
-        B.box(mat, (s0 + s1) / 2, top - 0.5, (z0 + z1) / 2, Math.abs(s1 - s0), 0.5, z1 - z0);
+        const top = Math.max(y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n);
+        if (axis === 'x') B.box(mat, (s0 + s1) / 2, base, (p0 + p1) / 2, Math.abs(s1 - s0), top - base, p1 - p0);
+        else B.box(mat, (p0 + p1) / 2, base, (s0 + s1) / 2, p1 - p0, top - base, Math.abs(s1 - s0));
       }
     },
     light(x, y, z, color, power = 40, dist = 30) { const l = new GlowLight(color, power, dist, 1.5); l.position.set(x, y, z); lights.push(l); },
   };
   return B;
 }
-// the highest floor or stair at (x, z) no higher than `reach` (world y), or -Infinity
-function floorFinder(cx, F, cz, edge, floors, ramps) {
-  return (x, z, reach) => {
-    const lx = x - cx, lz = z - cz;
-    if (lx < -edge || lx > edge || lz < -edge || lz > edge) return -Infinity;
-    const lim = reach - F;
-    let best = -Infinity;
-    for (const f of floors) if (lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1 && f.y <= lim && f.y > best) best = f.y;
-    for (const r of ramps) {
-      if (lx < r.x0 || lx > r.x1 || lz < r.z0 || lz > r.z1) continue;
-      const y = r.y0 + (r.y1 - r.y0) * Math.min(1, Math.max(0, (lx - r.a0) / (r.a1 - r.a0)));
-      if (y <= lim && y > best) best = y;
-    }
-    return best === -Infinity ? best : F + best;
-  };
-}
 
 // ---------- the tower ----------
-export const TOWER_S = 10; // half its width
-const WALL_T = 1.2, STAIR_W = 3, STAIR_A = 7.5; // a stair runs from x = -7.5 to x = +7.5
+export const TOWER_S = 24; // half its width
+const WALL_T = 2, STAIR_W = 6, STAIR_A = 17; // a stair runs from x = -17 to x = +17
+const DOOR = 4, DOOR_H = 9; // the doorway: half its width, and its height
+const TURRET = 6; // the corner turrets' radius
 // where a floor's stair runs (z0..z1): along the north wall on even floors, the south on odd ones
 const stairZ = (f) => {
   const inner = TOWER_S - WALL_T;
@@ -85,141 +83,155 @@ const stairZ = (f) => {
 
 export function buildTower(site) {
   const T = site.theme, N = site.floors, S = TOWER_S, H = FLOOR_H;
-  const ground = siteGround(site, S + 2);
+  const ground = siteGround(site, S + 4);
   const F = ground.top + 0.3;
   const cx = site.x, cz = site.z;
   const B = maker(cx, F, cz);
   const wallM = stoneWallMat(T.wall), wall2M = stoneWallMat(T.wall2), trimM = plain(T.trim, 0.8), roofM = plain(T.roof, 0.75);
-  const floorM = stoneWallMat(T.wall2), dark = plain('#141010', 1), glowM = glowing(T.glow, 1.4);
+  const glowM = glowing(T.glow, 1.4);
   const inner = S - WALL_T, top = N * H;
 
-  // the plinth it stands on (down into the slope), and steps from the ground up to the door
-  const plinthLow = Math.min(-1, ground.low - F - 1);
-  B.box(wall2M, 0, plinthLow, 0, 2 * S + 2, -plinthLow, 2 * S + 2);
-  B.floor(-S - 1, S + 1, -S - 1, S + 1, 0);
-  let outside = heightAt(cx, cz + S + 6) - F;
+  // the plinth it stands on (down into the slope), and broad steps from the ground up to the door
+  const P = S + 3, plinthLow = Math.min(-1.5, ground.low - F - 1.5);
+  B.box(wall2M, 0, plinthLow, 0, 2 * P, -plinthLow, 2 * P);
+  B.box(trimM, 0, -1, 0, 2 * P + 0.6, 0.6, 2 * P + 0.6);
+  B.floor(-P, P, -P, P, 0, -plinthLow);
+  let steps = 0;
+  let outside = heightAt(cx, cz + P + 6) - F;
   if (outside < -0.3) {
     // (measured again where the steps end, so their foot meets the ground there)
-    const len = Math.max(3, -outside * 1.6);
-    outside = Math.min(-0.3, heightAt(cx, cz + S + 1 + len) - F);
-    const n = Math.ceil(-outside / 0.4);
-    for (let i = 0; i < n; i++) {
-      const y = outside + ((i + 1) * -outside) / n;
-      B.box(wall2M, 0, outside - 1, S + 1 + len - ((i + 0.5) * len) / n, 5, y - outside + 1, len / n);
+    steps = Math.max(4, -outside * 1.8);
+    outside = Math.min(-0.3, heightAt(cx, cz + P + steps) - F);
+    B.stair(wall2M, 'z', -6, 6, P, P + steps, 0, outside, outside - 1.5);
+    // a low stone wall down either side, stepping down with the stair
+    const parts = Math.ceil(steps / 3);
+    for (let i = 0; i < parts; i++) {
+      const y = (outside * i) / parts;
+      for (const sx of [-1, 1]) B.box(wallM, sx * 6.6, outside - 1.5, P + ((i + 0.5) * steps) / parts, 1.2, y - outside + 2.7, steps / parts);
     }
-    // (a stair along z, from the door down to the ground: see floorAt below)
-    B.ramps.push({ x0: -2.5, x1: 2.5, z0: S + 1, z1: S + 1 + len, zRamp: true, a0: S + 1, a1: S + 1 + len, y0: 0, y1: outside });
+    B.solidLine(-6.6, P, -6.6, P + steps, outside, 1.2 - outside, 0.6);
+    B.solidLine(6.6, P, 6.6, P + steps, outside, 1.2 - outside, 0.6);
   }
 
-  // the four walls, from the plinth to above the roof (the parapet); the door in the south wall
-  const wallH = top + 1.4;
-  const DOOR = 2.2, DOOR_H = 4;
-  const wallX = (z) => { B.box(wallM, 0, 0, z, 2 * S, wallH, WALL_T); };
-  wallX(-S + WALL_T / 2);
-  B.box(wallM, -(S + DOOR) / 2, 0, S - WALL_T / 2, S - DOOR, wallH, WALL_T);
-  B.box(wallM, (S + DOOR) / 2, 0, S - WALL_T / 2, S - DOOR, wallH, WALL_T);
+  // the four walls, from the plinth to above the roof (the parapet); the tall door in the south wall
+  const wallH = top + 2.4;
+  B.box(wallM, 0, 0, -S + WALL_T / 2, 2 * S, wallH, WALL_T);
+  for (const sx of [-1, 1]) {
+    B.box(wallM, sx * (S + DOOR) / 2, 0, S - WALL_T / 2, S - DOOR, wallH, WALL_T);
+    B.box(wallM, sx * (S - WALL_T / 2), 0, 0, WALL_T, wallH, 2 * S - 2 * WALL_T);
+  }
   B.box(wallM, 0, DOOR_H, S - WALL_T / 2, 2 * DOOR, wallH - DOOR_H, WALL_T);
-  for (const sx of [-1, 1]) B.box(wallM, sx * (S - WALL_T / 2), 0, 0, WALL_T, wallH, 2 * S - 2 * WALL_T);
-  const r = 0.75;
-  B.solidLine(-S + r, -S + r, S - r, -S + r, 0, wallH, r);
-  B.solidLine(-S + r, S - r, -DOOR - r, S - r, 0, wallH, r);
-  B.solidLine(DOOR + r, S - r, S - r, S - r, 0, wallH, r);
-  B.solidLine(-S + r, -S + r, -S + r, S - r, 0, wallH, r);
-  B.solidLine(S - r, -S + r, S - r, S - r, 0, wallH, r);
-  // the door's frame, dark trim bands at every floor, and glowing slit windows
-  for (const sx of [-1, 1]) B.box(trimM, sx * (DOOR + 0.35), 0, S + 0.1, 0.7, DOOR_H + 0.4, 0.6);
-  B.box(trimM, 0, DOOR_H, S + 0.1, 2 * DOOR + 1.4, 0.7, 0.6);
+  const r = 1, mid = S - WALL_T / 2;
+  B.solidLine(-mid, -mid, mid, -mid, 0, wallH, r);
+  B.solidLine(-mid, mid, -DOOR - r, mid, 0, wallH, r);
+  B.solidLine(DOOR + r, mid, mid, mid, 0, wallH, r);
+  B.solidLine(-mid, -mid, -mid, mid, 0, wallH, r);
+  B.solidLine(mid, -mid, mid, mid, 0, wallH, r);
+  // the gate: stone jambs, a heavy lintel and a hood over it, a brazier burning either side
+  for (const sx of [-1, 1]) {
+    B.box(wall2M, sx * (DOOR + 1), 0, S + 0.6, 2, DOOR_H + 1, 1.6);
+    B.solid(sx * (DOOR + 1), S + 0.8, 1.1, 0, DOOR_H + 1);
+    B.cyl(trimM, sx * (DOOR + 4.5), 0, S + 2, 0.5, 2.2, 8, 0.8);
+    B.cone(glowM, sx * (DOOR + 4.5), 2.2, S + 2, 0.7, 1.6, 8);
+    B.solid(sx * (DOOR + 4.5), S + 2, 0.8, 0, 2.4);
+  }
+  B.box(trimM, 0, DOOR_H, S + 0.6, 2 * DOOR + 5, 1.4, 1.8);
+  B.box(wall2M, 0, DOOR_H + 1.4, S + 0.5, 2 * DOOR + 3, 3, 1.4);
+  B.light(0, 5, S + 4, T.glow, 40, 28);
+  // buttresses up the walls, a dark band at every floor, and tall glowing windows
+  for (const t of [-12, 12]) {
+    for (const s of [-1, 1]) {
+      B.box(wall2M, t, 0, s * (S + 0.7), 3, wallH * 0.82, 1.4); B.solid(t, s * (S + 0.7), 1.3, 0, wallH * 0.82);
+      B.box(wall2M, s * (S + 0.7), 0, t, 1.4, wallH * 0.82, 3); B.solid(s * (S + 0.7), t, 1.3, 0, wallH * 0.82);
+    }
+  }
   for (let f = 1; f <= N; f++) {
-    B.box(trimM, 0, f * H - 0.35, -S - 0.05, 2 * S + 0.6, 0.5, 0.4);
-    B.box(trimM, 0, f * H - 0.35, S + 0.05, 2 * S + 0.6, 0.5, 0.4);
-    for (const sx of [-1, 1]) B.box(trimM, sx * (S + 0.05), f * H - 0.35, 0, 0.4, 0.5, 2 * S + 0.6);
+    for (const s of [-1, 1]) {
+      B.box(trimM, 0, f * H - 0.6, s * (S + 0.1), 2 * S + 0.8, 0.9, 0.5);
+      B.box(trimM, s * (S + 0.1), f * H - 0.6, 0, 0.5, 0.9, 2 * S + 0.8);
+    }
   }
   for (let f = 0; f < N; f++) {
-    for (const wx of [-5, 5]) for (const sz of [-1, 1]) { if (f === 0 && sz === 1) continue; B.box(glowM, wx, f * H + 3, sz * (S + 0.02), 0.6, 1.8, 0.1); }
-    for (const sx of [-1, 1]) for (const wz of [-4, 4]) B.box(glowM, sx * (S + 0.02), f * H + 3, wz, 0.1, 1.8, 0.6);
+    for (const t of [-18, -6, 6, 18]) {
+      for (const s of [-1, 1]) {
+        if (!(f === 0 && s === 1 && Math.abs(t) < 12)) B.box(glowM, t, f * H + 5, s * (S + 0.03), 1.2, 4.5, 0.12);
+        B.box(glowM, s * (S + 0.03), f * H + 5, t, 0.12, 4.5, 1.2);
+      }
+    }
   }
 
-  // the floors (each with a hole over the stair coming up from below) and the stairs
+  // the floors (each with a hole over the stair coming up from below), the stairs, and four
+  // pillars holding each floor up
   for (let f = 0; f <= N; f++) {
     const y = f * H;
     if (f > 0) {
       const [h0, h1] = stairZ(f - 1);
       // the slab, in three pieces round the hole: the rest of the floor, and either end of the stair
       const rest = h0 < 0 ? [h1, inner] : [-inner, h0];
-      B.box(floorM, 0, y - 0.5, (rest[0] + rest[1]) / 2, 2 * inner, 0.5, rest[1] - rest[0]);
+      B.box(wall2M, 0, y - 0.8, (rest[0] + rest[1]) / 2, 2 * inner, 0.8, rest[1] - rest[0]);
       B.floor(-inner, inner, rest[0], rest[1], y);
-      for (const [a, b] of [[-inner, -STAIR_A], [STAIR_A, inner]]) { B.box(floorM, (a + b) / 2, y - 0.5, (h0 + h1) / 2, b - a, 0.5, h1 - h0); B.floor(a, b, h0, h1, y); }
-      // a low rail round the hole, so you don't walk off the edge by chance
-      const railZ = h0 < 0 ? h1 + 0.15 : h0 - 0.15;
-      B.box(trimM, 0, y, railZ, 2 * STAIR_A - 3, 1, 0.25);
-      B.solidLine(-STAIR_A + 1.5, railZ, STAIR_A - 1.5, railZ, y, 1, 0.3);
+      for (const [a, b] of [[-inner, -STAIR_A], [STAIR_A, inner]]) { B.box(wall2M, (a + b) / 2, y - 0.8, (h0 + h1) / 2, b - a, 0.8, h1 - h0); B.floor(a, b, h0, h1, y); }
+      // a low wall along the hole, so you don't walk off the edge by chance
+      const railZ = h0 < 0 ? h1 + 0.3 : h0 - 0.3;
+      B.box(trimM, 0, y, railZ, 2 * STAIR_A - 6, 1.2, 0.5);
+      B.solidLine(-STAIR_A + 3, railZ, STAIR_A - 3, railZ, y, 1.2, 0.4);
     }
     if (f < N) {
       // the stair up to the next floor: west to east on even floors, east to west on odd ones
       const [z0, z1] = stairZ(f);
       const [a0, a1] = f % 2 === 0 ? [-STAIR_A, STAIR_A] : [STAIR_A, -STAIR_A];
-      B.stair(wall2M, z0, z1, a0, a1, y, y + H);
-      // (you can't walk in under the stair's high end)
-      const under = f % 2 === 0 ? [1, STAIR_A] : [-STAIR_A, -1];
-      B.solidLine(under[0], (z0 + z1) / 2 + (z0 < 0 ? 1.1 : -1.1), under[1], (z0 + z1) / 2 + (z0 < 0 ? 1.1 : -1.1), y, H * 0.45, 0.4);
-      // a torch on the wall by each stair
-      if (f % 2 === 0) B.box(glowM, 0, y + 4.5, z0 + 0.1, 0.3, 0.6, 0.2);
+      B.stair(wall2M, 'x', z0, z1, a0, a1, y, y + H);
+      // (the monsters, who go by the walls alone, can't walk into its high end either)
+      const under = f % 2 === 0 ? [-8, STAIR_A] : [-STAIR_A, 8];
+      const edge = z0 < 0 ? z1 - 0.6 : z0 + 0.6;
+      B.solidLine(under[0], edge, under[1], edge, y, 3, 0.6);
+      for (const px of [-10, 10]) for (const pz of [-7, 7]) { B.cyl(wallM, px, y, pz, 1.2, H - 0.8, 10); B.cyl(trimM, px, y, pz, 1.6, 0.8, 10); B.solid(px, pz, 1.3, y, H - 0.8); }
+      B.box(glowM, 0, y + 6, z0 < 0 ? z0 + 0.1 : z1 - 0.1, 0.5, 1, 0.3); // a torch on the wall by the stair
+      B.light(0, y + H * 0.55, 0, T.glow, 36, 34);
     }
   }
-  B.light(0, H * 0.5, 0, T.glow, 30, 22);
-  B.light(0, top + 3, 0, T.glow, 40, 30);
+  B.light(0, top + 5, 0, T.glow, 40, 36);
 
-  // the roof: merlons round the parapet, a corner turret with a pointed roof at each corner,
+  // the roof: battlements round the parapet, a round turret with a pointed roof at each corner,
   // the Warden's banner and the treasure chest
-  for (let s = -S + 0.8; s < S; s += 2.4) {
-    B.box(wallM, s, wallH, -S + 0.6, 1.2, 1.2, 1.2); B.box(wallM, s, wallH, S - 0.6, 1.2, 1.2, 1.2);
-    B.box(wallM, -S + 0.6, wallH, s, 1.2, 1.2, 1.2); B.box(wallM, S - 0.6, wallH, s, 1.2, 1.2, 1.2);
+  for (let s = -S + 4.8; s < S - 3; s += 4.8) {
+    B.box(wallM, s, wallH, -mid, 2.4, 2.2, WALL_T); B.box(wallM, s, wallH, mid, 2.4, 2.2, WALL_T);
+    B.box(wallM, -mid, wallH, s, WALL_T, 2.2, 2.4); B.box(wallM, mid, wallH, s, WALL_T, 2.2, 2.4);
   }
   for (const [tx, tz] of [[-S, -S], [S, -S], [-S, S], [S, S]]) {
-    B.cyl(wallM, tx, 0, tz, 2.4, wallH + 4, 12);
-    B.cone(roofM, tx, wallH + 4, tz, 3, 5, 12);
-    B.solid(tx, tz, 2.4, 0, wallH + 4);
+    B.cyl(wallM, tx, plinthLow, tz, TURRET, wallH + 7 - plinthLow, 16);
+    B.cyl(trimM, tx, wallH + 5.4, tz, TURRET + 0.8, 1.6, 16);
+    B.cone(roofM, tx, wallH + 7, tz, TURRET + 1.6, 13, 16);
+    for (let f = 0; f < N; f++) B.box(glowM, tx + Math.sign(tx) * (TURRET - 0.25) * 0.7071, f * H + 6, tz + Math.sign(tz) * (TURRET - 0.25) * 0.7071, 0.9, 3, 0.9);
+    B.solidDisc(tx, tz, TURRET, 0, wallH + 7);
   }
-  B.cyl(trimM, -5, top, -5, 0.15, 9, 6);
-  B.box(plain(T.banner, 0.9), -4.1, top + 5.5, -5, 1.8, 3, 0.08);
-  B.box(plain('#6a4a24', 0.8), 4, top, 3, 1.6, 1, 1);
-  B.box(plain('#d8a030', 0.4, 0.6), 4, top + 1, 3, 1.7, 0.2, 1.1);
-  B.solid(4, 3, 1, top, 1.2);
+  B.cyl(trimM, -10, top, -10, 0.3, 16, 6);
+  B.box(plain(T.banner, 0.9), -8, top + 9.5, -10, 3.6, 6, 0.12);
+  B.box(plain('#6a4a24', 0.8), 8, top, 6, 2.4, 1.5, 1.5);
+  B.box(plain('#d8a030', 0.4, 0.6), 8, top + 1.5, 6, 2.6, 0.3, 1.7);
+  B.solid(8, 6, 1.5, top, 1.8);
   // the land's own touch on top
-  if (site.region === 'peaks') B.cyl(glowing('#ff5a18', 2), 0, top, -5, 1.2, 0.3, 12);
+  if (site.region === 'peaks') B.cyl(glowing('#ff5a18', 2), 0, top, -10, 2.4, 0.4, 14); // a pool of lava
   if (site.region === 'fae' || site.region === 'frost') {
-    const cry = new THREE.OctahedronGeometry(1.4, 0);
-    B.mesh(cry, glowing(T.glow, 1.8), 0, top + 12, 0).scale.set(1, 2.4, 1);
-    B.cyl(trimM, 0, top, 0, 0.5, 9, 8);
-    B.solid(0, 0, 0.7, top, 9);
+    B.mesh(new THREE.OctahedronGeometry(2.6, 0), glowing(T.glow, 1.8), 0, top + 22, 0).scale.set(1, 2.4, 1);
+    B.cyl(trimM, 0, top, 0, 1, 16, 8);
+    B.solid(0, 0, 1.2, top, 16);
   }
-  if (site.region === 'mire') for (let i = 0; i < 6; i++) B.box(plain('#3a5a2a', 1), -S + 2 + i * 3.4, 0, S + 0.6, 2.4, 2 + (i % 3), 0.3); // moss and weed up the walls
+  if (site.region === 'mire') for (let i = 0; i < 9; i++) B.box(plain('#3a5a2a', 1), -S + 3 + i * 5.2, 0, -S - 0.2, 3.6, 4 + (i % 3) * 3, 0.3); // moss and weed up the north wall
 
   mergeStill(B.g, { cell: 60 });
   for (const l of B.lights) B.g.add(l);
   B.g.position.set(cx, F, cz);
 
-  // floors and stairs, and the steps up to the door (a stair along z)
-  const zRamps = B.ramps.filter((q) => q.zRamp), xRamps = B.ramps.filter((q) => !q.zRamp);
-  const inTower = floorFinder(cx, F, cz, S + 1 + 12, B.floors, xRamps);
-  function floorAt(x, z, reach) {
-    let best = inTower(x, z, reach);
-    const lx = x - cx, lz = z - cz;
-    for (const q of zRamps) {
-      if (lx < q.x0 || lx > q.x1 || lz < q.z0 || lz > q.z1) continue;
-      const y = F + q.y0 + (q.y1 - q.y0) * Math.min(1, Math.max(0, (lz - q.a0) / (q.a1 - q.a0)));
-      if (y <= reach && y > best) best = y;
-    }
-    return best;
-  }
+  const walk = solidFloors(cx, F, cz, P + steps + 2, B.floors, B.ramps);
   // where the monsters stand on each floor (world x, y, z), the Warden's place and the chest
   const spots = [];
   for (let f = 0; f < N; f++) {
     const [z0] = stairZ(f), side = z0 < 0 ? 1 : -1; // (keep off the stair)
-    spots.push([[cx - 4, F + f * H, cz + side * 3], [cx + 4, F + f * H, cz + side * 4], [cx, F + f * H, cz + side * 4.8]]);
+    spots.push([[cx - 5, F + f * H, cz + side * 2], [cx + 5, F + f * H, cz + side * 12], [cx, F + f * H, cz + side * 14]]);
   }
-  const warden = [cx - 2, F + top, cz + 1];
-  return { group: B.g, solid: B.solids, floorAt, spots, warden, chest: { x: cx + 4, y: F + top, z: cz + 3 }, top: F + top, ground: F, door: { x: cx, z: cz + S + 2 } };
+  const warden = [cx - 3, F + top, cz + 2];
+  return { group: B.g, solid: B.solids, ...walk, spots, warden, chest: { x: cx + 8, y: F + top, z: cz + 6 }, top: F + top, ground: F, door: { x: cx, z: cz + S + 3 } };
 }
 
 // ---------- the camp ----------

@@ -165,7 +165,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         // a palace the size of half a city, in the King's own style (see kingcastle.js)
         const k = buildKingCastle(q.c);
         scene.add(k.group); colliders.add(k.solid);
-        q.built = { group: k.group, solid: k.solid, floorAt: k.floorAt, spots: k.spots, roomAt: k.roomAt, unseal: k.unseal, seals: k.seals };
+        q.built = { group: k.group, solid: k.solid, floorAt: k.floorAt, blockAt: k.blockAt, ceilAt: k.ceilAt, spots: k.spots, roomAt: k.roomAt, unseal: k.unseal, seals: k.seals };
         colliders.add(k.seals);
         q.court = null;
         seatCourt(q);
@@ -582,6 +582,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return g;
   }
+  // The storeyed buildings (the Kings' castles, the Monster Towers): is there a stair or a floor
+  // slab between the feet and the head of a body standing at (x, y, z)? And the underside of the
+  // lowest one over its head (see solidfloors.js)
+  const TALL = 2.2; // (how much of a body is checked: a rider's, or a big monster's, lower part)
+  function stoneAt(x, z, y) {
+    for (const q of castles) if (q.built?.blockAt(x, z, y, y + TALL)) return true;
+    for (const q of holds) if (q.built?.blockAt?.(x, z, y, y + TALL)) return true;
+    return false;
+  }
+  function ceilingOver(x, z, y) {
+    let c = Infinity;
+    for (const q of castles) if (q.built) c = Math.min(c, q.built.ceilAt(x, z, y + TALL));
+    for (const q of holds) if (q.built?.ceilAt) c = Math.min(c, q.built.ceilAt(x, z, y + TALL));
+    return c;
+  }
+  // nothing rises through a floor or a stair over its head: the height `y` you may climb to from `from`
+  const underCeiling = (y, from) => (y > from ? Math.min(y, Math.max(from, ceilingOver(pos.x, pos.z, from) - TALL)) : y);
   pos.y = groundAt(pos.x, pos.z);
   let area = '';
   let atCave = null; // the cave you're standing in up top
@@ -2805,6 +2822,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       } else {
         pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
         pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
+        // stairs and floors are solid from the side too: slide along them instead of walking or
+        // flying in (never when already inside one, so nothing can trap you)
+        if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
+          if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
+          else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
+          else { pos.x = px; pos.z = pz; }
+        }
       }
     }
 
@@ -2843,13 +2867,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (jumpQueued) climbFor = 0.7; // (a tap of the jump button on a phone climbs for a moment)
       climbFor = Math.max(0, climbFor - dt);
       const land0 = groundAt(pos.x, pos.z), g0 = Math.max(land0, water + 2.5);
-      pos.y = riding.fly(dt, held('flyup') || climbFor > 0, (flyDownHeld() || flyDown) && g0 === land0, g0, pos.y); // (no landing on water)
+      pos.y = underCeiling(riding.fly(dt, held('flyup') || climbFor > 0, (flyDownHeld() || flyDown) && g0 === land0, g0, pos.y), pos.y); // (no landing on water)
       if (riding.flying) swimming = false;
       ground = pos.y; velY = 0; airborne = false; fallFrom = pos.y;
     }
     else if (flying) {
       const climb = (running ? 18 : 7) * dt;
-      if (held('flyup') || jumpQueued) pos.y += climb;
+      if (held('flyup') || jumpQueued) pos.y = underCeiling(pos.y + climb, pos.y);
       if (flyDownHeld() || flyDown) pos.y -= climb;
       pos.y = Math.min(Math.max(pos.y, ground), ground + 600);
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
@@ -2862,7 +2886,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (flying) { /* held in the air above */ } else if (!airborne && drop < 0.35 + speedNow * dt * 2.2) { pos.y = drop < -0.05 && drop > -0.85 ? pos.y + Math.min(-drop, dt * 5) : ground; velY = 0; } else {
       if (!airborne && drop > 0) { airborne = true; fallFrom = pos.y; }
       velY -= 9.81 * dt;
-      pos.y += velY * dt;
+      const rise = underCeiling(pos.y + velY * dt, pos.y);
+      if (velY > 0 && rise < pos.y + velY * dt) velY = 0; // (bumped your head)
+      pos.y = rise;
       if (pos.y <= ground) {
         // landing hard hurts: past a 4 m drop, more the further you fell (water breaks the fall)
         const fell = fallFrom - ground;
@@ -3499,6 +3525,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugGround: (x, z, fromY) => groundAt(x, z, fromY),
+    debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
     debugTalkParent() { for (const c of builtCities()) { const n = c.built.npcs.find((q) => q.kind === 'parent' && q.mine); if (n) { pos.set(n.x + 1, pos.y, n.z); talkTo(n); return true; } } return false; },

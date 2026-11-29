@@ -45,7 +45,7 @@ export const LOOT_THEME = { warrens: 'warren', heart: 'goblin', mire: 'serpent',
 
 // A tower's floors: 3 near the middle, up to 8 out where the strongest monsters live
 export const towerFloors = (level) => Math.min(8, 3 + Math.floor(level / 80));
-export const FLOOR_H = 7; // metres from one floor to the next
+export const FLOOR_H = 14; // metres from one floor to the next (room for the biggest monsters)
 // the Warden's level, and the level of the monsters on floor `f` (0 = the ground floor)
 export const wardenLevel = (site) => Math.min(800, Math.round(site.level * 1.3 + 15));
 export const floorLevel = (site, f) => Math.round(site.level + (wardenLevel(site) - 10 - site.level) * (f / site.floors));
