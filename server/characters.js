@@ -3,12 +3,15 @@ const db = require('./db');
 const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
+const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
 const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { ITEMS, EFFECTS } = require('../public/js/data/items.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
+const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
+const { cleanText } = require('../public/js/data/social.mjs');
 const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { CARD_RANKS } = require('../public/js/data/guildcard.mjs');
 const { VILLAGE_RACES } = require('../public/js/data/mobvillages.mjs');
@@ -208,6 +211,12 @@ function cleanItem(s) {
   }
   // the Blacksmith who forged it (their name stays on the piece); anything that isn't a name is dropped
   if (typeof s.by === 'string' && /^[\p{L}\p{N}_ '-]{1,24}$/u.test(s.by)) item.by = s.by;
+  // a weapon's own name from its smith, and its inlay; a name that isn't allowed is dropped
+  if (typeof s.nm === 'string' && ITEMS[s.id]?.kind === 'weapon' && tidyName(s.nm) === s.nm && nameShape(s.nm) && !cleanText(s.nm).includes('#')) item.nm = s.nm;
+  if (s.inl !== undefined) {
+    if (!INLAYS[s.inl] || ITEMS[s.id]?.kind !== 'weapon') return null;
+    item.inl = s.inl;
+  }
   // a coating a Blacksmith put on a weapon: its effect and the hits left
   if (s.coat !== undefined) {
     if (!EFFECTS[s.coat?.id] || int(s.coat?.hits, 1, 100) === null) return null;
@@ -342,6 +351,7 @@ async function saveProgress(accountId, p) {
   const storedLives = Number.isInteger(character.livesLeft) ? character.livesLeft : LIVES;
   const livesLeft = Math.min(storedLives, int(p.livesLeft ?? storedLives, 0, 1e9) ?? storedLives); // (an admin may give more than 3)
   const ageShift = character.level >= UNDYING_LEVEL && Number.isFinite(p.ageShift) && p.ageShift <= 0 && p.ageShift > -1e5 ? p.ageShift : (character.ageShift || 0);
+  const lifeSkills = p.lifeSkills === undefined ? (character.lifeSkills || {}) : cleanLifeSkills(p.lifeSkills);
   const growth = { work: int(p.growth?.work ?? 0, 0, 1e9) ?? 0, trials: int(p.growth?.trials ?? 0, 0, 1e6) ?? 0 };
   // a broken bone from a bad fall, and the treatments it has had (one a day)
   // a day pass bought at a city's inner gate: which ring, which city, until when (one day of the realm)
@@ -365,6 +375,9 @@ async function saveProgress(accountId, p) {
   const skillBar = (Array.isArray(p.skillBar) ? p.skillBar.slice(0, 6) : [])
     .filter((b) => SKILLS[b?.id] && (b.key === null || (typeof b.key === 'string' && /^[A-Za-z0-9]{1,20}$/.test(b.key))))
     .map((b) => ({ id: b.id, key: b.key }));
+  // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique' or 'mythic')
+  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || !!SKILLS[id]);
+  const barLook = { order: [...new Set(Array.isArray(p.barLook?.order) ? p.barLook.order.slice(0, 40).filter(barId) : [])], hide: [...new Set(Array.isArray(p.barLook?.hide) ? p.barLook.hide.slice(0, 40).filter(barId) : [])] };
   // Spells you know, and which one the attack key casts
   const spells = [...new Set((Array.isArray(p.spells) ? p.spells.slice(0, 100) : []).filter((id) => typeof id === 'string' && SPELLS[id]))];
   const spellPick = int(p.spellPick ?? 0, 0, 10) ?? 0;
@@ -408,7 +421,7 @@ async function saveProgress(accountId, p) {
       if (clean) petNames[item] = clean;
     }
   }
-  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

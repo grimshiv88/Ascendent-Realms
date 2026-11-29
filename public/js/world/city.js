@@ -429,49 +429,74 @@ export function buildCity(place, opts = {}) {
   });
   const open = quarters(g, S, solid, cx, cz, plan, ringRel);
 
-  // the Emperors' Castle on top of Castle Hill, north of the plaza: a great keep with four towers
+  // the Emperors' Castle on top of Castle Hill, north of the plaza: a keep in three tiers, each
+  // smaller than the one under it, with a great spire you can see from the whole city
   // (only the Central City has it)
   const CASTLE = monster ? { x: 1e6, z: 1e6 } : { ...CASTLE_SPOT, w: 30, d: 24 };
   let castleGrounds = null;
   if (!monster) {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: '#9a9284', roughness: 0.95 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#3a3e5a', roughness: 0.8 });
-    const k = new THREE.Group();
-    const keep = new THREE.Mesh(new THREE.BoxGeometry(CASTLE.w, 16, CASTLE.d), stoneMat);
-    keep.position.y = 8;
-    k.add(keep);
-    // battlements along the top
-    for (let x = -CASTLE.w / 2 + 1; x <= CASTLE.w / 2 - 1; x += 2.2) for (const z of [-CASTLE.d / 2, CASTLE.d / 2]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 0.8), stoneMat); m.position.set(x, 16.7, z); k.add(m); }
-    for (let z = -CASTLE.d / 2 + 1; z <= CASTLE.d / 2 - 1; z += 2.2) for (const x of [-CASTLE.w / 2, CASTLE.w / 2]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.4, 1.1), stoneMat); m.position.set(x, 16.7, z); k.add(m); }
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 24, 14), stoneMat);
-      t.position.set(x * CASTLE.w / 2, 12, z * CASTLE.d / 2);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(4, 7, 14), roofMat);
-      cone.position.set(x * CASTLE.w / 2, 27.5, z * CASTLE.d / 2);
-      k.add(t, cone);
-    }
-    // the great door, a sign over it and banners either side (on the side facing the plaza)
-    const doorMat = new THREE.MeshStandardMaterial({ color: '#4a2e1a', roughness: 0.8 });
-    const door = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 0.4), doorMat);
-    door.position.set(0, 3 + STEP_UP, CASTLE.d / 2 + 0.1);
+    const W = CASTLE.w, D = CASTLE.d;
+    const stoneMat = stoneWallMat('#9a9284'), trimMat = matOf('#6f685c', 0.95), roofMat = matOf('#3a3e5a', 0.8);
+    const goldMat = matOf('#d9b24a', 0.35, { metalness: 0.8 }), clothMat = matOf('#7a1a1a', 0.9);
+    const glassMat = matOf('#ffd98a', 0.4, { emissive: '#ffb84a', emissiveIntensity: 1.1 });
+    const k = new THREE.Group(), still = new THREE.Group();
+    k.add(still);
+    const put = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); still.add(o); return o; };
+    // one tier: a block w by d from y0 up h, a dark band and battlements round its top, and tall
+    // lit windows in every side but the bottom tier's front (the great door is there)
+    const tier = (w, d, y0, h, rows) => {
+      put(stoneBox(w, h, d), stoneMat, 0, y0 + h / 2, 0);
+      put(new THREE.BoxGeometry(w + 0.8, 0.9, d + 0.8), trimMat, 0, y0 + h - 0.45, 0);
+      for (let x = -w / 2 + 0.7; x <= w / 2 - 0.6; x += 2.2) for (const z of [-d / 2, d / 2]) put(new THREE.BoxGeometry(1.1, 1.4, 0.8), stoneMat, x, y0 + h + 0.7, z);
+      for (let z = -d / 2 + 0.7; z <= d / 2 - 0.6; z += 2.2) for (const x of [-w / 2, w / 2]) put(new THREE.BoxGeometry(0.8, 1.4, 1.1), stoneMat, x, y0 + h + 0.7, z);
+      for (const y of rows) {
+        for (let x = -w / 2 + 3; x <= w / 2 - 3; x += 4) { if (y0 > 0 || y > 12) put(new THREE.BoxGeometry(1, 2.6, 0.2), glassMat, x, y0 + y, d / 2); put(new THREE.BoxGeometry(1, 2.6, 0.2), glassMat, x, y0 + y, -d / 2); }
+        for (let z = -d / 2 + 3; z <= d / 2 - 3; z += 4) for (const x of [-w / 2, w / 2]) put(new THREE.BoxGeometry(0.2, 2.6, 1), glassMat, x, y0 + y, z);
+      }
+    };
+    // a round tower with a pointed roof and a gold tip
+    const tower = (x, z, r, y0, h, roof) => {
+      put(new THREE.CylinderGeometry(r, r * 1.1, h, 14), stoneMat, x, y0 + h / 2, z);
+      put(new THREE.CylinderGeometry(r * 1.18, r, 1.2, 14), trimMat, x, y0 + h - 0.6, z);
+      put(new THREE.ConeGeometry(r * 1.3, roof, 14), roofMat, x, y0 + h + roof / 2, z);
+      put(new THREE.SphereGeometry(0.35, 8, 6), goldMat, x, y0 + h + roof + 0.2, z);
+    };
+    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+    tier(W, D, 0, 22, [8, 15]);
+    tier(20, 16, 22, 16, [5, 11]);
+    tier(10, 10, 38, 20, [5, 11, 16]);
+    for (const [x, z] of corners) { tower(x * W / 2, z * D / 2, 4, 0, 34, 10); tower(x * 10, z * 8, 2.2, 22, 22, 6); }
+    // the spire on the great tower, and buttresses up the bottom tier's sides and back
+    put(new THREE.ConeGeometry(7.4, 18, 4), roofMat, 0, 67, 0).rotation.y = Math.PI / 4;
+    put(new THREE.CylinderGeometry(0.12, 0.12, 5, 6), goldMat, 0, 78, 0);
+    put(new THREE.SphereGeometry(0.7, 10, 8), goldMat, 0, 80.5, 0);
+    for (let x = -W / 2 + 5; x <= W / 2 - 5; x += 5) put(stoneBox(1.4, 17, 1.2), trimMat, x, 8.5, -D / 2 - 0.6);
+    for (let z = -D / 2 + 4; z <= D / 2 - 4; z += 4) for (const x of [-1, 1]) put(stoneBox(1.2, 17, 1.4), trimMat, x * (W / 2 + 0.6), 8.5, z);
+    // the great door in a stone arch, a sign over it and long banners either side (facing the plaza)
+    put(new THREE.BoxGeometry(4, 6, 0.4), matOf('#4a2e1a', 0.8), 0, 3 + STEP_UP, D / 2 + 0.1);
+    for (const sx of [-1, 1]) put(stoneBox(1, 7.4, 0.9), trimMat, sx * 2.6, 3.7 + STEP_UP, D / 2 + 0.3);
+    put(stoneBox(6.2, 1, 0.9), trimMat, 0, 6.6 + STEP_UP, D / 2 + 0.3);
+    for (const sx of [-7, 7]) { put(new THREE.BoxGeometry(2, 11, 0.1), clothMat, sx, 12.5, D / 2 + 0.15); put(new THREE.BoxGeometry(2.4, 0.3, 0.3), goldMat, sx, 18.1, D / 2 + 0.2); }
+    still.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ map: textTexture("The Emperors' Castle"), transparent: true }));
-    sign.position.set(0, 7.4 + STEP_UP, CASTLE.d / 2 + 0.25);
-    k.add(door, sign);
-    for (const sx of [-4, 4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5, 0.1), new THREE.MeshStandardMaterial({ color: '#7a1a1a' })); b.position.set(sx, 7, CASTLE.d / 2 + 0.2); k.add(b); }
-    k.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    sign.position.set(0, 8.6 + STEP_UP, D / 2 + 0.25);
+    k.add(sign);
     // turn it so the door faces the middle of the city
     const rot = Math.atan2(-CASTLE.x, -CASTLE.z);
     k.position.set(CASTLE.x, heightAt(cx + CASTLE.x, cz + CASTLE.z) - heightAt(cx, cz), CASTLE.z);
     k.rotation.y = rot;
     g.add(k);
-    boxColliders(cx + CASTLE.x, cz + CASTLE.z, CASTLE.w + 2, CASTLE.d + 2, rot, solid);
-    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const lx = x * CASTLE.w / 2, lz = z * CASTLE.d / 2;
-      solid.push({ x: cx + CASTLE.x + lx * Math.cos(rot) + lz * Math.sin(rot), z: cz + CASTLE.z - lx * Math.sin(rot) + lz * Math.cos(rot), r: 3.6, kind: 'wall', height: 24 });
-    }
-    const out = CASTLE.d / 2 + 2.2;
+    // solid all the way up, so nothing flies into a tier or comes down inside the keep
+    const baseY = heightAt(cx + CASTLE.x, cz + CASTLE.z), cr = Math.cos(rot), sr = Math.sin(rot);
+    const stone = (lx, lz, r, y, height) => solid.push({ x: cx + CASTLE.x + lx * cr + lz * sr, z: cz + CASTLE.z - lx * sr + lz * cr, r, kind: 'wall', y: baseY + y, height });
+    const block = (w, d, y, height) => { for (let lx = -w / 2 + 1; lx <= w / 2 - 0.9; lx += 2) for (let lz = -d / 2 + 1; lz <= d / 2 - 0.9; lz += 2) stone(lx, lz, 1.5, y, height); };
+    boxColliders(cx + CASTLE.x, cz + CASTLE.z, W + 2, D + 2, rot, solid, 22);
+    block(W - 2, D - 2, 0, 22); block(20, 16, 22, 16); block(10, 10, 38, 38);
+    for (const [x, z] of corners) { stone(x * W / 2, z * D / 2, 4.4, 0, 44); stone(x * 10, z * 8, 2.4, 22, 28); }
+    const out = D / 2 + 2.2;
     shops.push({ id: 'castle', name: "The Emperors' Castle", x: cx + CASTLE.x + out * Math.sin(rot), z: cz + CASTLE.z + out * Math.cos(rot), building: true });
-    castleGrounds = buildCastleGrounds(k, CASTLE, rot, cx, cz, solid, S);
+    castleGrounds = buildCastleGrounds(k, still, CASTLE, rot, cx, cz, solid, S);
+    mergeStill(still);
   }
 
   // the houses of the townsfolk: shacks in the Dump, town houses in the Common Quarter, manors
@@ -1104,14 +1129,14 @@ function colosseumBoard(fixed, x, y, z, fx, fz, solid, cx, cz) {
   solid.push({ x: cx + x, z: cz + z, r: 1.2, kind: 'wall', height: 2.7 });
 }
 
-function buildCastleGrounds(k, C, rot, cx, cz, solid, S) {
+function buildCastleGrounds(k, still, C, rot, cx, cz, solid, S) {
   const c = Math.cos(rot), s = Math.sin(rot);
   const ox = cx + C.x, oz = cz + C.z;
   const base = heightAt(ox, oz);
   const toWorld = (lx, lz) => ({ x: ox + lx * c + lz * s, z: oz - lx * s + lz * c });
   const toLocal = (x, z) => { const dx = x - ox, dz = z - oz; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; };
   const stone = matOf('#8a8274', 0.95), dark = matOf('#6a6458', 0.95), paving = matOf('#a49a86', 0.95);
-  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; k.add(o); return o; };
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; still.add(o); return o; };
   const put = (lx, lz, r, height, y = base) => { const w = toWorld(lx, lz); solid.push({ x: w.x, z: w.z, r, kind: 'wall', height, y }); };
   const { x0, x1, z0, z1, h, gate } = YARD;
   // the curtain wall, with merlons along its outer edge to shoot from behind
@@ -1203,7 +1228,20 @@ function buildCastleGrounds(k, C, rot, cx, cz, solid, S) {
 function walls(g, live, S, wallMat, cx, cz, solid) {
   const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const inGate = (a, R) => GATE_ANGLES.some((ga) => angleOff(a, ga) < GATE_HALF / R);
-  const ring = (R, height, thick) => {
+  const roofMat = matOf(S.tones[0][1], 0.8);
+  // a round wall tower with a pointed roof, h high
+  const tower = (a, R, r, h) => {
+    const x = Math.sin(a) * R, z = Math.cos(a) * R;
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.12, h, 12), wallMat);
+    t.position.set(x, h / 2, z);
+    t.castShadow = true;
+    const top = new THREE.Mesh(new THREE.ConeGeometry(r * 1.25, r * 1.4, 12), roofMat);
+    top.position.set(x, h + r * 0.7, z);
+    g.add(t, top);
+    solid.push({ x: cx + x, z: cz + z, r: r * 1.12, kind: 'wall', height: h });
+  };
+  // `every`: a tower each so many metres round the wall (none: only the gate towers)
+  const ring = (R, height, thick, every) => {
     const seg = 4;
     const n = Math.round((2 * Math.PI * R) / seg);
     for (let i = 0; i < n; i++) {
@@ -1219,18 +1257,13 @@ function walls(g, live, S, wallMat, cx, cz, solid) {
       if (i % 2 === 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, thick), wallMat); m.position.set(x, height + 0.55, z); m.rotation.y = a; g.add(m); }
       solid.push({ x: cx + x, z: cz + z, r: thick, kind: 'wall', height }, { x: cx + Math.sin(a + 1 / R) * R, z: cz + Math.cos(a + 1 / R) * R, r: thick, kind: 'wall', height });
     }
+    if (every) {
+      const count = Math.round((2 * Math.PI * R) / every);
+      for (let i = 0; i < count; i++) { const a = ((i + 0.5) / count) * Math.PI * 2; if (!GATE_ANGLES.some((ga) => angleOff(a, ga) < 14 / R)) tower(a, R + 1, 3.4, height + 7); }
+    }
     // a tower either side of each gate
     for (const ga of GATE_ANGLES) {
-      for (const side of [-1, 1]) {
-        const a = ga + side * ((GATE_HALF + 1.8) / R);
-        const t = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, height + 4, 12), wallMat);
-        t.position.set(Math.sin(a) * R, (height + 4) / 2, Math.cos(a) * R);
-        const top = new THREE.Mesh(new THREE.ConeGeometry(2.9, 3, 12), matOf(S.tones[0][1], 0.8));
-        top.position.set(t.position.x, height + 5.5, t.position.z);
-        t.castShadow = true;
-        g.add(t, top);
-        solid.push({ x: cx + t.position.x, z: cz + t.position.z, r: 2.6, kind: 'wall', height: height + 4 });
-      }
+      for (const side of [-1, 1]) tower(ga + side * ((GATE_HALF + 1.8) / R), R, 2.5, height + 5);
       // the arch over the gate
       const arch = new THREE.Mesh(new THREE.BoxGeometry(GATE_HALF * 2 + 1, 2, thick + 0.4), wallMat);
       arch.position.set(Math.sin(ga) * R, height - 1, Math.cos(ga) * R);
@@ -1238,8 +1271,8 @@ function walls(g, live, S, wallMat, cx, cz, solid) {
       g.add(arch);
     }
   };
-  ring(CITY_R, 9, 2);       // the outer fortress wall
-  ring(INNER_R, 7, 1.6);    // the inner wall
+  ring(CITY_R, 14, 2, 55);  // the outer fortress wall, with towers all the way round
+  ring(INNER_R, 9, 1.6);    // the inner wall
 
   // the moat: water between stone banks, all the way round between the walls
   const [m0, m1] = MOAT;
