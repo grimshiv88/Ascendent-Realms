@@ -1816,6 +1816,12 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .pet-order:focus-visible { outline: 2px solid #fff3cf; outline-offset: 2px; }
 .pet-fallen, .pet-free { margin: 8px 0; padding: 8px 10px; border: 1px solid #d2483a; border-radius: 4px; color: #ffd0c8; background: #2a0d08; }
 .pet-msg { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--gold-3); border-radius: 4px; color: #fff3cf; }
+.host-card { border-color: #2a6f66; }
+.host-souls { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.host-soul { padding: 8px 10px; border: 1px solid #23413c; border-radius: 4px; background: #08100f; display: grid; gap: 2px; }
+.host-soul.out { border-color: #2fae9c; }
+.host-soul.resting { opacity: 0.7; }
+.host-soul .pet-actions { margin: 4px 0 0; }
 
 /* The boss bar at the top middle of the screen (bossbar.js); the area name and messages make room for it */
 .boss-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(560px, calc(100% - 32px)); pointer-events: none; text-align: center; color: #f5e6c0; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9); }
