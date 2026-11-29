@@ -449,7 +449,7 @@ function startGame(character) {
   const skillBar = $('skill-bar');
   let barSig = '';
   function drawSkillBar() {
-    const sig = JSON.stringify([character.skillBar, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
+    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
@@ -1374,6 +1374,8 @@ function startGame(character) {
     if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
+    if ((v = t('data-barmove')) != null) { game.moveBarSkill(v, Number(e.target.closest('[data-dir]').dataset.dir)); drawPanel(); return; }
+    if ((v = t('data-barhide')) != null) { const was = game.barEntries().find((x) => x.id === v)?.hidden; game.toggleBarSkill(v); ui.skillMsg = was ? 'Shown on the skill bar again.' : 'Hidden from the skill bar. Its key still works.'; drawPanel(); return; }
     if ((v = t('data-store')) != null) { game.storeSkill(v); ui.skillMsg = `${SKILLS[v].name} stored.`; drawPanel(); return; }
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }

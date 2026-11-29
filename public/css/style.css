@@ -742,6 +742,16 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sk-btn kbd { position: absolute; right: 3px; bottom: 2px; font: 700 0.7rem 'Oswald', sans-serif; color: #f2b51e; text-shadow: 0 0 3px #000; }
 .sk-btn .sk-cool { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0, 0, 0, 0.65); pointer-events: none; }
 .sk-btn .sk-time { position: absolute; inset: 0; display: grid; place-items: center; font: 700 1.05rem 'Oswald', sans-serif; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
+/* (display: grid above beats the plain `hidden` attribute, which left the last 0.1 / 0.0 stuck on a ready skill) */
+.sk-btn .sk-time[hidden] { display: none; }
+/* arranging the bottom skill bar in the Skills window */
+.bar-look { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.bar-look .sk-row { padding: 6px 10px; }
+.bar-look .sk-row.bl-hidden { opacity: 0.55; }
+.bar-look .bl-btns { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+.bar-look .bl-move { width: 34px; height: 34px; padding: 0; font-size: 1rem; }
+.bar-look .bl-move:disabled { opacity: 0.3; cursor: default; }
+.bar-look .bl-pos { min-width: 22px; text-align: center; color: #d8b56a; font: 700 0.95rem 'Oswald', sans-serif; }
 .sk-btn.no-sp { filter: grayscale(0.8) brightness(0.7); }
 @media (pointer: coarse) {
   #skill-bar { gap: 6px; bottom: 14px; }

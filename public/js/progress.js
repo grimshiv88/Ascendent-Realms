@@ -83,6 +83,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
   // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
   c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
+  // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
+  c.barLook = { order: Array.isArray(c.barLook?.order) ? c.barLook.order.filter((id) => typeof id === 'string') : [], hide: Array.isArray(c.barLook?.hide) ? c.barLook.hide.filter((id) => typeof id === 'string') : [] };
   c.skillPicks ??= Math.max(0, Math.floor(c.level / UPGRADE_EVERY) - c.skills.length);
   // skills are given, not chosen: any still waiting are handed out now
   while (c.skillPicks > 0 && giveSkill(c));
@@ -160,7 +162,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
   });
 
   // worn gear doesn't take up room in the bag
@@ -1005,6 +1007,29 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     storeSkill(id) { c.skillBar = c.skillBar.filter((b) => b.id !== id); changed('skills'); },
+    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill, then the ready skills)
+    barEntries() {
+      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...c.skillBar.map((b) => b.id)];
+      const at = (id) => { const i = c.barLook.order.indexOf(id); return i < 0 ? 1e3 + ids.indexOf(id) : i; };
+      return ids.sort((a, b) => at(a) - at(b)).map((id) => ({ id, hidden: c.barLook.hide.includes(id) }));
+    },
+    // move a button one place left (-1) or right (+1) on the bar
+    moveBarSkill(id, dir) {
+      const order = this.barEntries().map((e) => e.id);
+      const i = order.indexOf(id), j = i + dir;
+      if (i < 0 || j < 0 || j >= order.length) return false;
+      [order[i], order[j]] = [order[j], order[i]];
+      // (ids no longer on the bar are kept at the end, so a skill put back in storage and readied again keeps its place)
+      c.barLook.order = [...order, ...c.barLook.order.filter((x) => !order.includes(x))].slice(0, 40);
+      changed('skills');
+      return true;
+    },
+    // hide a button from the bar (its key still works), or show it again
+    toggleBarSkill(id) {
+      const h = c.barLook.hide;
+      c.barLook.hide = h.includes(id) ? h.filter((x) => x !== id) : [...h, id].slice(-40);
+      changed('skills');
+    },
     // any key the game doesn't already use; a key taken by another skill moves to this one
     setSkillKey(id, code) {
       if (FIXED_KEYS.includes(code) || actionFor(code)) return 'reserved';
