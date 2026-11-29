@@ -47,7 +47,8 @@ function checkAppraisalNow() {
   characters.keepAppraisalHeld().catch((e) => console.error('appraisal check:', e));
 }
 
-app.get('/api/health', async (req, res) => res.json({ ok: true, now: Date.now(), mail: mail.ready(), voice: voice.ready(), live: !!presence.liveConfig() }));
+// (`server` says the game runs on its own always-on server, with the live connection at /live)
+app.get('/api/health', async (req, res) => res.json({ ok: true, now: Date.now(), mail: mail.ready(), voice: voice.ready(), live: !!(liveServer || presence.liveConfig()), server: !!liveServer, ...(liveServer ? { players: liveServer.hub.count() } : {}) }));
 
 app.post('/api/signup', async (req, res) => {
   const result = await auth.signUp(req.body || {});
@@ -305,10 +306,15 @@ app.post('/api/voice/pass', requireAccount, async (req, res) => {
 
 // Seeing other players: report where you are, hear who is close by (see server/presence.js)
 app.post('/api/presence', requireAccount, answer(async (body, acc) => {
-  const r = await presence.report(acc, body, Date.now(), require('./staff').canBoard(require('./staff').access(acc)));
+  const r = await presence.report(acc, body, Date.now(), require('./staff').canBoard(require('./staff').access(acc)), !liveServer);
   // and the Colosseum: your fights and challenges, a fight you watch, and who holds the No.1 medal
   const fights = await arena.status(acc, body).catch((e) => { console.error('arena:', e); return null; });
   if (fights?.champion) for (const p of r.players) p.medal = p.id === fights.champion.id;
+  // on the game's own server, players near you come through the live connection instead
+  if (liveServer) {
+    if (fights) liveServer.hub.setChampion(fights.champion?.id ?? null);
+    if (body.wantLive) r.server = LIVE.PATH;
+  }
   return { ...r, arena: fights };
 }));
 
@@ -331,10 +337,69 @@ app.post('/api/signout', async (req, res) => {
 
 module.exports = app;
 
-// Run directly (npm start) it listens on a port; on Vercel the same app is used by api/index.js.
+// ---------- the game's own always-on server ----------
+// Run directly (npm start, or the Docker image) it listens on a port and also runs the live world
+// (server/live/): every player keeps one open connection, moves are checked, and players near each
+// other see each other about 20 times a second. On Vercel the same app is used by api/index.js,
+// without the live world (the game then falls back to the slower way).
+const LIVE = require('../public/js/data/livenet.mjs');
+let liveServer = null;
+
+// the live connection signs in with the same token as the rest of the game
+async function liveSignIn(token) {
+  const row = await auth.accountRow(token);
+  if (!row) return { error: 'Not signed in.' };
+  const ban = auth.banned(row);
+  if (ban) return { error: ban, banned: true };
+  if (auth.mustVerify(row)) return { error: 'Please confirm your email first.' };
+  const staff = require('./staff').access(row);
+  // (an admin's own powers let them fly fast and teleport, so their moves are not checked)
+  return { account: { id: row.id, username: row.username }, staff: !!staff && (staff.owner || staff.perms.some((p) => ['speed', 'teleport', 'fly'].includes(p))) };
+}
+async function liveAllowed(id) {
+  const row = await db.get('SELECT banned_until, ban_reason FROM accounts WHERE id = ?', id);
+  return !!row && !auth.banned(row);
+}
+// a player whose moves keep being impossible: written in the admins' log (at most every 10 minutes each)
+function liveFlag(p, why) {
+  console.warn(`live: ${p.name} (#${p.id}) ${why}`);
+  admin.log({ username: 'Anti-cheat' }, 'impossible moves', p.name, `${why}; ${p.strikes.length} refused in a minute at ${Math.round(p.x)}, ${Math.round(p.z)} (${p.place})`).catch(() => {});
+}
+
+function serve(port = Number(process.env.PORT) || 3000) {
+  if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+  const server = require('node:http').createServer(app);
+  // (players keep their connection open; idle ones are closed by the live world's own checks)
+  server.keepAliveTimeout = 65000;
+  if (process.env.LIVE_OFF !== '1') {
+    liveServer = require('./live/socket').startLive({
+      server, signIn: liveSignIn, stillAllowed: liveAllowed, onFlag: liveFlag,
+      origins: (process.env.LIVE_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
+      trustProxy: process.env.TRUST_PROXY === '1',
+    });
+  }
+  // (Vercel's timer calls /api/arena/tick for the championship's draw; here the server does it itself)
+  const cup = setInterval(() => arena.tick().catch((e) => console.error('arena tick:', e)), 5 * 60 * 1000);
+  cup.unref();
+  // an update or restart: players are told, saves in flight finish, then the server stops
+  const stop = () => {
+    console.log('Stopping...');
+    clearInterval(cup);
+    liveServer?.stop();
+    server.close(() => db.end().finally(() => process.exit(0)));
+    setTimeout(() => process.exit(0), 8000).unref();
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  return new Promise((resolve) => server.listen(port, () => {
+    console.log(`Ascendant Realms running at http://localhost:${port}${liveServer ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
+    resolve(server);
+  }));
+}
+module.exports.serve = serve;
+
 if (require.main === module) {
-  const port = Number(process.env.PORT) || 3000;
   db.ready()
-    .then(() => app.listen(port, () => console.log(`Ascendant Realms running at http://localhost:${port}`)))
+    .then(() => serve())
     .catch((e) => { console.error('Could not reach the database:', e.message); process.exit(1); });
 }

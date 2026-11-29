@@ -41,13 +41,19 @@ Every change pushed to `main` goes live by itself. No secret key is ever kept in
 
 The tables have Row Level Security switched on with no rules, so Supabase's public web API can't read or change them. Only the game's own server can.
 
+## Playing it on your own always-on server (no lag)
+
+On a server of your own the game runs all the time with a live world: every player keeps one open
+connection, every move is checked, and players near each other see each other 20 times a second.
+Accounts and saves stay in Supabase. Docker setup, server specs and updating: [deploy/SERVER.md](deploy/SERVER.md).
+
 ## Running it on your computer
 
 1. Install [Node.js](https://nodejs.org) version 22 (22.12 or newer).
 2. In this folder, run `npm install`.
 3. Point it at a Postgres database (a Supabase project, or one on your computer), for example
    `DATABASE_URL=postgres://user:pass@localhost:5432/ascendant npm start`.
-4. Open http://localhost:3000 in your browser.
+4. Open http://localhost:3000 in your browser. (The live world runs too; `npm test` checks it.)
 
 ## Admin board
 

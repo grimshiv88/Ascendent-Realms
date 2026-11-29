@@ -3370,6 +3370,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
     },
     showOthers: (list) => others.show(list),
+    // the game's server refused a move (further than anyone could go): back where it has you
+    putBack(x, y, z) { pos.set(x, y, z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true; },
     moveOther: (m) => others.move(m),
     // ---------- the Colosseum (see arenaui.js) ----------
     // the other fighter, for your blows to find; a fighter is kept on the sand during a fight

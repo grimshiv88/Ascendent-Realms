@@ -105,7 +105,8 @@ async function today(since, now = Date.now()) {
 }
 
 // POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet? } -> { players: [...] }
-async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
+// (`others` false: the live connection tells the game who is near, so only the spot is kept)
+async function report(acc, body = {}, now = Date.now(), isAdmin = false, others = true) {
   const me = P.cleanSpot(body);
   const look = P.cleanBody(body.body);
   const pet = P.cleanPet(body.pet);
@@ -115,7 +116,7 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
         heading = EXCLUDED.heading, speed = EXCLUDED.speed, place = EXCLUDED.place, pose = EXCLUDED.pose,
         body = COALESCE(EXCLUDED.body, presence.body), pet = EXCLUDED.pet, at = EXCLUDED.at`,
   acc.id, acc.username, me.x, me.y, me.z, me.heading, me.speed, me.place, me.pose, look ? JSON.stringify(look) : null, pet ? JSON.stringify(pet) : null, now);
-  const rows = await db.all(`SELECT account_id, name, x, y, z, heading, speed, pose, body, pet FROM presence
+  const rows = !others ? [] : await db.all(`SELECT account_id, name, x, y, z, heading, speed, pose, body, pet FROM presence
       WHERE account_id != ? AND at > ? AND place = ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
       ORDER BY (x - ?) * (x - ?) + (z - ?) * (z - ?) LIMIT ?`,
   acc.id, now - P.GONE_MS, me.place, me.x - P.SEE_FAR, me.x + P.SEE_FAR, me.z - P.SEE_FAR, me.z + P.SEE_FAR,
@@ -128,7 +129,7 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
   return {
     ok: true,
     me: acc.id,
-    ...(body.wantLive ? { live: liveConfig() } : {}),
+    ...(body.wantLive && others ? { live: liveConfig() } : {}),
     ...(isAdmin ? { online: await onlineCount(now) } : {}),
     players: rows.map((r) => ({
       id: r.account_id, name: r.name, x: r.x, y: r.y, z: r.z, heading: r.heading, speed: r.speed, pose: r.pose,

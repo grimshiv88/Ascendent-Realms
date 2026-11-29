@@ -1800,10 +1800,36 @@ function startGame(character) {
     presenceOn = true;
     const P = await import('./data/presence.mjs');
     let sentSig = '', sentAt = 0, busy = false;
-    // live movement: about 10 updates a second between players close by (see live.js)
-    let live = null, liveAsked = false;
+    // live movement: about 10 updates a second between players close by (see live.js), or with the
+    // game's own server, one open connection that carries everything 20 times a second
+    let live = null, liveAsked = false, ownServer = false;
     const startLiveMoves = async (r) => {
-      if (!r.live || !r.me || typeof WebSocket === 'undefined') return;
+      if (typeof WebSocket === 'undefined') return;
+      if (r.server) {
+        const { startGameServer } = await import('./live.js');
+        ownServer = true;
+        live = startGameServer(api.liveToken(), {
+          onMove: (m) => world?.moveOther(m),
+          onPlayers: (list) => { world?.showOthers(list); ui.nearPlayers = list; },
+          onAct: (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); },
+          // a move the server refused (further than anyone could go): back where the server has you
+          onFix: (m) => world?.putBack(m.x, m.y, m.z),
+          onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
+        });
+        liveRef = live;
+        let bodyAt = 0;
+        setInterval(() => {
+          if (!world || document.visibilityState === 'hidden') return;
+          const spot = world.presence();
+          const ring = arena?.place();
+          if (ring) spot.place = ring;
+          // (your look is checked for changes once a second: new gear shows to others in a moment)
+          if (performance.now() - bodyAt > 1000) { bodyAt = performance.now(); live.body(myBody()); }
+          live.update(spot);
+        }, 25);
+        return;
+      }
+      if (!r.live || !r.me) return;
       const { startLive } = await import('./live.js');
       live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
       liveRef = live;
@@ -1853,10 +1879,11 @@ function startGame(character) {
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
           if (r.preview) return; // the preview page has nobody else in it
-          world.showOthers(r.players || []);
-          ui.nearPlayers = r.players || [];
+          // (on the game's own server, who is near comes through the live connection instead)
+          if (!ownServer) { world.showOthers(r.players || []); ui.nearPlayers = r.players || []; }
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }
-          if (r.players?.length) wait = live?.on ? P.POLL_LIVE_MS : P.POLL_MS;
+          if (ownServer) wait = P.POLL_SERVER_MS;
+          else if (r.players?.length) wait = live?.on ? P.POLL_LIVE_MS : P.POLL_MS;
           if (r.online != null) showOnline(r.online);
           arena?.take(r.arena);
           if (arena?.fast()) wait = 600; // a fight on: both HP bars keep up
