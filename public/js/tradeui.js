@@ -50,7 +50,7 @@ export function createTrade(ctx) {
     for (const f of view.finished) {
       if (game.takeTrade(f.id, f.give, f.get)) {
         ctx.say(`Trade with ${f.with} done. You got ${words(f.get)}.`);
-        msg = `Done! You gave ${words(f.give)} and got ${words(f.get)}.`; bad = false;
+        msg = `Done! You gave ${words(f.give)} and got ${words(f.get)}${f.tax ? ` (after ${money(f.tax)} in tax)` : ''}.`; bad = false;
         await Promise.resolve(game.saveNow()).catch(() => {});
         ctx.onTraded?.();
       }
@@ -158,7 +158,7 @@ export function createTrade(ctx) {
       const side = (o, yours) => `${o.items.map((it) => row(it, yours ? `<span class="bank-btns">${!it.uid && it.n > 1 ? `<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(it))}" ${dis}>−1</button>` : ''}<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(it))}" data-all ${dis}>Take back</button></span>` : '')).join('')}
         ${o.coins ? `<div class="estate-row"><span>🪙 ${money(o.coins)}</span></div>` : ''}${!o.items.length && !o.coins ? '<p class="sys-hint">Nothing yet.</p>' : ''}`;
       const tick = (yes, who) => `<p class="trade-ok${yes ? ' yes' : ''}">${yes ? `✓ ${who} confirmed` : `${who} ${who === 'You' ? 'have' : 'has'} not confirmed`}</p>`;
-      body = `<div class="trade-sides">
+      body = `${t.duty?.rate ? `<p class="sys-hint">You are trading on the land of <b>${esc(t.duty.nation)}</b>: ${t.duty.rate}% of the coins you receive goes to its vault.</p>` : ''}<div class="trade-sides">
           <section><h3 class="sys-sub">You give</h3>${side(t.mine, true)}${tick(t.iConfirmed, 'You')}</section>
           <section><h3 class="sys-sub">${esc(t.with)} gives</h3>${side(t.theirs, false)}${tick(t.theyConfirmed, esc(t.with))}</section>
         </div>

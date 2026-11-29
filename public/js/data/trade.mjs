@@ -166,6 +166,10 @@ export function sides(t, me) {
   return { give: t.offers[side], get: t.offers[side === 'a' ? 'b' : 'a'] };
 }
 
+// The coins each player is about to receive: { name: coins }. A trade on a nation's land (`t.soil`,
+// set when the trade opens) pays that nation's tax out of them: `t.cut` is { name: coins kept back }.
+export const coinsGot = (t) => ({ [t.a]: t.offers.b.coins, [t.b]: t.offers.a.coins });
+
 // What a player's game is shown: their trade going on, requests waiting for them, and finished
 // trades whose goods they haven't taken yet
 export function view(s, me, now) {
@@ -175,14 +179,17 @@ export function view(s, me, now) {
   if (t) {
     const side = sideOf(t, me), other = side === 'a' ? 'b' : 'a';
     trade = {
-      id: t.id, with: otherOf(t, me), state: t.state, asker: same(t.a, me), v: t.v, since: t.at,
+      id: t.id, with: otherOf(t, me), state: t.state, asker: same(t.a, me), v: t.v, since: t.at, soil: t.soil || null,
       mine: t.offers[side], theirs: t.offers[other], iConfirmed: !!t.ok[side], theyConfirmed: !!t.ok[other],
     };
   }
   return {
     trade,
     asks: s.list.filter((x) => x.state === 'asked' && same(x.b, me)).map((x) => ({ id: x.id, from: x.a, at: x.at })),
-    finished: s.list.filter((x) => x.state === 'done' && sideOf(x, me) && !x.taken?.[sideOf(x, me)]).map((x) => ({ id: x.id, with: otherOf(x, me), ...sides(x, me) })),
+    finished: s.list.filter((x) => x.state === 'done' && sideOf(x, me) && !x.taken?.[sideOf(x, me)]).map((x) => {
+      const { give, get } = sides(x, me), tax = x.cut?.[low(me)] || 0;
+      return { id: x.id, with: otherOf(x, me), give, get: { ...get, coins: get.coins - tax }, tax };
+    }),
   };
 }
 

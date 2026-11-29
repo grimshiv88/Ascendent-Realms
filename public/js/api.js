@@ -1379,6 +1379,50 @@ export async function groupsAct(body) {
   return request('api/groups', { method: 'POST', body });
 }
 
+// ---------- the governments of the nations (see data/nations.mjs) ----------
+// Preview: they live with the parties and guilds; the castle is looked for among the plots this
+// browser knows, and the player's place is where they were last saved.
+const builtKeys = (B, emperor) => new Set(previewLand.all().filter((p) => p.owner === emperor).flatMap((p) => p.pieces || []).map(B.pieceKey));
+export async function nationsList() {
+  if (await isPreviewMode()) {
+    const N = await import('./data/nations.mjs');
+    await previewSocial.sync();
+    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, previewMe().username) };
+  }
+  return request('api/nations');
+}
+// body: { op, nation, ... }
+export async function nationsAct(body) {
+  if (await isPreviewMode()) {
+    const [N, B] = await Promise.all([import('./data/nations.mjs'), import('./data/building.mjs')]);
+    await previewSocial.sync();
+    const me = previewMe(), d = previewSocial.load();
+    const target = d.groups && N.nationById(d.groups, body.nation);
+    if (!target) throw new Error('There is no such nation.');
+    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor) });
+    if (r.error) throw poor(r.error, r.need ?? null);
+    d.groups.t = Date.now();
+    previewSocial.save(d);
+    const coins = updatePreviewAccount((acc) => { acc.character.coins += r.delta || 0; return acc.character.coins; });
+    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username) };
+  }
+  return request('api/nations', { method: 'POST', body });
+}
+// Preview: the nation (with a government) on whose land the player was last saved, and its tax on a trade
+async function previewSoil(me) {
+  const [N, { plotOf }] = await Promise.all([import('./data/nations.mjs'), import('./data/world-layout.mjs')]);
+  const at = me.character?.location;
+  if (!Number.isFinite(at?.x)) return null;
+  const { ix, iz } = plotOf(at.x, at.z);
+  const plot = previewLand.all().find((p) => p.ix === ix && p.iz === iz);
+  return (plot && N.nationOfEmperor(previewSocial.load().groups || {}, plot.owner)?.id) || null;
+}
+async function previewTradeSeen(T, s, name, now) {
+  const v = T.view(s, name, now);
+  if (v.trade?.soil) v.trade.duty = (await import('./data/nations.mjs')).dutyView(previewSocial.load().groups || {}, v.trade.soil, name);
+  return v;
+}
+
 // ---------- trading between players (see data/trade.mjs) ----------
 // Preview: the trades are one small document of their own in the page's database, written at once
 // after each change (not on the 2.5 s delay the rest of the social data uses). The two players
@@ -1425,7 +1469,7 @@ export async function tradeView() {
   if (await isPreviewMode()) {
     const T = await import('./data/trade.mjs');
     await previewTrades.sync();
-    return { ok: true, ...T.view(previewTrades.load() || T.emptyTrades(), previewMe().username, Date.now()) };
+    return { ok: true, ...(await previewTradeSeen(T, previewTrades.load() || T.emptyTrades(), previewMe().username, Date.now())) };
   }
   return request('api/trade');
 }
@@ -1443,7 +1487,11 @@ export async function tradeAct(body) {
       const t = previewSocial.find(body.name);
       if (t && !t.character) throw new Error(`${t.username} has no character yet.`);
       r = T.ask(s, me.username, t?.username || null, now);
-    } else if (body.action === 'answer') r = T.answer(s, me.username, id, body.accept === true, now);
+    } else if (body.action === 'answer') {
+      r = T.answer(s, me.username, id, body.accept === true, now);
+      const soil = r.trade && await previewSoil(me); // a trade on a nation's land pays that nation's tax
+      if (soil) r.trade.soil = soil;
+    }
     else if (body.action === 'offer') {
       r = T.cleanOffer(body.offer, (x) => (ITEMS[x?.id] && Number.isInteger(x.n) && x.n >= 1 ? { ...x } : null));
       if (!r.error) r = T.canGive(me.character, r.offer).error ? T.canGive(me.character, r.offer) : T.setOffer(s, me.username, id, r.offer, now);
@@ -1458,13 +1506,18 @@ export async function tradeAct(body) {
         if (T.bagAfter(other.character, get, give) > 30) throw new Error(`${other.username}'s bag has no room for all of that.`);
       }
       r = T.confirm(s, me.username, id, body.v, now);
+      if (r.done && r.trade.soil) {
+        const N = await import('./data/nations.mjs');
+        const d = previewSocial.load(), n = d.groups && N.nationById(d.groups, r.trade.soil);
+        if (n) { r.trade.cut = N.takeDuty(d.groups, n, T.coinsGot(r.trade), now); d.groups.t = now; previewSocial.save(d); }
+      }
     } else if (body.action === 'cancel') r = T.cancel(s, me.username, id, now);
     else if (body.action === 'taken') r = T.taken(s, me.username, id, now);
     else r = { error: 'Do what?' };
     if (r.error) throw new Error(r.error);
     s.t = now;
     await previewTrades.save(s);
-    return { ok: true, done: !!r.done, ...T.view(s, me.username, now) };
+    return { ok: true, done: !!r.done, ...(await previewTradeSeen(T, s, me.username, now)) };
   }
   return request('api/trade', { method: 'POST', body });
 }

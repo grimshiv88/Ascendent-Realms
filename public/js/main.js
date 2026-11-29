@@ -43,6 +43,7 @@ import { SPELLS, spellName } from './data/spells.mjs';
 import { renderIdCard } from './idcard.js';
 import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
+import { renderNations, nationRequest } from './nationui.js';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
@@ -443,6 +444,9 @@ function startGame(character) {
   // who may use the castle's private portal: the castle's own people, and admins
   const portalRights = () => ({ ...castleRights(), admin: !!ui.isAdmin || !!(myAccount?.powers || []).length });
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
+  // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
+  function loadNations() { api.nationsList().then((v) => { ui.nations = v; if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
+  const passports = () => (ui.nations?.nations || []).filter((n) => n.role).map((n) => n.name);
   // ---------- cults and the Order of the Dawn ----------
   // Missions are counted here (kills near towns, kills by night, a night visit to a village waystone)
   // and kept in this browser until done.
@@ -514,6 +518,7 @@ function startGame(character) {
     }
   }
   loadGroups();
+  loadNations();
   loadRooms();
   setInterval(loadGroups, 20000);
   function loadRooms() { api.roomsList().then((r) => takeRentals(r.rentals)).catch(() => {}); }
@@ -824,14 +829,15 @@ function startGame(character) {
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
     else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy });
+    else if (name === 'nations') renderNations(overlay, ui.nations, { pick: ui.nationPick, message: ui.nationMsg, busy: ui.nationBusy, here: world?.here() });
     else if (name === 'rooms') renderRooms(overlay, game, { rentals: ui.rentals, pick: ui.roomPick, message: ui.roomMsg, busy: ui.roomBusy, castle: !!ui.roomsCastle, emperor: !!ui.groups?.nation });
     else if (name === 'appraise') renderAppraise(overlay, game, ui.appraise || {});
     else if (name === 'colosseum') arena?.render(overlay);
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
     else if (name === 'academy') renderAcademy(overlay, game, { school: ui.academySchool, message: ui.academyMsg || '' });
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
-    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, perks: passPerks() });
-    else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, perks: passPerks(), message: ui.cityGateMsg || '' });
+    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
+    else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks(), message: ui.cityGateMsg || '' });
     else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
@@ -894,6 +900,7 @@ function startGame(character) {
     ui.forgeAt = null; // the forge you stand at: 'own' | 'public' (set after the window opens)
     ui.shopMsg = ''; ui.smithMsg = ''; ui.questMsg = ''; ui.passwordMsg = ''; ui.acct = {}; ui.skillMsg = ''; ui.binding = null; ui.bindingControl = null; ui.clash = null; ui.controlMsg = '';
     if (name === 'groups') { ui.groupMsg = ''; loadGroups(); }
+    if (name === 'nations') { ui.nationMsg = ''; ui.nationPick = null; loadNations(); }
     if (name === 'trade') trade?.opened();
     if (name === 'cult') { ui.cultMsg = ''; loadCult(); }
     if (name === 'family') { ui.familyMsg = ''; loadFamily(); }
@@ -1409,6 +1416,27 @@ function startGame(character) {
       for (const i of overlay.querySelectorAll('[data-password] input')) i.type = on ? 'text' : 'password';
       btn.setAttribute('aria-pressed', String(on));
       btn.textContent = on ? 'Hide' : 'Show';
+      return;
+    }
+    if (t('data-open-nations') != null) { openPanel('nations'); return; }
+    if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
+    if ((v = t('data-nation-op')) != null) {
+      const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
+      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?' }[v];
+      if (sure && !confirm(sure)) return;
+      ui.nationBusy = true; drawPanel();
+      (async () => {
+        try {
+          // so the server sees your latest coins and where you stand
+          await game.saveNow();
+          if (world) await api.saveLocation(world.here()).catch(() => {});
+          const r = await api.nationsAct(body);
+          game.setCoins(r.coins);
+          ui.nations = r;
+          ui.nationMsg = r.text;
+        } catch (err) { ui.nationMsg = err.message; }
+        ui.nationBusy = false; drawPanel();
+      })();
       return;
     }
     if (t('data-open-groups') != null) { ui.groupMsg = ''; loadGroups(); openPanel('groups'); return; }
