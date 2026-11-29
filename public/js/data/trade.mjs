@@ -6,6 +6,8 @@
 // a small record; nothing moves until both have confirmed. Then each player's game takes out what
 // they gave and puts in what they got (and remembers the trade's id, so it never happens twice).
 
+import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
+
 export const TRADE_NEAR = 10;          // metres: you trade with someone standing close to you
 export const ASK_MS = 60 * 1000;       // an unanswered request to trade lapses after a minute
 export const IDLE_MS = 10 * 60 * 1000; // a trade nobody touches for ten minutes is called off
@@ -76,6 +78,7 @@ export function cleanOffer(o, cleanItem) {
   for (const raw of o.items) {
     const it = cleanItem(raw);
     if (!it) return { error: 'Bad item in the offer.' };
+    if (isArtifact(it.id)) return { error: ARTIFACT_NO };
     if (it.uid) it.n = 1;
     if (items.some((x) => (it.uid ? x.uid === it.uid : !x.uid && x.id === it.id))) return { error: 'The same thing is on the table twice.' };
     items.push(it);

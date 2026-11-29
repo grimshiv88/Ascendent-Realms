@@ -16,6 +16,7 @@ import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRa
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
 import { ITEMS } from './data/items.mjs';
+import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
 import { qualityName } from './data/forging.mjs';
@@ -331,6 +332,7 @@ function startGame(character) {
       if (type === 'level') { world?.say(`Level ${data}!`, 'exp'); showArea(`Level ${data}! New Stat Points and a purse of coins.`); }
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
       if (type === 'no-funds') noFunds(data.need);
+      if (type === 'artifact-stays') showArea(ARTIFACT_NO);
       if (type === 'rank-due') climbRank();
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
@@ -860,7 +862,7 @@ function startGame(character) {
       ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, portalRights()) };
       renderMap(overlay, () => world?.position(), [], { plots: ui.myPlots || [], caves: [] }, null, ui.trip, null, { know: mapExtra.know });
     }
-    else if (name === 'rankings') renderRankings(overlay, ui.top, character.name, ui.courts || []);
+    else if (name === 'rankings') renderRankings(overlay, ui.top, character.name, ui.courts || [], ui.legends || []);
     else if (name === 'cult') renderCult(overlay, character, ui.cult, { message: ui.cultMsg || '', counts: missionCount });
     else if (name === 'challenge' && ui.challengeCourt) renderChallenge(overlay, ui.challengeCourt, character.name, ui.challengeMsg || '');
     else if (name === 'cave' && ui.atCave) {
@@ -899,7 +901,8 @@ function startGame(character) {
     if (name === 'rankings') {
       ui.top = null;
       game.saveNow();
-      api.topPlayers().then((r) => { ui.top = r.players; }).catch(() => { ui.top = []; })
+      api.artifactsList().then((r) => { ui.legends = r.artifacts; }).catch(() => {})
+        .then(() => api.topPlayers()).then((r) => { ui.top = r.players; }).catch(() => { ui.top = []; })
         .then(() => { if (overlay.dataset.panel === 'rankings') drawPanel(); });
     }
     drawPanel();
@@ -1859,6 +1862,16 @@ function startGame(character) {
         drawHud();
         const own = data && (ui.caves || []).find((q) => q.cave === data.id);
         if (data && game.caveCleared(data.id) && !own) showArea(`You beat this cave's boss: you can buy ${data.name} (tap its name under your bars).`);
+      }
+      // a guardian fell (a great beast, a Keeper of the Hoard, a Warden, a boss, a secret chest): if
+      // an artifact still rests with it, it is yours now (see data/artifacts.mjs)
+      if (type === 'guard-beaten') {
+        const id = artifactOfGuard(data);
+        if (id) Promise.resolve(game.saveNow()).then(() => api.artifactClaim(id)).then((r) => {
+          if (r.won) { game.bearArtifacts(r.held); showArea(`✦ ${ITEMS[id].name} is yours! There is only one in the whole world, and you bear it now. Look at it in your bag.`); }
+          else if (!r.mine) showArea(`${ITEMS[id].name} once rested here, but it is gone: ${r.bearer} bears it now.`);
+        }).catch((e) => showArea(e.message));
+        return;
       }
       if (type === 'cave-boss') showArea(`You beat the boss of the ${data.name}! Open its chest, and the cave can now be bought up top.`);
       if (type === 'king-slain') {

@@ -262,6 +262,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       say(`${title} is beaten! You take the treasure: +${money(coins)}${s.kind === 'camp' ? '. The warband will strike camp and move on' : ''}`, 'exp');
       onEvent?.('chest', { coins, items: loot.items.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`) });
       onEvent?.('cleared', { what: s.kind === 'tower' ? 'tower' : 'den' });
+      onEvent?.('guard-beaten', `${s.kind}:${s.id}`);
     };
     if (s.kind === 'tower') {
       const T = s.theme;
@@ -325,6 +326,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const next = b.floor === S.bosses.length ? 'the Throne Hall' : `Floor ${b.floor + 1}`;
         say(`${b.title} has fallen! The stair up to ${next} is open`, 'exp');
         onEvent?.('floor-boss', { race, floor: b.floor, title: b.title });
+        if (b.room === 'The Treasury') onEvent?.('guard-beaten', `castle:${race}`);
       };
     });
     // the Overlords stand either side of the carpet before the throne, at the top of the keep
@@ -985,6 +987,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       else if (what === 'wrath') say(`${name} roars, and the sky darkens: "So be it!"`, 'hurt');
       else if (what === 'starfall') say('Stars fall from the sky! Get out of the rings of light!', 'hurt');
       else if (what === 'nova') say(`${name} gathers the light of the stars… get far away before it bursts!`, 'hurt');
+      if (what === 'slain') onEvent?.('guard-beaten', `beast:${m.kind.beastId}`);
       if (what === 'slain' && m.lair && game?.character.grudges?.[m.lair.id]) { delete game.character.grudges[m.lair.id]; game.touch('bag'); }
       if (what === 'slain' && m.kind.beast.king) say(`${name}, ${m.kind.beast.title}, falls from the sky! His Star Throne will stand empty for a day.`, 'exp');
       else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Spirit King sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
@@ -1314,6 +1317,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           say('The boss is beaten! Its chest is open to you', 'exp');
           onEvent?.('cave-boss', { name: cave.name });
           onEvent?.('cleared', { what: 'den' });
+          onEvent?.('guard-beaten', `cave:${cave.id}`);
         };
         for (let k = 0; k < 2; k++) creatures.spawnAt(T.kinds[0], lvl, ...spots(k), { keep: true, depth: true });
         return;
@@ -1582,6 +1586,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     depth.built.openSecret(e);
     say(`A hidden treasure! +${money(coins)}`, 'exp');
     onEvent?.('chest', { coins, items: items.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`) });
+    onEvent?.('guard-beaten', `secret:${cave.id}`);
   }
   function openChest(e) {
     if (e.village) { openVillageChest(e); return; }

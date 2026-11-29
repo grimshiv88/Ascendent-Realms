@@ -491,7 +491,7 @@ export function renderChallenge(el, court, me, message = '') {
     </div>`;
 }
 
-export function renderRankings(el, players, me, courts = []) {
+export function renderRankings(el, players, me, courts = [], legends = []) {
   const rows = players === null ? '<p class="bag-hint">Loading…</p>'
     : players.length ? `<ol class="rankings">${players.map((p, i) => `
         <li class="${p.name === me ? 'me' : ''}"><span class="rk-place">${i + 1}</span>
@@ -513,6 +513,10 @@ export function renderRankings(el, players, me, courts = []) {
       <h3>Top players</h3>
       <p class="bag-hint">The highest-level characters right now.</p>
       ${rows}
+      ${legends.length ? `<h3>Artifacts of the realm</h3>
+      <p class="bag-hint">There is one of each in the whole world. Beat its guardian while it still rests there and it is yours, until you die for good.</p>
+      <ul class="crowns">${legends.map((a) => `<li><b>${esc(a.icon)} ${esc(a.name)}</b> <span>${a.bearer ? `Borne by ${esc(a.bearer)}${a.bearer === me ? ' <small>(you)</small>' : ''}` : 'Unclaimed'}</span>
+          <small>${esc(a.rests)} · needs level ${a.level}</small></li>`).join('')}</ul>` : ''}
 
     </div>`;
 }

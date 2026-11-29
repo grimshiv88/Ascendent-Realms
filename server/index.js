@@ -235,6 +235,11 @@ const trade = require('./trade');
 app.get('/api/trade', requireAccount, async (req, res) => { const r = await trade.list(req.account.id); res.status(r.error ? 400 : 200).json(r); });
 app.post('/api/trade', requireAccount, async (req, res) => { const r = await trade.act(req.account.id, req.body || {}); res.status(r.error ? 400 : 200).json(r); });
 
+// The Artifacts: who bears each, and taking one from its guardian (see server/artifacts.js)
+const artifacts = require('./artifacts');
+app.get('/api/artifacts', requireAccount, answer((body, acc) => artifacts.list(acc.id)));
+app.post('/api/artifacts', requireAccount, answer((body, acc) => artifacts.claim(acc.id, body)));
+
 // Friends, chat and Status privacy
 app.get('/api/players', requireAccount, async (req, res) => res.json(await social.search(req.account.id, req.query.q)));
 app.get('/api/appraise/:name', requireAccount, async (req, res) => {
@@ -293,7 +298,7 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
   ['edit', admin.edit], ['move', admin.move], ['ban', admin.ban], ['mute', admin.mute], ['chat/delete', admin.deleteMessage], ['reports/close', admin.closeReport],
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
   ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['staff', admin.setStaff],
-  ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive]]) {
+  ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
     res.status(result.error ? 400 : 200).json(result);

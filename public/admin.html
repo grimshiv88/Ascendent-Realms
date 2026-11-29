@@ -261,6 +261,11 @@
           <div class="tablewrap"><table><thead><tr><th>Throne</th><th>King</th><th></th></tr></thead><tbody id="courts"></tbody></table></div>
         </div>
         <div class="card" data-need="world">
+          <h2>Artifacts</h2>
+          <p class="quiet">There is one of each in the whole world. Each rests with its guardian until a player beats it, and goes back when its bearer dies for good or stays away for 30 days. To give one, type a player's username.</p>
+          <div class="tablewrap"><table><thead><tr><th>Artifact</th><th>Where it rests</th><th>Bearer now</th><th></th></tr></thead><tbody id="artifacts"></tbody></table></div>
+        </div>
+        <div class="card" data-need="world">
           <h2>Land</h2>
           <div class="tablewrap"><table><thead><tr><th>Owner</th><th>Plots</th><th></th></tr></thead><tbody id="land"></tbody></table></div>
         </div>
@@ -1245,6 +1250,9 @@ async function drawWorld() {
   const w = await call('api/admin/world');
   $('ann-now').innerHTML = w.announcement ? `Showing now: “${esc(w.announcement.text)}” until ${when(w.announcement.until)}` : 'Nothing is showing now.';
   $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span></td><td>${c.king.npc ? '' : `<button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button>`}</td></tr>`).join('');
+  $('artifacts').innerHTML = w.artifacts.map((a) => `<tr><td>${esc(a.icon)} ${esc(a.name)} <span class="quiet">needs Lv ${a.level}</span></td><td class="quiet">${esc(a.rests)}</td>
+    <td>${a.bearer ? `${esc(a.bearer.name)} <span class="quiet">(${esc(a.bearer.username)}) since ${when(a.bearer.since)}</span>` : '<span class="quiet">Nobody: it is with its guardian</span>'}</td>
+    <td><input type="text" size="12" placeholder="Username" aria-label="Give ${esc(a.name)} to" data-to="${esc(a.id)}"> <button type="button" data-give="${esc(a.id)}">Give</button>${a.bearer ? ` <button type="button" class="danger" data-return="${esc(a.id)}">Send back</button>` : ''}</td></tr>`).join('');
   $('land').innerHTML = w.land.map((l) => `<tr><td>${esc(l.username)}</td><td>${l.plots}</td><td><button type="button" class="danger" data-land="${esc(l.username)}">Take all back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns land yet.</td></tr>';
   $('caves').innerHTML = w.caves.map((c) => `<tr><td>${esc(c.cave)}</td><td>${esc(c.username)}</td><td><button type="button" class="danger" data-cave="${esc(c.cave)}">Take back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns a cave yet.</td></tr>';
   $('homes').innerHTML = w.homes.map((h) => `<tr><td>${esc(nice(h.city))} · ${esc(h.house)}</td><td>${esc(h.username)}</td><td><button type="button" class="danger" data-city="${esc(h.city)}" data-house="${esc(h.house)}">Take back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns a city house yet.</td></tr>';
@@ -1257,6 +1265,12 @@ $('board').querySelector('[data-panel="world"]').addEventListener('click', async
   const go = async (path, body, done, ask) => { if (ask && !confirm(ask)) return; try { await call(path, body); say(done, true); drawWorld(); } catch (err) { say(err.message); } };
   if (b.dataset.gate) return go('api/admin/gates', { city: b.dataset.gate, raised: !!b.dataset.up }, 'Done. Players see it within a minute.');
   if (b.dataset.king) return go('api/admin/kings/reset', { race: b.dataset.king }, 'The first King is back on the throne.', 'Take the throne from the player King and give it back to the first King?');
+  if (b.dataset.give) {
+    const to = document.querySelector(`[data-to="${b.dataset.give}"]`).value.trim();
+    if (!to) return say('Type the username of the player to give it to.');
+    return go('api/admin/artifact', { artifact: b.dataset.give, username: to }, `${to} bears it now.`, `Give this artifact to ${to}? Whoever bears it now loses it.`);
+  }
+  if (b.dataset.return) return go('api/admin/artifact', { artifact: b.dataset.return }, 'It is back with its guardian.', 'Take this artifact from its bearer and send it back to its guardian?');
   if (b.dataset.land) return go('api/admin/take', { kind: 'land', username: b.dataset.land }, 'Their land is free again.', `Take back ALL of ${b.dataset.land}'s land? They don't get their coins back.`);
   if (b.dataset.cave) return go('api/admin/take', { kind: 'cave', cave: b.dataset.cave }, 'The cave is free again.', 'Take this cave back?');
   if (b.dataset.house) return go('api/admin/take', { kind: 'home', city: b.dataset.city, house: b.dataset.house }, 'The house is free again.', 'Take this house back?');

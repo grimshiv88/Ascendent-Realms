@@ -1,5 +1,6 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
+import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
 import { startFound } from './data/discovery.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
@@ -129,10 +130,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   // Bonuses from what you wear, and from boosters still running
   function bonus() {
-    const b = { atk: 0, matk: 0, def: 0, mdef: 0, sp: 0 };
+    const b = { atk: 0, matk: 0, def: 0, mdef: 0, sp: 0, hp: 0 };
     for (const [slot] of SLOTS) {
       const g = gearIn(slot);
       if (!g) continue;
+      // an artifact's own gift to its wearer (data/artifacts.mjs)
+      for (const [k, v] of Object.entries(g.gift || {})) b[k] += v;
       // how well a piece was forged counts too (see data/forging.mjs)
       if (g.kind === 'weapon') b[g.magic ? 'matk' : 'atk'] += withQuality(upgraded(g.power, g.plus), g.q);
       else { b.def += withQuality(upgraded(g.def || 0, g.plus), g.q); b.mdef += withQuality(upgraded(g.mdef || 0, g.plus), g.q); }
@@ -150,7 +153,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const b = bonus();
     // a broken arm weakens your blows; broken ribs leave you short of breath (less SP)
     const arm = (c.injury?.part === 'arm' ? 0.7 : 1) * (c.hunger <= 0 ? STARVE_ATK : 1), ribs = c.injury?.part === 'ribs' ? 0.7 : 1;
-    return { ...d, sp: Math.round((d.sp + b.sp) * ribs), atk: Math.round((d.atk + b.atk) * arm), matk: Math.round((d.matk + b.matk) * arm), def: d.def + b.def, mdef: d.mdef + b.mdef, bonus: b, base: d };
+    return { ...d, hp: d.hp + b.hp, sp: Math.round((d.sp + b.sp) * ribs), atk: Math.round((d.atk + b.atk) * arm), matk: Math.round((d.matk + b.matk) * arm), def: d.def + b.def, mdef: d.mdef + b.mdef, bonus: b, base: d };
   }
   if (c.hp == null || c.hp > stats().hp) c.hp = stats().hp;
   if (c.sp == null || c.sp > stats().sp) c.sp = stats().sp;
@@ -215,6 +218,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   function removeItem(key, n = 1) {
     const e = entry(key);
     if (!e || e.n < n) return false;
+    if (isArtifact(e.id)) { onEvent?.('artifact-stays'); return false; }
     e.n -= n;
     if (e.n === 0) {
       c.inventory.splice(c.inventory.indexOf(e), 1);
@@ -252,6 +256,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     takeOut(key) {
       const e = entry(key);
       if (!e?.uid) return null;
+      if (isArtifact(e.id)) { onEvent?.('artifact-stays'); return null; }
       c.inventory.splice(c.inventory.indexOf(e), 1);
       for (const [slot, v] of Object.entries(c.equipped)) if (v === e.uid) c.equipped[slot] = null;
       changed('bag');
@@ -265,6 +270,16 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     bagFull: () => used() >= BAG_SLOTS,
+    // An artifact you just won, or bear already (the server's list says so): it goes in even past a
+    // full bag, once, under its own fixed id. One you no longer bear is taken out.
+    bearArtifacts(held) {
+      const before = JSON.stringify(c.inventory);
+      c.inventory = settleBag(c.inventory, held);
+      let worn = false;
+      for (const [slot, v] of Object.entries(c.equipped)) if (v && !c.inventory.some((s) => s.uid === v)) { c.equipped[slot] = null; worn = true; }
+      if (worn) changed('gear');
+      if (JSON.stringify(c.inventory) !== before) changed('bag');
+    },
     // A trade with another player (see data/trade.mjs): what was given leaves, what was got comes in
     // (even past a full bag: the server checked there was room, and nothing traded may be lost).
     // Each trade is taken in once: its id is remembered and saved with the bag.
@@ -312,6 +327,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!isGear(it)) return;
       const slot = slotOf(it);
       c.equipped[slot] = c.equipped[slot] === e.uid ? null : e.uid;
+      // (what an artifact added to your HP and SP goes when it comes off)
+      const now = stats();
+      c.hp = Math.min(c.hp, now.hp); c.sp = Math.min(c.sp, now.sp);
       changed('gear');
     },
     use(key) {

@@ -8,6 +8,7 @@
 import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
+import { ARTIFACT_ITEMS } from './artifacts.mjs';
 
 export const ITEMS = {
   // gathered
@@ -298,6 +299,8 @@ export const ITEMS = {
 };
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
+// The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
+Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Rare or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
@@ -383,9 +386,9 @@ const REACH = {
   bow: { reach: 1.0, arc: 0.6, hits: 1, sharp: 1, range: 30, aim: 0.3 },
 };
 // how far each bow shoots, beyond the plain one
-const BOW_RANGE = { longbow: 45, composite_bow: 38, elven_bow: 50, horn_warbow: 40 };
+const BOW_RANGE = { longbow: 45, composite_bow: 38, elven_bow: 50, horn_warbow: 40, stormcaller: 60 };
 // some weapons are longer than others of their kind
-const LONGER = { steel_sword: 0.15, knight_blade: 0.3, dragonbone_sword: 0.5, war_axe: 0.4, crystal_staff: 0.3, steel_glaive: 0.5 };
+const LONGER = { steel_sword: 0.15, knight_blade: 0.3, dragonbone_sword: 0.5, war_axe: 0.4, crystal_staff: 0.3, steel_glaive: 0.5, nightfall: 0.5, scalebreaker_pike: 0.5, hordebreaker: 0.3 };
 export function weaponReach(it) {
   const r = { ...(REACH[it?.type] || REACH.fist) };
   const extra = LONGER[it?.id] || 0;
@@ -669,7 +672,7 @@ export function mythicSkill(it, plus = 0) {
   const h = [...it.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const fx = weaponEffect(it, plus);
   return {
-    id: 'mythic', unique: true, tier: 4, name: art.names[h % art.names.length], icon: '🌟', type: art.type, sp: 30, cd: 40,
+    id: 'mythic', unique: true, tier: 4, name: it.art || art.names[h % art.names.length], icon: '🌟', type: art.type, sp: 30, cd: 40,
     mult: art.mult, radius: art.radius, reach: art.reach, dist: art.dist, magic: !!art.magic,
     element: EFFECT_ELEMENT[fx?.id] || 'Light', effect: fx?.id && fx.id !== 'drain' ? fx.id : null, drain: fx?.id === 'drain' ? 0.3 : null,
     text: `${it.name}'s own skill: ${art.mult}× damage${art.radius ? ` to every foe within ${art.radius} m` : art.reach ? ` up to ${art.reach} m away` : art.dist ? ` after a ${art.dist} m rush` : ''}. 30 SP, rests 40 s.`,
