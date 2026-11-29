@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ITEMS } from '../data/items.mjs';
 import { weaponModel, wearGear } from './gear.js';
 import { buildCharacter } from './model.js';
+import { shieldModel } from './armour.js';
 
 const SIZE = 256;
 let renderer = null, scene = null, camera = null;
@@ -111,24 +112,10 @@ function armourModel(it) {
       }
       g.rotation.y = -0.6;
       break;
-    case 'shield': {
-      const tower = it.id === 'tower_shield';
-      if (tower) {
-        g.add(m(new THREE.BoxGeometry(0.6, 0.95, 0.05), look));
-        g.add(m(new THREE.BoxGeometry(0.66, 0.05, 0.07), trim, (o) => { o.position.y = 0.47; }));
-        g.add(m(new THREE.BoxGeometry(0.66, 0.05, 0.07), trim, (o) => { o.position.y = -0.47; }));
-        g.add(m(new THREE.BoxGeometry(0.08, 0.6, 0.02), trim, (o) => { o.position.z = 0.035; }));
-        g.add(m(new THREE.BoxGeometry(0.4, 0.08, 0.02), trim, (o) => { o.position.set(0, 0.1, 0.035); }));
-      } else {
-        const wood = it.id === 'wooden_shield';
-        g.add(m(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 40), look, (o) => { o.rotation.x = Math.PI / 2; }));
-        g.add(m(new THREE.TorusGeometry(0.42, 0.03, 8, 40), std('#6a6e74', 1, 0.4)));
-        g.add(m(new THREE.SphereGeometry(0.1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), std('#9ea4ac', 1, 0.3), (o) => { o.rotation.x = Math.PI / 2; o.position.z = 0.02; }));
-        if (wood) for (let i = -2; i <= 2; i++) g.add(m(new THREE.BoxGeometry(0.008, 0.8 - Math.abs(i) * 0.12, 0.01), std('#3a2414', 0, 0.9), (o) => { o.position.set(i * 0.16, 0, 0.028); }));
-      }
+    case 'shield':
+      g.add(shieldModel(it));
       g.rotation.y = -0.45;
       break;
-    }
   }
   return g;
 }

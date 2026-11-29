@@ -44,12 +44,16 @@ export function pickQuality(choice) {
 // below 60% of the setting's sharpness, and it waits a few seconds between changes so the picture
 // doesn't flicker. Returns the new scale (1 = the setting's own sharpness).
 export function createSmoothness() {
-  let scale = 1, frames = 0, since = 0, goodFor = 0;
+  const floor = 0.6;
+  let scale = 1, frames = 0, since = 0, goodFor = 0, slowSpans = 0, graceUntil = 0;
   return {
     get scale() { return scale; },
-    reset() { frames = 0; since = 0; goodFor = 0; },
+    // start counting afresh; `grace` also ignores the next few seconds (just after the world opens,
+    // the browser is still tidying up from loading and a slow moment there is no sign of lag)
+    reset(grace = false) { frames = 0; since = 0; goodFor = 0; slowSpans = 0; if (grace) graceUntil = performance.now() + 5000; },
     // call once per drawn frame; `want` is the frames per second aimed for
     frame(now, want) {
+      if (now < graceUntil) { since = 0; return null; }
       if (!since) { since = now; frames = 0; return null; }
       frames++;
       const span = now - since;
@@ -57,10 +61,19 @@ export function createSmoothness() {
       const fps = (frames * 1000) / span;
       since = now; frames = 0;
       if (span > 6000) return null; // the tab was hidden or the game paused: not a fair count
-      if (fps < want * 0.75 && scale > 0.6) { scale = Math.max(0.6, +(scale - 0.15).toFixed(2)); goodFor = 0; return scale; }
+      // only lower the sharpness when it stays slow (two counts in a row), never for one hitch:
+      // a lowered sharpness is what made the picture look blurry after a refresh
+      if (fps < want * 0.75 && scale > floor) {
+        goodFor = 0;
+        if (++slowSpans < 2) return null;
+        slowSpans = 0;
+        scale = Math.max(floor, +(scale - 0.15).toFixed(2));
+        return scale;
+      }
+      slowSpans = 0;
       if (fps > want * 0.95 && scale < 1) {
         goodFor += span;
-        if (goodFor >= 12000) { scale = Math.min(1, +(scale + 0.1).toFixed(2)); goodFor = 0; return scale; }
+        if (goodFor >= 6000) { scale = Math.min(1, +(scale + 0.15).toFixed(2)); goodFor = 0; return scale; }
       } else goodFor = 0;
       return null;
     },

@@ -4,6 +4,7 @@ import { sharedNotices } from './notices.js';
 import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
+import { createLoading } from './loading.js';
 import * as api from './api.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
@@ -14,8 +15,10 @@ import { villageName } from './data/mobvillages.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, forgeCost } from './data/items.mjs';
+import { ITEMS } from './data/items.mjs';
 import { playWork } from './workscene.js';
+import { playForge } from './forgeui.js';
+import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
@@ -27,7 +30,7 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
@@ -39,6 +42,7 @@ import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
+import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
 import { challengeBar } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
@@ -138,13 +142,23 @@ api.resume().then((r) => {
 
 // Clouds roll in from both sides, the next screen loads behind them, then they roll away.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function cloudTransition(loadNext) {
+// While they are closed the loading screen (loading.js) shows how far along the world is, and the
+// clouds only part once it is truly ready.
+const loading = createLoading($('clouds'));
+async function cloudTransition(loadNext, text) {
   const clouds = $('clouds');
   clouds.classList.add('closed');
+  loading.open(text);
   await wait(1300);
-  await Promise.all([loadNext(), wait(1200)]);
-  clouds.classList.remove('closed');
+  try {
+    await Promise.all([loadNext(), wait(1200)]);
+    await loading.finish();
+  } finally {
+    loading.close();
+    clouds.classList.remove('closed');
+  }
 }
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
 // After signing in: character creation for a new account, otherwise straight into the world.
 let myAccount = null; // the signed-in account (its email and 2-step sign-in, for Settings)
@@ -155,13 +169,14 @@ function enterRealm({ account }) {
   myAccount = account;
   useAccountKeys(account.keys, sendKeys);
   return cloudTransition(async () => {
+    if (account.character) loading.step('self', 0);
     await sculptsReady; // the sculpted bodies, so characters are built from them
     intro.stop();
     $('scene').classList.add('hidden');
     $('ui').classList.add('hidden');
-    if (account.character) await startGame(account.character);
+    if (account.character) { loading.step('self', 0.6); await nextPaint(); await startGame(account.character); }
     else openCreation(account.username);
-  });
+  }, account.character ? 'Loading the realm' : 'Opening character creation');
 }
 
 let creator = null;
@@ -177,6 +192,8 @@ function openCreation(username) {
     },
     async onEnter(character) {
       await cloudTransition(async () => {
+        loading.step('self', 0.3);
+        await nextPaint();
         creator.close();
         $('creator-root').classList.add('hidden');
         await startGame(character);
@@ -280,6 +297,7 @@ function startGame(character) {
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'rank-due') climbRank();
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
+      if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
       if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
@@ -435,7 +453,7 @@ function startGame(character) {
   const skillBar = $('skill-bar');
   let barSig = '';
   function drawSkillBar() {
-    const sig = JSON.stringify([character.skillBar, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
+    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
@@ -635,24 +653,41 @@ function startGame(character) {
     ui.plot = world.selectPlot({ ix, iz });
     return info;
   }
-  // Holding the mouse (or a finger) still on the grid, then moving it, sweeps over plots: your own go
-  // into the ones chosen to clear or flatten, ones for sale into the basket. `done` once let go.
-  function sweepPlots(list, done) {
+  // Holding the mouse (or a finger) still on the grid, then moving it, sweeps over plots (on the Map,
+  // a box of them): your own go into the ones chosen to clear or flatten, ones for sale into the
+  // basket, up to MAX_AT_ONCE of each. `done` once let go.
+  function sweepPlots(list, done, onMap = false) {
     const me = here();
     const mine = new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
-    const has = (arr, p) => arr.some((q) => q.ix === p.ix && q.iz === p.iz);
+    const keys = (arr) => new Set(arr.map((q) => `${q.ix},${q.iz}`));
+    const picked = keys(ui.minePick), chosen = keys(ui.basket);
+    const minePick = [...ui.minePick], basket = [...ui.basket];
+    let full = false, anyMine = false;
     for (const p of list) {
-      if (mine.has(`${p.ix},${p.iz}`)) { if (!has(ui.minePick, p)) ui.minePick = [...ui.minePick, p]; continue; }
-      if (has(ui.basket, p)) continue;
-      const info = world.selectPlot(p);
-      if (!info.owned && !info.why && inReach(p.ix, p.iz, me.x, me.z)) ui.basket = [...ui.basket, p];
+      const k = `${p.ix},${p.iz}`;
+      if (mine.has(k)) {
+        anyMine = true;
+        if (picked.has(k)) continue;
+        if (minePick.length >= MAX_AT_ONCE) { full = true; continue; }
+        picked.add(k); minePick.push({ ix: p.ix, iz: p.iz });
+        continue;
+      }
+      if (chosen.has(k)) continue;
+      const info = world.plotInfo(p);
+      if (info.owned || info.why || !inReach(p.ix, p.iz, me.x, me.z)) continue;
+      if (basket.length >= MAX_AT_ONCE) { full = true; continue; }
+      chosen.add(k); basket.push({ ix: p.ix, iz: p.iz });
     }
+    ui.minePick = minePick; ui.basket = basket;
     world.pickMine(ui.minePick);
     world.choosePlots(ui.basket);
     if (!done) return;
+    ui.landMsg = full ? `Only ${MAX_AT_ONCE} plots can be chosen at once; the rest were left out.` : '';
+    // on the Map, plots for sale stay on the map in the basket; your own open in the Land window
+    if (onMap && !anyMine) { updateMapBasket(); return; }
+    if (!list.length) return;
     const last = list[list.length - 1];
     ui.plot = world.selectPlot(ui.minePick.length ? ui.minePick[ui.minePick.length - 1] : last);
-    ui.landMsg = '';
     overlay.dataset.panel = 'land';
     drawPanel();
     overlay.classList.remove('hidden');
@@ -663,8 +698,8 @@ function startGame(character) {
     if (!bar) return;
     bar.hidden = !ui.basket.length && !ui.landMsg;
     bar.innerHTML = ui.basket.length
-      ? `<span>${ui.basket.length} plot${ui.basket.length === 1 ? '' : 's'} chosen · ${money(basketTotal())}</span><button type="button" class="sys-button" data-land-open>Buy…</button><button type="button" class="sys-button ghost" data-land-clear>Clear</button>`
-      : `<span>${ui.landMsg}</span>`;
+      ? `<span>${ui.basket.length} plot${ui.basket.length === 1 ? '' : 's'} chosen · ${money(basketTotal())}${ui.landMsg ? ` <small>${esc(ui.landMsg)}</small>` : ''}</span><button type="button" class="sys-button" data-land-open>Buy…</button><button type="button" class="sys-button ghost" data-land-clear>Clear</button>`
+      : `<span>${esc(ui.landMsg)}</span>`;
   }
 
   async function landAction(call, okText) {
@@ -712,7 +747,7 @@ function startGame(character) {
   }
   function drawPanelNow() {
     const name = overlay.dataset.panel;
-    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks());
+    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
     else if (name === 'bag') { renderBag(overlay, game, ui.selected); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
@@ -725,7 +760,7 @@ function startGame(character) {
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
     else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, perks: passPerks() });
     else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, perks: passPerks(), message: ui.cityGateMsg || '' });
-    else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { workshop: !!ui.workshop });
+    else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
@@ -734,7 +769,7 @@ function startGame(character) {
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
     else if (name === 'map') renderMap(overlay, () => world?.position(), [...(character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
       ...(character.villages?.list || []).map((v) => ({ x: v.x, z: v.z, label: villageName(v) }))],
-      { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
+      { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, picked: () => ui.minePick, sweep: (list) => sweepPlots(list, true, true), reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
       world?.landMode ? (x, z) => {
         // tapping squares on the map chooses them to buy together; your own land opens in the Land window
         const info = tapPlot(Math.floor(x / PLOT), Math.floor(z / PLOT));
@@ -782,7 +817,7 @@ function startGame(character) {
     overlay.dataset.panel = name;
     tutorial?.saw('panel', name);
     if (name !== 'power') ui.powers = [];
-    ui.workshop = false;
+    ui.forgeAt = null; // the forge you stand at: 'own' | 'public' (set after the window opens)
     ui.shopMsg = ''; ui.smithMsg = ''; ui.questMsg = ''; ui.passwordMsg = ''; ui.acct = {}; ui.skillMsg = ''; ui.binding = null; ui.bindingControl = null; ui.clash = null; ui.controlMsg = '';
     if (name === 'groups') { ui.groupMsg = ''; loadGroups(); }
     if (name === 'trade') trade?.opened();
@@ -1057,9 +1092,8 @@ function startGame(character) {
 
   const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.' };
   const BREW_SAYS = { ok: 'Brewing…', class: 'Only a Potion Maker can brew.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already brewing as much as you can.', pick: '' };
-  const FORGE_SAYS = { ok: 'Forged! It is in your bag.', class: 'Only a Blacksmith can forge.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins.', parts: 'You need more ore.', full: 'Your bag is full.', pick: '' };
+  const FORGE_SAYS = { class: 'Only a Blacksmith can forge.', forge: 'You need to be at a forge: a public one, or your own Anvil.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins for the smith\'s labour.', parts: 'You are missing some of the materials.', full: 'Your bag is full.', pick: '' };
   setTabsClass(character.cls);
-  const ORE_COLORS = { iron_ore: '#5a5a60', silver_ore: '#c8ccd4', gold_ore: '#e0b040', ruby: '#c0202a', dragonite: '#7a2a24' };
   const SMITH_SAYS = { ok: 'Merged! The item is stronger.', evolved: 'Merged, and the weapon evolved! It climbed a rank.', coins: 'Not enough coins to pay for the merge.', parts: 'You need more monster parts for this merge.', class: 'Only a Blacksmith can merge.', pick: 'Pick two items.', kind: 'Those two are different kinds.', max: 'That item is already at its strongest.' };
   // Portals: after picking where to go on the portal's map, the fee shows before you pay
   const PRIVATE_PORTAL_SAYS = 'This is the castle\'s private portal. Only Emperors, Guild Masters on council days and an Emperor\'s invited guests on trade days may use it. The public portal stands outside the south gate.';
@@ -1151,6 +1185,10 @@ function startGame(character) {
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
   }
+  // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
+  overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
+  window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
+  window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close]')) { closePanel(); return; }
     if (overlay.dataset.panel === 'trade' && trade?.click(e)) return;
@@ -1357,6 +1395,8 @@ function startGame(character) {
     if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
+    if ((v = t('data-barmove')) != null) { game.moveBarSkill(v, Number(e.target.closest('[data-dir]').dataset.dir)); drawPanel(); return; }
+    if ((v = t('data-barhide')) != null) { const was = game.barEntries().find((x) => x.id === v)?.hidden; game.toggleBarSkill(v); ui.skillMsg = was ? 'Shown on the skill bar again.' : 'Hidden from the skill bar. Its key still works.'; drawPanel(); return; }
     if ((v = t('data-store')) != null) { game.storeSkill(v); ui.skillMsg = `${SKILLS[v].name} stored.`; drawPanel(); return; }
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
@@ -1410,6 +1450,7 @@ function startGame(character) {
     if (t('data-campfire') != null) { closePanel(); world?.lightCampfire(); return; }
     if ((v = t('data-plant')) != null) { closePanel(); world?.plantSeed(v); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
+    if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
     if ((v = t('data-egg')) != null) { closePanel(); world?.placeEgg(v); return; }
     if ((v = t('data-cult')) != null) {
@@ -1471,6 +1512,8 @@ function startGame(character) {
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
+    if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
       const before = character.partyInvites;
@@ -1549,14 +1592,27 @@ function startGame(character) {
       drawPanel(); return;
     }
     if ((v = t('data-forge')) != null) {
-      const ore = t('data-ore') || null;
-      const r = game.forge(v, ore, t('data-workshop') != null);
-      const fc = forgeCost(ITEMS[v], ore);
-      const bonus = r === 'ok' ? fc.bonus : 0;
-      ui.smithMsg = r === 'ok' ? `Forged a ${ITEMS[v].name}${bonus ? ` +${bonus}` : ''}! It is in your bag.` : FORGE_SAYS[r];
-      if (r === 'ok') playWork('smith', character, game.worn(), { ore: true, oreColor: ORE_COLORS[fc.ore], result: { item: ITEMS[v], plus: bonus }, doneText: `${ITEMS[v].name}${bonus ? ` +${bonus}` : ''}, forged!` }, drawPanel);
+      // the materials go on the anvil, then the hammer work decides how good the piece is
+      const at = ui.forgeAt, r = game.forgeBegin(v, t('data-ore') || null, at);
+      ui.smithMsg = r === 'ok' ? '' : FORGE_SAYS[r];
+      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), nameOk: (t) => game.weaponName(t), canInlay: game.canInlay }, (made) => {
+        const job = game.forgeEnd(made ? made.quality.q : null, made?.w, made || {});
+        ui.smithMsg = job ? `Forged: ${made.nm ? `${made.nm}, ` : ''}${qualityName(ITEMS[v].name, made.quality.q)}${job.plus ? ` +${job.plus}` : ''} (score ${made.total} of 100). It is in your bag.` : 'You scrapped the piece. The materials are gone.';
+        drawPanel();
+      });
       drawPanel(); return;
     }
+    if ((v = t('data-smelt')) != null) {
+      const n = game.smelt(ui.forgeAt, v === 'all');
+      ui.smithMsg = n ? `Smelted ${n} Steel Ingot${n > 1 ? 's' : ''}.` : 'You need 2 Iron Ore and a bundle of Firewood for each ingot.';
+      drawPanel(); return;
+    }
+    if ((v = t('data-commission')) != null) {
+      const r = game.commission(v, ui.market);
+      ui.shopMsg = r === 'ok' ? `The smith forges you a ${ITEMS[v].name}. It is in your bag.` : FORGE_SAYS[r];
+      drawPanel(); return;
+    }
+    if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
     if ((v = t('data-coat')) != null) {
       const r = game.coat(game.gearIn('weapon')?.entry.uid, v);
       ui.smithMsg = r === 'ok' ? 'Your weapon is coated.' : r === 'class' ? 'Only a Blacksmith can coat weapons.' : 'Equip a weapon first.';
@@ -1614,6 +1670,12 @@ function startGame(character) {
       if (type === 'plant') { showPlant(data); return; }
       if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
       if (type === 'cleared') for (const title of game.questClear(data.what)) questReady(title);
+      // life skills that grow from what just happened in the world (data/lifeskills.mjs)
+      if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
+      if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
+      if (type === 'tamed') game.practise('taming', 200);
+      if (type === 'hatched') game.practise('taming', 60);
+      if (type === 'chest' && !data.village) game.practise('exploring', 20);
       if (type === 'kill') {
         const t = realmTime();
         if (data.chief) deed(t.night ? 'village_chief_night' : 'village_chief');
@@ -1684,7 +1746,7 @@ function startGame(character) {
         // your own anvil: the Blacksmith window, with the workshop pieces to forge too (Blacksmiths only)
         openPanel('smith');
         if (character.cls !== 'blacksmith') return;
-        ui.workshop = true;
+        ui.forgeAt = 'own';
         drawPanel();
       }
       if (type === 'castle-denied') showArea(data.day === 'council' ? "Today is a council day: only Emperors and Guild Masters may enter the Emperors' Castle." : "Today is a trade day: only Emperors and the guests they invited may enter the Emperors' Castle.");
@@ -1777,7 +1839,9 @@ function startGame(character) {
     game, api, root: $('game'),
     isOpen: () => overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden'),
     open: () => { if (overlay.dataset.panel !== 'trade' || overlay.classList.contains('hidden')) openPanel('trade'); },
-    redraw: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden') && !overlay.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) drawPanel(); },
+    close: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) closePanel(); },
+    // (not while a finger or button is pressed in the window: a button redrawn under it loses the press)
+    redraw: () => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden') && !overlay.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) { if (ui.pressing) ui.redrawAfterPress = true; else drawPanel(); } },
     say: (text) => showArea(text),
     nearby: () => { const me = world?.position(); return me ? (ui.nearPlayers || []).map((p) => ({ name: p.name, dist: Math.hypot(p.x - me.x, p.z - me.z) })).sort((a, b) => a.dist - b.dist) : []; },
   });
@@ -1814,7 +1878,7 @@ function startGame(character) {
     };
     const myBody = () => {
       const gear = {};
-      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0 };
+      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
       return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear };
     };
     // admins: how many are in the world right now; tap it for who and where
@@ -2014,7 +2078,7 @@ function startGame(character) {
   runJourney();
   openPanel('welcome');
   // the loading clouds stay up until the world has caught up (see world.settle)
-  return world.settle?.() || Promise.resolve();
+  return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }
 
 // The region name fades in at the top of the screen when you enter a new area

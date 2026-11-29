@@ -15,6 +15,7 @@ import { ageYears, livesLeft, LIVES, MARRY_AGE, UNDYING_LEVEL } from './data/lif
 import { PRIVACY, privacyOf, PARTY_INVITES, partyInvitesOf, SHARE_LOCATION, shareLocationOf } from './data/social.mjs';
 import { gameTime, clockText } from './data/clock.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
+import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
 import { INJURY } from './progress.js';
 import { setHtml } from './morph.js';
@@ -93,8 +94,63 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
 // the next upgrade level that isn't an evolution
 const nextUpgrade = (level) => { let l = (Math.floor(level / UPGRADE_EVERY) + 1) * UPGRADE_EVERY; while (KEY_LEVELS.includes(l)) l += UPGRADE_EVERY; return l; };
 
-// `pending` holds Stat Points placed with the + buttons but not yet confirmed
-export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.level), perks = {}) {
+// ---------- the Skills page of the Status window: every life skill, its level and exact progress ----------
+// one small line drawing per skill (drawn for this game)
+const LIFE_ICONS = {
+  blade: '<path d="M19 5 8.5 15.5M19 5l-1 4M19 5l-4 1M6 13l5 5M7.5 16.5l-3 3"/>',
+  archery: '<path d="M5 5c9 0 14 5 14 14M5 5l14 14M5 19 16 8M16 8h-4M16 8v4"/>',
+  magic: '<path d="M5 20 14.5 9.5M17 3.5v1.2M17 9.3v1.2M13.5 7h1.2M19.3 7h1.2"/><circle cx="17" cy="7" r="2.3"/>',
+  hunting: '<path d="M9 4.5c-3 3-3 9.5 0 12.5 2-3 2-9.5 0-12.5zM15 4.5c3 3 3 9.5 0 12.5-2-3-2-9.5 0-12.5z"/><circle cx="8" cy="20" r="0.9"/><circle cx="16" cy="20" r="0.9"/>',
+  butchery: '<path d="M3 7h13v7H8l-5-4zM16 9.5h5M13 9.3v.01"/>',
+  woodcutting: '<path d="M5 20 15.5 7M12.5 5.5l5.5 5.5c2.2-2.2 2.4-5 .6-6.8s-4.3-1.2-6.1 1.3z"/>',
+  mining: '<path d="M6 20 16.5 8.5M8 6c5-2 10.5 1 12 8"/>',
+  farming: '<path d="M12 21V4M12 9c-2.8 0-4-1.7-4-4 2.8 0 4 1.7 4 4zM12 9c2.8 0 4-1.7 4-4-2.8 0-4 1.7-4 4zM12 14.5c-2.8 0-4-1.7-4-4 2.8 0 4 1.7 4 4zM12 14.5c2.8 0 4-1.7 4-4-2.8 0-4 1.7-4 4z"/>',
+  cooking: '<path d="M5 10h14v4.5a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zM3 10h18M9.5 6.5c0-1.3 1.2-1.3 1.2-2.8M13.5 6.5c0-1.3 1.2-1.3 1.2-2.8"/>',
+  smithing: '<path d="M3 7.5h14c0 3-2.2 4.5-5 4.5v3h3v3.5H6V15h3v-3c-3 0-6-1.5-6-4.5zM17 7.5h4.5"/>',
+  potions: '<path d="M9.5 3h5M10.5 3v6l-4.8 8.5A2 2 0 0 0 7.5 20.5h9a2 2 0 0 0 1.8-3L13.5 9V3M8 15h8"/>',
+  trading: '<path d="M12 4v16M8.5 20h7M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
+  riding: '<path d="M7.5 20.5v-3.2C5.3 15.5 4 13.2 4 10.5a8 8 0 0 1 16 0c0 2.7-1.3 5-3.5 6.8v3.2h-3v-4.5c1.8-1.1 3-3.1 3-5.5a4.5 4.5 0 0 0-9 0c0 2.4 1.2 4.4 3 5.5v4.5z"/>',
+  taming: '<path d="M12 12c-2.8 0-5 2.7-5 5 0 1.9 2 3 5 3s5-1.1 5-3c0-2.3-2.2-5-5-5z"/><circle cx="5.5" cy="10.5" r="1.6"/><circle cx="9.5" cy="6" r="1.6"/><circle cx="14.5" cy="6" r="1.6"/><circle cx="18.5" cy="10.5" r="1.6"/>',
+  exploring: '<circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.3 5.3-5.3 2.3 2.3-5.3zM12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21"/>',
+};
+const num = (n) => n.toLocaleString('en');
+// `open` is the skill whose details are showing
+function skillsPage(c, open) {
+  const all = lifeStanding(c);
+  const best = all.reduce((a, b) => (b.exp > a.exp ? b : a));
+  const row = (s) => {
+    const full = s.level >= LIFE_MAX;
+    const pct = full ? 100 : (s.into / s.need) * 100;
+    const nextTitle = LIFE_TITLES[Math.floor(s.level / 10) + 1];
+    const shown = open === s.id;
+    return `<li class="ls${shown ? ' open' : ''}${s.exp ? '' : ' fresh'}">
+      <button type="button" class="ls-head" data-life="${s.id}" aria-expanded="${shown}">
+        <svg class="ls-icon" viewBox="0 0 24 24" aria-hidden="true">${LIFE_ICONS[s.id]}</svg>
+        <span class="ls-name">${s.name}<small>${s.title}</small></span>
+        <span class="ls-level"><small>Level</small>${s.level}</span>
+        <span class="ls-gauge" role="img" aria-label="${pct.toFixed(1)}% of the way to the next level"><i style="width:${pct}%"></i></span>
+        <span class="ls-exp">${full ? 'Highest level reached' : `<b>${num(s.into)}</b> / ${num(s.need)} EXP`}</span>
+        <span class="ls-pct">${full ? '' : `${pct.toFixed(1)}%`}</span>
+      </button>
+      ${shown ? `<dl class="ls-more">
+        ${full ? '' : `<div><dt>To level ${s.level + 1}</dt><dd>${num(s.need - s.into)} EXP more</dd></div>`}
+        ${nextTitle ? `<div><dt>Next title</dt><dd>${nextTitle} at level ${(Math.floor(s.level / 10) + 1) * 10}</dd></div>` : ''}
+        <div><dt>So far</dt><dd>${s.done(s.times)}</dd></div>
+        <div><dt>EXP earned in all</dt><dd>${num(s.exp)}</dd></div>
+        <div><dt>How it grows</dt><dd>${s.grows}</dd></div>
+      </dl>` : ''}
+    </li>`;
+  };
+  return `
+      <h2>Skills</h2>
+      <p class="ls-sum"><span>All levels together <b>${num(all.reduce((n, s) => n + s.level, 0))}</b></span><span>Best skill <b>${best.exp ? `${best.name} ${best.level}` : 'None yet'}</b></span></p>
+      <p class="ls-hint">These grow by doing them, from level 1 to ${LIFE_MAX}. Touch a skill to see more.</p>
+      ${LIFE_GROUPS.map(([g, title]) => `<h3 class="ls-group">${title}</h3><ul class="ls-list">${all.filter((s) => s.group === g).map(row).join('')}</ul>`).join('')}`;
+}
+
+// `pending` holds Stat Points placed with the + buttons but not yet confirmed.
+// `view` is which page is showing ('character' or 'skills') and the skill opened on the Skills page.
+export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.level), perks = {}, view = {}) {
   const placed = Object.values(pending).reduce((a, b) => a + b, 0);
   const left = c.unspentPoints - placed;
   // HP, SP, ATK, MATK, DEF and MDEF grow from the main stats; points can't go into them directly
@@ -110,7 +166,11 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
     <div class="status-window" role="dialog" aria-label="Status">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       ${tabsHtml('status')}
-      <h2>Status</h2>
+      <div class="sw-pages" role="tablist" aria-label="Status pages">
+        <button type="button" role="tab" data-status-page="character" aria-selected="${view.page !== 'skills'}">Character</button>
+        <button type="button" role="tab" data-status-page="skills" aria-selected="${view.page === 'skills'}">Skills</button>
+      </div>
+      ${view.page === 'skills' ? skillsPage(c, view.open) : `<h2>Status</h2>
       <div class="sw-grid">
         <dl>
           ${row('Name', esc(c.name))}
@@ -185,7 +245,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
         <span>Who can see where you are on the map:</span>
         ${Object.entries(SHARE_LOCATION).map(([id, p]) => `<button type="button" role="radio" data-share-location="${id}" aria-checked="${shareLocationOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
         <small>${esc(SHARE_LOCATION[shareLocationOf(c)].text)}</small>
-      </div>
+      </div>`}
     </div>`;
   fillFlags(el);
 }
@@ -477,7 +537,7 @@ export const HELP_HTML = `
       <div class="sw-row"><dt>Campfires</dt><dd>Light one from Firewood in your bag. E beside it cooks raw meat; with nothing to cook, E puts your campfire out. Don't step in a lit fire: it burns you.</dd></div>
       <div class="sw-row"><dt>Animals</dt><dd>E beside a grazing animal: feed it a vegetable, hay or grain from your bag, or pet it. Farm animals belong to the farmer: feed and pet them, don't hunt them.</dd></div>
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press E by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. E again when ripe to harvest.</dd></div>
-      <div class="sw-row"><dt>Riding</dt><dd>Buy a horse or donkey at a Farm Stand, or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('mount'))} (or E beside it) gets you on and off. Run to gallop.</dd></div>
+      <div class="sw-row"><dt>Riding</dt><dd>Buy a horse or donkey at a Farm Stand, or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('ride'))} beside it gets you on and off. Run to gallop. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${keyName(codeFor('flyland'))} lands.</dd></div>
       <div class="sw-row"><dt>Hunger</dt><dd>Eat before the Hunger bar runs out. Hungry: rest stops healing you. Starving: you slowly lose HP and hit softer.</dd></div>
       <div class="sw-row"><dt>Sleep</dt><dd>Z, inside your tent, by a campfire or by a torch (lowers Fatigue; fastest in a tent)</dd></div>
       <div class="sw-row"><dt>Tent</dt><dd>P pitches your tent in front of you (buy one in the shop, or craft it from 8 logs). Press P beside it to pack it up</dd></div>
