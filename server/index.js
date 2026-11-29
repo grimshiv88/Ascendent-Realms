@@ -187,6 +187,10 @@ app.post('/api/groups', requireAccount, async (req, res) => {
   const r = await groups.act(req.account.id, req.body || {});
   res.status(r.error ? 400 : 200).json(r);
 });
+// The governments of the nations: ministers, the vault, passports (see server/nations.js)
+const nations = require('./nations');
+app.get('/api/nations', requireAccount, async (req, res) => { const r = await nations.list(req.account.id); res.status(r.error ? 400 : 200).json(r); });
+app.post('/api/nations', requireAccount, async (req, res) => { const r = await nations.act(req.account.id, req.body || {}); res.status(r.error ? 400 : 200).json(r); });
 // The Bounty Board in the Guild Hall
 app.get('/api/bounties', requireAccount, async (req, res) => res.json(await bounties.list(req.account.id)));
 app.post('/api/bounties', requireAccount, async (req, res) => {

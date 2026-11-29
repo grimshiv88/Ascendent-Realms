@@ -1,0 +1,125 @@
+// The Nations window: every nation, your passports, and (for citizens and ministers) the inside of
+// a nation's government. Rules in data/nations.mjs.
+import { POSTS, OFFICE_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, roleName } from './data/nations.mjs';
+import { money } from './data/money.mjs';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const coin = (n) => (n ? money(n) : 'nothing');
+const num = (f, { min = 0, max = '', value = '', hint = '' } = {}) => `<input type="number" data-f="${f}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${value}" placeholder="${esc(hint)}">`;
+const btn = (op, label, extra = '', cls = 'gold-button small') => `<button type="button" class="${cls}" data-nation-op="${op}" ${extra}>${label}</button>`;
+const form = (label, inner) => `<div class="room-form" data-nation-form><label>${label}</label>${inner}</div>`;
+
+// "1.2 km to the north-east"
+function wayTo(here, to) {
+  if (!here || !to) return '';
+  const dx = to.x - here.x, dz = to.z - here.z, d = Math.hypot(dx, dz);
+  if (d < 45) return 'you are standing in it';
+  const dir = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][Math.round(Math.atan2(dz, dx) / (Math.PI / 4) + 8) % 8];
+  return `${d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`} to the ${dir}`;
+}
+
+function listPage(v) {
+  const mine = v.nations.filter((n) => n.role);
+  const rows = v.nations.slice().sort((a, b) => b.citizens - a.citizens).map((n) => `
+    <div class="sk-row"><span class="sk-icon">${n.role ? '🛂' : '🏰'}</span>
+      <span class="sk-name"><b>${esc(n.name)}</b><small>Emperor ${esc(n.emperor)} · ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}${n.cur ? ` · 1 ${esc(n.cur.name)} = ${money(n.cur.value)}` : ''}${n.role ? ` · you: ${esc(roleName(n.role))}` : n.passed ? ' · your passport is approved' : n.asked ? ' · you asked for a passport' : ''}${n.office ? '' : ' · no Head Office yet'}</small></span>
+      <button type="button" class="gold-button small" data-nation-pick="${n.id}">Open</button></div>`).join('');
+  return `<p class="bag-hint">Your passports: <b>${mine.length} of ${v.max}</b>${mine.length ? ` (${mine.map((n) => esc(n.name)).join(', ')})` : ''}. A passport is given at a nation's castle, and nobody holds more than ${v.max}.</p>
+    ${rows || '<p class="bag-hint">No nation has been founded yet. Own 100 joined-up plots of land to found one (Party, Guild and Nation window).</p>'}`;
+}
+
+function nationPage(n, v, here) {
+  const g = n.gov, can = g?.can || {};
+  const post = (p) => `<div class="sk-row"><span class="sk-icon">📜</span><span class="sk-name"><b>${POSTS[p].name}</b><small>${n.posts[p] ? esc(n.posts[p]) : 'Nobody yet'} · ${POSTS[p].text}</small></span></div>`;
+  let out = `<button type="button" class="link-button" data-nation-pick="">← All nations</button>
+    <p class="bag-hint"><b>${esc(n.name)}</b>, ruled by Emperor <b>${esc(n.emperor)}</b>. ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}.
+    ${n.office ? `The Head Office is in its castle (${wayTo(here, n.seat)}). Government business is done there in person.` : 'It has no Head Office yet, so it has no government.'}</p>
+    ${Object.keys(POSTS).map(post).join('')}
+    <p class="bag-hint">Passport fee <b>${coin(n.fees.passport)}</b> · ${n.open ? 'open borders (pay and it is yours)' : 'passports need the Interior Minister\'s approval'} · market tax on trades on its land <b>${n.fees.market}%</b> for citizens, <b>${n.fees.tariff}%</b> for foreigners.
+    ${n.deals.filter((d) => d.on).length ? `Trade deals: ${n.deals.filter((d) => d.on).map((d) => `${esc(d.with)} (${d.rate}%)`).join(', ')}.` : ''}</p>`;
+
+  // your passport
+  out += '<h3 class="bag-sub">Passport</h3>';
+  if (n.role) out += `<p class="bag-hint">You hold this passport: <b>${esc(roleName(n.role))}</b>.</p>${n.role === 'emperor' ? '' : btn('renounce', 'Give up this passport', '', 'link-button')}`;
+  else if (n.passed) out += `<p class="bag-hint">Your passport is approved.</p>${btn('take', `Pay ${coin(n.fees.passport)} and take it`)}`;
+  else if (n.asked) out += '<p class="bag-hint">Your request is waiting for the Minister of the Interior.</p>';
+  else out += n.office ? btn('apply', n.open ? `Get the passport (${coin(n.fees.passport)})` : 'Ask for a passport') : '';
+  if (n.due) out += `<p class="bag-hint">The vault has set aside <b>${money(n.due)}</b> for you.</p>${btn('collect', 'Collect it')}`;
+
+  // the currency
+  if (n.cur) {
+    const swaps = n.notes ? v.nations.filter((o) => o.cur && n.deals.some((d) => d.on && d.withId === o.id)) : [];
+    out += `<h3 class="bag-sub">${esc(n.cur.name)}</h3>
+      <p class="bag-hint">One ${esc(n.cur.name)} is worth <b>${money(n.cur.value)}</b> today, set by the Minister of Finance and backed coin for coin by the vault. The Treasury keeps ${n.fees.spread}% when it sells or buys back. You hold <b>${n.notes}</b>.</p>
+      ${form('How many notes', `${num('amount', { min: 1, hint: 'Notes' })}${btn('buy', 'Buy')}${btn('sell', 'Sell back')}`)}
+      ${swaps.map((o) => form(`Swap for ${esc(o.cur.name)} (trade deal, no charge)`, `${num('amount', { min: 1, max: n.notes, hint: 'Notes' })}${btn('swap', 'Swap', `data-to="${o.id}"`)}`)).join('')}`;
+  }
+  if (n.office) out += form('Give to the National Vault, in Copper', `${num('amount', { min: 1, hint: 'Copper' })}${btn('give', 'Give')}`);
+
+  if (!g) return out;
+  // citizens see the books
+  out += `<h3 class="bag-sub">National Vault</h3>
+    <p class="bag-hint">In the vault: <b>${coin(g.vault)}</b>${g.reserve ? ` · backing the notes: ${money(g.reserve)} · free to spend: <b>${coin(g.free)}</b>` : ''}. Passport fees, market taxes, the Treasury's share on notes and gifts all come here.</p>
+    <details><summary>Ledger (${g.log.length})</summary>${g.log.map((l) => `<p class="bag-hint"><small>${new Date(l.at).toLocaleDateString()}</small> <b>${esc(l.who)}</b>: ${esc(l.text)}</p>`).join('') || '<p class="bag-hint">Nothing yet.</p>'}</details>`;
+
+  if (can.emperor && !n.office) out += `<h3 class="bag-sub">Head Office</h3><p class="bag-hint">Build a Castle on your land (Builder View, Towers and forts), stand inside it, and open the Head Office there. It costs ${money(OFFICE_FEE)}. If the castle is ever pulled down, open the office again in a new one.</p>${btn('office', `Open the Head Office (${money(OFFICE_FEE)})`)}`;
+  if (!n.office) return out;
+  const others = v.nations.filter((o) => o.id !== n.id && o.office && !n.deals.some((d) => d.withId === o.id));
+  const people = g.people.map((p) => `<option>${esc(p)}</option>`).join('');
+
+  if (can.appoint) {
+    out += `<h3 class="bag-sub">Ministers</h3>${Object.keys(POSTS).filter((p) => can.emperor || p !== 'pm').map((p) => form(POSTS[p].name,
+      `<select data-f="name"><option value="">Choose a citizen</option>${people}</select>${btn('appoint', 'Appoint', `data-post="${p}"`)}${n.posts[p] ? btn('appoint', 'Dismiss', `data-post="${p}" data-clear`, 'link-button') : ''}`)).join('')}`;
+  }
+  if (can.finance) {
+    out += `<h3 class="bag-sub">Finance</h3>
+      ${form(n.cur ? `Value of one ${esc(n.cur.name)}, in Copper (today: ${g.range.min} to ${g.range.max})` : `Found the currency: its name, and what one note is worth in Copper (${NOTE_MIN} to ${NOTE_MAX})`,
+    `${n.cur ? '' : '<input type="text" data-f="name" maxlength="20" placeholder="Name" autocomplete="off">'}${num('value', { min: NOTE_MIN, max: NOTE_MAX, value: n.cur?.value ?? '', hint: 'Copper' })}${btn('currency', n.cur ? 'Set the value' : 'Found it')}`)}
+      <div class="room-form" data-nation-form>
+        <label>Passport fee, in Copper (up to ${PASSPORT_FEE_MAX}) ${num('passport', { max: PASSPORT_FEE_MAX, value: n.fees.passport })}</label>
+        <label>Market tax for citizens, % (0 to ${MARKET_MAX}) ${num('market', { max: MARKET_MAX, value: n.fees.market })}</label>
+        <label>Tariff for foreigners, % (up to ${TARIFF_MAX}) ${num('tariff', { max: TARIFF_MAX, value: n.fees.tariff })}</label>
+        <label>Treasury's share on notes, % (0 to ${SPREAD_MAX}) ${num('spread', { max: SPREAD_MAX, value: n.fees.spread })}</label>
+        ${btn('fees', 'Set the fees')}</div>
+      ${form('Pay a citizen from the vault, in Copper', `<select data-f="name"><option>${esc(n.emperor)}</option>${people}</select>${num('amount', { min: 1, max: g.free, hint: 'Copper' })}<input type="text" data-f="why" maxlength="40" placeholder="What for" autocomplete="off">${btn('pay', 'Pay')}`)}
+      ${others.length ? form('Offer a trade deal: their citizens pay this % instead of the tariff, and notes swap free', `<select data-f="other">${others.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select>${num('rate', { max: TARIFF_MAX, value: 0 })}${btn('deal', 'Offer')}`) : '<p class="bag-hint">Trade deals are made with other nations that have a Head Office. There is none yet.</p>'}
+      ${n.deals.map((d) => `<div class="sk-row"><span class="sk-icon">🤝</span><span class="sk-name"><b>${esc(d.with)}</b><small>${d.rate}% · ${d.on ? 'signed' : d.mine ? 'waiting for their answer' : 'they offer this deal'}</small></span>
+        ${!d.on && !d.mine ? `${btn('deal-answer', 'Sign', `data-id="${d.id}" data-accept`)}${btn('deal-answer', 'Turn down', `data-id="${d.id}"`, 'link-button')}` : btn('deal-end', d.on ? 'End the deal' : 'Withdraw', `data-id="${d.id}"`, 'link-button')}</div>`).join('')}`;
+  }
+  if (can.interior) {
+    out += `<h3 class="bag-sub">Interior</h3>
+      <p class="bag-hint">${n.open ? 'The borders are open: anyone who pays the fee gets a passport.' : 'Each passport needs your approval.'} ${btn('borders', n.open ? 'Close the borders' : 'Open the borders', n.open ? '' : 'data-open', 'link-button')}</p>
+      ${(g.asks || []).map((a) => `<div class="sk-row"><span class="sk-icon">✉️</span><span class="sk-name"><b>${esc(a)}</b><small>asks for a passport</small></span>${btn('decide', 'Approve', `data-name="${esc(a)}" data-accept`)}${btn('decide', 'Refuse', `data-name="${esc(a)}"`, 'link-button')}</div>`).join('')}
+      ${g.people.map((p) => `<div class="sk-row"><span class="sk-icon">🛂</span><span class="sk-name"><b>${esc(p)}</b><small>Citizen</small></span>${btn('revoke', 'Take passport', `data-name="${esc(p)}"`, 'link-button')}</div>`).join('')}`;
+  }
+  return out;
+}
+
+// `v`: the view from the server (null while loading); `pick`: the nation that is open, if any;
+// `here`: where the player stands ({ x, z })
+export function renderNations(el, v, { pick = null, message = '', busy = false, here = null } = {}) {
+  const n = v && pick != null ? v.nations.find((x) => x.id === pick) : null;
+  el.innerHTML = `
+    <div class="status-window skills-window" role="dialog" aria-label="Nations and passports">
+      <button type="button" class="sw-close" data-close aria-label="Close">×</button>
+      <h2>${n ? esc(n.name) : 'Nations and Passports'}</h2>
+      <p class="shop-msg" role="status">${esc(message)}</p>
+      ${busy ? '<p class="bag-hint">One moment…</p>' : ''}
+      ${!v ? '<p class="bag-hint">Loading…</p>' : n ? nationPage(n, v, here) : listPage(v)}
+    </div>`;
+}
+
+// The request a pressed button stands for: its own data, and the fields of the form it sits in
+export function nationRequest(button, nation) {
+  const d = button.dataset;
+  const body = { op: d.nationOp, nation };
+  for (const f of button.closest('[data-nation-form]')?.querySelectorAll('[data-f]') || []) body[f.dataset.f] = f.type === 'number' || f.dataset.f === 'other' ? Number(f.value) : f.value.trim();
+  if (d.post) body.post = d.post;
+  if (d.name) body.name = d.name;
+  if (d.id) body.id = Number(d.id);
+  if (d.to) body.to = Number(d.to);
+  if ('clear' in d) body.name = '';
+  if (d.nationOp === 'deal-answer' || d.nationOp === 'decide') body.accept = 'accept' in d;
+  if (d.nationOp === 'borders') body.open = 'open' in d;
+  return body;
+}
