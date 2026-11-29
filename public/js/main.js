@@ -29,6 +29,7 @@ import { renderLand, renderCave, renderEstate } from './landui.js';
 import { setCityHomes } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
+import { renderAscent } from './ascentui.js';
 import { renderJobs, cityName } from './jobsui.js';
 import { JOB_OFFICE_ID, JOBS, WATCH_REACH } from './data/jobs.mjs';
 import { depositById, BANK_ID, bankPlace } from './data/economy.mjs';
@@ -959,6 +960,7 @@ function startGame(character) {
     else if (name === 'trade' && trade) trade.render(overlay);
     else if (name === 'bank' && ui.bankCity) renderBank(overlay, game, { city: ui.bankCity, info: ui.bankInfo, tab: ui.bankTab, message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy, wells: ui.wells || [] });
     else if (name === 'derrick' && ui.well) renderDerrick(overlay, ui.well, { message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
+    else if (name === 'ascent') renderAscent(overlay, ui.ascent, { message: ui.ascentMsg || '', bad: ui.ascentBad, myName: character.name });
     else if (name === 'harbour' && ui.harbour) renderHarbour(overlay, game, ui.harbour, { out: world?.boatOut(), message: ui.harbourMsg || '', bad: ui.harbourBad });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
@@ -1645,6 +1647,15 @@ function startGame(character) {
       else econ(() => api.bankAct({ act: v, amount, cur: e.target.closest('[data-cur]')?.dataset.cur || overlay.querySelector('#bank-from')?.value, to: overlay.querySelector('#bank-to')?.value, from: e.target.closest('[data-from]')?.dataset.from, city: ui.bankCity?.id }));
       return;
     }
+    if ((v = t('data-ascent')) != null && world) {
+      const from = Number(v.split(':')[1]);
+      ui.ascentMsg = 'The stone wakes…'; ui.ascentBad = false; drawPanel();
+      api.ascentAct({ do: 'start', from }).then((r) => {
+        if (!world.ascentStart(from, r.best ?? 0)) { api.ascentAct({ do: 'end' }).catch(() => {}); throw new Error('Stand beside the Climbing Stone to begin.'); }
+        closePanel();
+      }).catch((e) => { ui.ascentMsg = e.message; ui.ascentBad = true; if (overlay.dataset.panel === 'ascent') drawPanel(); });
+      return;
+    }
     if ((v = t('data-harbour')) != null && ui.harbour && world) { const r = harbourAct(v, game, world, ui.harbour); ui.harbourMsg = r.message; ui.harbourBad = r.bad; drawPanel(); return; }
     if ((v = t('data-oil')) != null) {
       if (v === 'drill' && ui.oilSpot) econ(() => api.oilAct({ act: 'drill', x: ui.oilSpot.x, z: ui.oilSpot.z })).then((r) => { if (r?.ok) { ui.well = (ui.wells || []).find((w) => w.id === ui.oilSpot.id); if (ui.well) { overlay.dataset.panel = 'derrick'; drawPanel(); } } });
@@ -2037,6 +2048,16 @@ function startGame(character) {
         openPanel('bank');
         return;
       }
+      // the Tower of Ascent (see world/ascent.js): its window, and each floor cleared or climb ended
+      if (type === 'ascent') {
+        ui.ascent = null; ui.ascentMsg = ''; ui.ascentBad = false;
+        openPanel('ascent');
+        Promise.resolve(game.saveNow()).catch(() => {}).then(() => api.ascentBoard()).then((r) => { ui.ascent = r; }).catch((e) => { ui.ascentMsg = e.message; ui.ascentBad = true; })
+          .then(() => { if (overlay.dataset.panel === 'ascent') drawPanel(); });
+        return;
+      }
+      if (type === 'ascent-cleared') { api.ascentAct({ do: 'clear', floor: data.floor }).catch((e) => console.warn('Tower of Ascent:', e.message)); return; }
+      if (type === 'ascent-end') { api.ascentAct({ do: 'end' }).catch(() => {}); return; }
       if (type === 'harbour') { ui.harbour = data; ui.harbourMsg = ''; ui.harbourBad = false; openPanel('harbour'); return; }
       if (type === 'derrick') { ui.well = data; ui.econMsg = ''; ui.econBad = false; openPanel('derrick'); loadOil().then(drawPanel); return; }
       if (type === 'oil-spot') { ui.oilSpot = data; ui.econMsg = ''; ui.econBad = false; openPanel('oilspot'); loadOil().then(drawPanel); return; }

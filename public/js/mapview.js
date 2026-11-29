@@ -8,6 +8,7 @@ import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, 
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
+import { ascentPlace, ASCENT_NAME } from './data/ascent.mjs';
 import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
@@ -571,6 +572,16 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       if (view.zoom < ZOOM_ALL_CITIES) continue;
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(w.name, x, y + 22);
       ctx.fillStyle = '#bfe8ff'; ctx.fillText(w.name, x, y + 22);
+    }
+    // the Tower of Ascent by the Central City (close up, where it stands clear of the city's mark)
+    const tower = view.zoom >= ZOOM_ALL_CITIES && ascentPlace();
+    if (tower) {
+      const q = toMap(tower.x, tower.z), [x, y] = toCanvas(q.x, q.y);
+      ctx.fillStyle = '#ffe0a0'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x - 5, y + 8); ctx.lineTo(x - 3, y - 6); ctx.lineTo(x, y - 12); ctx.lineTo(x + 3, y - 6); ctx.lineTo(x + 5, y + 8); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(ASCENT_NAME, x, y + 22);
+      ctx.fillStyle = '#ffe0a0'; ctx.fillText(ASCENT_NAME, x, y + 22);
     }
     // the great beasts' names under their lairs (the lairs themselves are painted on the map)
     if (view.zoom >= ZOOM_ALL_CITIES) for (const L of bossLairs) {

@@ -21,6 +21,7 @@ const economy = require('./economy');
 const presence = require('./presence');
 const drops = require('./drops');
 const arena = require('./arena');
+const ascent = require('./ascent');
 const prayer = require('./prayer');
 
 const app = express();
@@ -371,6 +372,9 @@ app.post('/api/drops', requireAccount, answer((body, acc) => drops.act(acc, body
 // The Colosseum (see server/arena.js): the board, and challenging, answering, coming to fight, blows
 app.get('/api/arena', requireAccount, answer((body, acc) => arena.board(acc)));
 app.post('/api/arena', requireAccount, answer((body, acc) => arena.act(acc, body)));
+// The Tower of Ascent (see server/ascent.js): the Climbers' Board, and starting a climb, each floor cleared, the end
+app.get('/api/ascent', requireAccount, answer((body, acc) => ascent.board(acc)));
+app.post('/api/ascent', requireAccount, answer((body, acc) => ascent.act(acc, body)));
 // Vercel's timer calls this at the championship's draw (see vercel.json); with CRON_SECRET set, only it may
 app.get('/api/arena/tick', async (req, res) => {
   if (process.env.CRON_SECRET && bearer(req) !== process.env.CRON_SECRET) return res.status(401).json({ error: 'Not allowed.' });

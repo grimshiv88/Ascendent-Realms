@@ -1783,3 +1783,25 @@ export async function arenaAct(body) {
   if (await isPreviewMode()) throw new Error('Duels and the championship are between real players, on the live game. Here in the preview, try a practice bout.');
   return request('api/arena', { method: 'POST', body });
 }
+
+// ---------- the Tower of Ascent: starting a climb, each floor cleared, the Climbers' Board (see server/ascent.js) ----------
+// In the preview the board is made from every preview player's character (they are shared there).
+export async function ascentBoard() {
+  if (await isPreviewMode()) {
+    const list = preview.accounts().filter((a) => a.character?.ascent?.best > 0).map(({ character: c }) => ({ name: c.name, best: c.ascent.best, at: c.ascent.at || 0 }))
+      .sort((a, b) => b.best - a.best || a.at - b.at);
+    const mine = preview.me()?.character, best = mine?.ascent?.best || 0;
+    const rank = best ? list.findIndex((r) => r.name === mine.name) + 1 : 0;
+    return { ok: true, preview: true, me: { best, rank }, top: list.slice(0, 20).map(({ name, best: b }) => ({ name, best: b })) };
+  }
+  return request('api/ascent');
+}
+export async function ascentAct(body) {
+  if (await isPreviewMode()) {
+    const A = await import('./data/ascent.mjs');
+    const best = preview.me()?.character?.ascent?.best || 0;
+    if (body.do === 'start' && !A.canStartAt(Number(body.from), best)) throw new Error('You can only start on Floor 1, or just above a checkpoint you have reached.');
+    return { ok: true, best };
+  }
+  return request('api/ascent', { method: 'POST', body });
+}

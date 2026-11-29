@@ -4,6 +4,7 @@
 import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlot, CITY_R, setPreparedPlots, UNCHARTED } from './world-layout.mjs';
 import { harbourNear, HARBOUR_R } from './boats.mjs';
 import { isleLandWhyNot, freePlots } from './discovery.mjs';
+import { nearAscent, GROUNDS_R } from './ascent.mjs';
 
 // The charts of the uncharted lands (who named and owns each), kept in step by the game and the server
 let charts = {};
@@ -59,6 +60,7 @@ export function whyNot(ix, iz, besideMine = null, me = buyer) {
   if (placesWithPositions().some((p) => p.city && Math.hypot(p.x - cx, p.z - cz) < CITY_R + 40)) return 'The cities belong to no one: their land can\'t be bought.';
   if (placesWithPositions().some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.cave ? 40 : 90))) return 'This land belongs to everyone: it is too close to a landmark.';
   if (harbourNear(cx, cz, HARBOUR_R)) return 'The harbours belong to everyone: their land can\'t be bought.';
+  if (nearAscent(cx, cz, GROUNDS_R + PLOT)) return 'The Tower of Ascent and its grounds belong to everyone.';
   if (isFixedPlot(ix, iz)) return 'This ground belongs to a landmark: it can\'t be bought.';
   return null; // steep land can be bought too: it must be flattened before anything is built on it
 }
