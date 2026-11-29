@@ -199,7 +199,8 @@ export function renderBag(el, game, selected) {
     if (e.id === 'firewood') actions.push(`<button type="button" class="gold-button small" data-campfire>Light a campfire here</button>`);
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
-    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`);
+    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`, `<button type="button" class="gold-button small" data-open="pets">Its stats and orders</button>`);
+    if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);

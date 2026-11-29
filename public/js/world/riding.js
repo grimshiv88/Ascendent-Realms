@@ -11,14 +11,18 @@
 // Off its back, a tamed dragon or wyvern is your companion: it follows you about (on foot close by,
 // through the sky to catch up), fights whatever you set it on or whatever attacks you, and breathes
 // fire (or frost, or lightning) at it (world.js decides what it fights; this moves it and shows the breath).
+// Every pet is its own creature (data/pets.mjs): its size, colour and pace come from its nature, and
+// it does what its order says: 'fight' and 'follow' keep it at your side (a horse too), 'stay' leaves
+// it where it is. One that falls in a fight lies there (`down`) until it is revived or lost.
 import * as THREE from 'three';
 import { ANIMALS } from '../data/animals.mjs';
 import { MOUNTS, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { ITEMS } from '../data/items.mjs';
-import { buildAnimal, animateAnimal } from './animalbody.js';
+import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
 import { BEASTS } from '../data/beasts.mjs';
 import { buildBeast, animateBeast, makeBreath } from './beasts.js';
 import { keyName, codeFor } from '../data/controls.mjs';
+import { petOf, petStats, tintAll } from '../data/pets.mjs';
 
 const keyOf = (id) => keyName(codeFor(id));
 const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'the Ride button in your bag');
@@ -27,7 +31,7 @@ const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
 
 export function createRiding({ scene, game, say, getPos, getHeading, groundAt, canRide, riderHeight = () => 1.8, riderLegs = () => null }) {
-  let horse = null;   // { item, id, a, m, root, x, z, heading, saddle, come }
+  let horse = null;   // { item, id, a, m, root, x, z, heading, saddle, come, pet, down, leave }
   let riding = false;
   let flying = false; // (on a dragon or wyvern, up in the air)
   let landing = false; // (the Land key: it glides down and lands by itself)
@@ -39,28 +43,32 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     game.character.mount = horse ? { item: horse.item, x: horse.x, z: horse.z } : null;
     game.touch('bag');
   }
+  // its pace: its kind's, quicker or slower by its own nature and the skills it has learned
+  const paced = (id, k) => { const m = MOUNTS[id]; return { ...m, walk: m.walk * k, run: m.run * k, fly: m.fly ? m.fly * k : undefined }; };
   function make(item, x, z, heading = 0) {
     if (horse) { endBreath(); scene.remove(horse.root); }
     const id = ITEMS[item].mount;
-    if (MOUNTS[id]?.beast) return makeBeast(item, id, x, z, heading);
+    const pet = petOf(game.character, item), st = petStats(item, pet);
+    if (MOUNTS[id]?.beast) return makeBeast(item, id, x, z, heading, pet, st);
     const a = ANIMALS[id];
-    const { root, saddle, seatZ: sz } = saddledAnimal(id);
+    const { root, saddle, seatZ: sz } = saddledAnimal(id, st.nature);
     // sized to its rider: a pony for a child or a short-legged dwarf or goblin, a great beast for a giant
     // (by height and by leg length, so the legs reach down its sides)
     const legs = riderLegs();
-    const k = Math.max(0.55, Math.min(2.4, legs ? 0.5 * riderHeight() / 1.8 + 0.5 * legs / 0.9 : riderHeight() / 1.8));
+    const k = Math.max(0.55, Math.min(2.4, legs ? 0.5 * riderHeight() / 1.8 + 0.5 * legs / 0.9 : riderHeight() / 1.8)) * st.size;
     root.scale.setScalar(k);
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a, m: MOUNTS[id], root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false };
+    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH };
     return horse;
   }
 
   // a tamed dragon or wyvern, with a saddle of dragonhide just in front of its wings
-  function makeBeast(item, id, x, z, heading) {
-    const def = BEASTS[id];
-    const root = buildBeast(def);
+  function makeBeast(item, id, x, z, heading, pet, st) {
+    const def = BEASTS[id], k = st.size;
+    const root = buildBeast(st.nature.shade || st.nature.tone ? { ...def, colors: tintAll(def.colors, st.nature, ['scales', 'belly', 'wing', 'spine']) } : def);
+    root.scale.setScalar(k);
     const B = root.userData.beast;
     const bh = B.body.scale.y, bl = B.body.scale.z, bw = B.body.scale.x;
     const seatZ = bl * 0.55;
@@ -76,14 +84,16 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a: { name: def.name }, m: MOUNTS[id], root, x, z, heading, saddle: B.y0 + bh * 0.98 + 0.1, seatZ, come: false, beast: true, air: 0, reach: def.len * 0.3 + 2.5 };
+    horse = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet };
     return horse;
   }
 
   const near = (item) => { const p = getPos(); return !!horse && (!item || horse.item === item) && Math.hypot(horse.x - p.x, horse.z - p.z) < (horse.reach || MOUNT_REACH); };
   const landHint = () => (codeFor('flyland') ? `press ${keyOf('flyland')} to land` : codeFor('flydown') ? `hold ${keyOf('flydown')} to fly down and land` : 'hold Shift to fly down and land');
   // The Get on / off key: on beside your mount, off once it is on the ground; in the air it lands first
+  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Phoenix Feather can bring it back now`, 'hurt'); return true; };
   function ride(want = null) {
+    if (fallen()) return 'no';
     if (riding) {
       if (flying) { startLanding(); return 'landing'; }
       dismount(); return 'off';
@@ -98,6 +108,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   }
   // H (or Call in the bag): your mount comes to you. It never puts you on its back
   function callFor(want = null) {
+    if (fallen()) return 'no';
     if (riding) { say(flying ? `You are flying on it: ${landHint()}` : `You are on it. ${onOffKey()} gets you off`, 'note'); return 'riding'; }
     const item = ownedItem(want || horse?.item);
     if (!item) return 'none';
@@ -127,7 +138,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       make(item, x, z, h);
       if (beast) horse.air = 45;
     }
-    horse.come = true;
+    horse.come = true; horse.leave = null;
+    horse.pet.at = null; // (it is with you now, not at home or on your land)
     say(beast ? `You call, and your ${horse.a.name.toLowerCase()} answers from the sky. Press ${onOffKey()} beside it to climb on` : `You whistle. Your ${horse.a.name.toLowerCase()} trots over. Press ${onOffKey()} beside it to get on`, 'note');
   }
   function mount() {
@@ -142,13 +154,14 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     riding = false; flying = false; landing = false;
     remember();
     if (horse.beast) { horse.goal = null; endBreath(); }
-    if (!quiet) say(horse.beast ? `You get off your ${horse.a.name.toLowerCase()}. It stays by your side and fights for you` : `You get off your ${horse.a.name.toLowerCase()}. It waits here for you`, 'note');
+    if (!quiet) say(`You get off your ${horse.a.name.toLowerCase()}. ${horse.pet.order === 'fight' ? 'It stays by your side and fights for you' : horse.pet.order === 'follow' ? 'It follows you' : 'It waits here for you'}`, 'note');
   }
   // The realm's keepers (Admin Board) send a pet to you, or home: it comes now (unless you are on
   // it), or it leaves the world (still yours: it comes when called). Not while you fly on it.
   function come(item) {
     if (!game.has(item)) return 'none';
     if (riding && horse?.item === item) return 'riding';
+    if (horse?.down) return 'down';
     if (riding) dismount(true);
     call(item);
     return 'called';
@@ -173,15 +186,53 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     remember();
   }
 
+  // It fell in a fight (world.js): it lies where it fell until it is revived (rise) or lost (putAway)
+  function fall() {
+    if (!horse || horse.down) return;
+    if (riding) dismount(true);
+    endBreath();
+    horse.down = 0.001; horse.come = false; horse.goal = null; horse.leave = null; horse.air = 0;
+  }
+  function rise() {
+    if (!horse?.down) return;
+    make(horse.item, horse.x, horse.z, horse.heading); // (a fresh body: the fallen one lay on its side)
+    remember();
+  }
+  // Sent home, to your land, or set free: it goes off that way (a dragon into the sky) and is gone
+  function sendOff(to = null) {
+    if (!horse || horse.down || flyingOn()) return false;
+    if (riding) dismount(true);
+    const p = getPos();
+    horse.leave = { t: 7, h: to ? Math.atan2(to.x - horse.x, to.z - horse.z) : Math.atan2(horse.x - p.x, horse.z - p.z) };
+    horse.come = false; horse.goal = null;
+    return true;
+  }
+  // a pet waiting on your land shows there when you come near (and no other pet is out)
+  function showWaiting() {
+    const p = getPos();
+    for (const [item, r] of Object.entries(game.character.pets || {})) {
+      if (r.at?.x == null || !game.has(item) || Math.hypot(r.at.x - p.x, r.at.z - p.z) > 120) continue;
+      make(item, r.at.x, r.at.z, 0);
+      return;
+    }
+  }
+
   // every frame; `speed` is how fast you are moving (m/s)
   function tick(dt, t, speed, airborne) {
-    if (!horse) return;
-    if (horse.fx) tickBreath(dt, t);
     checkT -= dt;
     if (checkT <= 0) {
       checkT = 1;
+      if (!horse) showWaiting();
       // sold it or gave it away: it is not yours any more
-      if (!game.has(horse.item)) { if (riding) riding = false; endBreath(); scene.remove(horse.root); horse = null; remember(); return; }
+      else if (!game.has(horse.item)) { if (riding) riding = false; endBreath(); scene.remove(horse.root); horse = null; remember(); return; }
+    }
+    if (!horse) return;
+    if (horse.fx) tickBreath(dt, t);
+    if (horse.down) {
+      horse.down += dt;
+      horse.root.position.set(horse.x, groundAt(horse.x, horse.z), horse.z);
+      if (horse.beast) animateBeast(horse.root, t, { dead: horse.down }); else lieDown(horse.root, horse.down / 0.7);
+      return;
     }
     if (riding) {
       const p = getPos();
@@ -210,33 +261,46 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
         horse.x += Math.sin(horse.heading) * s * dt; horse.z += Math.cos(horse.heading) * s * dt;
       }
     }
+    if (horse.leave) {
+      // on its way home: off it goes, and it is gone from here
+      const L = horse.leave;
+      L.t -= dt;
+      s = horse.beast ? horse.m.fly * 0.6 : horse.m.run * 0.8;
+      horse.heading += Math.atan2(Math.sin(L.h - horse.heading), Math.cos(L.h - horse.heading)) * Math.min(1, dt * 3);
+      horse.x += Math.sin(horse.heading) * s * dt; horse.z += Math.cos(horse.heading) * s * dt;
+      if (horse.beast) horse.air = (horse.air || 0) + dt * 9;
+      if (L.t <= 0) { scene.remove(horse.root); horse = null; remember(); return; }
+    } else if (!horse.come && (horse.goal || (horse.pet.order !== 'stay' && !horse.pet.at))) s = follow(dt);
+    else if (horse.beast && !horse.come) horse.air = Math.max(0, (horse.air || 0) - dt * 8); // (told to stay: it settles on the ground)
+    horse.lunge = Math.max(0, (horse.lunge || 0) - dt);
+    saveT -= dt;
+    if (saveT <= 0) { saveT = 15; if (s > 0) remember(); }
     if (horse.beast) {
-      if (!horse.come) s = follow(dt);
-      horse.lunge = Math.max(0, (horse.lunge || 0) - dt);
       horse.root.position.set(horse.x, groundAt(horse.x, horse.z) + (horse.air || 0), horse.z);
       horse.root.rotation.y = horse.heading;
       animateBeast(horse.root, t, { air: horse.air || 0, speed: horse.air > 0.8 ? 0 : s, open: !!horse.fx || horse.lunge > 0, lunge: horse.lunge });
-      saveT -= dt;
-      if (saveT <= 0) { saveT = 15; remember(); }
       return;
     }
     horse.root.position.set(horse.x, groundAt(horse.x, horse.z), horse.z);
     horse.root.rotation.y = horse.heading;
+    horse.root.rotation.x = horse.lunge > 0 ? -Math.sin((horse.lunge / 0.35) * Math.PI) * 0.22 : 0; // (it rears to kick)
     animateAnimal(horse.root, t, s);
   }
 
-  // Your dragon off its back: it keeps near you, or goes after the foe world.js gives it (`goal`).
-  // Close by it walks; to catch up, or to reach a foe far off, it takes to the air.
+  // Your pet off its back: it keeps near you, or goes after the foe world.js gives it (`goal`).
+  // A dragon walks close by and takes to the air to catch up or to reach a foe far off; a horse runs.
   function follow(dt) {
-    const p = getPos(), h = getHeading();
-    if (Math.hypot(p.x - horse.x, p.z - horse.z) > 250) {
-      // left far behind: it comes after you through the sky
-      horse.x = p.x - Math.sin(h) * 60; horse.z = p.z - Math.cos(h) * 60; horse.air = Math.max(horse.air || 0, 30);
+    const p = getPos(), h = getHeading(), B = horse.beast;
+    if (Math.hypot(p.x - horse.x, p.z - horse.z) > (B ? 250 : 120)) {
+      // left far behind: it catches you up (a dragon through the sky)
+      const back = B ? 60 : 25;
+      horse.x = p.x - Math.sin(h) * back; horse.z = p.z - Math.cos(h) * back;
+      if (B) horse.air = Math.max(horse.air || 0, 30);
     }
     const g = horse.goal;
-    const gx = g ? g.x : p.x, gz = g ? g.z : p.z, stop = g ? g.r : horse.reach + 3;
+    const gx = g ? g.x : p.x, gz = g ? g.z : p.z, stop = g ? g.r : B ? horse.reach + 3 : 3.5;
     const dx = gx - horse.x, dz = gz - horse.z, d = Math.hypot(dx, dz);
-    const wantAir = g ? (g.air ?? (d > stop + 25 ? 10 : 0)) : d > 35 ? 14 : 0;
+    const wantAir = !B ? 0 : g ? (g.air ?? (d > stop + 25 ? 10 : 0)) : d > 35 ? 14 : 0;
     horse.air = Math.max(0, (horse.air || 0) + (wantAir - (horse.air || 0)) * Math.min(1, dt * 1.5));
     const want = Math.atan2(dx, dz);
     const turn = Math.atan2(Math.sin(want - horse.heading), Math.cos(want - horse.heading));
@@ -248,11 +312,12 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     } else if (g || d > 1) horse.heading += turn * Math.min(1, dt * (g ? 4 : 1.5)); // (it faces its foe, or you)
     return s;
   }
-  // its breath, from its jaws towards `to` ({ x, y, z }), for a moment; a Peak Wyvern has none and bites
+  // its breath, from its jaws towards `to` ({ x, y, z }), for a moment; a Peak Wyvern has none and
+  // bites, and a horse, donkey or camel rears and kicks
   function breathe(to, secs = 1.2) {
-    if (!horse?.beast) return false;
-    const kind = BEASTS[horse.id].breath;
+    if (!horse) return false;
     horse.lunge = 0.35;
+    const kind = horse.beast && BEASTS[horse.id].breath;
     if (!kind) return false;
     endBreath();
     const big = BEASTS[horse.id].shape === 'dragon';
@@ -302,7 +367,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   // bring back the mount you left out last time
   function restore() {
     const s = game.character.mount;
-    if (s && game.has(s.item) && Number.isFinite(s.x)) make(s.item, s.x, s.z, 0);
+    if (s && game.has(s.item) && Number.isFinite(s.x) && !game.character.pets?.[s.item]?.at) make(s.item, s.x, s.z, 0);
   }
 
   // Flying (on a dragon or wyvern): Space climbs, and takes off from the ground; Shift (or Fly down)
@@ -333,8 +398,15 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     return ny;
   }
 
+  const fighter = () => (horse && !horse.down && !horse.leave && game.has(horse.item) ? {
+    item: horse.item, id: horse.id, beast: !!horse.beast, pet: horse.pet, x: horse.x, z: horse.z, y: horse.root.position.y, air: riding ? (flying ? 6 : 0) : horse.air || 0, heading: horse.heading, riding,
+    name: horse.a.name, len: (horse.beast ? BEASTS[horse.id].len : ANIMALS[horse.id].len) * horse.k, breath: (horse.beast && BEASTS[horse.id].breath) || null, reach: horse.reach,
+  } : null);
   return {
-    toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn,
+    toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff,
+    get down() { return horse?.down || 0; },
+    // its pace again, after a level or a new skill
+    refresh() { if (horse) horse.m = paced(horse.id, petStats(horse.item, horse.pet).speed); },
     get riding() { return riding; },
     get flying() { return riding && flying; },
     get landing() { return riding && flying && landing; },
@@ -352,8 +424,10 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     seen: () => (horse && !horse.beast && game.has(horse.item) ? { k: `m:${horse.id}`, x: horse.x, y: horse.root.position.y, z: horse.z, h: horse.heading, air: 0, s: horse.k } : null),
     mount: () => (horse ? { item: horse.item, id: horse.id, x: horse.x, z: horse.z, riding, coming: horse.come } : null),
     // your dragon or wyvern, ridden or at your side (for world.js: what it fights, and what others see)
-    companion: () => (horse?.beast && game.has(horse.item) ? { id: horse.id, x: horse.x, z: horse.z, y: horse.root.position.y, air: riding ? (flying ? 6 : 0) : horse.air || 0, heading: horse.heading, riding, len: BEASTS[horse.id].len, breath: BEASTS[horse.id].breath || null, reach: horse.reach } : null),
-    setGoal(g) { if (horse?.beast) horse.goal = g; },
+    companion: () => (horse?.beast ? fighter() : null),
+    // any pet that is out and on its feet (a horse too): where it is, how far it reaches, its record
+    fighter,
+    setGoal(g) { if (horse && !horse.leave) { horse.goal = g; if (g) horse.come = false; } }, // (a foe to fight comes before coming to you)
     breathe, // (to, secs)
     breatheHold, mouth, // (to, far)
     stopBreath: () => endBreath(),
@@ -365,8 +439,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
 // A horse, donkey or camel with a saddle and a blanket on its back (on the moving body, so they rise
 // and fall with the gait). Gives the animal, the saddle's height and how far forward its seat is
 // (unscaled). Also used to draw other players' mounts (others.js).
-export function saddledAnimal(id) {
-  const root = buildAnimal(ANIMALS[id]);
+export function saddledAnimal(id, nature = null) {
+  const root = buildAnimal(nature ? tintAll(ANIMALS[id], nature, ['coat', 'belly', 'face']) : ANIMALS[id]);
   const p = root.userData.beast;
   root.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(p.body);
