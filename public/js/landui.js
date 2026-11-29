@@ -7,12 +7,13 @@ import { money } from './data/money.mjs';
 import { cityPlan, HOUSE_PRICE } from './data/citylayout.mjs';
 import { underColosseum } from './data/arena.mjs';
 import { TIERS } from './data/citylevels.mjs';
+import { socialClass, SOCIAL_NAME, UPKEEP, PERKS, PREPAY_WEEKS, WEEK_MS, KEEP_TO_RISE_MS } from './data/standing.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 // `plot` is { ix, iz, owned, why, river } (the one last tapped); `choice` is the purpose picked on the
 // cards; `basket` the plots chosen to buy together [{ix, iz, price}]
-export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], mine: chosenMine = [] } = {}) {
+export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [] } = {}) {
   const c = game.character;
   const owned = plot.owned;
   const mine = owned?.mine;
@@ -20,14 +21,14 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <button type="button" class="land-purpose" data-land-pick="${id}" aria-pressed="${choice === id}" style="--pc:${p.color}">
         <b>${p.name}${current === id ? ' <small>(now)</small>' : ''}</b><span>${esc(p.text)}</span></button>`).join('')}</div>`;
   let body;
-  const total = basket.reduce((a, p) => a + p.price, 0);
+  const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, or from a founder's grant, is free)
   if (!owned && basket.length) {
     const n = basket.length;
     body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
       <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${money(p.price)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
       <p class="sys-hint">Tap more squares on the grid, or on the Map (M), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand. Steep land can be bought too, but you must flatten it before you build on it.</p>
       <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
-      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}`}</button>
+      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : total ? `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}` : `Take ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}: free for you here`}</button>
         <button type="button" class="sys-button ghost" data-land-clear ${busy ? 'disabled' : ''}>Clear</button></div>`;
   } else if (!owned && plot.why) {
     body = `<p class="sys-msg bad">${esc(plot.why)}</p><p class="sys-hint">Green squares on the grid can be bought. Grey ones can't; red ones belong to someone else; gold ones are yours.</p>`;
@@ -91,10 +92,27 @@ export function renderCave(el, cave, game, { owner = null, mine = false, message
       <p class="sys-hint">Walk into the dark shaft at the back to go down. It's pitch black below: light a torch in your hand with T. Swing at ore veins to mine them, break nests before they fill the cave with monsters, and the boss's chest holds treasure chosen for your class.</p>
       <h3 class="sys-sub">Found down here</h3>
       <p class="sys-hint">${caveOres(cave, 1).map(([id]) => `${ITEMS[id].icon} ${esc(ITEMS[id].name)}`).join(' · ')}${strongCave(cave) ? ` · ${ITEMS.orichalcum.icon} ${esc(ITEMS.orichalcum.name)}` : ''}</p>
-      <p class="sys-hint">${strongCave(cave) ? `A strong dungeon (level ${cave.level} wilds): its boss is at least level ${cave.level}, and rare ores and gems lie in its deepest chambers.` : 'No rare ores or gems here: those lie only in the deepest chambers of high-level Dungeons (in wilds of level 60 and up), guarded by strong bosses.'}</p>
+      <p class="sys-hint">${cave.size === 'great' ? 'A Great Cavern: rare, far bigger and deeper than other caves, with twice the ore in every chamber, rare ores and gems in its lower half, and a much stronger boss.' : strongCave(cave) ? `A strong dungeon (level ${cave.level} wilds): its boss is at least level ${cave.level}, and rare ores and gems lie in its deepest chambers.` : 'No rare ores or gems here: those lie only in the deepest chambers of high-level Dungeons (in wilds of level 60 and up), guarded by strong bosses.'}</p>
       <p class="sys-msg${/need|first|owns/i.test(message) ? ' bad' : ''}" role="status">${esc(message)}</p>
       ${action}
     </div>`;
+}
+
+// Your social class and how to rise (data/standing.mjs)
+const day = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+function socialHtml(c, mine) {
+  const s = socialClass(c, mine);
+  const perk = (t) => (PERKS[t].shop ? `${PERKS[t].shop}% off in shops, ${PERKS[t].exp}% more EXP${t === 'noble' ? ', and the Nobles\' own skill' : ''}` : 'no perks');
+  return `<p class="sys-hint">Your social class: <b>${esc(s.name)}</b> (${esc(s.why.toLowerCase())}: ${perk(s.tier)}).
+    ${s.rising ? `Keep paying the upkeep and you become <b>${SOCIAL_NAME[s.rising.tier]}</b> on ${day(s.rising.at)}.` : s.tier !== 'noble' ? `Buy a house on a higher ring and keep its upkeep paid for ${Math.round(KEEP_TO_RISE_MS / 86400000)} days in a row to rise.` : ''}
+    Upkeep is paid here, a week at a time: ${Object.entries(UPKEEP).map(([t, n]) => `${esc(TIERS.find((x) => x.id === t)?.name || t)} ${money(n)}`).join(', ')}. If it lapses, the house stays yours but stops counting.</p>`;
+}
+// your own house's row: its upkeep, and paying another week
+function upkeepHtml(h, own, busy) {
+  const now = Date.now(), paid = Number(own.paidUntil) || 0;
+  const room = paid < now || paid + WEEK_MS <= now + PREPAY_WEEKS * WEEK_MS + 60000;
+  return `<b>✓ Yours</b> <small>${paid >= now ? `upkeep paid to ${day(paid)}` : '<b class="bad">upkeep unpaid</b>'}</small>
+    ${room ? `<button type="button" class="sys-button" data-home-upkeep="${h.id}" ${busy ? 'disabled' : ''}>Pay a week · ${money(UPKEEP[h.tier])}</button>` : ''}`;
 }
 
 // The Real Estate office: the houses for sale in this city, ring by ring, with their price and
@@ -110,7 +128,7 @@ export function renderEstate(el, game, { city, homes = [], ring = 'common', mess
   const rows = list.map((h) => {
     const own = here.get(h.id);
     const what = `${KIND[h.style]}, ${h.floors} floor${h.floors > 1 ? 's' : ''}, ${Math.round(h.w)} m wide <span>·</span> ${side(h.a)} side`;
-    const act = own ? (own.mine ? '<b>✓ Yours</b>' : `Owned by <b>${esc(own.owner)}</b>`)
+    const act = own ? (own.mine ? upkeepHtml(h, own, busy) : `Owned by <b>${esc(own.owner)}</b>`)
       : mineCount >= max ? `<button type="button" class="sys-button" disabled>You own ${max} already</button>`
       : c.coins < h.price ? `<button type="button" class="sys-button" disabled>Needs ${money(h.price)}</button>`
       : `<button type="button" class="sys-button" data-home-buy="${h.id}" ${busy ? 'disabled' : ''}>Buy for ${money(h.price)}</button>`;
@@ -124,6 +142,7 @@ export function renderEstate(el, game, { city, homes = [], ring = 'common', mess
       <div class="sys-title"><span class="sys-bang">!</span><h2>Real Estate Office · ${esc(city.name)}</h2></div>
       <p class="sys-hint">Houses for sale on every ring of the city. Shacks in the Dump by the walls are cheap; town houses in the Common Quarter cost more; manors with gardens in the Noble Quarter, below Castle Hill, cost the most. A house for sale has a sign by its door, and once you buy it the sign shows your name. You can own up to ${max} houses.</p>
       <p class="sys-top">You have <b>${money(c.coins)}</b> <span>·</span> Your houses: <b>${mineCount}</b> of ${max}</p>
+      ${socialHtml(c, homes.filter((h) => h.mine))}
       <div class="sys-tabs">${tabs}</div>
       <p class="sys-hint">${free} of ${list.length} still for sale on this ring.</p>
       <p class="sys-msg${/need|owns|most|not/i.test(message) ? ' bad' : ''}" role="status">${esc(message)}</p>

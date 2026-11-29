@@ -266,7 +266,7 @@ export function scenery() {
         const r = rand();
         if (nearPlace(x, z) || isPrepared(x, z)) continue;
         sample(x, z, s);
-        const flora = (s.region === 'heart' && FLORA[s.biome]) || FLORA[s.region];
+        const flora = (s.look === 'heart' && FLORA[s.biome]) || FLORA[s.look];
         if (!flora) continue;
         let acc = 0;
         for (const [kind, inForest, open] of flora) {
@@ -274,13 +274,13 @@ export function scenery() {
           acc += chance;
           if (r >= acc) continue;
           if (kind === 'reeds') { if (s.h < -0.6 || s.h > 1.6) break; } else if (s.h < 0.6) break;
-          if (kind !== 'rock' && s.region === 'peaks' && s.h > 900) break;
+          if (kind !== 'rock' && s.look === 'peaks' && s.h > 900) break;
           if (s.h < s.water + 0.6 && kind !== 'reeds') break;
           if (kind === 'great' && s.forest < 0.5) break;
           if (BREAKABLE[kind] && isBroken(spotKey(kind, x, z))) break;
           const big = TREES.has(kind) && kind !== 'young' && kind !== 'bush' ? wildGrowth(x, z) : 0;
           const shape = TREES.has(kind) ? `#${((Math.floor(x * 7.3) * 31 + Math.floor(z * 5.1) * 17) % SHAPES + SHAPES) % SHAPES}${big > TALL_FROM && TALLS.has(kind) ? 't' : ''}` : ''; // (from its place, so the rest of the forest stays where it was)
-          (spots[`${kind}${shape}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.region, dark: s.dark || 0, big }); // on the land as drawn, not floating over it
+          (spots[`${kind}${shape}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.look, dark: s.dark || 0, big }); // on the land as drawn, not floating over it
           break;
         }
       }
@@ -460,7 +460,7 @@ export function scenery() {
       if (isPrepared(x, z)) continue; // cleared land has no grass
       sample(x, z, s);
       if (s.h < s.water + 0.4) continue;
-      if (s.region !== 'heart' && s.region !== 'fae' && s.region !== 'mire') continue;
+      if (s.look !== 'heart' && s.look !== 'fae' && s.look !== 'mire') continue;
       if (rand() > 0.85 - s.forest * 0.5) continue;
       list.push([x, surfaceAt(x, z) - 0.05, z, s.biome === 'plains' ? 1 : s.dark > 0.4 ? 2 : 0]); // (the drawn land, so tufts never hover on ridges)
       if (n % 250 === 249) yield;

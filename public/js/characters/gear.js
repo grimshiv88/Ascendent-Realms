@@ -269,6 +269,65 @@ function shapeWeapon(item, own, plus) {
     case 'sinew_bow':
       g.add(bow(1.1, 0.14, 0.017, metal('bone'), { string: '#8a5a3a' }));
       break;
+    // ---------- the Artifacts (data/artifacts.mjs): each is the only one of its shape ----------
+    case 'nightfall':
+      g.add(grip(0.24, 0.018, metal('dark')), pommel(-0.255, 0.03, glow('#b48aff', 1.6)), guard(0.32, metal('gold'), { wing: 0.1, gem: '#d8a0ff' }));
+      g.add(blade(1.15, 0.07, mat('nightsteel', null, { color: '#1c1440', metalness: 1, roughness: 0.18 }), { taper: 0.7, tip: 0.14 }));
+      // a line of starlight down each face
+      for (const side of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.01, 0.0015, 0.85), glow('#d8c8ff', 2.2), (o) => { o.position.set(0, side * 0.0085, 0.47); }));
+      break;
+    case 'cinderheart':
+      g.add(haft(1.05, 0.021, metal('dark'), -0.2), grip(0.22, 0.023, metal('cloth')));
+      g.add(axeHead(0.7, 0.36, mat('cinder', null, { color: '#1e1614', metalness: 0.6, roughness: 0.55 }), { beard: 0.7 }));
+      g.add(mesh(new THREE.IcosahedronGeometry(0.045, 0), glow('#ff5a1a', 2.4), (o) => { o.position.z = 0.7; }));
+      g.add(mesh(new THREE.ConeGeometry(0.022, 0.12, 6), glow('#ff8a2a', 1.6), (o) => { o.rotation.x = Math.PI / 2; o.position.z = 0.9; }));
+      break;
+    case 'winters_tooth':
+      g.add(grip(0.11, 0.015, metal('bone')), pommel(-0.12, 0.02, glow('#8adcff', 1.4)), guard(0.1, metal('steel'), { gem: '#8adcff' }));
+      g.add(blade(0.36, 0.05, mat('ice', null, { color: '#dff4ff', metalness: 0.5, roughness: 0.05, emissive: '#3a9ad8', emissiveIntensity: 0.5 }), { curve: 0.05, tip: 0.35, taper: 0.6, single: true }));
+      break;
+    case 'stormcaller':
+      g.add(bow(1.5, 0.14, 0.016, mat('stormwood', null, { color: '#22304e', metalness: 0.6, roughness: 0.3 }), { recurve: 0.09, tips: metal('gold'), wrap: metal('gold'), string: '#bff0ff' }));
+      for (const z of [-0.3, 0.3]) g.add(mesh(new THREE.OctahedronGeometry(0.02, 0), glow('#9ae8ff', 2.2), (o) => { o.position.set(0, -0.02, z); }));
+      break;
+    case 'hordebreaker': {
+      // a great tusk, bound in black iron
+      const pts = [];
+      for (let i = 0; i <= 12; i++) { const k = i / 12; pts.push(new THREE.Vector2(0.026 + k * k * 0.075 - Math.max(0, k - 0.85) * 0.25, k * 0.85)); }
+      pts.push(new THREE.Vector2(0, 0.9));
+      g.add(mesh(new THREE.LatheGeometry(pts, 10), metal('bone'), (o) => { o.rotation.x = Math.PI / 2; o.position.z = -0.12; }));
+      for (const [z, r] of [[0.3, 0.036], [0.5, 0.054], [0.68, 0.078]]) g.add(mesh(new THREE.TorusGeometry(r, 0.011, 6, 16), metal('dark'), (o) => { o.position.z = z - 0.12; }));
+      for (let i = 0; i < 6; i++) g.add(mesh(new THREE.ConeGeometry(0.016, 0.08, 5), metal('dark'), (o) => { const a = (i / 6) * Math.PI * 2; o.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0.56); o.rotation.z = a - Math.PI / 2; }));
+      g.add(grip(0.14, 0.026, metal('leather')));
+      break;
+    }
+    case 'moonpetal_staff':
+      g.add(haft(1.55, 0.017, mat('moonwood', null, { color: '#e8e2f0', roughness: 0.4 }), -0.6), grip(0.2, 0.02, metal('cloth')));
+      // a crescent moon round a pale light, and five petals under it
+      g.add(mesh(new THREE.TorusGeometry(0.11, 0.014, 8, 24, Math.PI * 1.35), metal('steel'), (o) => { o.position.z = 1.06; o.rotation.set(0, Math.PI / 2, Math.PI * 0.82); }));
+      g.add(mesh(new THREE.SphereGeometry(0.05, 14, 10), glow('#cfe0ff', 2.4), (o) => { o.position.z = 1.06; }));
+      for (let i = 0; i < 5; i++) g.add(mesh(new THREE.ConeGeometry(0.016, 0.07, 5), glow('#ffd0f0', 0.9), (o) => { const a = (i / 5) * Math.PI * 2; o.position.set(Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0.93); o.rotation.x = Math.PI / 2; }));
+      break;
+    case 'scalebreaker_pike': {
+      g.add(haft(2.0, 0.019, metal('darkwood'), -0.7), grip(0.22, 0.021, metal('leather')));
+      const head = blade(0.55, 0.06, mat('scalesteel', null, { color: '#7fd0a8', metalness: 1, roughness: 0.2 }), { taper: 0.5, tip: 0.3 });
+      head.position.z += 1.3;
+      g.add(head);
+      for (const s of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.014, 0.12, 6), metal('gold'), (o) => { o.position.set(s * 0.06, 0, 1.3); o.rotation.z = s * -Math.PI / 2; }));
+      g.add(mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.1, 8), metal('gold'), (o) => { o.rotation.x = Math.PI / 2; o.position.z = 1.27; }));
+      break;
+    }
+    case 'forgeheart_hammer':
+      g.add(haft(0.75, 0.02, metal('dark')), grip(0.18, 0.022, metal('leather')));
+      g.add(mesh(new THREE.BoxGeometry(0.26, 0.11, 0.13), metal('iron'), (o) => { o.position.z = 0.55; }));
+      for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.125, 0.145), metal('gold'), (o) => { o.position.set(s * 0.115, 0, 0.55); }));
+      // the forge fire still burning in its heart
+      g.add(mesh(new THREE.BoxGeometry(0.12, 0.115, 0.05), glow('#ff7a1a', 2.2), (o) => { o.position.z = 0.55; }));
+      break;
+    case 'sandreaver':
+      g.add(grip(0.18, 0.017, metal('cloth')), pommel(-0.19, 0.024, metal('gold')), guard(0.14, metal('gold'), { gem: '#40d8c8' }));
+      g.add(blade(0.82, 0.07, mat('sungold', null, { color: '#f0c860', metalness: 1, roughness: 0.16 }), { curve: 0.22, taper: 0.9, tip: 0.22, single: true }));
+      break;
     case 'oak_staff':
     default: {
       if (item.type === 'staff' || id === 'oak_staff') {

@@ -19,7 +19,7 @@ const MAX_IN_GIFT = 10;  // different things in one gift
 // what is inside a gift: [{ item, n }] (a gift from before several things could go in one has item and n)
 const contents = (d) => (Array.isArray(d.items) && d.items.length ? d.items : [{ item: d.item, n: d.n }]);
 // items that can't be sent as a gift
-const giftable = (id) => !!ITEMS[id] && ITEMS[id].kind !== 'gift';
+const giftable = (id) => !!ITEMS[id] && ITEMS[id].kind !== 'gift' && !ITEMS[id].artifact;
 const PET_ACTIONS = { call: 'call it to them', home: 'send it home', take: 'take it away' };
 
 // ---------- gifts and pet orders (the deliveries table) ----------

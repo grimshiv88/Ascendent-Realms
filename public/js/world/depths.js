@@ -3,8 +3,9 @@
 // False routes (see data/depths.mjs) look the same as the true way and end in rock. Hard caves add
 // chasms to jump, traps in the floor and secret rooms behind cracked walls.
 import * as THREE from 'three';
+import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
-import { caveLayout, THEMES, pickOre, pickVein, caveOres, strongCave, ORICHALCUM_CHANCE, CHASM_DEPTH, TRAPS } from '../data/depths.mjs';
+import { caveLayout, THEMES, pickOre, pickVein, caveOres, strongCave, greatCave, GREAT, ORICHALCUM_CHANCE, CHASM_DEPTH, TRAPS } from '../data/depths.mjs';
 import { ITEMS } from '../data/items.mjs';
 
 const STEP = 0.9;         // metres between points of the cave mesh
@@ -21,6 +22,10 @@ const wobble = (x, z) => (Math.sin(x * 0.5 + z * 0.2) + Math.cos(z * 0.45 - x * 
 export function buildDepths(cave) {
   const L = caveLayout(cave);
   const T = THEMES[cave.theme];
+  // a Great Cavern's halls are high and domed (and its bigger mesh a little coarser, to build as fast)
+  const great = greatCave(cave);
+  const step = great ? 1.4 : STEP, ceiling = great ? 8.5 : CEILING;
+  const roofAt = (s) => s.floor + ceiling + (great ? Math.max(0, -s.d - 4) * 0.35 : -Math.max(0, -s.d - 6) * 0.15);
 
   // How far (x, z) is from open floor (negative inside), and the floor height there.
   // In a tunnel the floor slopes evenly from one chamber's floor to the next.
@@ -61,18 +66,18 @@ export function buildDepths(cave) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const c of L.all) { minX = Math.min(minX, c.x - c.r); maxX = Math.max(maxX, c.x + c.r); minZ = Math.min(minZ, c.z - c.r); maxZ = Math.max(maxZ, c.z + c.r); }
   minX -= 8; maxX += 8; minZ -= 8; maxZ += 8;
-  const nx = Math.ceil((maxX - minX) / STEP) + 1, nz = Math.ceil((maxZ - minZ) / STEP) + 1;
+  const nx = Math.ceil((maxX - minX) / step) + 1, nz = Math.ceil((maxZ - minZ) / step) + 1;
   const floorPos = new Float32Array(nx * nz * 3), roofPos = new Float32Array(nx * nz * 3), cols = new Float32Array(nx * nz * 3);
   const near = new Uint8Array(nx * nz);
   const base = new THREE.Color(T.rock), dark = new THREE.Color(T.rock).multiplyScalar(0.55), col = new THREE.Color();
   const tmp = {};
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
-      const x = minX + i * STEP, z = minZ + j * STEP, v = j * nx + i;
+      const x = minX + i * step, z = minZ + j * step, v = j * nx + i;
       const s = shape(x, z);
       sampleAt(x, z, tmp);
       floorPos.set([x - minX, tmp.h, z - minZ], v * 3); // (kept close to the corner: see sheet below)
-      roofPos.set([x - minX, s.floor + CEILING + wobble(x * 1.7, z * 1.3) * 0.8 - Math.max(0, -s.d - 6) * 0.15, z - minZ], v * 3);
+      roofPos.set([x - minX, roofAt(s) + wobble(x * 1.7, z * 1.3) * 0.8, z - minZ], v * 3);
       col.copy(dark).lerp(base, Math.min(1, Math.max(0, s.d + 1.5) / 3) * 0.7 + (bump(x * 3, z * 3) + 0.4) * 0.3);
       if (s.pit && s.d < 0) col.multiplyScalar(0.35); // (a chasm's depths are dark)
       cols.set([col.r, col.g, col.b], v * 3);
@@ -108,6 +113,7 @@ export function buildDepths(cave) {
   const crystalMat = new THREE.MeshStandardMaterial({ color: T.glow, emissive: T.glow, emissiveIntensity: 1.4, roughness: 0.3 });
   const crystal = new THREE.OctahedronGeometry(0.35, 0);
   const rnd = L.rnd;
+  const crystals = new THREE.Group(); // (merged into one mesh below: they never move)
   for (const c of L.all) {
     for (let i = 0; i < 3 + Math.floor(rnd() * 3); i++) {
       const a = rnd() * Math.PI * 2, r = c.r - 0.6;
@@ -116,15 +122,17 @@ export function buildDepths(cave) {
       m.position.set(x, sampleAt(x, z, tmp).h + 0.3, z);
       m.scale.set(1, 2 + rnd() * 2, 1);
       m.rotation.set((rnd() - 0.5) * 0.8, rnd() * 3, (rnd() - 0.5) * 0.8);
-      g.add(m);
+      crystals.add(m);
     }
   }
+  mergeStill(crystals);
+  g.add(crystals);
 
   // ---------- the way out: a shaft of daylight in the first chamber ----------
   const exit = { x: L.entry.x, z: L.entry.z };
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, CEILING, 16, 1, true),
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, ceiling, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: '#fff2c8', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
-  shaft.position.set(exit.x, L.entry.y + CEILING / 2, exit.z);
+  shaft.position.set(exit.x, L.entry.y + ceiling / 2, exit.z);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 24), new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.6 }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(exit.x, L.entry.y + 0.08, exit.z);
@@ -140,9 +148,11 @@ export function buildDepths(cave) {
   const rock = new THREE.DodecahedronGeometry(0.75, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: T.rock, roughness: 0.95, flatShading: true });
   const veins = [];
+  const speckMats = {}, speck = new THREE.OctahedronGeometry(0.13, 0).attributes.position.array;
   L.all.forEach((c, ci) => {
     // a false route's chambers now and then hold a poor vein, so they look worth the walk
-    const n = c.false ? (rnd() < 0.3 ? 1 : 0) : 2 + Math.floor(rnd() * 3) + (c.boss ? 1 : 0);
+    // (a Great Cavern's big chambers hold twice as many)
+    const n = c.false ? (rnd() < 0.3 ? 1 : 0) : (2 + Math.floor(rnd() * 3) + (c.boss ? 1 : 0)) * (great ? GREAT.veins : 1);
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2, r = c.r - 1.1;
       const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
@@ -156,13 +166,18 @@ export function buildDepths(cave) {
       const body = new THREE.Mesh(rock, rockMat);
       body.scale.set(1.2, 0.9, 1.1);
       v.add(body);
-      const speckMat = new THREE.MeshStandardMaterial({ color: ORE_COLOR[ore] || '#fff', emissive: ORE_COLOR[ore] || '#fff', emissiveIntensity: 0.9, roughness: 0.3 });
+      // its glinting specks of ore: one mesh (six little crystals), one material per ore
+      speckMats[ore] ||= new THREE.MeshStandardMaterial({ color: ORE_COLOR[ore] || '#fff', emissive: ORE_COLOR[ore] || '#fff', emissiveIntensity: 0.9, roughness: 0.3 });
+      const pts = [];
       for (let k = 0; k < 6; k++) {
-        const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), speckMat);
         const u = rnd() * Math.PI * 2, w = rnd() * 1.2 - 0.2;
-        s.position.set(Math.cos(u) * 0.75 * Math.cos(w), Math.sin(w) * 0.6 + 0.1, Math.sin(u) * 0.75 * Math.cos(w));
-        v.add(s);
+        const ox = Math.cos(u) * 0.75 * Math.cos(w), oy = Math.sin(w) * 0.6 + 0.1, oz = Math.sin(u) * 0.75 * Math.cos(w);
+        for (let q = 0; q < speck.length; q += 3) pts.push(speck[q] + ox, speck[q + 1] + oy, speck[q + 2] + oz);
       }
+      const specks = new THREE.BufferGeometry();
+      specks.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      specks.computeVertexNormals();
+      v.add(new THREE.Mesh(specks, speckMats[ore]));
       v.scale.setScalar(size.scale);
       v.position.set(x, sampleAt(x, z, tmp).h + 0.4 * size.scale, z);
       v.rotation.y = rnd() * 6;
@@ -302,7 +317,7 @@ export function buildDepths(cave) {
     shape, sample: sampleAt,
     bossChamber: last,
     floorAt: (x, z) => sampleAt(x, z, tmp).h,
-    roofAt: (x, z) => shape(x, z).floor + CEILING,
+    roofAt: (x, z) => roofAt(shape(x, z)),
     // take a mined-out vein or broken nest away
     removeSolid(e) { g.remove(e.mesh); const i = solid.indexOf(e); if (i >= 0) solid.splice(i, 1); },
     unlockChest() { chest.unlocked = true; lockGlow.intensity = 4; },
@@ -348,7 +363,7 @@ export function buildDepths(cave) {
       for (const tr of traps) {
         const k = t - tr.fired;
         if (tr.kind === 'spikes') tr.moving.position.y = k < 0.15 ? -1.2 + k / 0.15 * 1.2 : k < 1.5 ? 0 : k < 2.5 ? -(k - 1.5) * 1.2 : -1.2;
-        else if (tr.kind === 'rocks') { tr.moving.visible = k < 2.5; tr.moving.position.y = Math.max(0.5, CEILING - 0.8 - k * k * 30); }
+        else if (tr.kind === 'rocks') { tr.moving.visible = k < 2.5; tr.moving.position.y = Math.max(0.5, ceiling - 0.8 - k * k * 30); }
         else { tr.moving.visible = k < 0.5; tr.moving.position.x = -2 + k * 8; }
       }
       for (const c of secretChests) if (!c.open) c.glow.intensity = 1.2 + Math.sin(t * 3) * 0.5;

@@ -12,6 +12,7 @@ const { hashPassword, shownEmail } = auth;
 const codesOn = () => mail.ready() || process.env.MAIL_SHOW_CODES === '1';
 
 const staff = require('./staff');
+const presence = require('./presence');
 const ST = require('../public/js/data/staff.mjs');
 const adminEmails = staff.ownerEmails;
 const isAdmin = staff.isOwner;
@@ -85,6 +86,8 @@ const U = require('../public/js/data/unique.mjs');
 const DS = require('../public/js/data/descriptions.mjs');
 const P = require('../public/js/data/citypass.mjs');
 const cults = require('./cults');
+const artifacts = require('./artifacts');
+const { settleBag } = require('../public/js/data/artifacts.mjs');
 const CU = require('../public/js/data/cults.mjs');
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -132,7 +135,7 @@ async function player({ id }) {
       owns: { plots: a.plots, caves: a.caves, homes: a.homes },
       character: c && {
         name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, hp: c.hp, sp: c.sp,
-        stats: c.stats, unspentPoints: c.unspentPoints, livesLeft: c.livesLeft, injury: c.injury || null, location: c.location || null,
+        stats: c.stats, unspentPoints: c.unspentPoints, downUntil: Number(c.downUntil) > Date.now() ? c.downUntil : null, downBy: c.downBy || null, injury: c.injury || null, location: c.location || null,
         inventory: (c.inventory || []).map((s) => ({ ...s, name: ITEMS[s.id]?.name || s.id, icon: ITEMS[s.id]?.icon || '' })),
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
         skills: c.skills || [], spells: c.spells || [], pact: c.pact || null, elements: c.elements || [], extraHp: c.extraHp || 0,
@@ -150,13 +153,13 @@ const cultsState = async () => { const r = await db.get("SELECT data FROM world_
 // ---------- past lives ----------
 // Every life a player has lost is kept whole (characters.fall). The admins can read them, change
 // one, and bring the player back to it.
-const lifeSummary = (r) => { const c = JSON.parse(r.data); return { id: r.id, at: r.at, cause: r.cause, name: c.name, race: c.race, cls: c.cls, level: c.level, coins: c.coins, livesLeft: c.livesLeft ?? null, unique: c.uniqueSkill ? `${c.uniqueSkill.name} (${c.uniqueSkill.rank})` : null }; };
+const lifeSummary = (r) => { const c = JSON.parse(r.data); return { id: r.id, at: r.at, cause: r.cause, name: c.name, race: c.race, cls: c.cls, level: c.level, coins: c.coins, unique: c.uniqueSkill ? `${c.uniqueSkill.name} (${c.uniqueSkill.rank})` : null }; };
 async function pastLives(accountId) {
   const rows = await db.all('SELECT id, at, cause, data FROM past_lives WHERE account_id = ? ORDER BY id DESC LIMIT 50', accountId);
   const fell = await db.get('SELECT data FROM fallen WHERE account_id = ?', accountId);
   return { lives: rows.map(lifeSummary), passedOn: fell ? JSON.parse(fell.data) : null };
 }
-// body: { id (account), life (past life id), name, level, coins, lives, race, cls }
+// body: { id (account), life (past life id), name, level, coins, race, cls }
 async function editPastLife(body, me) {
   const acc = await accountById(body.id);
   const row = acc && await db.get('SELECT id, data FROM past_lives WHERE id = ? AND account_id = ?', int(body.life, 1, 2e9) || 0, acc.id);
@@ -178,8 +181,9 @@ async function restoreLife(body, me) {
   if (!row) return { error: 'No such past life.' };
   const back = JSON.parse(row.data);
   const now = await characters.load(acc.id);
-  back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0) + 1; // an open game reloads instead of saving over it
-  if (!Number.isInteger(back.livesLeft) || back.livesLeft < 1) back.livesLeft = 1;
+  back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
+  markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
+  back.downUntil = null;
   back.hp = null; back.injury = null;
   delete back.tuning;
   await db.tx(async (t) => {
@@ -188,6 +192,7 @@ async function restoreLife(body, me) {
     await t.run('DELETE FROM fallen WHERE account_id = ?', acc.id);
     await t.run('INSERT INTO characters (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, updated_at = now()', acc.id, JSON.stringify(back));
   });
+  await presence.adminChanged(acc.id, back.adminRev);
   await log(me, 'return to past life', acc.username, `${back.name}, Lv ${back.level} ${back.race} ${back.cls}`);
   return { ok: true, ...(await player({ id: acc.id })) };
 }
@@ -213,6 +218,7 @@ async function appointLeader(body, me) {
   await editCharacter(acc.id, (ch) => {
     ch.pact = side === 'dark' ? 'dark' : 'holy';
     if (side === 'light' && !(ch.inventory || []).some((x) => x.id === 'dawn_book') && ITEMS.dawn_book) (ch.inventory ||= []).push({ id: 'dawn_book', n: 1 });
+    return { note: side === 'dark' ? 'made you leader of the evil sect (Dark Side)' : 'made you leader of the good sect (Order of the Dawn)' };
   });
   await log(me, 'appoint sect leader', acc.username, `${side === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}${r.before ? `, replacing ${r.before}` : ''}`);
   return { ok: true, leaders: await cults.leaders(), ...(await player({ id: acc.id })) };
@@ -258,7 +264,7 @@ function changeCharacter(c, body, said) {
     c.level = v; c.exp = 0;
   }
   if (body.coins != null) { const v = int(body.coins, 0, 1e12); if (v === null) return { error: 'Coins must be a whole number, 0 or more.' }; said.push(`coins ${c.coins} → ${v}`); c.coins = v; }
-  if (body.lives != null) { const v = int(body.lives, 0, 1e9); if (v === null) return { error: 'Lives must be a whole number.' }; said.push(`lives ${c.livesLeft ?? 3} → ${v}`); c.livesLeft = v; }
+  if (body.wake === true && Number(c.downUntil) > Date.now()) { said.push('woken from the wait after a death'); c.downUntil = null; }
   if (body.race != null && body.race !== c.race) {
     if (!G.RACES[body.race]) return { error: 'No such race.' };
     const from = c.race;
@@ -277,7 +283,7 @@ function changeCharacter(c, body, said) {
 
 // The rest of the admins' powers over one character (see edit)
 function morePowers(c, body, said) {
-  const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, lives: body.lives }, said);
+  const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake }, said);
   if (r?.error) return r;
   if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; c.hp = null; }
   if (body.cityAccess !== undefined) {
@@ -326,7 +332,7 @@ function morePowers(c, body, said) {
 // What the board can give: every item, and every named place to send someone to
 function catalogue() {
   return {
-    items: Object.entries(ITEMS).map(([id, it]) => ({ id, name: it.name, icon: it.icon || '', kind: it.kind })).sort((x, y) => x.name.localeCompare(y.name)),
+    items: Object.entries(ITEMS).filter(([, it]) => !it.artifact).map(([id, it]) => ({ id, name: it.name, icon: it.icon || '', kind: it.kind })).sort((x, y) => x.name.localeCompare(y.name)),
     places: PLACES.map((p) => ({ id: p.id, name: p.name, city: !!p.city })),
     races: Object.keys(K.CASTLES),
     allRaces: Object.entries(G.RACES).map(([id, r]) => ({ id, name: r.name, side: r.side })),
@@ -351,8 +357,14 @@ function catalogue() {
   };
 }
 
-// Change a character. The change is marked (adminRev), so a game that is open with the old copy
-// reloads instead of saving over it.
+// A change the owner made is marked (adminRev) with a line for the player (adminNotes). A game that is
+// open with the older copy doesn't save over it: it takes the change in where the player stands, shows
+// them the line, and plays on (see adminTake in public/js/main.js). `moved`: put somewhere else.
+function markChange(c, note, moved = false) {
+  c.adminRev = (c.adminRev || 0) + 1;
+  c.adminNotes = [...(c.adminNotes || []), { rev: c.adminRev, text: String(note || '').slice(0, 300), ...(moved ? { moved: true } : {}) }].slice(-10);
+}
+// Change a character; `fn` changes it and returns { said, note?, moved? } (or { error })
 async function editCharacter(id, fn) {
   const acc = await accountById(id);
   if (!acc) return { error: 'No such account.' };
@@ -360,8 +372,9 @@ async function editCharacter(id, fn) {
   if (!c) return { error: 'This account has no character.' };
   const r = fn(c);
   if (r?.error) return r;
-  c.adminRev = (c.adminRev || 0) + 1;
+  markChange(c, r?.note || r?.said, !!r?.moved);
   await characters.store(acc.id, c);
+  await presence.adminChanged(acc.id, c.adminRev);
   return { ok: true, acc, said: r?.said || '' };
 }
 
@@ -386,6 +399,7 @@ async function edit(body, me) {
       const n = int(body.addItem.n ?? 1, 1, 1e6);
       const it = ITEMS[body.addItem.id];
       if (!it || n === null) return { error: 'Choose an item and how many.' };
+      if (it.artifact) return { error: 'An artifact is given from the Artifacts list on the World tab.' };
       c.inventory ||= [];
       const gear = it.kind === 'weapon' || it.kind === 'armour';
       if (gear) {
@@ -401,6 +415,7 @@ async function edit(body, me) {
       const i = int(body.removeItem.index, 0, 59);
       const s = i !== null && c.inventory?.[i];
       if (!s) return { error: 'That bag slot is empty.' };
+      if (ITEMS[s.id]?.artifact) return { error: 'An artifact is taken back from the Artifacts list on the World tab.' };
       const n = Math.min(s.n, int(body.removeItem.n ?? s.n, 1, 1e6) || s.n);
       s.n -= n;
       if (s.n <= 0) {
@@ -431,7 +446,7 @@ async function move(body, me) {
   }
   const r = await editCharacter(body.id, (c) => {
     c.location = { ...(c.location || {}), area: to.area, x: Math.round(to.x * 100) / 100, y: 0, z: Math.round(to.z * 100) / 100 };
-    return { said: `to ${to.area} (${Math.round(to.x)}, ${Math.round(to.z)})` };
+    return { said: `to ${to.area} (${Math.round(to.x)}, ${Math.round(to.z)})`, note: `moved you to ${to.area}`, moved: true };
   });
   if (r.error) return r;
   await log(me, 'move', r.acc.username, r.said);
@@ -529,7 +544,7 @@ async function world() {
     const c = row ? JSON.parse(row.data) : K.startingCourt(race);
     courts.push({ race, king: c.king, slainAt: c.slainAt || 0, challenge: c.challenge && !c.challenge.settled ? c.challenge : null });
   }
-  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, announcement: await announcement() };
+  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, artifacts: await artifacts.board(), announcement: await announcement() };
 }
 
 // Take something back from a player: all their land, a cave, or a house
@@ -548,6 +563,23 @@ async function take(body, me) {
     if (!changes) return { error: 'Nobody owns that house.' };
     await log(me, 'take house', null, `${short(body.city, 40)} ${short(body.house, 40)}`);
   } else return { error: 'Take what?' };
+  return { ok: true, ...(await world()) };
+}
+
+// Give an artifact to a player (taking it from whoever bears it), or send it back to its guardian
+// body: { artifact, username (none: back to its guardian) }
+async function artifact(body, me) {
+  const id = short(body.artifact, 40);
+  const to = body.username ? await db.get('SELECT id, username FROM accounts WHERE lower(username) = lower(?)', short(body.username, 40)) : null;
+  if (body.username && !to) return { error: 'No such player.' };
+  const r = await artifacts.move(id, to?.id || null);
+  if (r.error) return r;
+  // the bags that changed are put right at once, and an open game loads its character again
+  for (const accId of r.changed) {
+    const held = await artifacts.heldBy(accId);
+    await editCharacter(accId, (c) => { c.inventory = settleBag(c.inventory, held); });
+  }
+  await log(me, to ? 'give artifact' : 'return artifact', to?.username || null, ITEMS[id].name);
   return { ok: true, ...(await world()) };
 }
 
@@ -695,5 +727,5 @@ module.exports = {
   pastLives, editPastLife, restoreLife, appointLeader, tuning, setTuning, skillsBoard, leaders: async () => ({ leaders: await cults.leaders() }),
   isAdmin, accounts, setPassword, setBirthdate, signOutEverywhere, remove, log,
   gift, unsendGift, giftsSent, pet, raidsBoard, raid, endRaid, revive,
-  stats, player, catalogue, edit, move, ban, mute, chat, deleteMessage, reports, closeReport, announce, announcement, world, take, resetKing, adminLog, skipChildhood, report,
+  stats, player, catalogue, edit, move, ban, mute, chat, deleteMessage, reports, closeReport, announce, announcement, world, take, artifact, resetKing, adminLog, skipChildhood, report,
 };

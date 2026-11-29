@@ -32,16 +32,27 @@ export function cleanSpot(s = {}) {
   };
 }
 
-// The tamed dragon or wyvern with them (ridden or at their side), or their hatchling ('h:<kind>'):
+// The tamed dragon or wyvern with them (ridden or at their side), their hatchling ('h:<kind>'), their
+// horse ('m:<kind>') or the boat they sail ('b:<kind>', with s for how much sail is set):
 // which beast, where it is, which way it faces, how high it flies, and (a hatchling) how big it is
 export function cleanPet(p) {
-  if (!p || typeof p !== 'object' || !/^([hm]:)?\w{1,24}$/.test(String(p.k || ''))) return null;
+  if (!p || typeof p !== 'object' || !/^([hmb]:)?\w{1,24}$/.test(String(p.k || ''))) return null;
   return {
     k: String(p.k),
     x: round(num(p.x, -1e5, 1e5)), y: round(num(p.y, -1e4, 1e4)), z: round(num(p.z, -1e5, 1e5)),
     h: round(num(p.h, -100, 100), 1000), air: round(num(p.air, 0, 700)),
     s: round(num(p.s, 0, 5, 0), 1000),
   };
+}
+
+// The torches a player has stood in the ground (see progress.js placeTorch): at most 10 [x, z] spots
+export const TORCHES_MAX = 10;
+export const TORCH_SEE_FAR = 240; // metres: torches further away than this are not sent to you
+export function cleanTorches(list) {
+  if (!Array.isArray(list)) return null;
+  return list.slice(0, TORCHES_MAX).map((t) => [Number(t?.x ?? t?.[0]), Number(t?.z ?? t?.[1])])
+    .filter(([x, z]) => Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < 1e5 && Math.abs(z) < 1e5)
+    .map(([x, z]) => [round(x, 10), round(z, 10)]);
 }
 
 // How a player's body looks: race, form, evolution, colours and what they wear

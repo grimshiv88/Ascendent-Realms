@@ -13,6 +13,7 @@
 // and stat 'matk' for buffs to magic.
 import { SKILL_DESC } from './descriptions.mjs';
 import { EXTRA_SKILLS } from './skills-extra.mjs';
+import { affinity } from './elements.mjs';
 const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it', drain: 'drain its life' };
 const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'MATK' };
 export const SKILLS = {
@@ -159,6 +160,10 @@ add('earth_prison', 'Earth Prison', '🏛️', 'expert', ['builder', 'tank'], 'E
 add('frozen_eternity', 'Frozen Eternity', '🧊', 'master', ['mage'], 'Water', 'nova', { type: 'sweep', mult: 2.6, radius: 9, magic: true, sp: 46, cd: 40, stun: 6, effect: { id: 'frost', chance: 1 } }, 'Everything near you freezes solid.');
 add('abyssal_chains', 'Abyssal Chains', '⛓️', 'master', ['assassin', 'tank'], 'Dark', 'nova', { type: 'sweep', mult: 2.8, radius: 8, sp: 46, cd: 40, stun: 6, drain: 0.15 }, 'Chains from the abyss drag at every foe.');
 
+// a class's own: only those of that social class can use it (data/standing.mjs SOCIAL_SKILL); it
+// is never given at random
+add('noble_grace', 'Noble\'s Bearing', '👑', 'basic', ['any'], 'Gold', 'brace', { type: 'buff', stat: 'def', pct: 40, secs: 20, sp: 10, cd: 60, social: 'noble' }, 'Only for Nobles: the poise of high birth.');
+
 // the third book (data/skills-extra.mjs): the blows in its Attack part stay Attack even when they
 // also stun or slow a little; each brings its own description
 {
@@ -232,11 +237,12 @@ export const keyLabel = (code) => (code || '').replace(/^Key/, '').replace(/^Dig
 // ones next; and dearer skills (more SP) are a little rarer still.
 export function randomSkill(c, rnd = Math.random) {
   const known = new Set(c.skills || []);
-  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id));
+  // (never one in the element opposite yours: you could not call on it)
+  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && affinity(c, SKILLS[id].el) !== 'opposite');
   if (!unknown.length) return null;
   let pool = unknown.filter((id) => rankInfo(SKILLS[id].rank).from <= (c.level || 1));
   if (!pool.length) { const low = Math.min(...unknown.map((id) => rankIndex(SKILLS[id].rank))); pool = unknown.filter((id) => rankIndex(SKILLS[id].rank) === low); }
-  const weight = (id) => (BY_CLASS[c.cls]?.includes(id) ? 4 : GENERAL.includes(id) ? 2 : 1) * rankInfo(SKILLS[id].rank).weight * 10 / Math.max(8, SKILLS[id].sp);
+  const weight = (id) => (BY_CLASS[c.cls]?.includes(id) ? 4 : GENERAL.includes(id) ? 2 : 1) * (affinity(c, SKILLS[id].el) === 'own' ? 2 : 1) * rankInfo(SKILLS[id].rank).weight * 10 / Math.max(8, SKILLS[id].sp);
   let r = rnd() * pool.reduce((a, id) => a + weight(id), 0);
   for (const id of pool) if ((r -= weight(id)) <= 0) return id;
   return pool[pool.length - 1];

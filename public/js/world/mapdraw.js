@@ -1,25 +1,31 @@
 // Draws the world map onto a canvas (1600 × 1000). Used by the map page and the in-game map.
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { REGIONS, PLACES, RIVERS, LAKE, LAKES, SECTIONS, METRES_PER_PX, sectionAt, noise1, toMap, frozenLake } from '../data/world-layout.mjs';
+import { REGIONS, PLACES, RIVERS, LAKE, LAKES, SECTIONS, METRES_PER_PX, ORIGIN_PX, WILD_LANDS, wildLand, sample, sectionAt, noise1, toMap, frozenLake } from '../data/world-layout.mjs';
 
-let cache = null;
+const tmpS = {};
 
-// Paint the map ahead of time (while the game is idle), so the first time it opens is instant
-export function warmWorldMap() {
-  if (cache) return;
-  cache = document.createElement('canvas');
+let cache = null, cacheKey = null;
+
+// Paint the map ahead of time (while the game is idle), so the first time it opens is instant.
+// `known` is what this player's map shows: { lands: [region ids], isles: [{ id, name }] }, or null
+// for everything (the map draft page, and the admins). It is painted again only when that changes.
+export function warmWorldMap(known = null) {
+  const key = known ? `${[...known.lands].sort()}|${known.isles.map((q) => `${q.id}:${q.name}`).sort()}` : '*';
+  if (cache && key === cacheKey) return;
+  cache ||= document.createElement('canvas');
+  cacheKey = key;
   cache.width = 3200;
   cache.height = 2000;
   const c2 = cache.getContext('2d');
   c2.scale(2, 2);
-  paint(c2, 1600, 1000);
+  paint(c2, 1600, 1000, known);
 }
 
 // Draws the map once and keeps it; `player` ({x, z, heading} in world metres) adds a marker.
 // `marks` ([{x, z, label}]) adds quest targets as glowing blue diamonds.
-export function drawWorldMap(cv, { player = null, marks = [] } = {}) {
+export function drawWorldMap(cv, { player = null, marks = [], known = null } = {}) {
   const ctx = cv.getContext('2d');
-  warmWorldMap(); // (painted at twice the size so the map stays sharp when zoomed in)
+  warmWorldMap(known); // (painted at twice the size so the map stays sharp when zoomed in)
   ctx.drawImage(cache, 0, 0, cv.width, cv.height);
   for (const m of marks) {
     const p = toMap(m.x, m.z);
@@ -48,7 +54,11 @@ export function drawWorldMap(cv, { player = null, marks = [] } = {}) {
   }
 }
 
-function paint(ctx, W, H) {
+function paint(ctx, W, H, known) {
+  // what this map shows: a land the player has not reached is open sea on it
+  const has = (id) => !known || known.lands.includes(id);
+  const isles = known ? known.isles.map((q) => ({ w: wildLand(q.id), name: q.name })).filter((q) => q.w) : WILD_LANDS.map((w) => ({ w, name: '' }));
+  const landAt = (x, z) => { const q = sample(x, z, tmpS); return q.isle ? isles.some((i) => i.w.id === q.isle) : has(q.region); };
 
   // --- small seeded helpers ---
   function rng(seed) { let s = seed * 9301 + 49297; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
@@ -85,6 +95,7 @@ function paint(ctx, W, H) {
   // --- land ---
   const shapes = {};
   for (const reg of REGIONS) {
+    if (!has(reg.id)) { shapes[reg.id] = []; continue; }
     const list = reg.islands ? reg.islands.map(([x, y, r, s]) => blobPath(x, y, r, s, [1.2, 0.9], 0.28)) : [blobPath(reg.land.x, reg.land.y, reg.land.r, reg.land.seed, reg.land.stretch)];
     shapes[reg.id] = list;
     for (const pts of list) {
@@ -99,6 +110,14 @@ function paint(ctx, W, H) {
       ctx.fillStyle = landColor[reg.id]; ctx.fill();
       ctx.lineWidth = 2.4; ctx.strokeStyle = '#4a3418'; ctx.stroke();
     }
+  }
+  // the uncharted lands this map knows of, each in the colour of the land it is like
+  for (const { w } of isles) {
+    const pts = blobPath(w.px, w.py, w.r, w.seed, w.stretch, 0.26);
+    ctx.save(); trace(pts); ctx.lineWidth = w.kind === 'continent' ? 18 : 8; ctx.strokeStyle = 'rgba(200,230,225,0.35)'; ctx.stroke(); ctx.restore();
+    trace(pts);
+    ctx.fillStyle = landColor[w.look]; ctx.fill();
+    ctx.lineWidth = w.kind === 'continent' ? 2 : 1.4; ctx.strokeStyle = '#4a3418'; ctx.stroke();
   }
 
   // --- symbols ---
@@ -118,6 +137,7 @@ function paint(ctx, W, H) {
   function scatter(id, count, seed, fn, test = () => true) {
     const r = rng(seed);
     const pts = shapes[id][0];
+    if (!pts) return;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     let n = 0, tries = 0;
@@ -143,7 +163,7 @@ function paint(ctx, W, H) {
   ctx.restore();
   const biomeOf = (x, y) => sectionAt(x, y, 'heart')?.biome;
   // soft tints under the symbols
-  for (const sc of SECTIONS.filter((q) => q.region === 'heart')) {
+  for (const sc of has('heart') ? SECTIONS.filter((q) => q.region === 'heart') : []) {
     const tint = { plains: 'rgba(230,200,110,0.35)', darkwood: 'rgba(40,50,30,0.35)', jungle: 'rgba(90,160,70,0.25)', highland: 'rgba(150,140,120,0.3)', lakeland: 'rgba(140,190,190,0.2)' }[sc.biome];
     if (!tint) continue;
     const g = ctx.createRadialGradient(sc.px, sc.py, 0, sc.px, sc.py, sc.r * 1.1);
@@ -177,19 +197,36 @@ function paint(ctx, W, H) {
   }
   // Mirefall: the great lake and marsh tufts
   const lake = blobPath(LAKE.x, LAKE.y, LAKE.r, LAKE.seed, LAKE.stretch, LAKE.wobble);
-  trace(lake); ctx.fillStyle = '#6fa3b0'; ctx.fill(); ctx.strokeStyle = '#3b5a68'; ctx.lineWidth = 1.6; ctx.stroke();
+  if (has('mire')) { trace(lake); ctx.fillStyle = '#6fa3b0'; ctx.fill(); ctx.strokeStyle = '#3b5a68'; ctx.lineWidth = 1.6; ctx.stroke(); }
   scatter('mire', 120, 18, (x, y) => tuft(x, y), (x, y) => !inside(lake, x, y) && Math.hypot((x - LAKE.x) / 1.5, y - LAKE.y) > 82);
   // the smaller lakes everywhere (Frostreach's are frozen: pale ice)
   LAKES.forEach(([x, y, r], i) => {
+    if (!landAt((x - ORIGIN_PX.x) * METRES_PER_PX, (y - ORIGIN_PX.y) * METRES_PER_PX)) return;
     trace(blobPath(x, y, Math.max(1.6, r), 60 + i, [1.2, 0.85], 0.2));
     const ice = frozenLake(i);
     ctx.fillStyle = ice ? '#c4dce6' : '#6fa3b0'; ctx.fill(); ctx.strokeStyle = ice ? '#7a9aa8' : '#3b5a68'; ctx.lineWidth = 0.8; ctx.stroke();
   });
   // Temple in the lake
-  ctx.fillStyle = '#e8dcb8'; ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 1.2;
-  const tx0 = LAKE.x - 8, ty0 = LAKE.y - 14;
-  ctx.fillRect(tx0, ty0, 16, 14); ctx.strokeRect(tx0, ty0, 16, 14);
-  ctx.beginPath(); ctx.moveTo(tx0 - 4, ty0); ctx.lineTo(LAKE.x, ty0 - 10); ctx.lineTo(tx0 + 20, ty0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (has('mire')) {
+    ctx.fillStyle = '#e8dcb8'; ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 1.2;
+    const tx0 = LAKE.x - 8, ty0 = LAKE.y - 14;
+    ctx.fillRect(tx0, ty0, 16, 14); ctx.strokeRect(tx0, ty0, 16, 14);
+    ctx.beginPath(); ctx.moveTo(tx0 - 4, ty0); ctx.lineTo(LAKE.x, ty0 - 10); ctx.lineTo(tx0 + 20, ty0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // the uncharted lands: a few trees, peaks or dunes, by the land each is like
+  for (const { w } of isles) {
+    const pts = blobPath(w.px, w.py, w.r, w.seed, w.stretch, 0.26), r = rng(w.seed), k = w.kind === 'continent' ? 1 : 0.6;
+    for (let n = 0; n < w.r * (w.kind === 'continent' ? 2.2 : 1.2); n++) {
+      const x = w.px + (r() - 0.5) * w.r * 2 * w.stretch[0], y = w.py + (r() - 0.5) * w.r * 2 * w.stretch[1];
+      if (!inside(pts, x, y) || !inside(pts, x + 5 * k, y) || !inside(pts, x - 5 * k, y) || !inside(pts, x, y - 6 * k)) continue;
+      if (w.shape === 'cone' && n === 0) volcano(w.px, w.py, 0.55);
+      else if (w.shape === 'crag' || (w.shape === 'range' && r() < 0.25)) mountain(x, y, 0.5 * k + r() * 0.3, w.look === 'frost');
+      else if (w.look === 'sun' || w.look === 'warrens') dot(x, y, '#b08a4a');
+      else if (w.look === 'mire') tuft(x, y);
+      else if (w.look === 'frost') dot(x, y, '#9ab0bc');
+      else tree(x, y, 0.55 * k + r() * 0.2, w.look === 'fae' ? '#7fae9a' : w.biome === 'darkwood' ? '#26331b' : '#3f8a35');
+    }
+  }
   // Frostreach and Sunscar
   scatter('frost', 14, 19, (x, y, r) => mountain(x, y, 0.7 + r() * 0.3, true));
   scatter('sun', 220, 20, (x, y) => dot(x, y, '#b08a4a'));
@@ -219,18 +256,20 @@ function paint(ctx, W, H) {
   // section names, small and slanted
   ctx.font = 'italic 600 12px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const sc of SECTIONS) {
+    if (!has(sc.region)) continue;
     if (sc.region === 'fae' || sc.region === 'frost' || sc.name === 'Gloomhollow') continue; // named elsewhere already
     const y = sc.py + (sc.region === 'heart' ? sc.r * 0.45 : 22);
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,235,205,0.8)'; ctx.strokeText(sc.name, sc.px, y);
     ctx.fillStyle = sc.biome === 'darkwood' ? '#2a1a10' : '#6a4a20'; ctx.fillText(sc.name, sc.px, y);
   }
-  regionLabel(800, 268, 'The Verdant Heartland', 28);
-  regionLabel(790, 40, 'Dragon Peaks', 24);
-  regionLabel(230, 250, 'Ashen Wastes', 22);
-  regionLabel(1440, 150, 'The Fae Isles', 22);
-  regionLabel(1130, 812, 'Mirefall', 24);
-  regionLabel(240, 55, 'Frostreach', 18);
-  regionLabel(330, 955, 'Sunscar Desert', 18);
+  for (const [id, x, y, text, size] of [['heart', 800, 268, 'The Verdant Heartland', 28], ['peaks', 790, 40, 'Dragon Peaks', 24], ['warrens', 230, 250, 'Ashen Wastes', 22],
+    ['fae', 1440, 150, 'The Fae Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]]) if (has(id)) regionLabel(x, y, text, size);
+  // an uncharted land carries the name its finder gave it (none until it is charted)
+  for (const { w, name } of isles) if (name) regionLabel(w.px, w.py - w.r * w.stretch[1] - (w.kind === 'continent' ? 14 : 9), name, w.kind === 'continent' ? 16 : 11);
+  if (known) {
+    ctx.font = 'italic 600 15px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(30, 50, 60, 0.55)';
+    for (const [x, y] of [[1380, 640], [1180, 60], [560, 880], [90, 520]]) if (!landAt((x - ORIGIN_PX.x) * METRES_PER_PX, (y - ORIGIN_PX.y) * METRES_PER_PX)) ctx.fillText('uncharted waters', x, y);
+  }
 
   const LABEL = {
     central: { star: true, bold: true, size: 17, label: 'Central City (spawn)' },
@@ -246,11 +285,12 @@ function paint(ctx, W, H) {
     marsh: { color: '#8a1f1a', align: 'right' },
   };
   const VILLAGE = { color: '#5a3a14', size: 11 };
-  for (const p of PLACES) marker(p.px, p.py, LABEL[p.id]?.label || p.name, LABEL[p.id] || (p.village ? { ...VILLAGE, color: p.summit ? '#7a6a5a' : VILLAGE.color } : {}));
+  for (const p of PLACES) if (has(p.region)) marker(p.px, p.py, LABEL[p.id]?.label || p.name, LABEL[p.id] || (p.village ? { ...VILLAGE, color: p.summit ? '#7a6a5a' : VILLAGE.color } : {}));
 
   // the great beasts' lairs (data/beasts.mjs): dragons, wyverns and the Spirit King
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const L of allLairs()) {
+    if (!landAt(L.x, L.z)) continue;
     const p = toMap(L.x, L.z), b = BEASTS[L.kind];
     const big = b.boss;
     ctx.font = `${big ? 18 : 11}px sans-serif`;
