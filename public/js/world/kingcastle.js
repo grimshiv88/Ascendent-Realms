@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { stoneWallMat, stoneBox } from './city.js';
 import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
+import { solidFloors } from './solidfloors.js';
 import { textTexture } from './spawn.js';
 
 // The look of each King's castle
@@ -148,7 +149,7 @@ function maker(cx, F, cz) {
     floor(x0, x1, z0, z1, y) { floors.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y }); },
     // a stair you walk up: from a0 (height y0) to a1 (height y1) along `axis`, drawn as steps
     stair(mat, x0, x1, z0, z1, axis, a0, a1, y0, y1, base = y0) {
-      const r = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), axis, a0, a1, y0, y1 };
+      const r = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), axis, a0, a1, y0, y1, base };
       ramps.push(r);
       const n = Math.ceil(Math.abs(y1 - y0) / 0.5);
       for (let i = 0; i < n; i++) {
@@ -815,22 +816,9 @@ export function buildKingCastle(c) {
   for (const l of B.lights) B.g.add(l);
   B.g.position.set(cx, F, cz);
 
-  // the highest floor at (x, z) you could step up onto, if it is no higher than `reach` (world y)
-  const floors = B.floors, ramps = B.ramps, edge = R + 22;
-  function floorAt(x, z, reach) {
-    const lx = x - cx, lz = z - cz;
-    if (lx < -edge || lx > edge || lz < -edge || lz > edge) return -Infinity;
-    const lim = reach - F;
-    let best = -Infinity;
-    for (const f of floors) if (lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1 && f.y <= lim && f.y > best) best = f.y;
-    for (const r of ramps) {
-      if (lx < r.x0 || lx > r.x1 || lz < r.z0 || lz > r.z1) continue;
-      const t = Math.min(1, Math.max(0, ((r.axis === 'x' ? lx : lz) - r.a0) / (r.a1 - r.a0)));
-      const y = r.y0 + (r.y1 - r.y0) * t;
-      if (y <= lim && y > best) best = y;
-    }
-    return best === -Infinity ? best : F + best;
-  }
+  // the floors and stairs: you stand on them, and can't walk, jump or fly through them (the ground
+  // floors, laid on the land, only hold you up)
+  const walk = solidFloors(cx, F, cz, R + 22, B.floors, B.ramps, { hard: (f) => f.y > 1 });
   // the walls of light on the boss floors' stairs (kept apart from the merged stone, to take away)
   const sealMat = new THREE.MeshStandardMaterial({ color: T.glow, emissive: T.glow, emissiveIntensity: 1.4, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
   for (const sl of seals) {
@@ -851,7 +839,7 @@ export function buildKingCastle(c) {
   }
   const spots = courtSpots(5);
   return {
-    group: B.g, solid: B.solids, floorAt, spots, roomAt, local: (x, z) => [cx + x, cz + z], theme: T,
+    group: B.g, solid: B.solids, ...walk, spots, roomAt, local: (x, z) => [cx + x, cz + z], theme: T,
     // the seal on floor k's stair: is it still there, and taking it away (once its boss falls)
     sealed: (k) => !!seals[k]?.mesh,
     unseal(k) { const sl = seals[k]; if (!sl?.mesh) return null; B.g.remove(sl.mesh); sl.mesh = null; return sl.solid; },
