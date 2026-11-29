@@ -885,7 +885,7 @@ function startGame(character) {
   function drawPanelNow() {
     const name = overlay.dataset.panel;
     if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
-    else if (name === 'bag') { renderBag(overlay, game, ui.selected); preview.mount(overlay.querySelector('[data-preview]')); }
+    else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
     else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy });
@@ -1599,6 +1599,7 @@ function startGame(character) {
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
+    if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {

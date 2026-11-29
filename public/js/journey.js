@@ -114,7 +114,7 @@ function buildSteps(c, P, game, getWorld) {
     // a horse: the Farm Stand on the city's farm, buying one, and the first ride
     { id: 'stand', goal: 'Get a horse: go to the Farm Stand on the farm outside the city', target: P.stand, near: 6,
       skip: () => isChild(c) || !P.stand, done: () => ownsMount(),
-      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with vegetables, hay, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)}. No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or an apple in your bag, and when one walks up, feed it (${key('interact')}) 3 times.` } },
+      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with vegetables, hay, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Camel</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or an apple in your bag, and when one walks up, feed it (${key('interact')}) 3 times.` } },
     { id: 'ride', goal: `Buy a horse or a donkey (or tame one), then press ${keyName(codeFor('mount'))} to ride`,
       get target() { return ownsMount() ? null : P.stand; },
       skip: () => isChild(c) || !P.stand, done: () => !!getWorld()?.riding?.(),

@@ -1,5 +1,6 @@
 // The playable world: the whole map as streamed 3D land, your character, monsters, and a third-person camera.
 import { createMarkBeams } from './markbeams.js';
+import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
 import { GlowLight, lightPool } from './lightpool.js';
 import { sharedNotices } from '../notices.js';
@@ -738,6 +739,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     scene.add(avatar);
     bodyH = avatar.userData.height;
     bodyR = Math.max(0.25, Math.min(bodyH * 0.18, 0.9));
+    // (what was in your hands goes into the new body's hands)
+    attachTorch();
+    if (heldFood) holdFood(heldFood);
   }
 
   // Camera orbit
@@ -1150,6 +1154,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // your free hand (the rope's end), or your waist if your body has no hands
     getHand: () => { const a = avatar.userData.rig?.arms; const hand = a?.[1]?.hand || a?.[0]?.hand; if (hand) { avatar.updateMatrixWorld(true); return hand.getWorldPosition(new THREE.Vector3()); } return new THREE.Vector3(pos.x, pos.y + bodyH * 0.5, pos.z); },
     onTame: (item, m) => adoptPet(item, m, 1),
+    heldFood: () => heldNow(),
     creatures: () => creatures,
     getPos: () => pos, getHeading: () => heading, isNight: () => night,
     groundAt: (x, z) => groundAt(x, z, pos.y),
@@ -1386,6 +1391,31 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     heldTorch.g.visible = v;
     heldTorch.light.intensity = v ? 22 : 0;
     say(v ? 'Torch lit' : 'Torch put out', 'note');
+  }
+  // Food held out in your hand (a cabbage, a carrot, hay…) to feed your horse or an animal: the use
+  // key beside it feeds it that. It goes back in the bag once the last one is eaten.
+  let heldFood = null;
+  const heldFoodG = new THREE.Group();
+  function holdFood(id) {
+    heldFoodG.removeFromParent();
+    heldFoodG.clear();
+    heldFood = id && ITEMS[id]?.feed && game?.has(id) ? id : null;
+    if (!heldFood) return;
+    let obj = null;
+    try { obj = itemModel(heldFood); } catch { obj = null; }
+    if (obj) {
+      const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+      obj.scale.multiplyScalar(0.2 / Math.max(size.x, size.y, size.z, 1e-3));
+      heldFoodG.add(obj);
+    }
+    // in the free hand (the right one while a torch is lit in the left), or at your side
+    const arms = avatar.userData.rig?.arms, hand = (holding ? arms?.[0] : arms?.[1] || arms?.[0])?.hand;
+    if (hand) { heldFoodG.position.set(0, -bodyH * 0.05, 0.04); hand.add(heldFoodG); } else { heldFoodG.position.set(bodyR * 0.8, bodyH * 0.55, bodyR * 0.6); avatar.add(heldFoodG); }
+  }
+  // what you hold, if you still have one in the bag
+  function heldNow() {
+    if (heldFood && !game?.has(heldFood)) holdFood(null);
+    return heldFood;
   }
   // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
   function applyDark() {
@@ -1833,6 +1863,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (myAnvilNear(pos.x, pos.z)) return ['Use your anvil', () => onEvent?.('anvil')];
     const bed = crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst()];
+    // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+    const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
+    if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+      return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food)];
+    }
     const farm = husbandry.useLabel();
     if (farm) return [farm, () => husbandry.interact()];
     const nest = !riding?.riding && hatchery?.useLabel();
@@ -4376,7 +4411,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
@@ -4597,7 +4632,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
     // feed your horse, donkey or camel (from the bag): 'ok', 'full', 'food', 'far' or 'none'
-    feedMount: () => riding?.feed() || 'none',
+    feedMount: () => riding?.feed(heldNow()) || 'none',
     mountNow: () => riding?.mount() || null,
     // the realm's keepers move a pet (see gifts.js): to you, home, and whether you are flying on it
     petCome: (id) => riding?.come(id) || 'none',
@@ -4781,6 +4816,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Redraw your gear after equipping or taking something off
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
+    // hold a food out to feed animals (null puts it away); heldFood() is what you hold
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
+    heldFood: () => heldNow(),
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
     get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },
