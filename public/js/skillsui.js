@@ -114,6 +114,7 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
       ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
       <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
       ${bar}
+      ${barLookHtml(game)}
       <h3 class="bag-sub">Stored</h3>
       ${stored.length + c.spells.length > 1 ? filterHtml([...new Set(c.spells.map((id) => SPELLS[id]?.element).filter(Boolean))]) : ''}
       ${kept}
@@ -157,15 +158,38 @@ function spellsHtml(game) {
 // The bar of ready skills. `cooling(id)` is the share of the rest still to go (0 when ready).
 export function renderSkillBar(el, game) {
   const c = game.character;
-  // the Unique Skill always comes first
   const u = uniqueAbility(c), uk = codeFor('unique');
   const known = game.knownSkills(), myth = game.mythic(), mk = codeFor('mythic');
-  el.innerHTML = `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
-      <span class="sk-icon">${u.icon}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>` + (myth ? `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} SP)">
-      <span class="sk-icon">${myth.icon}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>` : '') + c.skillBar.map((b) => { const sk = SKILLS[b.id]; return `
-    <button type="button" class="sk-btn${known.includes(b.id) ? '' : ' sk-off'}" data-skill="${b.id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} SP)">
-      <span class="sk-icon">${sk.icon}</span>${b.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`; }).join('');
+  // each button where you put it (Skills window → Skill bar on screen); a hidden one is left off but its key still works
+  const button = (id) => {
+    if (id === 'unique') return `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
+      <span class="sk-icon">${u.icon}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} SP)">
+      <span class="sk-icon">${myth.icon}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    const sk = SKILLS[id], b = c.skillBar.find((x) => x.id === id);
+    return `<button type="button" class="sk-btn${known.includes(id) ? '' : ' sk-off'}" data-skill="${id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} SP)">
+      <span class="sk-icon">${sk.icon}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+  };
+  el.innerHTML = game.barEntries().filter((e) => !e.hidden).map((e) => button(e.id)).join('');
   el.classList.remove('hidden');
+}
+
+// The Skills window's "Skill bar on screen": move each button left or right, or hide it
+function barLookHtml(game) {
+  const c = game.character, list = game.barEntries();
+  const about = (id) => {
+    if (id === 'unique') { const u = uniqueAbility(c); return { icon: u.icon, name: u.name, sub: 'Unique Skill', key: codeFor('unique') }; }
+    if (id === 'mythic') { const m = game.mythic(); return { icon: m.icon, name: m.name, sub: 'Mythic weapon', key: codeFor('mythic') }; }
+    const sk = SKILLS[id]; return { icon: sk.icon, name: sk.name, sub: `${sk.sp} SP`, key: c.skillBar.find((b) => b.id === id)?.key };
+  };
+  return `<h3 class="bag-sub">Skill bar on screen</h3>
+    <p class="bag-hint">Put the buttons at the bottom of the screen in the order you like, or hide any you don't want to see. A hidden skill still works with its key.</p>
+    <div class="bar-look">${list.map((e, i) => { const a = about(e.id); return `
+      <div class="sk-row${e.hidden ? ' bl-hidden' : ''}"><span class="sk-icon">${a.icon}</span><span class="sk-name"><b>${esc(a.name)}</b><small>${esc(a.sub)}${a.key ? ` · key ${esc(keyLabel(a.key))}` : ''}${e.hidden ? ' · hidden' : ''}</small></span>
+        <span class="bl-btns"><span class="bl-pos">${i + 1}</span>
+          <button type="button" class="gold-button small bl-move" data-barmove="${e.id}" data-dir="-1" aria-label="Move ${esc(a.name)} left" ${i === 0 ? 'disabled' : ''}>◀</button>
+          <button type="button" class="gold-button small bl-move" data-barmove="${e.id}" data-dir="1" aria-label="Move ${esc(a.name)} right" ${i === list.length - 1 ? 'disabled' : ''}>▶</button>
+          <button type="button" class="link-button" data-barhide="${e.id}">${e.hidden ? 'Show' : 'Hide'}</button></span></div>`; }).join('')}</div>`;
 }
 
 export function updateSkillBar(el, game, cooling, skillOf) {
@@ -216,7 +240,7 @@ export function renderPower(el, game, power, { binding = null, message = '', mor
     const u = uniqueAbility(c);
     icon = u.icon; name = u.name; kind = `Unique Skill · ${TIER_NAMES[u.tier]}`;
     does = `${esc(u.text)}${descHtml(u.desc)}`;
-    where = `It needs no SP and is always on key <kbd>${esc(keyName(codeFor('unique')))}</kbd> (the first button on your skill bar).`;
+    where = `It needs no SP and is always on key <kbd>${esc(keyName(codeFor('unique')))}</kbd> (and a button on your skill bar unless you hid it).`;
   }
   el.innerHTML = `
     <div class="status-window power-window" role="dialog" aria-label="${kind}">

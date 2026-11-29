@@ -1,6 +1,6 @@
 // The Land window: shows the plot you picked on the grid (press L), and lets you buy it,
 // choose what it is for, and clear and level it.
-import { PURPOSES, PURPOSE_FEE, prepareCost, clearCost, PLOT, REACH } from './data/land.mjs';
+import { PURPOSES, PURPOSE_FEE, prepareCost, clearCost, PLOT, REACH, plotSpread, STEEP } from './data/land.mjs';
 import { THEMES, SIZES, cavePrice, caveOres, strongCave } from './data/depths.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
@@ -25,8 +25,8 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
   if (!owned && basket.length) {
     const n = basket.length;
     body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
-      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${money(p.price)}</small> ×</button>`).join('')}</div>
-      <p class="sys-hint">Tap more squares on the grid, or on the Map (M), to add them; tap one again to take it out. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand.</p>
+      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${money(p.price)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
+      <p class="sys-hint">Tap more squares on the grid, or on the Map (M), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand. Steep land can be bought too, but you must flatten it before you build on it.</p>
       <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
       <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}`}</button>
         <button type="button" class="sys-button ghost" data-land-clear ${busy ? 'disabled' : ''}>Clear</button></div>`;
@@ -44,7 +44,7 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
     const btn = (how, price, label) => `<button type="button" class="sys-button${how === 'clear' ? ' ghost' : ''}" data-land-prepare-all="${how}" ${busy ? 'disabled' : ''}>${c.coins < price ? `Needs ${money(price)}` : `${label} for ${money(price)}`}</button>`;
     body = `<p class="sys-top">Your land <span>·</span> <b>${n} plots chosen</b></p>
       <div class="land-basket">${chosenMine.map((p) => `<button type="button" class="land-chip" data-land-unpick-mine="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${Number.isFinite(p.flat) ? 'flat' : p.cleared ? 'cleared' : ''}</small> ×</button>`).join('')}</div>
-      <p class="sys-hint">Tap more of your squares on the grid to add them, or hold the mouse (or your finger) still for a moment and then sweep it over them. Side by side, flattened plots take the same level.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
+      <p class="sys-hint">Tap more of your squares on the grid to add them, or hold the mouse (or your finger) still for a moment and then sweep it over them. On the Map (M), hold still and drag to choose a whole box of them. Side by side, flattened plots take the same level.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
       <h3 class="sys-sub">Clear and flatten</h3>
       ${toFlat.length ? `<div class="land-actions">${toClear.length ? btn('clear', clearAll, `Clear ${toClear.length}`) : ''}${btn('flatten', flatAll, `Flatten ${toFlat.length}`)}</div>` : '<p class="sys-hint">✓ All of them are cleared and flattened.</p>'}
       <div class="land-actions"><button type="button" class="sys-button ghost" data-land-mine-none>Choose just one</button></div>`;
