@@ -531,6 +531,21 @@ export function renderRankings(el, players, me, courts = [], legends = []) {
 }
 
 // What you see when you come into the realm: a short welcome and a Start button
+// Esc with nothing open: leave the game for the title screen (still signed in), or play on.
+// Where you stand is saved first, so you come back right there (see world.js arrive)
+export function renderLeave(el) {
+  el.innerHTML = `
+    <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
+      <h2>Leave the game?</h2>
+      <p>Your spot is saved: next time you come back right here.</p>
+      <div class="leave-buttons">
+        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-close>Keep playing</button>
+      </div>
+      <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>
+    </div>`;
+}
+
 export function renderWelcome(el, name, back = true) {
   el.innerHTML = `
     <div class="status-window welcome-window" role="dialog" aria-label="Welcome">
