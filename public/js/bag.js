@@ -3,7 +3,7 @@
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
-import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX } from './data/items.mjs';
+import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX, stacksOf, stackKey } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
@@ -170,12 +170,13 @@ function gearSkillsHtml(game, e, it) {
     ${add ? `<p class="bag-hint">Set a stone in:</p><div class="bag-actions">${add}</div>` : ''}<p class="bag-hint">You can use these skills while you wear it (put them on a key in the Skills window).</p></div>`;
 }
 
-function slotButton(e, game, selected) {
+// one bag space: a thing, or a stack of the same thing ("2x")
+function slotButton({ e, n }, game, chosen) {
   const it = ITEMS[e.id] || { name: e.id, icon: '?' };
   const on = game.isEquipped(e);
   const ranked = it.kind === 'weapon' && rankOf(it, e.plus || 0) > 0;
-  return `<button type="button" class="bag-slot${on ? ' equipped' : ''}${ranked ? ' ranked' : ''}"${ranked ? ` style="--rank:${RANKS[rankOf(it, e.plus || 0)].color}"` : ''} data-item="${keyOf(e)}" data-fid="${esc(e.id)}" aria-pressed="${selected === keyOf(e)}" title="${esc(nameOf(e))}">
-    ${pic(e.id, e.plus)}${e.n > 1 ? `<span class="bag-n">${e.n}</span>` : ''}${e.plus ? `<span class="bag-plus">+${e.plus}</span>` : ''}${on ? '<span class="bag-eq">E</span>' : ''}</button>`;
+  return `<button type="button" class="bag-slot${on ? ' equipped' : ''}${ranked ? ' ranked' : ''}"${ranked ? ` style="--rank:${RANKS[rankOf(it, e.plus || 0)].color}"` : ''} data-item="${keyOf(e)}" data-fid="${esc(e.id)}" aria-pressed="${chosen === stackKey(e)}" title="${esc(nameOf(e))}${n > 1 ? ` (${n})` : ''}">
+    ${pic(e.id, e.plus)}${n > 1 ? `<span class="bag-n">${n}x</span>` : ''}${e.plus ? `<span class="bag-plus">+${e.plus}</span>` : ''}${on ? '<span class="bag-eq">E</span>' : ''}</button>`;
 }
 
 // `selected` is the key (gear id or item id) of the item whose details are shown.
@@ -183,21 +184,23 @@ function slotButton(e, game, selected) {
 export function renderBag(el, game, selected) {
   wearerForm = game.character.form;
   const c = game.character;
-  // worn gear sits in its slot under your character, not in the bag
+  // worn gear sits in its slot under your character, not in the bag; the same things share one space
   const loose = c.inventory.filter((e) => !game.isEquipped(e));
+  const stacks = stacksOf(loose);
+  const picked = selected && game.entry(selected);
+  const chosen = picked && !game.isEquipped(picked) ? stackKey(picked) : null;
   const slots = [];
-  for (let i = 0; i < game.bagSlots; i++) {
-    const e = loose[i];
-    slots.push(e ? slotButton(e, game, selected) : '<div class="bag-slot empty"></div>');
-  }
+  for (let i = 0; i < game.bagSlots; i++) slots.push(stacks[i] ? slotButton(stacks[i], game, chosen) : '<div class="bag-slot empty"></div>');
   const gear = SLOTS.map(([slot, label]) => {
     const g = game.gearIn(slot);
     return g
       ? `<button type="button" class="gear-slot filled" data-item="${keyOf(g.entry)}" data-slot="${slot}" title="${esc(nameOf(g.entry))}"><span class="gear-pic">${pic(g.entry.id, g.plus)}</span><small>${label}</small>${g.plus ? `<span class="bag-plus">+${g.plus}</span>` : ''}</button>`
       : `<div class="gear-slot" data-slot="${slot}"><span class="bag-icon faint">${slot === 'weapon' ? '👊' : '·'}</span><small>${label}</small></div>`;
   });
-  const e = selected && game.entry(selected);
+  const e = picked;
   const sel = e && ITEMS[e.id];
+  // how many of it you have: a pile's count, or the pieces in a stack of plain gear
+  const many = chosen ? stacks.find((x) => x.key === chosen)?.n || 1 : e?.n || 1;
   let details = '<p class="bag-hint">Choose an item to see what it does. Weapons and armour can be put on from here.</p>';
   if (sel) {
     const actions = [];
@@ -213,9 +216,9 @@ export function renderBag(el, game, selected) {
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
-    else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">${e.n > 1 ? 'Drop one' : 'Drop on the ground'}</button>`, ...(e.n > 1 ? [`<button type="button" class="link-button" data-drop-all="${keyOf(e)}">Drop all ${e.n}</button>`] : []));
+    else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">${many > 1 ? 'Drop one' : 'Drop on the ground'}</button>`, ...(many > 1 ? [`<button type="button" class="link-button" data-drop-all="${e.uid ? chosen : keyOf(e)}">Drop all ${many}</button>`] : []));
     const fed = sel.kind === 'mount' ? game.mountFed?.(e.id) : null;
-    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
+    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}${many > 1 ? ` <span class="bag-many">${many}x</span>` : ''}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {
     const it = ITEMS[r.makes];
@@ -272,15 +275,10 @@ export function renderShop(el, game, message = '', market = null) {
     return cards ? `<div class="sys-group"><h3 class="sys-sub">${title}</h3><div class="sys-grid">${cards}</div></div>` : '';
   };
   const sellable = c.inventory.filter((e) => !game.isEquipped(e) && !ITEMS[e.id]?.bound);
-  // pieces of gear that are all the same (no upgrades or skills in them) share one row, so two War
-  // Axes read "You have 2" and not as the same axe listed twice
-  const rows = [], plain = new Set();
-  for (const e of sellable) {
-    const same = e.uid ? game.plainGear(e.id) : [];
-    if (same.includes(e)) { if (plain.has(e.id)) continue; plain.add(e.id); rows.push({ e, n: same.length, all: `gear:${e.id}` }); }
-    else rows.push({ e, n: e.n, all: keyOf(e) });
-  }
-  const sell = rows.length ? rows.map(({ e, n, all }) => {
+  // pieces of gear that are all the same (no upgrades or skills in them) share one row, as in the bag,
+  // so two War Axes read "You have 2" and not as the same axe listed twice
+  const rows = stacksOf(sellable);
+  const sell = rows.length ? rows.map(({ e, n, key: all }) => {
     const it = ITEMS[e.id], each = game.sellPrice(e, market);
     return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${n} · shop price ${money(it.price)}</small></span>
       <span class="sys-price">${money(each)}</span><span class="sys-sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${n > 1 ? `<button type="button" class="sys-button" data-sell-all="${all}">Sell all ${n} · ${money(each * n)}</button>` : ''}</span></div>`;

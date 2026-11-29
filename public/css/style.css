@@ -549,7 +549,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .bag-slot.equipped { border-color: #f2b51e; background: #261c08; }
 .bag-icon { font-size: 1.5rem; line-height: 1; }
 .bag-icon.faint { opacity: 0.35; }
-.bag-n { position: absolute; right: 3px; bottom: 1px; font-size: 0.75rem; color: #fff; text-shadow: 0 1px 2px #000; }
+.bag-n { position: absolute; right: 3px; bottom: 1px; font-size: 0.75rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.bag-many { font-size: 0.85em; color: #f1d27a; }
 .bag-plus { position: absolute; left: 3px; top: 1px; font-size: 0.7rem; color: #8fe36a; font-weight: 600; }
 .bag-eq { position: absolute; right: 3px; top: 1px; font-size: 0.65rem; color: #000; background: #f2b51e; border-radius: 2px; padding: 0 3px; }
 .bag-hint { margin: 12px 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }

@@ -4,12 +4,14 @@ import { h, fill, act, number, ago, dayAndClock } from '../dom.js';
 import { api, session } from '../api.js';
 import { accountPage } from './gate.js';
 import { address } from '../app.js';
-import { ITEMS, evolvedName } from '../../../js/data/items.mjs';
+import { ITEMS, evolvedName, stacksOf, bagSpaces } from '../../../js/data/items.mjs';
 import { qualityName } from '../../../js/data/forging.mjs';
 import { moneyWords, GOLD, SILVER } from '../../../js/data/money.mjs';
 import { MAX_ITEMS } from '../../../js/data/trade.mjs';
 
 const keyOf = (e) => e.uid || e.id;
+// the bag as rows: the same things once with how many ("Mace ×2"), as in the game; worn gear on its own
+const rowsOf = (items) => [...items.filter((e) => e.worn).map((e) => ({ key: keyOf(e), e, n: 1, all: [e] })), ...stacksOf(items.filter((e) => !e.worn))];
 export const nameOf = (e) => { const it = ITEMS[e.id]; return it ? `${qualityName(evolvedName(it, e.plus || 0), e.q)}${e.plus ? ` +${e.plus}` : ''}` : 'Something unknown'; };
 // "3 Iron Ore, Iron Sword +2, 10 Copper"
 export const wordsOf = (o) => [...o.items.map((e) => (e.n > 1 ? `${number(e.n)} ${nameOf(e)}` : nameOf(e))), o.coins ? moneyWords(o.coins) : null].filter(Boolean).join(', ');
@@ -39,20 +41,23 @@ export default function bag() {
   return accountPage('Bag', 'Sign in with your game account to sell from your bag and trade with your friends.', () => {
     const el = h('div.bag', null, h('p.quiet', { role: 'status' }, 'Opening your bag…'));
     let gone = false, data = null, offers = null, friends = [], selling = null;
-    const draft = new Map(); // what is in the offer being written: bag key -> how many
+    const draft = new Map(); // what is in the offer being written: row key -> how many
     const said = h('p.said', { role: 'status' });
     const to = h('select', { name: 'to' });
     const added = coinsField('Coins you add'), asked = coinsField('Price you ask');
 
-    async function sell(e, n) {
-      data = await api('site/sell', e.uid ? { id: e.id, uid: e.uid } : { id: e.id, n });
-      said.textContent = `Sold for ${moneyWords(data.earned)}.`;
+    // `n` of a row: a pile is sold in one go, a stack of gear one piece after another
+    async function sell(row, n) {
+      let earned = 0;
+      if (row.e.uid) for (const e of row.all.slice(0, n)) { data = await api('site/sell', { id: e.id, uid: e.uid }); earned += data.earned; }
+      else { data = await api('site/sell', { id: row.e.id, n }); earned = data.earned; }
+      said.textContent = `Sold for ${moneyWords(earned)}.`;
       selling = null;
-      draft.delete(keyOf(e));
+      draft.delete(row.key);
       draw();
     }
     async function send() {
-      const items = data.items.filter((e) => draft.has(keyOf(e))).map((e) => (e.uid ? { id: e.id, uid: e.uid, n: 1 } : { id: e.id, n: draft.get(e.id) }));
+      const items = rowsOf(data.items).filter((r) => draft.has(r.key)).flatMap((r) => (r.e.uid ? r.all.slice(0, draft.get(r.key)).map((e) => ({ id: e.id, uid: e.uid, n: 1 })) : [{ id: r.e.id, n: draft.get(r.key) }]));
       offers = await api('site/offers', { action: 'send', to: to.value, items, coins: added.value(), ask: asked.value() });
       said.textContent = `Your offer is on its way to ${to.value}.`;
       draft.clear(); added.clear(); asked.clear();
@@ -65,42 +70,41 @@ export default function bag() {
       draw();
       session.refresh();
     };
-    function offer(e) {
-      const key = keyOf(e);
+    function offer({ key }) {
       if (draft.has(key)) draft.delete(key); else if (draft.size < MAX_ITEMS) draft.set(key, 1);
       draw();
     }
-    const step = (e, by) => () => { draft.set(e.id, Math.max(1, Math.min(e.n, draft.get(e.id) + by))); draw(); };
+    const step = ({ key, n }, by) => () => { draft.set(key, Math.max(1, Math.min(n, draft.get(key) + by))); draw(); };
 
-    function itemRow(e) {
-      const key = keyOf(e);
+    function itemRow(row) {
+      const { key, e, n } = row;
       const fixed = e.worn ? 'You are wearing it' : e.bound ? 'It can\'t be sold or given away' : null;
       return h('li.item', null,
         h('span.item-icon', { 'aria-hidden': 'true' }, ITEMS[e.id].icon || '◆'),
         h('div.item-main', null,
-          h('p.item-name', null, nameOf(e), e.n > 1 ? h('span.item-n', null, ` ×${number(e.n)}`) : null),
-          h('p.quiet', null, fixed || `A shop pays ${moneyWords(e.price)}${e.n > 1 ? ' each' : ''}`)),
+          h('p.item-name', null, nameOf(e), n > 1 ? h('span.item-n', null, ` ×${number(n)}`) : null),
+          h('p.quiet', null, fixed || `A shop pays ${moneyWords(e.price)}${n > 1 ? ' each' : ''}`)),
         fixed ? null : selling === key
-          ? h('div.item-acts', null, act(`Sell one for ${moneyWords(e.price)}`, () => sell(e, 1)),
-            e.n > 1 ? act(`Sell all ${number(e.n)} for ${moneyWords(e.price * e.n)}`, () => sell(e, e.n)) : null,
+          ? h('div.item-acts', null, act(`Sell one for ${moneyWords(e.price)}`, () => sell(row, 1)),
+            n > 1 ? act(`Sell all ${number(n)} for ${moneyWords(e.price * n)}`, () => sell(row, n)) : null,
             plain('Keep it', () => { selling = null; draw(); }))
-          : h('div.item-acts', null, plain('Sell', () => { selling = key; draw(); }, data.inWorld), plain(draft.has(key) ? 'In the offer' : 'Offer', () => offer(e))));
+          : h('div.item-acts', null, plain('Sell', () => { selling = key; draw(); }, data.inWorld), plain(draft.has(key) ? 'In the offer' : 'Offer', () => offer(row))));
     }
-    const chosenRow = (e) => h('li.item', null,
-      h('span.item-icon', { 'aria-hidden': 'true' }, ITEMS[e.id].icon || '◆'),
-      h('div.item-main', null, h('p.item-name', null, nameOf(e))),
+    const chosenRow = (row) => h('li.item', null,
+      h('span.item-icon', { 'aria-hidden': 'true' }, ITEMS[row.e.id].icon || '◆'),
+      h('div.item-main', null, h('p.item-name', null, nameOf(row.e))),
       h('div.item-acts', null,
-        e.n > 1 ? [plain('−', step(e, -1)), h('span.item-count', { 'aria-live': 'polite' }, `${number(draft.get(e.id))} of ${number(e.n)}`), plain('+', step(e, 1))] : null,
-        plain('Remove', () => offer(e))));
+        row.n > 1 ? [plain('−', step(row, -1)), h('span.item-count', { 'aria-live': 'polite' }, `${number(draft.get(row.key))} of ${number(row.n)}`), plain('+', step(row, 1))] : null,
+        plain('Remove', () => offer(row))));
     const offerRow = (what, note, ...buttons) => h('li.invite', null, h('div', null, h('p.invite-what', null, what), h('p.quiet', null, note)), h('div.invite-acts', null, buttons));
     const price = (o) => (o.ask ? `Price: ${moneyWords(o.ask)}` : 'A gift, with nothing asked in return');
 
     function draw() {
       if (gone) return;
-      const chosen = data.items.filter((e) => draft.has(keyOf(e)));
+      const rows = rowsOf(data.items), chosen = rows.filter((r) => draft.has(r.key));
       fill(el,
         h('p.purse', null, h('span', null, 'Purse: ', h('strong', null, moneyWords(data.coins))),
-          h('span.quiet', null, `${data.items.filter((e) => !e.worn).length} of ${data.slots} bag spaces used`)),
+          h('span.quiet', null, `${bagSpaces(data.items.filter((e) => !e.worn))} of ${data.slots} bag spaces used`)),
         h('p', null, h('a.button.small.quiet', { href: address('orders') }, 'Orders: sell to the townsfolk, or ask for something')),
         data.inWorld ? h('p.notice', null, 'Your character is in the game right now, so selling and accepting wait until you leave it. You can still send offers.') : null,
         said,
@@ -108,7 +112,7 @@ export default function bag() {
           `${o.with} offers you ${wordsOf(o)}`, `${price(o)}. Open until ${dayAndClock(o.until)}.`,
           act(o.ask ? `Accept and pay ${moneyWords(o.ask)}` : 'Accept', answer(o, 'accept')), act('Decline', answer(o, 'decline'), 'button.small.quiet'))))) : null,
         h('section', null, h('h2', null, 'Your bag'),
-          data.items.length ? h('ul.items', null, data.items.map(itemRow)) : h('p.quiet', null, 'Your bag is empty.')),
+          rows.length ? h('ul.items', null, rows.map(itemRow)) : h('p.quiet', null, 'Your bag is empty.')),
         h('section', null, h('h2', null, 'Offer to a friend'),
           friends.length ? [
             chosen.length ? h('ul.items', null, chosen.map(chosenRow)) : h('p.quiet', null, 'Tap Offer on anything in your bag to put it here. You can also send coins alone.'),

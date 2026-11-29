@@ -16,7 +16,7 @@ import { wildLand, landWord } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear } from './data/items.mjs';
+import { ITEMS, isGear, isPlainGear } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -725,17 +725,22 @@ function startGame(character) {
       await game.saveNow(); // (so the server sees you have it)
       const r = await api.dropAct({ action: 'drop', item, ...t.spot, at: standing() });
       if (e.uid) game.takeOut(key); else game.removeItem(key, item.n);
-      if (!game.entry(key)) ui.selected = null;
+      // (dropping one of a stack of plain gear keeps the rest of the stack chosen)
+      if (!game.entry(key)) ui.selected = (isPlainGear(e) && game.plainGear(e.id)[0]?.uid) || null;
       world.dropDone(t.key, r.drop, t.from, t.spot.place);
       game.saveNow();
     } catch (err) { world.dropFailed(t.key); showArea(err.message); }
     dropping = false;
     drawPanel();
   }
+  // "Drop all" on a stack of plain gear: one piece after another, stopping if one can't be dropped
+  async function dropStack(id) {
+    for (const e of game.plainGear(id)) { await dropFromBag(e.uid, 1); if (game.entry(e.uid)) return; }
+  }
   // E beside a thing on the ground: into your bag, if nobody got there first
   async function pickUpDrop(d) {
     const it = ITEMS[d.item.id];
-    const fits = it && (d.item.uid || isGear(it) ? !game.bagFull() : game.count(d.item.id) > 0 || !game.bagFull());
+    const fits = it && game.roomFor(isGear(it) ? { ...d.item, uid: d.item.uid || 'new' } : d.item);
     if (!fits) { world.say('Your bag is full', 'hurt'); d.then(false); return; }
     try {
       const r = await api.dropAct({ action: 'take', id: d.id, at: standing() });
@@ -1764,7 +1769,7 @@ function startGame(character) {
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
     if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
-    if ((v = t('data-drop-all')) != null) { dropFromBag(v, Infinity); return; }
+    if ((v = t('data-drop-all')) != null) { if (v.startsWith('gear:')) dropStack(v.slice(5)); else dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
     if ((v = t('data-item')) != null) { ui.selected = ui.selected === v ? null : v; drawPanel(); return; }
     if ((v = t('data-mint')) != null) {
