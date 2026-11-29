@@ -800,12 +800,13 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   requestAnimationFrame(frame);
 }
 
-// The round minimap in the corner: the real ground about 560 m across, north at the top.
+// The round minimap in the corner: the real ground about 560 m across, north at the top,
+// with N, E, S and W round the rim (the map never turns, so the letters stay put).
 // `extra` = { pins: () => your marks, friends: () => your friends' spots (when shown), level: () => your level }
 export function createMinimap(el, getPlayer, onOpen, extra = {}) {
   const SIZE = 240;          // canvas pixels
   const SPAN = 560;          // metres across the minimap
-  el.innerHTML = `<canvas width="${SIZE}" height="${SIZE}" aria-hidden="true"></canvas><span class="mm-n">N</span>`;
+  el.innerHTML = `<canvas width="${SIZE}" height="${SIZE}" aria-hidden="true"></canvas><span class="mm-d mm-n">N</span><span class="mm-d mm-e">E</span><span class="mm-d mm-s">S</span><span class="mm-d mm-w">W</span>`;
   el.title = 'Open the world map (M)';
   el.addEventListener('click', onOpen);
   const cv = el.querySelector('canvas');
