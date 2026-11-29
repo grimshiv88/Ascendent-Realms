@@ -77,9 +77,9 @@ export const CONTROL = Object.fromEntries(CONTROLS.map((c) => [c[0], { id: c[0],
 // (see gamepad.js, which presses them). The sticks are not keys: left moves you, right turns the camera.
 // Where each action starts on a pad (the rest start with no button; the player can change them all):
 const PAD_DEFAULTS = {
-  jump: 'Pad0', flyup: 'Pad0', flydown: 'Pad1', interact: 'Pad2', ride: 'Pad3', flyland: 'Pad3',
+  jump: 'Pad0', flyup: 'Pad0', dodge: 'Pad1', interact: 'Pad2', ride: 'Pad3', flyland: 'Pad3',
   spell: 'Pad4', unique: 'Pad5', run: 'Pad6', attack: 'Pad7', map: 'Pad8', bag: 'Pad9',
-  autowalk: 'Pad10', view: 'Pad11', mount: 'Pad12', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
+  autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', mount: 'Pad12', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
   b_place: 'Pad2', b_turn: 'Pad3', b_up: 'Pad12', b_down: 'Pad13',
 };
 export const PAD_SLOT = 2; // the gamepad's slot of an action: [main key, second key, gamepad button]
