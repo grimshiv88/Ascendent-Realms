@@ -473,6 +473,7 @@ document.addEventListener('toggle', (e) => {
 function soon(fn, ms = 160) { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 const typed = (e) => e.type === 'input' && (e.target.type === 'search' || e.target.type === 'number' || e.target.type === 'text');
 const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Dark'];
+const titleName = (id) => catalogue.titles?.find((t) => t.id === id)?.name || id;
 const rankName = (id) => catalogue.ranks?.find((r) => r.id === id)?.name || id;
 const rankTag = (id) => (id ? `<span class="rk rk-${esc(id)}">${esc(rankName(id))}</span>` : '');
 function pickFilter(kind) { return (pickState[kind] ||= { cat: 'all', rank: 'all', cls: 'all', el: 'all', shape: 'all', q: '' }); }
@@ -810,6 +811,11 @@ function drawCard(p) {
       ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `
       ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
       ${pickerHtml('skill', c.skills)}`)}
+      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.title ? `, wears ${esc(titleName(c.title))}` : ''})</span>`, () => `
+      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${id === c.title ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
+      <p class="row"><select id="give-title" aria-label="Title to give">${(catalogue.titles || []).filter((t) => !(c.titles || []).includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.bonus)}${t.kind === 'deed' ? '' : `, ${esc(t.kind)}`})</option>`).join('')}</select>
+        <button type="button" data-give-title>Give title</button></p>
+      <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
       ${fold('card-spells', `Spells <span class="quiet">(${c.spells.length})</span>`, () => `
       <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No spells. Mages and the Dark Side learn them.</p>'}</div>
       ${pickerHtml('spell', c.spells)}`)}
@@ -932,10 +938,12 @@ async function change(path, body, done) {
   } catch (err) { say(err.message); return false; }
 }
 $('pcard').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-give-skill], button[data-give-spell], button[data-give-unique]');
+  const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-give-skill], button[data-give-spell], button[data-give-unique], button[data-untitle], button[data-give-title]');
   if (!b) return;
   const name = $('pcard').dataset.name;
   if (b.dataset.giveUnique) return change('api/admin/edit', { unique: { name: b.dataset.giveUnique, rank: uFilter('ugive').give || 'B' } }, `${name}'s Unique Skill is now ${b.dataset.giveUnique}.`);
+  if (b.dataset.untitle) return change('api/admin/edit', { takeTitle: b.dataset.untitle }, `Title taken from ${name}.`);
+  if (b.hasAttribute('data-give-title')) { const id = $('give-title')?.value; if (!id) return say('Choose a title.'); return change('api/admin/edit', { giveTitle: id }, `Title given to ${name}.`); }
   if (b.dataset.giveSkill) return change('api/admin/edit', { addSkill: b.dataset.giveSkill }, `Skill given to ${name}.`);
   if (b.dataset.giveSpell) return change('api/admin/edit', { addSpell: b.dataset.giveSpell }, `Spell given to ${name}.`);
   if (b.dataset.pet) {

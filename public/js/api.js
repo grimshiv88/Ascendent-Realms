@@ -1,6 +1,6 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace } from './data/game-data.mjs';
+import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
 import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
@@ -14,6 +14,7 @@ import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
+import { riftById, breakRaids } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -685,6 +686,20 @@ export async function changeSelf(body) {
   return request('api/character/change', { method: 'POST', body });
 }
 
+// Take a hidden class whose deed is done ({ cls }, data/hiddenclasses.mjs); free. The game loads the
+// character again afterwards
+export async function awaken(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      if (!acc.character) return { error: 'No character yet.' };
+      const why = awakenClass(acc.character, body.cls);
+      if (why) throw new Error(why);
+      return { ok: true };
+    });
+  }
+  return request('api/character/awaken', { method: 'POST', body });
+}
+
 // A death you rise from: the server starts the wait before you may play again (data/life.mjs)
 export async function died(body) {
   if (await isPreviewMode()) {
@@ -733,6 +748,48 @@ export async function saveProgress(progress) {
     });
   }
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
+}
+
+// ---------- the Gates (see data/rifts.mjs) ----------
+// Preview: who closed each Gate is a small document of its own in the page's database (read again
+// before a close is written, so the first to beat the boss is the one named). Read now and then
+// with the chat's check, not every time.
+const previewRifts = {
+  load() { try { return JSON.parse(storage.get('ar.preview.rifts')) || {}; } catch { return {}; } },
+  readAt: 0,
+  async sync(force = false) {
+    if (!cloud || (!force && Date.now() - this.readAt < 15000)) return;
+    this.readAt = Date.now();
+    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts', JSON.stringify(snap.data().cleared || {})); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
+  },
+  async save(cleared) {
+    // (only the ones still worth knowing about)
+    const keep = Object.fromEntries(Object.entries(cleared).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
+    storage.set('ar.preview.rifts', JSON.stringify(keep));
+    if (cloud) await cloud.doc('world/rifts').set({ cleared: keep }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  // what the chat's check carries, the same as the server's (server/rifts.js forGame)
+  async forGame() {
+    await this.sync();
+    const done = Object.fromEntries(Object.entries(this.load()).map(([id, c]) => [id, c.by]));
+    return { rifts: done, raids: breakRaids(done) };
+  },
+};
+// The boss of a Gate's dungeon is beaten: close it for the whole realm. { ok, first, by }
+export async function riftClear(id) {
+  if (await isPreviewMode()) {
+    const g = riftById(id);
+    if (!g) throw new Error('There is no such Gate.');
+    if (g.breaks <= Date.now()) throw new Error('Too late: the Gate has already broken.');
+    await previewRifts.sync(true);
+    const cleared = previewRifts.load();
+    if (cleared[g.id]) return { ok: true, first: false, by: cleared[g.id].by };
+    const by = previewMe().username;
+    cleared[g.id] = { by, at: Date.now() };
+    await previewRifts.save(cleared);
+    return { ok: true, first: true, by };
+  }
+  return request('api/rift/clear', { method: 'POST', body: { id } });
 }
 
 // ---------- the Artifacts (see data/artifacts.mjs) ----------
@@ -851,6 +908,41 @@ export async function bossAdmin(id, act) {
     return { ok: true, worldBosses: previewBosses.views() };
   }
   return request('api/admin/worldboss', { method: 'POST', body: { id, act } });
+}
+
+// ---------- first titles (see data/titles.mjs): who holds each, and claiming one ----------
+// Preview: one small document in the page's database, read again before every claim
+const previewFirsts = {
+  async held() {
+    let held = {};
+    try { held = JSON.parse(storage.get('ar.preview.firsts')) || {}; } catch { /* none yet */ }
+    if (cloud) {
+      try { const snap = await cloud.doc('world/titlefirsts').get(); if (snap.exists) held = snap.data().held || {}; } catch (e) { console.warn('Could not read the first titles', e?.code || e); }
+    }
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    return held;
+  },
+  async save(held) {
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/titlefirsts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+};
+export async function titleFirsts() {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), name = previewMe().character?.name;
+    return { ok: true, firsts: Object.fromEntries(Object.entries(held).map(([id, f]) => [id, { name: f.name, at: f.at, mine: f.name === name }])) };
+  }
+  return request('api/titles/firsts');
+}
+export async function claimFirst(id) {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), c = previewMe().character;
+    if (held[id]) return { ok: true, won: held[id].name === c.name, holder: held[id].name };
+    held[id] = { name: c.name, at: Date.now() };
+    await previewFirsts.save(held);
+    return { ok: true, won: true };
+  }
+  return request('api/titles/first', { method: 'POST', body: { id } });
 }
 
 // ---------- land ----------
@@ -1329,6 +1421,7 @@ export async function socialPoll(after = 0) {
       rooms: [...extra.values()],
       ...previewSocial.lists(d, me.username),
       worldBosses: await previewBosses.sync().then(() => previewBosses.views()).catch(() => undefined),
+      ...(await previewRifts.forGame().catch(() => ({}))),
     };
   }
   return request(`api/social?after=${Number(after) || 0}`);

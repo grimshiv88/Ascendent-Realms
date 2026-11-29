@@ -14,6 +14,7 @@
 import { SKILL_DESC } from './descriptions.mjs';
 import { EXTRA_SKILLS } from './skills-extra.mjs';
 import { affinity } from './elements.mjs';
+import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
 const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it', drain: 'drain its life' };
 const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'MATK' };
 export const SKILLS = {
@@ -163,6 +164,15 @@ add('abyssal_chains', 'Abyssal Chains', '⛓️', 'master', ['assassin', 'tank']
 // a class's own: only those of that social class can use it (data/standing.mjs SOCIAL_SKILL); it
 // is never given at random
 add('noble_grace', 'Noble\'s Bearing', '👑', 'basic', ['any'], 'Gold', 'brace', { type: 'buff', stat: 'def', pct: 40, secs: 20, sp: 10, cd: 60, social: 'noble' }, 'Only for Nobles: the poise of high birth.');
+// a hidden class's own (data/hiddenclasses.mjs): usable only while you are that class, never given
+// at random and never held in a Skill Stone
+add('iron_palm', 'Iron Palm', '✋', 'advanced', ['iron_fist'], 'Steel', 'thrust', { type: 'strike', mult: 3.2, sp: 14, cd: 6, stun: 1, secret: 'iron_fist' }, 'Only for an Iron Fist: an open palm that lands like a hammer.');
+add('moonless_step', 'Moonless Step', '🌘', 'advanced', ['nightblade'], 'Dark', 'shadow', { type: 'dash', mult: 2.6, dist: 10, sp: 16, cd: 8, effect: { id: 'bleed', chance: 0.5 }, secret: 'nightblade' }, 'Only for a Nightblade: gone into the dark, and out of it behind the foe.');
+add('titan_breaker', 'Titan Breaker', '🪨', 'advanced', ['giant_slayer'], 'Earth', 'hammer', { type: 'strike', mult: 3.4, sp: 18, cd: 8, stun: 1.5, secret: 'giant_slayer' }, 'Only for a Giant Slayer: a blow aimed at the knees of something huge.');
+add('defiant_breath', 'Defiant Breath', '😤', 'advanced', ['brinkwalker'], 'Fire', 'breathe', { type: 'heal', pct: 45, sp: 20, cd: 60, secret: 'brinkwalker' }, 'Only for a Brinkwalker: refuse to fall, and get half your HP back.');
+add('pack_howl', 'Pack Howl', '🐺', 'advanced', ['beast_lord'], 'Nature', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 15, sp: 16, cd: 40, secret: 'beast_lord' }, 'Only for a Beast Lord: a howl the wild answers.');
+add('field_feast', 'Field Feast', '🍲', 'advanced', ['grand_chef'], 'Nature', 'breathe', { type: 'heal', pct: 40, sp: 14, cd: 35, secret: 'grand_chef' }, 'Only for a Grand Chef: a quick meal made from whatever is to hand.');
+add('lucky_strike', 'Lucky Strike', '🍀', 'advanced', ['treasure_seeker'], 'Gold', 'coin', { type: 'strike', mult: 2.8, sp: 12, cd: 6, secret: 'treasure_seeker' }, 'Only for a Treasure Seeker: the blow that finds the weak spot.');
 
 // the third book (data/skills-extra.mjs): the blows in its Attack part stay Attack even when they
 // also stun or slow a little; each brings its own description
@@ -218,6 +228,8 @@ export function skillDetails(s) {
 const BY_CLASS = {};
 for (const s of Object.values(SKILLS)) for (const k of s.cls || []) (BY_CLASS[k] ||= []).push(s.id);
 const GENERAL = BY_CLASS.any || [];
+// a hidden class is offered the skills of the classes it is like as often as its own
+const CLASS_LIKE = Object.fromEntries(Object.entries(HIDDEN_CLASSES).map(([id, h]) => [id, h.like]));
 export const skillClasses = (s) => (s.cls || []).filter((k) => k !== 'any');
 
 
@@ -238,11 +250,12 @@ export const keyLabel = (code) => (code || '').replace(/^Key/, '').replace(/^Dig
 export function randomSkill(c, rnd = Math.random) {
   const known = new Set(c.skills || []);
   // (never one in the element opposite yours: you could not call on it)
-  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && affinity(c, SKILLS[id].el) !== 'opposite');
+  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && !SKILLS[id].secret && affinity(c, SKILLS[id].el) !== 'opposite');
   if (!unknown.length) return null;
   let pool = unknown.filter((id) => rankInfo(SKILLS[id].rank).from <= (c.level || 1));
   if (!pool.length) { const low = Math.min(...unknown.map((id) => rankIndex(SKILLS[id].rank))); pool = unknown.filter((id) => rankIndex(SKILLS[id].rank) === low); }
-  const weight = (id) => (BY_CLASS[c.cls]?.includes(id) ? 4 : GENERAL.includes(id) ? 2 : 1) * (affinity(c, SKILLS[id].el) === 'own' ? 2 : 1) * rankInfo(SKILLS[id].rank).weight * 10 / Math.max(8, SKILLS[id].sp);
+  const mine = (id) => BY_CLASS[c.cls]?.includes(id) || (CLASS_LIKE[c.cls] || []).some((k) => BY_CLASS[k]?.includes(id));
+  const weight = (id) => (mine(id) ? 4 : GENERAL.includes(id) ? 2 : 1) * (affinity(c, SKILLS[id].el) === 'own' ? 2 : 1) * rankInfo(SKILLS[id].rank).weight * 10 / Math.max(8, SKILLS[id].sp);
   let r = rnd() * pool.reduce((a, id) => a + weight(id), 0);
   for (const id of pool) if ((r -= weight(id)) <= 0) return id;
   return pool[pool.length - 1];
@@ -281,6 +294,8 @@ export const skillPower = (s) => (s.mult || 0) * (s.radius ? 1.3 : 1) + (s.pct |
 // ranks by cost (the stronger ones cost more SP), so every rank from F to SSS has its own skills.
 const BAND_LETTERS = { basic: ['F', 'E'], advanced: ['D', 'C'], expert: ['B', 'A'], master: ['S', 'SS', 'SSS'] };
 for (const [band, letters] of Object.entries(BAND_LETTERS)) {
+  // (a hidden class's own skills take the band's top letter and leave the others' ranks as they were)
+  for (const s of Object.values(SKILLS)) if (s.secret && s.rank === band) s.rank = letters[letters.length - 1];
   const list = Object.values(SKILLS).filter((s) => s.rank === band).sort((a, b) => a.sp - b.sp || skillPower(a) - skillPower(b) || a.id.localeCompare(b.id));
   list.forEach((s, i) => { s.rank = letters[Math.min(letters.length - 1, Math.floor((i * letters.length) / list.length))]; });
 }

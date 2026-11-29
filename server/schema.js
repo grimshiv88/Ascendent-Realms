@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -319,6 +319,13 @@ CREATE TABLE IF NOT EXISTS achievements (
   id         TEXT NOT NULL,
   at         BIGINT NOT NULL,
   PRIMARY KEY (account_id, id)
+);
+-- first titles (see public/js/data/titles.mjs): one row per first that has been won, by whom
+CREATE TABLE IF NOT EXISTS title_firsts (
+  id         TEXT PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  name       TEXT NOT NULL DEFAULT '',
+  at         BIGINT NOT NULL
 );
 -- what a player says about themselves on the website (see server/profile.js); the picture is a
 -- small JPEG kept as a data: address

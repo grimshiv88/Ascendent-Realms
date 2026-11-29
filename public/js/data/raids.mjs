@@ -39,7 +39,7 @@ export function newsLine(r, speaker = 0, now = Date.now()) {
   const at = r.placeName;
   const lines = raidActive(r, now) ? [
     `Did you hear? ${who} are attacking ${at}! They say the walls are surrounded.`,
-    `${who} at ${at}! ${r.city ? 'They have raised the bridges there.' : 'The villagers are barring their doors.'}`,
+    `${who} at ${at}! ${r.city ? (r.bridges === false ? 'The guards are holding the walls.' : 'They have raised the bridges there.') : 'The villagers are barring their doors.'}`,
     `A rider came in from ${at}: ${r.n} ${who.toLowerCase()} or more, led by a big one.`,
     `If you can fight, go to ${at}. They need every blade.`,
     `I have family in ${at}... I pray they are safe.`,
@@ -52,5 +52,6 @@ export function newsLine(r, speaker = 0, now = Date.now()) {
 }
 
 // The warning across the screen of the players close by
-export const raidWarning = (r) => `⚔ ${RAIDERS[r.raiders]?.name || 'Monsters'} are attacking ${r.placeName}!${r.city ? ' The bridges are raised.' : ''} Defend the town or stay away.`;
+// (`bridges: false`: a dungeon break, see rifts.mjs: the city's guards hold the walls and its bridges stay down)
+export const raidWarning = (r) => `⚔ ${RAIDERS[r.raiders]?.name || 'Monsters'} are attacking ${r.placeName}!${r.city ? (r.bridges === false ? ' The guards hold the walls.' : ' The bridges are raised.') : ''} Defend the town or stay away.`;
 export const raidEndText = (r) => `The ${(RAIDERS[r.raiders]?.name || 'monsters').toLowerCase()} attacking ${r.placeName} have been driven off.`;
