@@ -314,6 +314,52 @@ export function createSkillFx(scene) {
     });
   }
 
+  // The game's owner changed you (the admin board): a beam of light comes down from the sky round you,
+  // a ring of light spreads at your feet and two climb up the beam, motes rise, and it all fades.
+  // `feet()` is where you stand now (it follows you as you walk); `h` is your height.
+  function blessing(feet, h) {
+    const R = Math.max(0.5, h * 0.45), TOP = 60;
+    const g = new THREE.Group();
+    const outer = mesh(geo.pillar, '#ffe39a', 0), core = mesh(geo.pillar, '#fffbe6', 0);
+    const foot = mesh(geo.ring, '#ffe39a', 0), climbs = [mesh(geo.ring, '#fff4c8', 0), mesh(geo.ring, '#fff4c8', 0)];
+    foot.rotation.x = -Math.PI / 2;
+    for (const r of climbs) { r.rotation.x = -Math.PI / 2; r.scale.setScalar(R * 1.15); }
+    const motes = Array.from({ length: 12 }, (_, i) => {
+      const m = mesh(geo.spark, '#fff1b0', 0);
+      m.scale.setScalar(0.4);
+      m.userData = { a: (i / 12) * Math.PI * 2, r: R * (0.5 + Math.random() * 0.5), y: Math.random() * h, v: 0.8 + Math.random() * 1.2 };
+      return m;
+    });
+    g.add(outer, core, foot, ...climbs, ...motes);
+    g.position.copy(feet());
+    add(g, 3, (k, dt) => {
+      g.position.copy(feet());
+      // in for the first 0.4 s, held, out over the last second
+      const a = Math.min(1, k / 0.13, (1 - k) / 0.33);
+      // the beam comes down from the sky: its foot drops to the ground in that first moment
+      const len = TOP * Math.min(1, k / 0.13);
+      outer.scale.set(R, len, R); core.scale.set(R * 0.42, len, R * 0.42);
+      outer.position.y = core.position.y = TOP - len / 2;
+      outer.material.opacity = 0.2 * a; core.material.opacity = 0.42 * a;
+      // where it lands, a ring spreads out over the ground
+      const f = Math.max(0, Math.min(1, (k - 0.1) / 0.35));
+      foot.position.y = 0.08; foot.scale.setScalar(R * (0.6 + 1.6 * (1 - (1 - f) ** 2)));
+      foot.material.opacity = k < 0.1 ? 0 : 0.85 * (1 - f);
+      climbs.forEach((r, i) => {
+        const q = (k * 2 + i * 0.5) % 1;
+        r.position.y = q * h * 1.25;
+        r.material.opacity = 0.7 * a * Math.sin(q * Math.PI);
+      });
+      for (const m of motes) {
+        const u = m.userData;
+        u.y = (u.y + u.v * dt) % (h * 1.4); u.a += dt * 1.6;
+        m.position.set(Math.cos(u.a) * u.r, u.y, Math.sin(u.a) * u.r);
+        m.rotation.y += dt * 5;
+        m.material.opacity = a;
+      }
+    });
+  }
+
   function update(dt) {
     for (let i = live.length - 1; i >= 0; i--) {
       const e = live[i];
@@ -329,5 +375,5 @@ export function createSkillFx(scene) {
   }
   function clear() { for (const e of live) scene.remove(e.obj); live.length = 0; }
 
-  return { play, spell, update, clear };
+  return { play, spell, blessing, update, clear };
 }

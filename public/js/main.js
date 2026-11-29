@@ -54,6 +54,7 @@ import { placesWithPositions } from './data/world-layout.mjs';
 import { createSocial } from './social.js';
 import { createGifts } from './gifts.js';
 import { createVoice } from './voice.js';
+import { createPrayer } from './prayer.js';
 import { createVoiceCommands } from './voicecmd.js';
 import { createPowers } from './powersui.js';
 import { createRadar } from './radarui.js';
@@ -216,6 +217,13 @@ let arena = null; // the Colosseum (see arenaui.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
+let prayer = null; // the prayer pause, for every player (see prayer.js)
+let playerCountry = () => null; // the country of the character playing now (for its prayer-time method)
+let voiceChat = null; // voice chat (see voice.js)
+let adminTake = null; // takes in a change the game's owner made to the character playing now (see startGame)
+let adminHintAt = 0;
+// a save refused for being older than the owner's change (api.js)
+window.addEventListener('ar-admin-change', () => adminTake?.());
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
@@ -342,6 +350,40 @@ function startGame(character) {
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
     },
   });
+
+  // ---------- the game's owner changed you on the admin board ----------
+  // No reload: the change is taken in where you stand. A beam of light comes down round you, a message
+  // says what changed, and you play on. The server says there is a change in its presence replies, at
+  // once through Realtime when that is on (live.js), and by refusing a save that is older than it.
+  let adminTaking = false;
+  const bodyOf = (ch) => JSON.stringify([ch.race, ch.form, ch.stage || 0, ch.look || {}, Math.floor(ageOf(ch))]);
+  adminTake = async () => {
+    if (adminTaking || !world) return;
+    adminTaking = true;
+    const seen = api.adminRevision();
+    try {
+      const fresh = await api.freshCharacter();
+      if (!fresh) { location.reload(); return; } // (the character is gone: back to the title screen)
+      if ((Number(fresh.adminRev) || 0) <= seen) return;
+      const notes = (fresh.adminNotes || []).filter((n) => n.rev > seen);
+      const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
+      const healed = fresh.hp == null || fresh.hp >= 1e6;
+      // what is fresher here than in the server's copy stays: where you stand (unless you were moved),
+      // SP and hunger, and HP and tiredness (unless you were healed)
+      const keep = ['sp', 'hunger', ...(moved ? [] : ['location']), ...(healed ? [] : ['hp', 'fatigue'])];
+      const bodyWas = bodyOf(character);
+      game.replace(fresh, keep);
+      if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();
+      if (moved) world.moveTo(fresh.location.x, fresh.location.z);
+      ui.uniqueTier = uniqueTier(character.level);
+      drawSkillBar();
+      // (a change with no note was made by the player themselves on the website: no beam for that)
+      if (!notes.length) { world.say('Your character was changed outside this window (on the website).', 'note'); return; }
+      world.blessing();
+      const said = notes.map((n) => n.text).filter(Boolean).join('; ');
+      world.say(`The game's owner changed your character${said ? `: ${said}` : ''}`, 'area');
+    } catch (e) { console.warn('admin change', e); } finally { adminTaking = false; }
+  };
 
   // ---------- not enough coins: "Insufficient funds" in the middle of the screen ----------
   let fundsTimer = null;
@@ -809,7 +851,7 @@ function startGame(character) {
         // an admin's Teleport power: tap the map to go there
         if (world?.teleport(x, z - 5)) { closePanel(); showArea('Teleported.'); } else showArea('You can\'t teleport from in here.');
       } : null, mapExtra);
-    else if (name === 'settings') renderSettings(overlay, settings, api.deviceAccounts(), api.cloudSaves(), ui.passwordMsg || '', { country: game ? character.country || '' : undefined, account: myAccount, acct: ui.acct });
+    else if (name === 'settings') renderSettings(overlay, settings, api.deviceAccounts(), api.cloudSaves(), ui.passwordMsg || '', { country: game ? character.country || '' : undefined, account: myAccount, acct: ui.acct, prayer: prayer?.where() });
     else if (name === 'controls') renderControlsWindow(overlay, { binding: ui.bindingControl, message: ui.controlMsg || '', tab: ui.ctlTab || 'move', settings, clash: ui.clash, skillBar: character.skillBar, admin: !!ui.adminPowers || !!(myAccount?.powers || []).length });
     else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg });
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
@@ -1139,6 +1181,19 @@ function startGame(character) {
   $('attack-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.attack(); });
   $('jump-btn').classList.remove('hidden');
   $('jump-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.jump(); });
+  // the dodge roll, and locking on to the foe in front of you (tap again to let go)
+  {
+    const roll = document.createElement('button');
+    roll.type = 'button'; roll.id = 'roll-btn'; roll.setAttribute('aria-label', 'Dodge roll');
+    roll.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15a7 7 0 1 1 3 4.5M5 15v-4m0 4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const lock = document.createElement('button');
+    lock.type = 'button'; lock.id = 'lock-btn'; lock.setAttribute('aria-label', 'Lock on to a foe');
+    lock.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    $('attack-btn').after(roll, lock);
+    roll.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.dodge?.(); });
+    lock.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.lockOn?.(); lock.classList.toggle('on', !!world?.lockedOn); });
+    setInterval(() => { const on = !!world?.lockedOn; if (lock.classList.contains('on') !== on) lock.classList.toggle('on', on); }, 500);
+  }
   // on a dragon or wyvern: hold to fly down (tap jump to climb); swimming: hold to dive (tap jump to
   // come up). Shown only while you fly or swim
   {
@@ -1207,6 +1262,7 @@ function startGame(character) {
       plots: list,
       cls: character.cls,
       coins: () => character.coins,
+      known: () => game.known(),
       async build(body) {
         await game.saveNow();
         const r = await api.landBuild(body);
@@ -1231,6 +1287,9 @@ function startGame(character) {
       plots: list,
       cls: character.cls,
       coins: () => character.coins,
+      known: () => game.known(),
+      count: (item) => game.count(item),
+      discover: (id, built) => game.discover(id, built),
       async build(body) {
         await game.saveNow(); // so the server charges from your latest coins
         const r = await api.landBuild(body);
@@ -1239,10 +1298,10 @@ function startGame(character) {
         drawHud();
         return r.plots;
       },
-      onClose: () => { ui.builder = null; if (world) world.paused = false; },
+      onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
     });
-    if (ui.builder && world) world.paused = true;
+    if (ui.builder) world?.hold('builder', true);
     if (!ui.builder) showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here.");
   }
   // actions the menu and the Controls window can run, like their keys do
@@ -1603,8 +1662,10 @@ function startGame(character) {
     if ((v = t('data-graphics')) != null) { settings.graphics = v; saveSettings(); settings.graphicsNow = world?.setGraphics(v); drawPanel(); return; }
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
+    if ((v = t('data-feel-flag')) != null) { const on = e.target.closest('[data-flag-on]').getAttribute('data-flag-on') === '1'; settings.feel = { ...FEEL_DEFAULT, ...settings.feel, [v]: on }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
+    if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
     if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
     if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
@@ -1991,7 +2052,7 @@ function startGame(character) {
   if (!presenceOn) (async () => {
     presenceOn = true;
     const P = await import('./data/presence.mjs');
-    let sentSig = '', sentAt = 0, busy = false;
+    let sentSig = '', sentAt = 0, busy = false, revAsked = 0;
     // live movement: about 10 updates a second between players close by (see live.js), or with the
     // game's own server, one open connection that carries everything 20 times a second
     let live = null, liveAsked = false, ownServer = false;
@@ -2007,6 +2068,7 @@ function startGame(character) {
           // a move the server refused (further than anyone could go): back where the server has you
           onFix: (m) => world?.putBack(m.x, m.y, m.z),
           onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
+          onAdmin: () => adminTake?.(),
         });
         liveRef = live;
         let bodyAt = 0;
@@ -2023,7 +2085,8 @@ function startGame(character) {
       }
       if (!r.live || !r.me) return;
       const { startLive } = await import('./live.js');
-      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if (m.k === 'revive') { if (m.to === r.me) revived(m.i); return; } if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
+      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if (m.k === 'revive') { if (m.to === r.me) revived(m.i); return; } if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m);  },
+        () => { if (Date.now() - adminHintAt > 2000) { adminHintAt = Date.now(); adminTake?.(); } });
       liveRef = live;
       setInterval(() => { if (world && document.visibilityState !== 'hidden') live.update(world.presence(), world.othersNear > 0); }, 50);
     };
@@ -2071,6 +2134,8 @@ function startGame(character) {
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
           if (r.preview) return; // the preview page has nobody else in it
+          // the game's owner made a change this game hasn't taken in (asked about once per change)
+          if (r.rev > api.adminRevision() && r.rev !== revAsked) { revAsked = r.rev; adminTake?.(); }
           // (on the game's own server, who is near comes through the live connection instead)
           if (!ownServer) { world.showOthers(r.players || []); ui.nearPlayers = r.players || []; }
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }
@@ -2092,7 +2157,22 @@ function startGame(character) {
     openPanel, closePanel, drawPanel, isOpen: () => !overlay.classList.contains('hidden') && overlay.dataset.panel === 'colosseum',
   });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
-  ui.voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
+  ui.voiceChat = voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
+  // The prayer pause: from 10 minutes before each Iqama to 10 minutes after, the game stops for
+  // everyone (no setting turns it off), the mic goes quiet, and then it carries on (see prayer.js)
+  playerCountry = () => game.character.country || null;
+  prayer ||= createPrayer($('game'), {
+    api,
+    country: () => playerCountry(),
+    say: (t) => world?.say(t, 'note'),
+    onPause(on) {
+      world?.hold('prayer', on);
+      if (!on) return;
+      world?.releaseMouse();
+      if (voiceChat?.on) voiceChat.stop('Voice chat ended for prayer time.');
+    },
+  });
+  prayer.start();
   // Voice commands: your pet's name and an order, or a skill or spell name, said aloud
   ui.voiceCmd ||= createVoiceCommands($('game'), {
     say: (t, k) => world?.say(t, k),

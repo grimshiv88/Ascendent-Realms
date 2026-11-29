@@ -8,6 +8,7 @@ const { PURPOSES, PURPOSE_FEE, checkPurchase, prepareCost, levelHeight, clearCos
 const { setPreparedPlots } = require('../public/js/data/world-layout.mjs');
 const { caveById, cavePrice } = require('../public/js/data/depths.mjs');
 const B = require('../public/js/data/building.mjs');
+const { knownOf } = require('../public/js/data/discoveries.mjs');
 const { cityPlan } = require('../public/js/data/citylayout.mjs');
 const { PLACES } = require('../public/js/data/world-layout.mjs');
 const { ITEMS, isGear } = require('../public/js/data/items.mjs');
@@ -129,7 +130,7 @@ async function prepare(accountId, body) {
 async function build(accountId, body) {
   const c = await characters.load(accountId);
   if (!c) return { error: 'No character yet.' };
-  const result = B.applyBuild((await all()).filter((p) => p.accountId === accountId), body, c.cls, Date.now());
+  const result = B.applyBuild((await all()).filter((p) => p.accountId === accountId), body, c.cls, Date.now(), knownOf(c));
   if (result.error) return result;
   const paid = await spend(accountId, result.cost);
   if (paid.error) return paid;

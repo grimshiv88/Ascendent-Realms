@@ -22,6 +22,7 @@ const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
+const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
 
@@ -174,9 +175,9 @@ async function fall(accountId) {
 }
 
 // The character was changed after the game loaded it (by an admin, or by its player on the website):
-// the game must load it again instead of saving its older copy over the change
+// the game must take the change in (see adminTake in public/js/main.js) instead of saving its older copy over it
 const staleCopy = (character, p) => ((character.adminRev || 0) > (Number(p?.adminRev) || 0)
-  ? { error: 'Your character was changed outside this window. Loading it again...', reload: true } : null);
+  ? { error: 'Your character was changed outside this window.', adminChanged: true } : null);
 
 async function saveLocation(accountId, loc) {
   const character = await load(accountId);
@@ -415,14 +416,16 @@ async function saveProgress(accountId, p) {
   const crops = cleanBeds(p.crops);
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
     ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10 } : null;
+  // what the character has discovered how to build (data/discoveries.mjs)
+  const known = cleanKnown(p.known ?? character.known, character.cls);
   // the boat you left on the water and the one a Shipwright is building for you (data/boats.mjs)
   const outBoat = cleanBoatOut(p.boat);
   const boat = outBoat && (outBoat.hire || inventory.some((s) => s.id === boatItem(outBoat.id))) ? outBoat : null;
   const boatBuild = cleanBoatBuild(p.boatBuild);
   // what you have discovered (data/discovery.mjs): a land once found is never lost again (the hidden
   // places are as the game last had them: a beaten camp moves away and must be found anew)
-  const seen = cleanFound(p.found), known = cleanFound(character.found);
-  const found = p.found ? { lands: [...new Set([...known.lands, ...seen.lands])], isles: { ...known.isles, ...seen.isles }, sites: seen.sites } : known;
+  const seen = cleanFound(p.found), had = cleanFound(character.found);
+  const found = p.found ? { lands: [...new Set([...had.lands, ...seen.lands])], isles: { ...had.isles, ...seen.isles }, sites: seen.sites } : had;
   // trades whose goods this game has already taken in (so a trade never lands twice)
   const tradesTaken = (Array.isArray(p.tradesTaken) ? p.tradesTaken : []).filter((id) => typeof id === 'string' && /^t[a-z0-9]{1,24}$/.test(id)).slice(-50);
   // the names you gave your dragons and mounts (for voice commands), by their item id
@@ -435,7 +438,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { tradesTaken, petNames, pets, crops, mount, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }
