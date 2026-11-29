@@ -31,6 +31,7 @@ import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
 import { allPortals, nearestPortal } from '../data/portals.mjs';
+import { perkOf } from '../data/hiddenclasses.mjs';
 import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
@@ -54,7 +55,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -74,9 +75,12 @@ import { createSailing } from './boats.js';
 import { createHarbours } from './harbour.js';
 import { BOATS, berth, harbourNear } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
+import { createLivestock } from './livestock.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
 import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
+import { createRifts } from './rifts.js';
+import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
@@ -679,7 +683,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
-  let crops = null, riding = null, hatchery = null; // growing your own, and your horse (made with husbandry)
+  let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
   let harbours = null, sailing = null; // the harbours on every coast, and your boat (see harbour.js, boats.js)
   let myFarmPlots = []; // your own plots set to Farm, where you can dig beds
@@ -1158,6 +1162,34 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
+  // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
+  const rifts = createRifts({
+    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1,
+    onEnter(g) {
+      // (you come back out a few steps in front of it, facing away)
+      const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
+      openDepths(riftCave(g), { x: g.x + (dx / d) * 6, z: g.z + (dz / d) * 6, heading: Math.atan2(dx, dz) }, g);
+    },
+  });
+  // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
+  function checkRift() {
+    const g = depth?.rift;
+    if (!g || depth.closed || rifts.stillOpen(g.id)) return;
+    const by = rifts.closedBy(g.id);
+    leaveDepths();
+    say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
+  }
+  // the server's answer once you beat a Gate's boss (main.js): the first to beat it closes it
+  function riftClosed(r, id) {
+    if (!depth?.rift || depth.rift.id !== id) return;
+    depth.closed = true;
+    rifts.markClosed(id, r.by);
+    if (!r.first) { say(`${r.by} closed this Gate a moment before you. The chest is still yours.`, 'note'); return; }
+    const g = depth.rift;
+    const exp = Math.round(expToNext(Math.min(g.level, game.character.level), game.character.race) * CLEAR_EXP(RIFT_RANKS.indexOf(g.rank))); // (a share of a level at your own level, or the Gate's if lower)
+    game.gainExp(exp);
+    say(`You closed the ${riftName(g)}! +${exp} EXP. The whole realm hears of it.`, 'exp');
+  }
   let chatterT = 6;
   // while the news is fresh the townsfolk crowd the plaza, and you hear what they say as you pass
   function townChatter(dt) {
@@ -1201,6 +1233,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // a river, lake or the sea within a step or two
       nearWater: (x, z) => [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5]].some(([dx, dz]) => { const s = sample(x + dx, z + dz, tmpS); return s.h < s.water + 0.05; }),
     });
+    // your own farm animals on your Farm land
+    livestock = createLivestock({ game, creatures: () => creatures, say, floatText, getPos: () => pos, myFarmPlots: () => myFarmPlots });
     riding = createRiding({
       scene, game, say,
       getPos: () => pos, getHeading: () => heading,
@@ -1460,23 +1494,40 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function enterDepths(site) {
     const cave = caveById(site.place.id);
-    if (!cave || !game) return;
+    if (cave) openDepths(cave, site.built.mouth);
+  }
+  // `rift`: a Gate's dungeon (see rifts.js): its monsters are the Gate's own level, whoever you are,
+  // and its boss is always there (each Gate opens once)
+  function openDepths(cave, back, rift = null) {
+    if (!game) return;
     const built = buildDepths(cave);
     setUnderground(built.sample);
     scene.add(built.group);
     colliders.add(built.solid);
     creatures.clear();
     others.clear(); // (the players in here are shown at the next report)
-    depth = { cave, built, back: site.built.mouth, leftExit: false };
+    depth = { cave, built, back, rift, leftExit: false };
     safeAt = null; pitTime = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
-    const lvl = Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
+    const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
     const T = built.theme;
     for (const n of built.nests) { n.hp = n.maxHp = Math.round(30 + lvl * 8); }
     built.layout.chambers.forEach((c, i) => {
       if (i === 0) return;
       const spots = (k) => { const a = Math.random() * Math.PI * 2, r = c.r * (0.3 + Math.random() * 0.4); return [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r]; };
+      if (c.boss && rift) {
+        const boss = creatures.spawnAt(T.boss, Math.round(rift.level * 1.1 + 3), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${riftName(rift)} Boss`, ...(greatCave(cave) ? { bossHp: GREAT.bossHp, bossHit: GREAT.bossHit } : {}) });
+        boss.onDeath = () => {
+          built.unlockChest();
+          if (depth?.rift) depth.closed = true; // (the Gate closes with you inside: you leave by the way out)
+          say('The Gate\'s boss is beaten! Its chest is open to you', 'exp');
+          onEvent?.('rift-boss', { id: rift.id });
+          onEvent?.('cleared', { what: 'den' });
+        };
+        for (let k = 0; k < 2 + RIFT_RANKS.indexOf(rift.rank) / 3; k++) creatures.spawnAt(T.kinds[k % T.kinds.length], lvl, ...spots(k), { keep: true, depth: true });
+        return;
+      }
       if (c.boss) {
         if (!game.bossHome(cave.id)) { built.openChest(); return; }
         // a Great Cavern's boss is bigger, with far more HP, and hits harder
@@ -1504,7 +1555,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     applyDark();
     say(holding ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding ? 'note' : 'hurt');
-    onEvent?.('depths', { cave });
+    onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
     const { built, back } = depth;
@@ -1677,7 +1728,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       n.timer = 16;
       if (Math.hypot(pos.x - n.x, pos.z - n.z) > 35) continue;
       if (creatures.list.filter((m) => m.nest === n && !m.dead).length >= 3) continue;
-      const m = creatures.spawnAt(depth.built.theme.nest, (game?.character.level || 1) - 1, n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
+      const m = creatures.spawnAt(depth.built.theme.nest, (depth.rift?.level ?? game?.character.level ?? 1) - 1, n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
       m.state = 'chase';
     }
   }
@@ -1896,6 +1947,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
       return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food)];
     }
+    const stock = livestock?.useLabel();
+    if (stock) return [stock, () => livestock.collect()];
     const farm = husbandry.useLabel();
     if (farm) return [farm, () => husbandry.interact()];
     const nest = !riding?.riding && hatchery?.useLabel();
@@ -2054,6 +2107,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const st = petStats(c.item, c.pet);
     let dmg = st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3;
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
+    dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
     floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
@@ -2605,7 +2659,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const useMagic = magic ?? !!w?.magic;
     if (m.duel) { onEvent?.('duel-hit', { mult: (w || magic !== null ? 1 : 0.6) * mult, magic: !!useMagic }); return 1; }
     if (m.pvp) { pvpBlow(m, (w || magic !== null ? 1 : 0.6) * mult, shotWith); return 1; }
-    let dmg = (w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk');
+    // (an Iron Fist's bare hands hit with full ATK and more; anyone else's fists at 60%)
+    const perk = perkOf(game.character.cls), fists = !w && !useMagic && perk.fists;
+    let dmg = (fists ? s.atk * perk.fists : w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk') * hiddenEdge(perk, m, s.hp);
     dmg = dmg * (0.9 + Math.random() * 0.2) - m.def * 0.5;
     const crit = Math.random() < 0.1 + Math.min(character.stats.dex * 0.002, 0.25);
     if (crit) dmg *= 1.6;
@@ -2625,8 +2681,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (own && Math.random() < own.chance) applyEffect(m, own.id, dmg, own.power);
       if (w.coat) { applyEffect(m, w.coat.id, dmg, 1); game.useCoat(); }
     }
-    finishHit(m, creatures.hit(m, dmg, how || howOf({ weapon: w }), crit));
+    finishHit(m, creatures.hit(m, dmg, how || howOf({ weapon: w }), crit), { unarmed: !w });
     return dmg;
+  }
+  // a hidden class's edge in a fight (data/hiddenclasses.mjs): at night, against a stronger foe, near falling
+  function hiddenEdge(perk, m, maxHp) {
+    const c = game.character;
+    return (night ? perk.night || 1 : 1) * (m.level > c.level ? perk.above || 1 : 1) * (c.hp < maxHp * (perk.brinkAt || 0) ? perk.brink || 1 : 1);
   }
   // Poison, burn and bleed hurt each second; frost slows; drain heals you
   // pin a foe in place: it can't move or strike for a while (bosses shake it off in half the time)
@@ -2648,14 +2709,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (d.tick <= 0) {
           d.tick += 1;
           floatText(`${d.dps}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), id === 'poison' ? 'exp' : 'hurt');
-          finishHit(m, creatures.hit(m, d.dps, howOf({ dot: id })));
+          finishHit(m, creatures.hit(m, d.dps, howOf({ dot: id })), { unarmed: false });
           if (m.dead || m.hp <= 0) break;
         }
         if (d.left <= 0) delete m.dots[id];
       }
     }
   }
-  function finishHit(m, reward) {
+  // `blow`: set when the blow was your own ({ unarmed }), so a kill can count for your deeds
+  function finishHit(m, reward, blow = null) {
     if (m.practice) { if (reward) { m.onYield?.(); setTimeout(() => creatures.removeWhere((q) => q === m), 2500); } return; }
     if (!reward && !lastFoe) lastFoe = { m, at: clock.elapsedTime }; // (a pet told to fight joins in against what you strike)
     // a hunter says Allah's name over the animal as they strike (halal hunting)
@@ -2674,12 +2736,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.onDeath?.();
       if (m.village) villageFallen(m);
       // what kind of foe it was (a village chief, a cave boss, a royal guard), for whoever is watching
-      Object.assign(reward, { chief: !!m.chief, boss: !!m.boss, depth: !!m.depth, royal: !!m.kind.royal });
+      Object.assign(reward, { chief: !!m.chief, boss: !!m.boss, depth: !!m.depth, royal: !!m.kind.royal, race: m.kind.body?.race, mine: blow, night });
       // monsters far below your level teach you little
       petShare(m, reward.exp);
       reward.exp = m.revived ? 0 : Math.max(1, Math.round(reward.exp * killExpScale(game.character.level - m.level)));
       floatText(`+${reward.exp} EXP`, new THREE.Vector3(m.x, m.y + m.height + 0.7, m.z), 'exp');
       game.gainExp(reward.exp);
+      reward.coins = Math.round(reward.coins * (perkOf(game.character.cls).loot || 1)); // (more for a Treasure Seeker)
       game.gainCoins(reward.coins);
       // now and then a Skill Stone, with a skill chosen at random
       if (Math.random() < stoneChance(m.level)) {
@@ -4122,6 +4185,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     tickEffects(dt);
     tickArrows(dt);
     skillFx.update(dt);
+    rifts.tick(dt);
+    checkRift();
     if (depth) {
       tickNests(dt);
       depth.built.update(t);
@@ -4294,7 +4359,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -4559,6 +4624,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     flyDown(on) { flyDown = !!on; },
     // monster attacks on the towns (the list from the server, every few seconds)
     setRaids(list) { raids.set(list); setCityGates(); },
+    setRifts(cleared) { rifts.set(cleared); },
+    riftClosed,
+    openRifts: () => rifts.open(),
+    debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
     debugRaids: () => raids.debugList(),
@@ -4912,6 +4981,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // hold a food out to feed animals (null puts it away); heldFood() is what you hold
     holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
     heldFood: () => heldNow(),
+    // the hotbar took food in hand (or put it down): no message, no toggling
+    setHeldFood(id) { if ((id || null) !== heldFood) holdFood(id); },
+    // feed what you hold to your horse or the animal beside you; false when nothing here eats it
+    feedHere() { const u = heldNow() && useHere(); if (u && /^Feed /.test(u[0])) { u[1](); return true; } return false; },
+    // let one of your farm animals out on the Farm land you stand on (data/livestock.mjs)
+    letOut: (item) => livestock?.letOut(item) || 'none',
+    debugHerd: () => livestock?.herd() || [],
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
     get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },
@@ -4997,6 +5073,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       saveNow();
       renderer.setAnimationLoop(null);
       raids?.dispose();
+      rifts.dispose();
       creatures.clear();
       others.clear();
       skillFx.clear();
