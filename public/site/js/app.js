@@ -9,6 +9,7 @@ const PAGES = {
   codex: () => import('./views/codex.js'),
   signin: () => import('./views/signin.js'),
   profile: () => import('./views/profile.js'),
+  player: () => import('./views/player.js'),
   chat: () => import('./views/chat.js'),
   activity: () => import('./views/activity.js'),
   bag: () => import('./views/bag.js'),
@@ -20,7 +21,7 @@ const PAGES = {
 // Home, Activity, Bag, Chat, Profile; searching starts from Home)
 const NAV = [['codex', 'Codex'], ['activity', 'Activity'], ['bag', 'Bag'], ['chat', 'Chat'], ['profile', 'Profile'], ['support', 'Support']];
 // pages reached from another page light that page's tab
-const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', codex: '' };
+const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', player: 'activity', codex: '' };
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');

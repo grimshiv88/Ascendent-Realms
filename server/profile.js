@@ -1,0 +1,65 @@
+// What a player says about themselves on the website (public/site, the Profile page): a picture, a
+// few lines and how they like to play. Their friends can see it; nobody else can.
+const db = require('./db');
+const characters = require('./characters');
+const moderation = require('./moderation');
+const P = require('../public/js/data/profile.mjs');
+const { ITEMS } = require('../public/js/data/items.mjs');
+const { ageOf } = require('../public/js/data/birth.mjs');
+const { cleanCountry } = require('../public/js/data/countries.mjs');
+const { rankFor } = require('../public/js/data/game-data.mjs');
+
+const about = (acc, row) => ({ bio: row?.bio || '', style: row?.style || null, country: acc.country || null, picture: row?.picture || null });
+const own = async (acc) => about(acc, await db.get('SELECT bio, style, picture FROM profiles WHERE account_id = ?', acc.id));
+
+// what it takes to draw the character as the game does (the body and what it wears)
+function looksOf(c) {
+  const gear = {};
+  for (const [slot, uid] of Object.entries(c.equipped || {})) {
+    const e = uid && (c.inventory || []).find((s) => s.uid === uid);
+    if (e && ITEMS[e.id]) gear[slot] = { id: e.id, plus: e.plus || 0, ...(e.inl ? { inl: e.inl } : {}) };
+  }
+  return { race: c.race, form: c.form, stage: c.stage || 0, look: c.look || {}, age: ageOf(c), gear };
+}
+
+async function save(acc, body) {
+  const bio = String(body.bio ?? '').replace(/\s+/g, ' ').trim();
+  const trouble = P.bioTrouble(bio);
+  if (trouble) return { error: trouble };
+  // a bio is checked like the chat: a strong bad word is a strike
+  const said = await moderation.check(acc, bio, 'profile');
+  if (said.banned) return { error: said.banned, banned: true };
+  const country = body.country ? cleanCountry(body.country) : null;
+  if (body.country && !country) return { error: 'Choose a country from the list.' };
+  await db.run(`INSERT INTO profiles (account_id, bio, style) VALUES (?, ?, ?)
+    ON CONFLICT (account_id) DO UPDATE SET bio = excluded.bio, style = excluded.style`, acc.id, said.text, P.cleanStyle(body.style));
+  await db.run('UPDATE accounts SET country = ? WHERE id = ?', country, acc.id);
+  return { ok: true, profile: await own({ ...acc, country }) };
+}
+
+// a small square JPEG, or `remove`
+async function picture(acc, { image, remove }) {
+  let data = null;
+  if (!remove) {
+    if (typeof image !== 'string' || image.length > P.PICTURE_MAX || !/^[A-Za-z0-9+/]+=*$/.test(image)) return { error: 'That picture is too large. Please try another one.' };
+    const bytes = Buffer.from(image, 'base64');
+    if (bytes.length < 100 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return { error: 'That file is not a picture this page can use.' };
+    data = `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  }
+  await db.run('INSERT INTO profiles (account_id, picture) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET picture = excluded.picture', acc.id, data);
+  return { ok: true, profile: await own(acc) };
+}
+
+// a friend's page
+async function friend(acc, name) {
+  const them = await db.get('SELECT id, username, country, created_at FROM accounts WHERE lower(username) = lower(?)', String(name || ''));
+  const linked = them && await db.get('SELECT 1 AS yes FROM friends WHERE accepted = 1 AND ((a = ? AND b = ?) OR (a = ? AND b = ?))', acc.id, them.id, them.id, acc.id);
+  if (!linked) return { error: 'You can only see the pages of your friends.' };
+  const c = await characters.load(them.id);
+  return {
+    ok: true, username: them.username, joined: Date.parse(them.created_at) || null, ...about(them, await db.get('SELECT bio, style, picture FROM profiles WHERE account_id = ?', them.id)),
+    character: c ? { name: c.name, race: c.race, cls: c.cls, level: c.level || 1, rank: rankFor(c.level || 1), looks: looksOf(c) } : null,
+  };
+}
+
+module.exports = { own, looksOf, save, picture, friend };

@@ -16,7 +16,7 @@ let held = null; // the token when the browser won't store anything
 
 // Thrown for every failed request; `status` 0 means the server couldn't be reached at all
 export class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status, data = {}) { super(message); this.status = status; this.data = data; }
 }
 
 export async function api(path, body) {
@@ -34,7 +34,7 @@ export async function api(path, body) {
   if (!json) throw new ApiError('This copy of the Codex has no game server behind it, so accounts don\'t work here.', 0);
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && t) { token.remove(); session.set(null); }
-  if (!res.ok) throw new ApiError(data.error || 'Something went wrong. Please try again.', res.status);
+  if (!res.ok) throw new ApiError(data.error || 'Something went wrong. Please try again.', res.status, data);
   return data;
 }
 
@@ -51,9 +51,9 @@ export const session = {
     if (!(token.get() || held)) { this.set(null); return null; }
     try { this.set(await api('site/me')); } catch (e) {
       if (e.status === 403) {
-        // signed in, but not let into the game (email not confirmed, or banned): Support still works
+        // signed in, but not let into the game (email not confirmed, the Terms not accepted yet, or banned): Support still works
         const who = await api('me').catch(() => null);
-        this.set(who ? { limited: e.message, account: { username: who.account.username }, waiting: {} } : null);
+        this.set(who ? { limited: e.message, needsTerms: !!e.data.needsTerms, account: { username: who.account.username }, waiting: {} } : null);
       } else if (e.status !== 401) this.set(this.me); // the server is away: keep what is known
     }
     return this.me;
