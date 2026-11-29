@@ -4,8 +4,9 @@ import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, lev
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
-import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
+import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
+import { withQuality, qualityOf, makeOf } from './data/forging.mjs';
 import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
@@ -97,10 +98,15 @@ export function createProgress(c, { save, onChange, onEvent }) {
     if (v && !c.inventory.some((s) => s.uid === v)) c.equipped[slot] = c.inventory.find((s) => s.id === v)?.uid || null;
   }
 
+  let forging = null; // the piece on the anvil right now: { id, plus }
   const entry = (key) => c.inventory.find((s) => s.uid === key) || c.inventory.find((s) => !s.uid && s.id === key);
   const gearIn = (slot) => {
     const e = c.equipped[slot] && c.inventory.find((s) => s.uid === c.equipped[slot]);
-    return e ? { ...ITEMS[e.id], entry: e, plus: e.plus || 0, coat: e.coat || null } : null;
+    if (!e) return null;
+    const g = { ...ITEMS[e.id], entry: e, plus: e.plus || 0, q: e.q || 0, coat: e.coat || null };
+    // a weapon forged heavy or light hits and swings that way (see MAKES in data/forging.mjs)
+    if (e.w && g.kind === 'weapon') { const m = makeOf(e.w); g.power = Math.round(g.power * m.power); g.speed = Math.round(g.speed * m.speed * 100) / 100; }
+    return g;
   };
 
   // Bonuses from what you wear, and from boosters still running
@@ -109,8 +115,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
     for (const [slot] of SLOTS) {
       const g = gearIn(slot);
       if (!g) continue;
-      if (g.kind === 'weapon') b[g.magic ? 'matk' : 'atk'] += upgraded(g.power, g.plus);
-      else { b.def += upgraded(g.def || 0, g.plus); b.mdef += upgraded(g.mdef || 0, g.plus); }
+      // how well a piece was forged counts too (see data/forging.mjs)
+      if (g.kind === 'weapon') b[g.magic ? 'matk' : 'atk'] += withQuality(upgraded(g.power, g.plus), g.q);
+      else { b.def += withQuality(upgraded(g.def || 0, g.plus), g.q); b.mdef += withQuality(upgraded(g.mdef || 0, g.plus), g.q); }
     }
     const now = Date.now();
     c.boosts = c.boosts.filter((x) => x.until > now);
@@ -157,12 +164,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
   // worn gear doesn't take up room in the bag
   const used = () => c.inventory.filter((s) => !(s.uid && Object.values(c.equipped).includes(s.uid))).length;
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
-  function addItem(id, n = 1, plus = 0) {
+  function addItem(id, n = 1, plus = 0, q = 0, w = 0, by = null) {
     const it = ITEMS[id];
     if (isGear(it)) {
       for (let i = 0; i < n; i++) {
         if (used() >= BAG_SLOTS) { onEvent?.('bag-full'); return false; }
-        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}) });
+        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...(by ? { by } : {}) });
       }
     } else {
       const slot = c.inventory.find((s) => s.id === id);
@@ -446,7 +453,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return 'ok';
     },
     // the city's own shops (bots) pay less than ordinary shops
-    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
+    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
       const e = entry(key);
@@ -583,24 +590,71 @@ export function createProgress(c, { save, onChange, onEvent }) {
       }
       return 'ok';
     },
-    // Blacksmiths forge weapons and armour from ore and coins. Each rank unlocks at a class
-    // advancement; a better metal than the rank needs makes the piece +1 or +2 stronger.
-    // At their own anvil (`workshop`) a Blacksmith can forge the workshop pieces too.
-    forge(id, ore = null, workshop = false) {
+    // Blacksmiths forge weapons and armour at a forge, from real materials (no coins): each rank
+    // unlocks at a class advancement, and a better metal than the rank needs makes the piece +1 or
+    // +2 stronger. `at` is the forge they stand at: 'own' (their own anvil, which makes the workshop
+    // pieces too) or 'public' (a city or market forge). forgeCheck says whether the work can start
+    // (the hammer work itself is forgeui.js, its rules data/forging.mjs).
+    forgeNeed: (id, at) => (at === 'own' ? workshopLevel(id) : forgeLevel(id)),
+    forgeCheck(id, ore = null, at = null) {
       if (c.cls !== 'blacksmith') return 'class';
+      if (!at) return 'forge';
       const it = ITEMS[id];
-      const need = workshop ? workshopLevel(id) : forgeLevel(id);
+      const need = this.forgeNeed(id, at);
       if (!it || !isGear(it) || need === Infinity) return 'pick';
       if (c.level < need) return 'level';
       const cost = forgeCost(it, ore);
       if (!cost) return 'pick';
+      if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
+      if (used() >= BAG_SLOTS) return 'full';
+      return 'ok';
+    },
+    // the billet goes on the anvil: the materials are used now, whatever comes of the work
+    forgeBegin(id, ore = null, at = null) {
+      const r = this.forgeCheck(id, ore, at);
+      if (r !== 'ok') return r;
+      const cost = forgeCost(ITEMS[id], ore);
+      for (const [n, k] of cost.needs) removeItem(n, k);
+      forging = { id, plus: cost.bonus };
+      changed('bag');
+      return 'ok';
+    },
+    // the work is done: the piece goes in the bag with the quality it earned (null = scrapped)
+    // and the make it was given (heavy or light, weapons only), signed with the smith's name
+    forgeEnd(q, w = 0) {
+      const job = forging;
+      forging = null;
+      if (!job || q == null) return null;
+      addItem(job.id, 1, job.plus, q, ITEMS[job.id].kind === 'weapon' ? w : 0, c.name);
+      work(40);
+      changed('gear');
+      return job;
+    },
+    // Smelting at a forge: Iron Ore and Firewood into Steel Ingots. Returns how many were made.
+    smelt(at = null, all = false) {
+      if (c.cls !== 'blacksmith' || !at) return 0;
+      const n = Math.min(Math.floor(count(SMELT.ore) / SMELT.n), count(SMELT.fuel), all ? Infinity : 1);
+      if (n < 1) return 0;
+      removeItem(SMELT.ore, n * SMELT.n);
+      removeItem(SMELT.fuel, n);
+      if (!addItem(SMELT.makes, n)) { addItem(SMELT.ore, n * SMELT.n); addItem(SMELT.fuel, n); return 0; }
+      work(5 * n);
+      changed('bag');
+      return n;
+    },
+    // Anyone can have a city smith make a forge-only piece (up to Rare) at a market with a forge:
+    // bring the materials and pay for the labour. A hired smith's work is always Plain.
+    commissions: (market) => (MARKETS[market]?.forge ? Object.values(ITEMS).filter((it) => it.forged && (it.rank || 0) <= 3 && c.level >= forgeLevel(it.id)).sort((a, b) => forgeLevel(a.id) - forgeLevel(b.id)) : []),
+    commission(id, market) {
+      const it = this.commissions(market).find((x) => x.id === id);
+      if (!it) return 'pick';
+      const cost = commissionCost(it);
       if (c.coins < cost.coins) return poor(cost.coins);
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
       if (used() >= BAG_SLOTS) return 'full';
       c.coins -= cost.coins;
       for (const [n, k] of cost.needs) removeItem(n, k);
-      addItem(id, 1, cost.bonus);
-      work(40);
+      addItem(id, 1);
       changed('gear');
       return 'ok';
     },
