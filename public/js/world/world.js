@@ -840,7 +840,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     throwT = 0;
     return { key: drops.throwLocal(item, from, at, heading), spot: { ...at, h: heading, place: placeNow() }, from: vec(from) };
   }
-  // every second: the drops near your animals and monsters, and the one you stand by
+  // twice a second: the drops near your animals and monsters, and the one you stand by
   function lookAtDrops(dt) {
     dropCheck -= dt;
     if (dropCheck > 0 || !drops.count) return;
@@ -3654,7 +3654,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     dropDone(key, row, from, place) { drops.confirm(key, row); share({ k: 'drop', d: row, f: from, p: place }); },
     dropFailed: (key) => drops.cancel(key),
     showDrops: (list) => drops.show(list),
-    debugDrops: () => drops.lying().map((d) => ({ id: d.id, x: d.x, z: d.z, item: d.item, taker: d.taker?.kindId || null })),
     moveOther: (m) => others.move(m),
     // ---------- the Colosseum (see arenaui.js) ----------
     // the other fighter, for your blows to find; a fighter is kept on the sand during a fight
