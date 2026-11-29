@@ -2847,10 +2847,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
 
   let walkBuild = null; // building from your character (see buildwalk.js)
-  let paused = false; // the Builder View covers the world, so it stops drawing meanwhile
+  const stoppedFor = new Set(); // why the world is stopped: 'builder' (the Builder View covers it), 'prayer'
   let lastFrame = 0;
   renderer.setAnimationLoop((now) => {
-    if (paused) { clock.getDelta(); return; }
+    if (stoppedFor.size) { clock.getDelta(); return; }
     // a frame cap (phones): fewer frames keep the device cooler and save battery
     if (quality.fps && now - lastFrame < 1000 / quality.fps - 2) return;
     lastFrame = now;
@@ -3719,7 +3719,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
     teleport,
     get atPortal() { return atPortal; },
-    set paused(v) { paused = !!v; keys.clear(); },
+    // stop or carry on the world for one reason; it runs again once no reason is left
+    hold(why, on) {
+      if (on === stoppedFor.has(why)) return;
+      if (on) stoppedFor.add(why); else stoppedFor.delete(why);
+      keys.clear();
+    },
     // the Monster Kings' courts, from the server
     setCourts(list) { courts = list || []; for (const q of castles) { if (q.court && q.built) continue; seatCourt(q); } },
     attack,

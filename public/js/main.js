@@ -50,6 +50,7 @@ import { placesWithPositions } from './data/world-layout.mjs';
 import { createSocial } from './social.js';
 import { createGifts } from './gifts.js';
 import { createVoice } from './voice.js';
+import { createPrayer } from './prayer.js';
 import { createVoiceCommands } from './voicecmd.js';
 import { createPowers } from './powersui.js';
 import { createRadar } from './radarui.js';
@@ -206,6 +207,9 @@ let arena = null; // the Colosseum (see arenaui.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
+let prayer = null; // the prayer pause, for every player (see prayer.js)
+let playerCountry = () => null; // the country of the character playing now (for its prayer-time method)
+let voiceChat = null; // voice chat (see voice.js)
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
@@ -760,7 +764,7 @@ function startGame(character) {
         // an admin's Teleport power: tap the map to go there
         if (world?.teleport(x, z - 5)) { closePanel(); showArea('Teleported.'); } else showArea('You can\'t teleport from in here.');
       } : null, mapExtra);
-    else if (name === 'settings') renderSettings(overlay, settings, api.deviceAccounts(), api.cloudSaves(), ui.passwordMsg || '', { country: game ? character.country || '' : undefined, account: myAccount, acct: ui.acct });
+    else if (name === 'settings') renderSettings(overlay, settings, api.deviceAccounts(), api.cloudSaves(), ui.passwordMsg || '', { country: game ? character.country || '' : undefined, account: myAccount, acct: ui.acct, prayer: prayer?.where() });
     else if (name === 'controls') renderControlsWindow(overlay, { binding: ui.bindingControl, message: ui.controlMsg || '', tab: ui.ctlTab || 'move', settings, clash: ui.clash, skillBar: character.skillBar, admin: !!ui.adminPowers || !!(myAccount?.powers || []).length });
     else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg });
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
@@ -1149,10 +1153,10 @@ function startGame(character) {
         drawHud();
         return r.plots;
       },
-      onClose: () => { ui.builder = null; if (world) world.paused = false; },
+      onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
     });
-    if (ui.builder && world) world.paused = true;
+    if (ui.builder) world?.hold('builder', true);
     if (!ui.builder) showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here.");
   }
   // actions the menu and the Controls window can run, like their keys do
@@ -1488,6 +1492,7 @@ function startGame(character) {
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
+    if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
@@ -1908,7 +1913,22 @@ function startGame(character) {
     openPanel, closePanel, drawPanel, isOpen: () => !overlay.classList.contains('hidden') && overlay.dataset.panel === 'colosseum',
   });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
-  createVoice($('game'), { position: () => world?.position() });
+  voiceChat = createVoice($('game'), { position: () => world?.position() });
+  // The prayer pause: from 10 minutes before each Iqama to 10 minutes after, the game stops for
+  // everyone (no setting turns it off), the mic goes quiet, and then it carries on (see prayer.js)
+  playerCountry = () => game.character.country || null;
+  prayer ||= createPrayer($('game'), {
+    api,
+    country: () => playerCountry(),
+    say: (t) => world?.say(t, 'note'),
+    onPause(on) {
+      world?.hold('prayer', on);
+      if (!on) return;
+      world?.releaseMouse();
+      if (voiceChat?.on) voiceChat.stop('Voice chat ended for prayer time.');
+    },
+  });
+  prayer.start();
   // Voice commands: your pet's name and an order, or a skill or spell name, said aloud
   ui.voiceCmd ||= createVoiceCommands($('game'), {
     say: (t, k) => world?.say(t, k),

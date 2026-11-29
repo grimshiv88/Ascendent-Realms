@@ -19,6 +19,7 @@ const voice = require('./voice');
 const economy = require('./economy');
 const presence = require('./presence');
 const arena = require('./arena');
+const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
@@ -319,6 +320,11 @@ app.post('/api/arena', requireAccount, answer((body, acc) => arena.act(acc, body
 app.get('/api/arena/tick', async (req, res) => {
   if (process.env.CRON_SECRET && bearer(req) !== process.env.CRON_SECRET) return res.status(401).json({ error: 'Not allowed.' });
   res.json(await arena.tick());
+});
+// Prayer times where the player is, for the prayer pause (see server/prayer.js)
+app.get('/api/prayer', requireAccount, async (req, res) => {
+  const result = await prayer.times(req.query || {}, req.account);
+  res.status(result.error ? 400 : 200).json(result);
 });
 app.post('/api/presence/leave', requireAccount, answer((body, acc) => presence.leave(acc)));
 
