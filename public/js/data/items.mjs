@@ -60,6 +60,11 @@ export const ITEMS = {
   dragon_heart: { name: 'Dragon Heart', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
   wyvern_fang: { name: 'Wyvern Fang', icon: '🦷', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
   star_scale: { name: 'Star Scale', icon: '✨', kind: 'material', price: 4000, text: 'A scale of Astrazhar, King of the Wild Dragons. Tiny stars still drift inside it.' },
+  // the world bosses' own prizes (data/worldbosses.mjs): always to the fighter who did most, now and then to another
+  tyrant_tusk: { name: "Tyrant's Tusk", icon: '🦷', kind: 'material', rank: 4, price: 3000, text: 'A tusk of Gorrath the Goblin Tyrant, as long as a sword. Blacksmiths prize it.' },
+  serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 5, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
+  rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 5, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
+  titan_ember: { name: 'Titan Ember', icon: '🔥', kind: 'material', rank: 6, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Titan. It still burns.' },
   cosmic_heart: { name: 'Cosmic Heart', icon: '🌌', kind: 'material', price: 25000, text: 'The heart of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
   spirit_pearl: { name: 'Spirit Pearl', icon: '🫧', kind: 'material', price: 9000, text: 'The glowing heart of the Spirit King of the great lake. There is only ever one at a time.' },
   // mined in the depths; rank shows how rare each one is
@@ -192,6 +197,16 @@ export const ITEMS = {
   riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press H (or Call it, here in your bag) and it trots over; the Get on / off key (` at first) beside it to get on, run to gallop, the same key to get off.' },
   riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press H (or Call it, here in your bag) and it trots over; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
   tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
+  // farm animals of your own (data/livestock.mjs): let one out on your Farm land from the bag
+  stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A milking cow of your own. Stand on your own land set to Farm and let it out (in your bag). It gives 2 Fresh Milk every 20 minutes: press the use key beside it.' },
+  stock_goat: { name: 'Goat', icon: '🐐', kind: 'livestock', price: 120, text: 'A goat of your own. Let it out on your Farm land. It gives Fresh Milk every 15 minutes.' },
+  stock_sheep: { name: 'Sheep', icon: '🐑', kind: 'livestock', price: 150, text: 'A sheep of your own. Let it out on your Farm land. Shear it for 2 Wool every 30 minutes.' },
+  stock_chicken: { name: 'Chicken', icon: '🐔', kind: 'livestock', price: 25, text: 'A laying hen of your own. Let it out on your Farm land. It lays an egg every 10 minutes.' },
+  stock_turkey: { name: 'Turkey', icon: '🦃', kind: 'livestock', price: 60, text: 'A turkey of your own. Let it out on your Farm land. It lays 2 eggs every 20 minutes.' },
+  milk: { name: 'Fresh Milk', icon: '🥛', kind: 'food', heal: 20, fill: 12, price: 4, text: 'Warm milk from your own animals. Restores 20 HP.' },
+  egg: { name: 'Egg', icon: '🥚', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A fresh egg. Cook it over a campfire (E by the fire).' },
+  boiled_egg: { name: 'Boiled Egg', icon: '🥚', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A hard-boiled egg. Restores 15 HP.' },
+  wool: { name: 'Wool', icon: '🧶', kind: 'material', price: 6, text: 'Soft wool, shorn from your own sheep. Sells at any market.' },
   riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press H (or Call it, here in your bag) and it comes; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
   tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
@@ -308,7 +323,7 @@ Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Rare or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
-  if (sk.secret) continue; // (a master's secret technique is never held in a stone)
+  if (sk.secret || sk.mastery) continue; // (a hidden class's own skill, or a master's technique, is never held in a stone)
   ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} Set it into a Rare or better piece of gear (Bag) to use it while you wear that piece.` };
 }
 // Monster gear, sold only to monster players at the Dark Market: made for claws, tusks, tails and
@@ -656,7 +671,7 @@ Object.assign(MARKETS, {
   stall_sweets: { bot: true, name: 'Sweets & Dates', text: 'Honey cakes, dates and fresh berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Halal Roast', text: 'Halal roast meat and cooked poultry, with bread.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press H to call it, then ` beside it to get on), fresh vegetables, hay and grain straight from the fields, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press H to call it, then ` beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay and grain straight from the fields, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   tavern: { bot: true, name: 'Tavern', text: 'Halal food, fresh drinks and rooms to rent. No alcohol is served here.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask', 'herbal_tea', 'lentil_soup', 'bread'] },
 });

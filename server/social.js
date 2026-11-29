@@ -139,9 +139,11 @@ async function poll(me, after, acc = null) {
   const a = ann ? JSON.parse(ann.data) : null;
   // gifts and pet orders from the realm's keepers, monster attacks, great beasts brought back (server/gifts.js)
   const world = await require('./gifts').forGame(me).catch(() => ({}));
+  // (and the world bosses: who has risen, who is fighting, and a reward waiting for you)
+  const bosses = await require('./worldbosses').forGame(me).catch(() => ({}));
   const watch = acc && require('./staff').access(acc)?.perms.includes('reports');
   const monitor = watch ? await require('./moderation').latest() : undefined;
-  return { messages, monitor, rooms: rc.map((r) => r.label), announcement: a && a.until > Date.now() ? { text: a.text, at: a.at } : null, ...world, ...(await friends(me)) };
+  return { messages, monitor, rooms: rc.map((r) => r.label), announcement: a && a.until > Date.now() ? { text: a.text, at: a.at } : null, ...world, ...bosses, ...(await friends(me)) };
 }
 
 // Send to the general chat, or to a friend by username

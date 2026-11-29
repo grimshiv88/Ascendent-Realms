@@ -1,7 +1,7 @@
 // Trees, rocks, reeds and grass for each terrain tile, chosen by region. Every model is one
 // merged mesh with its colours baked in, drawn many times at once (instancing).
 import * as THREE from 'three';
-import { sample, placesWithPositions, isPrepared, surfaceAt, HOME_TOWN_R } from '../data/world-layout.mjs';
+import { sample, placesWithPositions, isPrepared, inClearing, surfaceAt, HOME_TOWN_R } from '../data/world-layout.mjs';
 import { allPortals } from '../data/portals.mjs';
 import { landLevelAt } from '../data/wilds.mjs';
 import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
@@ -263,7 +263,7 @@ export function scenery() {
         const x = cx * size + (i + rand()) * cell;
         const z = cz * size + (j + rand()) * cell;
         const r = rand();
-        if (nearPlace(x, z) || isPrepared(x, z)) continue;
+        if (nearPlace(x, z) || isPrepared(x, z) || inClearing(x, z)) continue;
         sample(x, z, s);
         const flora = (s.look === 'heart' && FLORA[s.biome]) || FLORA[s.look];
         if (!flora) continue;
@@ -459,7 +459,7 @@ export function scenery() {
     const list = [];
     for (let n = 0; n < 2600 * grassDensity; n++) {
       const x = cx * size + rand() * size, z = cz * size + rand() * size;
-      if (isPrepared(x, z)) continue; // cleared land has no grass
+      if (isPrepared(x, z) || inClearing(x, z, 0.55)) continue; // cleared land has no grass
       sample(x, z, s);
       if (s.h < s.water + 0.4) continue;
       if (s.look !== 'heart' && s.look !== 'fae' && s.look !== 'mire') continue;

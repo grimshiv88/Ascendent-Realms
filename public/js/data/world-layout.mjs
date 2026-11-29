@@ -343,6 +343,11 @@ export const DEPTHS_X = 1000000;
 let underground = null;
 export function setUnderground(fn) { underground = fn; }
 
+// Open ground kept clear round a landmark that stands outside any town ({ x, z, r }; the Tower of
+// Ascent, see ascent.mjs): no trees or rocks within r (scenery.js), and no grass within `k` times r
+const CLEARINGS = [];
+export function addClearing(c) { CLEARINGS.push(c); }
+export const inClearing = (x, z, k = 1) => CLEARINGS.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r * k) ** 2);
 export function sample(x, z, out = {}, withLakes = true) {
   if (x > DEPTHS_X) {
     if (underground) return underground(x, z, out);

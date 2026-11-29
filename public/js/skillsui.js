@@ -95,7 +95,7 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
   const c = game.character;
   const known = game.knownSkills(), fromGear = game.gearSkills().filter((id) => !c.skills.includes(id));
   const stored = known.filter((id) => !c.skillBar.some((b) => b.id === id));
-  const tag = (id) => (SKILLS[id].secret ? ' <em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? ' <em class="forged-tag">gear</em>' : !known.includes(id) ? ' <em class="forged-tag">gear not worn</em>' : '');
+  const tag = (id) => (SKILLS[id].mastery ? ' <em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? ' <em class="forged-tag">gear</em>' : !known.includes(id) ? ' <em class="forged-tag">gear not worn</em>' : '');
   const bar = c.skillBar.length ? c.skillBar.map((b) => { const sk = SKILLS[b.id]; return `
     <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(b.id)}${kindTag(sk)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
       <button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
@@ -114,7 +114,7 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
       <p class="shop-msg" role="status">${esc(message)}</p>
       ${uniqueHtml(c)}
       ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
-      <p class="bag-hint">🥋 Secret techniques: ${c.secrets.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
+      <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
       <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
       ${bar}
       ${barLookHtml(game)}

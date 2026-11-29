@@ -44,7 +44,7 @@ export function fighterOf(c) {
   const entry = (uid) => (c.inventory || []).find((s) => s.uid === uid);
   const we = eq.weapon && entry(eq.weapon);
   const weapon = we && ITEMS[we.id] ? { ...ITEMS[we.id], plus: we.plus || 0, spells: we.spells || [] } : null;
-  const skills = new Set([...(c.skills || []), ...(c.techniques || []), ...(c.secrets || [])]);
+  const skills = new Set([...(c.skills || []), ...(c.techniques || []), ...(c.mastered || [])]);
   for (const uid of Object.values(eq)) for (const id of entry(uid)?.skills || []) skills.add(id);
   return {
     stats: duelStats(c), level: c.level || 1, child: !!c.child, elements: elementsOf(c), pact: c.pact || null,

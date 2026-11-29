@@ -15,7 +15,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
   let bout = null; // { npc, m, hp, max, handle, ends }
   const answer = (m) => {
     const c = game.character;
-    return mentorAnswer(m, c, { known: c.secrets || [], lost: c.mentorLost, el: SKILLS[m.teaches].el, opposite: (el) => affinity(c, el) === 'opposite' });
+    return mentorAnswer(m, c, { known: c.mastered || [], lost: c.mentorLost, el: SKILLS[m.teaches].el, opposite: (el) => affinity(c, el) === 'opposite' });
   };
 
   // ---------- the bout's bars ----------
