@@ -29,6 +29,7 @@ export const INJURY = {
 import { BOSS_RETURNS_MS } from './data/depths.mjs';
 import { portalById, portalFee, portalOpen, portalShut } from './data/portals.mjs';
 import { actionFor, FIXED_KEYS } from './data/controls.mjs';
+import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
 
@@ -83,6 +84,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
   // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
   c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
+  // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
+  c.barLook = { order: Array.isArray(c.barLook?.order) ? c.barLook.order.filter((id) => typeof id === 'string') : [], hide: Array.isArray(c.barLook?.hide) ? c.barLook.hide.filter((id) => typeof id === 'string') : [] };
   c.skillPicks ??= Math.max(0, Math.floor(c.level / UPGRADE_EVERY) - c.skills.length);
   // skills are given, not chosen: any still waiting are handed out now
   while (c.skillPicks > 0 && giveSkill(c));
@@ -140,6 +143,18 @@ export function createProgress(c, { save, onChange, onEvent }) {
   if (c.sp == null || c.sp > stats().sp) c.sp = stats().sp;
 
   let saveTimer = null;
+  // Life skills grow by doing them (data/lifeskills.mjs): `exp` for the skill, `times` on its tally
+  c.lifeSkills = cleanLifeSkills(c.lifeSkills);
+  function practise(id, exp, times = 1) {
+    if (!LIFE_SKILLS[id] || !(exp > 0)) return;
+    const row = (c.lifeSkills[id] ||= [0, 0]);
+    const was = lifeLevel(row[0]).level;
+    if (was < LIFE_MAX) row[0] += Math.round(exp);
+    row[1] += times;
+    const now = lifeLevel(row[0]);
+    if (now.level > was) onEvent?.('life-level', { id, level: now.level, title: now.title });
+    changed('life');
+  }
   // not enough coins: the game says so on screen
   // Proofs of growth for the Unique Skill's rank (see rankProofs): honest work adds up here
   c.growth = { work: 0, trials: 0, ...(c.growth || {}) };
@@ -160,7 +175,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, lifeSkills: c.lifeSkills,
   });
 
   // worn gear doesn't take up room in the bag
@@ -240,6 +255,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       }
       c.coins = Math.max(0, c.coins - (give.coins || 0)) + (get.coins || 0);
       c.tradesTaken = [...c.tradesTaken, id].slice(-50);
+      practise('trading', 15);
       changed('bag'); changed('coins');
       return true;
     },
@@ -300,7 +316,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
         addItem(to, n);
         out.push([to, n]);
       }
-      if (out.length) { work(out.reduce((a, [, n]) => a + n, 0)); changed('bag'); }
+      const cooked = out.reduce((a, [, n]) => a + n, 0);
+      if (cooked) { work(cooked); practise('cooking', 3 * cooked, cooked); changed('bag'); }
       return out;
     },
     has: (id) => count(id) > 0,
@@ -466,6 +483,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!removeItem(key, n)) return 0;
       c.coins += price * n;
       work(3 * n);
+      practise('trading', Math.min(40, 2 + Math.round(Math.sqrt(price * n))));
       changed('coins');
       return price * n;
     },
@@ -585,6 +603,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (out.plus) a.plus = out.plus; else delete a.plus;
       removeItem(b.uid, 1);
       work(30);
+      practise('smithing', 30);
       changed('gear');
       if (out.id !== was) { onEvent?.('merged', { name: evolvedName(ITEMS[a.id], out.plus) }); return 'new'; }
       if (ITEMS[a.id].kind === 'weapon' && rankOf(ITEMS[a.id], out.plus) > before) {
@@ -643,6 +662,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (weapon && this.canInlay(inl)) { removeItem(inlayOf(inl).ore, inlayOf(inl).n); marks.inl = inl; }
       addItem(job.id, 1, job.plus, q, weapon ? w : 0, marks);
       work(40);
+      practise('smithing', 40);
       changed('gear');
       return job;
     },
@@ -681,6 +701,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!w || ITEMS[w.id].kind !== 'weapon' || it?.kind !== 'coating' || !count(coatId)) return 'pick';
       removeItem(coatId, 1);
       w.coat = { id: it.coat, hits: it.hits };
+      practise('smithing', 10);
       changed('gear');
       return 'ok';
     },
@@ -696,7 +717,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Caves: when you last beat each one's boss. A boss comes home a day later.
     bossHome: (id) => !(c.caves[id] > Date.now() - BOSS_RETURNS_MS),
     caveCleared: (id) => !!c.caves[id],
-    clearCave(id) { c.caves[id] = Date.now(); changed('caves'); },
+    clearCave(id) { c.caves[id] = Date.now(); practise('exploring', 80); changed('caves'); },
 
     // Monster villages (see data/mobvillages.mjs)
     villages: () => c.villages.list,
@@ -711,6 +732,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     lootVillage(id, returnsMs) {
       c.villages.list = c.villages.list.filter((q) => q.id !== id);
       c.villages.due.push(Date.now() + returnsMs);
+      practise('exploring', 40);
       changed('villages');
     },
 
@@ -730,6 +752,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const fee = portalFee(from, to);
       if (c.coins < fee) return poor(fee);
       c.coins -= fee;
+      practise('exploring', 15);
       changed('coins');
       return 'ok';
     },
@@ -747,6 +770,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const start = Math.max(Date.now(), pm.queue.at(-1)?.ready || 0);
       pm.queue.push({ id, ready: start + brewSeconds(id) * 1000 });
       work(25);
+      practise('potions', 25);
       changed('coins');
       return 'ok';
     },
@@ -1005,6 +1029,29 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     storeSkill(id) { c.skillBar = c.skillBar.filter((b) => b.id !== id); changed('skills'); },
+    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill, then the ready skills)
+    barEntries() {
+      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...c.skillBar.map((b) => b.id)];
+      const at = (id) => { const i = c.barLook.order.indexOf(id); return i < 0 ? 1e3 + ids.indexOf(id) : i; };
+      return ids.sort((a, b) => at(a) - at(b)).map((id) => ({ id, hidden: c.barLook.hide.includes(id) }));
+    },
+    // move a button one place left (-1) or right (+1) on the bar
+    moveBarSkill(id, dir) {
+      const order = this.barEntries().map((e) => e.id);
+      const i = order.indexOf(id), j = i + dir;
+      if (i < 0 || j < 0 || j >= order.length) return false;
+      [order[i], order[j]] = [order[j], order[i]];
+      // (ids no longer on the bar are kept at the end, so a skill put back in storage and readied again keeps its place)
+      c.barLook.order = [...order, ...c.barLook.order.filter((x) => !order.includes(x))].slice(0, 40);
+      changed('skills');
+      return true;
+    },
+    // hide a button from the bar (its key still works), or show it again
+    toggleBarSkill(id) {
+      const h = c.barLook.hide;
+      c.barLook.hide = h.includes(id) ? h.filter((x) => x !== id) : [...h, id].slice(-40);
+      changed('skills');
+    },
     // any key the game doesn't already use; a key taken by another skill moves to this one
     setSkillKey(id, code) {
       if (FIXED_KEYS.includes(code) || actionFor(code)) return 'reserved';
@@ -1016,6 +1063,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return 'ok';
     },
     // Something changed that only the HUD shows (fatigue ticking)
+    practise,
     touch(what) { changed(what); },
     // Torches: take one from the bag and stand it in the ground (up to 10 burn at once)
     placeTorch(x, z) {
