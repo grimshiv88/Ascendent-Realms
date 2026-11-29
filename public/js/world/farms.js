@@ -193,18 +193,27 @@ function barn(g, solid, toW) {
     const r = box(W + 0.6, 0.22, slope, roof, b, 0, H + rise / 2 + 0.05, s * D / 4);
     r.rotation.x = s * tilt;
   }
-  // white trim round the doorway
-  for (const s of [-1, 1]) box(0.16, DOOR_H + 0.1, 0.12, white, b, s * (DOOR_W / 2 + 0.08), DOOR_H / 2, D / 2 + 0.02);
-  box(DOOR_W + 0.32, 0.16, 0.12, white, b, 0, DOOR_H + 0.05, D / 2 + 0.02);
+  // a white frame round the doorway, outside and in (from inside the bare leaves sat in a plain
+  // hole in the wall: Mohammed, 2026-11-29), and a sill across the foot
+  for (const z of [D / 2 + 0.02, D / 2 - WALL_T - 0.04]) {
+    for (const s of [-1, 1]) box(0.16, DOOR_H + 0.1, 0.12, white, b, s * (DOOR_W / 2 + 0.08), DOOR_H / 2, z);
+    box(DOOR_W + 0.32, 0.16, 0.12, white, b, 0, DOOR_H + 0.05, z);
+  }
+  box(DOOR_W + 0.32, 0.06, WALL_T + 0.2, white, b, 0, 0.03, D / 2 - WALL_T / 2);
   // the two door leaves, each hung on its own hinge at the side of the doorway, with white braces
   const doors = [];
   for (const s of [-1, 1]) {
     const hinge = new THREE.Group(); hinge.position.set(s * DOOR_W / 2, 0, D / 2 + 0.06); b.add(hinge);
-    const leaf = DOOR_W / 2 - 0.02, mid = -s * leaf / 2;
-    box(leaf, DOOR_H - 0.05, 0.1, mat('#6a1a14'), hinge, mid, DOOR_H / 2, 0);
+    const leaf = DOOR_W / 2 - 0.005, mid = -s * leaf / 2;
+    box(leaf, DOOR_H - 0.12, 0.1, mat('#6a1a14'), hinge, mid, DOOR_H / 2 + 0.03, 0);
+    // braces on both faces, so the doors look like doors from inside the barn too
     const brace = Math.hypot(leaf - 0.2, DOOR_H - 0.4);
-    box(0.13, brace, 0.04, white, hinge, mid, DOOR_H / 2, 0.07).rotation.z = s * Math.atan2(leaf - 0.2, DOOR_H - 0.4);
-    for (const y of [0.25, DOOR_H - 0.3]) box(leaf - 0.05, 0.13, 0.04, white, hinge, mid, y, 0.07);
+    for (const z of [0.07, -0.07]) {
+      box(0.13, brace, 0.04, white, hinge, mid, DOOR_H / 2, z).rotation.z = s * Math.atan2(leaf - 0.2, DOOR_H - 0.4);
+      for (const y of [0.25, DOOR_H - 0.3]) box(leaf - 0.05, 0.13, 0.04, white, hinge, mid, y, z);
+    }
+    // the right leaf carries a strip over the seam where the two meet (no gap to see through)
+    if (s > 0) box(0.12, DOOR_H - 0.12, 0.03, white, hinge, -leaf - 0.03, DOOR_H / 2 + 0.03, 0.075);
     doors.push({ hinge, s, open: 0 });
   }
   // straw on the floor
@@ -346,10 +355,18 @@ function stall(g, solid, toW, S, label, colors, goods) {
 function butcherShed(g, solid, toW) {
   const S = LAYOUT.butcher;
   const s = stall(g, solid, toW, S, 'Halal Butcher', ['#f0ece4', '#2a6a3a'], ['#a83a2a', '#b8483a', '#c8a070']);
-  // a back wall, a chopping block and the cooling room door
-  box(3.4, awningY(-1.5), 0.15, mat('#d8d0c0', 0.8), s, 0, awningY(-1.5) / 2, -1.5);
+  // a shed of boards round the back and sides, up to the cloth (a bare white back wall stood out
+  // behind the stall like a loose sheet: Mohammed, 2026-11-29), a chopping block and the cooling room door
+  const boards = mat('#6e4e30'), frame = mat('#4a321e');
+  const backH = awningY(-1.5);
+  box(3.52, backH, 0.12, boards, s, 0, backH / 2, -1.52);
+  for (const x of [-1.76, 1.76]) {
+    box(0.12, awningY(0) - 0.1, 1.6, boards, s, x, (awningY(0) - 0.1) / 2, -0.72);
+    box(0.14, backH, 0.14, frame, s, x, backH / 2, -1.52); // corner posts
+  }
+  for (const y of [0.15, backH - 0.12]) box(3.6, 0.12, 0.16, frame, s, 0, y, -1.54);
   box(0.6, 0.8, 0.6, mat('#8a6a4a'), s, 1, 0.4, -0.6);
-  box(0.9, 1.9, 0.08, mat('#5a4a3a'), s, -0.9, 0.95, -1.38);
+  box(0.9, 1.9, 0.08, mat('#5a4a3a'), s, -0.9, 0.95, -1.44);
   for (let z = -1.4; z <= 0.6; z += 0.5) for (const x of [-1.8, 1.8]) { const p = toW(S.x + x, S.z + z); solid.push({ x: p.x, z: p.z, r: 0.3, kind: 'wall', height: 2.6 }); }
   for (let x = -1.8; x <= 1.8; x += 0.5) { const p = toW(S.x + x, S.z - 1.45); solid.push({ x: p.x, z: p.z, r: 0.3, kind: 'wall', height: 2.6 }); }
 }
@@ -397,7 +414,8 @@ export function buildFarm(f) {
   for (const b of VISITOR_BEDS) { const bed = bedSoil(); bed.position.set(b.x, 0, b.z); g.add(bed); }
   const sign = new THREE.Group(); sign.position.set(-14.4, 0, 10.6); g.add(sign);
   box(0.1, 1.3, 0.1, mat('#6a4a2c'), sign, -0.9, 0.65, 0); box(0.1, 1.3, 0.1, mat('#6a4a2c'), sign, 0.9, 0.65, 0);
-  const board = twoFacedSign("Visitors' beds", 2.1, 0.4);
+  // (each board fits between its posts, so no post covers the ends of the words)
+  const board = twoFacedSign("Visitors' beds", 1.66, 0.34);
   board.position.set(0, 1.15, 0); sign.add(board);
   // a hitching rail beside the Farm Stand with a tall sign, so you can see from the road where
   // horses are sold (the Farm Stand sells a Riding Horse and a Riding Donkey)
@@ -407,9 +425,9 @@ export function buildFarm(f) {
   const wood = mat('#6a4a2c');
   for (const x of [-1, 1]) { box(0.14, 3.3, 0.14, wood, rail, x, 1.65, 0); const p = toW(RAIL.x + x, RAIL.z); solid.push({ x: p.x, z: p.z, r: 0.2, kind: 'wall', height: 3.3 }); }
   box(2.2, 0.1, 0.1, wood, rail, 0, 1.05, 0);
-  const horseSign = twoFacedSign('🐎 Horses for sale', 2.3, 0.5);
+  const horseSign = twoFacedSign('🐎 Horses for sale', 1.84, 0.42);
   horseSign.position.set(0, 2.9, 0); rail.add(horseSign);
-  const donkeySign = twoFacedSign('and donkeys · ask the Farmer', 2.1, 0.32);
+  const donkeySign = twoFacedSign('and donkeys · ask the Farmer', 1.84, 0.3);
   donkeySign.position.set(0, 2.42, 0); rail.add(donkeySign);
   for (const s of solid) s.y = f.flat; // (everything stands on the farm's level ground)
   // the farmer behind the stand and the butcher behind the counter, each facing the buyers

@@ -3053,7 +3053,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (best.kind === 'chest') { if (matchMedia('(pointer: coarse)').matches) openChest(best); else say(`Press ${keyName(codeFor('interact'))} to open the chest`, 'note'); return; }
     const info = BREAKABLE[best.kind];
     if (!info) {
-      say(best.built ? 'Change buildings in the Builder View (V)' : best.kind === 'rock' ? 'Too hard to break' : best.kind === 'wall' ? 'Solid rock' : 'Too big to break by hand');
+      say(best.built ? 'Change buildings in the Builder View (V)' : best.kind === 'rock' ? 'Too hard to break' : best.kind === 'wall' ? 'Too solid to break' : 'Too big to break by hand');
       return;
     }
     // big trees need an axe and strength (or huge strength); tell the player what it takes
