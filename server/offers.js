@@ -10,7 +10,7 @@ const characters = require('./characters');
 const T = require('../public/js/data/trade.mjs');
 const O = require('../public/js/data/offers.mjs');
 const P = require('../public/js/data/presence.mjs');
-const { ITEMS, sellPrice } = require('../public/js/data/items.mjs');
+const { ITEMS, sellPrice, bagSlotsOf } = require('../public/js/data/items.mjs');
 const { qualityOf, inlayOf } = require('../public/js/data/forging.mjs');
 
 const IN_WORLD = 'Your character is in the game right now. Do this there, or leave the game first.';
@@ -46,7 +46,7 @@ function put(c, items, coins) {
 function bagOf(c, here) {
   const worn = wornOf(c);
   return {
-    ok: true, inWorld: here, coins: c.coins || 0, slots: O.BAG_SLOTS,
+    ok: true, inWorld: here, coins: c.coins || 0, slots: bagSlotsOf(c),
     items: (c.inventory || []).filter((e) => ITEMS[e.id]).map((e) => ({ ...e, worn: !!(e.uid && worn.has(e.uid)), bound: !!ITEMS[e.id].bound, price: priceOf(e, c.cls) })),
   };
 }
@@ -135,7 +135,7 @@ async function answer(acc, body = {}, now = Date.now()) {
     if (!me) return { error: 'Your account has no character yet.' };
     if (!giver || T.canGive(giver, give).error) { await close('lapsed'); return { ok: true, lapsed: `${o.from_name} no longer has what was offered, so the offer is off.` }; }
     if ((me.coins || 0) < ask) return { error: 'You don\'t have enough coins for this.' };
-    if (T.bagAfter(me, { items: [], coins: 0 }, give) > O.BAG_SLOTS) return { error: 'Your bag has no room for all of that. Make some space first.' };
+    if (T.bagAfter(me, { items: [], coins: 0 }, give) > bagSlotsOf(me)) return { error: 'Your bag has no room for all of that. Make some space first.' };
     take(giver, give.items, give.coins); put(giver, [], ask);
     take(me, [], ask); put(me, give.items, give.coins);
     await keep(t, o.from_id, giver);

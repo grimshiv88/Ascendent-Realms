@@ -6,6 +6,8 @@
 // a small record; nothing moves until both have confirmed. Then each player's game takes out what
 // they gave and puts in what they got (and remembers the trade's id, so it never happens twice).
 
+import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
+
 export const TRADE_NEAR = 10;          // metres: you trade with someone standing close to you
 export const ASK_MS = 60 * 1000;       // an unanswered request to trade lapses after a minute
 export const IDLE_MS = 10 * 60 * 1000; // a trade nobody touches for ten minutes is called off
@@ -76,6 +78,7 @@ export function cleanOffer(o, cleanItem) {
   for (const raw of o.items) {
     const it = cleanItem(raw);
     if (!it) return { error: 'Bad item in the offer.' };
+    if (isArtifact(it.id)) return { error: ARTIFACT_NO };
     if (it.uid) it.n = 1;
     if (items.some((x) => (it.uid ? x.uid === it.uid : !x.uid && x.id === it.id))) return { error: 'The same thing is on the table twice.' };
     items.push(it);
@@ -163,6 +166,10 @@ export function sides(t, me) {
   return { give: t.offers[side], get: t.offers[side === 'a' ? 'b' : 'a'] };
 }
 
+// The coins each player is about to receive: { name: coins }. A trade on a nation's land (`t.soil`,
+// set when the trade opens) pays that nation's tax out of them: `t.cut` is { name: coins kept back }.
+export const coinsGot = (t) => ({ [t.a]: t.offers.b.coins, [t.b]: t.offers.a.coins });
+
 // What a player's game is shown: their trade going on, requests waiting for them, and finished
 // trades whose goods they haven't taken yet
 export function view(s, me, now) {
@@ -172,14 +179,17 @@ export function view(s, me, now) {
   if (t) {
     const side = sideOf(t, me), other = side === 'a' ? 'b' : 'a';
     trade = {
-      id: t.id, with: otherOf(t, me), state: t.state, asker: same(t.a, me), v: t.v, since: t.at,
+      id: t.id, with: otherOf(t, me), state: t.state, asker: same(t.a, me), v: t.v, since: t.at, soil: t.soil || null,
       mine: t.offers[side], theirs: t.offers[other], iConfirmed: !!t.ok[side], theyConfirmed: !!t.ok[other],
     };
   }
   return {
     trade,
     asks: s.list.filter((x) => x.state === 'asked' && same(x.b, me)).map((x) => ({ id: x.id, from: x.a, at: x.at })),
-    finished: s.list.filter((x) => x.state === 'done' && sideOf(x, me) && !x.taken?.[sideOf(x, me)]).map((x) => ({ id: x.id, with: otherOf(x, me), ...sides(x, me) })),
+    finished: s.list.filter((x) => x.state === 'done' && sideOf(x, me) && !x.taken?.[sideOf(x, me)]).map((x) => {
+      const { give, get } = sides(x, me), tax = x.cut?.[low(me)] || 0;
+      return { id: x.id, with: otherOf(x, me), give, get: { ...get, coins: get.coins - tax }, tax };
+    }),
   };
 }
 

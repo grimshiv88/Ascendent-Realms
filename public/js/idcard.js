@@ -47,7 +47,7 @@ export function passRows(c, perks = {}) {
 
 // `inner`: stopped at a gate between a city's rings ({ tier, name, city }): the guard reads the
 // City Pass and offers a day pass instead
-export function renderIdCard(el, game, { city = 'Central City', leaving = false, monster = false, barredText = null, courts = [], nation = null, message = '', perks = {}, inner = null } = {}) {
+export function renderIdCard(el, game, { city = 'Central City', leaving = false, monster = false, barredText = null, courts = [], nation = null, passports = [], message = '', perks = {}, inner = null } = {}) {
   const c = game.character;
   const key = JSON.stringify([c.race, c.form, c.stage, c.look, c.equipped]);
   if (photo.key !== key) photo = { key, url: characterPortrait(c, game.worn()) };
@@ -66,6 +66,7 @@ export function renderIdCard(el, game, { city = 'Central City', leaving = false,
           <div><dt>Title</dt><dd>${esc(titleOf(c, courts, nation))}</dd></div>
           <div><dt>Class</dt><dd>${esc(cls)}</dd></div>
           ${birthplace(c) ? `<div><dt>Born in</dt><dd>${esc(birthplace(c))}</dd></div>` : ''}
+          ${passports.length ? `<div><dt>Passport${passports.length > 1 ? 's' : ''}</dt><dd>${passports.map(esc).join(', ')}</dd></div>` : ''}
           ${passRows(c, perks)}
           ${lifeRows(c)}
         </dl>

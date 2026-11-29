@@ -11,8 +11,7 @@ const characters = require('./characters');
 const B = require('./offers');
 const T = require('../public/js/data/trade.mjs');
 const O = require('../public/js/data/orders.mjs');
-const { BAG_SLOTS } = require('../public/js/data/offers.mjs');
-const { ITEMS } = require('../public/js/data/items.mjs');
+const { ITEMS, bagSlotsOf } = require('../public/js/data/items.mjs');
 
 // what a character can hand over for an order: gear by one unworn piece (the plainest first), the rest by count
 function goods(c, item, n) {
@@ -97,7 +96,7 @@ async function fill(acc, body, now) {
     const g = goods(me, o.item, o.n);
     if (!g || T.canGive(me, g).error) return { error: lacking(o) };
     if (!asker) return { error: `${o.from_name} has no character any more.` };
-    if (T.bagAfter(asker, { items: [], coins: 0 }, g) > BAG_SLOTS) return { error: `${o.from_name}'s bag is full. Try again later.` };
+    if (T.bagAfter(asker, { items: [], coins: 0 }, g) > bagSlotsOf(asker)) return { error: `${o.from_name}'s bag is full. Try again later.` };
     B.take(me, g.items, 0); B.put(me, [], Number(o.pay));
     B.put(asker, g.items, 0);
     await B.keep(t, acc.id, me);

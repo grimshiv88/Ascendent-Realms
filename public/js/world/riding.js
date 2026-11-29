@@ -29,6 +29,11 @@ const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'the Ride button in yo
 
 const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
+// A horse, donkey or camel gets hungry as you ride it (galloping most): full (100) lasts about 8 minutes
+// of galloping or 40 of walking. Below HUNGRY it won't gallop, only trot. Each mouthful of hay, grain,
+// a carrot, an apple or another vegetable fills it by FEED_FILL. (Dragons and wyverns hunt for themselves.)
+const HUNGER_RUN = 100 / 480, HUNGER_WALK = 100 / 2400, HUNGRY = 15, FEED_FILL = 35, FEED_REACH = 4;
+const MOUNT_FOOD = ['hay', 'grain', 'carrot', 'apple'];
 
 export function createRiding({ scene, game, say, getPos, getHeading, groundAt, canRide, riderHeight = () => 1.8, riderLegs = () => null }) {
   let horse = null;   // { item, id, a, m, root, x, z, heading, saddle, come, pet, down, leave }
@@ -41,7 +46,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
 
   const ownedItem = (want) => (want && game.has(want) ? want : MOUNT_ITEMS.find((id) => game.has(id)) || null);
   function remember() {
-    game.character.mount = horse ? { item: horse.item, x: horse.x, z: horse.z } : null;
+    game.character.mount = horse ? { item: horse.item, x: horse.x, z: horse.z, fed: Math.round(horse.fed ?? 100) } : null;
     game.touch('bag');
   }
   // its pace: its kind's, quicker or slower by its own nature and the skills it has learned
@@ -61,7 +66,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH };
+    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH, fed: lastFed(item) };
     return horse;
   }
 
@@ -89,6 +94,29 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     return horse;
   }
 
+  // how full it was when you left it (a new mount comes full)
+  const lastFed = (item) => { const s = game.character.mount; return s?.item === item && Number.isFinite(s.fed) ? s.fed : 100; };
+  // the food in your bag it likes best
+  const foodFor = () => [...MOUNT_FOOD, ...Object.keys(ITEMS).filter((id) => ITEMS[id].feed)].find((id) => game.has(id)) || null;
+  const hungry = () => !!horse && !horse.beast && horse.fed < 70;
+  // Feed your horse, donkey or camel: from the saddle, or standing beside it. 'ok', 'full', 'food', 'far' or 'none'
+  function feed() {
+    if (!horse || horse.beast) return 'none';
+    const p = getPos();
+    if (!riding && Math.hypot(horse.x - p.x, horse.z - p.z) > FEED_REACH) return 'far';
+    const name = horse.a.name.toLowerCase();
+    if (horse.fed >= 95) { say(`Your ${name} isn't hungry`, 'note'); return 'full'; }
+    const food = foodFor();
+    if (!food) { say(`You have nothing to feed your ${name}. Hay and grain are sold at any Farm Stand; carrots and apples do too`, 'hurt'); return 'food'; }
+    game.giveAway(food);
+    horse.fed = Math.min(100, horse.fed + FEED_FILL);
+    warned = 0;
+    remember();
+    say(`You feed your ${name} ${ITEMS[food].name.toLowerCase()}. ${horse.fed >= 95 ? 'It is full' : `It is ${Math.round(horse.fed)}% full`}`, 'exp');
+    return 'ok';
+  }
+  let warned = 0; // (the last hunger warning given: 1 getting hungry, 2 too hungry to gallop)
+
   const near = (item) => { const p = getPos(); return !!horse && (!item || horse.item === item) && Math.hypot(horse.x - p.x, horse.z - p.z) < (horse.reach || MOUNT_REACH); };
   const landHint = () => (codeFor('flyland') ? `press ${keyOf('flyland')} to land` : codeFor('flydown') ? `hold ${keyOf('flydown')} to fly down and land` : 'hold Shift to fly down and land');
   // The Get on / off key: on beside your mount, off once it is on the ground; in the air it lands first
@@ -104,6 +132,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     if (!near(item)) { say(`Your ${ITEMS[item].name.toLowerCase()} is not here. Press ${keyOf('mount')} to call it`, 'note'); return 'far'; }
     const why = canRide();
     if (why) { say(why, 'note'); return 'no'; }
+    // a hungry mount is fed first (if you carry something it eats); press again and you get on
+    if (hungry() && foodFor()) { feed(); return 'fed'; }
     mount();
     return 'on';
   }
@@ -236,6 +266,15 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       return;
     }
     if (riding) {
+      // it gets hungry as it carries you, galloping most
+      if (!horse.beast && speed > 0.5) {
+        horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
+        const name = horse.a.name.toLowerCase();
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Feed it (${onOffKey()} beside it with food in your bag, or Feed it in your bag): hay, grain, carrots or apples`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Feed it hay, grain, a carrot or an apple soon`, 'note'); }
+      }
+      saveT -= dt;
+      if (saveT <= 0) { saveT = 15; remember(); } // (where it is and how full, in case the game is closed mid-ride)
       const p = getPos();
       const turn = Math.atan2(Math.sin(getHeading() - horse.heading), Math.cos(getHeading() - horse.heading));
       const step = Math.hypot(p.x - horse.x, p.z - horse.z);
@@ -407,7 +446,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     name: horse.a.name, len: (horse.beast ? BEASTS[horse.id].len : ANIMALS[horse.id].len) * horse.k, breath: (horse.beast && BEASTS[horse.id].breath) || null, reach: horse.reach,
   } : null);
   return {
-    toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff,
+    toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff, feed,
     get down() { return horse?.down || 0; },
     // its pace again, after a level or a new skill
     refresh() { if (horse) horse.m = paced(horse.id, petStats(horse.item, horse.pet).speed); },
@@ -417,7 +456,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     // a dragon or wyvern (it flies)
     flyer: () => !!(riding && horse.beast),
     // how much faster than on foot: walking and running
-    pace: (running, walk, run) => (riding ? (flying ? (running ? horse.m.fly / run : horse.m.fly / walk) : running ? horse.m.run / run : horse.m.walk / walk) : 1),
+    // (a hungry horse won't gallop: it trots, a little faster than it walks)
+    pace: (running, walk, run) => (riding ? (flying ? (running ? horse.m.fly / run : horse.m.fly / walk) : running ? (!horse.beast && horse.fed < HUNGRY ? horse.m.walk * 1.4 : horse.m.run) / run : horse.m.walk / walk) : 1),
     jump: () => (riding ? horse.m.jump : null),
     saddle: () => (riding ? horse.saddle : 0),
     animal: () => horse?.root || null, // (its body, for seatRider)
@@ -426,7 +466,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     radius: () => (riding ? (horse.beast ? 1.5 : 0.7) : 0),
     // your horse, donkey or camel (ridden or waiting), for players close by to see
     seen: () => (horse && !horse.beast && game.has(horse.item) ? { k: `m:${horse.id}`, x: horse.x, y: horse.root.position.y, z: horse.z, h: horse.heading, air: 0, s: horse.k } : null),
-    mount: () => (horse ? { item: horse.item, id: horse.id, x: horse.x, z: horse.z, riding, coming: horse.come } : null),
+    mount: () => (horse ? { item: horse.item, id: horse.id, x: horse.x, z: horse.z, riding, coming: horse.come, fed: horse.beast ? null : Math.round(horse.fed) } : null),
     // your dragon or wyvern, ridden or at your side (for world.js: what it fights, and what others see)
     companion: () => (horse?.beast ? fighter() : null),
     // any pet that is out and on its feet (a horse too): where it is, how far it reaches, its record

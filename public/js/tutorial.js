@@ -77,7 +77,7 @@ function buildSteps(character, T) {
   );
   steps.push(
     { id: 'settings', title: 'Settings', text: `Press ${key('settings')} for Settings: the camera, the keys, graphics and your account. You can play this guide again from there.`, when: { panel: 'settings' }, button: 'Next' },
-    { id: 'done', title: 'You are ready', text: `Your first goal now shows at the top of the screen, with an arrow pointing the way. Be careful out there. Night is dangerous away from the city lights, and your lives are few. All the keys are in the Key Guide (${key('help')}). Good luck!`, when: 'next', button: 'Finish' },
+    { id: 'done', title: 'You are ready', text: `Your first goal now shows at the top of the screen, with an arrow pointing the way. Be careful out there. Night is dangerous away from the city lights, and outside the city gates other players may attack you. A death means 30 minutes away from the game. All the keys are in the Key Guide (${key('help')}). Good luck!`, when: 'next', button: 'Finish' },
   );
   return steps;
 }
