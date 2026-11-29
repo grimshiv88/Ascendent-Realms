@@ -37,9 +37,27 @@ Players near each other can talk. Voices fade with distance and can't be heard p
 
 The age comes from the birth date given at sign-up. `VOICE_AGE_CHECK=id` makes voice also need `accounts.voice_verified`, for when an ID check service (for example Yoti) is added.
 
+### The website (the Codex)
+
+`/site/` is the game's website, outside the game: a search over every weapon, armour, item, skill, spell, race, class, creature, person, place and control (built from the game's own rules in `public/js/data`, so it never falls behind), with the trailer on its front page. Signed in with their game account, players see their profile and achievements, chat, answer friend requests and Colosseum challenges, and write to the Support Team.
+
+- **Support:** the owner (`ADMIN_EMAILS`) reads and answers every message on the same Support page, signed in with their own account. On the Admin Board the owner can tick **Answer Support messages** for another admin. With emails on, the owner is told of new messages (at most one email every 10 minutes) and a player is told when they are answered. A banned player can send one appeal from the sign-in page.
+- **Phones first:** five tabs along the bottom (Home, Activity, Bag, Chat, Profile), and it can be added to an iPhone's Home Screen like an app.
+- **Bag and trade offers:** a player sells from their bag for the shop's price, and sends a friend an offer (things and coins, for a price or as a gift) that moves all at once when accepted (`server/offers.js`, limits in `public/js/data/offers.mjs`). Selling and accepting are refused while that character is in the world.
+- **Orders:** a player asks the Blacksmiths for gear or the Farmers for crops and puts the pay down (held until delivery, back after three days), and the townsfolk place six orders a day that pay more than a shop (`server/orders.js`, rules in `public/js/data/orders.mjs`).
+- **Activity:** everything waiting for an answer, the keepers' announcement, how your offers went and which friends are in the realm.
+- **What it never shows:** what a race evolves into or a class advances into, Unique Skills, cults and the Dark Side, and the Monster Kings' powers. `test/codex.test.js` checks this.
+- **Tests:** `node --test` (set `DATABASE_URL` to an empty test database to run the Support and profile tests too).
+
 Every change pushed to `main` goes live by itself. No secret key is ever kept in the code: they live only in Vercel's settings.
 
 The tables have Row Level Security switched on with no rules, so Supabase's public web API can't read or change them. Only the game's own server can.
+
+## Playing it on your own always-on server (no lag)
+
+On a server of your own the game runs all the time with a live world: every player keeps one open
+connection, every move is checked, and players near each other see each other 20 times a second.
+Accounts and saves stay in Supabase. Docker setup, server specs and updating: [deploy/SERVER.md](deploy/SERVER.md).
 
 ## Running it on your computer
 
@@ -47,7 +65,7 @@ The tables have Row Level Security switched on with no rules, so Supabase's publ
 2. In this folder, run `npm install`.
 3. Point it at a Postgres database (a Supabase project, or one on your computer), for example
    `DATABASE_URL=postgres://user:pass@localhost:5432/ascendant npm start`.
-4. Open http://localhost:3000 in your browser.
+4. Open http://localhost:3000 in your browser. (The live world runs too; `npm test` checks it.)
 
 ## Admin board
 

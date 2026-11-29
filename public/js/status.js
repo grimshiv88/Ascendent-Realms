@@ -85,6 +85,7 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
         <button type="button" data-open="bag">Bag <kbd>I</kbd></button>
         <button type="button" data-open="map">Map <kbd>M</kbd></button>
         <button type="button" data-open="quests">Quests <kbd>Q</kbd></button>
+        <button type="button" data-open="pets">Pets${codeFor('pets') ? ` <kbd>${esc(keyName(codeFor('pets')))}</kbd>` : ''}</button>
         ${c.secretMenu ? `<button type="button" data-open="cult">${c.secretMenu}</button>` : ''}
         <button type="button" data-open="controls">Controls${codeFor('controls') ? ` <kbd>${esc(keyName(codeFor('controls')))}</kbd>` : ''}</button>
         <button type="button" data-signout>Log out</button>
@@ -540,6 +541,7 @@ export const HELP_HTML = `
       <div class="sw-row"><dt>Campfires</dt><dd>Light one from Firewood in your bag. E beside it cooks raw meat; with nothing to cook, E puts your campfire out. Don't step in a lit fire: it burns you.</dd></div>
       <div class="sw-row"><dt>Animals</dt><dd>E beside a grazing animal: feed it a vegetable, hay or grain from your bag, or pet it. Farm animals belong to the farmer: feed and pet them, don't hunt them.</dd></div>
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press E by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. E again when ripe to harvest.</dd></div>
+      <div class="sw-row"><dt>Pets</dt><dd>${keyName(codeFor('pets'))} opens the Pets window: every horse, donkey, camel, wyvern and dragon you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${keyName(codeFor('interact'))} beside it). Dragons and wyverns can be tamed by offering them raw meat (${keyName(codeFor('interact'))}) again and again, or by wearing them down and using a Dragon Bridle</dd></div>
       <div class="sw-row"><dt>Riding</dt><dd>Buy a horse or donkey at a Farm Stand, or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('ride'))} beside it gets you on and off. Run to gallop. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${keyName(codeFor('flyland'))} lands.</dd></div>
       <div class="sw-row"><dt>Hunger</dt><dd>Eat before the Hunger bar runs out. Hungry: rest stops healing you. Starving: you slowly lose HP and hit softer.</dd></div>
       <div class="sw-row"><dt>Sleep</dt><dd>Z, inside your tent, by a campfire or by a torch (lowers Fatigue; fastest in a tent)</dd></div>

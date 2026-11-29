@@ -1,0 +1,12 @@
+# Caddy: HTTPS for the game's domain (the certificate is fetched and renewed by itself)
+{$DOMAIN} {
+	encode zstd gzip
+	# the game, its API, and the live connection at /live (WebSockets pass straight through)
+	reverse_proxy game:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
