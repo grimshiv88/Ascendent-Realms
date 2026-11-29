@@ -74,7 +74,7 @@ export function shiftTasks(job) {
   const J = JOBS[job.id];
   const rnd = seeded(`${job.id}:${job.city}:${job.day}`);
   const pay = jobRank(job.shifts)[2];
-  const pool = J.tasks.filter((t) => (t.lvl || 1) <= job.lv);
+  const pool = J.tasks.filter((t) => (t.lvl || 1) <= job.lv && (!t.item || ITEMS[t.item]));
   const picked = [];
   while (picked.length < SHIFT_TASKS && pool.length) picked.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
   const more = 1 + Math.min(1, job.lv / 100); // bigger orders for seasoned hands (up to double)
