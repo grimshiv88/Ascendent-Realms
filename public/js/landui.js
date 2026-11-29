@@ -12,7 +12,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '
 
 // `plot` is { ix, iz, owned, why, river } (the one last tapped); `choice` is the purpose picked on the
 // cards; `basket` the plots chosen to buy together [{ix, iz, price}]
-export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], mine: chosenMine = [] } = {}) {
+export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [] } = {}) {
   const c = game.character;
   const owned = plot.owned;
   const mine = owned?.mine;
@@ -20,14 +20,14 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <button type="button" class="land-purpose" data-land-pick="${id}" aria-pressed="${choice === id}" style="--pc:${p.color}">
         <b>${p.name}${current === id ? ' <small>(now)</small>' : ''}</b><span>${esc(p.text)}</span></button>`).join('')}</div>`;
   let body;
-  const total = basket.reduce((a, p) => a + p.price, 0);
+  const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, or from a founder's grant, is free)
   if (!owned && basket.length) {
     const n = basket.length;
     body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
       <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${money(p.price)}</small> ×</button>`).join('')}</div>
       <p class="sys-hint">Tap more squares on the grid, or on the Map (M), to add them; tap one again to take it out. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand.</p>
       <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
-      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}`}</button>
+      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : total ? `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}` : `Take ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}: free for you here`}</button>
         <button type="button" class="sys-button ghost" data-land-clear ${busy ? 'disabled' : ''}>Clear</button></div>`;
   } else if (!owned && plot.why) {
     body = `<p class="sys-msg bad">${esc(plot.why)}</p><p class="sys-hint">Green squares on the grid can be bought. Grey ones can't; red ones belong to someone else; gold ones are yours.</p>`;

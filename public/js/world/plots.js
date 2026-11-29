@@ -159,6 +159,8 @@ export function createPlots(scene) {
   }
 
   return {
+    // an uncharted land was charted (or claimed): who may take land on it has changed
+    rulesChanged() { canBuy.clear(); if (on && centre) buildGrid(centre.ix, centre.iz); },
     // `plots` from the server: [{ix, iz, owner, purpose, flat, mine}]
     setLands(plots) {
       const old = lands;

@@ -35,6 +35,40 @@ export const REGIONS = [
     text: 'A desert in the south-west, saved for a future expansion.', size: 'About 160 km wide' },
 ];
 
+// The uncharted lands: islands and mini-continents out in the open sea that no map shows until
+// someone finds them (see discovery.mjs). An island can be claimed whole by its finder as a nation
+// of their own; a mini-continent is too big for one owner (its finder is granted land on it).
+// `look`: the land it is like (its ground, plants and monsters); `shape`: how it rises from the sea
+// (hills, cone = a volcano, crag = sharp peaks, flat = low sand, atoll = a ring round a lagoon,
+// range = a spine of mountains through forest); `high`: its greatest height in metres.
+export const UNCHARTED = 'uncharted';
+export const WILD_LANDS = [
+  ['m1', 'continent', 1452, 752, 40, 71, [1.3, 0.8], 'heart', 'jungle', 'range', 1100],
+  ['m2', 'continent', 1400, 46, 24, 72, [1.6, 0.7], 'frost', 'icefield', 'range', 900],
+  ['m3', 'continent', 492, 722, 24, 73, [1.1, 1], 'sun', 'desert', 'range', 500],
+  ['i1', 'island', 1182, 726, 7, 81, [1.2, 0.9], 'heart', 'jungle', 'hills', 160],
+  ['i2', 'island', 1230, 648, 5, 82, [1, 1], 'peaks', 'volcanic', 'cone', 620],
+  ['i3', 'island', 1540, 660, 5, 83, [1.1, 0.9], 'fae', 'fae', 'hills', 90],
+  ['i4', 'island', 1332, 108, 5, 84, [1.2, 0.8], 'frost', 'icefield', 'crag', 380],
+  ['i5', 'island', 1158, 234, 6, 85, [1, 1.1], 'heart', 'highland', 'crag', 520],
+  ['i6', 'island', 500, 235, 6, 86, [1.2, 0.9], 'frost', 'icefield', 'hills', 140],
+  ['i7', 'island', 672, 958, 4, 87, [1.3, 0.8], 'sun', 'desert', 'flat', 30],
+  ['i8', 'island', 1098, 756, 5, 88, [1, 1], 'mire', 'swamp', 'flat', 8],
+  ['i9', 'island', 45, 270, 4, 89, [0.9, 1.2], 'warrens', 'badlands', 'crag', 300],
+  ['i10', 'island', 48, 780, 5, 90, [0.9, 1.2], 'heart', 'forest', 'hills', 120],
+  ['i11', 'island', 1212, 558, 5, 91, [1.1, 1], 'sun', 'oasis', 'atoll', 14],
+  ['i12', 'island', 1190, 330, 5, 92, [1, 1], 'fae', 'fae', 'atoll', 18],
+  ['i13', 'island', 1260, 168, 4, 93, [1.2, 0.9], 'peaks', 'volcanic', 'cone', 480],
+  ['i14', 'island', 984, 258, 4, 94, [1.3, 0.8], 'heart', 'plains', 'hills', 70],
+  ['i15', 'island', 432, 324, 3, 95, [1, 1], 'heart', 'darkwood', 'hills', 110],
+  ['i16', 'island', 696, 852, 5, 96, [1.2, 0.9], 'heart', 'jungle', 'cone', 420],
+  ['i17', 'island', 450, 612, 5, 97, [1, 1.1], 'warrens', 'badlands', 'hills', 150],
+  ['i18', 'island', 1014, 780, 3, 98, [1, 1], 'sun', 'desert', 'atoll', 10],
+  ['i19', 'island', 1548, 850, 6, 99, [0.9, 1.2], 'peaks', 'volcanic', 'crag', 700],
+  ['i20', 'island', 1555, 40, 4, 100, [0.9, 1.1], 'frost', 'icefield', 'cone', 350],
+].map(([id, kind, px, py, r, seed, stretch, look, biome, shape, high]) => ({ id, kind, px, py, r, seed, stretch, look, biome, shape, high }));
+export const wildLand = (id) => WILD_LANDS.find((w) => w.id === id) || null;
+
 // Named sections inside each continent, each with its own kind of land (biome). Inspired by the
 // real world's wild places, with names of their own. [region, name, map x, map y, radius (map px), biome]
 export const SECTIONS = [
@@ -209,6 +243,8 @@ for (const reg of REGIONS) {
     BLOBS.push({ region: reg.id, ...reg.land, wobble: 0.22 });
   }
 }
+// (a small island keeps its shape: the big swells that wander a continent's coast would drown it)
+for (const w of WILD_LANDS) BLOBS.push({ region: UNCHARTED, isle: w, x: w.px, y: w.py, r: w.r, seed: w.seed, stretch: w.stretch, wobble: 0.26, rough: Math.min(0.7, w.r / 28) });
 
 // How far inside a blob shape a map point is, in map pixels (negative = outside).
 function insideBlob(b, px, py) {
@@ -304,20 +340,20 @@ export function setUnderground(fn) { underground = fn; }
 export function sample(x, z, out = {}, withLakes = true) {
   if (x > DEPTHS_X) {
     if (underground) return underground(x, z, out);
-    out.h = -1e5; out.water = -1e4; out.region = null; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
+    out.h = -1e5; out.water = -1e4; out.region = null; out.isle = null; out.look = null; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
     return out;
   }
   const px = ORIGIN_PX.x + x / METRES_PER_PX;
   const py = ORIGIN_PX.y + z / METRES_PER_PX;
 
   // which land is this, and how far from its coast (metres)
-  let best = -Infinity, region = null;
+  let best = -Infinity, region = null, isle = null, rough = 1;
   for (const b of BLOBS) {
     const d = insideBlob(b, px, py);
-    if (d > best) { best = d; region = b.region; }
+    if (d > best) { best = d; region = b.region; isle = b.isle || null; rough = b.rough || 1; }
   }
   let coast = best * METRES_PER_PX;
-  coast += (fbm(x / 2400, z / 2400, 4) - 0.5) * 2200 + (fbm(x / 300, z / 300, 3) - 0.5) * 260;
+  coast += ((fbm(x / 2400, z / 2400, 4) - 0.5) * 2200 + (fbm(x / 300, z / 300, 3) - 0.5) * 260) * rough;
 
   let h;
   let forest = 0;     // 0–1 how thickly trees grow
@@ -327,6 +363,7 @@ export function sample(x, z, out = {}, withLakes = true) {
   if (coast < 0) {
     h = Math.max(-80, coast * 0.04) - 1.5;
     region = coast > -1500 ? region : null;
+    if (!region) isle = null;
   } else {
     let base;
     const roll = fbm(x / 1800, z / 1800);
@@ -411,12 +448,26 @@ export function sample(x, z, out = {}, withLakes = true) {
         forest = 0.02;
         break;
       }
+      case UNCHARTED: {
+        base = isleHeight(isle, x, z, px, py, coast, roll, bumps);
+        const b = BIOMES[isle.biome];
+        forest = isle.look === 'heart' ? (b ? b.forest : 0.6) * (0.55 + fbm(x / 700 + 9, z / 700, 3) * 0.75)
+          : isle.look === 'fae' ? 0.35 + fbm(x / 500, z / 500, 3) * 0.6
+          : isle.look === 'frost' ? smoothstep(fbm(x / 900, z / 900, 3), 0.45, 0.6) * 0.45
+          : isle.look === 'mire' ? smoothstep(fbm(x / 600, z / 600, 4), 0.45, 0.65) * 0.55
+          : isle.look === 'peaks' ? smoothstep(260 - base, 0, 200) * 0.35 * fbm(x / 600, z / 600, 2) : 0.03;
+        forest *= 1 - smoothstep(base, 420, 700); // bare above the tree line
+        if (isle.biome === 'darkwood') dark = 1;
+        if (isle.look === 'mire') wet = 1;
+        break;
+      }
       default:
         base = 5 + roll * 20;
     }
     // beaches: the land rises gently from the sea
     const shore = smoothstep(coast, 0, 900);
     h = lerp(0.8 + coast * 0.002, base, shore);
+    if (isle?.shape === 'atoll') h = Math.min(h, atollChannel(isle, px, py));
 
     // rivers cut down to sea level
     if (RIVER_LANDS.has(region)) {
@@ -498,14 +549,53 @@ export function sample(x, z, out = {}, withLakes = true) {
   out.h = h;
   out.water = water;
   out.region = region;
+  out.isle = isle ? isle.id : null;       // which uncharted land this is (or its shallows), if any
+  out.look = isle ? isle.look : region;   // the land whose ground, plants and monsters it has
   out.forest = Math.max(0, Math.min(1, forest));
   out.wet = wet;
   out.lake = lake;
   out.coast = coast;
   out.dark = dark;
   out.ice = ice;
-  out.biome = region ? sectionAt(px, py, region)?.biome || region : null;
+  out.biome = isle ? isle.biome : region ? sectionAt(px, py, region)?.biome || region : null;
   return out;
+}
+// How an uncharted land rises from the sea, by its `shape` (see WILD_LANDS)
+function isleHeight(w, x, z, px, py, coast, roll, bumps) {
+  const R = w.r * METRES_PER_PX;
+  const d = Math.hypot((px - w.px) / w.stretch[0], (py - w.py) / w.stretch[1]) * METRES_PER_PX; // metres from its middle
+  const inland = smoothstep(coast, 100, R * 0.55);
+  switch (w.shape) {
+    case 'cone': { // a volcano: one mountain with a crater in its top
+      const cone = Math.pow(Math.max(0, 1 - d / (R * 0.85)), 1.5) * w.high;
+      const crater = d < R * 0.09 ? (1 - d / (R * 0.09)) * w.high * 0.16 : 0;
+      return Math.max(6 + roll * 24 + bumps * 5, cone - crater + 8);
+    }
+    case 'crag': // sharp rocky peaks
+      return 10 + roll * 30 + bumps * 6 + Math.pow(ridged(x / 900 + w.seed, z / 900, 4), 1.6) * w.high * inland;
+    case 'flat': // low sand or marsh, hardly above the water
+      return 2.4 + roll * w.high * 0.6 + bumps * 1.5 + Math.abs(Math.sin((x * 0.8 + z * 0.35) / 120)) * w.high * 0.3;
+    case 'atoll': // a ring of land round a lagoon (and one channel through the ring: see atollChannel)
+      return lerp(3 + roll * w.high + bumps * 2, -9, smoothstep(R * 0.5 - d, -60, 80));
+    case 'range': { // a mini-continent: a spine of mountains, hills and woods round it, canyons cut through the lowlands
+      const spine = Math.pow(ridged(x / 2400 + w.seed, z / 2400 - w.seed, 5), 1.7) * w.high * smoothstep(coast, 600, R * 0.5);
+      const hills = Math.pow(fbm(x / 1500 + w.seed, z / 1500, 4), 2) * 260 * inland;
+      return (20 + roll * 60 + bumps * 6 + hills + spine) * (1 - canyonCut(x, z, w.seed) * 0.92);
+    }
+    default: // rolling hills
+      return 8 + roll * 30 + bumps * 6 + Math.pow(smoothstep(fbm(x / 520 + w.seed, z / 520, 3), 0.4, 0.8), 1.4) * w.high * inland;
+  }
+}
+// The channel a boat sails through into an atoll's lagoon: the most the ground may rise at a point
+// (deep in the channel, no limit away from it)
+function atollChannel(w, px, py) {
+  const a = Math.atan2(py - w.py, px - w.px) - w.seed;
+  return lerp(-3.2, 1e4, smoothstep(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), 0.16, 0.3));
+}
+// Canyons: winding gorges with steep walls. 1 on a canyon's floor, 0 away from it.
+export function canyonCut(x, z, seed = 0) {
+  const line = Math.abs(fbm(x / 2100 + seed * 1.7, z / 2100 - seed, 4) - 0.5); // 0 along a winding line
+  return 1 - smoothstep(line, 0.008, 0.026);
 }
 // The flat top of a mesa at (x, z), or 0 off it: tall, with steep cliff sides
 export function mesaTop(x, z) {
@@ -558,6 +648,8 @@ export function addFixedFlats(plots) {
 }
 // the level a plot was set to, if it was levelled
 export const plotLevel = (ix, iz) => PREPARED.get(`${ix},${iz}`);
+// ground levelled for good under a landmark (a harbour, a farm, a King's castle): never for sale
+export const isFixedPlot = (ix, iz) => FIXED.has(`${ix},${iz}`);
 // cleared of trees and rocks (levelled plots are cleared too)
 export const isPrepared = (x, z) => { const k = `${Math.floor(x / PLOT)},${Math.floor(z / PLOT)}`; return PREPARED.has(k) || CLEARED.has(k); };
 
@@ -655,6 +747,7 @@ export function waterLevelAt(x, z) {
 }
 
 export function regionName(id) {
+  if (id === UNCHARTED) return 'Uncharted land';
   return REGIONS.find((r) => r.id === id)?.name || 'The Open Sea';
 }
 

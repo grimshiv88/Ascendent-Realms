@@ -686,6 +686,13 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-list li i.pal { background: #3fdc7a; }
 .map-list li small { color: #9a8d6c; margin-left: auto; text-align: right; }
 .map-list p { margin: 6px 0 2px; }
+/* the uncharted lands you found: name one, then claim it or sell its chart */
+.map-list li i.isle { background: #4fb0c8; }
+.map-list li.isle-new { flex-wrap: wrap; }
+.isle-chart { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; margin: 2px 0 6px 16px; }
+.isle-chart input { flex: 1; min-width: 120px; padding: 4px 6px; font: inherit; color: #f5ebd0; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 3px; }
+.isle-chart button { padding: 4px 8px; font: inherit; color: #1a1206; background: #e0b040; border: 0; border-radius: 3px; cursor: pointer; }
+.isle-chart button:disabled { opacity: 0.5; cursor: default; }
 .map-link { padding: 2px 0; font: inherit; color: #f5ebd0; background: none; border: 0; text-decoration: underline dotted; cursor: pointer; text-align: left; }
 .map-x { margin-left: auto; width: 26px; height: 26px; font: 700 1rem/1 Georgia, serif; color: #ffb0a8; background: none; border: 1px solid rgba(255, 176, 168, 0.4); border-radius: 4px; cursor: pointer; }
 @media (max-width: 700px) { .map-tools button { min-height: 30px; padding: 2px 8px; font-size: 0.78rem; } .map-pin-edit { right: 10px; bottom: 10px; } }

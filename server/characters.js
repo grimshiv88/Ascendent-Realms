@@ -20,6 +20,7 @@ const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
+const { cleanFound } = require('../public/js/data/discovery.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
 const { cleanTuning } = require('../public/js/data/game-data.mjs');
@@ -408,6 +409,10 @@ async function saveProgress(accountId, p) {
   const outBoat = cleanBoatOut(p.boat);
   const boat = outBoat && (outBoat.hire || inventory.some((s) => s.id === boatItem(outBoat.id))) ? outBoat : null;
   const boatBuild = cleanBoatBuild(p.boatBuild);
+  // what you have discovered (data/discovery.mjs): a land once found is never lost again (the hidden
+  // places are as the game last had them: a beaten camp moves away and must be found anew)
+  const seen = cleanFound(p.found), known = cleanFound(character.found);
+  const found = p.found ? { lands: [...new Set([...known.lands, ...seen.lands])], isles: { ...known.isles, ...seen.isles }, sites: seen.sites } : known;
   // trades whose goods this game has already taken in (so a trade never lands twice)
   const tradesTaken = (Array.isArray(p.tradesTaken) ? p.tradesTaken : []).filter((id) => typeof id === 'string' && /^t[a-z0-9]{1,24}$/.test(id)).slice(-50);
   // the names you gave your dragons and mounts (for voice commands), by their item id
@@ -418,7 +423,7 @@ async function saveProgress(accountId, p) {
       if (clean) petNames[item] = clean;
     }
   }
-  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, boat, boatBuild, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

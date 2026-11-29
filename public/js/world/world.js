@@ -31,7 +31,8 @@ import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
-import { caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
+import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel } from '../data/depths.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -247,7 +248,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return m;
     };
     const reward = (title) => () => {
-      if (s.kind === 'camp') { q.leaving = { built: q.built, x: s.x, z: s.z }; q.built = null; q.manned = false; moveCamp(s); } else beatHold(s.id);
+      if (s.kind === 'camp') { q.leaving = { built: q.built, x: s.x, z: s.z }; q.built = null; q.manned = false; moveCamp(s); game?.forgetSite(s.id); } else beatHold(s.id);
       const c = game.character;
       const loot = chestLoot(lootCave(s), c.cls, c.level);
       const coins = Math.round(loot.coins * (s.kind === 'tower' ? 1 + s.floors * 0.25 : 1));
@@ -527,6 +528,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   const insideCave = (x, z) => sites.some((s) => s.built?.inside?.(x, z));
+  // ---------- discovery (data/discovery.mjs) ----------
+  // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
+  // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
+  let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
+  let hiddenPlaces = null;
+  function discover() {
+    const s = sample(pos.x, pos.z, tmpS);
+    if (!game) return s;
+    if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
+    else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    hiddenPlaces ||= [...allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, name: c.name, den: isDen(c) })), ...allSites().map((q) => ({ id: q.id, name: q.name, site: q }))];
+    for (const m of hiddenPlaces) {
+      const at = m.site || m; // (a camp moves when it is beaten)
+      if (Math.abs(at.x - pos.x) > SITE_NEAR || Math.abs(at.z - pos.z) > SITE_NEAR || (m.site && campAway(m.site))) continue;
+      if (game.findSite(m.id)) say(m.den ? `You found a den: ${m.name}. Beat it and it is marked on your map.` : `You found ${m.name}. The Guild's Cartographer can draw it on your map.`, 'note');
+    }
+    return s;
+  }
   // Goblin dens keep guards at the door while their boss is home
   function postGuards(s) {
     const cave = caveById(s.place.id);
@@ -3284,11 +3303,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : regionName(sample(pos.x, pos.z, tmpS).region);
+        const land = landNameAt(discover(), charts);
+        here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
         const wonder = wonders.find((q) => Math.hypot(pos.x - q.w.x, pos.z - q.w.z) < q.w.r + 150);
-        if (castle) { const room = castle.built?.roomAt?.(pos.x, pos.z, pos.y); here = `${regionName(sample(pos.x, pos.z, tmpS).region)} · ${castle.c.castle}${room ? ` · ${room}` : ''}`; }
+        if (castle) { const room = castle.built?.roomAt?.(pos.x, pos.z, pos.y); here = `${land} · ${castle.c.castle}${room ? ` · ${room}` : ''}`; }
         else if (wonder) {
           here = `${regionName(wonder.w.region)} · ${wonder.w.name}`;
           if (!wonder.seen) { wonder.seen = true; say(`You found ${wonder.w.name}`, 'note'); onEvent?.('wonder', wonder.w); }
@@ -3902,6 +3922,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
     here: () => here(),
+    setCharts(c) { charts = c || {}; plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
       // a plot redraws when it is cleared or flattened

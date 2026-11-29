@@ -127,6 +127,12 @@ async function cloudStart() {
     for (const c of previewCaves.all()) if (!caves.some((q) => q.cave === c.cave)) caves.push(c);
     storage.set('ar.preview.caves', JSON.stringify(caves));
     if (caves.length !== remoteCaves.length) await db.doc('world/caves').set({ caves }).catch(() => {});
+    // the charts of the uncharted lands: whoever charted a land first keeps it
+    const chartSnap = await db.doc('world/charts').get().catch(() => null);
+    const remoteCharts = chartSnap?.exists ? chartSnap.data().charts || {} : {};
+    const charts = { ...previewCharts.all(), ...remoteCharts };
+    storage.set('ar.preview.charts', JSON.stringify(charts));
+    if (Object.keys(charts).length !== Object.keys(remoteCharts).length) await db.doc('world/charts').set({ charts }).catch(() => {});
     // oil derricks: the copy with the latest collection wins
     const wells = new Map(previewOil.all().map((w) => [w.id, w]));
     for (const w of (oilSnap?.exists ? oilSnap.data().wells || [] : [])) if (!wells.has(w.id) || (w.last || 0) > (wells.get(w.id).last || 0)) wells.set(w.id, w);
@@ -704,6 +710,31 @@ export async function caveBuy(id) {
   return request('api/caves/buy', { method: 'POST', body: { cave: id } });
 }
 
+// ---------- the charts of the uncharted lands (data/discovery.mjs) ----------
+const previewCharts = {
+  all() { try { return JSON.parse(storage.get('ar.preview.charts')) || {}; } catch { return {}; } },
+  save(charts) { storage.set('ar.preview.charts', JSON.stringify(charts)); cloudPush('world/charts', { charts }); },
+};
+export async function chartList() {
+  if (await isPreviewMode()) return { ok: true, charts: previewCharts.all() };
+  return request('api/charts');
+}
+// Chart a land you found: how = 'claim' (make it yours) or 'sell' (to the Guild, for everyone's map)
+export async function chartLand(isle, how, name) {
+  if (await isPreviewMode()) {
+    const D = await import('./data/discovery.mjs');
+    return updatePreviewAccount((acc) => {
+      const charts = D.cleanCharts(previewCharts.all());
+      const r = D.chartLand(charts, acc.character, { isle, how, name });
+      if (r.error) throw new Error(r.error);
+      acc.character.coins += r.reward;
+      previewCharts.save(charts);
+      return { ok: true, reward: r.reward, coins: acc.character.coins, charts };
+    });
+  }
+  return request('api/charts', { method: 'POST', body: { isle, how, name } });
+}
+
 // ---------- houses for sale at the Real Estate office of each great city ----------
 const MAX_HOMES = 3;
 const previewHomes = {
@@ -811,11 +842,18 @@ export async function landBuy(list, purpose, at) {
       const check = R.checkPurchase(list, {
         owned: new Set(plots.map((p) => `${p.ix},${p.iz}`)),
         mine: new Set(plots.filter((p) => p.owner === acc.character.name).map((p) => `${p.ix},${p.iz}`)),
-        at,
+        at, me: acc.character.name,
       });
       if (check.error) throw new Error(check.error);
       spend(check.total);
       for (const p of list) plots.push({ ix: p.ix, iz: p.iz, owner: acc.character.name, purpose, flat: null });
+      // a mini-continent's founder used some of their free plots
+      if (Object.keys(check.grants).length) {
+        const charts = previewCharts.all();
+        for (const [isle, n] of Object.entries(check.grants)) if (charts[isle]?.founder) charts[isle].grant = Math.max(0, charts[isle].grant - n);
+        previewCharts.save(charts);
+        R.setLandCharts(charts);
+      }
     });
   }
   return request('api/land/buy', { method: 'POST', body: { plots: list, purpose } });

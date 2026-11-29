@@ -166,7 +166,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   // The kind to spawn here: whatever lives in this part of the land
   function kindFor(s, x, z) {
-    const kinds = kindsAt(x, z, s.region);
+    const kinds = kindsAt(x, z, s.look);
     return kinds ? { id: pickOne(kinds) } : null;
   }
 
@@ -548,7 +548,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
     if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z)) return null; // never in the water, a safe zone or built land
-    return { x, z, y: feet(x, z, s.h, s.h), region: s.region, s: { ...s } };
+    return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
   }
 
   function spawn(p) {

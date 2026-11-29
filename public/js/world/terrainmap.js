@@ -16,17 +16,18 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 function colourOf(s) {
   if (s.ice) return ICE; // a frozen lake
   if (s.h < s.water) return mix(SHALLOW, DEEP, clamp01((s.water - s.h) / 25));
-  let c = GROUND[s.region] || OTHER;
+  let c = GROUND[s.look] || OTHER;
   if (s.h - s.water < 1.6 && s.coast < 1200 && !s.wet) c = SAND;
   c = mix(c, WOOD, s.forest * 0.75);
-  if (s.region !== 'frost') c = mix(c, ROCK, clamp01((s.h - 260) / 300));
+  if (s.look !== 'frost') c = mix(c, ROCK, clamp01((s.h - 260) / 300));
   c = mix(c, SNOW, clamp01((s.h - 900) / 250));
   return c;
 }
 
 // Paints the ground a few rows at a time so the game never stutters.
 // `area` is {x0, z0, x1, z1} in world metres; the result fills `canvas` (cols × rows cells).
-export function createTerrainPainter(cols, rows) {
+// `veil(s)` (optional): true for land that is not on this player's map yet; it is painted as open sea.
+export function createTerrainPainter(cols, rows, veil = null) {
   const canvas = document.createElement('canvas');
   canvas.width = cols; canvas.height = rows;
   const ctx = canvas.getContext('2d');
@@ -50,13 +51,14 @@ export function createTerrainPainter(cols, rows) {
       const z = z0 + (row + 0.5) * dz;
       for (let c = 0; c < cols; c++) {
         sample(x0 + (c + 0.5) * dx, z, s);
-        heights[row * cols + c] = Math.max(s.h, s.water);
-        const [r, g, b] = colourOf(s);
+        const hid = !!veil && !!s.region && veil(s);
+        heights[row * cols + c] = hid ? s.water : Math.max(s.h, s.water);
+        const [r, g, b] = hid ? DEEP : colourOf(s);
         // light from the north-west: slopes facing it are brighter
         const west = c ? heights[row * cols + c - 1] : heights[row * cols + c];
         const north = row ? heights[(row - 1) * cols + c] : heights[row * cols + c];
         const slope = ((heights[row * cols + c] - west) / dx + (heights[row * cols + c] - north) / dz) * 0.5;
-        const shade = s.h < s.water ? 1 : Math.max(0.6, Math.min(1.35, 1 + slope * 1.4));
+        const shade = hid || s.h < s.water ? 1 : Math.max(0.6, Math.min(1.35, 1 + slope * 1.4));
         const i = (row * cols + c) * 4;
         img.data[i] = r * shade; img.data[i + 1] = g * shade; img.data[i + 2] = b * shade; img.data[i + 3] = 255;
       }
@@ -85,6 +87,8 @@ export function createTerrainPainter(cols, rows) {
       if (a) target.drawImage(canvas, ...place(a));
     },
     step,
+    // what the map shows has changed: the same area must be painted afresh
+    stale() { done = null; job = null; },
     get busy() { return !!job; },
     get area() { return job || done; },
   };

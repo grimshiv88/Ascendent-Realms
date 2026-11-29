@@ -42,7 +42,7 @@ function groundColor(s, ny, wx, wz, far, out) {
     out.copy(PAL.seabed).lerp(PAL.deep, Math.min(1, -h / 30));
     return out;
   }
-  switch (s.region) {
+  switch (s.look) {
     case 'heart':
       if (s.biome === 'plains') out.copy(PAL.gold).lerp(PAL.gold2, n).lerp(PAL.grass2, 0.25);
       else if (s.biome === 'jungle') out.copy(PAL.jungle).lerp(PAL.grass2, n * 0.6);
@@ -84,10 +84,10 @@ function groundColor(s, ny, wx, wz, far, out) {
       out.copy(PAL.sand);
   }
   // steep slopes are bare rock
-  if (ny < 0.82 && s.region !== 'frost') out.lerp(s.region === 'warrens' ? PAL.clay : PAL.rock, Math.min(1, (0.82 - ny) * 4));
-  if (ny < 0.75 && s.region === 'frost') out.lerp(PAL.rock, Math.min(1, (0.75 - ny) * 4));
+  if (ny < 0.82 && s.look !== 'frost') out.lerp(s.look === 'warrens' ? PAL.clay : PAL.rock, Math.min(1, (0.82 - ny) * 4));
+  if (ny < 0.75 && s.look === 'frost') out.lerp(PAL.rock, Math.min(1, (0.75 - ny) * 4));
   // beaches and river banks
-  if (h < 2.6 && s.region !== 'mire') out.lerp(PAL.sand, Math.min(1, (2.6 - h) / 2));
+  if (h < 2.6 && s.look !== 'mire') out.lerp(PAL.sand, Math.min(1, (2.6 - h) / 2));
   return out;
 }
 

@@ -1,8 +1,9 @@
-// Land plots: who owns which square of the Heartland, what it is for, and whether it has been levelled.
+// Land plots: who owns which square of the world, what it is for, and whether it has been levelled.
 const db = require('./db');
 const { underColosseum } = require('../public/js/data/arena.mjs');
 const { moneyWords } = require('../public/js/data/money.mjs');
 const characters = require('./characters');
+const charts = require('./charts');
 const { PURPOSES, PURPOSE_FEE, checkPurchase, prepareCost, levelHeight, clearCost, planPrepare } = require('../public/js/data/land.mjs');
 const { setPreparedPlots } = require('../public/js/data/world-layout.mjs');
 const { caveById, cavePrice } = require('../public/js/data/depths.mjs');
@@ -48,7 +49,9 @@ async function buy(accountId, body) {
   const c = await characters.load(accountId);
   if (!c) return { error: 'No character yet.' };
   const everyone = await all();
+  await charts.load(); // (who owns each charted island: its Emperor takes land there free)
   const check = checkPurchase(wanted, {
+    me: c.name,
     owned: new Set(everyone.map((p) => `${p.ix},${p.iz}`)),
     mine: new Set(everyone.filter((p) => p.accountId === accountId).map((p) => `${p.ix},${p.iz}`)),
     at: Number.isFinite(c.location?.x) ? c.location : null,
@@ -67,6 +70,7 @@ async function buy(accountId, body) {
     if (back) { back.coins += check.total; await characters.store(accountId, back); }
     return { error: 'Someone else just bought one of those plots.' };
   }
+  if (Object.keys(check.grants).length) await charts.useGrants(check.grants);
   return { ok: true, coins: paid.coins, bought: wanted.length, ...(await list(accountId)) };
 }
 

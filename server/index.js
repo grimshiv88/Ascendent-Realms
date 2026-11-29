@@ -5,6 +5,7 @@ const express = require('express');
 const auth = require('./auth');
 const characters = require('./characters');
 const land = require('./land');
+const charts = require('./charts');
 const kings = require('./kings');
 const cults = require('./cults');
 const admin = require('./admin');
@@ -202,6 +203,9 @@ app.post('/api/rooms/guests', requireAccount, async (req, res) => {
   const r = await rooms.setGuests(req.account.id, req.body || {});
   res.status(r.error ? 400 : 200).json(r);
 });
+// the charts of the uncharted lands: everyone's, and charting one you found (claim it or sell the chart)
+app.get('/api/charts', requireAccount, async (req, res) => res.json(await charts.list()));
+app.post('/api/charts', requireAccount, answer((body, acc) => charts.chart(acc.id, body)));
 app.get('/api/caves', requireAccount, async (req, res) => res.json(await land.caves(req.account.id)));
 app.post('/api/caves/buy', requireAccount, async (req, res) => {
   const result = await land.buyCave(req.account.id, req.body || {});
