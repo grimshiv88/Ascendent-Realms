@@ -30,6 +30,7 @@ import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
 import { allPortals, nearestPortal } from '../data/portals.mjs';
+import { perkOf } from '../data/hiddenclasses.mjs';
 import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
@@ -2034,6 +2035,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const st = petStats(c.item, c.pet);
     let dmg = st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3;
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
+    dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
     floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
@@ -2585,7 +2587,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const useMagic = magic ?? !!w?.magic;
     if (m.duel) { onEvent?.('duel-hit', { mult: (w || magic !== null ? 1 : 0.6) * mult, magic: !!useMagic }); return 1; }
     if (m.pvp) { pvpBlow(m, (w || magic !== null ? 1 : 0.6) * mult, shotWith); return 1; }
-    let dmg = (w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk');
+    // (an Iron Fist's bare hands hit with full ATK and more; anyone else's fists at 60%)
+    const perk = perkOf(game.character.cls), fists = !w && !useMagic && perk.fists;
+    let dmg = (fists ? s.atk * perk.fists : w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk') * hiddenEdge(perk, m, s.hp);
     dmg = dmg * (0.9 + Math.random() * 0.2) - m.def * 0.5;
     const crit = Math.random() < 0.1 + Math.min(character.stats.dex * 0.002, 0.25);
     if (crit) dmg *= 1.6;
@@ -2605,8 +2609,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (own && Math.random() < own.chance) applyEffect(m, own.id, dmg, own.power);
       if (w.coat) { applyEffect(m, w.coat.id, dmg, 1); game.useCoat(); }
     }
-    finishHit(m, creatures.hit(m, dmg, how || howOf({ weapon: w }), crit));
+    finishHit(m, creatures.hit(m, dmg, how || howOf({ weapon: w }), crit), { unarmed: !w });
     return dmg;
+  }
+  // a hidden class's edge in a fight (data/hiddenclasses.mjs): at night, against a stronger foe, near falling
+  function hiddenEdge(perk, m, maxHp) {
+    const c = game.character;
+    return (night ? perk.night || 1 : 1) * (m.level > c.level ? perk.above || 1 : 1) * (c.hp < maxHp * (perk.brinkAt || 0) ? perk.brink || 1 : 1);
   }
   // Poison, burn and bleed hurt each second; frost slows; drain heals you
   // pin a foe in place: it can't move or strike for a while (bosses shake it off in half the time)
@@ -2628,14 +2637,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (d.tick <= 0) {
           d.tick += 1;
           floatText(`${d.dps}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), id === 'poison' ? 'exp' : 'hurt');
-          finishHit(m, creatures.hit(m, d.dps, howOf({ dot: id })));
+          finishHit(m, creatures.hit(m, d.dps, howOf({ dot: id })), { unarmed: false });
           if (m.dead || m.hp <= 0) break;
         }
         if (d.left <= 0) delete m.dots[id];
       }
     }
   }
-  function finishHit(m, reward) {
+  // `blow`: set when the blow was your own ({ unarmed }), so a kill can count for your deeds
+  function finishHit(m, reward, blow = null) {
     if (m.practice) { if (reward) { m.onYield?.(); setTimeout(() => creatures.removeWhere((q) => q === m), 2500); } return; }
     if (!reward && !lastFoe) lastFoe = { m, at: clock.elapsedTime }; // (a pet told to fight joins in against what you strike)
     // a hunter says Allah's name over the animal as they strike (halal hunting)
@@ -2654,12 +2664,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.onDeath?.();
       if (m.village) villageFallen(m);
       // what kind of foe it was (a village chief, a cave boss, a royal guard), for whoever is watching
-      Object.assign(reward, { chief: !!m.chief, boss: !!m.boss, depth: !!m.depth, royal: !!m.kind.royal });
+      Object.assign(reward, { chief: !!m.chief, boss: !!m.boss, depth: !!m.depth, royal: !!m.kind.royal, race: m.kind.body?.race, mine: blow, night });
       // monsters far below your level teach you little
       petShare(m, reward.exp);
       reward.exp = m.revived ? 0 : Math.max(1, Math.round(reward.exp * killExpScale(game.character.level - m.level)));
       floatText(`+${reward.exp} EXP`, new THREE.Vector3(m.x, m.y + m.height + 0.7, m.z), 'exp');
       game.gainExp(reward.exp);
+      reward.coins = Math.round(reward.coins * (perkOf(game.character.cls).loot || 1)); // (more for a Treasure Seeker)
       game.gainCoins(reward.coins);
       // now and then a Skill Stone, with a skill chosen at random
       if (Math.random() < stoneChance(m.level)) {

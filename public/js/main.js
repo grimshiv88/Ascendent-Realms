@@ -1,5 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
-import { RACES, CLASSES, changeClass, changeRace } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
+import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
 import { createBossBar } from './bossbar.js';
@@ -341,6 +342,9 @@ function startGame(character) {
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
       if (type === 'rank-due') climbRank();
+      // a hidden class (data/hiddenclasses.mjs): a hint halfway to its deed, the offer at the end
+      if (type === 'hidden-hint') showArea(HIDDEN_CLASSES[data].hint);
+      if (type === 'hidden-path') offerPath(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
       if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
@@ -1174,6 +1178,38 @@ function startGame(character) {
     } catch (err) { ui.bounty = { ...(ui.bounty || {}), message: err.message }; }
     drawPanel();
   });
+  // A hidden path opens (data/hiddenclasses.mjs): the offer, which can wait at the Guild Hall
+  function offerPath(id) {
+    const h = HIDDEN_CLASSES[id];
+    if (character.child) { showArea('Something in you has changed. Once you are grown, the Guild Hall\'s scribes will know what.'); return; }
+    world?.releaseMouse?.();
+    showItemPop(`<div class="item-pop-box" role="dialog" aria-label="A hidden path">
+        <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
+        <p class="bag-hint">A hidden class</p>
+        <h3>The path of the ${esc(h.name)}</h3>
+        <p class="bag-hint">You have done what almost nobody does, and something answers. ${esc(h.blurb)}</p>
+        <p class="bag-hint">Its own skill: <b>${esc(SKILLS[h.skill].name)}</b>. ${esc(SKILLS[h.skill].text.replace(/^Only for an? [^:]*: (.)/, (_, a) => a.toUpperCase()))}</p>
+        <p class="bag-hint">Taking it is free. You stop being ${/^[aeiou]/i.test(CLASSES[character.cls].name) ? 'an' : 'a'} ${esc(CLASSES[character.cls].name)}: that class's bonus points give way to this one's. The Guild can change you back later for its usual fee.</p>
+        <div class="pop-actions">
+          <button type="button" class="gold-button small" data-awaken="${id}">Take the path</button>
+          <button type="button" class="gold-button small ghost" data-pop-close>Not now (it waits at the Guild Hall)</button>
+        </div>
+      </div>`, (e, close) => { const v = e.target.closest('[data-awaken]')?.dataset.awaken; if (v) { close(); awaken(v); } });
+  }
+  async function awaken(id) {
+    const why = awakenBlocked(character, id);
+    if (why) { showArea(why); return; }
+    try {
+      await game.saveNow(); // (so the server has the deed's last count)
+      await api.awaken({ cls: id });
+      awakenClass(character, id); // (any save before the reload keeps the change)
+      ui.questMsg = `You are now ${/^[aeiou]/i.test(HIDDEN_CLASSES[id].name) ? 'an' : 'a'} ${HIDDEN_CLASSES[id].name}. The realm remakes you…`;
+      showArea(ui.questMsg);
+      if (!overlay.classList.contains('hidden')) drawPanel();
+      setTimeout(() => { api.leaveQuietly(); location.reload(); }, 2500);
+    } catch (err) { showArea(err.message); }
+  }
+  overlay.addEventListener('click', (e) => { const v = e.target.closest('[data-awaken]')?.dataset.awaken; if (v) awaken(v); });
   // the Guild writes you anew as another class or race (data/standing.mjs); the game then loads the
   // character again, so every window, your body and your stats are the new ones
   overlay.addEventListener('submit', async (e) => {
@@ -1968,6 +2004,10 @@ function startGame(character) {
       if (type === 'tamed') game.practise('taming', 200);
       if (type === 'hatched') game.practise('taming', 60);
       if (type === 'chest' && !data.village) game.practise('exploring', 20);
+      // deeds that may open a hidden class, and a Treasure Seeker's luck with chests
+      if (type === 'kill' && data.mine) game.tallyKill({ race: data.race, unarmed: data.mine.unarmed, level: data.level, night: data.night });
+      if (type === 'tamed' || type === 'hatched') game.tally('tamed');
+      if (type === 'chest') { game.tally('chests'); const more = Math.round((data.coins || 0) * ((perkOf(character.cls).chest || 1) - 1)); if (more > 0) { game.gainCoins(more); world?.say(`+${money(more)} (Treasure Seeker)`, 'exp'); } }
       if (type === 'kill') {
         const t = realmTime();
         if (data.chief) deed(t.night ? 'village_chief_night' : 'village_chief');

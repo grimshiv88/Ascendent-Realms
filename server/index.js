@@ -155,6 +155,7 @@ app.post('/api/character/died', requireAccount, answer(async (body, acc) => {
 
 // pay the Guild to become another class or race (data/standing.mjs)
 app.post('/api/character/change', requireAccount, answer((body, acc) => require('./standing').change(acc.id, body)));
+app.post('/api/character/awaken', requireAccount, answer((body, acc) => require('./standing').awaken(acc.id, body)));
 
 app.post('/api/character/rankup', requireAccount, async (req, res) => {
   const r = await characters.rankUp(req.account.id);

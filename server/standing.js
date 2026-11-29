@@ -31,4 +31,15 @@ async function change(accountId, body = {}, now = Date.now()) {
   return { ok: true, from, to: cls ? G.CLASSES[cls].name : G.RACES[race].name };
 }
 
-module.exports = { change };
+// Take a hidden class whose deed is done (public/js/data/hiddenclasses.mjs): free. body: { cls }
+async function awaken(accountId, body = {}) {
+  const c = await characters.load(accountId);
+  if (!c) return { error: 'No character yet.' };
+  const why = G.awakenClass(c, typeof body.cls === 'string' ? body.cls : '');
+  if (why) return { error: why };
+  c.adminRev = (c.adminRev || 0) + 1; // (an open game loads the character again instead of saving its old copy)
+  await characters.store(accountId, c);
+  return { ok: true, to: G.CLASSES[c.cls].name };
+}
+
+module.exports = { change, awaken };
