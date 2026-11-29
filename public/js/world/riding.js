@@ -36,6 +36,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   let flying = false; // (on a dragon or wyvern, up in the air)
   let landing = false; // (the Land key: it glides down and lands by itself)
   let checkT = 0, saveT = 0;
+  let ridden = 0;     // metres ridden since Riding last grew (every 100 m counts)
   const mouthAt = new THREE.Vector3();
 
   const ownedItem = (want) => (want && game.has(want) ? want : MOUNT_ITEMS.find((id) => game.has(id)) || null);
@@ -237,6 +238,9 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     if (riding) {
       const p = getPos();
       const turn = Math.atan2(Math.sin(getHeading() - horse.heading), Math.cos(getHeading() - horse.heading));
+      const step = Math.hypot(p.x - horse.x, p.z - horse.z);
+      if (step < 20) ridden += step; // (a portal jump is not riding)
+      if (ridden >= 100) { ridden -= 100; game.practise('riding', 5); }
       horse.x = p.x; horse.z = p.z; horse.heading = getHeading();
       horse.root.position.set(p.x, p.y, p.z);
       horse.root.rotation.y = horse.heading;

@@ -297,31 +297,34 @@ function grow(B, plan, r, crown) {
 }
 
 // ---------- the kinds ----------
+// `tall`: the same tree grown as the old giants of the deep wilds are, on a long bare trunk with
+// its first branches high overhead, so the biggest creatures walk under them (see scenery.js)
 const BARK = '#a08468';
-export function oakTree(seed = 1) {
+export function oakTree(seed = 1, tall = false) {
   const B = new Builder(), r = rng(seed);
   // a short thick bole that flares at the foot, then splits into spreading limbs
   grow(B, {
-    bark: BARK, height: 4.4, radius: 0.62, lean: V(0.04, 1, 0.02),
+    bark: BARK, height: tall ? 8.6 : 4.4, radius: 0.62, lean: V(0.04, 1, 0.02),
     levels: [
-      { segs: 6, up: 0.1, wob: 0.12, taper: 0.62, sides: 10, kids: [4, 5], at: [0.62, 0.95], angle: [0.55, 0.95], shorten: 0 },
-      { len: 1.05, thick: 0.62, segs: 5, up: 0.35, wob: 0.3, taper: 0.45, sides: 7, kids: [3, 4], at: [0.3, 0.95], angle: [0.5, 0.9] },
+      { segs: 6, up: 0.1, wob: 0.12, taper: 0.62, sides: 10, kids: [4, 5], at: [tall ? 0.8 : 0.62, 0.95], angle: [0.55, 0.95], shorten: 0 },
+      { len: tall ? 0.56 : 1.05, thick: 0.62, segs: 5, up: 0.35, wob: 0.3, taper: 0.45, sides: 7, kids: [3, 4], at: [0.3, 0.95], angle: [0.5, 0.9] },
       { len: 0.55, thick: 0.62, segs: 4, up: 0.25, wob: 0.4, taper: 0.4, sides: 5, kids: [2, 3], at: [0.35, 0.95], angle: [0.6, 1.0] },
       { len: 0.55, thick: 0.6, segs: 3, up: 0.2, wob: 0.5, taper: 0.4, sides: 4 },
     ],
     leaves: { from: 2, per: [6, 9], start: 0.25, size: 1.35, kind: 'broad', color: '#86b552' },
-  }, r, V(0, 8, 0));
+  }, r, V(0, tall ? 12.2 : 8, 0));
   // the flare of the roots at the foot
   for (let k = 0; k < 5; k++) { const a = k * 1.26 + r() * 0.4; B.tube([V(Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3), V(Math.cos(a) * 0.8, 0.25, Math.sin(a) * 0.8), V(Math.cos(a) * 1.25, -0.15, Math.sin(a) * 1.25)], 0.28, 0.08, 6, BARK); }
-  return B.geometry(10, 4);
+  return B.geometry(tall ? 14 : 10, 4);
 }
-export function pineTree(snowy = false, seed = 2) {
+export function pineTree(snowy = false, seed = 2, tall = false) {
   const B = new Builder(), r = rng(seed), H = 15.5;
   const trunk = path(V(0, 0, 0), V(0.01, 1, 0), H, 10, 0, 0.02, r);
   B.tube(trunk, (t) => 0.42 * (1 - t) + 0.03 + (t < 0.05 ? (0.05 - t) * 4 : 0), 0, 9, '#957a64');
   // whorls of branches, long and drooping low down, short and lifting at the top
-  for (let y = 2.2; y < H - 0.6; y += 0.68 + r() * 0.2) {
-    const h = y / H, n = 6 + Math.round(r() * 2), L = 0.5 + 3.4 * Math.pow(1 - h, 1.1);
+  const low = tall ? H * 0.46 : 2.2; // (the lowest whorl)
+  for (let y = low; y < H - 0.6; y += 0.68 + r() * 0.2) {
+    const h = y / H, n = 6 + Math.round(r() * 2), L = 0.5 + 3.4 * Math.pow(tall ? (H - y) / (H - low) : 1 - h, 1.1);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + y * 1.7 + r() * 0.5;
       const d = V(Math.cos(a), 0.12 + h * 0.4 - (1 - h) * 0.2, Math.sin(a));
@@ -395,10 +398,11 @@ function shiftFrom(B, by) {
   for (let i = start; i < B.p.length; i += 3) { B.p[i] += by.x; B.p[i + 1] += by.y; B.p[i + 2] += by.z; }
   B._mark = B.p.length;
 }
-export function swampTree(seed = 5) {
+export function swampTree(seed = 5, tall = false) {
   const B = new Builder(), r = rng(seed), bark = '#857a64';
   // a fat, fluted trunk on stilt roots, arching limbs, and curtains of hanging leaves
-  B.tube(path(V(0, 0, 0), V(0, 1, 0), 6.5, 6, 0, 0.1, r), (t) => 1.0 - 0.55 * t, 0, 12, bark);
+  const H = tall ? 12 : 6.5;
+  B.tube(path(V(0, 0, 0), V(0, 1, 0), H, 6, 0, 0.1, r), (t) => 1.0 - 0.55 * t, 0, 12, bark);
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + r() * 0.3; B.tube([V(Math.cos(a) * 0.6, 2.2, Math.sin(a) * 0.6), V(Math.cos(a) * 1.4, 1.0, Math.sin(a) * 1.4), V(Math.cos(a) * 2.0, -0.2, Math.sin(a) * 2.0)], 0.28, 0.1, 6, bark); }
   B._mark = B.p.length;
   for (let k = 0; k < 6; k++) {
@@ -411,22 +415,22 @@ export function swampTree(seed = 5) {
       ],
       leaves: { from: 0, per: [6, 7], start: 0.3, size: 1.7, kind: 'willow', color: '#a2b86a', hang: true, wide: 0.75, long: 1.4 },
     }, r, V(0, 1.4, 0));
-    shiftFrom(B, V(0, 5.6, 0));
+    shiftFrom(B, V(0, H - 0.9, 0));
   }
-  return B.geometry(9, 5, 0.03);
+  return B.geometry(H + 2.5, 5, 0.03);
 }
-export function glowTree(seed = 6) {
+export function glowTree(seed = 6, tall = false) {
   const B = new Builder(), r = rng(seed);
   grow(B, {
-    bark: '#e4dece', height: 6.5, radius: 0.32, lean: V(0.08, 1, -0.04),
+    bark: '#e4dece', height: tall ? 11.5 : 6.5, radius: 0.32, lean: V(0.08, 1, -0.04),
     levels: [
-      { segs: 7, up: 0.05, wob: 0.18, taper: 0.4, sides: 8, kids: [4, 5], at: [0.5, 0.95], angle: [0.4, 0.8] },
-      { len: 0.55, thick: 0.6, segs: 4, up: 0.4, wob: 0.3, taper: 0.4, sides: 5, kids: [3, 3], at: [0.35, 0.95], angle: [0.5, 0.9] },
+      { segs: 7, up: 0.05, wob: 0.18, taper: 0.4, sides: 8, kids: [4, 5], at: [tall ? 0.7 : 0.5, 0.95], angle: [0.4, 0.8] },
+      { len: tall ? 0.32 : 0.55, thick: 0.6, segs: 4, up: 0.4, wob: 0.3, taper: 0.4, sides: 5, kids: [3, 3], at: [0.35, 0.95], angle: [0.5, 0.9] },
       { len: 0.5, thick: 0.6, segs: 3, up: 0.3, wob: 0.4, taper: 0.4, sides: 4 },
     ],
     leaves: { from: 1, per: [4, 7], start: 0.3, size: 1.15, kind: 'round', color: '#7fe0c0' },
-  }, r, V(0, 8.5, 0));
-  return B.geometry(11, 3.5);
+  }, r, V(0, tall ? 13.5 : 8.5, 0));
+  return B.geometry(tall ? 16 : 11, 3.5);
 }
 export function deadTree(seed = 7) {
   const B = new Builder(), r = rng(seed);
