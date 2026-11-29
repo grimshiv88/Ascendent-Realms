@@ -1790,7 +1790,7 @@ export async function ascentBoard() {
   if (await isPreviewMode()) {
     const list = preview.accounts().filter((a) => a.character?.ascent?.best > 0).map(({ character: c }) => ({ name: c.name, best: c.ascent.best, at: c.ascent.at || 0 }))
       .sort((a, b) => b.best - a.best || a.at - b.at);
-    const mine = preview.me()?.character, best = mine?.ascent?.best || 0;
+    const mine = previewSocial.me()?.character, best = mine?.ascent?.best || 0;
     const rank = best ? list.findIndex((r) => r.name === mine.name) + 1 : 0;
     return { ok: true, preview: true, me: { best, rank }, top: list.slice(0, 20).map(({ name, best: b }) => ({ name, best: b })) };
   }
@@ -1799,7 +1799,7 @@ export async function ascentBoard() {
 export async function ascentAct(body) {
   if (await isPreviewMode()) {
     const A = await import('./data/ascent.mjs');
-    const best = preview.me()?.character?.ascent?.best || 0;
+    const best = previewSocial.me()?.character?.ascent?.best || 0;
     if (body.do === 'start' && !A.canStartAt(Number(body.from), best)) throw new Error('You can only start on Floor 1, or just above a checkpoint you have reached.');
     return { ok: true, best };
   }
