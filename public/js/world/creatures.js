@@ -1214,6 +1214,13 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
   function strike(m, dmg, how = 'blunt', strong = false) {
     if (m.dead || m.noHit || m.shielded?.()) return null;
+    // a world boss (see worldbosses.js): the blow is sent to the server, which holds its health and
+    // says when it falls; here it never drops below 1
+    if (m.wb) {
+      m.hp = Math.max(1, m.hp - dmg); m.hurt = 0.25; m.tag.draw(m.hp / m.maxHp);
+      m.wb.blow(dmg);
+      return null;
+    }
     if (m.ghost) { onNet?.('mobhit', { o: m.ghost.owner, n: m.ghost.nid, d: Math.round(dmg), how: String(how || 'blunt') }); m.lastHow = String(how || 'blunt').slice(0, 12); }
     if (m.nid && !m.ghost) m.lastHow = String(how || 'blunt').slice(0, 12);
     const before = m.hp;
@@ -1384,6 +1391,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     },
     beastNear: (x, z, r) => list.find((m) => m.kind.beast && !m.dead && Math.hypot(m.x - x, m.z - z) < r) || null,
     removeWhere(fn) { for (const m of [...list]) if (fn(m)) remove(m); },
+    // it falls without a reward here (a world boss: the server hands out the rewards)
+    slay(m, how = 'slash') { if (m.dead) return; m.hp = 0; m.dead = 0.001; m.tag.draw(0); startDeath(m, how, scene, { strong: true }); },
     get list() { return list; },
   };
 }

@@ -2181,6 +2181,7 @@ function startGame(character) {
     if (r.deliveries) gifts.take(r.deliveries);
     if (r.monitor) monitorNotice(r.monitor);
     if (r.raids) world?.setRaids(r.raids);
+    if (r.worldBosses) world?.setWorldBosses(r.worldBosses);
     if (r.revive !== undefined) {
       const at = r.revive?.at || 0;
       if (reviveSeen !== null && at > reviveSeen) world?.reviveBeasts(r.revive.kind);
@@ -2219,6 +2220,7 @@ function startGame(character) {
           onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
           onFight: (m) => world?.fightNews(m),
           onAdmin: () => adminTake?.(),
+          onBoss: (m) => world?.worldBossNews(m.b),
         });
         liveRef = live;
         // fights between players out in the wild go through this connection (data/pvp.mjs)
