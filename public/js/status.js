@@ -562,6 +562,21 @@ export function renderRankings(el, players, me, courts = [], legends = []) {
 }
 
 // What you see when you come into the realm: a short welcome and a Start button
+// Esc with nothing open: leave the game for the title screen (still signed in), or play on.
+// Where you stand is saved first, so you come back right there (see world.js arrive)
+export function renderLeave(el) {
+  el.innerHTML = `
+    <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
+      <h2>Leave the game?</h2>
+      <p>Your spot is saved: next time you come back right here.</p>
+      <div class="leave-buttons">
+        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-close>Keep playing</button>
+      </div>
+      <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>
+    </div>`;
+}
+
 export function renderWelcome(el, name, back = true) {
   el.innerHTML = `
     <div class="status-window welcome-window" role="dialog" aria-label="Welcome">
@@ -597,6 +612,7 @@ export const HELP_HTML = `
       <div class="sw-row"><dt>Hunting</dt><dd>Kill a wild animal, then E beside its body: drag it to a Butcher, or cut it up (with a knife, sword, dagger or axe) and cook the meat with E by a campfire. Only halal animals give meat.</dd></div>
       <div class="sw-row"><dt>Campfires</dt><dd>Light one from Firewood in your bag. E beside it cooks raw meat; with nothing to cook, E puts your campfire out. Don't step in a lit fire: it burns you.</dd></div>
       <div class="sw-row"><dt>Animals</dt><dd>E beside a grazing animal: feed it a vegetable, hay or grain from your bag, or pet it. Farm animals belong to the farmer: feed and pet them, don't hunt them.</dd></div>
+      <div class="sw-row"><dt>Farm animals</dt><dd>Buy a cow, goat, sheep, chicken or turkey at a Farm Stand. Stand on your own land set to Farm, open your bag, pick the animal and press "Let one out here" (6 to a plot). It stays on that plot. When it is ready, ${keyName(codeFor('interact'))} beside it collects its milk, wool or eggs; otherwise it pets or feeds it. Cook eggs at a campfire. Sell the animal and it leaves your land.</dd></div>
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press E by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. E again when ripe to harvest.</dd></div>
       <div class="sw-row"><dt>Pets</dt><dd>${keyName(codeFor('pets'))} opens the Pets window: every horse, donkey, camel, wyvern and dragon you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${keyName(codeFor('interact'))} beside it). Dragons and wyverns can be tamed by offering them raw meat (${keyName(codeFor('interact'))}) again and again, or by wearing them down and using a Dragon Bridle</dd></div>
       <div class="sw-row"><dt>Riding</dt><dd>Buy a horse, camel or donkey at a Farm Stand or in the Shop, or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('ride'))} beside it gets you on and off. Run to gallop. To feed it, pick hay, grain, a carrot, a cabbage or an apple in your bag, press "Hold in hand", then ${keyName(codeFor('interact'))} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${keyName(codeFor('flyland'))} lands.</dd></div>

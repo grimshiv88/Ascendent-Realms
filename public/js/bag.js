@@ -1,5 +1,6 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
+import { STOCK_ITEMS, PER_PLOT } from './data/livestock.mjs';
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
@@ -118,6 +119,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
   if (it.kind === 'seed') return '🌱 Plants one bed (E by an empty bed)';
   if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🐎 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
+  if (it.kind === 'livestock') return '🐄 Yours to keep on your own Farm land';
   if (it.kind === 'boat') return `⛵ Yours to sail · ${BOATS[it.boat].cruise} m/s, ${BOATS[it.boat].full} m/s under full sail · needs water ${BOATS[it.boat].draft} m deep`;
   if (it.kind === 'egg') return '🥚 Set it down to hatch it (it needs the right place, and turning now and then)';
   if (it.kind === 'pet') return '🐣 Follows you everywhere while it is in your bag, and grows up into a beast you can fly';
@@ -217,6 +219,7 @@ export function renderBag(el, game, selected, held = null) {
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
     if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`, `<button type="button" class="gold-button small" data-open="pets">Its stats and orders</button>`);
+    if (sel.kind === 'livestock') actions.push(`<button type="button" class="gold-button small" data-let-out="${e.id}">Let one out here (on your Farm land)</button>`);
     if (sel.kind === 'mount' && !MOUNTS[sel.mount]?.beast) actions.push(`<button type="button" class="gold-button small" data-feed-mount>Feed it</button>`);
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">${sel.feed ? 'Eat it' : 'Use'}</button>`);
@@ -225,7 +228,8 @@ export function renderBag(el, game, selected, held = null) {
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">${many > 1 ? 'Drop one' : 'Drop on the ground'}</button>`, ...(many > 1 ? [`<button type="button" class="link-button" data-drop-all="${e.uid ? chosen : keyOf(e)}">Drop all ${many}</button>`] : []));
     const fed = sel.kind === 'mount' ? game.mountFed?.(e.id) : null;
-    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}${many > 1 ? ` <span class="bag-many">${many}x</span>` : ''}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
+    const out = sel.kind === 'livestock' ? (game.character.livestock || []).filter((x) => x.kind === STOCK_ITEMS[e.id]).length : null;
+    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}${many > 1 ? ` <span class="bag-many">${many}x</span>` : ''}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${out != null ? `<br>🐄 ${out} of ${many} out on your land. Stand on your own land set to Farm to let one out (${PER_PLOT} to a plot)` : ''}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {
     const it = ITEMS[r.makes];
@@ -324,6 +328,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${group('Coatings for weapons', 'coating')}
       ${group('Furniture', 'furniture')}
       ${group('Mounts to ride', 'mount')}
+      ${group('Farm animals to keep', 'livestock')}
       ${group('Seeds', 'seed')}
       ${group('Tools', 'material')}
       ${group('Bag upgrades', 'upgrade')}
