@@ -84,7 +84,7 @@ const STEER_RUN = 0.9;
 
 // `game` is the progress object (HP, bag, gear). `onEvent(type, data)` reports kills, pickups,
 // defeat and level-ups to the page.
-export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, windowOpen, view } = {}) {
+export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, windowOpen, view, pad } = {}) {
   allCastles(); // levels the ground under the Monster Kings' castles before any land is built
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
@@ -644,12 +644,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the camera swings round behind you on its own, unless the player turned that off in Settings
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
-  // looking, how fast the wheel zooms, and how wide the camera sees (field of view, in degrees)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, fov: 60 };
+  // looking, how fast the wheel zooms, how fast a gamepad's stick turns, and how wide the camera
+  // sees (field of view, in degrees)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60 };
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
-    feel.turn = n(f.turn, 0.3, 3, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
+    feel.turn = n(f.turn, 0.3, 3, 1); feel.pad = n(f.pad, 0.1, 4, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
   setFeel(view?.feel);
@@ -2553,6 +2554,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
 
   // ---------- input ----------
+  const NO_STICKS = { lx: 0, ly: 0, rx: 0, ry: 0 };
   const keys = new Set();
   // Auto-walk: tap forward (W or ↑) twice quickly and you keep walking on your own; tap forward
   // or back again to stop
@@ -2889,6 +2891,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a window or the chat is open: the mouse is always free to use it, even while you keep walking
     if (locked() && windowOpen?.()) { letGo = true; document.exitPointerLock(); }
 
+    // a gamepad: its buttons are pressed as keys, its left stick moves you, its right stick turns the camera
+    const sticks = pad ? pad.poll(dt) : NO_STICKS;
+    if (sticks.rx || sticks.ry) {
+      yaw -= sticks.rx * dt * 2.8 * feel.pad;
+      pitch = THREE.MathUtils.clamp(pitch + sticks.ry * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
+      lookEnded = t;
+    }
+
     // Movement relative to the camera, in any direction
     let fx = 0, fz = 0;
     if (dead || sleeping) autoWalk = false;
@@ -2897,7 +2907,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (held('back')) fz -= 1;
       if (held('left')) fx -= 1;
       if (held('right')) fx += 1;
-      fx += stick.x; fz -= stick.y;
+      fx += stick.x + sticks.lx; fz -= stick.y + sticks.ly;
     }
     // sitting: any move gets you up; until then you stay in the chair
     if (sitting) {
@@ -3178,7 +3188,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         } else starveAcc = 0;
         game.touch('fatigue');
       }
-      if (sleeping && (held('forward') || held('back') || held('left') || held('right') || Math.hypot(stick.x, stick.y) > 0.3)) { sleeping = false; say('You wake up', 'note'); }
+      if (sleeping && (held('forward') || held('back') || held('left') || held('right') || Math.hypot(stick.x + sticks.lx, stick.y + sticks.ly) > 0.3)) { sleeping = false; say('You wake up', 'note'); }
     }
 
     // Rest heals you when nothing has hit you for a while

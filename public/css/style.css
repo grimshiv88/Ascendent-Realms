@@ -904,6 +904,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .ctl-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ctl-name small { color: var(--ink-quiet); font-size: 0.75rem; }
 .ctl-slot { position: relative; display: inline-flex; }
+/* a gamepad is in use: show plainly which button it is on */
+body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .ctl-slot .sk-key { min-width: 104px; }
 .ctl-slot .sk-key.empty { color: var(--ink-quiet); border-style: dashed; font-weight: 400; }
 .ctl-slot.clash .sk-key { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 0 1px var(--danger) inset; }

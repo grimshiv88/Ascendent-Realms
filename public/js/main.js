@@ -61,7 +61,8 @@ const typing = (e) => e.target.closest?.('input, textarea, select, [contentedita
 document.addEventListener('contextmenu', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('selectstart', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (!typing(e)) e.preventDefault(); });
-import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FIXED_KEYS, codeFor, keyName, mouseCode, useAccountKeys } from './data/controls.mjs';
+import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FIXED_KEYS, PAD_SLOT, isPad, codeFor, keyName, mouseCode, useAccountKeys } from './data/controls.mjs';
+import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
@@ -492,6 +493,7 @@ function startGame(character) {
     const name = CONTROL[id].name;
     if (code === 'Escape') ui.controlMsg = '';
     else if (FIXED_KEYS.includes(code)) ui.controlMsg = `${label} can't be used: it always frees the mouse and closes windows. Pick another key.`;
+    else if (isPad(code) !== (Number(slot) === PAD_SLOT)) ui.controlMsg = isPad(code) ? `${label} is a gamepad button: it goes in the 🎮 box, the third one in each row.` : 'That box is for a gamepad button. Keys go in the first two boxes.';
     else {
       const skill = CONTROL[id].tab !== 'build' && character.skillBar.find((b) => b.key === code);
       const clash = clashFor(id, code, Number(slot));
@@ -953,6 +955,7 @@ function startGame(character) {
     if (switchAccount) { try { sessionStorage.setItem('ar.switch', '1'); } catch { /* blocked */ } }
     await Promise.resolve(game.saveNow()).catch(() => {});
     world?.stop();
+    gamepad.dispose();
     social?.dispose();
     await api.presenceLeave().catch(() => {});
     await api.signOut();
@@ -1613,6 +1616,12 @@ function startGame(character) {
 
   // painted now, behind the loading clouds, so the first look at the map or the bag doesn't stall
   try { warmWorldMap(); warmIcons([...(character.inventory || []).map((e) => e.id), ...Object.values(character.equipped || {}).map((e) => e?.id).filter(Boolean)]); } catch { /* only a head start */ }
+  // a gamepad: its buttons arrive as keys (Settings → Controls, the third box), its sticks go to the world
+  const gamepad = createGamepad({
+    windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
+    choosing: () => !!(ui.bindingControl || ui.binding),
+    onPad: (style) => showArea(`${style === 'ps' ? 'PlayStation' : 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
+  });
   world = startWorld($('world'), character, {
     game,
     view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics },
@@ -1627,6 +1636,7 @@ function startGame(character) {
     },
     // the player pressed Esc while the mouse was captured
     windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
+    pad: gamepad,
     // Esc while the mouse turns the camera only lets the mouse go (no window opens)
     onMouseFreed: () => { ui.freedAt = performance.now(); },
     onSaveLocation: (loc) => { character.location = { ...character.location, ...loc }; api.saveLocation(loc).catch(() => {}); },
