@@ -16,7 +16,7 @@ import { wildLand, landWord } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS } from './data/items.mjs';
+import { ITEMS, isGear } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -70,7 +70,8 @@ const typing = (e) => e.target.closest?.('input, textarea, select, [contentedita
 document.addEventListener('contextmenu', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('selectstart', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (!typing(e)) e.preventDefault(); });
-import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FIXED_KEYS, codeFor, keyName, mouseCode, useAccountKeys } from './data/controls.mjs';
+import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FIXED_KEYS, PAD_SLOT, isPad, codeFor, keyName, mouseCode, useAccountKeys } from './data/controls.mjs';
+import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
@@ -576,6 +577,7 @@ function startGame(character) {
     const name = CONTROL[id].name;
     if (code === 'Escape') ui.controlMsg = '';
     else if (FIXED_KEYS.includes(code)) ui.controlMsg = `${label} can't be used: it always frees the mouse and closes windows. Pick another key.`;
+    else if (isPad(code) !== (Number(slot) === PAD_SLOT)) ui.controlMsg = isPad(code) ? `${label} is a gamepad button: it goes in the 🎮 box, the third one in each row.` : 'That box is for a gamepad button. Keys go in the first two boxes.';
     else {
       const skill = CONTROL[id].tab !== 'build' && character.skillBar.find((b) => b.key === code);
       const clash = clashFor(id, code, Number(slot));
@@ -706,6 +708,45 @@ function startGame(character) {
       } catch (err) { showArea(err.message); }
       digging = false;
     }, 2500);
+  }
+  // ---------- things on the ground (see world/drops.js, server/drops.js) ----------
+  // where you stand now, for the server to check you are close enough
+  const standing = () => { const p = world.presence(); return { x: p.x, z: p.z, place: p.place }; };
+  // Drop from the bag: it is thrown in front of you at once, and leaves the bag when the server has it
+  // (one at a time: a second press before the first is done would drop the same thing twice)
+  let dropping = false;
+  async function dropFromBag(key, n) {
+    const e = game.entry(key);
+    if (!e || !world || dropping) return;
+    if (game.isEquipped(e)) { showArea('Take it off before you drop it.'); return; }
+    const item = { ...e, n: e.uid ? 1 : Math.min(n, e.n) };
+    const t = world.dropItem(item);
+    if (!t) { showArea('You can\'t drop things right now.'); return; }
+    dropping = true;
+    try {
+      await game.saveNow(); // (so the server sees you have it)
+      const r = await api.dropAct({ action: 'drop', item, ...t.spot, at: standing() });
+      if (e.uid) game.takeOut(key); else game.removeItem(key, item.n);
+      if (!game.entry(key)) ui.selected = null;
+      world.dropDone(t.key, r.drop, t.from, t.spot.place);
+      game.saveNow();
+    } catch (err) { world.dropFailed(t.key); showArea(err.message); }
+    dropping = false;
+    drawPanel();
+  }
+  // E beside a thing on the ground: into your bag, if nobody got there first
+  async function pickUpDrop(d) {
+    const it = ITEMS[d.item.id];
+    const fits = it && (d.item.uid || isGear(it) ? !game.bagFull() : game.count(d.item.id) > 0 || !game.bagFull());
+    if (!fits) { world.say('Your bag is full', 'hurt'); d.then(false); return; }
+    try {
+      const r = await api.dropAct({ action: 'take', id: d.id, at: standing() });
+      const x = r.item || d.item;
+      if (x.uid || isGear(ITEMS[x.id])) game.putBack(x); else game.addItem(x.id, x.n);
+      world.say(`Picked up ${d.name}`, 'note');
+      d.then(true);
+      game.saveNow();
+    } catch (err) { world.say(err.message, 'hurt'); d.then(false, /first|gone/i.test(err.message)); }
   }
   function toggleLand() {
     const on = !world.landMode;
@@ -1052,6 +1093,7 @@ function startGame(character) {
     if (switchAccount) { try { sessionStorage.setItem('ar.switch', '1'); } catch { /* blocked */ } }
     await Promise.resolve(game.saveNow()).catch(() => {});
     world?.stop();
+    gamepad.dispose();
     social?.dispose();
     await api.presenceLeave().catch(() => {});
     await api.signOut();
@@ -1724,7 +1766,8 @@ function startGame(character) {
     if (t('data-reset-points') != null) { ui.pending = {}; drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
     if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
-    if ((v = t('data-drop')) != null) { game.removeItem(v, 1); if (!game.entry(v)) ui.selected = null; return; }
+    if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
+    if ((v = t('data-drop-all')) != null) { dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
     if ((v = t('data-item')) != null) { ui.selected = ui.selected === v ? null : v; drawPanel(); return; }
     if ((v = t('data-mint')) != null) {
@@ -1827,6 +1870,12 @@ function startGame(character) {
 
   // painted now, behind the loading clouds, so the first look at the map or the bag doesn't stall
   try { warmMap(mapExtra.know); warmIcons([...(character.inventory || []).map((e) => e.id), ...Object.values(character.equipped || {}).map((e) => e?.id).filter(Boolean)]); } catch { /* only a head start */ }
+  // a gamepad: its buttons arrive as keys (Settings → Controls, the third box), its sticks go to the world
+  const gamepad = createGamepad({
+    windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
+    choosing: () => !!(ui.bindingControl || ui.binding),
+    onPad: (style) => showArea(`${style === 'ps' ? 'PlayStation' : 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
+  });
   world = startWorld($('world'), character, {
     game,
     view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics },
@@ -1841,12 +1890,17 @@ function startGame(character) {
     },
     // the player pressed Esc while the mouse was captured
     windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
+    pad: gamepad,
     // Esc while the mouse turns the camera only lets the mouse go (no window opens)
     onMouseFreed: () => { ui.freedAt = performance.now(); },
     onSaveLocation: (loc) => { character.location = { ...character.location, ...loc }; api.saveLocation(loc).catch(() => {}); },
     onEvent(type, data) {
       // an attack or spell you did: players close by see it (live.js)
       if (type === 'act') { liveRef?.act(data); return; }
+      // things on the ground: you picked one up, your animal or monster reached one, a monster dropped one
+      if (type === 'pickup') { pickUpDrop(data); return; }
+      if (type === 'drop-reach') { api.dropAct({ action: data.eat ? 'eat' : 'grab', id: data.id, at: standing() }).then(() => data.then(true), () => data.then(false)); return; }
+      if (type === 'drop-spill') { api.dropAct({ action: 'spill', id: data.id, x: data.x, y: data.y, z: data.z, place: data.place, at: standing() }).then((r) => data.then(r.drop), () => {}); return; }
       tutorial?.saw(type, data);
       journey?.saw(type, data);
       // the Colosseum's board, blows in a duel, sitting in the stands (see arenaui.js)
@@ -2192,7 +2246,9 @@ function startGame(character) {
           if (tsig !== torchSig) { spot.torches = character.torches || []; torchSig = tsig; }
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
-          if (r.preview) return; // the preview page has nobody else in it
+          // the preview page has nobody else in it (its drops are kept in this browser)
+          if (r.preview) { world.showDrops(await api.dropsAround(spot)); return; }
+          if (r.drops) world.showDrops(r.drops);
           // the game's owner made a change this game hasn't taken in (asked about once per change)
           if (r.rev > api.adminRevision() && r.rev !== revAsked) { revAsked = r.rev; adminTake?.(); }
           // (on the game's own server, who is near comes through the live connection instead)

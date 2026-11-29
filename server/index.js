@@ -19,12 +19,13 @@ const mail = require('./mail');
 const voice = require('./voice');
 const economy = require('./economy');
 const presence = require('./presence');
+const drops = require('./drops');
 const arena = require('./arena');
 const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '80kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -354,13 +355,18 @@ app.post('/api/presence', requireAccount, answer(async (body, acc) => {
   // and the Colosseum: your fights and challenges, a fight you watch, and who holds the No.1 medal
   const fights = await arena.status(acc, body).catch((e) => { console.error('arena:', e); return null; });
   if (fights?.champion) for (const p of r.players) p.medal = p.id === fights.champion.id;
+  // and the things lying on the ground close by (see server/drops.js)
+  const spot = require('../public/js/data/presence.mjs').cleanSpot(body);
+  const near = await drops.around(spot.place, spot.x, spot.z).catch((e) => { console.error('drops:', e); return null; });
   // on the game's own server, players near you come through the live connection instead
   if (liveServer) {
     if (fights) liveServer.hub.setChampion(fights.champion?.id ?? null);
     if (body.wantLive) r.server = LIVE.PATH;
   }
-  return { ...r, arena: fights };
+  return { ...r, arena: fights, ...(near ? { drops: near } : {}) };
 }));
+// Dropping things on the ground, and picking them up (see server/drops.js)
+app.post('/api/drops', requireAccount, answer((body, acc) => drops.act(acc, body)));
 
 // The Colosseum (see server/arena.js): the board, and challenging, answering, coming to fight, blows
 app.get('/api/arena', requireAccount, answer((body, acc) => arena.board(acc)));
@@ -390,6 +396,17 @@ async function requireSignedIn(req, res, next) {
   next();
 }
 app.get('/api/site/me', requireAccount, answer((body, acc) => site.me(acc)));
+// what a player says about themselves there, and a friend's page (server/profile.js)
+const profile = require('./profile');
+app.post('/api/site/profile', requireAccount, async (req, res) => {
+  const r = await profile.save(req.account, req.body || {});
+  res.status(r.banned ? 403 : r.error ? 400 : 200).json(r);
+});
+app.post('/api/site/picture', requireAccount, answer((body, acc) => profile.picture(acc, body)));
+app.get('/api/site/player/:name', requireAccount, async (req, res) => {
+  const r = await profile.friend(req.account, req.params.name);
+  res.status(r.error ? 403 : 200).json(r);
+});
 app.get('/api/support', requireSignedIn, answer((body, acc) => support.list(acc)));
 app.get('/api/support/thread', requireSignedIn, async (req, res) => {
   const r = await support.read(req.account, req.query || {});

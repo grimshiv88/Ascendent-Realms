@@ -17,11 +17,8 @@ const MAX_FIRES = 40;    // trees burning at once, at most
 const SCORCH_SECS = 60;
 // what burns (stone, ice and reeds in the water don't)
 const BURNS = new Set(Object.keys(BREAKABLE).filter((k) => k !== 'reeds'));
-// how tall each kind is drawn (trees.js), at scale 1; the blocker's own `height` (scenery.js) is
-// only the trunk you bump into: 5 × scale for big trees, 3.5 × scale for young ones, 1.2 × scale else
-const DRAWN = { pine: 15.5, snowpine: 15.5, oak: 10, swamp: 9, glow: 11, great: 40, young: 3.2, dead: 5.5, bush: 1.4, cactus: 2.5 };
-const BUMP = (kind) => (kind === 'young' ? 3.5 : BREAKABLE[kind]?.needs ? 5 : 1.2);
-const tallOf = (e) => (DRAWN[e.kind] || 3) * (e.height || BUMP(e.kind)) / BUMP(e.kind);
+// how tall it stands (scenery.js sets each tree's height to the tree as drawn)
+const tallOf = (e) => e.height || 3;
 
 // shared by every flame
 const coneGeo = new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0);

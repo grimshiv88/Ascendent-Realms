@@ -3,6 +3,7 @@
 import { h } from '../dom.js';
 import { session } from '../api.js';
 import { address } from '../app.js';
+import { termsAsk } from './terms.js';
 
 // `draw(me)` builds the page for the signed-in account and may return { el, leave }.
 // `needsGame` pages can't be used by an account the game itself won't let in yet.
@@ -14,6 +15,8 @@ export function accountPage(title, why, draw, { needsGame = true } = {}) {
   else if (!me) {
     el.append(h('h1', null, title), h('p', null, why),
       h('p', null, h('a.button', { href: address('signin', [], { next: location.hash.replace(/^#\/?/, '') }) }, 'Sign in')));
+  } else if (needsGame && me.needsTerms) {
+    el.append(h('h1', null, title), termsAsk());
   } else if (needsGame && me.limited) {
     el.append(h('h1', null, title), h('p', null, me.limited), h('p', null, 'Open the game to sort this out, or ', h('a', { href: address('support') }, 'write to the Support Team'), '.'));
   } else {
