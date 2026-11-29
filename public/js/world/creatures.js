@@ -681,6 +681,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
   }
 
+  // A pack's monsters are made one a frame (each body takes 10-45 ms to build: five at once was a
+  // stutter every time a pack turned up)
+  const toMake = [];
+  const later = (f) => toMake.push(f);
   function spawn(p) {
     for (let tries = 0; tries < 6; tries++) {
       const at = spot(p.x, p.z, SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN));
@@ -693,9 +697,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // goblins roam in small packs
       const n = Math.round(rand(...(kind.pack || [1, 1])));
       for (let i = 0; i < n; i++) {
-        const q = i ? spot(at.x, at.z, rand(2, 5)) : at;
-        if (!q) continue;
-        share(make(pick.id, i ? levelFor(q.x, q.z) : level, q.x, q.y, q.z, pick.stage ? { stage: pick.stage, title: pick.title } : {}));
+        later(() => {
+          const q = i ? spot(at.x, at.z, rand(2, 5)) : at;
+          if (q) share(make(pick.id, i ? levelFor(q.x, q.z) : level, q.x, q.y, q.z, pick.stage ? { stage: pick.stage, title: pick.title } : {}));
+        });
       }
       return;
     }
@@ -715,14 +720,16 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const pack = ++packs;
     const n = Math.round(rand(3, 5));
     for (let i = 0; i < n; i++) {
-      const level = levelFor(at.x, at.z);
-      const id = evolveFor(i === 0 ? lead : pickOne(kinds), level).id;
-      const q = i ? spot(at.x, at.z, rand(3, 7), Math.random() * 6.28) : at;
-      if (!q) continue;
-      const m = share(make(id, level, q.x, q.y, q.z, { state: 'lurk', pack }));
-      m.heading = Math.atan2(p.x - q.x, p.z - q.z);
-      m.tag.sprite.visible = false;
-      m.body.scale.y = 0.72; // crouched low in the grass
+      later(() => {
+        const level = levelFor(at.x, at.z);
+        const id = evolveFor(i === 0 ? lead : pickOne(kinds), level).id;
+        const q = i ? spot(at.x, at.z, rand(3, 7), Math.random() * 6.28) : at;
+        if (!q) return;
+        const m = share(make(id, level, q.x, q.y, q.z, { state: 'lurk', pack }));
+        m.heading = Math.atan2(p.x - q.x, p.z - q.z);
+        m.tag.sprite.visible = false;
+        m.body.scale.y = 0.72; // crouched low in the grass
+      });
     }
   }
   // the whole pack charges at once
@@ -947,6 +954,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   function update(dt, t) {
     const p = getPlayer();
+    if (toMake.length) toMake.shift()();
     spawnTimer -= dt;
     nowT = t;
     const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast && !m.kind.sea);
@@ -1299,7 +1307,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       for (const m of list) { if (m.dead || !m.kind.animal || m.kind.aggressive) continue; const d = Math.hypot(m.x - x, m.z - z) - m.radius; if (d < bd) { bd = d; best = m; } }
       return best;
     },
-    clear() { for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
+    clear() { toMake.length = 0; for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
     // put a monster somewhere on purpose (cave guards, cave dwellers, bosses)
     // (`extra.y`: stand on the floor at that height, such as a floor of a castle's keep; it then keeps
     //  to that floor, and only fights someone on it)

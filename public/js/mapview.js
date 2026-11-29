@@ -912,6 +912,20 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
   let asked = null;
   const places = placesWithPositions().filter((p) => !p.cave);
   let alive = true, last = 0;
+  // a city's plan, drawn once at the minimap's scale and then copied in (drawing its thousand-odd
+  // houses afresh 20 times a second was most of the minimap's cost, every frame you were in a city)
+  const plans = new Map();
+  const planOf = (pl, k) => {
+    let c = plans.get(pl.id);
+    if (!c) {
+      const D = Math.ceil((CITY_R + 30) * 2 * k);
+      c = document.createElement('canvas');
+      c.width = c.height = D;
+      drawCityPlan(c.getContext('2d'), pl, (x, z) => [D / 2 + (x - pl.x) * k, D / 2 + (z - pl.z) * k], k, 1, false);
+      plans.set(pl.id, c);
+    }
+    return c;
+  };
 
   // (drawn 20 times a second, not every frame: plenty for a map, and lighter on the game)
   function frame(t) {
@@ -934,7 +948,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       ground.draw(ctx, (g) => [...at(g.x0, g.z0), (g.x1 - g.x0) * k, (g.z1 - g.z0) * k]);
       // in or near a city: its plan
       const know = extra.know || null;
-      for (const pl of places) if (pl.city && named(know, pl) && Math.hypot(pl.x - p.x, pl.z - p.z) < CITY_R + SPAN / 2) drawCityPlan(ctx, pl, at, k, 1, false);
+      for (const pl of places) if (pl.city && named(know, pl) && Math.hypot(pl.x - p.x, pl.z - p.z) < CITY_R + SPAN / 2) { const c = planOf(pl, k), [x, y] = at(pl.x, pl.z); ctx.drawImage(c, x - c.width / 2, y - c.height / 2); }
       ctx.font = '600 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
       for (const pl of places) {
         const [x, y] = at(pl.x, pl.z);

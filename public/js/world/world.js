@@ -13,7 +13,8 @@ import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
 import { buildHomeTown } from './hometown.js';
-import { buildCity, buildVillage, setCityDetail } from './city.js';
+import { buildCitySteps, buildVillage, setCityDetail } from './city.js';
+import { finish } from './merge.js';
 import { GUILD_HALL_LEVEL } from '../data/guildcard.mjs';
 import { buildInterior } from './interiors.js';
 import { mayEnterCastle, castleDay } from '../data/interiors.mjs';
@@ -129,6 +130,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   canvas.addEventListener('webglcontextrestored', () => { clearTimeout(glLost); glLost = null; onEvent?.('graphicsBack'); });
 
   const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = false; // (the world itself never moves: see freezeStill in merge.js)
   scene.fog = new THREE.FogExp2(HORIZON, quality.fog);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 40000);
   // the lamps, fires and glows near you share a few real lights (see lightpool.js)
@@ -554,7 +556,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     traderSaid = t;
     say(`The Pearl Trader greets you. Press ${keyName(codeFor('interact'))} to trade`, 'note');
   }
-  function updateSites(x, z) {
+  // A city takes seconds to build, so it is started while you are still CITY_EARLY m off and built a
+  // few milliseconds a frame (stepCityJobs) until it is done. Whatever is left when you come within
+  // 1000 m (a fast flight, a portal) is finished at once. Turn back and the unfinished city is dropped.
+  const CITY_EARLY = 1600, CITY_JOB_MS = 4;
+  function stepCityJobs() {
+    const s = sites.find((q) => q.job);
+    if (!s) return;
+    const t0 = performance.now();
+    let r;
+    do r = s.job.next(); while (!r.done && performance.now() - t0 < CITY_JOB_MS);
+    if (r.done) { s.ready = r.value; s.job = null; }
+  }
+  // `early`: from the walk (every half second), when a far city may be started a step at a time
+  function updateSites(x, z, early = false) {
     seaCities.update(x, z, creatures);
     updatePortals(x, z);
     updateCastles(x, z);
@@ -562,8 +577,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     updateStrongholds(x, z);
     for (const s of sites) {
       const d = Math.hypot(x - s.place.x, z - s.place.z);
+      if (s.place.city && !s.built) {
+        if (d > CITY_EARLY + 200) { s.job = s.ready = null; continue; }
+        if (d >= 1000) { if (early && !s.job && !s.ready && d < CITY_EARLY) s.job = buildCitySteps(s.place, { home: homeOf() }); continue; }
+      }
       if (d < 1000 && !s.built) {
-        s.built = s.place.cave ? buildCave(s.place) : s.place.city ? buildCity(s.place, { home: homeOf() }) : s.place.village ? buildVillage(s.place) : buildHomeTown(s.place);
+        s.built = s.place.cave ? buildCave(s.place) : s.place.city ? s.ready || finish(s.job || buildCitySteps(s.place, { home: homeOf() })) : s.place.village ? buildVillage(s.place) : buildHomeTown(s.place);
+        s.job = s.ready = null;
         s.built.group.name ||= s.place.id || 'place';
         if (!s.place.cave) addCamBlocks(s.built.group); // (a cave mouth's rock has its own camera rules)
         scene.add(s.built.group);
@@ -4156,6 +4176,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!depth && !inside) {
       land.update(pos.x, pos.z);
       plots.update(pos.x, pos.z);
+      stepCityJobs();
     }
     land.animate(t);
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
@@ -4209,7 +4230,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (depth) here = `${depth.cave.name} · ${Math.max(0, Math.round(-pos.y))} m down`;
       else if (inside) here = inside.shop.name;
       else {
-        updateSites(pos.x, pos.z);
+        updateSites(pos.x, pos.z, true);
         husbandry.updateFarms(pos.x, pos.z);
         checkHorseGuide();
         oil?.update(pos.x, pos.z);
