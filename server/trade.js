@@ -11,9 +11,7 @@ const P = require('../public/js/data/presence.mjs');
 const characters = require('./characters');
 
 const KEY = 'trades';
-const { BAG_SLOTS, BAG_MAX } = require('../public/js/data/items.mjs');
-// a character's bag size: 30 slots plus any bag upgrades bought in the Shop
-const slotsOf = (ch) => BAG_SLOTS + Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, Number(ch?.bagExtra) || 0));
+const { bagSlotsOf: slotsOf } = require('../public/js/data/items.mjs');
 
 const account = (id) => db.get('SELECT id, username FROM accounts WHERE id = ?', id);
 const byName = (name) => db.get('SELECT id, username FROM accounts WHERE lower(username) = lower(?)', String(name || '').trim());

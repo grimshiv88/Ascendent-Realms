@@ -109,7 +109,9 @@ async function friends(me) {
 }
 
 // News since message `after`: the general chat, your private chats, and your friends
-async function poll(me, after) {
+// `acc` (the account's row) lets the owner and the admins who handle reports hear of new bans
+// for bad words in the game itself
+async function poll(me, after, acc = null) {
   await db.run('UPDATE accounts SET last_seen = ? WHERE id = ?', Date.now(), me);
   after = Math.max(0, Number(after) || 0);
   // the rooms you're in have their own private chats
@@ -137,15 +139,21 @@ async function poll(me, after) {
   const a = ann ? JSON.parse(ann.data) : null;
   // gifts and pet orders from the realm's keepers, monster attacks, great beasts brought back (server/gifts.js)
   const world = await require('./gifts').forGame(me).catch(() => ({}));
-  return { messages, rooms: rc.map((r) => r.label), announcement: a && a.until > Date.now() ? { text: a.text, at: a.at } : null, ...world, ...(await friends(me)) };
+  const watch = acc && require('./staff').access(acc)?.perms.includes('reports');
+  const monitor = watch ? await require('./moderation').latest() : undefined;
+  return { messages, monitor, rooms: rc.map((r) => r.label), announcement: a && a.until > Date.now() ? { text: a.text, at: a.at } : null, ...world, ...(await friends(me)) };
 }
 
 // Send to the general chat, or to a friend by username
 async function send(me, body) {
-  const said = S.cleanText(body.text);
+  const acc = await db.get('SELECT id, username, email, email_verified, banned_until, muted_until FROM accounts WHERE id = ?', me);
+  if (!acc) return { error: 'Please sign in again.' };
+  if (acc.muted_until > Date.now()) return { error: `You can't chat right now (muted by the game's owner for ${Math.ceil((acc.muted_until - Date.now()) / 60000)} more minute(s)).` };
+  // a strong bad word is a strike: the message isn't sent and the player is banned (server/moderation.js)
+  const mod = await require('./moderation').check(acc, body.text, 'chat');
+  if (mod.banned) return { error: mod.banned, banned: true };
+  const said = mod.text;
   if (!said) return { error: 'Write something first.' };
-  const muted = await db.get('SELECT muted_until FROM accounts WHERE id = ?', me);
-  if (muted && muted.muted_until > Date.now()) return { error: `You can't chat right now (muted by the game's owner for ${Math.ceil((muted.muted_until - Date.now()) / 60000)} more minute(s)).` };
   // those who have had the cults' call can't speak of it
   const text = await cults.censor(me, said);
   const now = Date.now();
