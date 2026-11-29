@@ -1,5 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
-import { RACES } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace } from './data/game-data.mjs';
+import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
@@ -45,7 +46,8 @@ import { uniqueAbility, uniqueTier } from './data/unique.mjs';
 import { challengeBar } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
-import { gameTime as realmTime, DAY_TEXT } from './data/clock.mjs';
+import { gameTime as realmTime, DAY_TEXT, now as realmNow } from './data/clock.mjs';
+import { createDeathScreen } from './deathscreen.js';
 import { placesWithPositions } from './data/world-layout.mjs';
 import { createSocial } from './social.js';
 import { createGifts } from './gifts.js';
@@ -65,7 +67,7 @@ import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FI
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
-import { UNDYING_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge } from './data/life.mjs';
+import { UNDYING_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
 import { renderFamily } from './familyui.js';
@@ -568,7 +570,18 @@ function startGame(character) {
     });
   }
   function setLands(list) { ui.myPlots = list.filter((p) => p.mine); ui.otherPlots = list.filter((p) => !p.mine); world.setLands(list); }
-  const loadHomes = () => api.homeList().then((r) => { ui.homes = r.homes || []; world?.setHomes(ui.homes); }).catch(() => {});
+  const loadHomes = () => api.homeList().then((r) => setHomes(r.homes || [])).catch(() => {});
+  // everyone's houses (signs on their doors), and your own social class from the ones you keep
+  // (data/standing.mjs: its perks are cheaper shops, more EXP, and for Nobles a skill of their own)
+  function setHomes(list) {
+    ui.homes = list;
+    world?.setHomes(list);
+    const was = character.social;
+    character.social = socialClass(character, list.filter((h) => h.mine)).tier;
+    if (was && was !== character.social) showArea(`Your social class is now ${SOCIAL_NAME[character.social]}.`);
+    drawSkillBar();
+  }
+  setInterval(() => { if (ui.homes) setHomes(ui.homes); }, 60000); // (a week of keeping can end while you play)
   const loadCaves = () => api.caveList().then((r) => { ui.caves = r.caves || []; }).catch(() => {});
   // the Bank and oil (see bankui.js and data/economy.mjs)
   const takeWells = (list) => { ui.wells = list || []; world?.setWells(ui.wells); if (ui.well) ui.well = ui.wells.find((w) => w.id === ui.well.id) || ui.well; };
@@ -811,91 +824,32 @@ function startGame(character) {
     drawPanel();
     overlay.classList.remove('hidden');
   };
-  // A death: it costs one of your 3 lives and you wake at the nearest shrine, or, with none left
-  // (or of old age below level 250), it is final (see data/life.mjs).
-  // The screen turns grey at once with the news and the lives left; the heavy work of moving you
-  // to the shrine (building its town and land) happens only after that has been drawn, behind a
-  // dark screen, so the moment of death never freezes the game. Then you stand up again by yourself.
-  function died(by, cause) {
+  // A death: you wake at the nearest shrine after a wait (30 minutes, kept by the server). No death
+  // is final, not even old age (see data/life.mjs and deathscreen.js).
+  async function died(by, cause) {
     const out = game.die(cause);
-    if (!out.rise) { fallen(by); return; }
     if (!overlay.classList.contains('hidden')) closePanel();
     world?.releaseMouse();
-    const what = cause === 'age' ? 'Your body gave out to old age.'
-      : cause === 'fall' ? 'You fell from too high.'
-      : cause === 'drown' ? 'You drowned.'
-      : cause === 'fire' ? 'You burned to death in a campfire.'
-      : `You were killed by ${cause === 'monster' && !/^the /i.test(by) ? 'a ' : ''}${esc(by)}.`;
-    const lives = out.free
-      ? (out.renewed ? `Past level ${UNDYING_LEVEL}, death cannot hold you: the shrine renews you at the age of ${RENEW_AGE}.` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>No life lost.</b>`)
-      : `<b class="death-lives">${out.livesLeft} ${out.livesLeft === 1 ? 'life' : 'lives'} left</b>${out.livesLeft === 1 ? '<br><small>The next death will be your last.</small>' : ''}`;
-    showDeathScreen(what, lives);
+    const what = deathWords(by, cause);
+    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
+      + (!out.waitMs ? `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`
+        : `<b class="death-lives">You must rest ${Math.round(out.waitMs / 60000)} minutes before you play again.</b>`);
+    // the server starts the wait (a player's killing blow has already started it there)
+    let until = out.waitMs ? realmNow() + out.waitMs : 0;
+    try {
+      const r = await api.died({ cause, by: String(by || '').slice(0, 40) });
+      if (Number.isFinite(r?.downUntil)) until = r.downUntil;
+    } catch { /* offline: the wait is kept here until the next save */ }
+    character.downUntil = until || null;
+    deathScreen.died(what, note, until, realmNow);
   }
-  const DEATH_GREY_MS = 3000; // how long the grey screen shows before you are carried to the shrine
-  const DEATH_LOAD_MS = 2500; // the most time spent building the shrine's land before you stand up
-  let deathScreen = null;
-  function showDeathScreen(what, lives) {
-    deathScreen?.remove();
-    const el = deathScreen = document.createElement('div');
-    el.id = 'death-screen';
-    el.setAttribute('role', 'alert');
-    el.innerHTML = `
-      <div class="death-box">
-        <h2>You died</h2>
-        <p>${what}</p>
-        <p>${lives}</p>
-        <p class="death-wait">Respawning in <span data-count>${Math.ceil(DEATH_GREY_MS / 1000)}</span>…</p>
-      </div>`;
-    document.body.append(el);
-    document.body.classList.add('player-dead');
-    const count = el.querySelector('[data-count]');
-    const wait = el.querySelector('.death-wait');
-    const t0 = performance.now();
-    const tick = setInterval(() => { count.textContent = Math.max(1, Math.ceil((DEATH_GREY_MS - (performance.now() - t0)) / 1000)); }, 250);
-    setTimeout(() => {
-      clearInterval(tick);
-      el.classList.add('dark'); // fade to a dark screen, then do the heavy work behind it
-      wait.textContent = 'Waking at the shrine…';
-      setTimeout(() => requestAnimationFrame(() => {
-        const where = world?.riseAtShrine();
-        wait.textContent = `Waking at the shrine of ${where || 'the nearest town'}…`;
-        drawHud();
-        const s0 = performance.now();
-        const build = () => {
-          if (deathScreen !== el) return;
-          const left = world?.catchUpLand(24) || 0;
-          if (left > 0 && performance.now() - s0 < DEATH_LOAD_MS) { requestAnimationFrame(build); return; }
-          world?.stand();
-          document.body.classList.remove('player-dead');
-          el.classList.add('gone');
-          setTimeout(() => { el.remove(); if (deathScreen === el) deathScreen = null; }, 700);
-        };
-        requestAnimationFrame(build);
-      }), 450);
-    }, DEATH_GREY_MS);
-  }
-  // Death is final: the character is gone. Only the Unique Skill passes on to the next one.
-  async function fallen(by) {
-    game.saveNow?.();
-    let kept = character.uniqueSkill;
-    try { const r = await api.fall(); kept = r.kept?.uniqueSkill || kept; } catch { /* still show the screen */ }
-    world?.releaseMouse();
-    overlay.dataset.panel = 'fallen';
-    overlay.innerHTML = `
-      <div class="status-window welcome-window fallen-window" role="dialog" aria-label="You have fallen">
-        <h2>You have fallen</h2>
-        <p>${esc(character.name)} was defeated by a ${esc(by)} at level ${character.level}.</p>
-        <p>Your journey begins again from the very start: you will be born anew, into a new family, as whatever life gives you.</p>
-        <p>Your Unique Skill stays with you: <b>${esc(kept?.name || '')}</b>.</p>
-        ${character.pact === 'dark' ? '<p>You served the dark and die a <b>sinner</b>. Your next life begins weaker.</p>' : character.pact === 'holy' ? '<p>You die in the Light. Your next life begins <b>stronger</b>.</p>' : ''}
-        ${(character.children || []).length ? `<p>Or be <b>reborn as one of your children</b>, a child of 4 in your family's house:</p>
-          <p>${character.children.map((k, i) => `<button type="button" class="gold-button small" data-rebirth="${i}">${esc(k.name)} (${esc(RACES[k.race]?.name || k.race)})</button>`).join(' ')}</p>` : ''}
-        <button type="button" class="gold-button" data-begin-again>Begin again</button>
-      </div>`;
-    overlay.classList.remove('hidden');
-    overlay.querySelector('[data-begin-again]').addEventListener('click', () => location.reload());
-    for (const b of overlay.querySelectorAll('[data-rebirth]')) b.addEventListener('click', () => { try { sessionStorage.setItem('ar.rebirth', b.dataset.rebirth); } catch { /* blocked */ } location.reload(); });
-  }
+  const deathWords = (by, cause) => (cause === 'age' ? 'Your body gave out to old age.'
+    : cause === 'fall' ? 'You fell from too high.'
+    : cause === 'drown' ? 'You drowned.'
+    : cause === 'fire' ? 'You burned to death in a campfire.'
+    : cause === 'player' ? `You were slain by <b>${esc(by)}</b>.`
+    : `You were killed by ${cause === 'monster' && !/^the /i.test(by) ? 'a ' : ''}${esc(by)}.`);
+  const deathScreen = createDeathScreen({ world: () => world, onStood: () => { character.downUntil = null; drawHud(); } });
   const closePanel = () => {
     const was = overlay.classList.contains('hidden') ? '' : overlay.dataset.panel;
     if (overlay.dataset.panel === 'power') ui.powers = [];
@@ -1005,6 +959,25 @@ function startGame(character) {
       drawHud();
     } catch (err) { ui.bounty = { ...(ui.bounty || {}), message: err.message }; }
     drawPanel();
+  });
+  // the Guild writes you anew as another class or race (data/standing.mjs); the game then loads the
+  // character again, so every window, your body and your stats are the new ones
+  overlay.addEventListener('submit', async (e) => {
+    if (!e.target.matches('[data-change-form]')) return;
+    e.preventDefault();
+    const [k, v] = [...new FormData(e.target)][0] || [];
+    const to = k === 'cls' ? CLASSES[v]?.name : RACES[v]?.name;
+    if (!to || !confirm(`Become ${/^[aeiou]/i.test(to) ? 'an' : 'a'} ${to} for ${moneyWords(k === 'cls' ? CLASS_CHANGE : RACE_CHANGE)}? You can't change again for 7 days.`)) return;
+    try {
+      await game.saveNow(); // (so the Guild sees your latest coins)
+      await api.changeSelf({ [k]: v });
+      if (k === 'cls') changeClass(character, v); else changeRace(character, v); // (any save before the reload keeps the change)
+      character.coins -= k === 'cls' ? CLASS_CHANGE : RACE_CHANGE;
+      character.changedAt = Date.now();
+      ui.questMsg = `The scribes write your new name in the Guild's book: you are now ${/^[aeiou]/i.test(to) ? 'an' : 'a'} ${to}. The realm remakes you…`;
+      drawPanel();
+      setTimeout(() => location.reload(), 2500);
+    } catch (err) { ui.questMsg = err.message; drawPanel(); }
   });
   // Settings: the email and 2-step sign-in
   const acctDo = async (fn) => {
@@ -1402,8 +1375,22 @@ function startGame(character) {
           await game.saveNow(); // so the server sees your latest coins
           const r = await api.homeBuy(ui.estateCity.id, v);
           game.setCoins(r.coins);
-          ui.homes = r.homes; world?.setHomes(r.homes);
-          ui.estateMsg = 'The house is yours! Its sign now shows your name.';
+          setHomes(r.homes);
+          ui.estateMsg = 'The house is yours! Its sign now shows your name. Its first week of upkeep is paid.';
+        } catch (err) { ui.estateMsg = err.message; }
+        ui.estateBusy = false; drawPanel();
+      })();
+      return;
+    }
+    if ((v = t('data-home-upkeep')) != null && ui.estateCity) {
+      ui.estateBusy = true; drawPanel();
+      (async () => {
+        try {
+          await game.saveNow();
+          const r = await api.homeUpkeep(ui.estateCity.id, v, 1);
+          game.setCoins(r.coins);
+          setHomes(r.homes);
+          ui.estateMsg = 'Upkeep paid for another week.';
         } catch (err) { ui.estateMsg = err.message; }
         ui.estateBusy = false; drawPanel();
       })();
@@ -1850,17 +1837,28 @@ function startGame(character) {
           // a move the server refused (further than anyone could go): back where the server has you
           onFix: (m) => world?.putBack(m.x, m.y, m.z),
           onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
+          onFight: (m) => world?.fightNews(m),
         });
         liveRef = live;
-        let bodyAt = 0;
+        // fights between players out in the wild go through this connection (data/pvp.mjs)
+        world?.setPvp({ hit: (b) => live.hit(b) });
+        let bodyAt = 0, wild = null;
         setInterval(() => {
           if (!world || document.visibilityState === 'hidden') return;
           const spot = world.presence();
           const ring = arena?.place();
           if (ring) spot.place = ring;
           // (your look is checked for changes once a second: new gear shows to others in a moment)
-          if (performance.now() - bodyAt > 1000) { bodyAt = performance.now(); live.body(myBody()); }
+          if (performance.now() - bodyAt > 1000) {
+            bodyAt = performance.now(); live.body(myBody());
+            // stepping out past the safe ground (or back in): say so once
+            const fight = world.fightingGround;
+            if (wild !== null && fight !== wild) showArea(fight ? 'You left the safe ground: out here other players can attack you.' : 'Safe ground: no player can hurt you here.');
+            wild = fight;
+            document.body.classList.toggle('pvp-ground', fight);
+          }
           live.update(spot);
+          live.hp(character.hp ?? game.stats().hp);
         }, 25);
         return;
       }
@@ -2033,11 +2031,11 @@ function startGame(character) {
   const loadCityGates = () => api.cityGates().then((r) => { world?.setCityGates(r.raised); world?.setCeremonies(r.ceremonies || []); }).catch(() => {});
   loadCityGates();
   setInterval(loadCityGates, 60000);
-  // death is final, so warn when HP runs low
+  // a death costs 30 minutes, so warn when HP runs low
   let warnedAt = 0;
   setInterval(() => {
     const max = game.stats().hp, hp = character.hp ?? max;
-    if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Death is final: heal or run', 'hurt'); }
+    if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
   createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list });
@@ -2070,6 +2068,8 @@ function startGame(character) {
   if (ui.tutorialDue && !character.journey) game.setJourney({ seen: [], off: false });
   runJourney();
   openPanel('welcome');
+  // back before a death's wait is over: lying at the shrine, with the countdown again
+  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the shrine after your death.', character.downUntil, realmNow);
   // the loading clouds stay up until the world has caught up (see world.settle)
   return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }

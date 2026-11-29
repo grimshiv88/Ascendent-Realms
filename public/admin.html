@@ -730,7 +730,7 @@ function drawCard(p) {
           <dt>Coins</dt><dd>${c.coins} Copper</dd>
           <dt>EXP</dt><dd>${c.exp}</dd>
           <dt>HP · SP</dt><dd>${c.hp ?? "—"} · ${c.sp ?? "—"}</dd>
-          <dt>Lives left</dt><dd>${c.livesLeft ?? 3} <span class="quiet">(this is life number ${c.lives})</span></dd>
+          <dt>Life</dt><dd>number ${c.lives}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
@@ -742,6 +742,7 @@ function drawCard(p) {
         <div class="row" style="margin-top:10px">
           <button type="button" data-act="heal" data-need="heal edit">Heal fully</button>
           ${c.child ? '<button type="button" data-act="skipchild" data-need="edit">Skip childhood</button>' : ''}
+          ${c.downUntil ? '<button type="button" data-act="wake" data-need="edit">End the death wait</button>' : ''}
         </div>
       </div>
 
@@ -754,7 +755,6 @@ function drawCard(p) {
           <label>Level <input name="level" type="number" min="1" max="10000" placeholder="${c.level}"></label>
           <label>EXP <input name="exp" type="number" min="0" placeholder="${c.exp}"></label>
           <label>Unspent points <input name="points" type="number" min="0" placeholder="${c.unspentPoints || 0}"></label>
-          <label>Lives left <input name="lives" type="number" min="0" placeholder="${c.livesLeft ?? 3}"></label>
           <label>Extra HP <input name="extraHp" type="number" min="0" placeholder="${c.extraHp || 0}"></label>
         </div>
         <h3 style="margin-top:10px">Stats</h3>
@@ -849,12 +849,11 @@ function drawCard(p) {
       <p class="quiet">Every life they lose is kept here (from now on). Change one, or bring them back to it: it becomes their character again with at least 1 life, and the life they have now is kept here instead.</p>
       ${p.pastLives.lives.length ? `<div class="tablewrap"><table><thead><tr><th>Lost</th><th>Character</th><th>Change it</th><th></th></tr></thead><tbody>${p.pastLives.lives.map((l) => `<tr>
         <td class="quiet">${when(l.at)}<br>${esc(l.cause || '')}</td>
-        <td><b>${esc(l.name)}</b><br><span class="quiet">Lv ${l.level} ${esc(nice(l.race))} ${esc(nice(l.cls))} · ${l.coins} Copper · ${l.livesLeft ?? '?'} lives${l.unique ? ` · ${esc(l.unique)}` : ''}</span></td>
+        <td><b>${esc(l.name)}</b><br><span class="quiet">Lv ${l.level} ${esc(nice(l.race))} ${esc(nice(l.cls))} · ${l.coins} Copper${l.unique ? ` · ${esc(l.unique)}` : ''}</span></td>
         <td><form data-form="life" data-life="${l.id}" class="row">
           <input name="name" placeholder="Name" maxlength="24" style="flex:1 1 90px">
           <input name="level" type="number" min="1" placeholder="Level" style="flex:0 0 80px">
           <input name="coins" type="number" min="0" placeholder="Coins" style="flex:0 0 90px">
-          <input name="lives" type="number" min="0" placeholder="Lives" style="flex:0 0 70px">
           <select name="race"><option value="">Race</option>${catalogue.allRaces.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
           <select name="cls"><option value="">Class</option>${catalogue.classes.map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
           <button type="submit">Save</button></form></td>
@@ -949,6 +948,7 @@ $('pcard').addEventListener('click', async (e) => {
     return change('api/admin/staff', { perms: [] }, `${name} is not an admin any more.`);
   }
   if (a === 'heal') return change('api/admin/edit', { heal: true }, `${name} is healed.`);
+  if (a === 'wake') return change('api/admin/edit', { wake: true }, `${name} may play again now. An open game stands them up within a minute (or when they next come in).`);
   if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the shrine.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
   if (a === 'unban') return change('api/admin/ban', { lift: true }, `${name}'s ban was lifted.`);
   if (a === 'unmute') return change('api/admin/mute', { lift: true }, `${name} can chat again.`);
@@ -964,7 +964,7 @@ $('pcard').addEventListener('submit', async (e) => {
   const v = (k) => f.elements[k]?.value.trim();
   if (kind === 'numbers') {
     const body = {};
-    for (const k of ['coins', 'addCoins', 'level', 'exp', 'points', 'lives', 'extraHp']) if (v(k)) body[k] = Number(v(k));
+    for (const k of ['coins', 'addCoins', 'level', 'exp', 'points', 'extraHp']) if (v(k)) body[k] = Number(v(k));
     const stats = [...f.elements].filter((el) => el.name?.startsWith('stat_') && el.value.trim());
     if (!Object.keys(body).length && !stats.length) return say('Type a number in a box first.');
     try {
@@ -985,7 +985,7 @@ $('pcard').addEventListener('submit', async (e) => {
   if (kind === 'life') {
     const body = { life: Number(f.dataset.life) };
     for (const k of ['name', 'race', 'cls']) if (v(k)) body[k] = v(k);
-    for (const k of ['level', 'coins', 'lives']) if (v(k)) body[k] = Number(v(k));
+    for (const k of ['level', 'coins']) if (v(k)) body[k] = Number(v(k));
     change('api/admin/life/edit', body, 'The past life was changed.');
   }
   if (kind === 'gift') {

@@ -710,6 +710,9 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 #minimap .mm-n { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); font: 700 0.75rem 'Cinzel', serif; color: #f5c84c; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #hud { z-index: 2; }
 @media (max-width: 700px) { #minimap { width: 110px; height: 110px; top: 60px; } }
+/* out past the safe ground, where other players may attack (data/pvp.mjs): a small red sign under the minimap */
+body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 220px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+@media (max-width: 700px) { body.pvp-ground #game::after { top: 174px; width: 110px; } }
 .device-accounts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .device-accounts li { padding: 8px 10px; border: 1px solid rgba(200, 146, 26, 0.4); border-radius: 4px; background: rgba(0, 0, 0, 0.3); font-size: 0.9rem; }
 .device-accounts small { color: #b9ab8a; }
@@ -760,6 +763,9 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sk-name { flex: 1; display: grid; }
 .sk-icon { font-size: 1.5rem; width: 34px; text-align: center; }
 .sk-cost { display: block; color: #8fb7ff; }
+.sk-el { display: block; color: #b9ab8a; }
+.sk-el-own { color: #8fe08f; }
+.sk-el-opposite { color: #ff8a7a; }
 .sk-desc { display: block; margin-top: 2px; font-style: italic; color: #d8cba8; line-height: 1.35; }
 .sk-desc[hidden] { display: none; }
 .sk-name:has([data-desc]), .power-card:has([data-desc]) { cursor: pointer; }
@@ -1298,6 +1304,7 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
   /* a window is open: the friends buttons step aside so they don't sit over its tabs */
   #game:has(#overlay:not(.hidden)) #social-top { display: none; }
   #minimap { width: 96px; height: 96px; top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
+  body.pvp-ground #game::after { width: 96px; top: calc(max(12px, env(safe-area-inset-top)) + 152px); }
 }
 /* A phone on its side: little height, so the chat button sits low on the left (not over the
    status card) and the round buttons shrink a little */

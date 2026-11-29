@@ -5,6 +5,7 @@ import { SPELLS, spellName, darkSpells, spellRank, spellCategory, spellText } fr
 import { DARK_SPELL_EVERY } from './data/cults.mjs';
 import { keyName, codeFor } from './data/controls.mjs';
 import { uniqueAbility, nextTierLevel, TIER_NAMES, UNBOUND_LEVEL } from './data/unique.mjs';
+import { affinity, affinityTag } from './data/elements.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // the longer description (what it looks like, when to use it): hidden under the numbers until you
@@ -24,7 +25,9 @@ if (typeof document !== 'undefined') {
     more.nextElementSibling.hidden = !open;
   });
 }
-const what = (sk) => `${esc(sk.text)}${descHtml(sk.desc)} <span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>`;
+// how strong its element is in your hands (data/elements.mjs): yours, another's, or the opposite
+const elTag = (c, el) => { const t = c && affinityTag(c, el); return t ? ` <span class="sk-el sk-el-${affinity(c, el)}">${esc(el)}: ${esc(t)}</span>` : ''; };
+const what = (sk, c) => `${esc(sk.text)}${descHtml(sk.desc)} <span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
 // the kind of a skill, from defence to attack (data/skills.mjs SKILL_CATEGORIES)
 const kindTag = (sk) => { const k = SKILL_CATEGORIES.find((x) => x.id === skillCategory(sk)); return k ? ` <em class="forged-tag">${k.icon} ${esc(k.name)}</em>` : ''; };
 
@@ -92,13 +95,13 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
   const stored = known.filter((id) => !c.skillBar.some((b) => b.id === id));
   const tag = (id) => (fromGear.includes(id) ? ' <em class="forged-tag">gear</em>' : !known.includes(id) ? ' <em class="forged-tag">gear not worn</em>' : '');
   const bar = c.skillBar.length ? c.skillBar.map((b) => { const sk = SKILLS[b.id]; return `
-    <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(b.id)}${kindTag(sk)}${rankTag(sk.rank)}</b><small>${what(sk)}</small></span>
+    <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(b.id)}${kindTag(sk)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
       <button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
       <button type="button" class="link-button" data-store="${b.id}">Store</button></div>`; }).join('')
     : '<p class="bag-hint">No skills ready yet. Your first comes at level ${UPGRADE_EVERY}.</p>';
   // stored skills, sorted by kind from defence to attack, the strongest first in each
   const kept = stored.length ? byCategory(stored).map((k) => `<p class="bag-hint sk-kind">${k.icon} <b>${esc(k.name)}</b></p>` + k.skills.map((id) => { const sk = SKILLS[id]; return `
-    <div class="sk-row" ${rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name)}><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(id)}${rankTag(sk.rank)}</b><small>${what(sk)}</small></span>
+    <div class="sk-row" ${rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name)}><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(id)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
       <button type="button" class="gold-button small" data-ready="${id}" ${c.skillBar.length >= SKILL_BAR ? 'disabled title="Store a ready skill first"' : ''}>Get ready</button></div>`; }).join('')).join('')
     : '<p class="bag-hint">Skills you aren\'t using wait here. Nothing stored.</p>';
   el.innerHTML = `
@@ -147,7 +150,7 @@ function spellsHtml(game) {
       : `<button type="button" class="gold-button small" data-spell="${id}" ${st.spells.length >= st.slots ? 'disabled title="Your staff is full: detach one first"' : ''}>Attach</button>`;
     const k = SKILL_CATEGORIES.find((x) => x.id === spellCategory(sp));
     return `<div class="sk-row" ${rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c))}><span class="sk-icon">${dark ? '🌑' : '✨'}</span><span class="sk-name"><b>${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''} <em class="forged-tag">${k.icon} ${esc(k.name)}</em>${rankTag(spellRank(sp))}</b>
-      <small>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}${descHtml(sp.desc)} <span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span></small></span>${btn}</div>`;
+      <small>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}${descHtml(sp.desc)} <span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span>${elTag(c, sp.element)}</small></span>${btn}</div>`;
   }).join('');
 }
 
@@ -190,7 +193,7 @@ export function renderPower(el, game, power, { binding = null, message = '', mor
     const sk = SKILLS[power.id];
     const b = c.skillBar.find((x) => x.id === power.id);
     icon = sk.icon; name = sk.name; kind = `New ${rankInfo(sk.rank).name} skill`;
-    does = what(sk);
+    does = what(sk, c);
     if (b) {
       where = b.key ? `It is ready on key <kbd>${esc(keyLabel(b.key))}</kbd>${matchMedia('(pointer: coarse)').matches ? ' and as a button at the bottom of the screen' : ''}.` : 'It is on your skill bar, but has no key yet.';
       buttons = `<button type="button" class="gold-button small${binding === power.id ? ' waiting' : ''}" data-bind="${power.id}">${binding === power.id ? 'Press a key…' : b.key ? 'Change its key' : 'Choose a key'}</button>

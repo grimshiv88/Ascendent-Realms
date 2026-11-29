@@ -8,7 +8,8 @@ import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, me
 import { mergeOutcome } from './data/merges.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
-import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
+import { deathOutcome, applyRise } from './data/life.mjs';
+import { PERKS, SOCIAL_SKILL } from './data/standing.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
 import { cleanCountry } from './data/countries.mjs';
@@ -159,7 +160,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
+    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {},
   });
 
@@ -317,13 +318,18 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
       if (market ? !marketStock(market, c.level).includes(id) : c.level < unlock) return 'locked';
-      const price = market ? marketPrice(market, id) : it.price;
+      const price = this.priceOf(id, market);
       if (c.coins < price) return poor(price);
       // a bundle (of arrows) opens into the bag as what it holds
       if (!(it.unpack ? addItem(it.unpack[0], it.unpack[1]) : addItem(id, 1))) return 'full';
       c.coins -= price;
       changed('coins');
       return 'ok';
+    },
+    // what an item costs you in a shop or market: less for the higher social classes (data/standing.mjs)
+    priceOf(id, market = null) {
+      const base = market ? marketPrice(market, id) : ITEMS[id].price;
+      return Math.max(1, Math.round(base * (1 - (PERKS[c.social]?.shop || 0) / 100)));
     },
     // ---------- spells on a staff ----------
     // the staff in your hand: its spells and how many it can hold
@@ -841,21 +847,20 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     setChildSchool(i, school) { if (c.children?.[i]) { c.children[i].school = school || null; changed('children'); } },
     guard: () => guardActive(c),
-    // A death: what it costs (see data/life.mjs). If you rise again, it is applied and you are healed.
+    // A death: what it costs (see data/life.mjs). You are healed at the shrine (the wait before
+    // you may play again is started by the server: see main.js died)
     die(cause) {
       const out = deathOutcome(c, cause);
-      if (out.rise) {
-        applyRise(c, out);
-        c.injury = null; // the shrine mends broken bones too
-        this.respawn();
-        changed('lives');
-        this.saveNow();
-      }
+      applyRise(c, out);
+      c.injury = null; // the shrine mends broken bones too
+      this.respawn();
+      this.saveNow();
       return out;
     },
 
     gainCoins(n) { c.coins += n; changed('coins'); },
     gainExp(n) {
+      n = Math.round(n * (1 + (PERKS[c.social]?.exp || 0) / 100)); // (more for the higher social classes)
       c.exp += n;
       let levels = 0;
       while (c.exp >= expToNext(c.level, c.race)) {
@@ -970,7 +975,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return out;
     },
     // every skill you can use now: learned ones and those in your gear
-    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills()])]; },
+    // (with a social class's own skill, while you belong to it: data/standing.mjs)
+    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : [])])]; },
     // the Mythic weapon in your hand's own skill, if you hold one
     mythic() { const w = gearIn('weapon'); return w ? mythicSkill(w, w.plus) : null; },
     // set a Skill Stone (by its item id) into a piece of gear (by uid), or take one out again

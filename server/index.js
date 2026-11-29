@@ -139,6 +139,16 @@ app.post('/api/character/fall', requireAccount, async (req, res) => {
   res.status(result.error ? 400 : 200).json(result);
 });
 
+// a death you rise from: the server starts the wait before you may play again (see data/life.mjs)
+app.post('/api/character/died', requireAccount, answer(async (body, acc) => {
+  const r = await characters.died(acc.id, body);
+  if (r.ok) liveServer?.hub.died(acc.id, r.downUntil || Date.now()); // (the live world: no blows on them while they rest)
+  return r;
+}));
+
+// pay the Guild to become another class or race (data/standing.mjs)
+app.post('/api/character/change', requireAccount, answer((body, acc) => require('./standing').change(acc.id, body)));
+
 app.post('/api/character/rankup', requireAccount, async (req, res) => {
   const r = await characters.rankUp(req.account.id);
   res.status(r.error ? 400 : 200).json(r);
@@ -210,6 +220,7 @@ app.post('/api/caves/buy', requireAccount, async (req, res) => {
 });
 
 app.get('/api/homes', requireAccount, async (req, res) => res.json(await land.homes(req.account.id)));
+app.post('/api/homes/upkeep', requireAccount, answer((body, acc) => land.payUpkeep(acc.id, body)));
 app.post('/api/homes/buy', requireAccount, async (req, res) => {
   const result = await land.buyHome(req.account.id, req.body || {});
   res.status(result.error ? 400 : 200).json(result);
@@ -287,6 +298,7 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
   ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
+    if (route === 'edit' && req.body?.wake === true && !result.error) liveServer?.hub.woke(Number(req.body.id));
     res.status(result.error ? 400 : 200).json(result);
   });
 }
@@ -360,6 +372,22 @@ async function liveAllowed(id) {
   const row = await db.get('SELECT banned_until, ban_reason FROM accounts WHERE id = ?', id);
   return !!row && !auth.banned(row);
 }
+// a player's numbers for fights out in the wild (see data/pvp.mjs), read again now and then
+const PVP = require('../public/js/data/pvp.mjs');
+async function liveFighter(id) {
+  const c = await characters.load(id);
+  return c ? PVP.fighterOf(c) : null;
+}
+// a player slain by another: the wait starts on the server (they can't skip it by leaving)
+async function liveKill(killer, victim) {
+  const c = await characters.load(victim.id);
+  if (!c) return null;
+  const { DEATH_WAIT_MS } = require('../public/js/data/life.mjs');
+  const r = await characters.startWait(victim.id, c, DEATH_WAIT_MS, killer.name, 'player');
+  const k = await characters.load(killer.id);
+  if (k) { k.pvpKills = (k.pvpKills || 0) + 1; await characters.store(killer.id, k); }
+  return r.downUntil;
+}
 // a player whose moves keep being impossible: written in the admins' log (at most every 10 minutes each)
 function liveFlag(p, why) {
   console.warn(`live: ${p.name} (#${p.id}) ${why}`);
@@ -373,7 +401,7 @@ function serve(port = Number(process.env.PORT) || 3000) {
   server.keepAliveTimeout = 65000;
   if (process.env.LIVE_OFF !== '1') {
     liveServer = require('./live/socket').startLive({
-      server, signIn: liveSignIn, stillAllowed: liveAllowed, onFlag: liveFlag,
+      server, signIn: liveSignIn, stillAllowed: liveAllowed, onFlag: liveFlag, fighter: liveFighter, onKill: liveKill,
       origins: (process.env.LIVE_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
       trustProxy: process.env.TRUST_PROXY === '1',
     });

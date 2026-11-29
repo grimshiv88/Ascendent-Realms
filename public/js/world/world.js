@@ -47,6 +47,8 @@ import { createPlots } from './plots.js';
 import { gameTime, now as realmNow } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
+import { elementPower, blockedText } from '../data/elements.mjs';
+import { fightingGround } from '../data/pvp.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
 import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
@@ -1988,9 +1990,62 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     let da = Math.atan2(dx, dz) - h; da = Math.atan2(Math.sin(da), Math.cos(da));
     return Math.abs(da) < aim;
   }
-  // the duel foe first (if in reach and in front), then the monsters
-  const foeAt = (x, z, h, range, aim) => { const f = foeProxy(); return f && inArc(f, x, z, h, range, aim ?? 0.9) ? f : creatures.target(x, z, h, range, aim); };
-  const foesAt = (x, z, h, range, arc) => { const f = foeProxy(); const list = creatures.targets(x, z, h, range, arc); return f && inArc(f, x, z, h, range, arc ?? 0.9) ? [f, ...list] : list; };
+  // Other players out in the wild, where players may fight (data/pvp.mjs): aimed at like monsters,
+  // but the game's server works out whether a blow lands and what it does (see pvpBlow)
+  let pvp = null; // { hit(blow) } while on the game's own server
+  let blowKind = { k: 'swing' }; // the blow being struck now, for the server: a swing, a skill or a spell
+  const placeNow = () => (depth ? `cave:${String(depth.cave.id).replace(/[^\w-]/g, '_').slice(0, 40)}` : inside ? `in:${String(inside.shop.id || 'room').replace(/[^\w-]/g, '_').slice(0, 40)}:${Math.round(inside.shop.x)},${Math.round(inside.shop.z)}` : 'out');
+  const onFightingGround = () => !!pvp && !game?.character.child && fightingGround(placeNow(), pos.x, pos.z);
+  function playerFoes(x, z, h, range, arc) {
+    if (!onFightingGround()) return [];
+    const place = placeNow();
+    return others.targets(x, z, range + 1)
+      .filter((o) => (place !== 'out' || fightingGround('out', o.x, o.z)) && inArc({ ...o, radius: 0.45 }, x, z, h, range, arc ?? 0.9))
+      .map((o) => ({ pvp: o.id, x: o.x, y: o.y, z: o.z, height: o.height, radius: 0.45, hp: 1, maxHp: 1, def: 0, level: 1, kind: { name: o.name }, body: { position: new THREE.Vector3(o.x, o.y, o.z) } }));
+  }
+  const gapTo = (m, x, z) => Math.hypot(m.x - x, m.z - z) - (m.radius || 0);
+  // the duel foe first (if in reach and in front), then the nearest monster or player
+  const foeAt = (x, z, h, range, aim) => {
+    const f = foeProxy();
+    if (f && inArc(f, x, z, h, range, aim ?? 0.9)) return f;
+    const m = creatures.target(x, z, h, range, aim), p = playerFoes(x, z, h, range, aim)[0];
+    return !p ? m : !m || gapTo(p, x, z) < gapTo(m, x, z) ? p : m;
+  };
+  const foesAt = (x, z, h, range, arc) => {
+    const f = foeProxy();
+    let list = creatures.targets(x, z, h, range, arc);
+    const ps = playerFoes(x, z, h, range, arc);
+    if (ps.length) list = [...list, ...ps].sort((a, b) => gapTo(a, x, z) - gapTo(b, x, z));
+    return f && inArc(f, x, z, h, range, arc ?? 0.9) ? [f, ...list] : list;
+  };
+  // blows at players this moment go to the server together (one sweep or burst, one message)
+  let pvpQueue = null;
+  function pvpBlow(m, mult, shotWith) {
+    const b = shotWith?.type === 'bow' ? { k: 'arrow' } : blowKind;
+    const key = `${b.k}:${b.id || ''}`;
+    if (pvpQueue && pvpQueue.key !== key) flushPvp();
+    if (!pvpQueue) { pvpQueue = { key, b: { ...b, n: b.k === 'swing' ? Math.round(mult * 100) / 100 : undefined }, o: [] }; queueMicrotask(flushPvp); }
+    if (!pvpQueue.o.includes(m.pvp)) pvpQueue.o.push(m.pvp);
+  }
+  // what the server says of a fight between players (see live.js onFight)
+  function fightNews(m) {
+    if (m.t === 'hit') {
+      const o = others.get(m.o);
+      if (o) floatText(`${m.dmg}${m.crit ? '!' : ''}`, new THREE.Vector3(o.x, o.y + o.height + 0.2, o.z), m.crit ? 'crit' : 'dmg');
+    } else if (m.t === 'hurt') {
+      if (!game || dead) return;
+      lastHurt = clock.elapsedTime;
+      floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+      if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
+    } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
+    else if (m.t === 'kill') say(`You slew ${m.name}!`, 'exp');
+    else if (m.t === 'nofight' && m.why) say(m.why, 'note');
+  }
+  function flushPvp() {
+    const q = pvpQueue;
+    pvpQueue = null;
+    if (q?.o.length) pvp?.hit({ ...q.b, o: q.o });
+  }
 
   // Hit a monster with your weapon (or fists); `mult` and `magic` come from skills
   function damageMonster(m, mult = 1, magic = null, how = null, shotWith = null) {
@@ -1998,6 +2053,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const s = game.stats();
     const useMagic = magic ?? !!w?.magic;
     if (m.duel) { onEvent?.('duel-hit', { mult: (w || magic !== null ? 1 : 0.6) * mult, magic: !!useMagic }); return 1; }
+    if (m.pvp) { pvpBlow(m, (w || magic !== null ? 1 : 0.6) * mult, shotWith); return 1; }
     let dmg = (w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk');
     dmg = dmg * (0.9 + Math.random() * 0.2) - m.def * 0.5;
     const crit = Math.random() < 0.1 + Math.min(character.stats.dex * 0.002, 0.25);
@@ -2139,7 +2195,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return 'ok';
     }
     const c = game.character;
+    // a skill of another element is weaker in your hands, one of the element opposite yours can't
+    // be used at all, and one of your own is the strongest (data/elements.mjs; a Unique Skill has none)
+    if (!sk.unique && sk.mult) {
+      const pw = elementPower(c, sk.el);
+      if (!pw) { say(blockedText(c, sk.el, sk.name), 'hurt'); return 'busy'; }
+      if (pw !== 1) sk = { ...sk, mult: sk.mult * pw };
+    }
     if (c.sp < sk.sp) return 'sp';
+    blowKind = { k: 'skill', id: sk.id };
     const reachNear = bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8);
     const look = { p: pos.clone(), h: bodyH, heading };
     // a Unique Skill hits with whichever is stronger, ATK or MATK, and carries its element's effect
@@ -2229,7 +2293,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const from = new THREE.Vector3(pos.x + Math.sin(heading) * 0.5, pos.y + bodyH * 0.7, pos.z + Math.cos(heading) * 0.5);
     const ahead = (d) => new THREE.Vector3(pos.x + Math.sin(heading) * d, pos.y + bodyH * 0.6, pos.z + Math.cos(heading) * d);
     const at = (m) => new THREE.Vector3(m.x, m.y + m.height * 0.6, m.z);
-    const sp = pick || game.chosenSpell();
+    let sp = pick || game.chosenSpell();
+    if (sp && !elementPower(c, sp.element)) { say(blockedText(c, sp.element, sp.name), 'hurt'); sp = null; }
     const cost = sp ? Math.max(1, Math.round(sp.sp * (c.cls === 'mage' ? 0.9 : 1))) : 0;
     if (sp && SELF_KINDS.includes(sp.kind) && clock.elapsedTime >= (spellReady[sp.id] || 0) && c.sp >= cost) {
       // a spell on yourself: heal, guard (+DEF) or empower (+MATK); the Dark Side's are stronger too
@@ -2251,6 +2316,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return;
     }
     if (sp && !SELF_KINDS.includes(sp.kind) && clock.elapsedTime >= (spellReady[sp.id] || 0) && c.sp >= cost) {
+      blowKind = { k: 'spell', id: sp.id };
       let foes = [], to;
       if (sp.kind === 'bolt' || sp.kind === 'burst') {
         const m = foeAt(pos.x, pos.z, heading, SPELL_REACH);
@@ -2268,7 +2334,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       for (const m of foes) {
         const hp = m.hp;
-        damageMonster(m, spellPower(sp, c), true, howOf({ spell: sp }));
+        damageMonster(m, spellPower(sp, c) * elementPower(c, sp.element), true, howOf({ spell: sp }));
         if (sp.effect && !m.dead && m.hp > 0 && Math.random() < sp.effect.chance) applyEffect(m, sp.effect.id, Math.max(1, hp - m.hp), 1);
         if (sp.stun && !m.dead && m.hp > 0) pinFoe(m, sp.stun);
       }
@@ -2286,9 +2352,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     if (sp && c.sp < cost && !castSpell.warned) { castSpell.warned = true; say(`Not enough SP for ${sp.name}`, 'hurt'); setTimeout(() => { castSpell.warned = false; }, 3000); }
     const element = els[spellTurn++ % els.length];
+    blowKind = { k: 'swing' }; // (a staff's plain bolt: the server works it out in your first element)
     const m = foeAt(pos.x, pos.z, heading, SPELL_REACH);
     let to;
-    if (m) { to = at(m); damageMonster(m, 1, true, howOf({ element })); }
+    if (m) { to = at(m); damageMonster(m, elementPower(c, element), true, howOf({ element })); }
     else to = ahead(SPELL_REACH);
     skillFx.spell(element, from, to);
     share({ k: 'spell', el: element, f: vec(from), t: vec(to), plain: true });
@@ -2482,6 +2549,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (w?.type === 'staff' || (w?.magic && character.cls === 'mage')) { castSpell(); return; }
     if (w?.type === 'bow') { shootArrow(w); return; }
     const r = weaponReach(w);
+    blowKind = { k: 'swing' };
     // a combo's later hits: the Cross Cut sweeps wider and catches one more foe, the Lunge reaches further and hits hardest
     const c = comboNow();
     r.arc *= c.arc || 1; r.hits += c.hits || 0; r.reach *= c.reach || 1;
@@ -3541,7 +3609,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     position: () => ({ x: pos.x, z: pos.z, heading }),
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
-      const place = depth ? `cave:${String(depth.cave.id).replace(/[^\w-]/g, "_").slice(0, 40)}` : inside ? `in:${String(inside.shop.id || 'room').replace(/[^\w-]/g, '_').slice(0, 40)}:${Math.round(inside.shop.x)},${Math.round(inside.shop.z)}` : 'out';
+      const place = placeNow();
       const pose = dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : '';
       // your dragon (ridden or beside you) or your hatchling, for everyone to see
       // (or your horse, donkey or camel, under you or waiting where you left it; one animal is shown:
@@ -3553,6 +3621,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
     },
     showOthers: (list) => others.show(list),
+    // fights between players out in the wild (data/pvp.mjs): the link to the game's server, its news,
+    // and whether you stand where players may fight
+    setPvp(link) { pvp = link; },
+    fightNews,
+    get fightingGround() { return onFightingGround(); },
     // the game's server refused a move (further than anyone could go): back where it has you
     putBack(x, y, z) { pos.set(x, y, z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true; },
     moveOther: (m) => others.move(m),
@@ -3795,6 +3868,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // hold still while the death screen is up (no input, monsters leave you be)
     get dead() { return dead; },
     stand() { dead = false; },
+    // back in the game while a death's wait is still running: lying still at the shrine
+    lieDown() { dead = true; },
     oldAge,
     trainingAt,
     // Redraw your gear after equipping or taking something off

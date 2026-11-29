@@ -7,6 +7,7 @@ import { money } from './data/money.mjs';
 import { cityPlan, HOUSE_PRICE } from './data/citylayout.mjs';
 import { underColosseum } from './data/arena.mjs';
 import { TIERS } from './data/citylevels.mjs';
+import { socialClass, SOCIAL_NAME, UPKEEP, PERKS, PREPAY_WEEKS, WEEK_MS, KEEP_TO_RISE_MS } from './data/standing.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -97,6 +98,23 @@ export function renderCave(el, cave, game, { owner = null, mine = false, message
     </div>`;
 }
 
+// Your social class and how to rise (data/standing.mjs)
+const day = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+function socialHtml(c, mine) {
+  const s = socialClass(c, mine);
+  const perk = (t) => (PERKS[t].shop ? `${PERKS[t].shop}% off in shops, ${PERKS[t].exp}% more EXP${t === 'noble' ? ', and the Nobles\' own skill' : ''}` : 'no perks');
+  return `<p class="sys-hint">Your social class: <b>${esc(s.name)}</b> (${esc(s.why.toLowerCase())}: ${perk(s.tier)}).
+    ${s.rising ? `Keep paying the upkeep and you become <b>${SOCIAL_NAME[s.rising.tier]}</b> on ${day(s.rising.at)}.` : s.tier !== 'noble' ? `Buy a house on a higher ring and keep its upkeep paid for ${Math.round(KEEP_TO_RISE_MS / 86400000)} days in a row to rise.` : ''}
+    Upkeep is paid here, a week at a time: ${Object.entries(UPKEEP).map(([t, n]) => `${esc(TIERS.find((x) => x.id === t)?.name || t)} ${money(n)}`).join(', ')}. If it lapses, the house stays yours but stops counting.</p>`;
+}
+// your own house's row: its upkeep, and paying another week
+function upkeepHtml(h, own, busy) {
+  const now = Date.now(), paid = Number(own.paidUntil) || 0;
+  const room = paid < now || paid + WEEK_MS <= now + PREPAY_WEEKS * WEEK_MS + 60000;
+  return `<b>✓ Yours</b> <small>${paid >= now ? `upkeep paid to ${day(paid)}` : '<b class="bad">upkeep unpaid</b>'}</small>
+    ${room ? `<button type="button" class="sys-button" data-home-upkeep="${h.id}" ${busy ? 'disabled' : ''}>Pay a week · ${money(UPKEEP[h.tier])}</button>` : ''}`;
+}
+
 // The Real Estate office: the houses for sale in this city, ring by ring, with their price and
 // whose they are once bought. `homes` is everyone's bought houses [{city, house, owner, mine}].
 const SIDES = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
@@ -110,7 +128,7 @@ export function renderEstate(el, game, { city, homes = [], ring = 'common', mess
   const rows = list.map((h) => {
     const own = here.get(h.id);
     const what = `${KIND[h.style]}, ${h.floors} floor${h.floors > 1 ? 's' : ''}, ${Math.round(h.w)} m wide <span>·</span> ${side(h.a)} side`;
-    const act = own ? (own.mine ? '<b>✓ Yours</b>' : `Owned by <b>${esc(own.owner)}</b>`)
+    const act = own ? (own.mine ? upkeepHtml(h, own, busy) : `Owned by <b>${esc(own.owner)}</b>`)
       : mineCount >= max ? `<button type="button" class="sys-button" disabled>You own ${max} already</button>`
       : c.coins < h.price ? `<button type="button" class="sys-button" disabled>Needs ${money(h.price)}</button>`
       : `<button type="button" class="sys-button" data-home-buy="${h.id}" ${busy ? 'disabled' : ''}>Buy for ${money(h.price)}</button>`;
@@ -124,6 +142,7 @@ export function renderEstate(el, game, { city, homes = [], ring = 'common', mess
       <div class="sys-title"><span class="sys-bang">!</span><h2>Real Estate Office · ${esc(city.name)}</h2></div>
       <p class="sys-hint">Houses for sale on every ring of the city. Shacks in the Dump by the walls are cheap; town houses in the Common Quarter cost more; manors with gardens in the Noble Quarter, below Castle Hill, cost the most. A house for sale has a sign by its door, and once you buy it the sign shows your name. You can own up to ${max} houses.</p>
       <p class="sys-top">You have <b>${money(c.coins)}</b> <span>·</span> Your houses: <b>${mineCount}</b> of ${max}</p>
+      ${socialHtml(c, homes.filter((h) => h.mine))}
       <div class="sys-tabs">${tabs}</div>
       <p class="sys-hint">${free} of ${list.length} still for sale on this ring.</p>
       <p class="sys-msg${/need|owns|most|not/i.test(message) ? ' bad' : ''}" role="status">${esc(message)}</p>
