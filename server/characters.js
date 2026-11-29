@@ -195,6 +195,18 @@ function cleanItem(s) {
     if (int(s.plus, 0, 10) === null) return null;
     item.plus = s.plus;
   }
+  // how well a Blacksmith forged it: -1 Flawed, 1 Fine, 2 Superior, 3 Masterwork (Plain stores nothing)
+  if (s.q !== undefined) {
+    if (int(s.q, -1, 3) === null) return null;
+    if (s.q) item.q = s.q;
+  }
+  // the make a Blacksmith gave a weapon: -1 light, 1 heavy
+  if (s.w !== undefined) {
+    if (int(s.w, -1, 1) === null) return null;
+    if (s.w) item.w = s.w;
+  }
+  // the Blacksmith who forged it (their name stays on the piece); anything that isn't a name is dropped
+  if (typeof s.by === 'string' && /^[\p{L}\p{N}_ '-]{1,24}$/u.test(s.by)) item.by = s.by;
   // a coating a Blacksmith put on a weapon: its effect and the hits left
   if (s.coat !== undefined) {
     if (!EFFECTS[s.coat?.id] || int(s.coat?.hits, 1, 100) === null) return null;

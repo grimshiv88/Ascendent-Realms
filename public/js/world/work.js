@@ -189,14 +189,8 @@ function smithStation(K, group, opts) {
   const pour = stream(group, '#ff8a20');
   const fly = sparks(group, '#ffc060');
 
-  // the pieces going in (two pieces, or two lumps of ore) and the piece that comes out
-  const ins = (opts.ore ? [0, 1].map(() => {
-    const g = new THREE.Group();
-    const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), mat(opts.oreColor || '#5a5a60', { roughness: 0.6, metalness: 0.4 }));
-    lump.castShadow = true;
-    g.add(lump);
-    return g;
-  }) : [opts.pieces?.[0], opts.pieces?.[1]].map((p) => pieceProp(p?.item, p?.plus, mat)));
+  // the two pieces going in and the piece that comes out
+  const ins = [opts.pieces?.[0], opts.pieces?.[1]].map((p) => pieceProp(p?.item, p?.plus, mat));
   const inGlow = ins.map(glowable);
   const out = pieceProp(opts.result?.item, opts.result?.plus, mat);
   const outGlow = glowable(out);
@@ -217,12 +211,12 @@ function smithStation(K, group, opts) {
     lastStrike = -1;
   }
   const steps = [
-    { d: 1.3, text: opts.ore ? 'Takes the ore' : 'Takes the two pieces', pose: (w, k) => poseArms(w, -0.9 * Math.sin(k * Math.PI) - 0.3 * k, -0.9 * Math.sin(k * Math.PI) - 0.3 * k),
+    { d: 1.3, text: 'Takes the two pieces', pose: (w, k) => poseArms(w, -0.9 * Math.sin(k * Math.PI) - 0.3 * k, -0.9 * Math.sin(k * Math.PI) - 0.3 * k),
       act: (k) => { if (k > 0.5 && worker) ins.forEach((o, i) => { if (o.parent === group) hold(worker, o, i, 0.5); }); } },
     { d: 1.1, walk: FX, pose: (w) => poseArms(w, -0.5, -0.5) },
     { d: 2.6, text: 'Into the fire', pose: (w, k) => poseArms(w, -0.9 - Math.sin(k * 9) * 0.04, -0.9 + Math.sin(k * 9) * 0.04),
       act: (k, t) => { inGlow.forEach((f) => f(ease(clamp01(k * 1.3)))); flame.scale.setScalar(1 + Math.sin(t * 20) * 0.08 + k * 0.5); fire.intensity = 10 + k * 8; } },
-    { d: 1.1, text: opts.ore ? 'The ore melts' : 'The metal melts', pose: (w) => poseArms(w, -0.9, -0.9),
+    { d: 1.1, text: 'The metal melts', pose: (w) => poseArms(w, -0.9, -0.9),
       act: (k) => {
         ins.forEach((o) => o.scale.setScalar(scaleOf * (1 - ease(k))));
         if (worker && crucible.parent !== handOf(worker, 0)) { handOf(worker, 0).add(crucible); crucible.position.set(0, -0.08, 0); crucible.rotation.set(-0.3, 0, 0); }

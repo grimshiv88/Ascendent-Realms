@@ -1,4 +1,4 @@
-// The work scene: when the player merges, forges or brews, their own character acts out the job
+// The work scene: when the player merges or brews, their own character acts out the job
 // at a work station (see world/work.js) in a small window over the game, then the result shows.
 import * as THREE from 'three';
 import { makeStage } from './characters/stage.js';
@@ -8,7 +8,7 @@ import { buildWork } from './world/work.js';
 import { ageOf } from './data/birth.mjs';
 
 let running = null;
-// kind: 'smith' | 'brew'; opts go to buildWork (pieces, result, ore). Calls onDone when it ends or
+// kind: 'smith' | 'brew'; opts go to buildWork (pieces, result). Calls onDone when it ends or
 // is skipped. Returns a function that stops it.
 export function playWork(kind, character, worn, opts = {}, onDone = () => {}) {
   running?.();
