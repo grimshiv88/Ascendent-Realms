@@ -5,6 +5,7 @@ import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
 import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
+import { descHtml } from './skillsui.js';
 import { codeFor, keyName } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
 import { money, MINT } from './data/money.mjs';
@@ -146,7 +147,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
         <h3>${esc(name)}</h3>
         <p>${esc(it.text || '')}</p>
         <p class="bag-stat">${describe(it, plus, e?.q, e?.w, e?.by, e?.inl)}${e?.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p>
-        ${stone ? `<p class="bag-stat">${stone.icon} <b>${esc(stone.name)}</b> · ${esc(stone.text)}</p>` : ''}
+        ${stone ? `<p class="bag-stat gear-skill">${stone.icon} <b>${esc(stone.name)}</b> · ${esc(stone.text)}${descHtml(stone.desc)}</p>` : ''}
         ${myth ? `<p class="gear-myth">🌟 <b>${esc(myth.name)}</b> · ${esc(myth.text)}</p>` : ''}
         ${skills.length ? `<p class="bag-stat"><b>Skills set in it:</b> ${skills.map((k) => `${k.icon} ${esc(k.name)}`).join(', ')}</p>` : ''}
         ${isGear(it) && !myth && gearSkillSlots(it, plus) ? `<p class="bag-hint">Holds up to ${gearSkillSlots(it, plus)} skills from Skill Stones.</p>` : ''}
@@ -163,11 +164,13 @@ function gearSkillsHtml(game, e, it) {
   const own = myth ? `<p class="gear-myth">🌟 <b>${esc(myth.name)}</b> · ${esc(myth.text)} Use it with ${esc(keyName(codeFor('mythic')))} while it's in your hand.</p>` : '';
   if (!slots) return `${own}<p class="bag-hint">Rare or better gear can hold skills from Skill Stones.</p>`;
   const set = e.skills || [];
-  const rows = set.map((id) => `<li>${SKILLS[id].icon} ${esc(SKILLS[id].name)} <button type="button" class="link-button" data-take-stone="${e.uid}|${id}">Take out</button></li>`).join('');
+  // each skill shows what it does, with its longer description a tap away (like the Skills window)
+  const about = (sk) => `<span class="gear-skill-text">${esc(sk.text)}</span>${descHtml(sk.desc)}`;
+  const rows = set.map((id) => `<li class="gear-skill">${SKILLS[id].icon} <b>${esc(SKILLS[id].name)}</b> <button type="button" class="link-button" data-take-stone="${e.uid}|${id}">Take out</button>${about(SKILLS[id])}</li>`).join('');
   const stones = set.length >= slots ? [] : game.character.inventory.filter((x) => ITEMS[x.id]?.kind === 'stone' && !set.includes(ITEMS[x.id].skill));
-  const add = stones.map((x) => `<button type="button" class="gold-button small" data-set-stone="${e.uid}|${x.id}">${SKILLS[ITEMS[x.id].skill].icon} ${esc(SKILLS[ITEMS[x.id].skill].name)}</button>`).join('');
+  const add = stones.map((x) => { const sk = SKILLS[ITEMS[x.id].skill]; return `<li class="gear-skill"><button type="button" class="gold-button small" data-set-stone="${e.uid}|${x.id}">${sk.icon} ${esc(sk.name)}</button>${about(sk)}</li>`; }).join('');
   return `${own}<div class="gear-skills"><b>Skills (${set.length} of ${slots})</b>${rows ? `<ul>${rows}</ul>` : '<p class="bag-hint">None set yet. Skill Stones drop from monsters now and then.</p>'}
-    ${add ? `<p class="bag-hint">Set a stone in:</p><div class="bag-actions">${add}</div>` : ''}<p class="bag-hint">You can use these skills while you wear it (put them on a key in the Skills window).</p></div>`;
+    ${add ? `<p class="bag-hint">Set a stone in:</p><ul class="gear-stones">${add}</ul>` : ''}<p class="bag-hint">You can use these skills while you wear it (put them on a key in the Skills window).</p></div>`;
 }
 
 function slotButton(e, game, selected) {
