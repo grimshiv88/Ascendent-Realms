@@ -257,7 +257,7 @@ export function renderShop(el, game, message = '', market = null) {
   const group = (title, kind) => {
     const cards = open.filter(([id]) => ITEMS[id].kind === kind).map(([id]) => {
       const it = ITEMS[id];
-      const price = mk ? marketPrice(market, id) : it.price;
+      const price = game.priceOf(id, mk ? market : null);
       const poor = c.coins < price;
       return `<div class="sys-card sys-item${poor ? ' poor' : ''}" data-info="${id}" data-fid="${id}" data-fprice="${price}" title="Touch to see what it does">
         <div class="sys-pic">${pic(id, 0, 'sys-emoji')}</div>

@@ -16,7 +16,7 @@ const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { cleanPets } = require('../public/js/data/pets.mjs');
 const { CARD_RANKS } = require('../public/js/data/guildcard.mjs');
 const { VILLAGE_RACES } = require('../public/js/data/mobvillages.mjs');
-const { LIVES, UNDYING_LEVEL, canMarry } = require('../public/js/data/life.mjs');
+const { UNDYING_LEVEL, canMarry, deathOutcome } = require('../public/js/data/life.mjs');
 const { MAX_CHILDREN } = require('../public/js/data/family.mjs');
 const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
@@ -176,6 +176,26 @@ async function fall(accountId) {
     await t.run('DELETE FROM artifacts WHERE account_id = ?', accountId);
   });
   return { ok: true, kept: keep };
+}
+
+// A death the player rises from: the server starts the wait (see data/life.mjs) and keeps it, so
+// leaving the game and coming back does not cut it short. A wait already running (a player's
+// killing blow, written by the live world) is never made shorter.
+const DEATH_CAUSES = ['monster', 'fall', 'drown', 'fire', 'age', 'player'];
+async function died(accountId, body = {}, now = Date.now()) {
+  const character = await load(accountId);
+  if (!character) return { error: 'No character yet.' };
+  const cause = DEATH_CAUSES.includes(body.cause) ? body.cause : 'monster';
+  const out = deathOutcome(character, cause);
+  return { ok: true, ...(await startWait(accountId, character, out.waitMs, typeof body.by === 'string' ? body.by.slice(0, 40) : '', cause, now)) };
+}
+async function startWait(accountId, character, waitMs, by, cause, now = Date.now()) {
+  const until = Math.max(Number(character.downUntil) || 0, now + waitMs);
+  if (waitMs > 0) Object.assign(character, { downUntil: until, downBy: by || null, downCause: cause });
+  character.hp = null; // (the shrine heals you)
+  character.injury = null;
+  await store(accountId, character);
+  return { downUntil: waitMs > 0 ? until : 0 };
 }
 
 // The character was changed after the game loaded it (by an admin, or by its player on the website):
@@ -359,8 +379,6 @@ async function saveProgress(accountId, p) {
   const journey = p.journey === undefined ? (character.journey || null) : p.journey && Array.isArray(p.journey.seen)
     ? { seen: [...new Set(p.journey.seen.filter((s) => typeof s === 'string' && /^[a-z_]{1,20}$/.test(s)))].slice(0, 40), off: p.journey.off === true } : null;
   const lastChildPlay = int(p.lastChildPlay ?? character.lastChildPlay ?? 0, 0, 1e15) ?? 0;
-  const storedLives = Number.isInteger(character.livesLeft) ? character.livesLeft : LIVES;
-  const livesLeft = Math.min(storedLives, int(p.livesLeft ?? storedLives, 0, 1e9) ?? storedLives); // (an admin may give more than 3)
   const ageShift = character.level >= UNDYING_LEVEL && Number.isFinite(p.ageShift) && p.ageShift <= 0 && p.ageShift > -1e5 ? p.ageShift : (character.ageShift || 0);
   const lifeSkills = p.lifeSkills === undefined ? (character.lifeSkills || {}) : cleanLifeSkills(p.lifeSkills);
   const growth = { work: int(p.growth?.work ?? 0, 0, 1e9) ?? 0, trials: int(p.growth?.trials ?? 0, 0, 1e6) ?? 0 };
@@ -444,7 +462,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }
@@ -462,4 +480,4 @@ async function top(limit = 10) {
     .slice(0, limit);
 }
 
-module.exports = { tuning, withTuning, cleanItem, create, fall, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
+module.exports = { tuning, withTuning, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };

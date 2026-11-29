@@ -135,7 +135,7 @@ async function player({ id }) {
       owns: { plots: a.plots, caves: a.caves, homes: a.homes },
       character: c && {
         name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, hp: c.hp, sp: c.sp,
-        stats: c.stats, unspentPoints: c.unspentPoints, livesLeft: c.livesLeft, injury: c.injury || null, location: c.location || null,
+        stats: c.stats, unspentPoints: c.unspentPoints, downUntil: Number(c.downUntil) > Date.now() ? c.downUntil : null, downBy: c.downBy || null, injury: c.injury || null, location: c.location || null,
         inventory: (c.inventory || []).map((s) => ({ ...s, name: ITEMS[s.id]?.name || s.id, icon: ITEMS[s.id]?.icon || '' })),
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
         skills: c.skills || [], spells: c.spells || [], pact: c.pact || null, elements: c.elements || [], extraHp: c.extraHp || 0,
@@ -153,13 +153,13 @@ const cultsState = async () => { const r = await db.get("SELECT data FROM world_
 // ---------- past lives ----------
 // Every life a player has lost is kept whole (characters.fall). The admins can read them, change
 // one, and bring the player back to it.
-const lifeSummary = (r) => { const c = JSON.parse(r.data); return { id: r.id, at: r.at, cause: r.cause, name: c.name, race: c.race, cls: c.cls, level: c.level, coins: c.coins, livesLeft: c.livesLeft ?? null, unique: c.uniqueSkill ? `${c.uniqueSkill.name} (${c.uniqueSkill.rank})` : null }; };
+const lifeSummary = (r) => { const c = JSON.parse(r.data); return { id: r.id, at: r.at, cause: r.cause, name: c.name, race: c.race, cls: c.cls, level: c.level, coins: c.coins, unique: c.uniqueSkill ? `${c.uniqueSkill.name} (${c.uniqueSkill.rank})` : null }; };
 async function pastLives(accountId) {
   const rows = await db.all('SELECT id, at, cause, data FROM past_lives WHERE account_id = ? ORDER BY id DESC LIMIT 50', accountId);
   const fell = await db.get('SELECT data FROM fallen WHERE account_id = ?', accountId);
   return { lives: rows.map(lifeSummary), passedOn: fell ? JSON.parse(fell.data) : null };
 }
-// body: { id (account), life (past life id), name, level, coins, lives, race, cls }
+// body: { id (account), life (past life id), name, level, coins, race, cls }
 async function editPastLife(body, me) {
   const acc = await accountById(body.id);
   const row = acc && await db.get('SELECT id, data FROM past_lives WHERE id = ? AND account_id = ?', int(body.life, 1, 2e9) || 0, acc.id);
@@ -183,7 +183,7 @@ async function restoreLife(body, me) {
   const now = await characters.load(acc.id);
   back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
   markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
-  if (!Number.isInteger(back.livesLeft) || back.livesLeft < 1) back.livesLeft = 1;
+  back.downUntil = null;
   back.hp = null; back.injury = null;
   delete back.tuning;
   await db.tx(async (t) => {
@@ -264,7 +264,7 @@ function changeCharacter(c, body, said) {
     c.level = v; c.exp = 0;
   }
   if (body.coins != null) { const v = int(body.coins, 0, 1e12); if (v === null) return { error: 'Coins must be a whole number, 0 or more.' }; said.push(`coins ${c.coins} → ${v}`); c.coins = v; }
-  if (body.lives != null) { const v = int(body.lives, 0, 1e9); if (v === null) return { error: 'Lives must be a whole number.' }; said.push(`lives ${c.livesLeft ?? 3} → ${v}`); c.livesLeft = v; }
+  if (body.wake === true && Number(c.downUntil) > Date.now()) { said.push('woken from the wait after a death'); c.downUntil = null; }
   if (body.race != null && body.race !== c.race) {
     if (!G.RACES[body.race]) return { error: 'No such race.' };
     const from = c.race;
@@ -283,7 +283,7 @@ function changeCharacter(c, body, said) {
 
 // The rest of the admins' powers over one character (see edit)
 function morePowers(c, body, said) {
-  const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, lives: body.lives }, said);
+  const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake }, said);
   if (r?.error) return r;
   if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; c.hp = null; }
   if (body.cityAccess !== undefined) {

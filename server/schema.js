@@ -130,6 +130,11 @@ CREATE TABLE IF NOT EXISTS city_homes (
   bought_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (city, house)
 );
+-- a house's weekly upkeep (data/standing.mjs): paid until when, and kept without a break since when
+-- (houses bought before upkeep began count as kept since they were bought, with a week paid)
+ALTER TABLE city_homes ADD COLUMN IF NOT EXISTS paid_until BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE city_homes ADD COLUMN IF NOT EXISTS kept_since BIGINT NOT NULL DEFAULT 0;
+UPDATE city_homes SET paid_until = (extract(epoch FROM now()) * 1000)::bigint + 604800000, kept_since = (extract(epoch FROM bought_at) * 1000)::bigint WHERE paid_until = 0;
 -- the Monster Kings' courts, one per monster race
 CREATE TABLE IF NOT EXISTS courts (
   race TEXT PRIMARY KEY,

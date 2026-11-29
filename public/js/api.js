@@ -1,6 +1,8 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp } from './data/game-data.mjs';
+import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace } from './data/game-data.mjs';
+import { deathOutcome } from './data/life.mjs';
+import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
 import * as birthData from './data/birth.mjs';
 import * as P from './data/citypass.mjs';
@@ -656,7 +658,38 @@ export async function rankUp(live) {
   return request('api/character/rankup', { method: 'POST' });
 }
 
-// Death is final: the character is gone, and only their Unique Skill passes to the next one
+// Pay the Guild to become another class ({ cls }) or race ({ race }) (data/standing.mjs); the game
+// loads the character again afterwards
+export async function changeSelf(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      const why = changeBlocked(c, body);
+      if (why) throw new Error(why);
+      if (body.cls) { changeClass(c, body.cls); c.coins -= CLASS_CHANGE; } else { changeRace(c, body.race); c.coins -= RACE_CHANGE; }
+      c.changedAt = Date.now();
+      return { ok: true };
+    });
+  }
+  return request('api/character/change', { method: 'POST', body });
+}
+
+// A death you rise from: the server starts the wait before you may play again (data/life.mjs)
+export async function died(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      const out = deathOutcome(c, body.cause);
+      if (out.waitMs) Object.assign(c, { downUntil: Math.max(Number(c.downUntil) || 0, Date.now() + out.waitMs), downBy: body.by || null, downCause: body.cause });
+      return { ok: true, downUntil: out.waitMs ? c.downUntil : 0 };
+    });
+  }
+  return request('api/character/died', { method: 'POST', body });
+}
+
+// The end of a life (old age): the character is gone, and only their Unique Skill passes to the next one
 export async function fall() {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
@@ -816,7 +849,7 @@ const previewHomes = {
   all() { try { return JSON.parse(storage.get('ar.preview.homes')) || []; } catch { return []; } },
   save(list) { storage.set('ar.preview.homes', JSON.stringify(list)); cloudPush('world/homes', { homes: list }); },
 };
-const homeView = (list, name) => list.map((h) => ({ city: h.city, house: h.house, owner: h.owner, mine: h.owner === name }));
+const homeView = (list, name) => list.map((h) => ({ city: h.city, house: h.house, owner: h.owner, mine: h.owner === name, ...(h.owner === name ? { paidUntil: h.paidUntil || 0, keptSince: h.keptSince || 0 } : {}) }));
 export async function homeList() {
   if (await isPreviewMode()) return updatePreviewAccount((acc) => ({ ok: true, homes: homeView(previewHomes.all(), acc.character.name) }));
   return request('api/homes');
@@ -832,12 +865,32 @@ export async function homeBuy(city, house) {
       if (list.filter((q) => q.owner === acc.character.name).length >= MAX_HOMES) throw new Error(`You can own at most ${MAX_HOMES} houses.`);
       if (acc.character.coins < h.price) throw poor(`You need ${moneyWords(h.price)}.`, h.price);
       acc.character.coins -= h.price;
-      list.push({ city, house, owner: acc.character.name });
+      list.push({ city, house, owner: acc.character.name, paidUntil: Date.now() + WEEK_MS, keptSince: Date.now() });
       previewHomes.save(list);
       return { ok: true, coins: acc.character.coins, homes: homeView(list, acc.character.name) };
     });
   }
   return request('api/homes/buy', { method: 'POST', body: { city, house } });
+}
+// pay a house's weekly upkeep (data/standing.mjs)
+export async function homeUpkeep(city, house, weeks = 1) {
+  if (await isPreviewMode()) {
+    const S = await import('./data/standing.mjs');
+    return updatePreviewAccount((acc) => {
+      const list = previewHomes.all();
+      const h = list.find((q) => q.city === city && q.house === house && q.owner === acc.character.name);
+      if (!h) throw new Error('That house is not yours.');
+      const next = S.payUpkeep(h, weeks);
+      if (!next) throw new Error(`You can pay at most ${S.PREPAY_WEEKS} weeks ahead.`);
+      const cost = weeks * S.UPKEEP[S.houseTier(house)];
+      if (acc.character.coins < cost) throw poor(`You need ${moneyWords(cost)}.`, cost);
+      acc.character.coins -= cost;
+      Object.assign(h, next);
+      previewHomes.save(list);
+      return { ok: true, coins: acc.character.coins, homes: homeView(list, acc.character.name) };
+    });
+  }
+  return request('api/homes/upkeep', { method: 'POST', body: { city, house, weeks } });
 }
 
 // ---------- the Bank and oil (rules in data/economy.mjs) ----------
