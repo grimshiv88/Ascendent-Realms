@@ -24,6 +24,8 @@ import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
+import { renderJobs, cityName } from './jobsui.js';
+import { JOB_OFFICE_ID, JOBS, WATCH_REACH } from './data/jobs.mjs';
 import { depositById, BANK_ID, bankPlace } from './data/economy.mjs';
 import { caveById } from './data/depths.mjs';
 import { portalFee, portalKm, portalLevel, portalShut } from './data/portals.mjs';
@@ -82,6 +84,9 @@ import { money, moneyWords } from './data/money.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
+import { openTerms } from './termsview.js';
+import { TERMS_VERSION } from './data/terms.mjs';
+import { setGore } from './world/deaths.js';
 import { createTrade } from './tradeui.js';
 
 paintCloudBanks();
@@ -171,6 +176,7 @@ let keysTimer = 0;
 const sendKeys = (k) => { clearTimeout(keysTimer); keysTimer = setTimeout(() => api.saveKeys(k).catch(() => {}), 800); };
 function enterRealm({ account }) {
   myAccount = account;
+  setGore(account.gore); // (blood and wounds only for players 14 and over)
   useAccountKeys(account.keys, sendKeys);
   return cloudTransition(async () => {
     if (account.character) loading.step('self', 0);
@@ -817,6 +823,7 @@ function startGame(character) {
     else if (name === 'bank' && ui.bankCity) renderBank(overlay, game, { city: ui.bankCity, info: ui.bankInfo, tab: ui.bankTab, message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy, wells: ui.wells || [] });
     else if (name === 'derrick' && ui.well) renderDerrick(overlay, ui.well, { message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
+    else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
@@ -1434,6 +1441,19 @@ function startGame(character) {
       else if (ui.well) econ(() => api.oilAct({ act: v, id: ui.well.id })).then((r) => { if (r?.ok && v === 'close') { ui.well = null; closePanel(); showArea(r.message); } });
       return;
     }
+    // the Job Office counter
+    if ((v = t('data-job-apply')) != null && ui.jobCity) {
+      const r = game.jobApply(v, ui.jobCity.id);
+      ui.jobMsg = r === 'ok' ? `You are hired: ${JOBS[v].name} at ${JOBS[v].at}. Here is today's work order.` : '';
+      drawPanel(); return;
+    }
+    if ((v = t('data-job-hand')) != null) {
+      const r = game.jobHandIn(Number(v));
+      ui.jobMsg = r.n ? `The clerk counts your work and pays you ${moneyWords(r.pay)}.${r.done ? ' That finishes today\'s order: the bonus is in your pay.' : ''}` : '';
+      drawPanel(); return;
+    }
+    if (t('data-job-collect') != null) { const pay = game.jobCollect(); ui.jobMsg = pay ? `The clerk pays you ${moneyWords(pay)}.` : ''; drawPanel(); return; }
+    if (t('data-job-quit') != null) { const pay = game.jobQuit(); ui.jobMsg = `You have left your job${pay ? ` and were paid the ${moneyWords(pay)} you were owed` : ''}.`; drawPanel(); return; }
     if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; drawPanel(); return; }
     if ((v = t('data-home-buy')) != null && ui.estateCity) {
       ui.estateBusy = true; drawPanel();
@@ -1707,6 +1727,12 @@ function startGame(character) {
       if (type === 'plant') { showPlant(data); return; }
       if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
       if (type === 'cleared') for (const title of game.questClear(data.what)) questReady(title);
+      // a monster felled near the city you keep watch over counts for a City Watch job
+      if (type === 'kill' && character.job) {
+        const p = world?.position(), city = p && placesWithPositions().find((q) => q.id === character.job.city);
+        const r = city && Math.hypot(city.x - p.x, city.z - p.z) < WATCH_REACH ? game.jobKill(data.level, city.id) : false;
+        if (r === 'done') showArea(`Your watch is done for today. Collect your wages at the Job Office in ${cityName(city.id)}.`);
+      }
       // life skills that grow from what just happened in the world (data/lifeskills.mjs)
       if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
       if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
@@ -1751,6 +1777,14 @@ function startGame(character) {
         loadHomes().then(drawPanel);
         openPanel('estate');
         return; // the office's own window, not a shop (it used to fall through and open a plain shop)
+      }
+      // the clerk's counter in a city's Job Office
+      if (type === 'market' && data === JOB_OFFICE_ID) {
+        const p = world?.outdoors();
+        ui.jobCity = p && placesWithPositions().filter((q) => q.city).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+        ui.jobMsg = '';
+        if (ui.jobCity) openPanel('jobs');
+        return;
       }
       // the counter of a city's Bank, or a village's Bank Kiosk: the window opens only there
       if ((type === 'market' && data === BANK_ID) || type === 'kiosk') {
@@ -1891,12 +1925,21 @@ function startGame(character) {
   let reviveSeen = null;
   const onWorld = (r) => {
     if (r.deliveries) gifts.take(r.deliveries);
+    if (r.monitor) monitorNotice(r.monitor);
     if (r.raids) world?.setRaids(r.raids);
     if (r.revive !== undefined) {
       const at = r.revive?.at || 0;
       if (reviveSeen !== null && at > reviveSeen) world?.reviveBeasts(r.revive.kind);
       reviveSeen = at;
     }
+  };
+  // for the owner and admins who handle reports: each new ban for a bad word shows as a notice
+  // (the Admin Board's Monitor tab has what was said)
+  let monitorSeen = null;
+  const monitorNotice = (list) => {
+    const newest = list[0]?.id || 0;
+    if (monitorSeen !== null) for (const m of list.filter((x) => x.id > monitorSeen).reverse()) sharedNotices($('game')).say(`Monitor: ${m.name} was banned ${m.ban} for a bad word in ${m.source}. See the Admin Board.`, 'hurt');
+    monitorSeen = Math.max(monitorSeen || 0, newest);
   };
   social = createSocial($('game'), { onDone: () => world?.lockMouse(), onWorld });
   // Other players close by: every second or so the game says where you are and draws who is near
@@ -2016,10 +2059,11 @@ function startGame(character) {
     openPanel, closePanel, drawPanel, isOpen: () => !overlay.classList.contains('hidden') && overlay.dataset.panel === 'colosseum',
   });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
-  createVoice($('game'), { position: () => world?.position() });
+  ui.voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
   // Voice commands: your pet's name and an order, or a skill or spell name, said aloud
   ui.voiceCmd ||= createVoiceCommands($('game'), {
     say: (t, k) => world?.say(t, k),
+    heard: (t) => ui.voiceChat?.heard(t), // (voice chat checks what you say for bad words)
     inParty: async () => !!(await api.groupsList())?.party,
     pet: () => world?.petNow() || null,
     petName: (item) => (item && game.character.petNames?.[item]) || null,
@@ -2324,10 +2368,13 @@ document.querySelectorAll('.reveal').forEach((btn) => {
 // the country picker on the sign-up form, with its flag beside it
 $('signup-country').innerHTML = countryOptions('');
 wireCountryPicker($('signup-country'), $('signup-flag'));
-wireForm('signup-form', ({ confirm, ...fields }) => {
+wireForm('signup-form', ({ confirm, terms, ...fields }) => {
   if (fields.password !== confirm) throw new Error('The two passwords don\'t match.');
-  return api.signUp(fields);
+  if (terms === undefined) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
+  return api.signUp({ ...fields, terms: TERMS_VERSION });
 });
+// the Terms and Privacy Policy, read from the sign-up form
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
 wireForm('signin-form', api.signIn);
 wireForm('forgot-form', ({ login }) => api.forgotPassword(login), (f) => steps.askReset(f));
 

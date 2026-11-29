@@ -20,6 +20,8 @@ import { gameTime, clockText } from './data/clock.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
+import { jobOf } from './data/jobs.mjs';
+import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
 import { setHtml } from './morph.js';
 
@@ -180,6 +182,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${row('Name', esc(c.name))}
           ${row('Race', `${race.name}${c.stage > 0 && EVOLUTIONS[c.race]?.[c.stage] ? ` (${esc(EVOLUTIONS[c.race][c.stage])})` : ''}${isMonster ? ` <small>(${c.form === 'humanoid' ? 'humanoid form' : 'monster form'})</small>` : ''}${isMonster ? (mayChangeForm(c) ? ` <button type="button" class="sw-form" data-form>Change to ${c.form === 'humanoid' ? 'monster' : 'humanoid'} form</button>` : ` <small>· humanoid form opens at Lv ${FORM_SWITCH_LEVEL}</small>`) : ''}`)}
           ${row('Class', className)}
+          ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
           ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
           ${row('Social class', socialText(c))}
           ${row('Death', c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}

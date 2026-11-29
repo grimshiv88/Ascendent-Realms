@@ -4,9 +4,11 @@
 // mic goes to Nearby or to Party. Every voice has a Mute button (only for you)
 // and a Report button (the game's owner sees it on the admin board).
 // The voices travel through LiveKit; the game server only gives out a short pass (api/voice/pass)
-// after checking the player's age and that they aren't muted.
+// after checking the player's age and that they aren't muted. While your mic is on, what you say is
+// checked for bad words like the chat (speechwatch.js).
 import * as api from './api.js';
 import { VOICE_AGE } from './data/birthdate.mjs';
+import { createSpeechWatch, speechWatchSupported, WATCH_LANGS, watchLang, setWatchLang } from './speechwatch.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export const FULL_M = 4; // full loudness this close
@@ -41,8 +43,9 @@ function loadLib() {
 const savedMuted = () => { try { return new Set(JSON.parse(localStorage.getItem(MUTED_KEY) || '[]')); } catch { return new Set(); } };
 const saveMuted = (set) => { try { localStorage.setItem(MUTED_KEY, JSON.stringify([...set])); } catch { /* storage blocked */ } };
 
-// host: the game's screen element; position(): { x, z } of the player in metres
-export function createVoice(host, { position }) {
+// host: the game's screen element; position(): { x, z } of the player in metres;
+// otherListening(): voice commands are listening (then they pass what they hear to heard())
+export function createVoice(host, { position, otherListening = () => false }) {
   host.insertAdjacentHTML('beforeend', `
     <button type="button" class="vo-toggle" aria-label="Voice chat" aria-expanded="false" title="Voice chat (${VOICE_AGE}+)">🎙️</button>
     <div class="vo-panel" hidden>
@@ -53,6 +56,8 @@ export function createVoice(host, { position }) {
         <button type="button" class="vo-mic" hidden>🎙️ Mic on</button>
         <button type="button" class="vo-leave ghost" hidden>Leave voice</button>
       </div>
+      <label class="vo-lang">I speak <select>${WATCH_LANGS.map(([id, n]) => `<option value="${id}"${id === watchLang() ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <p class="vo-note">What you say is checked for bad words, like the chat. A bad word bans you.${speechWatchSupported() ? '' : ' <b>This browser can\'t check speech, so you can only listen here. Use Chrome, Edge or Safari to talk.</b>'}</p>
       <div class="vo-to" role="group" aria-label="Talk to" hidden>
         <span>Talk to:</span><button type="button" data-to="near" aria-pressed="true">Nearby</button><button type="button" data-to="party" aria-pressed="false">Party</button>
       </div>
@@ -74,6 +79,13 @@ export function createVoice(host, { position }) {
   let reporting = null;
 
   const say = (text) => { msg.textContent = text || ''; };
+  // the watch on bad words while the mic is on (fails closed: no watch, no mic)
+  const watch = createSpeechWatch({
+    send: (text) => api.voiceHeard(text),
+    busy: otherListening,
+    onStop: (why) => { micOn = false; applyMic().then(() => say(why)); },
+  });
+  $('.vo-lang select').addEventListener('change', (e) => { setWatchLang(e.target.value); if (watch.on) watch.relisten(); });
   function setOpen(v) {
     panel.hidden = !v;
     toggle.setAttribute('aria-expanded', String(v));
@@ -101,14 +113,17 @@ export function createVoice(host, { position }) {
   async function applyMic() {
     if (!room) return;
     const toParty = talkTo === 'party' && !!party;
+    let why = '';
+    if (micOn && !speechWatchSupported()) { micOn = false; why = 'This browser can\'t check speech for bad words, so you can only listen. Use Chrome, Edge or Safari to talk.'; }
     try {
       if (party) await party.room.localParticipant.setMicrophoneEnabled(micOn && toParty);
       await room.localParticipant.setMicrophoneEnabled(micOn && !toParty);
-      say('');
+      say(why);
     } catch {
       micOn = false;
       say('Your microphone is blocked. You can still listen. Allow the microphone in your browser to talk.');
     }
+    if (micOn) watch.start(); else watch.stop();
     showState();
   }
 
@@ -273,6 +288,7 @@ export function createVoice(host, { position }) {
 
   function stop(why = '') {
     clearInterval(tick); clearInterval(recheck);
+    watch.stop();
     const r = room, pr = party;
     room = null; party = null;
     if (r) r.disconnect().catch(() => {});
@@ -290,5 +306,5 @@ export function createVoice(host, { position }) {
   window.addEventListener('pagehide', () => stop());
   showState();
 
-  return { join, stop, get on() { return !!room; } };
+  return { join, stop, heard: watch.heard, get on() { return !!room; } };
 }

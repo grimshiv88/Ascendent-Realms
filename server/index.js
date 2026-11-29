@@ -93,6 +93,9 @@ async function requireAccount(req, res, next) {
   if (!req.account) return res.status(401).json({ error: 'Not signed in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account), banned: true });
   if (auth.mustVerify(req.account)) return res.status(403).json({ error: 'Please confirm your email first.', mustVerify: true });
+  // too young to play, or the game's terms not accepted yet (the title screen asks for them)
+  const not = auth.mayNotPlay(req.account);
+  if (not) return res.status(403).json(not);
   checkAppraisalNow();
   next();
 }
@@ -103,6 +106,7 @@ app.post('/api/email/send', requireSession, async (req, res) => {
   res.status(result.error ? 400 : 200).json(result);
 });
 app.post('/api/birthdate', requireSession, answer((body, acc) => auth.setBirthdate(acc, body)));
+app.post('/api/terms', requireSession, answer((body, acc) => auth.acceptTerms(acc, body)));
 app.post('/api/tutorial', requireSession, answer((body, acc) => auth.setTutorialDone(acc)));
 app.post('/api/keys', requireSession, answer((body, acc) => auth.setKeys(acc, body)));
 app.post('/api/email/set', requireSession, answer((body, acc) => auth.setEmail(acc, body)));
@@ -249,11 +253,11 @@ app.get('/api/players/:name', requireAccount, async (req, res) => {
 });
 // where your friends are, for the world map (only those who share it with friends)
 app.get('/api/friends/where', requireAccount, async (req, res) => res.json(await social.friendSpots(req.account.id)));
-app.get('/api/social', requireAccount, async (req, res) => res.json(await social.poll(req.account.id, req.query.after)));
+app.get('/api/social', requireAccount, async (req, res) => res.json(await social.poll(req.account.id, req.query.after, req.account)));
 for (const [route, fn] of [['friends/request', social.request], ['friends/respond', social.respond], ['friends/remove', social.remove], ['chat', social.send], ['privacy', social.setPrivacy], ['party-invites', social.setPartyInvites], ['share-location', social.setShareLocation], ['map-marks', social.saveMarks]]) {
   app.post(`/api/${route}`, requireAccount, async (req, res) => {
     const result = await fn(req.account.id, req.body || {});
-    res.status(result.error ? 400 : 200).json(result);
+    res.status(result.banned ? 403 : result.error ? 400 : 200).json(result);
   });
 }
 
@@ -302,6 +306,11 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
     res.status(result.error ? 400 : 200).json(result);
   });
 }
+// the Monitor tab: strikes for bad words (server/moderation.js)
+const moderation = require('./moderation');
+app.get('/api/admin/monitor', adminGate('GET', 'monitor'), async (req, res) => res.json(await moderation.list()));
+app.post('/api/admin/monitor/seen', adminGate('POST', 'monitor/seen'), async (req, res) => res.json(await moderation.markSeen()));
+app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => moderation.pardon(body, acc)));
 for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard]]) {
   app.get(`/api/admin/${route}`, adminGate('GET', route), async (req, res) => {
     const result = await fn(req.query || {}, req.account);
@@ -314,6 +323,15 @@ for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['c
 app.post('/api/voice/pass', requireAccount, async (req, res) => {
   const r = await voice.pass(req.account);
   res.status(r.error ? (r.off ? 503 : 403) : 200).json(r);
+});
+// what a player said in voice chat (written down by their browser while their mic is on), checked
+// for bad words like the chat: a strong one bans them (server/moderation.js)
+app.post('/api/voice/heard', requireAccount, async (req, res) => {
+  const text = String(req.body?.text || '').slice(0, 500);
+  if (!text.trim()) return res.json({ ok: true });
+  const r = await require('./moderation').check(req.account, text, 'voice');
+  if (r.banned) return res.status(403).json({ error: r.banned, banned: true });
+  res.json({ ok: true });
 });
 
 // Seeing other players: report where you are, hear who is close by (see server/presence.js)
@@ -341,6 +359,37 @@ app.get('/api/arena/tick', async (req, res) => {
 app.post('/api/presence/leave', requireAccount, answer((body, acc) => presence.leave(acc)));
 
 app.post('/api/report', requireAccount, answer((body, acc) => admin.report(acc, body)));
+
+// The companion website (public/site): your own profile and achievements, and the Support Team's
+// messages. Support stays open to an account that is banned or hasn't confirmed its email yet,
+// since those are things a player writes to Support about.
+const site = require('./site');
+const support = require('./support');
+async function requireSignedIn(req, res, next) {
+  req.account = await auth.accountRow(bearer(req));
+  if (!req.account) return res.status(401).json({ error: 'Not signed in.' });
+  next();
+}
+app.get('/api/site/me', requireAccount, answer((body, acc) => site.me(acc)));
+app.get('/api/support', requireSignedIn, answer((body, acc) => support.list(acc)));
+app.get('/api/support/thread', requireSignedIn, async (req, res) => {
+  const r = await support.read(req.account, req.query || {});
+  res.status(r.error ? 404 : 200).json(r);
+});
+for (const [route, fn] of [['new', support.open], ['reply', support.reply], ['close', support.close]]) {
+  app.post(`/api/support/${route}`, requireSignedIn, answer((body, acc) => fn(acc, body)));
+}
+// the bag on the website: selling to the shop, and trade offers between friends (server/offers.js)
+const offers = require('./offers');
+app.get('/api/site/bag', requireAccount, answer((body, acc) => offers.bag(acc)));
+app.post('/api/site/sell', requireAccount, answer((body, acc) => offers.sell(acc, body)));
+app.get('/api/site/offers', requireAccount, answer((body, acc) => offers.list(acc)));
+app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action === 'send' ? offers.send(acc, body) : offers.answer(acc, body))));
+// orders for Blacksmiths and Farmers, and the townsfolk's daily orders (server/orders.js)
+const orders = require('./orders');
+app.get('/api/site/orders', requireAccount, answer((body, acc) => orders.list(acc)));
+app.post('/api/site/orders', requireAccount, answer((body, acc) => orders.act(acc, body)));
+app.post('/api/support/appeal', answer((body) => support.appeal(body)));
 
 app.post('/api/signout', async (req, res) => {
   await auth.signOut(bearer(req));

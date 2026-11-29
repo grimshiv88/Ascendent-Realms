@@ -20,6 +20,7 @@ const { UNDYING_LEVEL, canMarry, deathOutcome } = require('../public/js/data/lif
 const { MAX_CHILDREN } = require('../public/js/data/family.mjs');
 const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
+const { cleanJob } = require('../public/js/data/jobs.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
@@ -190,10 +191,10 @@ async function startWait(accountId, character, waitMs, by, cause, now = Date.now
   return { downUntil: waitMs > 0 ? until : 0 };
 }
 
-// An admin changed this character after the game loaded it: the game must load it again instead of
-// saving its older copy over the change
+// The character was changed after the game loaded it (by an admin, or by its player on the website):
+// the game must load it again instead of saving its older copy over the change
 const staleCopy = (character, p) => ((character.adminRev || 0) > (Number(p?.adminRev) || 0)
-  ? { error: 'Your character was changed by the game\'s owner. Loading it again...', reload: true } : null);
+  ? { error: 'Your character was changed outside this window. Loading it again...', reload: true } : null);
 
 async function saveLocation(accountId, loc) {
   const character = await load(accountId);
@@ -355,6 +356,8 @@ async function saveProgress(accountId, p) {
   // lives only ever go down; an undying character (level 250+) can be renewed younger after old age
   // a hired bodyguard: which kind, and until when (at most 3 hours ahead)
   const guard = p.guard && BODYGUARDS[p.guard.tier] && int(p.guard.until, 0, Date.now() + 3 * 3600 * 1000 + 60000) !== null ? { tier: p.guard.tier, until: p.guard.until } : null;
+  // a job in a great city (data/jobs.mjs)
+  const job = p.job ? cleanJob(p.job, character) : null;
   // married: a player spouse is set only by the server (see family.js); a townsperson by the game
   const okStr = (v, n) => typeof v === 'string' && v.length > 0 && v.length <= n;
   const spouse = character.spouse?.npc === false ? character.spouse
@@ -440,7 +443,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { tradesTaken, petNames, pets, crops, mount, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tradesTaken, petNames, pets, crops, mount, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }
