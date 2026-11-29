@@ -7,13 +7,15 @@
 //     mini-continent is too big for one owner, so its founder is granted land for a nation there),
 //     sell the chart to the Guild for coins (it goes on everyone's map), or keep it secret (it
 //     stays on your map only). Whoever charts it first names it.
-//   - Caves, Dungeons, Monster Towers and Monster Camps are never on the map until you find them
+//   - Caves, Dungeons, Monster Towers, Monster Camps and the Merfolk's underwater cities
+//     (seacities.mjs) are never on the map until you find them
 //     yourself and have the Guild's Cartographer draw them in.
 //   - Dens (the small caves, and the monster villages) are small and hidden: once you know the land,
 //     the map shows only a ring with a den somewhere inside it. Beat the den and it is marked.
 import { PLACES, WILD_LANDS, UNCHARTED, wildLand, regionName, sample, METRES_PER_PX } from './world-layout.mjs';
 import { allCaves } from './depths.mjs';
 import { allSites } from './sites.mjs';
+import { allSeaCities } from './seacities.mjs';
 import { cleanText } from './social.mjs';
 import { RACES } from './game-data.mjs';
 
@@ -32,7 +34,7 @@ export const landSize = (w) => Math.round(w.r * 2 * METRES_PER_PX * Math.max(...
 
 // ---------- what one character knows ----------
 // found: { lands: [region id], isles: { id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
-const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id)]));
+const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id)]));
 let siteIds = null;
 const LAND_IDS = new Set(PLACES.map((p) => p.region));
 export function cleanFound(f) {

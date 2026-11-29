@@ -436,7 +436,7 @@ export function createLand(scene) {
   const normals = waterNormals();
   normals.repeat.set((FAR_SIZE * 1.4) / 14, (FAR_SIZE * 1.4) / 14);
   const waterMat = new THREE.MeshStandardMaterial({
-    color: '#1f4f62', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86,
+    color: '#1f4f62', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86, side: THREE.DoubleSide,
     normalMap: normals, normalScale: new THREE.Vector2(0.35, 0.35),
   });
   const water = new THREE.Mesh(new THREE.PlaneGeometry(FAR_SIZE * 1.4, FAR_SIZE * 1.4), waterMat);

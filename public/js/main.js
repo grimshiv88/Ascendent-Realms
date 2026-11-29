@@ -1089,7 +1089,8 @@ function startGame(character) {
   $('attack-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.attack(); });
   $('jump-btn').classList.remove('hidden');
   $('jump-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.jump(); });
-  // on a dragon or wyvern: hold to fly down (tap jump to climb); shown only while you fly
+  // on a dragon or wyvern: hold to fly down (tap jump to climb); swimming: hold to dive (tap jump to
+  // come up). Shown only while you fly or swim
   {
     const dive = document.createElement('button');
     dive.type = 'button'; dive.id = 'dive-btn'; dive.className = 'hidden'; dive.setAttribute('aria-label', 'Fly down');
@@ -1098,7 +1099,7 @@ function startGame(character) {
     const set = (on) => (e) => { e.preventDefault(); e.stopPropagation(); world?.flyDown?.(on); };
     dive.addEventListener('pointerdown', set(true));
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) dive.addEventListener(ev, set(false));
-    setInterval(() => { const on = !!world?.flying; if (dive.classList.contains('hidden') === on) dive.classList.toggle('hidden', !on); if (!on) world?.flyDown?.(false); }, 400);
+    setInterval(() => { const on = !!world?.flying || !!world?.swimming; if (dive.classList.contains('hidden') === on) dive.classList.toggle('hidden', !on); if (!on) world?.flyDown?.(false); }, 400);
     // your tamed dragon: tap to set it on the foe in front of you (or call it back); on its back, it breathes
     const drag = document.createElement('button');
     drag.type = 'button'; drag.id = 'dragon-btn'; drag.className = 'hidden'; drag.setAttribute('aria-label', 'Your dragon: attack or come back');

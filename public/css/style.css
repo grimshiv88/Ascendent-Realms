@@ -1660,3 +1660,8 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 @media (max-width: 700px) { .notices { top: 190px; } .notice { font-size: 0.9rem; padding: 7px 12px; } }
 @media (max-height: 500px) { .notices { top: 96px; width: min(460px, calc(100% - 240px)); } .notice { font-size: 0.85rem; padding: 5px 10px; } }
 @media (prefers-reduced-motion: reduce) { .notice, .notice.bump { animation: none; transition: opacity 0.4s; } .notice.out { transform: none; } }
+
+/* Holding your breath under water: a bar of air above the middle of the screen */
+#breath { position: absolute; left: 50%; top: 18%; width: 160px; height: 9px; margin-left: -80px; border-radius: 5px; background: rgba(4, 20, 32, .6); border: 1px solid rgba(160, 220, 255, .55); pointer-events: none; z-index: 5; display: none; overflow: hidden; }
+#breath i { display: block; height: 100%; background: linear-gradient(90deg, #5ad0ff, #c8f4ff); }
+#breath.low i { background: #ff7a5a; }

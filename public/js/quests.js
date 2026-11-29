@@ -243,7 +243,7 @@ export function renderGuild(el, game, message = '', bounty = null) {
 function cartographerHtml(c) {
   const sites = Object.values(c.found?.sites || {});
   const fresh = sites.filter((v) => v !== 2).length, drawn = sites.length - fresh;
-  return `<p class="sys-hint">Caves, Dungeons, Monster Towers and Monster Camps are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
+  return `<p class="sys-hint">Caves, Dungeons, Monster Towers, Monster Camps and the cities under the sea are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
     <button type="button" class="gold-button small" data-guild-draw ${fresh ? '' : 'disabled'}>${fresh ? `Draw my ${fresh} new find${fresh === 1 ? '' : 's'} on my map` : 'Nothing new to draw'}</button>`;
 }
 

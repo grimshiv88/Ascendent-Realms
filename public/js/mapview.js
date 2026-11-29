@@ -1,5 +1,6 @@
 // The world map window (M) and the minimap in the corner. Both follow you as you move.
 // Zoom in far enough and the map shows the real ground at its true size.
+import { allSeaCities } from './data/seacities.mjs';
 import { drawWorldMap, warmWorldMap } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
 import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
@@ -501,6 +502,19 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(w.name, x, y + 22);
       ctx.fillStyle = '#bfe8ff'; ctx.fillText(w.name, x, y + 22);
+    }
+    ctx.restore();
+    // the Merfolk's underwater cities you have found and had drawn in: a pearl in a ring of water
+    ctx.save();
+    ctx.font = 'italic 600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+    for (const c of allSeaCities()) {
+      if (!seesAll(know) && know.found().sites[c.id] !== 2) continue;
+      const [x, y] = toCanvas(c.px, c.py);
+      if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
+      ctx.strokeStyle = '#7ae8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(c.name, x, y + 21);
+      ctx.fillStyle = '#bff3ff'; ctx.fillText(c.name, x, y + 21);
     }
     ctx.restore();
     // caves (once zoomed in), dungeons, Monster Towers and Monster Camps, with names and levels close up
