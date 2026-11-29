@@ -20,6 +20,7 @@ import { gameTime, clockText } from './data/clock.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
+import { TITLE_LIST, holdsTitle, wornTitle, progressOf as titleProgress, bonusText } from './data/titles.mjs';
 import { jobOf } from './data/jobs.mjs';
 import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
@@ -155,8 +156,37 @@ function skillsPage(c, open) {
       ${LIFE_GROUPS.map(([g, title]) => `<h3 class="ls-group">${title}</h3><ul class="ls-list">${all.filter((s) => s.group === g).map(row).join('')}</ul>`).join('')}`;
 }
 
+// ---------- the Titles page: every title, how it is earned, its bonus, and the one you wear ----------
+// `firsts` is who holds each first title ({ id: { name, mine } }), once the server has said
+const TITLE_GROUPS = [['deed', 'Earned by deeds'], ['hidden', 'Hidden'], ['first', 'Firsts of the realm (one holder each)'], ['given', 'Given by the game\'s owner']];
+function titlesPage(c, firsts) {
+  const worn = wornTitle(c);
+  const row = (t) => {
+    const have = holdsTitle(c, t.id), p = titleProgress(c, t);
+    // a hidden title shows nothing until its hidden quest has begun, and its name only once earned
+    const secret = t.kind === 'hidden' && !have;
+    const begun = !secret || p.have > 0;
+    const holder = t.kind === 'first' && !have ? (firsts ? firsts[t.id]?.name || 'Nobody yet' : '...') : '';
+    const pct = Math.round(p.share * 100);
+    return `<li class="tt${have ? ' have' : ''}${worn?.id === t.id ? ' worn' : ''}">
+      <span class="tt-name">${secret ? '???' : esc(t.name)}<small>${begun ? esc(t.how) : 'A hidden quest nobody has told you about.'}</small></span>
+      <span class="tt-bonus">${secret ? '' : esc(bonusText(t.bonus))}</span>
+      ${have ? (worn?.id === t.id ? '<button type="button" class="link-button" data-wear-title="">Take off</button>' : '<button type="button" class="gold-button small" data-wear-title="' + t.id + '">Wear</button>')
+    : holder ? `<span class="tt-held">Held by <b>${esc(holder)}</b></span>`
+      : t.kind === 'given' ? '' : begun ? `<span class="tt-gauge" role="img" aria-label="${pct}% done"><i style="width:${pct}%"></i><em>${num(p.have)} / ${num(p.goal)}</em></span>` : ''}
+    </li>`;
+  };
+  const held = TITLE_LIST.filter((t) => holdsTitle(c, t.id)).length;
+  return `
+      <h2>Titles</h2>
+      <p class="ls-sum"><span>Titles held <b>${held}</b> of ${TITLE_LIST.length}</span><span>Wearing <b>${worn ? esc(worn.name) : 'None'}</b></span></p>
+      <p class="ls-hint">Wear one title at a time. It shows under your name for other players, and only the title you wear gives its bonus.</p>
+      ${TITLE_GROUPS.map(([g, name]) => `<h3 class="ls-group">${name}</h3><ul class="tt-list">${TITLE_LIST.filter((t) => t.kind === g).map(row).join('')}</ul>`).join('')}`;
+}
+
 // `pending` holds Stat Points placed with the + buttons but not yet confirmed.
-// `view` is which page is showing ('character' or 'skills') and the skill opened on the Skills page.
+// `view` is which page is showing ('character', 'skills' or 'titles'), the skill opened on the Skills
+// page, and who holds the first titles.
 export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.level), perks = {}, view = {}) {
   const placed = Object.values(pending).reduce((a, b) => a + b, 0);
   const left = c.unspentPoints - placed;
@@ -176,8 +206,9 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       <div class="sw-pages" role="tablist" aria-label="Status pages">
         <button type="button" role="tab" data-status-page="character" aria-selected="${view.page !== 'skills'}">Character</button>
         <button type="button" role="tab" data-status-page="skills" aria-selected="${view.page === 'skills'}">Skills</button>
+        <button type="button" role="tab" data-status-page="titles" aria-selected="${view.page === 'titles'}">Titles</button>
       </div>
-      ${view.page === 'skills' ? skillsPage(c, view.open) : `<h2>Status</h2>
+      ${view.page === 'skills' ? skillsPage(c, view.open) : view.page === 'titles' ? titlesPage(c, view.firsts) : `<h2>Status</h2>
       <div class="sw-grid">
         <dl>
           ${row('Name', esc(c.name))}
@@ -234,7 +265,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       </div>
       <hr>
       <dl>
-        ${row('Titles', c.titles.length ? c.titles.map(esc).join(', ') : 'None yet')}
+        ${row('Title', `${wornTitle(c) ? `${esc(wornTitle(c).name)} <small>(${esc(bonusText(wornTitle(c).bonus))})</small>` : 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
         ${row('Elements', c.elements.join(', '))}
         ${row('Skills', c.skills.length ? c.skills.map((id) => esc(SKILLS[id]?.name || id)).join(', ') : 'None yet')}
       </dl>
@@ -531,6 +562,21 @@ export function renderRankings(el, players, me, courts = [], legends = []) {
 }
 
 // What you see when you come into the realm: a short welcome and a Start button
+// Esc with nothing open: leave the game for the title screen (still signed in), or play on.
+// Where you stand is saved first, so you come back right there (see world.js arrive)
+export function renderLeave(el) {
+  el.innerHTML = `
+    <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
+      <h2>Leave the game?</h2>
+      <p>Your spot is saved: next time you come back right here.</p>
+      <div class="leave-buttons">
+        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-close>Keep playing</button>
+      </div>
+      <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>
+    </div>`;
+}
+
 export function renderWelcome(el, name, back = true) {
   el.innerHTML = `
     <div class="status-window welcome-window" role="dialog" aria-label="Welcome">
@@ -566,6 +612,7 @@ export const HELP_HTML = `
       <div class="sw-row"><dt>Hunting</dt><dd>Kill a wild animal, then E beside its body: drag it to a Butcher, or cut it up (with a knife, sword, dagger or axe) and cook the meat with E by a campfire. Only halal animals give meat.</dd></div>
       <div class="sw-row"><dt>Campfires</dt><dd>Light one from Firewood in your bag. E beside it cooks raw meat; with nothing to cook, E puts your campfire out. Don't step in a lit fire: it burns you.</dd></div>
       <div class="sw-row"><dt>Animals</dt><dd>E beside a grazing animal: feed it a vegetable, hay or grain from your bag, or pet it. Farm animals belong to the farmer: feed and pet them, don't hunt them.</dd></div>
+      <div class="sw-row"><dt>Farm animals</dt><dd>Buy a cow, goat, sheep, chicken or turkey at a Farm Stand. Stand on your own land set to Farm, open your bag, pick the animal and press "Let one out here" (6 to a plot). It stays on that plot. When it is ready, ${keyName(codeFor('interact'))} beside it collects its milk, wool or eggs; otherwise it pets or feeds it. Cook eggs at a campfire. Sell the animal and it leaves your land.</dd></div>
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press E by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. E again when ripe to harvest.</dd></div>
       <div class="sw-row"><dt>Pets</dt><dd>${keyName(codeFor('pets'))} opens the Pets window: every horse, donkey, camel, wyvern and dragon you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${keyName(codeFor('interact'))} beside it). Dragons and wyverns can be tamed by offering them raw meat (${keyName(codeFor('interact'))}) again and again, or by wearing them down and using a Dragon Bridle</dd></div>
       <div class="sw-row"><dt>Riding</dt><dd>Buy a horse, camel or donkey at a Farm Stand or in the Shop, or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('ride'))} beside it gets you on and off. Run to gallop. To feed it, pick hay, grain, a carrot, a cabbage or an apple in your bag, press "Hold in hand", then ${keyName(codeFor('interact'))} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${keyName(codeFor('flyland'))} lands.</dd></div>

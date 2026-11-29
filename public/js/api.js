@@ -13,6 +13,7 @@ import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birt
 import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
+import { riftById, breakRaids } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -748,6 +749,48 @@ export async function saveProgress(progress) {
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
 }
 
+// ---------- the Gates (see data/rifts.mjs) ----------
+// Preview: who closed each Gate is a small document of its own in the page's database (read again
+// before a close is written, so the first to beat the boss is the one named). Read now and then
+// with the chat's check, not every time.
+const previewRifts = {
+  load() { try { return JSON.parse(storage.get('ar.preview.rifts')) || {}; } catch { return {}; } },
+  readAt: 0,
+  async sync(force = false) {
+    if (!cloud || (!force && Date.now() - this.readAt < 15000)) return;
+    this.readAt = Date.now();
+    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts', JSON.stringify(snap.data().cleared || {})); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
+  },
+  async save(cleared) {
+    // (only the ones still worth knowing about)
+    const keep = Object.fromEntries(Object.entries(cleared).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
+    storage.set('ar.preview.rifts', JSON.stringify(keep));
+    if (cloud) await cloud.doc('world/rifts').set({ cleared: keep }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  // what the chat's check carries, the same as the server's (server/rifts.js forGame)
+  async forGame() {
+    await this.sync();
+    const done = Object.fromEntries(Object.entries(this.load()).map(([id, c]) => [id, c.by]));
+    return { rifts: done, raids: breakRaids(done) };
+  },
+};
+// The boss of a Gate's dungeon is beaten: close it for the whole realm. { ok, first, by }
+export async function riftClear(id) {
+  if (await isPreviewMode()) {
+    const g = riftById(id);
+    if (!g) throw new Error('There is no such Gate.');
+    if (g.breaks <= Date.now()) throw new Error('Too late: the Gate has already broken.');
+    await previewRifts.sync(true);
+    const cleared = previewRifts.load();
+    if (cleared[g.id]) return { ok: true, first: false, by: cleared[g.id].by };
+    const by = previewMe().username;
+    cleared[g.id] = { by, at: Date.now() };
+    await previewRifts.save(cleared);
+    return { ok: true, first: true, by };
+  }
+  return request('api/rift/clear', { method: 'POST', body: { id } });
+}
+
 // ---------- the Artifacts (see data/artifacts.mjs) ----------
 // Preview: who bears each one is a small document of its own in the page's database, read again
 // before every claim and written at once, so two devices can't both take the same artifact.
@@ -792,6 +835,41 @@ export async function artifactClaim(id) {
     return { ok: true, won: true, held: previewArtifacts.of(c.name) };
   }
   return request('api/artifacts', { method: 'POST', body: { id } });
+}
+
+// ---------- first titles (see data/titles.mjs): who holds each, and claiming one ----------
+// Preview: one small document in the page's database, read again before every claim
+const previewFirsts = {
+  async held() {
+    let held = {};
+    try { held = JSON.parse(storage.get('ar.preview.firsts')) || {}; } catch { /* none yet */ }
+    if (cloud) {
+      try { const snap = await cloud.doc('world/titlefirsts').get(); if (snap.exists) held = snap.data().held || {}; } catch (e) { console.warn('Could not read the first titles', e?.code || e); }
+    }
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    return held;
+  },
+  async save(held) {
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/titlefirsts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+};
+export async function titleFirsts() {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), name = previewMe().character?.name;
+    return { ok: true, firsts: Object.fromEntries(Object.entries(held).map(([id, f]) => [id, { name: f.name, at: f.at, mine: f.name === name }])) };
+  }
+  return request('api/titles/firsts');
+}
+export async function claimFirst(id) {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), c = previewMe().character;
+    if (held[id]) return { ok: true, won: held[id].name === c.name, holder: held[id].name };
+    held[id] = { name: c.name, at: Date.now() };
+    await previewFirsts.save(held);
+    return { ok: true, won: true };
+  }
+  return request('api/titles/first', { method: 'POST', body: { id } });
 }
 
 // ---------- land ----------
@@ -1269,6 +1347,7 @@ export async function socialPoll(after = 0) {
       messages: list.map((m) => ({ id: m.n, channel: m.channel === 'x' ? extra.get(m.key) : m.channel === 'general' ? 'general' : (m.from.toLowerCase() === my ? previewSocial.find(m.to)?.username : m.from), from: m.from, mine: m.from.toLowerCase() === my, text: m.text, at: m.at })),
       rooms: [...extra.values()],
       ...previewSocial.lists(d, me.username),
+      ...(await previewRifts.forGame().catch(() => ({}))),
     };
   }
   return request(`api/social?after=${Number(after) || 0}`);
