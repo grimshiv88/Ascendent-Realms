@@ -3129,7 +3129,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let rollT = -1, rollDir = 0, rollWant = null, rolled = false, tiredSaid = -9;
   const tapAt = { left: 0, right: 0, back: 0 };
   function startRoll(want, fx, fz, t) {
-    if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || rollT >= 0 || windowOpen?.()) return;
+    if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || sailing?.aboard || rollT >= 0 || windowOpen?.()) return; // (not at a ship's helm)
     if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too out of breath to roll', 'note'); } return; }
     const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'back' ? 0 : fx;
     const iz = want === 'back' ? -1 : want === 'input' ? fz : 0;
@@ -3690,7 +3690,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else slipping = false;
     // locked on: you keep facing the foe (and the camera stays behind you, looking at it)
     keepLock();
-    if (lockOn && !aloftNow) {
+    if (lockOn && !aloftNow && !atHelm) {
       const at = Math.atan2(lockOn.x - pos.x, lockOn.z - pos.z);
       if (!fp && rollT < 0) heading += wrapA(at - heading) * Math.min(1, dt * 10);
       yaw += wrapA(at + Math.PI - yaw) * Math.min(1, dt * 6);
