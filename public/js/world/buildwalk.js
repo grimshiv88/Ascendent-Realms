@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { heightAt, PLOT } from '../data/world-layout.mjs';
 import {
   CELL, MAX_LEVEL, PIECES, BUILDINGS, isRuler, homePlot, pieceKey, placeBuilding, buildingSize,
-  piecesCost, buildingCost, hireMinutes, applyBuild, PIECE_GROUPS, BUILDING_GROUPS,
+  piecesCost, buildingCost, hireMinutes, applyBuild, PIECE_GROUPS, BUILDING_GROUPS, buildingNeeds,
 } from '../data/building.mjs';
 import { buildPieces } from './buildings.js';
 import { money } from '../data/money.mjs';
@@ -27,7 +27,7 @@ export function startWalkBuild(scene, host, opts) {
   const groundOk = (ix, iz) => plots.some((q) => q.mine && q.ix === ix && q.iz === iz && q.flat != null);
   const flatAt = (ix, iz) => plots.find((q) => q.ix === ix && q.iz === iz)?.flat ?? heightAt((ix + 0.5) * PLOT, (iz + 0.5) * PLOT);
   const flatOf = (p) => { const h = homePlot(p, groundOk) || homePlot(p, () => true); return flatAt(h.ix, h.iz); };
-  const check = (body) => applyBuild(mineOf().map((p) => ({ ...p, pieces: p.pieces || [] })), body, opts.cls, Date.now());
+  const check = (body) => applyBuild(mineOf().map((p) => ({ ...p, pieces: p.pieces || [] })), body, opts.cls, Date.now(), opts.known());
 
   let planGroup = null, ghostGroup = null;
   function drawPlan() {
@@ -87,13 +87,15 @@ export function startWalkBuild(scene, host, opts) {
   host.appendChild(bar);
   function setMsg(t) { msg = t || ''; const m = bar.querySelector('.wb-msg'); if (m) m.textContent = msg; }
   function draw() {
-    const builder = opts.cls === 'builder';
+    const builder = opts.cls === 'builder', known = opts.known();
+    // what you haven't discovered yet is locked (the Builder View's Discoveries page opens it)
+    const lock = (lacks) => (lacks.some((k) => !known.includes(k)) ? 'disabled title="Not discovered yet: see Discoveries in the Builder View"' : '');
     const cost = piecesCost(plan, opts.cls);
     const groups = mode === 'pieces' ? PIECE_GROUPS : BUILDING_GROUPS;
     const sections = groups.map(([name], i) => `<button type="button" class="wb-sec${section[mode] === i ? ' on' : ''}" data-wb-sec="${i}">${esc(name)}</button>`).join('');
     const chips = mode === 'pieces'
-      ? PIECE_GROUPS[section.pieces][1].map((id) => `<button type="button" class="wb-chip${piece === id ? ' on' : ''}" data-wb-piece="${id}">${PIECES[id].name} <small>${money(Math.round(PIECES[id].price * (builder ? 0.6 : 1)))}</small></button>`).join('')
-      : BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => `<button type="button" class="wb-chip${choice === id ? ' on' : ''}" data-wb-pick="${id}" ${b.ruler && !isRuler(mineOf()) ? 'disabled' : ''}>${esc(b.name)} <small>${money(buildingCost(id, opts.cls, 'hire'))}</small></button>`).join('');
+      ? PIECE_GROUPS[section.pieces][1].map((id) => `<button type="button" class="wb-chip${piece === id ? ' on' : ''}" data-wb-piece="${id}" ${lock(PIECES[id].know ? [PIECES[id].know] : [])}>${PIECES[id].name} <small>${money(Math.round(PIECES[id].price * (builder ? 0.6 : 1)))}</small></button>`).join('')
+      : BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => `<button type="button" class="wb-chip${choice === id ? ' on' : ''}" data-wb-pick="${id}" ${b.ruler && !isRuler(mineOf()) ? 'disabled' : lock(buildingNeeds(id))}>${esc(b.name)} <small>${money(buildingCost(id, opts.cls, 'hire'))}</small></button>`).join('');
     const offerHtml = offer ? (() => {
       const self = buildingCost(offer.type, opts.cls, 'self'), hire = buildingCost(offer.type, opts.cls, 'hire');
       return `<div class="wb-offer"><b>${esc(BUILDINGS[offer.type].name)} here.</b>

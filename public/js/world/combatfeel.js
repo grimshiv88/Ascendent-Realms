@@ -1,0 +1,149 @@
+// How a fight feels: sparks where a blow lands, the camera shaking a little, a tiny freeze on a
+// heavy hit (hit-stop), stamina for the dodge roll (a small bar that shows only while it is used),
+// the marker on the foe you are locked on to, and the status card fading away out of a fight.
+// One draw call for all the sparks; the bars and the marker are plain page elements moved only
+// when they change.
+import * as THREE from 'three';
+
+const SPARKS = 96; // at most this many in the air at once (old ones are reused first)
+export const STAMINA_MAX = 100;
+const STAMINA_BACK = 34; // per second, once you stop using it for a moment
+const STAMINA_WAIT = 0.6;
+const QUIET_AFTER = 8; // seconds without a fight before the status card fades
+const SHOW_FOR = 4; // seconds it stays after your health or SP changes
+
+export function createCombatFeel({ scene, layer, feel }) {
+  // ---------- sparks ----------
+  const geo = new THREE.BufferGeometry();
+  const at = new Float32Array(SPARKS * 3), col = new Float32Array(SPARKS * 3);
+  const vel = new Float32Array(SPARKS * 3), life = new Float32Array(SPARKS);
+  geo.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.13, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  points.frustumCulled = false;
+  points.visible = false;
+  scene.add(points);
+  let next = 0, alive = 0;
+  const tint = new THREE.Color();
+  // `kind`: 'blade' (hot orange sparks), 'blunt' (pale dust), 'magic' (blue), 'blood' (dark red)
+  function sparks(x, y, z, kind = 'blade', n = 10) {
+    tint.set({ blade: '#ffcf7a', blunt: '#e8e0cc', magic: '#8fc8ff', blood: '#b0201a' }[kind] || '#ffcf7a');
+    for (let i = 0; i < n; i++) {
+      const j = next; next = (next + 1) % SPARKS;
+      at[j * 3] = x; at[j * 3 + 1] = y; at[j * 3 + 2] = z;
+      const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 4;
+      vel[j * 3] = Math.cos(a) * s; vel[j * 3 + 1] = 1 + Math.random() * 3.5; vel[j * 3 + 2] = Math.sin(a) * s;
+      col[j * 3] = tint.r; col[j * 3 + 1] = tint.g; col[j * 3 + 2] = tint.b;
+      life[j] = 0.25 + Math.random() * 0.2;
+    }
+    alive = 0.5;
+    points.visible = true;
+  }
+  function tickSparks(dt) {
+    if (alive <= 0) return;
+    alive -= dt;
+    for (let j = 0; j < SPARKS; j++) {
+      if (life[j] <= 0) continue;
+      life[j] -= dt;
+      vel[j * 3 + 1] -= 12 * dt;
+      at[j * 3] += vel[j * 3] * dt; at[j * 3 + 1] += vel[j * 3 + 1] * dt; at[j * 3 + 2] += vel[j * 3 + 2] * dt;
+      if (life[j] <= 0) { at[j * 3 + 1] = -1e5; } // (gone: out of sight until it is used again)
+      else { const f = 1 - dt * 5; col[j * 3] *= f; col[j * 3 + 1] *= f; col[j * 3 + 2] *= f; }
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
+    if (alive <= 0) points.visible = false;
+  }
+
+  // ---------- screen shake and hit-stop ----------
+  let trauma = 0, stop = 0, shakeT = 0;
+  const off = new THREE.Vector3();
+  // (a skill that hits a crowd adds up, but never past a firm jolt)
+  const shake = (amount) => { if (feel.shake) trauma = Math.min(0.75, trauma + amount); };
+  const hitStop = (secs) => { stop = Math.max(stop, secs); };
+  // the frame's time, nearly frozen for a moment after a heavy hit
+  function slow(dt) {
+    if (stop <= 0) return dt;
+    stop -= dt;
+    return dt * 0.08;
+  }
+  // moved just for the picture, then put back, so the camera's own easing never sees it
+  function shakeOn(camera, dt) {
+    if (trauma <= 0) return;
+    shakeT += dt * 32;
+    const k = trauma * trauma * 0.22;
+    off.set(Math.sin(shakeT * 1.3) * k, Math.sin(shakeT * 1.7 + 1) * k * 0.7, Math.sin(shakeT * 1.1 + 2) * k);
+    camera.position.add(off);
+    trauma = Math.max(0, trauma - dt * 2.4);
+  }
+  const shakeOff = (camera) => { camera.position.sub(off); off.set(0, 0, 0); };
+
+  // ---------- stamina (for the dodge roll) ----------
+  let stamina = STAMINA_MAX, restAt = 0;
+  const bar = document.createElement('div');
+  bar.className = 'stamina-bar';
+  bar.innerHTML = '<span></span>';
+  layer.appendChild(bar);
+  const fill = bar.firstChild;
+  let shown = -1;
+  function useStamina(n, t) {
+    if (stamina < n) return false;
+    stamina -= n; restAt = t + STAMINA_WAIT;
+    return true;
+  }
+  function tickStamina(dt, t) {
+    if (t > restAt && stamina < STAMINA_MAX) stamina = Math.min(STAMINA_MAX, stamina + STAMINA_BACK * dt);
+    const v = Math.round(stamina);
+    if (v === shown) return;
+    shown = v;
+    fill.style.width = `${v}%`;
+    bar.classList.toggle('full', v >= STAMINA_MAX);
+    bar.classList.toggle('low', v < 25);
+  }
+
+  // ---------- the lock-on marker ----------
+  const mark = document.createElement('div');
+  mark.className = 'lock-mark hidden';
+  layer.appendChild(mark);
+  const v = new THREE.Vector3();
+  function placeMark(target, camera, w, h) {
+    if (!target) { if (!mark.classList.contains('hidden')) mark.classList.add('hidden'); return; }
+    v.set(target.x, target.y + target.height * 0.6, target.z).project(camera);
+    const off = v.z > 1;
+    mark.classList.toggle('hidden', off);
+    if (!off) mark.style.transform = `translate(${(v.x * 0.5 + 0.5) * w}px, ${(-v.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
+  }
+
+  // ---------- the status card fades out of a fight ----------
+  let fightAt = -99, wakeUntil = 0, checkAt = 0, last = '', quiet = false, poked = false;
+  // (a tap on the faded card brings it back on a touch screen; a mouse only has to hover)
+  const poke = (e) => { if (e.target.closest?.('#hud')) poked = true; };
+  document.addEventListener('pointerdown', poke, true);
+  const fought = (t) => { fightAt = t; };
+  const wake = (t) => { wakeUntil = Math.max(wakeUntil, t + SHOW_FOR); };
+  function tickHud(t, c, locked) {
+    if (t < checkAt) return;
+    checkAt = t + 0.25;
+    const hud = document.getElementById('hud');
+    if (!hud) return;
+    const now = c ? `${Math.round(c.hp)}|${Math.round(c.sp ?? 0)}` : '';
+    if (now !== last) { if (last) wake(t); last = now; }
+    if (poked) { poked = false; wake(t); }
+    // never while it has something to tell you (points to place, a portal, an injury, hunger)
+    const busy = hud.querySelector('.hud-points, .hud-injury, .hud-bar.low');
+    const want = feel.hudFade && !locked && !busy && t - fightAt > QUIET_AFTER && t > wakeUntil;
+    if (want !== quiet) { quiet = want; hud.classList.toggle('hud-quiet', quiet); }
+  }
+
+  return {
+    sparks, shake, hitStop, slow, shakeOn, shakeOff,
+    useStamina, get stamina() { return stamina; },
+    placeMark, fought, wake,
+    tick(dt, t, c, locked) { tickSparks(dt); tickStamina(dt, t); tickHud(t, c, locked); },
+    dispose() {
+      document.removeEventListener('pointerdown', poke, true);
+      scene.remove(points); geo.dispose(); points.material.dispose(); bar.remove(); mark.remove();
+      document.getElementById('hud')?.classList.remove('hud-quiet');
+    },
+  };
+}
