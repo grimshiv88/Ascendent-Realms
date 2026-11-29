@@ -7,7 +7,7 @@ import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, lev
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
-import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
+import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
@@ -108,7 +108,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     while (c.spells.length < spellsDue(c) && giveSpell(c));
     // time away counts as rest: fatigue falls 2 points per real minute you were gone
     if (first && c.savedAt) c.fatigue = Math.max(0, c.fatigue - ((Date.now() - c.savedAt) / 60000) * 2);
-    // Gear doesn't stack: each piece has its own id so it can be equipped and upgraded. A piece listed
+    // Each piece of gear keeps its own id so it can be equipped and upgraded (plain pieces of one kind
+    // still show as one stack and share a bag space: see isPlainGear). A piece listed
     // twice under the same id is one piece (kept once), a pile of gear is split into single pieces, and
     // two piles of the same thing become one pile, so nothing shows up twice in the bag or the Shop.
     {
@@ -211,15 +212,19 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   // worn gear doesn't take up room in the bag; upgrades make it bigger
   const bagSlots = () => BAG_SLOTS + c.bagExtra;
-  const used = () => c.inventory.filter((s) => !(s.uid && Object.values(c.equipped).includes(s.uid))).length;
+  // (plain gear of one kind shares a space, like a stack: see isPlainGear)
+  const used = () => bagSpaces(c.inventory, c.equipped);
+  // whether a bag entry would fit: into a stack you already have, or into a free space
+  const roomFor = (e) => bagSpaces([...c.inventory, e], c.equipped) <= bagSlots();
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
   // `marks` is what a Blacksmith put on a piece they forged: { by, nm, inl } (see forgeEnd)
   function addItem(id, n = 1, plus = 0, q = 0, w = 0, marks = null) {
     const it = ITEMS[id];
     if (isGear(it)) {
       for (let i = 0; i < n; i++) {
-        if (used() >= bagSlots()) { onEvent?.('bag-full'); return false; }
-        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...marks });
+        const e = { id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...marks };
+        if (!roomFor(e)) { onEvent?.('bag-full'); return false; }
+        c.inventory.push(e);
       }
     } else {
       const slot = c.inventory.find((s) => s.id === id);
@@ -230,7 +235,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     changed('bag');
     return true;
   }
-  const plainGear = (id) => c.inventory.filter((e) => e.id === id && e.uid && isGear(ITEMS[id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length && !Object.values(c.equipped).includes(e.uid));
+  const plainGear = (id) => c.inventory.filter((e) => e.id === id && isPlainGear(e) && !Object.values(c.equipped).includes(e.uid));
   // `key` is a gear piece's uid, or a stackable item's id
   function removeItem(key, n = 1) {
     const e = entry(key);
@@ -281,12 +286,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     putBack(e) {
       if (e.uid && c.inventory.some((x) => x.uid === e.uid)) return true;
-      if (used() >= bagSlots()) return false;
+      if (!roomFor({ ...e, n: 1 })) return false;
       c.inventory.push({ ...e, n: 1 });
       changed('bag');
       return true;
     },
     bagFull: () => used() >= bagSlots(),
+    roomFor,
     // An artifact you just won, or bear already (the server's list says so): it goes in even past a
     // full bag, once, under its own fixed id. One you no longer bear is taken out.
     bearArtifacts(held) {
