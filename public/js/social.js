@@ -9,6 +9,12 @@ import { codeFor, keyName } from './data/controls.mjs';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const POLL_MS = 3000;
 const KEEP = 150; // messages kept per tab
+// each message is checked once (messages come cleaned already; this also covers older ones)
+const cleaned = new Map();
+function said(m) {
+  if (!cleaned.has(m.id)) { if (cleaned.size > 1000) cleaned.clear(); cleaned.set(m.id, cleanText(m.text)); }
+  return cleaned.get(m.id);
+}
 
 // `onWorld(r)`: the rest of each check (gifts and pet orders, monster attacks, great beasts brought back)
 export function createSocial(host, { onError, onDone, onWorld } = {}) {
@@ -96,7 +102,7 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
     }
     const list = tabs.get(active) || [];
     log.innerHTML = list.length
-      ? list.map((m) => `<p class="${m.mine ? 'me' : ''}"><time>${time(m.at)}</time> <b data-player="${esc(m.from)}">${esc(m.from)}</b> ${esc(cleanText(m.text))}</p>`).join('')
+      ? list.map((m) => `<p class="${m.mine ? 'me' : ''}"><time>${time(m.at)}</time> <b data-player="${esc(m.from)}">${esc(m.from)}</b> ${esc(said(m))}</p>`).join('')
       : `<p class="so-empty">${active === 'general' ? 'Say hello to everyone in the realm.' : roomTabs.has(active) ? 'Only the people in it can read this chat.' : `Your private chat with ${esc(active)}.`}</p>`;
     log.scrollTop = log.scrollHeight;
     input.placeholder = active === 'general' ? `Press ${keyName(codeFor('chat'))} to chat…` : `Message ${active}…`;

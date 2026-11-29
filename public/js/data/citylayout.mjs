@@ -5,13 +5,14 @@
 //     (the Central City only), the Main Guild Hall and the city's portal
 //   - the Noble Quarter: manors with gardens, either side of a ring road, and the fine furniture shop
 //   - the Common Quarter: the market street (the city's shops, the tavern, the Real Estate office,
-//     a furniture shop and lots for Businessmen's shops), the Academies, a playground, and three
+//     a furniture shop, the Job Office, the Bank and lots for Businessmen's shops), the Academies, a playground, and three
 //     rows of town houses on two ring roads
 //   - the Dump, against the inner wall: shacks of planks and patched roofs along a dirt track,
 //     junk piled between them, and a junk dealer
 // Some houses on every ring stand empty, for sale at the Real Estate office; the rest are homes of
 // the townsfolk (and of every child born in the city).
 import { TIERS, ROAD_ANGLES, ROAD_HALF, RAMP_WALL } from './citylevels.mjs';
+import { JOB_OFFICE_ID } from './jobs.mjs';
 
 // a little seeded random, so the plan is always the same
 function seeded(seed) {
@@ -128,10 +129,11 @@ export function cityPlan() {
     shops.push(onRing(MR, ea, w, d, 1, { id: ESTATE_ID, h: 6.5, tier: 'common' }));
     take(MR, ea, w);
   }
-  // lots for the shops of Businessmen, after the city's own shops; the last one holds the city's Bank
+  // lots for the shops of Businessmen, after the city's own shops; the last two hold the city's
+  // Job Office (data/jobs.mjs) and its Bank
   for (let k = 0; k < 4; k++) {
     a -= 7 / MR;
-    if (k === 3) shops.push(onRing(MR, a, 12, 9, 1, { id: BANK_ID, h: 7, tier: 'common' }));
+    if (k >= 2) shops.push(onRing(MR, a, 12, 9, 1, { id: k === 2 ? JOB_OFFICE_ID : BANK_ID, h: k === 2 ? 6.5 : 7, tier: 'common' }));
     else lots.push({ x: Math.sin(a) * MR, z: Math.cos(a) * MR, a, size: 12, tier: 'common' });
     take(MR, a, 13);
     a -= 8.5 / MR;

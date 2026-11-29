@@ -104,18 +104,31 @@ async function today(since, now = Date.now()) {
   };
 }
 
-// POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet? } -> { players: [...] }
-async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
+// POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet?, torches? } -> { players: [...], torches?: [[x, z]] }
+// `torches` (your placed torches) is sent only when they change; out in the world you hear back the
+// torches other players have placed near you
+// (`others` false: the live connection tells the game who is near, so only the spot is kept)
+async function report(acc, body = {}, now = Date.now(), isAdmin = false, others = true) {
   const me = P.cleanSpot(body);
   const look = P.cleanBody(body.body);
   const pet = P.cleanPet(body.pet);
-  await db.run(`INSERT INTO presence (account_id, name, x, y, z, heading, speed, place, pose, body, pet, at)
+  const myTorches = P.cleanTorches(body.torches);
+  if (myTorches) {
+    await db.run('DELETE FROM torches WHERE account_id = ?', acc.id);
+    if (myTorches.length) await db.run(`INSERT INTO torches (account_id, x, z) VALUES ${myTorches.map(() => '(?, ?, ?)').join(', ')}`, ...myTorches.flatMap(([x, z]) => [acc.id, x, z]));
+  }
+  const torches = me.place !== 'out' ? null : await db.all(`SELECT x, z FROM torches
+      WHERE account_id != ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
+      ORDER BY (x - ?) * (x - ?) + (z - ?) * (z - ?) LIMIT 50`,
+  acc.id, me.x - P.TORCH_SEE_FAR, me.x + P.TORCH_SEE_FAR, me.z - P.TORCH_SEE_FAR, me.z + P.TORCH_SEE_FAR, me.x, me.x, me.z, me.z);
+  const mine = await db.run(`INSERT INTO presence (account_id, name, x, y, z, heading, speed, place, pose, body, pet, at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (account_id) DO UPDATE SET name = EXCLUDED.name, x = EXCLUDED.x, y = EXCLUDED.y, z = EXCLUDED.z,
         heading = EXCLUDED.heading, speed = EXCLUDED.speed, place = EXCLUDED.place, pose = EXCLUDED.pose,
-        body = COALESCE(EXCLUDED.body, presence.body), pet = EXCLUDED.pet, at = EXCLUDED.at`,
+        body = COALESCE(EXCLUDED.body, presence.body), pet = EXCLUDED.pet, at = EXCLUDED.at
+      RETURNING admin_rev`,
   acc.id, acc.username, me.x, me.y, me.z, me.heading, me.speed, me.place, me.pose, look ? JSON.stringify(look) : null, pet ? JSON.stringify(pet) : null, now);
-  const rows = await db.all(`SELECT account_id, name, x, y, z, heading, speed, pose, body, pet FROM presence
+  const rows = !others ? [] : await db.all(`SELECT account_id, name, x, y, z, heading, speed, pose, body, pet FROM presence
       WHERE account_id != ? AND at > ? AND place = ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
       ORDER BY (x - ?) * (x - ?) + (z - ?) * (z - ?) LIMIT ?`,
   acc.id, now - P.GONE_MS, me.place, me.x - P.SEE_FAR, me.x + P.SEE_FAR, me.z - P.SEE_FAR, me.z + P.SEE_FAR,
@@ -128,8 +141,10 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
   return {
     ok: true,
     me: acc.id,
-    ...(body.wantLive ? { live: liveConfig() } : {}),
+    rev: mine.rows?.[0]?.admin_rev || 0, // the owner's latest change to this character: the game takes it in when it is newer than its copy
+    ...(body.wantLive && others ? { live: liveConfig() } : {}),
     ...(isAdmin ? { online: await onlineCount(now) } : {}),
+    ...(torches ? { torches: torches.map((t) => [t.x, t.z]) } : {}),
     players: rows.map((r) => ({
       id: r.account_id, name: r.name, x: r.x, y: r.y, z: r.z, heading: r.heading, speed: r.speed, pose: r.pose,
       body: r.body ? JSON.parse(r.body) : null,
@@ -138,7 +153,27 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false) {
   };
 }
 
+// The game's owner changed this player's character (server/admin.js): their open game hears it on its
+// next report, and at once through Realtime (their own channel, ar-me-<id>, see live.js) when that is on.
+// The message only says "look again": the game then loads its character from the server as itself.
+// On the game's own server (server/live), index.js sets hooks.adminChanged to tell the player's open
+// connection at once.
+const hooks = { adminChanged: null };
+async function adminChanged(accountId, rev) {
+  await db.run('UPDATE presence SET admin_rev = ? WHERE account_id = ?', rev, accountId).catch(() => {});
+  hooks.adminChanged?.(accountId, rev);
+  const live = liveConfig();
+  if (!live || typeof fetch !== 'function') return;
+  const sent = fetch(`${live.url.replace(/\/$/, '')}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: { apikey: live.key, Authorization: `Bearer ${live.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: [{ topic: `ar-me-${accountId}`, event: 'admin', payload: { rev } }] }),
+  }).catch(() => {});
+  // (waited for, briefly: a serverless function may be stopped as soon as it answers)
+  await Promise.race([sent, new Promise((r) => setTimeout(r, 1500))]);
+}
+
 // Signing out or closing the game: gone at once instead of after a few seconds
 const leave = (acc) => db.run('DELETE FROM presence WHERE account_id = ?', acc.id).then(() => ({ ok: true }));
 
-module.exports = { liveConfig, report, leave, online, today, onlineCount, whereIs };
+module.exports = { liveConfig, report, leave, adminChanged, hooks, online, today, onlineCount, whereIs };

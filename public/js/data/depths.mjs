@@ -52,13 +52,21 @@ const BIGGER = { small: 'medium', medium: 'deep', deep: 'deep' };
 // Ruined Dungeons: old stone gates over a way down, out in the far wilds (see world-layout.mjs).
 // Always dungeons (and always deep), wherever they stand.
 const RUIN_NAME = { goblin: 'Ruined Goblin Keep', warren: 'Ruined Warlord Halls', slime: 'Ruined Gel Vaults', serpent: 'Sunken Serpent Ruins', drake: 'Ruined Drake Forge', fae: 'Ruined Glimmer Halls', sand: 'Buried Sandstone Tombs' };
+const GREAT_NAME = { goblin: 'Great Goblin Cavern', warren: 'Great Warren Cavern', slime: 'Great Slime Cavern', serpent: 'Great Serpent Cavern', drake: 'Great Drake Cavern', fae: 'Great Glimmer Cavern', sand: 'Great Sandstone Cavern' };
 const BY_REGION = { warrens: 'warren', heart: 'goblin', mire: 'serpent', peaks: 'drake', frost: 'slime', fae: 'fae', sun: 'sand' };
 
 export const SIZES = {
   small: { name: 'Small', chambers: 3, price: 800 },
   medium: { name: 'Medium', chambers: 5, price: 2500 },
   deep: { name: 'Deep', chambers: 8, price: 8000 },
+  // Great Caverns: rare (about one cave in twelve out past the Heartland), far bigger and deeper, with
+  // more ore in every chamber, rare ores and gems in their lower half, and a much stronger boss
+  great: { name: 'Great', chambers: 12, price: 25000 },
 };
+export const GREAT_CHANCE = 0.08, GREAT_FROM = 8000; // (metres from Central City)
+export const greatCave = (cave) => cave?.size === 'great';
+// how much bigger a Great Cavern's chambers are, how much further each drops, and how much more ore each holds
+export const GREAT = { room: 1.6, drop: 1.8, veins: 2, bossHp: 3, bossHit: 1.5, bossLevel: 25, monsters: 1.5 };
 
 // How big an ore vein is, and how many pieces of ore it breaks into. Rarer ore comes in smaller
 // veins. A huge copper vein mints about 16 Copper; a small one, 2.
@@ -82,7 +90,7 @@ export function pickVein(ore, rnd = Math.random, deep = 0) {
 export const RARE_RANK = 4;
 export const STRONG_LEVEL = 60;
 const caveStrength = (cave) => Math.max(cave.level || 0, cave.danger || 0);
-export const strongCave = (cave) => !!cave && cave.dungeon && caveStrength(cave) >= STRONG_LEVEL;
+export const strongCave = (cave) => !!cave && (greatCave(cave) || (cave.dungeon && caveStrength(cave) >= STRONG_LEVEL));
 // the ores a cave's chamber can hold, `deep` (0-1) being how far down it is
 export function caveOres(cave, deep = 1) {
   const all = THEMES[cave.theme].ores;
@@ -92,7 +100,8 @@ export function caveOres(cave, deep = 1) {
 }
 // a cave's boss level, for you at `level`: a little above you; a Dungeon's well above; a strong
 // cave's boss at least as strong as the wilds around it
-export const bossLevel = (cave, level) => Math.max(level + (cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) : 0);
+// (a Great Cavern's boss is well above even that)
+export const bossLevel = (cave, level) => Math.max(level + (greatCave(cave) ? GREAT.bossLevel : cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) + (greatCave(cave) ? 10 : 0) : 0);
 // Orichalcum turns up only in strong caves, in their deepest chambers
 export const ORICHALCUM_CHANCE = 0.06;
 
@@ -115,7 +124,8 @@ export function allCaves() {
     let size = far < 3000 ? 'small' : far < 12000 ? (rnd() < 0.6 ? 'medium' : 'small') : rnd() < 0.5 ? 'deep' : 'medium';
     const dungeon = !!p.ruin || heightAt(p.x, p.z) >= DUNGEON_HEIGHT;
     if (dungeon) size = p.ruin ? 'deep' : BIGGER[size];
-    return { id: p.id, index: i, place: p, theme, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
+    if (far >= GREAT_FROM && seeded(i * 7 + 101)() < GREAT_CHANCE) size = 'great'; // (its own dice, so the other caves stay as they were)
+    return { id: p.id, index: i, place: p, theme, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
   });
   // the nearest cave to the spawn is always a small goblin den, to learn on
   const first = caches.reduce((a, b) => (Math.hypot(b.place.x, b.place.z) < Math.hypot(a.place.x, a.place.z) ? b : a));
@@ -141,14 +151,15 @@ export function caveLayout(cave) {
   const ox = DEPTHS_X + 200000 + cave.index * 2500, oz = 0;
   const chambers = [];
   let x = ox, z = oz, y = -40, a = rnd() * Math.PI * 2;
+  const G = greatCave(cave) ? GREAT : null;
   for (let i = 0; i < n; i++) {
     const boss = i === n - 1;
-    const r = boss ? 13 : 7 + rnd() * 4;
+    const r = (boss ? 13 : 7 + rnd() * 4) * (G ? G.room : 1);
     if (i > 0) {
       a += (rnd() - 0.5) * 2.2;
       const len = chambers[i - 1].r + r + 10 + rnd() * 12;
       x += Math.cos(a) * len; z += Math.sin(a) * len;
-      y -= 4 + rnd() * 4; // ever deeper
+      y -= (4 + rnd() * 4) * (G ? G.drop : 1); // ever deeper (a Great Cavern far deeper)
     }
     chambers.push({ x, z, y, r, boss });
   }

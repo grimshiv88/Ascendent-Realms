@@ -1,15 +1,21 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
+import { isArtifact, settleBag } from './data/artifacts.mjs';
+import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
+import { startFound } from './data/discovery.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
-import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
+import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
-import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
+import { deathOutcome, applyRise } from './data/life.mjs';
+import { PERKS, SOCIAL_SKILL } from './data/standing.mjs';
+import { DISCOVERIES, knownOf, discoverCheck } from './data/discoveries.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
+import { JOBS, jobOf, newJob, startShift, shiftTasks, shiftDone, shiftBonus, forgedWage, SHIFT_EXP, WATCH_BELOW } from './data/jobs.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
 import { cleanCountry } from './data/countries.mjs';
 import { WEDDING_FEE, ADOPT_FEE, MAX_CHILDREN, newChild, nextChildIn } from './data/family.mjs';
@@ -33,7 +39,6 @@ import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifesk
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
 
-const BAG_SLOTS = 30;
 const uid = () => `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 // Hand out one waiting skill at random, ready on the first free key if the bar has room
@@ -63,44 +68,68 @@ function giveSpell(c) {
 
 export function createProgress(c, { save, onChange, onEvent }) {
   let noDeath = false; // an admin's Can't die power is on
-  // the admins' health and healing numbers, sent with the character (see TUNING)
-  if (c.tuning) { setTuning(c.tuning); delete c.tuning; }
-  c.inventory ||= [];
-  c.equipped = { ...Object.fromEntries(SLOTS.map(([s]) => [s, null])), ...(c.equipped || {}) };
-  c.boosts ||= [];
-  c.torches ||= [];
-  c.tent ??= null; // where your tent is pitched
-  c.fatigue ??= 0;
-  c.hunger ??= HUNGER_MAX; // how full you are (data/hunger.mjs)
-  c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
-  c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
-  c.mount ??= null; // where you left your mount: { item, x, z }
-  c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
-  c.caves ??= {}; // cave id -> when you last beat its boss
-  c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
-  c.potionMaker ??= null; // { until, queue: [{ id, ready }] } while a Businessman has one hired
-  // Skills: learned ones, the ones ready on keys (the rest are kept in storage), and choices still to make
-  c.skills = (c.skills || []).filter((id) => SKILLS[id]);
-  c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
-  // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
-  c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
-  // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
-  c.barLook = { order: Array.isArray(c.barLook?.order) ? c.barLook.order.filter((id) => typeof id === 'string') : [], hide: Array.isArray(c.barLook?.hide) ? c.barLook.hide.filter((id) => typeof id === 'string') : [] };
-  c.skillPicks ??= Math.max(0, Math.floor(c.level / UPGRADE_EVERY) - c.skills.length);
-  // skills are given, not chosen: any still waiting are handed out now
-  while (c.skillPicks > 0 && giveSkill(c));
-  // Spells (cast with a staff): catch up on any due
-  c.spells = (c.spells || []).filter((id) => SPELLS[id]);
-  c.spellPick ??= 0;
-  while (c.spells.length < spellsDue(c) && giveSpell(c));
-  // time away counts as rest: fatigue falls 2 points per real minute you were gone
-  if (c.savedAt) c.fatigue = Math.max(0, c.fatigue - ((Date.now() - c.savedAt) / 60000) * 2);
-  // Gear doesn't stack: each piece has its own id so it can be equipped and upgraded
-  for (const s of c.inventory) if (isGear(ITEMS[s.id]) && !s.uid) s.uid = uid();
-  // older saves stored the equipped weapon by item id
-  for (const [slot, v] of Object.entries(c.equipped)) {
-    if (v && !c.inventory.some((s) => s.uid === v)) c.equipped[slot] = c.inventory.find((s) => s.id === v)?.uid || null;
+  // The character as loaded is put in order (older saves, things still due). Done again when the game's
+  // owner changes it while you play (see replace).
+  function settle(first) {
+    // the admins' health and healing numbers, sent with the character (see TUNING)
+    if (c.tuning) { setTuning(c.tuning); delete c.tuning; }
+    c.inventory ||= [];
+    c.equipped = { ...Object.fromEntries(SLOTS.map(([s]) => [s, null])), ...(c.equipped || {}) };
+    c.boosts ||= [];
+    c.torches ||= [];
+    c.tent ??= null; // where your tent is pitched
+    c.fatigue ??= 0;
+    c.hunger ??= HUNGER_MAX; // how full you are (data/hunger.mjs)
+    c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
+    c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
+    c.mount ??= null; // where you left your mount: { item, x, z, fed }
+    c.bagExtra = Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra || 0)); // slots added by bag upgrades
+    c.pets ??= {}; // each pet's own record, by its item id (data/pets.mjs)
+    c.boat = cleanBoatOut(c.boat); // the boat you have on the water: { id, x, z, h, hire } (data/boats.mjs)
+    c.boatBuild = cleanBoatBuild(c.boatBuild); // the boat a Shipwright is building for you: { id, at, done }
+    c.found = startFound(c); // what is on your map: the lands, uncharted lands and hidden places you found (data/discovery.mjs)
+    c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
+    c.caves ??= {}; // cave id -> when you last beat its boss
+    c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
+    c.potionMaker ??= null; // { until, queue: [{ id, ready }] } while a Businessman has one hired
+    // Skills: learned ones, the ones ready on keys (the rest are kept in storage), and choices still to make
+    c.skills = (c.skills || []).filter((id) => SKILLS[id]);
+    c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
+    // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
+    c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
+    // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
+    c.barLook = { order: Array.isArray(c.barLook?.order) ? c.barLook.order.filter((id) => typeof id === 'string') : [], hide: Array.isArray(c.barLook?.hide) ? c.barLook.hide.filter((id) => typeof id === 'string') : [] };
+    c.skillPicks ??= Math.max(0, Math.floor(c.level / UPGRADE_EVERY) - c.skills.length);
+    // skills are given, not chosen: any still waiting are handed out now
+    while (c.skillPicks > 0 && giveSkill(c));
+    // Spells (cast with a staff): catch up on any due
+    c.spells = (c.spells || []).filter((id) => SPELLS[id]);
+    c.spellPick ??= 0;
+    while (c.spells.length < spellsDue(c) && giveSpell(c));
+    // time away counts as rest: fatigue falls 2 points per real minute you were gone
+    if (first && c.savedAt) c.fatigue = Math.max(0, c.fatigue - ((Date.now() - c.savedAt) / 60000) * 2);
+    // Gear doesn't stack: each piece has its own id so it can be equipped and upgraded. A piece listed
+    // twice under the same id is one piece (kept once), a pile of gear is split into single pieces, and
+    // two piles of the same thing become one pile, so nothing shows up twice in the bag or the Shop.
+    {
+      const seen = new Set(), tidy = [];
+      for (const s of c.inventory) {
+        if (isGear(ITEMS[s.id])) {
+          if (s.uid && seen.has(s.uid)) continue;
+          for (let i = 0; i < Math.max(1, s.n); i++) { const one = { ...s, n: 1, uid: i === 0 && s.uid ? s.uid : uid() }; seen.add(one.uid); tidy.push(one); }
+        } else {
+          const pile = !s.uid && tidy.find((x) => !x.uid && x.id === s.id);
+          if (pile) pile.n += s.n; else tidy.push(s);
+        }
+      }
+      c.inventory = tidy;
+    }
+    // older saves stored the equipped weapon by item id
+    for (const [slot, v] of Object.entries(c.equipped)) {
+      if (v && !c.inventory.some((s) => s.uid === v)) c.equipped[slot] = c.inventory.find((s) => s.id === v)?.uid || null;
+    }
   }
+  settle(true);
 
   let forging = null; // the piece on the anvil right now: { id, plus }
   const entry = (key) => c.inventory.find((s) => s.uid === key) || c.inventory.find((s) => !s.uid && s.id === key);
@@ -116,10 +145,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   // Bonuses from what you wear, and from boosters still running
   function bonus() {
-    const b = { atk: 0, matk: 0, def: 0, mdef: 0, sp: 0 };
+    const b = { atk: 0, matk: 0, def: 0, mdef: 0, sp: 0, hp: 0 };
     for (const [slot] of SLOTS) {
       const g = gearIn(slot);
       if (!g) continue;
+      // an artifact's own gift to its wearer (data/artifacts.mjs)
+      for (const [k, v] of Object.entries(g.gift || {})) b[k] += v;
       // how well a piece was forged counts too (see data/forging.mjs)
       if (g.kind === 'weapon') b[g.magic ? 'matk' : 'atk'] += withQuality(upgraded(g.power, g.plus), g.q);
       else { b.def += withQuality(upgraded(g.def || 0, g.plus), g.q); b.mdef += withQuality(upgraded(g.mdef || 0, g.plus), g.q); }
@@ -137,7 +168,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const b = bonus();
     // a broken arm weakens your blows; broken ribs leave you short of breath (less SP)
     const arm = (c.injury?.part === 'arm' ? 0.7 : 1) * (c.hunger <= 0 ? STARVE_ATK : 1), ribs = c.injury?.part === 'ribs' ? 0.7 : 1;
-    return { ...d, sp: Math.round((d.sp + b.sp) * ribs), atk: Math.round((d.atk + b.atk) * arm), matk: Math.round((d.matk + b.matk) * arm), def: d.def + b.def, mdef: d.mdef + b.mdef, bonus: b, base: d };
+    return { ...d, hp: d.hp + b.hp, sp: Math.round((d.sp + b.sp) * ribs), atk: Math.round((d.atk + b.atk) * arm), matk: Math.round((d.matk + b.matk) * arm), def: d.def + b.def, mdef: d.mdef + b.mdef, bonus: b, base: d };
   }
   if (c.hp == null || c.hp > stats().hp) c.hp = stats().hp;
   if (c.sp == null || c.sp > stats().sp) c.sp = stats().sp;
@@ -174,11 +205,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, lifeSkills: c.lifeSkills,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
   });
 
-  // worn gear doesn't take up room in the bag
+  // worn gear doesn't take up room in the bag; upgrades make it bigger
+  const bagSlots = () => BAG_SLOTS + c.bagExtra;
   const used = () => c.inventory.filter((s) => !(s.uid && Object.values(c.equipped).includes(s.uid))).length;
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
   // `marks` is what a Blacksmith put on a piece they forged: { by, nm, inl } (see forgeEnd)
@@ -186,22 +218,24 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const it = ITEMS[id];
     if (isGear(it)) {
       for (let i = 0; i < n; i++) {
-        if (used() >= BAG_SLOTS) { onEvent?.('bag-full'); return false; }
+        if (used() >= bagSlots()) { onEvent?.('bag-full'); return false; }
         c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...marks });
       }
     } else {
       const slot = c.inventory.find((s) => s.id === id);
       if (slot) slot.n += n;
-      else if (used() < BAG_SLOTS) c.inventory.push({ id, n });
+      else if (used() < bagSlots()) c.inventory.push({ id, n });
       else { onEvent?.('bag-full'); return false; }
     }
     changed('bag');
     return true;
   }
+  const plainGear = (id) => c.inventory.filter((e) => e.id === id && e.uid && isGear(ITEMS[id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length && !Object.values(c.equipped).includes(e.uid));
   // `key` is a gear piece's uid, or a stackable item's id
   function removeItem(key, n = 1) {
     const e = entry(key);
     if (!e || e.n < n) return false;
+    if (isArtifact(e.id)) { onEvent?.('artifact-stays'); return false; }
     e.n -= n;
     if (e.n === 0) {
       c.inventory.splice(c.inventory.indexOf(e), 1);
@@ -215,7 +249,21 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   return {
     character: c,
-    bagSlots: BAG_SLOTS,
+    // The game's owner changed this character on the admin board while you play: the server's copy is
+    // taken into this same object, so everything holding the character sees the change at once.
+    // `keep`: what is fresher here than on the server (where you stand, your HP this moment).
+    replace(fresh, keep = []) {
+      const held = Object.fromEntries(keep.filter((k) => k in c).map((k) => [k, c[k]]));
+      for (const k of Object.keys(c)) if (!(k in fresh) && k !== 'secretMenu') delete c[k]; // (the menu entry is worked out here)
+      Object.assign(c, fresh, held);
+      settle(false);
+      c.growth = { work: 0, trials: 0, ...(c.growth || {}) };
+      const s = stats();
+      if (c.hp == null || c.hp > s.hp) c.hp = s.hp;
+      if (c.sp == null || c.sp > s.sp) c.sp = s.sp;
+      changed('bag');
+    },
+    get bagSlots() { return bagSlots(); },
     stats,
     count,
     entry,
@@ -225,6 +273,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     takeOut(key) {
       const e = entry(key);
       if (!e?.uid) return null;
+      if (isArtifact(e.id)) { onEvent?.('artifact-stays'); return null; }
       c.inventory.splice(c.inventory.indexOf(e), 1);
       for (const [slot, v] of Object.entries(c.equipped)) if (v === e.uid) c.equipped[slot] = null;
       changed('bag');
@@ -232,12 +281,22 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     putBack(e) {
       if (e.uid && c.inventory.some((x) => x.uid === e.uid)) return true;
-      if (used() >= BAG_SLOTS) return false;
+      if (used() >= bagSlots()) return false;
       c.inventory.push({ ...e, n: 1 });
       changed('bag');
       return true;
     },
-    bagFull: () => used() >= BAG_SLOTS,
+    bagFull: () => used() >= bagSlots(),
+    // An artifact you just won, or bear already (the server's list says so): it goes in even past a
+    // full bag, once, under its own fixed id. One you no longer bear is taken out.
+    bearArtifacts(held) {
+      const before = JSON.stringify(c.inventory);
+      c.inventory = settleBag(c.inventory, held);
+      let worn = false;
+      for (const [slot, v] of Object.entries(c.equipped)) if (v && !c.inventory.some((s) => s.uid === v)) { c.equipped[slot] = null; worn = true; }
+      if (worn) changed('gear');
+      if (JSON.stringify(c.inventory) !== before) changed('bag');
+    },
     // A trade with another player (see data/trade.mjs): what was given leaves, what was got comes in
     // (even past a full bag: the server checked there was room, and nothing traded may be lost).
     // Each trade is taken in once: its id is remembered and saved with the bag.
@@ -285,6 +344,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!isGear(it)) return;
       const slot = slotOf(it);
       c.equipped[slot] = c.equipped[slot] === e.uid ? null : e.uid;
+      // (what an artifact added to your HP and SP goes when it comes off)
+      const now = stats();
+      c.hp = Math.min(c.hp, now.hp); c.sp = Math.min(c.sp, now.sp);
       changed('gear');
     },
     use(key) {
@@ -334,13 +396,88 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
       if (market ? !marketStock(market, c.level).includes(id) : c.level < unlock) return 'locked';
-      const price = market ? marketPrice(market, id) : it.price;
+      if (!market && !inStock(id)) return 'gone';
+      const price = this.priceOf(id, market);
+      if (it.bagSlots && bagSlots() >= BAG_MAX) return 'max';
       if (c.coins < price) return poor(price);
+      // a bag upgrade is used at once: the bag is bigger for good
+      if (it.bagSlots) {
+        c.bagExtra = Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra + it.bagSlots);
+        c.coins -= price;
+        changed('coins'); changed('bag');
+        return 'ok';
+      }
       // a bundle (of arrows) opens into the bag as what it holds
       if (!(it.unpack ? addItem(it.unpack[0], it.unpack[1]) : addItem(id, 1))) return 'full';
       c.coins -= price;
       changed('coins');
       return 'ok';
+    },
+    // what an item costs you in a shop or market: less for the higher social classes (data/standing.mjs)
+    priceOf(id, market = null) {
+      const base = market ? marketPrice(market, id) : ITEMS[id].price;
+      return Math.max(1, Math.round(base * (1 - (PERKS[c.social]?.shop || 0) / 100)));
+    },
+    // ---------- boats (data/boats.mjs; the harbour's window is harbourui.js) ----------
+    // Buy one from a Shipwright. Each answer: 'ok', 'level', 'have', 'coins' or 'full'
+    boatBuy(id) {
+      const B = BOATS[id];
+      if (c.level < B.level) return 'level';
+      if (count(boatItem(id))) return 'have';
+      if (c.coins < B.price) return poor(B.price);
+      if (!addItem(boatItem(id), 1)) return 'full';
+      c.coins -= B.price;
+      changed('coins');
+      return 'ok';
+    },
+    // Have him build one from your own timber: cheaper, but it takes a while ('busy': he is already building one for you)
+    boatBuild(id, harbourId, now = Date.now()) {
+      const B = BOATS[id], fee = buildFee(id, c.cls);
+      if (c.level < B.level) return 'level';
+      if (count(boatItem(id))) return 'have';
+      if (c.boatBuild) return 'busy';
+      if (!B.build.needs.every(([it, n]) => count(it) >= n)) return 'needs';
+      if (c.coins < fee) return poor(fee);
+      for (const [it, n] of B.build.needs) removeItem(it, n);
+      c.coins -= fee;
+      c.boatBuild = { id, at: harbourId, done: now + B.build.mins * 60000 };
+      changed('coins');
+      return 'ok';
+    },
+    // …and take it over when it is finished, at the harbour where it was built
+    boatCollect(harbourId, now = Date.now()) {
+      const b = c.boatBuild;
+      if (!b || b.at !== harbourId || now < b.done) return 'wait';
+      if (!addItem(boatItem(b.id), 1)) return 'full';
+      c.boatBuild = null;
+      changed('bag');
+      return 'ok';
+    },
+    // Sell one back to a Shipwright, for half its price
+    boatSell(id) {
+      if (!removeItem(boatItem(id), 1)) return 0;
+      const got = Math.round(BOATS[id].price * SELL_SHARE);
+      c.coins += got;
+      changed('coins');
+      return got;
+    },
+    // A bolt of Sailcloth from the Shipwright's shelf
+    boatCloth() {
+      const price = ITEMS.sailcloth.price;
+      if (c.coins < price) return poor(price);
+      if (!addItem('sailcloth', 1)) return 'full';
+      c.coins -= price;
+      changed('coins');
+      return 'ok';
+    },
+    // Hire one from a Harbour Master for an hour: gives when it is due back, or 'level' / 'coins'
+    boatHire(id, now = Date.now()) {
+      const B = BOATS[id];
+      if (c.level < B.level) return 'level';
+      if (c.coins < B.hire) return poor(B.hire);
+      c.coins -= B.hire;
+      changed('coins');
+      return now + HIRE_MS;
     },
     // ---------- spells on a staff ----------
     // the staff in your hand: its spells and how many it can hold
@@ -487,6 +624,15 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('coins');
       return price * n;
     },
+    // sells every loose plain piece of one kind of gear (no upgrades or skills set in it); returns the coins earned
+    sellAllOf(id, market = null) {
+      let got = 0;
+      for (const e of plainGear(id)) got += this.sell(e.uid, 1, market);
+      return got;
+    },
+    // the loose pieces of one kind of gear that are all the same (no upgrades, quality, maker, inlay, skills, coating or spells),
+    // shown in the Shop as one row
+    plainGear,
     canCraft: (r) => r.needs.every(([id, n]) => count(id) >= n),
     craft(r) {
       if (!r.needs.every(([id, n]) => count(id) >= n)) return;
@@ -628,7 +774,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const cost = forgeCost(it, ore);
       if (!cost) return 'pick';
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
-      if (used() >= BAG_SLOTS) return 'full';
+      if (used() >= bagSlots()) return 'full';
       return 'ok';
     },
     // the billet goes on the anvil: the materials are used now, whatever comes of the work
@@ -666,6 +812,19 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('gear');
       return job;
     },
+    // Discoveries (data/discoveries.mjs): what you know how to build. Working one out uses up the
+    // materials of the experiment; `built` is how many pieces stand on your land.
+    known: () => knownOf(c),
+    discoverCheck: (id, built) => discoverCheck(id, knownOf(c), built, count),
+    discover(id, built) {
+      const r = this.discoverCheck(id, built);
+      if (r !== 'ok') return r;
+      for (const [item, n] of DISCOVERIES[id].cost) removeItem(item, n);
+      c.known = [...(c.known || []), id];
+      work(60);
+      changed('bag');
+      return 'ok';
+    },
     // Smelting at a forge: Iron Ore and Firewood into Steel Ingots. Returns how many were made.
     smelt(at = null, all = false) {
       if (c.cls !== 'blacksmith' || !at) return 0;
@@ -687,7 +846,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const cost = commissionCost(it);
       if (c.coins < cost.coins) return poor(cost.coins);
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
-      if (used() >= BAG_SLOTS) return 'full';
+      if (used() >= bagSlots()) return 'full';
       c.coins -= cost.coins;
       for (const [n, k] of cost.needs) removeItem(n, k);
       addItem(id, 1);
@@ -718,6 +877,19 @@ export function createProgress(c, { save, onChange, onEvent }) {
     bossHome: (id) => !(c.caves[id] > Date.now() - BOSS_RETURNS_MS),
     caveCleared: (id) => !!c.caves[id],
     clearCave(id) { c.caves[id] = Date.now(); practise('exploring', 80); changed('caves'); },
+
+    // Discovery (data/discovery.mjs). Each answers true the first time only.
+    findLand(region) { if (c.found.lands.includes(region)) return false; c.found.lands.push(region); changed('found'); return true; },
+    findIsle(id) { if (c.found.isles[id]) return false; c.found.isles[id] = 1; changed('found'); return true; },
+    findSite(id) { if (c.found.sites[id]) return false; c.found.sites[id] = 1; changed('found'); return true; },
+    forgetSite(id) { if (c.found.sites[id]) { delete c.found.sites[id]; changed('found'); } }, // (a beaten camp packs up and moves away)
+    // the Guild's Cartographer draws every place you found onto your map; returns how many were new
+    drawFoundSites() {
+      const fresh = Object.keys(c.found.sites).filter((id) => c.found.sites[id] !== 2);
+      for (const id of fresh) c.found.sites[id] = 2;
+      if (fresh.length) changed('found');
+      return fresh.length;
+    },
 
     // Monster villages (see data/mobvillages.mjs)
     villages: () => c.villages.list,
@@ -779,7 +951,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const pm = c.potionMaker;
       if (!pm?.queue.length) return [];
       const got = [];
-      const fits = (id) => c.inventory.some((e) => e.id === id) || used() < BAG_SLOTS;
+      const fits = (id) => c.inventory.some((e) => e.id === id) || used() < bagSlots();
       while (pm.queue.length && pm.queue[0].ready <= Date.now() && fits(pm.queue[0].id) && addItem(pm.queue[0].id, 1)) got.push(ITEMS[pm.queue.shift().id].name);
       if (got.length) changed('bag');
       return got;
@@ -802,6 +974,82 @@ export function createProgress(c, { save, onChange, onEvent }) {
       c.hp = stats().hp;
       c.sp = stats().sp;
       changed('hp');
+    },
+    // ---------- a job in a great city (data/jobs.mjs) ----------
+    // the job you hold (with today's work order), or null
+    job() {
+      const job = jobOf(c);
+      if (!job) { if (c.job) { c.coins += c.job.owed || 0; c.job = null; changed('coins'); } return null; } // (a new class ends the old job, paid up)
+      if (job.day !== gameTime().day) { startShift(job, c.level, gameTime().day); changed('job'); }
+      return job;
+    },
+    // apply at the Job Office of `city`: 'ok', 'child', 'class' or 'one'
+    jobApply(id, city) {
+      if (c.child) return 'child';
+      if (!JOBS[id]?.classes.includes(c.cls)) return 'class';
+      if (this.job()) return 'one';
+      c.job = newJob(id, city, c.level, gameTime().day);
+      changed('job');
+      return 'ok';
+    },
+    // wages still owed are paid at the office; returns the coins paid
+    jobCollect() {
+      const job = this.job(), pay = job?.owed || 0;
+      if (!pay) return 0;
+      job.owed = 0;
+      this.gainCoins(pay);
+      return pay;
+    },
+    // leave your job (paid up first); returns the coins paid
+    jobQuit() {
+      const pay = this.jobCollect();
+      c.job = null;
+      changed('job');
+      return pay;
+    },
+    // the whole day's order done: the bonus (paid with your wages), EXP, and a day towards promotion
+    jobShiftEnd(job) {
+      if (job.bonus || !shiftDone(job)) return false;
+      job.owed += shiftBonus(job);
+      job.bonus = true; job.shifts += 1;
+      this.gainExp(Math.round(expToNext(c.level, c.race) * SHIFT_EXP));
+      work(40);
+      return true;
+    },
+    // what you could hand in now for task i of today's order: { n, pay }
+    jobReady(i) {
+      const job = this.job(), t = job && shiftTasks(job)[i];
+      if (!t || t.kills) return { n: 0, pay: 0 };
+      const left = t.need - job.done[i];
+      if (t.item) { const n = Math.min(left, count(t.item)); return { n, pay: n * t.wage }; }
+      const worn = Object.values(c.equipped);
+      const pieces = c.inventory.filter((e) => !worn.includes(e.uid) && forgedWage(e, t, job, c.name)).slice(0, left);
+      return { n: pieces.length, pay: pieces.reduce((a, e) => a + forgedWage(e, t, job, c.name), 0), pieces };
+    },
+    // hand in work for task i at the office: paid at once, with anything else owed. Returns
+    // { n, pay, done } (done: the day's order is now finished)
+    jobHandIn(i) {
+      const job = this.job(), t = job && shiftTasks(job)[i];
+      const r = this.jobReady(i);
+      if (!r.n) return { n: 0, pay: 0, done: false };
+      if (t.item) removeItem(t.item, r.n); else for (const e of r.pieces) removeItem(e.uid, 1);
+      job.done[i] += r.n;
+      work(5 * r.n);
+      const done = this.jobShiftEnd(job);
+      job.owed += r.pay;
+      return { n: r.n, pay: this.jobCollect(), done };
+    },
+    // a monster of `level` fell within the watch of `city`: counts for a City Watch job there.
+    // Returns 'done' when that finishes the day's order, true if it counted
+    jobKill(level, city) {
+      const job = this.job();
+      if (!job || job.city !== city || level < job.lv - WATCH_BELOW) return false;
+      const tasks = shiftTasks(job), i = tasks.findIndex((q) => q.kills), t = tasks[i];
+      if (!t || job.done[i] >= t.need) return false;
+      job.done[i] += 1; job.owed += t.wage;
+      const done = this.jobShiftEnd(job);
+      changed('job');
+      return done ? 'done' : true;
     },
     // Hire a bodyguard at the guild for `mins` minutes (see data/hire.mjs): 'hired', 'coins' or 'busy'
     hireGuard(tier, mins) {
@@ -865,21 +1113,20 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     setChildSchool(i, school) { if (c.children?.[i]) { c.children[i].school = school || null; changed('children'); } },
     guard: () => guardActive(c),
-    // A death: what it costs (see data/life.mjs). If you rise again, it is applied and you are healed.
+    // A death: what it costs (see data/life.mjs). You are healed at the shrine (the wait before
+    // you may play again is started by the server: see main.js died)
     die(cause) {
       const out = deathOutcome(c, cause);
-      if (out.rise) {
-        applyRise(c, out);
-        c.injury = null; // the shrine mends broken bones too
-        this.respawn();
-        changed('lives');
-        this.saveNow();
-      }
+      applyRise(c, out);
+      c.injury = null; // the shrine mends broken bones too
+      this.respawn();
+      this.saveNow();
       return out;
     },
 
     gainCoins(n) { c.coins += n; changed('coins'); },
     gainExp(n) {
+      n = Math.round(n * (1 + (PERKS[c.social]?.exp || 0) / 100)); // (more for the higher social classes)
       c.exp += n;
       let levels = 0;
       while (c.exp >= expToNext(c.level, c.race)) {
@@ -965,13 +1212,23 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return q.reward;
     },
     // Called when you defeat a monster or move: returns titles of quests that just became complete
-    questKill(kind, level = 0) {
+    // `boss`: it was a boss (a chief, a Warden, a cave boss...), for Boss Hunt quests
+    questKill(kind, level = 0, boss = false) {
       const ready = [];
-      const counts = (q) => q.accepted && ((q.type === 'hunt' && q.kind === kind) || (q.type === 'slay' && level >= q.min));
+      const counts = (q) => q.accepted && ((q.type === 'hunt' && q.kind === kind) || (q.type === 'slay' && level >= q.min) || (q.type === 'boss' && boss));
       for (const q of [...(c.quests || []), ...(c.guildQuests || [])]) {
         if (counts(q) && q.have < q.need) { q.have += 1; if (q.have >= q.need) ready.push(q.title); }
       }
       if (ready.length || [...(c.quests || []), ...(c.guildQuests || [])].some(counts)) changed('quests');
+      return ready;
+    },
+    // Called when you clear a den (a camp, a village, a cave) or a tower: `what` is 'den' or 'tower'
+    questClear(what) {
+      const ready = [];
+      for (const q of [...(c.quests || []), ...(c.guildQuests || [])]) {
+        if (q.accepted && q.type === 'clear' && q.what === what && q.have < q.need) { q.have += 1; if (q.have >= q.need) ready.push(q.title); }
+      }
+      if (ready.length || [...(c.quests || []), ...(c.guildQuests || [])].some((q) => q.accepted && q.type === 'clear' && q.what === what)) changed('quests');
       return ready;
     },
     questVisit(x, z) {
@@ -994,7 +1251,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return out;
     },
     // every skill you can use now: learned ones and those in your gear
-    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills()])]; },
+    // (with a social class's own skill, while you belong to it: data/standing.mjs)
+    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : [])])]; },
     // the Mythic weapon in your hand's own skill, if you hold one
     mythic() { const w = gearIn('weapon'); return w ? mythicSkill(w, w.plus) : null; },
     // set a Skill Stone (by its item id) into a piece of gear (by uid), or take one out again
@@ -1065,6 +1323,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Something changed that only the HUD shows (fatigue ticking)
     practise,
     touch(what) { changed(what); },
+    // how full your horse, donkey or camel is (0-100; see riding.js)
+    mountFed: (item) => (c.mount?.item === item && Number.isFinite(c.mount.fed) ? c.mount.fed : 100),
     // Torches: take one from the bag and stand it in the ground (up to 10 burn at once)
     placeTorch(x, z) {
       if (c.torches.length >= 10) return 'max';

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-63HB+x6cOSoyjjoUNwGyHweuS+XXQ8XSHH9W7emvUp8='; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+  <meta name="referrer" content="same-origin">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1626">
+  <meta name="description" content="The Codex of Ascendant Realms: search every weapon, skill, spell, race, creature and place in the game, see your achievements, chat with friends and write to the Support Team.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Realms">
+  <link rel="apple-touch-icon" href="media/icon-180.png">
+  <link rel="icon" type="image/png" href="media/icon-180.png">
+  <link rel="manifest" href="site.webmanifest">
+  <title>Ascendant Realms Codex</title>
+  <link rel="preload" href="fonts/cinzel-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/alegreya-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#view">Skip to the page</a>
+  <header class="top">
+    <a class="wordmark" href="#/" aria-label="Ascendant Realms Codex, home">
+      <span class="wordmark-name">Ascendant Realms</span>
+      <span class="wordmark-sub">Codex</span>
+    </a>
+    <form class="top-search" id="top-search" role="search" hidden>
+      <label class="sr" for="top-q">Search the Codex</label>
+      <input id="top-q" type="search" name="q" placeholder="Search the Codex" autocomplete="off" spellcheck="false" maxlength="60">
+    </form>
+    <nav class="nav" id="nav" aria-label="Pages"></nav>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <nav class="tabbar" id="tabbar" aria-label="Pages">
+    <a href="#/" data-page=""><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 11.500 12 4l8.500 7.500"/><path d="M5.500 10v10h13V10"/><path d="M10 20v-5.500h4V20"/></svg><span>Home</span></a>
+    <a href="#/activity" data-page="activity"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2.5h-15z"/><path d="M10 21h4"/></svg><span>Activity</span></a>
+    <a href="#/bag" data-page="bag"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7c-1-1.2-1-2.6 0-4h6c1 1.400 1 2.800 0 4"/><path d="M9 7c-3 2-5 5.500-5 9 0 3 2 5 8 5s8-2 8-5c0-3.500-2-7-5-9z"/><path d="M9 7h6"/></svg><span>Bag</span></a>
+    <a href="#/chat" data-page="chat"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Chat</span></a>
+    <a href="#/profile" data-page="profile"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500"/></svg><span>Profile</span></a>
+  </nav>
+  <footer class="foot">
+    <p>Ascendant Realms is played in your browser. <a href="../">Enter the realm</a></p>
+    <p class="foot-quiet">This Codex shows what any traveller can learn. What your character will become is for you to find out in the game.</p>
+  </footer>
+  <noscript><p class="noscript">The Codex needs JavaScript switched on in your browser.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

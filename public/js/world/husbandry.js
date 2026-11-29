@@ -295,7 +295,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const a = m.kind.animal;
     if (m.bait) { say(`A snare is already set under the ${a.name}`, 'note'); return; }
     if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Halal Butcher, a market or the shop)', 'hurt'); return; }
-    const draws = baitDraws(sample(m.x, m.z, {}).region, a.len);
+    const draws = baitDraws(sample(m.x, m.z, {}).look, a.len);
     if (!draws.length) { say('Nothing in this land hunts by the smell of meat', 'note'); return; }
     if (m === dragging) { dragging.dragged = false; dragging = null; }
     game.giveAway('bait_trap');
@@ -391,6 +391,21 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (fireNear(p.x, p.z)) { say('Nothing raw to cook. Hunt an animal and cut it up first', 'note'); return true; }
     return false;
   }
+  // what E would do here, for the use key's prompt (world.js useHere); null when nothing
+  function useLabel() {
+    const p = getPos();
+    if (dragging) return npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the butcher' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`;
+    const n = npcNear(p.x, p.z);
+    if (n) return n.kind === 'butcher' ? 'Halal Butcher' : 'Farm Stand';
+    const body = carcassNear(p.x, p.z, 2.6);
+    if (body) return `The ${body.kind.animal.name.toLowerCase()}`;
+    const fire = fireNear(p.x, p.z);
+    if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return 'Cook your meat';
+    const m = creatures().animalNear(p.x, p.z, 2.4);
+    if (m) return `Pet the ${m.kind.animal.name.toLowerCase()}`;
+    if (myFireNear(p.x, p.z)) return 'Put out the campfire';
+    return fire ? 'Campfire' : null;
+  }
   // Phones and tablets: the things here you can tap (see world.js tapUse)
   function tapTargets(list) {
     const p = getPos();
@@ -431,7 +446,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   }
 
   return {
-    updateFarms, tick, interact, tapTargets, lightCampfire, putOutNear, burningAt, drag: () => drag(), cut: () => cut(), bait: () => setBait(), stuff: (how) => stuff(how), drop,
+    updateFarms, tick, interact, useLabel, tapTargets, lightCampfire, putOutNear, burningAt, drag: () => drag(), cut: () => cut(), bait: () => setBait(), stuff: (how) => stuff(how), drop,
     // (tests) the next beast comes now; bring a coming one to `d` metres from its bait
     debugBaitNow() { for (const b of baits) b.wait = 0; },
     debugPullVisitor(d = 4) { for (const b of baits) if (b.visitor) { b.visitor.x = b.x + d; b.visitor.z = b.z; } },

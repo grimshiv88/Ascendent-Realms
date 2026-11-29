@@ -150,6 +150,7 @@
       <button type="button" role="tab" data-tab="online">Online now · today</button>
       <button type="button" role="tab" data-tab="chat" data-need="chat">Chat</button>
       <button type="button" role="tab" data-tab="reports" data-need="reports">Reports</button>
+      <button type="button" role="tab" data-tab="monitor" data-need="reports">Monitor</button>
       <button type="button" role="tab" data-tab="skills" data-need="edit">Skills</button>
       <button type="button" role="tab" data-tab="gifts" data-need="edit">Gifts</button>
       <button type="button" role="tab" data-tab="world" data-need="world announce">World</button>
@@ -178,6 +179,12 @@
     <div data-panel="reports" class="card" hidden>
       <h2>Reports from players</h2>
       <div id="reports"></div>
+    </div>
+
+    <div data-panel="monitor" class="card" hidden>
+      <h2>Monitor: bans for bad words</h2>
+      <p class="quiet" id="monitor-rules"></p>
+      <div id="monitor"></div>
     </div>
 
     <div data-panel="skills" class="card" hidden>
@@ -252,6 +259,11 @@
         <div class="card" data-need="world">
           <h2>Kings' thrones</h2>
           <div class="tablewrap"><table><thead><tr><th>Throne</th><th>King</th><th></th></tr></thead><tbody id="courts"></tbody></table></div>
+        </div>
+        <div class="card" data-need="world">
+          <h2>Artifacts</h2>
+          <p class="quiet">There is one of each in the whole world. Each rests with its guardian until a player beats it, and goes back when its bearer dies for good or stays away for 30 days. To give one, type a player's username.</p>
+          <div class="tablewrap"><table><thead><tr><th>Artifact</th><th>Where it rests</th><th>Bearer now</th><th></th></tr></thead><tbody id="artifacts"></tbody></table></div>
         </div>
         <div class="card" data-need="world">
           <h2>Land</h2>
@@ -388,10 +400,11 @@ async function drawStats() {
   $('stats').innerHTML = tiles.map(([k, v]) => `<div class="card stat"><b>${v}</b><span>${k}</span></div>`).join('');
   const t = document.querySelector('[data-tab="reports"]');
   t.innerHTML = `Reports${s.reports ? `<span class="n">${s.reports}</span>` : ''}`;
+  document.querySelector('[data-tab="monitor"]').innerHTML = `Monitor${s.strikes ? `<span class="n">${s.strikes}</span>` : ''}`;
 }
 
 // ---------- tabs ----------
-const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, skills: drawSkills, world: drawWorld, admins: drawAdmins, log: drawLog };
+const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, monitor: drawMonitor, skills: drawSkills, world: drawWorld, admins: drawAdmins, log: drawLog };
 $('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
@@ -730,7 +743,7 @@ function drawCard(p) {
           <dt>Coins</dt><dd>${c.coins} Copper</dd>
           <dt>EXP</dt><dd>${c.exp}</dd>
           <dt>HP · SP</dt><dd>${c.hp ?? "—"} · ${c.sp ?? "—"}</dd>
-          <dt>Lives left</dt><dd>${c.livesLeft ?? 3} <span class="quiet">(this is life number ${c.lives})</span></dd>
+          <dt>Life</dt><dd>number ${c.lives}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
@@ -742,6 +755,7 @@ function drawCard(p) {
         <div class="row" style="margin-top:10px">
           <button type="button" data-act="heal" data-need="heal edit">Heal fully</button>
           ${c.child ? '<button type="button" data-act="skipchild" data-need="edit">Skip childhood</button>' : ''}
+          ${c.downUntil ? '<button type="button" data-act="wake" data-need="edit">End the death wait</button>' : ''}
         </div>
       </div>
 
@@ -754,7 +768,6 @@ function drawCard(p) {
           <label>Level <input name="level" type="number" min="1" max="10000" placeholder="${c.level}"></label>
           <label>EXP <input name="exp" type="number" min="0" placeholder="${c.exp}"></label>
           <label>Unspent points <input name="points" type="number" min="0" placeholder="${c.unspentPoints || 0}"></label>
-          <label>Lives left <input name="lives" type="number" min="0" placeholder="${c.livesLeft ?? 3}"></label>
           <label>Extra HP <input name="extraHp" type="number" min="0" placeholder="${c.extraHp || 0}"></label>
         </div>
         <h3 style="margin-top:10px">Stats</h3>
@@ -849,12 +862,11 @@ function drawCard(p) {
       <p class="quiet">Every life they lose is kept here (from now on). Change one, or bring them back to it: it becomes their character again with at least 1 life, and the life they have now is kept here instead.</p>
       ${p.pastLives.lives.length ? `<div class="tablewrap"><table><thead><tr><th>Lost</th><th>Character</th><th>Change it</th><th></th></tr></thead><tbody>${p.pastLives.lives.map((l) => `<tr>
         <td class="quiet">${when(l.at)}<br>${esc(l.cause || '')}</td>
-        <td><b>${esc(l.name)}</b><br><span class="quiet">Lv ${l.level} ${esc(nice(l.race))} ${esc(nice(l.cls))} · ${l.coins} Copper · ${l.livesLeft ?? '?'} lives${l.unique ? ` · ${esc(l.unique)}` : ''}</span></td>
+        <td><b>${esc(l.name)}</b><br><span class="quiet">Lv ${l.level} ${esc(nice(l.race))} ${esc(nice(l.cls))} · ${l.coins} Copper${l.unique ? ` · ${esc(l.unique)}` : ''}</span></td>
         <td><form data-form="life" data-life="${l.id}" class="row">
           <input name="name" placeholder="Name" maxlength="24" style="flex:1 1 90px">
           <input name="level" type="number" min="1" placeholder="Level" style="flex:0 0 80px">
           <input name="coins" type="number" min="0" placeholder="Coins" style="flex:0 0 90px">
-          <input name="lives" type="number" min="0" placeholder="Lives" style="flex:0 0 70px">
           <select name="race"><option value="">Race</option>${catalogue.allRaces.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
           <select name="cls"><option value="">Class</option>${catalogue.classes.map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
           <button type="submit">Save</button></form></td>
@@ -949,6 +961,7 @@ $('pcard').addEventListener('click', async (e) => {
     return change('api/admin/staff', { perms: [] }, `${name} is not an admin any more.`);
   }
   if (a === 'heal') return change('api/admin/edit', { heal: true }, `${name} is healed.`);
+  if (a === 'wake') return change('api/admin/edit', { wake: true }, `${name} may play again now. An open game stands them up within a minute (or when they next come in).`);
   if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the shrine.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
   if (a === 'unban') return change('api/admin/ban', { lift: true }, `${name}'s ban was lifted.`);
   if (a === 'unmute') return change('api/admin/mute', { lift: true }, `${name} can chat again.`);
@@ -964,7 +977,7 @@ $('pcard').addEventListener('submit', async (e) => {
   const v = (k) => f.elements[k]?.value.trim();
   if (kind === 'numbers') {
     const body = {};
-    for (const k of ['coins', 'addCoins', 'level', 'exp', 'points', 'lives', 'extraHp']) if (v(k)) body[k] = Number(v(k));
+    for (const k of ['coins', 'addCoins', 'level', 'exp', 'points', 'extraHp']) if (v(k)) body[k] = Number(v(k));
     const stats = [...f.elements].filter((el) => el.name?.startsWith('stat_') && el.value.trim());
     if (!Object.keys(body).length && !stats.length) return say('Type a number in a box first.');
     try {
@@ -985,7 +998,7 @@ $('pcard').addEventListener('submit', async (e) => {
   if (kind === 'life') {
     const body = { life: Number(f.dataset.life) };
     for (const k of ['name', 'race', 'cls']) if (v(k)) body[k] = v(k);
-    for (const k of ['level', 'coins', 'lives']) if (v(k)) body[k] = Number(v(k));
+    for (const k of ['level', 'coins']) if (v(k)) body[k] = Number(v(k));
     change('api/admin/life/edit', body, 'The past life was changed.');
   }
   if (kind === 'gift') {
@@ -1210,6 +1223,26 @@ $('reports').addEventListener('click', async (e) => {
   if (b.dataset.look) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); }
 });
 
+// ---------- the monitor: automatic bans for bad words (server/moderation.js) ----------
+const banWords = (d) => (d === -1 ? 'for good' : `${d} day${d === 1 ? '' : 's'}`);
+async function drawMonitor() {
+  const { strikes, ladder } = await call('api/admin/monitor');
+  $('monitor-rules').textContent = `A strong bad word (in any of 23 languages) in the chat or in voice chat bans the player at once: ${ladder.map(banWords).join(', then ')}. A strike is forgotten after a year. Mild words are only hidden. Pardon a strike if it was a mistake: it stops counting, and the ban it gave is lifted.`;
+  $('monitor').innerHTML = strikes.map((r) => `<div class="report${r.pardoned ? ' done' : ''}">
+      <div><b>${esc(r.name)}</b> <span class="tag bad">strike ${r.strike}</span> <span class="tag">${r.source === 'voice' ? 'voice chat' : 'chat'}</span> banned <b>${banWords(r.days)}</b> <span class="quiet">${when(r.at)}</span>${r.seen ? '' : ' <span class="tag">new</span>'}</div>
+      <div>Said: “${esc(r.said)}”</div>
+      <div class="quiet">Words found: ${esc(r.words)}</div>
+      <div class="row"><button type="button" data-look="${r.accountId}">Open ${esc(r.name)}'s card</button>${r.pardoned ? '<span class="quiet">Pardoned</span>' : can('ban') ? `<button type="button" data-pardon="${r.id}">Pardon (lift the ban)</button>` : ''}</div>
+    </div>`).join('') || '<p class="empty">No bans for bad words yet.</p>';
+  if (strikes.some((r) => !r.seen)) { await call('api/admin/monitor/seen', {}); drawStats().catch(() => {}); }
+}
+$('monitor').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.pardon) { try { const r = await call('api/admin/monitor/pardon', { id: Number(b.dataset.pardon) }); say(r.lifted ? 'Pardoned. The ban was lifted.' : 'Pardoned.', true); drawMonitor(); drawStats(); } catch (err) { say(err.message); } }
+  if (b.dataset.look) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); }
+});
+
 // ---------- world ----------
 const CITIES = [['central', 'Central City'], ['emberfall', 'Emberfall'], ['ashgrave', 'Ashgrave'], ['lumenhollow', 'Lumenhollow'], ['mirehaven', 'Mirehaven']];
 async function drawWorld() {
@@ -1217,6 +1250,9 @@ async function drawWorld() {
   const w = await call('api/admin/world');
   $('ann-now').innerHTML = w.announcement ? `Showing now: “${esc(w.announcement.text)}” until ${when(w.announcement.until)}` : 'Nothing is showing now.';
   $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span></td><td>${c.king.npc ? '' : `<button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button>`}</td></tr>`).join('');
+  $('artifacts').innerHTML = w.artifacts.map((a) => `<tr><td>${esc(a.icon)} ${esc(a.name)} <span class="quiet">needs Lv ${a.level}</span></td><td class="quiet">${esc(a.rests)}</td>
+    <td>${a.bearer ? `${esc(a.bearer.name)} <span class="quiet">(${esc(a.bearer.username)}) since ${when(a.bearer.since)}</span>` : '<span class="quiet">Nobody: it is with its guardian</span>'}</td>
+    <td><input type="text" size="12" placeholder="Username" aria-label="Give ${esc(a.name)} to" data-to="${esc(a.id)}"> <button type="button" data-give="${esc(a.id)}">Give</button>${a.bearer ? ` <button type="button" class="danger" data-return="${esc(a.id)}">Send back</button>` : ''}</td></tr>`).join('');
   $('land').innerHTML = w.land.map((l) => `<tr><td>${esc(l.username)}</td><td>${l.plots}</td><td><button type="button" class="danger" data-land="${esc(l.username)}">Take all back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns land yet.</td></tr>';
   $('caves').innerHTML = w.caves.map((c) => `<tr><td>${esc(c.cave)}</td><td>${esc(c.username)}</td><td><button type="button" class="danger" data-cave="${esc(c.cave)}">Take back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns a cave yet.</td></tr>';
   $('homes').innerHTML = w.homes.map((h) => `<tr><td>${esc(nice(h.city))} · ${esc(h.house)}</td><td>${esc(h.username)}</td><td><button type="button" class="danger" data-city="${esc(h.city)}" data-house="${esc(h.house)}">Take back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns a city house yet.</td></tr>';
@@ -1229,6 +1265,12 @@ $('board').querySelector('[data-panel="world"]').addEventListener('click', async
   const go = async (path, body, done, ask) => { if (ask && !confirm(ask)) return; try { await call(path, body); say(done, true); drawWorld(); } catch (err) { say(err.message); } };
   if (b.dataset.gate) return go('api/admin/gates', { city: b.dataset.gate, raised: !!b.dataset.up }, 'Done. Players see it within a minute.');
   if (b.dataset.king) return go('api/admin/kings/reset', { race: b.dataset.king }, 'The first King is back on the throne.', 'Take the throne from the player King and give it back to the first King?');
+  if (b.dataset.give) {
+    const to = document.querySelector(`[data-to="${b.dataset.give}"]`).value.trim();
+    if (!to) return say('Type the username of the player to give it to.');
+    return go('api/admin/artifact', { artifact: b.dataset.give, username: to }, `${to} bears it now.`, `Give this artifact to ${to}? Whoever bears it now loses it.`);
+  }
+  if (b.dataset.return) return go('api/admin/artifact', { artifact: b.dataset.return }, 'It is back with its guardian.', 'Take this artifact from its bearer and send it back to its guardian?');
   if (b.dataset.land) return go('api/admin/take', { kind: 'land', username: b.dataset.land }, 'Their land is free again.', `Take back ALL of ${b.dataset.land}'s land? They don't get their coins back.`);
   if (b.dataset.cave) return go('api/admin/take', { kind: 'cave', cave: b.dataset.cave }, 'The cave is free again.', 'Take this cave back?');
   if (b.dataset.house) return go('api/admin/take', { kind: 'home', city: b.dataset.city, house: b.dataset.house }, 'The house is free again.', 'Take this house back?');

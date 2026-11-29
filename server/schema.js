@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -34,6 +34,9 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS voice_verified BOOLEAN NOT NULL DE
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS tutorial_done BOOLEAN NOT NULL DEFAULT false;
 -- the player's keys (Settings → Controls): JSON { action: [main key, second key] }, so they follow the account
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS keybinds TEXT;
+-- the game's terms and privacy policy: the version this account accepted, and when
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS terms_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS terms_at BIGINT NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts (lower(email));
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_username ON accounts (lower(username));
 
@@ -49,6 +52,23 @@ CREATE TABLE IF NOT EXISTS auth_codes (
   created    BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS auth_codes_account ON auth_codes (account_id, kind);
+
+-- strikes for bad words (server/moderation.js): what was said, the ban it gave, pardoned or not,
+-- and whether the owner has looked at it on the Monitor tab
+CREATE TABLE IF NOT EXISTS moderation (
+  id         SERIAL PRIMARY KEY,
+  at         BIGINT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  username   TEXT NOT NULL,
+  source     TEXT NOT NULL,
+  said       TEXT NOT NULL,
+  words      TEXT,
+  strike     INTEGER NOT NULL,
+  days       INTEGER NOT NULL,
+  pardoned   BOOLEAN NOT NULL DEFAULT false,
+  seen       BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS moderation_account ON moderation (account_id, at);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
@@ -110,6 +130,11 @@ CREATE TABLE IF NOT EXISTS city_homes (
   bought_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (city, house)
 );
+-- a house's weekly upkeep (data/standing.mjs): paid until when, and kept without a break since when
+-- (houses bought before upkeep began count as kept since they were bought, with a week paid)
+ALTER TABLE city_homes ADD COLUMN IF NOT EXISTS paid_until BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE city_homes ADD COLUMN IF NOT EXISTS kept_since BIGINT NOT NULL DEFAULT 0;
+UPDATE city_homes SET paid_until = (extract(epoch FROM now()) * 1000)::bigint + 604800000, kept_since = (extract(epoch FROM bought_at) * 1000)::bigint WHERE paid_until = 0;
 -- the Monster Kings' courts, one per monster race
 CREATE TABLE IF NOT EXISTS courts (
   race TEXT PRIMARY KEY,
@@ -205,6 +230,17 @@ CREATE TABLE IF NOT EXISTS presence (
 CREATE INDEX IF NOT EXISTS presence_place_at ON presence (place, at);
 -- the dragon, wyvern or hatchling with them (see cleanPet in public/js/data/presence.mjs)
 ALTER TABLE presence ADD COLUMN IF NOT EXISTS pet TEXT;
+-- the torches each player has stood in the ground out in the world (up to 10), for players close by
+-- to see, even after their owner has gone (see server/presence.js)
+CREATE TABLE IF NOT EXISTS torches (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  x          DOUBLE PRECISION NOT NULL,
+  z          DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS torches_x ON torches (x);
+CREATE INDEX IF NOT EXISTS torches_account ON torches (account_id);
+-- the latest change the game's owner made to this player's character (the game takes it in live, see adminChanged)
+ALTER TABLE presence ADD COLUMN IF NOT EXISTS admin_rev INTEGER NOT NULL DEFAULT 0;
 
 -- Colosseum fights (see server/arena.js): a challenge, a fight waiting for both, a fight on, or one over.
 -- 'friendly' duels and 'cup' fights of the Weekly Championship. The server keeps both fighters' HP.
@@ -260,6 +296,116 @@ CREATE TABLE IF NOT EXISTS deliveries (
   done_at    BIGINT
 );
 CREATE INDEX IF NOT EXISTS deliveries_waiting ON deliveries (account_id, done_at);
+-- things lying on the ground, dropped by players (see server/drops.js); 'carried' while a monster has one
+CREATE TABLE IF NOT EXISTS drops (
+  id         SERIAL PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  by_name    TEXT NOT NULL DEFAULT '',
+  place      TEXT NOT NULL DEFAULT 'out',
+  x          DOUBLE PRECISION NOT NULL,
+  y          DOUBLE PRECISION NOT NULL,
+  z          DOUBLE PRECISION NOT NULL,
+  h          DOUBLE PRECISION NOT NULL DEFAULT 0,
+  item       TEXT NOT NULL,
+  state      TEXT NOT NULL DEFAULT 'ground',
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS drops_place ON drops (place, state, at);
+CREATE INDEX IF NOT EXISTS drops_account ON drops (account_id, state);
+-- the day each account first earned each achievement (see public/js/data/achievements.mjs); they stay
+-- with the account when its character falls
+CREATE TABLE IF NOT EXISTS achievements (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  id         TEXT NOT NULL,
+  at         BIGINT NOT NULL,
+  PRIMARY KEY (account_id, id)
+);
+-- what a player says about themselves on the website (see server/profile.js); the picture is a
+-- small JPEG kept as a data: address
+CREATE TABLE IF NOT EXISTS profiles (
+  account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  bio        TEXT NOT NULL DEFAULT '',
+  style      TEXT,
+  picture    TEXT
+);
+-- messages to the Support Team from the website (see server/support.js): one row per conversation,
+-- and its messages. *_seen is the newest message each side has read.
+CREATE TABLE IF NOT EXISTS support_threads (
+  id          SERIAL PRIMARY KEY,
+  account_id  INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  username    TEXT NOT NULL,
+  topic       TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  state       TEXT NOT NULL DEFAULT 'open',
+  created_at  BIGINT NOT NULL,
+  updated_at  BIGINT NOT NULL,
+  last_id     INTEGER NOT NULL DEFAULT 0,
+  player_seen INTEGER NOT NULL DEFAULT 0,
+  staff_seen  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS support_threads_account ON support_threads (account_id, updated_at);
+CREATE INDEX IF NOT EXISTS support_threads_state ON support_threads (state, updated_at);
+CREATE TABLE IF NOT EXISTS support_messages (
+  id         SERIAL PRIMARY KEY,
+  thread_id  INTEGER NOT NULL REFERENCES support_threads(id) ON DELETE CASCADE,
+  from_staff BOOLEAN NOT NULL DEFAULT false,
+  from_name  TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_messages_thread ON support_messages (thread_id, id);
+-- trade offers sent between friends from the website (see server/offers.js). state: open, accepted,
+-- declined, cancelled, or lapsed (the sender no longer had what was offered)
+CREATE TABLE IF NOT EXISTS trade_offers (
+  id         SERIAL PRIMARY KEY,
+  from_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  to_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  from_name  TEXT NOT NULL,
+  to_name    TEXT NOT NULL,
+  give       TEXT NOT NULL,
+  give_coins BIGINT NOT NULL DEFAULT 0,
+  ask_coins  BIGINT NOT NULL DEFAULT 0,
+  state      TEXT NOT NULL DEFAULT 'open',
+  at         BIGINT NOT NULL,
+  until_at   BIGINT NOT NULL,
+  done_at    BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS trade_offers_to ON trade_offers (to_id, state);
+CREATE INDEX IF NOT EXISTS trade_offers_from ON trade_offers (from_id, state);
+-- orders for Blacksmiths and Farmers placed on the website (see server/orders.js). The pay is taken
+-- from the asker when the order is placed and held here. state: open, filled, cancelled, lapsed
+CREATE TABLE IF NOT EXISTS orders (
+  id         SERIAL PRIMARY KEY,
+  from_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  from_name  TEXT NOT NULL,
+  maker      TEXT NOT NULL,
+  item       TEXT NOT NULL,
+  n          INTEGER NOT NULL,
+  pay        BIGINT NOT NULL,
+  state      TEXT NOT NULL DEFAULT 'open',
+  filled_by  TEXT,
+  at         BIGINT NOT NULL,
+  until_at   BIGINT NOT NULL,
+  done_at    BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS orders_open ON orders (state, maker);
+CREATE INDEX IF NOT EXISTS orders_from ON orders (from_id, state);
+-- which of a day's townsfolk orders each player has already filled
+CREATE TABLE IF NOT EXISTS town_orders_done (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  day        INTEGER NOT NULL,
+  slot       INTEGER NOT NULL,
+  PRIMARY KEY (account_id, day, slot)
+);
+
+-- the Artifacts that are out in the world, and who bears each (see server/artifacts.js). An artifact's
+-- id is the key, so it can only ever be with one player; no row means it rests with its guardian.
+CREATE TABLE IF NOT EXISTS artifacts (
+  id         TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  since      BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artifacts_account ON artifacts (account_id);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
