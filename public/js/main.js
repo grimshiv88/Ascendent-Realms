@@ -24,6 +24,7 @@ import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
+import { setCityHomes } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderJobs, cityName } from './jobsui.js';
@@ -660,10 +661,16 @@ function startGame(character) {
   function setHomes(list) {
     ui.homes = list;
     world?.setHomes(list);
+    setCityHomes(list);
     const was = character.social;
     character.social = socialClass(character, list.filter((h) => h.mine)).tier;
     if (was && was !== character.social) showArea(`Your social class is now ${SOCIAL_NAME[character.social]}.`);
     drawSkillBar();
+  }
+  // a house chosen on the Real Estate office's map or list: its ring's list opens with it lit up
+  function pickHome(id) {
+    ui.estatePick = id; ui.estateRing = id.replace(/\d+$/, ''); ui.estateMsg = '';
+    drawPanel();
   }
   setInterval(() => { if (ui.homes) setHomes(ui.homes); }, 60000); // (a week of keeping can end while you play)
   const loadCaves = () => api.caveList().then((r) => { ui.caves = r.caves || []; }).catch(() => {});
@@ -941,7 +948,7 @@ function startGame(character) {
     else if (name === 'harbour' && ui.harbour) renderHarbour(overlay, game, ui.harbour, { out: world?.boatOut(), message: ui.harbourMsg || '', bad: ui.harbourBad });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
-    else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
+    else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
@@ -1629,7 +1636,7 @@ function startGame(character) {
     }
     if (t('data-job-collect') != null) { const pay = game.jobCollect(); ui.jobMsg = pay ? `The clerk pays you ${moneyWords(pay)}.` : ''; drawPanel(); return; }
     if (t('data-job-quit') != null) { const pay = game.jobQuit(); ui.jobMsg = `You have left your job${pay ? ` and were paid the ${moneyWords(pay)} you were owed` : ''}.`; drawPanel(); return; }
-    if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; drawPanel(); return; }
+    if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; if (!ui.estatePick?.startsWith(v)) ui.estatePick = null; drawPanel(); return; }
     if ((v = t('data-home-buy')) != null && ui.estateCity) {
       ui.estateBusy = true; drawPanel();
       (async () => {
@@ -1658,6 +1665,7 @@ function startGame(character) {
       })();
       return;
     }
+    if ((v = t('data-home-pick')) != null && ui.estateCity) { pickHome(v); return; }
     if ((v = t('data-cave-buy')) != null) {
       ui.caveBusy = true; drawPanel();
       (async () => {
@@ -1975,7 +1983,7 @@ function startGame(character) {
       if (type === 'market' && data === 'real_estate') {
         const p = world?.outdoors();
         ui.estateCity = p && placesWithPositions().filter((q) => q.city).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-        ui.estateMsg = ''; ui.estateRing ||= 'common';
+        ui.estateMsg = ''; ui.estateRing ||= 'common'; ui.estatePick = null;
         loadHomes().then(drawPanel);
         openPanel('estate');
         return; // the office's own window, not a shop (it used to fall through and open a plain shop)
@@ -2402,7 +2410,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
