@@ -17,7 +17,7 @@ export const voiceCommandsSupported = () => !!Recognition;
 let dictation = null;
 if (typeof window !== 'undefined' && window.claude?.use) window.claude.use('dictation').then((d) => { dictation = d; }).catch(() => {});
 
-// hooks: { say(text, kind), inParty(): Promise<bool>, pet(): { kind, item, name } | null,
+// hooks: { say(text, kind), heard(text) (everything heard, for voice chat's bad-word watch), inParty(): Promise<bool>, pet(): { kind, item, name } | null,
 //          petName(item): string | null, setPetName(item, name), order(order, what): string | null,
 //          skills(): [{ id, name }], spells(): [{ id, name }], useSkill(id), castSpell(id), onOpen() }
 export function createVoiceCommands(root, hooks) {
@@ -70,6 +70,7 @@ export function createVoiceCommands(root, hooks) {
   }
 
   function act(text) {
+    hooks.heard?.(text);
     const cmd = parseCommand(text, {
       party,
       petNames: petNames(),

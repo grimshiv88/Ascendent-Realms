@@ -6,7 +6,9 @@ const db = require('./db');
 const mail = require('./mail');
 const totp = require('./totp');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
-const { checkBirthdate, ageOf } = require('../public/js/data/birthdate.mjs');
+const { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } = require('../public/js/data/birthdate.mjs');
+const { checkText } = require('../public/js/data/social.mjs');
+const { TERMS_VERSION } = require('../public/js/data/terms.mjs');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -66,6 +68,10 @@ async function publicAccount(row) {
     birthdate: row.birthdate || null,
     age: ageOf(row.birthdate),
     needsBirthdate: !row.birthdate,
+    // the age rules (under 12 can't play; blood and wounds from 14) and the game's terms
+    ...ageRules(row.birthdate),
+    termsVersion: Number(row.terms_version) || 0,
+    needsTerms: (Number(row.terms_version) || 0) < TERMS_VERSION,
     tutorialDone: !!row.tutorial_done,
     keys: readKeys(row.keybinds),
     mail: mail.ready(),
@@ -111,7 +117,7 @@ async function useCode(row, code, check = null) {
 const ticketRow = (ticket, kind) => db.get('SELECT * FROM auth_codes WHERE ticket = ? AND kind = ?', String(ticket || ''), kind);
 
 // ---------- sign up and sign in ----------
-async function signUp({ email, password, username, country, birthdate }) {
+async function signUp({ email, password, username, country, birthdate, terms }) {
   email = String(email || '').trim();
   username = String(username || '').trim();
   password = String(password || '');
@@ -120,8 +126,11 @@ async function signUp({ email, password, username, country, birthdate }) {
   if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) return { error: 'Please enter a valid email address.' };
   if (password.length < 8) return { error: 'Your password needs at least 8 characters.' };
   if (!USERNAME_RE.test(username)) return { error: 'Usernames are 3 to 16 letters, numbers or underscores.' };
+  if (checkText(username).words.length) return { error: 'Please choose a username without bad words.' };
   const born = checkBirthdate(birthdate);
   if (born.error) return born;
+  if (ageOf(born.date) < MIN_AGE) return { error: TOO_YOUNG, tooYoung: true };
+  if (!terms || Number(terms) !== TERMS_VERSION) return { error: 'Please read and accept the Terms and the Privacy Policy to make an account.' };
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?)', email)) {
     return { error: 'An account with this email already exists. Try signing in.' };
   }
@@ -131,7 +140,7 @@ async function signUp({ email, password, username, country, birthdate }) {
 
   let row;
   try {
-    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate) VALUES (?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date));
+    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now()));
   } catch (e) {
     // someone else took the name in the same moment
     if (e.code === '23505') return { error: 'That username or email was just taken. Please choose another.' };
@@ -281,6 +290,19 @@ async function setBirthdate(row, { birthdate }) {
   return { ok: true, account: await publicAccount(acc || row) };
 }
 
+// the player read and accepted the game's terms and privacy policy (data/terms.mjs)
+async function acceptTerms(row, { version }) {
+  if (Number(version) !== TERMS_VERSION) return { error: 'The terms changed while you were reading. Please read them again.' };
+  const { rows: [acc] } = await db.run('UPDATE accounts SET terms_version = ?, terms_at = ? WHERE id = ? RETURNING *', TERMS_VERSION, Date.now(), row.id);
+  return { ok: true, account: await publicAccount(acc || row) };
+}
+// may this account not play yet? (too young, or the terms not accepted): what it is told, or null
+function mayNotPlay(row) {
+  if (ageRules(row.birthdate).tooYoung) return { error: TOO_YOUNG, tooYoung: true };
+  if ((Number(row.terms_version) || 0) < TERMS_VERSION) return { error: 'Please read and accept the Terms and the Privacy Policy first.', needsTerms: true };
+  return null;
+}
+
 // the tutorial for new players was finished or skipped (it is shown once per account)
 async function setTutorialDone(row) {
   await db.run('UPDATE accounts SET tutorial_done = true WHERE id = ?', row.id);
@@ -378,5 +400,5 @@ async function twofaOff(row, { password }) {
 module.exports = {
   shownEmail, hasEmail, mustVerify, banned, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
   makeCode, useCode, ticketRow, hideEmail,
-  sendVerify, verifyEmail, setEmail, setBirthdate, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff,
+  sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff,
 };

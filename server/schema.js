@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -34,6 +34,9 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS voice_verified BOOLEAN NOT NULL DE
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS tutorial_done BOOLEAN NOT NULL DEFAULT false;
 -- the player's keys (Settings → Controls): JSON { action: [main key, second key] }, so they follow the account
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS keybinds TEXT;
+-- the game's terms and privacy policy: the version this account accepted, and when
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS terms_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS terms_at BIGINT NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts (lower(email));
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_username ON accounts (lower(username));
 
@@ -49,6 +52,23 @@ CREATE TABLE IF NOT EXISTS auth_codes (
   created    BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS auth_codes_account ON auth_codes (account_id, kind);
+
+-- strikes for bad words (server/moderation.js): what was said, the ban it gave, pardoned or not,
+-- and whether the owner has looked at it on the Monitor tab
+CREATE TABLE IF NOT EXISTS moderation (
+  id         SERIAL PRIMARY KEY,
+  at         BIGINT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  username   TEXT NOT NULL,
+  source     TEXT NOT NULL,
+  said       TEXT NOT NULL,
+  words      TEXT,
+  strike     INTEGER NOT NULL,
+  days       INTEGER NOT NULL,
+  pardoned   BOOLEAN NOT NULL DEFAULT false,
+  seen       BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS moderation_account ON moderation (account_id, at);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,

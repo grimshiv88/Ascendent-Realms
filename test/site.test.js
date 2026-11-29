@@ -3,6 +3,7 @@
 // (use an empty test database; the accounts it makes are removed at the end)
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { TERMS_VERSION } = require('../public/js/data/terms.mjs');
 
 const skip = !process.env.DATABASE_URL && 'set DATABASE_URL to a test database';
 const OWNER = 'owner_site_test@example.com';
@@ -24,7 +25,7 @@ test.before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   for (const [i, username] of names.entries()) {
-    const r = await call('/api/signup', { body: { email: i ? `${username}@example.com` : OWNER, username, password: 'correct horse', birthdate: '1995-04-12' } });
+    const r = await call('/api/signup', { body: { email: i ? `${username}@example.com` : OWNER, username, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION } });
     assert.equal(r.status, 201, r.error);
     who[username] = r.token;
   }

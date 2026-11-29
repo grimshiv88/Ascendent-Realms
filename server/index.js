@@ -47,7 +47,8 @@ function checkAppraisalNow() {
   characters.keepAppraisalHeld().catch((e) => console.error('appraisal check:', e));
 }
 
-app.get('/api/health', async (req, res) => res.json({ ok: true, now: Date.now(), mail: mail.ready(), voice: voice.ready(), live: !!presence.liveConfig() }));
+// (`server` says the game runs on its own always-on server, with the live connection at /live)
+app.get('/api/health', async (req, res) => res.json({ ok: true, now: Date.now(), mail: mail.ready(), voice: voice.ready(), live: !!(liveServer || presence.liveConfig()), server: !!liveServer, ...(liveServer ? { players: liveServer.hub.count() } : {}) }));
 
 app.post('/api/signup', async (req, res) => {
   const result = await auth.signUp(req.body || {});
@@ -92,6 +93,9 @@ async function requireAccount(req, res, next) {
   if (!req.account) return res.status(401).json({ error: 'Not signed in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account), banned: true });
   if (auth.mustVerify(req.account)) return res.status(403).json({ error: 'Please confirm your email first.', mustVerify: true });
+  // too young to play, or the game's terms not accepted yet (the title screen asks for them)
+  const not = auth.mayNotPlay(req.account);
+  if (not) return res.status(403).json(not);
   checkAppraisalNow();
   next();
 }
@@ -102,6 +106,7 @@ app.post('/api/email/send', requireSession, async (req, res) => {
   res.status(result.error ? 400 : 200).json(result);
 });
 app.post('/api/birthdate', requireSession, answer((body, acc) => auth.setBirthdate(acc, body)));
+app.post('/api/terms', requireSession, answer((body, acc) => auth.acceptTerms(acc, body)));
 app.post('/api/tutorial', requireSession, answer((body, acc) => auth.setTutorialDone(acc)));
 app.post('/api/keys', requireSession, answer((body, acc) => auth.setKeys(acc, body)));
 app.post('/api/email/set', requireSession, answer((body, acc) => auth.setEmail(acc, body)));
@@ -237,11 +242,11 @@ app.get('/api/players/:name', requireAccount, async (req, res) => {
 });
 // where your friends are, for the world map (only those who share it with friends)
 app.get('/api/friends/where', requireAccount, async (req, res) => res.json(await social.friendSpots(req.account.id)));
-app.get('/api/social', requireAccount, async (req, res) => res.json(await social.poll(req.account.id, req.query.after)));
+app.get('/api/social', requireAccount, async (req, res) => res.json(await social.poll(req.account.id, req.query.after, req.account)));
 for (const [route, fn] of [['friends/request', social.request], ['friends/respond', social.respond], ['friends/remove', social.remove], ['chat', social.send], ['privacy', social.setPrivacy], ['party-invites', social.setPartyInvites], ['share-location', social.setShareLocation], ['map-marks', social.saveMarks]]) {
   app.post(`/api/${route}`, requireAccount, async (req, res) => {
     const result = await fn(req.account.id, req.body || {});
-    res.status(result.error ? 400 : 200).json(result);
+    res.status(result.banned ? 403 : result.error ? 400 : 200).json(result);
   });
 }
 
@@ -289,6 +294,11 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
     res.status(result.error ? 400 : 200).json(result);
   });
 }
+// the Monitor tab: strikes for bad words (server/moderation.js)
+const moderation = require('./moderation');
+app.get('/api/admin/monitor', adminGate('GET', 'monitor'), async (req, res) => res.json(await moderation.list()));
+app.post('/api/admin/monitor/seen', adminGate('POST', 'monitor/seen'), async (req, res) => res.json(await moderation.markSeen()));
+app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => moderation.pardon(body, acc)));
 for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard]]) {
   app.get(`/api/admin/${route}`, adminGate('GET', route), async (req, res) => {
     const result = await fn(req.query || {}, req.account);
@@ -302,13 +312,27 @@ app.post('/api/voice/pass', requireAccount, async (req, res) => {
   const r = await voice.pass(req.account);
   res.status(r.error ? (r.off ? 503 : 403) : 200).json(r);
 });
+// what a player said in voice chat (written down by their browser while their mic is on), checked
+// for bad words like the chat: a strong one bans them (server/moderation.js)
+app.post('/api/voice/heard', requireAccount, async (req, res) => {
+  const text = String(req.body?.text || '').slice(0, 500);
+  if (!text.trim()) return res.json({ ok: true });
+  const r = await require('./moderation').check(req.account, text, 'voice');
+  if (r.banned) return res.status(403).json({ error: r.banned, banned: true });
+  res.json({ ok: true });
+});
 
 // Seeing other players: report where you are, hear who is close by (see server/presence.js)
 app.post('/api/presence', requireAccount, answer(async (body, acc) => {
-  const r = await presence.report(acc, body, Date.now(), require('./staff').canBoard(require('./staff').access(acc)));
+  const r = await presence.report(acc, body, Date.now(), require('./staff').canBoard(require('./staff').access(acc)), !liveServer);
   // and the Colosseum: your fights and challenges, a fight you watch, and who holds the No.1 medal
   const fights = await arena.status(acc, body).catch((e) => { console.error('arena:', e); return null; });
   if (fights?.champion) for (const p of r.players) p.medal = p.id === fights.champion.id;
+  // on the game's own server, players near you come through the live connection instead
+  if (liveServer) {
+    if (fights) liveServer.hub.setChampion(fights.champion?.id ?? null);
+    if (body.wantLive) r.server = LIVE.PATH;
+  }
   return { ...r, arena: fights };
 }));
 
@@ -362,10 +386,69 @@ app.post('/api/signout', async (req, res) => {
 
 module.exports = app;
 
-// Run directly (npm start) it listens on a port; on Vercel the same app is used by api/index.js.
+// ---------- the game's own always-on server ----------
+// Run directly (npm start, or the Docker image) it listens on a port and also runs the live world
+// (server/live/): every player keeps one open connection, moves are checked, and players near each
+// other see each other about 20 times a second. On Vercel the same app is used by api/index.js,
+// without the live world (the game then falls back to the slower way).
+const LIVE = require('../public/js/data/livenet.mjs');
+let liveServer = null;
+
+// the live connection signs in with the same token as the rest of the game
+async function liveSignIn(token) {
+  const row = await auth.accountRow(token);
+  if (!row) return { error: 'Not signed in.' };
+  const ban = auth.banned(row);
+  if (ban) return { error: ban, banned: true };
+  if (auth.mustVerify(row)) return { error: 'Please confirm your email first.' };
+  const staff = require('./staff').access(row);
+  // (an admin's own powers let them fly fast and teleport, so their moves are not checked)
+  return { account: { id: row.id, username: row.username }, staff: !!staff && (staff.owner || staff.perms.some((p) => ['speed', 'teleport', 'fly'].includes(p))) };
+}
+async function liveAllowed(id) {
+  const row = await db.get('SELECT banned_until, ban_reason FROM accounts WHERE id = ?', id);
+  return !!row && !auth.banned(row);
+}
+// a player whose moves keep being impossible: written in the admins' log (at most every 10 minutes each)
+function liveFlag(p, why) {
+  console.warn(`live: ${p.name} (#${p.id}) ${why}`);
+  admin.log({ username: 'Anti-cheat' }, 'impossible moves', p.name, `${why}; ${p.strikes.length} refused in a minute at ${Math.round(p.x)}, ${Math.round(p.z)} (${p.place})`).catch(() => {});
+}
+
+function serve(port = Number(process.env.PORT) || 3000) {
+  if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+  const server = require('node:http').createServer(app);
+  // (players keep their connection open; idle ones are closed by the live world's own checks)
+  server.keepAliveTimeout = 65000;
+  if (process.env.LIVE_OFF !== '1') {
+    liveServer = require('./live/socket').startLive({
+      server, signIn: liveSignIn, stillAllowed: liveAllowed, onFlag: liveFlag,
+      origins: (process.env.LIVE_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
+      trustProxy: process.env.TRUST_PROXY === '1',
+    });
+  }
+  // (Vercel's timer calls /api/arena/tick for the championship's draw; here the server does it itself)
+  const cup = setInterval(() => arena.tick().catch((e) => console.error('arena tick:', e)), 5 * 60 * 1000);
+  cup.unref();
+  // an update or restart: players are told, saves in flight finish, then the server stops
+  const stop = () => {
+    console.log('Stopping...');
+    clearInterval(cup);
+    liveServer?.stop();
+    server.close(() => db.end().finally(() => process.exit(0)));
+    setTimeout(() => process.exit(0), 8000).unref();
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  return new Promise((resolve) => server.listen(port, () => {
+    console.log(`Ascendant Realms running at http://localhost:${port}${liveServer ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
+    resolve(server);
+  }));
+}
+module.exports.serve = serve;
+
 if (require.main === module) {
-  const port = Number(process.env.PORT) || 3000;
   db.ready()
-    .then(() => app.listen(port, () => console.log(`Ascendant Realms running at http://localhost:${port}`)))
+    .then(() => serve())
     .catch((e) => { console.error('Could not reach the database:', e.message); process.exit(1); });
 }

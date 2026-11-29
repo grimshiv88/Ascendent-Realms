@@ -32,57 +32,120 @@ export const statusSummary = (c) => ({
 });
 
 // ---------- the bad-word filter ----------
-// Words are matched after undoing common tricks (numbers for letters, repeated letters, dots
-// between letters), and the whole word is hidden with #. Short roots only match as whole words
-// (with an ending like s, ed, er, ing), so ordinary words that contain them stay as they are.
-const LONG = [
-  'fuck', 'shit', 'bitch', 'cunt', 'whore', 'slut', 'bastard', 'asshole', 'arsehole', 'dickhead', 'motherfuck',
-  'nigger', 'nigga', 'faggot', 'retard', 'wanker', 'bollock', 'pussy', 'penis', 'vagina', 'dildo', 'blowjob',
-  'handjob', 'jerkoff', 'cocksuck', 'porn', 'rapist', 'tranny', 'spastic', 'twat', 'prick', 'boob', 'tits',
-];
-const SHORT = ['ass', 'arse', 'dick', 'cock', 'fag', 'damn', 'crap', 'piss', 'rape', 'sex', 'cum', 'hoe', 'kys', 'stfu', 'wtf', 'fk', 'fck', 'fuk', 'sht', 'btch', 'nazi', 'kike', 'spic', 'chink', 'coon'];
-const ENDINGS = ['', 's', 'es', 'ed', 'er', 'ers', 'ing', 'y', 'ies'];
-const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'i', '|': 'l', '+': 't' };
+// The words (in many languages) are in data/badwords.mjs. Each word of a message is read a few ways
+// so the usual tricks don't get past: numbers and symbols for letters (4ss, $hit), repeated letters
+// (fuuuck), dots and dashes inside (f.u.c.k), accents (pùta), Cyrillic or Greek letters that look
+// Latin (fuсk with a Russian с), Arabic letter forms (أ إ آ, ة, ى) and short vowel marks, and
+// Arabic written with numbers (a7ba). Letters spaced out one by one (f u c k) and words split
+// across spaces (kill your self) are read together too. A word found is hidden with # whole.
+import { LANGUAGES, PLAIN_ONLY, ALLOW, ALLOW_START } from './badwords.mjs';
 
-// the word in plain letters (numbers and symbols read as the letters they stand for, the rest
-// dropped); `squash` also drops repeated letters (fuuuck -> fuck)
-function normal(word, squash) {
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'i', '|': 'l', '+': 't', '€': 'e', '£': 'l' };
+// Cyrillic and Greek letters that look like Latin ones (read as Latin when checking Latin words)
+const LOOKALIKE = { а: 'a', в: 'b', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's',
+  α: 'a', β: 'b', ε: 'e', η: 'n', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x' };
+// one spelling for Arabic, Persian and Urdu letter forms
+const ARABIC = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ى': 'ي', 'ک': 'ك', 'ی': 'ي', 'ې': 'ي', 'ۀ': 'ه', 'ہ': 'ه', 'ھ': 'ه', 'ؤ': 'و', 'ئ': 'ي', 'ـ': '' };
+const LATIN = /^[a-z0-9]+$/;
+// endings and beginnings a whole word may have: English-like ones, and Arabic ones (the, and, oh, with; my, your, her...)
+const ENDS = { latin: ['', 's', 'es', 'ed', 'er', 'ers', 'ing', 'y', 'ies', 'z'], arabic: ['', 'ك', 'ي', 'ها', 'هم', 'كم', 'ين', 'ات', 'ني'], other: ['', 'а', 'у', 'ы', 'е', 'и', 'ой', 'ом'] };
+const STARTS = { latin: [''], arabic: ['', 'ال', 'و', 'وال', 'يا', 'ب', 'بال', 'ف', 'ل', 'لل'], other: [''] };
+const scriptOf = (w) => (LATIN.test(w) ? 'latin' : /[؀-ۿ]/.test(w) ? 'arabic' : 'other');
+
+// The plain letters of a word. `leet` reads numbers and symbols as the letters they stand for and
+// look-alike letters as Latin (else numbers are kept, for Arabic written with them); `squash` drops
+// repeated letters.
+function plain(word, { leet = false, squash = false } = {}) {
   let s = '';
-  for (const ch of word.toLowerCase()) {
-    const c = LEET[ch] ?? ch;
-    if (/[a-z]/.test(c) && !(squash && s[s.length - 1] === c)) s += c;
+  const w = word.toLowerCase().replace(/ß/g, 'ss').normalize('NFKD').replace(/\p{M}/gu, '');
+  for (let ch of w) {
+    ch = ARABIC[ch] ?? ch;
+    if (leet) ch = LEET[ch] ?? LOOKALIKE[ch] ?? ch;
+    if (!/[\p{L}\p{N}]/u.test(ch) || (leet && /\p{N}/u.test(ch)) || (squash && s.endsWith(ch))) continue;
+    s += ch;
   }
   return s;
 }
-const hasDouble = (w) => /(.)\1/.test(w);
-const short = new Set(SHORT.flatMap((w) => ENDINGS.map((e) => w + e)));
-// roots without double letters can also be found once repeats are squashed
-const shortSquashed = new Set(SHORT.filter((w) => !hasDouble(w)).flatMap((w) => ENDINGS.map((e) => w + e)).filter((w) => !hasDouble(w)));
-const longSquashed = LONG.filter((w) => !hasDouble(w));
-function isBad(word) {
-  const n = normal(word, false), q = normal(word, true);
-  if (!n) return false;
-  if (short.has(n) || shortSquashed.has(q)) return true;
-  return LONG.some((w) => n.includes(w)) || longSquashed.some((w) => q.includes(w));
+const accented = (word) => word.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{M}]/gu, '').normalize('NFC');
+
+// the lists, read once into the shapes they are matched in
+const INSIDE = [], WHOLE = new Map(), ACCENT = new Map();
+for (const [lang, L] of Object.entries(LANGUAGES)) {
+  const add = (list, strong) => {
+    for (const raw of list || []) {
+      const w = plain(raw), sc = scriptOf(w);
+      const plainOnly = sc === 'latin' && PLAIN_ONLY.includes(lang);
+      for (const a of STARTS[sc]) for (const e of raw.endsWith('=') ? ['', 's'] : ENDS[sc]) if (!WHOLE.has(a + w + e) || strong) WHOLE.set(a + w + e, { lang, strong, plainOnly });
+    }
+  };
+  for (const raw of L.inside || []) INSIDE.push({ w: plain(raw), lang, strong: true, double: /(.)\1/u.test(plain(raw)) });
+  add(L.mild, false);
+  add(L.whole, true);
+  for (const raw of L.accent || []) ACCENT.set(accented(raw), { lang, strong: true });
+}
+
+// what a word is: { lang, strong } when it is a bad word, else null. `exact` (for words read
+// together) only takes the whole of it, never a bad word inside it ("this hit" is not "shit").
+const EXACT = new Map(INSIDE.map((x) => [x.w, x]));
+const ALLOWED = new Set(ALLOW);
+function badWord(word, exact = false) {
+  const forms = new Set([plain(word), plain(word, { leet: true })]);
+  // stretched letters (fuuuck) count; a single double letter (lull) is an ordinary spelling
+  if (/(\p{L})\1\1/u.test(word.toLowerCase()) || /[^\p{L}\p{N}\s]/u.test(word)) for (const f of [...forms]) forms.add(f.replace(/(.)\1+/gu, '$1'));
+  forms.delete('');
+  if (!forms.size || [...forms].some((f) => ALLOWED.has(f) || ALLOW_START.some((a) => f.startsWith(a)))) return null;
+  const hasAccent = /[^\x00-\x7f]/.test(word) && /^[\p{Script=Latin}\p{N}\p{P}\p{S}]+$/u.test(word);
+  let found = ACCENT.get(accented(word)) || null;
+  for (const f of forms) {
+    let w = WHOLE.get(f);
+    if (w?.plainOnly && hasAccent) w = null;
+    if (w && (!found || w.strong)) found = w;
+    if (found?.strong) return found;
+    if (exact) { if (EXACT.has(f)) return EXACT.get(f); continue; }
+    const squashed = f.replace(/(.)\1+/gu, '$1');
+    const hit = INSIDE.find((x) => f.includes(x.w) || (!x.double && squashed.includes(x.w)));
+    if (hit) return hit;
+  }
+  return found;
+}
+
+// Check a message: `text` is it with bad words hidden (and cut to the longest a message can be);
+// `words` are the bad words found, and `strong` says whether any of them counts as a strike.
+export function checkText(text) {
+  const t = String(text ?? '').replace(/[\u0000-\u001f\u007f​-‏⁠﻿]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE);
+  // words are what's between spaces (f.u.c.k is one word, and its dots are dropped when checking)
+  const parts = t.split(/(\s+)/);
+  const hits = [];
+  const hidden = new Set();
+  // (`said` is the word as written; words read together are listed once, as one)
+  const hide = (i, hit, said = parts[i]) => {
+    if (hidden.has(i)) return;
+    hidden.add(i);
+    if (said) hits.push({ word: said, lang: hit.lang, strong: hit.strong });
+  };
+  for (let i = 0; i < parts.length; i += 2) { const hit = parts[i] && badWord(parts[i]); if (hit) hide(i, hit); }
+  // a few words in a row read as one: letters spaced out (f u c k) or a word split up (kill your self)
+  // (bits of a word are short, so a long word starts no run and ends one)
+  for (let i = 0; i < parts.length; i += 2) {
+    if (!parts[i] || parts[i].length > 5) continue;
+    let joined = '';
+    for (let j = i; j < Math.min(parts.length, i + 32); j += 2) {
+      if (parts[j].length > 8) break;
+      joined += parts[j];
+      if (j === i) continue;
+      const hit = badWord(joined, true);
+      if (!hit || (!hit.strong && hits.some((h) => h.strong))) continue;
+      // (only when the words together say it, not when one of them already did)
+      if ([...Array((j - i) / 2 + 1).keys()].every((k) => !hidden.has(i + 2 * k))) for (let k = i; k <= j; k += 2) hide(k, hit, k === i ? parts.slice(i, j + 1).join('') : '');
+      break;
+    }
+  }
+  for (const i of hidden) parts[i] = '#'.repeat([...parts[i]].length);
+  return { text: parts.join(''), words: hits, strong: hits.some((h) => h.strong) };
 }
 
 // Clean a message: bad words become ####, and it's cut to the longest a message can be
-export function cleanText(text) {
-  const t = String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE);
-  // words are what's between spaces (f.u.c.k is one word, and its dots are dropped when checking)
-  const parts = t.split(/(\s+)/);
-  const words = parts.map((w, i) => (i % 2 ? null : w));
-  const hide = (i) => { parts[i] = '#'.repeat(parts[i].length); };
-  words.forEach((w, i) => { if (w && isBad(w)) hide(i); });
-  // letters spaced out one by one (f u c k) are read together
-  for (let i = 0; i < words.length; i += 2) {
-    let j = i;
-    while (j < words.length && words[j]?.length === 1) j += 2;
-    if (j - i >= 6 && isBad(words.slice(i, j).filter(Boolean).join(''))) for (let k = i; k < j; k += 2) hide(k);
-    if (j > i) i = j - 2;
-  }
-  return parts.join('');
-}
+export const cleanText = (text) => checkText(text).text;
 
 // ---------- chat channels ----------
 // 'general' for everyone; a private chat between two players is 'dm:<smaller id>:<larger id>'
