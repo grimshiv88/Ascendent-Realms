@@ -333,6 +333,20 @@ export function buildDepths(cave) {
       return null;
     },
     inPit: (x, z) => { const s = shape(x, z); return s.pit && s.d < 0; },
+    // whether the open cave runs straight from (ax, az) to (bx, bz): no rock wall, bend or unbroken
+    // cracked wall in between (so name tags don't give away which tunnel is the true way)
+    sees(ax, az, bx, bz) {
+      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+      for (let k = 0.8; k < len; k += 0.8) {
+        if (shape(ax + dx * k / len, az + dz * k / len).d > 0.5) return false;
+      }
+      for (const c of cracks) {
+        if (c.hits <= 0) continue;
+        const s = Math.max(0, Math.min(1, ((c.x - ax) * dx + (c.z - az) * dz) / (len * len || 1)));
+        if (Math.hypot(ax + dx * s - c.x, az + dz * s - c.z) < 1.6) return false;
+      }
+      return true;
+    },
     // a cracked wall you're close to that hasn't given itself away yet
     crackNear(x, z) { return cracks.find((c) => !c.hinted && c.hits > 0 && Math.hypot(x - c.x, z - c.z) < 6) || null; },
     // hit a cracked wall; true when it gives way
