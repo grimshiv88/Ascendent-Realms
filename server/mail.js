@@ -109,6 +109,10 @@ const emails = {
   adminAccessCode: (to, owner, who, { list, code }) => send(to, `Code to give ${who} admin access: ${code}`,
     page('Give admin access?', [`You (<b>${esc(owner)}</b>) are giving <b>${esc(who)}</b> admin access on the Admin Board, with: ${esc(list)}.`, 'Type this code on the board to finish. It works for 10 minutes.', 'If this wasn\'t you, someone is signed in to your owner account: change your password straight away.'], { code }),
     `Your code to give ${who} admin access (${list}) is ${code} (10 minutes). If this wasn't you, change your password.`),
+  // to the owner: a player was banned by the bad-word watch (server/moderation.js)
+  moderationAlert: (to, { name, source, words, strike, ban }) => send(to, `${name} was banned ${ban} for a bad word`,
+    page('A player was banned', [`<b>${esc(name)}</b> used a bad word in ${esc(source)} and was banned <b>${esc(ban)}</b> (strike ${strike}).`, `Words: ${esc(words)}`, 'Open the Admin Board\'s Monitor tab to see what was said, or to pardon the strike and lift the ban.'], { button: { href: `${appUrl()}/admin.html`, text: 'Open the Monitor' } }),
+    `${name} used a bad word in ${source} and was banned ${ban} (strike ${strike}). Words: ${words}. See the Admin Board's Monitor tab: ${appUrl()}/admin.html`),
   emailChanged: (to, name, newEmail) => send(to, 'Your email was changed',
     page('Your email was changed', [`The email of <b>${esc(name)}</b> was changed to ${esc(newEmail)}.`, 'If this wasn\'t you, tell the game\'s owner straight away.']),
     `The email of ${name} was changed to ${newEmail}.`),

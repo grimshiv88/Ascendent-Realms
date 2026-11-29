@@ -756,6 +756,21 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* "Keep me signed in" on the sign-in and sign-up forms */
 .remember { display: flex; align-items: center; gap: 8px; flex-direction: row; font-size: 0.9rem; cursor: pointer; }
 .remember input { width: 18px; height: 18px; accent-color: #f2b51e; margin: 0; }
+.remember.terms-ok { align-items: flex-start; }
+.remember.terms-ok input { flex: none; margin-top: 2px; }
+.link-inline { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
+/* the Terms and Privacy Policy window (termsview.js) */
+.terms-view { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
+.terms-view[hidden] { display: none; }
+.terms-box { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; width: min(720px, 100%); max-height: calc(100dvh - 32px); padding: 22px 20px 16px; background: #120e08; border: 1px solid var(--gold-3); border-radius: 6px; box-shadow: 0 0 40px rgba(245, 200, 76, 0.18); }
+.terms-text { overflow-y: auto; padding-right: 6px; text-align: left; font: 0.9rem/1.5 Georgia, serif; color: var(--ink); }
+.terms-text h3 { margin: 6px 0 2px; color: var(--gold-2); letter-spacing: 0.08em; text-transform: uppercase; font-size: 1.05rem; }
+.terms-text h4 { margin: 14px 0 4px; color: var(--gold-1); font-size: 0.95rem; }
+.terms-text p, .terms-text ul { margin: 0 0 8px; }
+.terms-text ul { padding-left: 20px; }
+.terms-date { color: var(--ink-quiet); font-size: 0.8rem; }
+.terms-close { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--ink-quiet); font-size: 1.1rem; cursor: pointer; }
+.terms-done { justify-self: center; }
 
 /* Settings: change password */
 .pw-change { display: grid; gap: 8px; margin-bottom: 12px; }
@@ -1366,6 +1381,8 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
 .vo-toggle { margin-left: env(safe-area-inset-left); }
 /* voice: talk to Nearby or Party, and the list's section names */
 .vo-to { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 0.78rem; }
+.vo-lang { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.78rem; }
+.vo-lang select { flex: 1; min-width: 0; font: inherit; }
 .vo-to span { margin-right: 4px; opacity: 0.8; }
 .vo-panel .vo-to button { color: var(--gold-2); background: none; border: 1px solid var(--gold-3); }
 .vo-panel .vo-to button[aria-pressed="true"] { color: #1a1205; background: var(--gold-2); }
