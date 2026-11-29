@@ -78,7 +78,7 @@ async function publicAccount(row) {
     // admin access: the powers in the game this account has (fly, can't die, ...), and whether it can open the Admin Board
     powers: require('./staff').powersOf(row),
     adminBoard: require('./staff').canBoard(require('./staff').access(row)),
-    character: character ? await require('./characters').withTuning(JSON.parse(character.data)) : null,
+    character: character ? await require('./characters').withTuning(await require('./artifacts').settled(row.id, JSON.parse(character.data))) : null,
   };
 }
 
@@ -317,7 +317,8 @@ async function setKeys(row, { keys }) {
   const out = {};
   for (const [id, v] of Object.entries(keys).slice(0, 100)) {
     if (!/^[a-z_]{1,24}$/.test(id) || !Array.isArray(v)) continue;
-    out[id] = [0, 1].map((i) => (typeof v[i] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v[i]) ? v[i] : null));
+    // (main key, second key, gamepad button; a save from before gamepads has two and stays two)
+    out[id] = v.slice(0, 3).map((k) => (typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k) ? k : null));
   }
   await db.run('UPDATE accounts SET keybinds = ? WHERE id = ?', JSON.stringify(out), row.id);
   return { ok: true };

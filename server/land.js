@@ -1,15 +1,18 @@
-// Land plots: who owns which square of the Heartland, what it is for, and whether it has been levelled.
+// Land plots: who owns which square of the world, what it is for, and whether it has been levelled.
 const db = require('./db');
 const { underColosseum } = require('../public/js/data/arena.mjs');
 const { moneyWords } = require('../public/js/data/money.mjs');
 const characters = require('./characters');
+const charts = require('./charts');
 const { PURPOSES, PURPOSE_FEE, checkPurchase, prepareCost, levelHeight, clearCost, planPrepare } = require('../public/js/data/land.mjs');
 const { setPreparedPlots } = require('../public/js/data/world-layout.mjs');
 const { caveById, cavePrice } = require('../public/js/data/depths.mjs');
 const B = require('../public/js/data/building.mjs');
+const { knownOf } = require('../public/js/data/discoveries.mjs');
 const { cityPlan } = require('../public/js/data/citylayout.mjs');
 const { PLACES } = require('../public/js/data/world-layout.mjs');
 const { ITEMS, isGear } = require('../public/js/data/items.mjs');
+const S = require('../public/js/data/standing.mjs');
 
 // Everyone's plots. Each time they are read, the server's copy of the levelled ground is brought
 // in step too, so prices and checks see it (several servers may be running at once).
@@ -48,7 +51,9 @@ async function buy(accountId, body) {
   const c = await characters.load(accountId);
   if (!c) return { error: 'No character yet.' };
   const everyone = await all();
+  await charts.load(); // (who owns each charted island: its Emperor takes land there free)
   const check = checkPurchase(wanted, {
+    me: c.name,
     owned: new Set(everyone.map((p) => `${p.ix},${p.iz}`)),
     mine: new Set(everyone.filter((p) => p.accountId === accountId).map((p) => `${p.ix},${p.iz}`)),
     at: Number.isFinite(c.location?.x) ? c.location : null,
@@ -67,6 +72,7 @@ async function buy(accountId, body) {
     if (back) { back.coins += check.total; await characters.store(accountId, back); }
     return { error: 'Someone else just bought one of those plots.' };
   }
+  if (Object.keys(check.grants).length) await charts.useGrants(check.grants);
   return { ok: true, coins: paid.coins, bought: wanted.length, ...(await list(accountId)) };
 }
 
@@ -125,7 +131,7 @@ async function prepare(accountId, body) {
 async function build(accountId, body) {
   const c = await characters.load(accountId);
   if (!c) return { error: 'No character yet.' };
-  const result = B.applyBuild((await all()).filter((p) => p.accountId === accountId), body, c.cls, Date.now());
+  const result = B.applyBuild((await all()).filter((p) => p.accountId === accountId), body, c.cls, Date.now(), knownOf(c));
   if (result.error) return result;
   const paid = await spend(accountId, result.cost);
   if (paid.error) return paid;
@@ -153,8 +159,22 @@ async function buyCave(accountId, body) {
 // Houses for sale in the great cities, bought at the Real Estate office. One owner per house, and at
 // most MAX_HOMES houses each.
 const MAX_HOMES = 3;
+// everyone's houses; your own also say how their upkeep stands (data/standing.mjs)
 async function homes(accountId) {
-  return { homes: (await db.all('SELECT city, house, owner, account_id FROM city_homes')).map((r) => ({ city: r.city, house: r.house, owner: r.owner, mine: r.account_id === accountId })) };
+  return { homes: (await db.all('SELECT city, house, owner, account_id, paid_until, kept_since FROM city_homes')).map((r) => ({ city: r.city, house: r.house, owner: r.owner, mine: r.account_id === accountId,
+    ...(r.account_id === accountId ? { paidUntil: Number(r.paid_until), keptSince: Number(r.kept_since) } : {}) })) };
+}
+// Pay a house's upkeep, a week at a time ({ city, house, weeks })
+async function payUpkeep(accountId, body, now = Date.now()) {
+  const row = await db.get('SELECT house, paid_until, kept_since FROM city_homes WHERE city = ? AND house = ? AND account_id = ?', String(body.city || ''), String(body.house || ''), accountId);
+  if (!row) return { error: 'That house is not yours.' };
+  const weeks = Number.isInteger(body.weeks) && body.weeks >= 1 && body.weeks <= S.PREPAY_WEEKS ? body.weeks : 1;
+  const next = S.payUpkeep({ paidUntil: Number(row.paid_until), keptSince: Number(row.kept_since) }, weeks, now);
+  if (!next) return { error: `You can pay at most ${S.PREPAY_WEEKS} weeks ahead.` };
+  const paid = await spend(accountId, weeks * S.UPKEEP[S.houseTier(row.house)]);
+  if (paid.error) return paid;
+  await db.run('UPDATE city_homes SET paid_until = ?, kept_since = ? WHERE city = ? AND house = ? AND account_id = ?', next.paidUntil, next.keptSince, String(body.city), row.house, accountId);
+  return { ok: true, coins: paid.coins, ...(await homes(accountId)) };
 }
 async function buyHome(accountId, body) {
   const city = PLACES.find((p) => p.city && p.id === String(body.city || ''));
@@ -166,7 +186,9 @@ async function buyHome(accountId, body) {
   if ((await db.get('SELECT COUNT(*)::int AS n FROM city_homes WHERE account_id = ?', accountId)).n >= MAX_HOMES) return { error: `You can own at most ${MAX_HOMES} houses.` };
   const paid = await spend(accountId, house.price);
   if (paid.error) return paid;
-  await db.run('INSERT INTO city_homes (city, house, account_id, owner) VALUES (?, ?, ?, ?)', city.id, house.id, accountId, paid.character.name);
+  // (the price pays the first week's upkeep, and the keeping starts now)
+  const now = Date.now();
+  await db.run('INSERT INTO city_homes (city, house, account_id, owner, paid_until, kept_since) VALUES (?, ?, ?, ?, ?, ?)', city.id, house.id, accountId, paid.character.name, now + S.WEEK_MS, now);
   return { ok: true, coins: paid.coins, ...(await homes(accountId)) };
 }
 
@@ -190,4 +212,4 @@ async function show(accountId, body) {
   return { ok: true, old: r.old, ...(await list(accountId)) };
 }
 
-module.exports = { list, buy, setPurpose, prepare, caves, buyCave, homes, buyHome, MAX_HOMES, build, show };
+module.exports = { list, buy, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };

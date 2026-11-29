@@ -8,7 +8,8 @@
 // abandoned quest isn't replaced at once: a new one is posted every NEW_QUEST_MS (8 hours of the
 // realm's day, 20 real minutes).
 import { ITEMS } from './data/items.mjs';
-import { expToNext } from './data/game-data.mjs';
+import { expToNext, CLASSES, RACES, STARTER_CLASSES } from './data/game-data.mjs';
+import { CLASS_CHANGE, RACE_CHANGE, changeBlocked } from './data/standing.mjs';
 import { placesWithPositions, regionName, sample } from './data/world-layout.mjs';
 import { gameTime, now, DAY_MS } from './data/clock.mjs';
 import { KINDS, BY_REGION, GOBLIN_LINE } from './world/creatures.js';
@@ -234,6 +235,8 @@ export function renderGuild(el, game, message = '', bounty = null) {
       <h3 class="sys-sub">Guild requests</h3>
       <p class="sys-top">Harder than the quest board, and they pay more. Each has a rank; you can hold <b>one</b> at a time.${mins ? ` <span>·</span> Next request in <b>${mins} min</b>` : ''}</p>
       <div class="quest-list">${questCards(game, 'guild') || '<p class="sys-hint">No requests right now. A new one is posted every 20 minutes.</p>'}</div>
+      <h3 class="sys-sub">Cartographer</h3>
+      ${cartographerHtml(c)}
       <h3 class="sys-sub">Bounty Board</h3>
       <p class="sys-hint">Put a price on anyone's head, player or monster. You pay the prize to the guild (plus a 10% fee) and the guild pays whoever brings them down. Each day the guild picks a few wanted names and adds a prize of its own.</p>
       <div class="bounty-list">${bounty ? rows || '<p class="sys-hint">No bounties posted.</p>' : '<p class="sys-hint">Reading the board…</p>'}</div>
@@ -245,6 +248,8 @@ export function renderGuild(el, game, message = '', bounty = null) {
       ${bounty?.message ? `<p class="sys-msg">${esc(bounty.message)}</p>` : ''}
       <h3 class="sys-sub">Hire a bodyguard</h3>
       ${guardHtml(game)}
+      <h3 class="sys-sub">Change your class or race</h3>
+      ${changeHtml(c)}
       <h3 class="sys-sub">Meeting rooms</h3>
       <p class="sys-hint">Upstairs are rooms for parties and guild masters, rented by the hour, with their own private chat.</p>
       <button type="button" class="gold-button small" data-open-rooms>See the meeting rooms</button>
@@ -252,6 +257,30 @@ export function renderGuild(el, game, message = '', bounty = null) {
       <p class="sys-hint">Start a party, answer invites, or found a guild of your own here.</p>
       <button type="button" class="gold-button small" data-open-groups>Party and guild</button>
     </div>`;
+}
+
+// pay the Guild to become another class, or another race of your own side (data/standing.mjs)
+function changeHtml(c) {
+  if (c.child) return '<p class="sys-hint">Children can\'t change class or race. Come back after your Ceremony.</p>';
+  const wait = changeBlocked({ ...c, coins: Infinity }, {});
+  const classes = STARTER_CLASSES.filter((id) => id !== c.cls);
+  const races = Object.keys(RACES).filter((id) => id !== c.race && RACES[id].side === RACES[c.race]?.side);
+  const pick = (name, ids, names) => `<select name="${name}" aria-label="${name === 'cls' ? 'Class' : 'Race'}">${ids.map((id) => `<option value="${id}">${esc(names[id].name)}</option>`).join('')}</select>`;
+  return `<p class="sys-hint">The Guild's scribes can write you anew: a new class costs ${money(CLASS_CHANGE)}, a new race of your own side ${money(RACE_CHANGE)}. Your level, skills, coins and Unique Skill stay yours; the old class's (or race's) bonus points give way to the new one's. Once every 7 days.</p>
+    ${wait ? `<p class="sys-hint"><b>${esc(wait)}</b></p>` : `<form class="bounty-form" data-change-form>
+      ${pick('cls', classes, CLASSES)}<button type="submit" class="gold-button small" data-change="cls" ${c.coins < CLASS_CHANGE ? 'disabled' : ''}>Become this class · ${money(CLASS_CHANGE)}</button>
+    </form>
+    <form class="bounty-form" data-change-form>
+      ${pick('race', races, RACES)}<button type="submit" class="gold-button small" data-change="race" ${c.coins < RACE_CHANGE ? 'disabled' : ''}>Become this race · ${money(RACE_CHANGE)}</button>
+    </form>`}`;
+}
+// The Guild's Cartographer: caves, Dungeons, Monster Towers and Monster Camps are on no map until
+// you find them yourself and have them drawn in here (see data/discovery.mjs)
+function cartographerHtml(c) {
+  const sites = Object.values(c.found?.sites || {});
+  const fresh = sites.filter((v) => v !== 2).length, drawn = sites.length - fresh;
+  return `<p class="sys-hint">Caves, Dungeons, Monster Towers, Monster Camps and the cities under the sea are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
+    <button type="button" class="gold-button small" data-guild-draw ${fresh ? '' : 'disabled'}>${fresh ? `Draw my ${fresh} new find${fresh === 1 ? '' : 's'} on my map` : 'Nothing new to draw'}</button>`;
 }
 
 // hunters for hire, to guard you on a trip (see data/hire.mjs)
