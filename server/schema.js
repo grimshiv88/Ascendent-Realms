@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -284,6 +284,16 @@ CREATE TABLE IF NOT EXISTS arena_players (
   mail_duels BOOLEAN NOT NULL DEFAULT true,
   mail_cup   BOOLEAN NOT NULL DEFAULT true
 );
+-- the Tower of Ascent (see server/ascent.js): each climber's best floor, and the climb they are on
+CREATE TABLE IF NOT EXISTS ascent_climbers (
+  account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  best       INTEGER NOT NULL DEFAULT 0,
+  best_at    BIGINT NOT NULL DEFAULT 0,
+  run_floor  INTEGER,
+  run_at     BIGINT
+);
+CREATE INDEX IF NOT EXISTS ascent_climbers_best ON ascent_climbers (best DESC, best_at);
 -- what the realm's keepers send into a player's game without a reload (see server/gifts.js):
 -- gifts (kind 'gift', opened from the bag) and orders for their pets (kind 'pet')
 CREATE TABLE IF NOT EXISTS deliveries (

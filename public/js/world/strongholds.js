@@ -23,7 +23,7 @@ const plain = (color, r = 0.85, m = 0) => cached(`p${color}${r}${m}`, () => new 
 const glowing = (color, k = 1.6) => cached(`g${color}${k}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.5 }));
 
 // meshes, solids, floors and stairs, all placed from the site's middle (cx, F, cz)
-function maker(cx, F, cz) {
+export function maker(cx, F, cz) {
   const g = new THREE.Group();
   const solids = [], floors = [], ramps = [], lights = [];
   const add = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); return mesh; };

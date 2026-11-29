@@ -41,6 +41,7 @@ import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SI
 import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
+import { createAscent } from './ascent.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
@@ -686,6 +687,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
+  let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
@@ -726,6 +728,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const q of castles) { const top = q.built?.floorAt?.(x, z, Math.max(g, fromY) + 0.8); if (top > g) g = top; }
       // the floors and stairs of the Monster Towers
       for (const q of holds) { const top = q.built?.floorAt?.(x, z, Math.max(g, fromY) + 0.8); if (top > g) g = top; }
+      const top = ascent?.built?.floorAt(x, z, Math.max(g, fromY) + 0.8); // (the Tower of Ascent's)
+      if (top > g) g = top;
     }
     return g;
   }
@@ -736,12 +740,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function stoneAt(x, z, y) {
     for (const q of castles) if (q.built?.blockAt(x, z, y, y + TALL)) return true;
     for (const q of holds) if (q.built?.blockAt?.(x, z, y, y + TALL)) return true;
-    return false;
+    return !!ascent?.built?.blockAt(x, z, y, y + TALL);
   }
   function ceilingOver(x, z, y) {
     let c = Infinity;
     for (const q of castles) if (q.built) c = Math.min(c, q.built.ceilAt(x, z, y + TALL));
     for (const q of holds) if (q.built?.ceilAt) c = Math.min(c, q.built.ceilAt(x, z, y + TALL));
+    if (ascent?.built) c = Math.min(c, ascent.built.ceilAt(x, z, y + TALL));
     return c;
   }
   // nothing rises through a floor or a stair over its head: the height `y` you may climb to from `from`
@@ -1164,6 +1169,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   for (const s of sites) if (s.built && s.place.cave) postGuards(s); // caves built before the monsters existed
+  // the Tower of Ascent and its endless climb (see ascent.js)
+  ascent = createAscent({
+    scene, colliders, hud: canvas.parentElement, creatures: () => creatures, game: () => game, say, onEvent: (type, data) => onEvent?.(type, data),
+    place(x, z, h) { pos.set(x, groundAt(x, z), z); velY = 0; heading = h; yaw = h + Math.PI; snapCam = true; },
+  });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
@@ -1401,6 +1411,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dead) return;
     // an admin who can't die: brought back to their feet instead
     if (powers.nodeath) { game?.heal(1); if (cause === 'drown' || cause === 'fall') say('Death passes you by.', 'note'); return; }
+    if (cause !== 'age' && ascent?.fell()) return; // (a fall in the Tower of Ascent costs no life)
     dead = true;
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
@@ -1952,6 +1963,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inside) return indoorUse();
     if (depth) return null;
     if (sitting) return ['Stand up', standUp];
+    const tower = ascent?.useLabel(pos.x, pos.z);
+    if (tower) return tower;
     if (swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk')];
     // your boat: off her if you are aboard, aboard if you stand beside her
     if (sailing?.aboard) return ['Step off the boat', () => stepOff()];
@@ -4490,7 +4503,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -5027,6 +5040,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
     teleport,
     moveTo,
+    // ---------- the Tower of Ascent (see ascent.js and data/ascent.mjs) ----------
+    ascentStart: (from, best) => !!ascent?.start(from, best),
+    ascentClimbing: () => !!ascent?.climbing(),
     // the beam of light when the game's owner changes you (see skillfx.js blessing)
     blessing: () => skillFx.blessing(() => pos, bodyH),
     get atPortal() { return atPortal; },
