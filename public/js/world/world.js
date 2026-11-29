@@ -776,6 +776,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let night = false, daylight = 1;
   const SUN_COLOR = new THREE.Color('#fff0d0'), MOON_COLOR = new THREE.Color('#7f98d8');
   const lightDir = new THREE.Vector3();
+  let underNow = false; // is the camera under water? (set each frame, far below)
   function applyTime() {
     const gt = gameTime();
     night = gt.night;
@@ -3098,7 +3099,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you up. You hold your breath for BREATH seconds; after that the sea takes your health. Near an
   // underwater city's Pearl Lantern the water is full of air and you breathe freely.
   const BREATH = 60, DIVE_SPEED = 4, DEEP_BLUE = new THREE.Color('#0f4a66');
-  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, underNow = false, riseFor = 0;
+  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0;
   const breathBar = document.createElement('div');
   breathBar.id = 'breath';
   breathBar.setAttribute('aria-hidden', 'true');
