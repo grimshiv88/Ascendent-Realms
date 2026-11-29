@@ -443,13 +443,12 @@ function startGame(character) {
     castleAccess();
     if (overlay.dataset.panel === 'groups' && !overlay.classList.contains('hidden') && !ui.groupBusy) drawPanel();
   }
-  // who may walk into the Emperors' Castle today
-  const castleRights = () => ({ emperor: !!ui.groups?.nation, guildMaster: !!ui.groups?.guild?.mine, guest: (ui.rentals || []).some((r) => r.room.startsWith('castle') && r.allowed && !r.mine) });
+  // who may walk into the Emperors' Castle today, and use its private portal: the castle's own
+  // people, and admins
+  const castleRights = () => ({ emperor: !!ui.groups?.nation, guildMaster: !!ui.groups?.guild?.mine, guest: (ui.rentals || []).some((r) => r.room.startsWith('castle') && r.allowed && !r.mine), admin: !!ui.isAdmin || !!(myAccount?.powers || []).length });
   function castleAccess() {
     world?.setCastleAccess(castleRights());
   }
-  // who may use the castle's private portal: the castle's own people, and admins
-  const portalRights = () => ({ ...castleRights(), admin: !!ui.isAdmin || !!(myAccount?.powers || []).length });
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
   // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
   function loadNations() { api.nationsList().then((v) => { ui.nations = v; if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
@@ -947,7 +946,7 @@ function startGame(character) {
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
     else if (name === 'portal' && world?.atPortal) {
-      ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, portalRights()) };
+      ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, castleRights()) };
       renderMap(overlay, () => world?.position(), [], { plots: ui.myPlots || [], caves: [] }, null, ui.trip, null, { know: mapExtra.know });
     }
     else if (name === 'rankings') renderRankings(overlay, ui.top, character.name, ui.courts || [], ui.legends || []);
@@ -1296,7 +1295,7 @@ function startGame(character) {
         <p class="error">🔒 Monsters there are up to level ${lv}. The portal won't send you until you are level ${lv}.</p>`;
       return;
     }
-    if (portalShut(to, portalRights())) {
+    if (portalShut(to, castleRights())) {
       box.innerHTML = `<p><b>${to.name}</b></p><p class="error">🔒 Private: only the castle's own people may travel there.</p>`;
       return;
     }
@@ -1309,7 +1308,7 @@ function startGame(character) {
   function openPortal() {
     if (world?.underground) { showArea(world.indoors ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
     if (!world?.atPortal) { showArea('Stand on a portal stone to use it. The map (M) shows them as purple rings.'); return; }
-    if (portalShut(world.atPortal, portalRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
+    if (portalShut(world.atPortal, castleRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
     openPanel('portal');
   }
 
@@ -1410,7 +1409,7 @@ function startGame(character) {
       if (v === 'controls' && tab) { ui.ctlTab = tab; ui.bindingControl = null; ui.clash = null; ui.controlMsg = ''; } overlay.dataset.panel = ''; if (v === 'portal') { closePanel(); openPortal(); } else openPanel(v); return; }
     if ((v = t('data-portal-go')) != null) {
       const to = ui.trip?.to;
-      const r = to ? game.usePortal(ui.trip.from.id, v, portalRights()) : 'pick';
+      const r = to ? game.usePortal(ui.trip.from.id, v, castleRights()) : 'pick';
       if (r === 'ok') {
         closePanel();
         world.teleport(to.x, to.z);
@@ -2107,7 +2106,7 @@ function startGame(character) {
       }
       if (type === 'chest') showArea(`The chest held ${money(data.coins)}, ${data.items.join(', ')}.`);
       if (type === 'portal') drawHud();
-      if (type === 'portal' && data) showArea(portalShut(data, portalRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press G (or tap Portal) to travel to another portal on this continent.`);
+      if (type === 'portal' && data) showArea(portalShut(data, castleRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press G (or tap Portal) to travel to another portal on this continent.`);
       if (type === 'wonder' && data) showArea(`${data.name}: ${data.text}`);
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
@@ -2372,6 +2371,7 @@ function startGame(character) {
   api.isPreviewMode().then((preview) => {
     const radar = (preview || (myAccount?.powers || []).includes('radar')) ? createRadar($('game'), { read: () => world?.radar(), onOpen: () => world?.releaseMouse() }) : null;
     ui.isAdmin = preview || !!(myAccount?.powers || []).length;
+    castleAccess(); // (an admin is let into the castle)
     ui.adminPowers = createPowers($('game'), preview ? POWER_IDS : myAccount?.powers || [], {
       apply(p, down) {
         world?.setPowers(p);

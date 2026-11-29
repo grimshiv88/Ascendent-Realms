@@ -6,7 +6,7 @@ import { CITY_R, placesWithPositions } from '../data/world-layout.mjs';
 import { MARKETS } from '../data/items.mjs';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS } from '../data/birth.mjs';
 import { TIERS, TERRACE, ROAD_ANGLES, ROAD_HALF } from '../data/citylevels.mjs';
-import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID } from '../data/citylayout.mjs';
+import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, CASTLE_PLAN } from '../data/citylayout.mjs';
 import { BANK_NAME } from '../data/economy.mjs';
 import { JOB_OFFICE_ID, JOB_OFFICE_NAME } from '../data/jobs.mjs';
 import { INNER_R, MOAT, GATE_ANGLES, GUILD_NAME, DARK_GUILD_NAME, ESTATE_NAME } from './city.js';
@@ -116,7 +116,12 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
     else rect(h.x, h.z, h.w, h.d, h.rot, h.style === 'shack' ? '#6a5a44' : '#8a7a5a', how ? 'rgba(30, 20, 10, 0.6)' : '#7aff8a', how ? 0.6 : 1.2);
   }
   // the castle and the city's own buildings, outlined in gold
-  if (!monster) rect(CASTLE_SPOT.x, CASTLE_SPOT.z, 30, 24, 0, '#3a3e5a', '#ffd76a', 2);
+  if (!monster) {
+    const { base: B, keep: K, court: C } = CASTLE_PLAN; // (the castle faces south on the map, as it is built)
+    rect(CASTLE_SPOT.x, CASTLE_SPOT.z + (B.z1 + C.z1) / 2, C.x * 2, C.z1 - B.z1, 0, '#9aa07a', '#8a8274', 1.6);
+    rect(CASTLE_SPOT.x, CASTLE_SPOT.z + (B.z0 + B.z1) / 2, B.x * 2, B.z1 - B.z0, 0, '#9a9284', '#ffd76a', 2);
+    rect(CASTLE_SPOT.x, CASTLE_SPOT.z + K.z, K.w, K.d, 0, '#3a3e5a', '#ffd76a', 1.2);
+  }
   const named = [];
   const guildA = Math.atan2(-GUILD_SPOT.x, -GUILD_SPOT.z);
   rect(GUILD_SPOT.x, GUILD_SPOT.z, GUILD_SPOT.w, GUILD_SPOT.d, guildA, '#5a2a24', '#ffd76a', 1.6);

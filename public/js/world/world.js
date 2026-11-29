@@ -1537,7 +1537,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     others.clear(); // (the players in here are shown at the next report)
     // back outside: a step out of the door, facing away from it
     const out = Math.atan2(pos.x - shop.x, pos.z - shop.z);
-    inside = { built, shop, leftExit: false, back: { x: shop.x, z: shop.z, heading: heading + Math.PI } };
+    // (y: a door can stand up a flight of stairs, like the castle's; you come out at the same height)
+    inside = { built, shop, leftExit: false, back: { x: shop.x, y: pos.y, z: shop.z, heading: heading + Math.PI } };
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
     void out;
@@ -1556,7 +1557,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setUnderground(null);
     inside = null;
     others.clear();
-    pos.set(back.x, heightAt(back.x, back.z), back.z);
+    pos.set(back.x, groundAt(back.x, back.z, back.y ?? -Infinity), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     scene.fog.density = quality.fog;
     scene.background = null;
@@ -4254,7 +4255,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lightTorches(t);
     sun.position.copy(pos).addScaledVector(lightDir, 120);
     sun.target.position.copy(pos);
-    for (const s of sites) s.built?.update?.(t, pos, blockedAt);
+    const castleOpen = mayEnterCastle(castleAccess);
+    for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen);
     // a Ceremony: the townsfolk gather round the shrine while you stand there for yours, and while
     // a new card (yours or anyone's) is fresh in the sky over it
     if (t - gatherAt > 1) {
