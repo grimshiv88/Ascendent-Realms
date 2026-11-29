@@ -2,7 +2,7 @@
 // and confirm. The trade happens only when both have confirmed the same offers (data/trade.mjs).
 // A request to trade shows as a small card with Trade / No buttons, wherever you are.
 import * as T from './data/trade.mjs';
-import { ITEMS } from './data/items.mjs';
+import { ITEMS, stacksOf, isPlainGear } from './data/items.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { fillIcons } from './characters/icons.js';
 
@@ -117,7 +117,13 @@ export function createTrade(ctx) {
     o.items = o.items.filter((it) => it.n > 0);
     return run({ action: 'offer', id: view.trade.id, offer: o });
   }
+  // `key` is a bag key, or 'gear:<item id>' for every piece of a stack of plain gear not yet on the table
   function put(key, all) {
+    if (key.startsWith('gear:')) {
+      const id = key.slice(5);
+      offerWith((o) => { for (const e of game.plainGear(id)) if (!o.items.some((it) => it.uid === e.uid)) o.items.push({ ...e, n: 1 }); });
+      return;
+    }
     const e = game.entry(key);
     if (!e) return;
     offerWith((o) => {
@@ -129,6 +135,7 @@ export function createTrade(ctx) {
     });
   }
   function takeBack(key, all) {
+    if (key.startsWith('gear:')) { offerWith((o) => { for (const it of o.items) if (it.id === key.slice(5) && isPlainGear(it)) it.n = 0; }); return; }
     offerWith((o) => { const on = o.items.find((it) => keyOf(it) === key); if (on) on.n = all || on.uid ? 0 : on.n - 1; });
   }
 
@@ -153,9 +160,11 @@ export function createTrade(ctx) {
           <div class="land-actions"><button type="button" class="sys-button" data-trade-yes="${esc(t.id)}" ${dis}>Trade</button><button type="button" class="sys-button ghost" data-trade-no="${esc(t.id)}" ${dis}>No</button></div>`;
     } else {
       const onTable = new Map(t.mine.items.map((it) => [keyOf(it), it.n]));
-      const bag = c.inventory.filter((e) => !game.isEquipped(e) && ITEMS[e.id] && !ITEMS[e.id].artifact && e.n - (onTable.get(keyOf(e)) || 0) > 0);
-      const row = (it, btns) => `<div class="estate-row trade-item"><span>${pic(it.id, it.plus || 0)} ${esc(itemName(it.id))}${it.plus ? ` +${it.plus}` : ''}${it.n > 1 ? ` <b>×${it.n}</b>` : ''}</span>${btns}</div>`;
-      const side = (o, yours) => `${o.items.map((it) => row(it, yours ? `<span class="bank-btns">${!it.uid && it.n > 1 ? `<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(it))}" ${dis}>−1</button>` : ''}<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(it))}" data-all ${dis}>Take back</button></span>` : '')).join('')}
+      // what is still free to offer, with the same things shown once ("Mace ×2"), as in the bag
+      const bag = stacksOf(c.inventory.filter((e) => !game.isEquipped(e) && ITEMS[e.id] && !ITEMS[e.id].artifact && e.n - (onTable.get(keyOf(e)) || 0) > 0)
+        .map((e) => ({ ...e, n: e.n - (onTable.get(keyOf(e)) || 0) })));
+      const row = ({ e: it, n }, btns) => `<div class="estate-row trade-item"><span>${pic(it.id, it.plus || 0)} ${esc(itemName(it.id))}${it.plus ? ` +${it.plus}` : ''}${n > 1 ? ` <b>×${n}</b>` : ''}</span>${btns}</div>`;
+      const side = (o, yours) => `${stacksOf(o.items).map((s) => row(s, yours ? `<span class="bank-btns">${s.n > 1 ? `<button type="button" class="sys-button ghost" data-trade-back="${esc(keyOf(s.e))}" ${dis}>−1</button>` : ''}<button type="button" class="sys-button ghost" data-trade-back="${esc(s.key)}" data-all ${dis}>Take back</button></span>` : '')).join('')}
         ${o.coins ? `<div class="estate-row"><span>🪙 ${money(o.coins)}</span></div>` : ''}${!o.items.length && !o.coins ? '<p class="sys-hint">Nothing yet.</p>' : ''}`;
       const tick = (yes, who) => `<p class="trade-ok${yes ? ' yes' : ''}">${yes ? `✓ ${who} confirmed` : `${who} ${who === 'You' ? 'have' : 'has'} not confirmed`}</p>`;
       body = `${t.duty?.rate ? `<p class="sys-hint">You are trading on the land of <b>${esc(t.duty.nation)}</b>: ${t.duty.rate}% of the coins you receive goes to its vault.</p>` : ''}<div class="trade-sides">
@@ -165,7 +174,7 @@ export function createTrade(ctx) {
         <div class="bank-row"><input class="bank-amount" id="trade-coins" type="number" min="0" step="1" inputmode="numeric" placeholder="Coins to give, in Copper (you have ${c.coins})" value="${t.mine.coins || ''}"><button type="button" class="sys-button" data-trade-coins ${dis}>Put coins</button></div>
         <div class="land-actions"><button type="button" class="sys-button" data-trade-confirm ${dis} ${t.iConfirmed ? 'disabled' : ''}>${t.iConfirmed ? 'Confirmed' : 'Confirm trade'}</button><button type="button" class="sys-button ghost" data-trade-cancel ${dis}>Cancel trade</button></div>
         <h3 class="sys-sub">Your bag <small>(worn gear must be taken off first)</small></h3>
-        <div class="estate-list">${bag.map((e) => { const left = e.n - (onTable.get(keyOf(e)) || 0); return row({ ...e, n: left }, `<span class="bank-btns">${e.uid ? `<button type="button" class="sys-button" data-trade-put="${esc(e.uid)}" ${dis}>Offer</button>` : `<button type="button" class="sys-button" data-trade-put="${esc(e.id)}" ${dis}>+1</button>${left > 1 ? `<button type="button" class="sys-button" data-trade-put="${esc(e.id)}" data-all ${dis}>All</button>` : ''}`}</span>`); }).join('') || '<p class="sys-hint">Nothing in your bag to trade.</p>'}</div>`;
+        <div class="estate-list">${bag.map((s) => row(s, `<span class="bank-btns">${s.e.uid && s.n === 1 ? `<button type="button" class="sys-button" data-trade-put="${esc(s.e.uid)}" ${dis}>Offer</button>` : `<button type="button" class="sys-button" data-trade-put="${esc(keyOf(s.e))}" ${dis}>+1</button>${s.n > 1 ? `<button type="button" class="sys-button" data-trade-put="${esc(s.key)}" data-all ${dis}>All</button>` : ''}`}</span>`)).join('') || '<p class="sys-hint">Nothing in your bag to trade.</p>'}</div>`;
     }
     el.innerHTML = `
       <div class="system-window trade-window" role="dialog" aria-label="Trade">
