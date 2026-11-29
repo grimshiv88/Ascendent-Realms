@@ -150,6 +150,7 @@
       <button type="button" role="tab" data-tab="online">Online now · today</button>
       <button type="button" role="tab" data-tab="chat" data-need="chat">Chat</button>
       <button type="button" role="tab" data-tab="reports" data-need="reports">Reports</button>
+      <button type="button" role="tab" data-tab="monitor" data-need="reports">Monitor</button>
       <button type="button" role="tab" data-tab="skills" data-need="edit">Skills</button>
       <button type="button" role="tab" data-tab="gifts" data-need="edit">Gifts</button>
       <button type="button" role="tab" data-tab="world" data-need="world announce">World</button>
@@ -178,6 +179,12 @@
     <div data-panel="reports" class="card" hidden>
       <h2>Reports from players</h2>
       <div id="reports"></div>
+    </div>
+
+    <div data-panel="monitor" class="card" hidden>
+      <h2>Monitor: bans for bad words</h2>
+      <p class="quiet" id="monitor-rules"></p>
+      <div id="monitor"></div>
     </div>
 
     <div data-panel="skills" class="card" hidden>
@@ -388,10 +395,11 @@ async function drawStats() {
   $('stats').innerHTML = tiles.map(([k, v]) => `<div class="card stat"><b>${v}</b><span>${k}</span></div>`).join('');
   const t = document.querySelector('[data-tab="reports"]');
   t.innerHTML = `Reports${s.reports ? `<span class="n">${s.reports}</span>` : ''}`;
+  document.querySelector('[data-tab="monitor"]').innerHTML = `Monitor${s.strikes ? `<span class="n">${s.strikes}</span>` : ''}`;
 }
 
 // ---------- tabs ----------
-const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, skills: drawSkills, world: drawWorld, admins: drawAdmins, log: drawLog };
+const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, monitor: drawMonitor, skills: drawSkills, world: drawWorld, admins: drawAdmins, log: drawLog };
 $('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
@@ -1207,6 +1215,26 @@ $('reports').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.close) { try { await call('api/admin/reports/close', { id: Number(b.dataset.close) }); drawReports(); drawStats(); } catch (err) { say(err.message); } }
+  if (b.dataset.look) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); }
+});
+
+// ---------- the monitor: automatic bans for bad words (server/moderation.js) ----------
+const banWords = (d) => (d === -1 ? 'for good' : `${d} day${d === 1 ? '' : 's'}`);
+async function drawMonitor() {
+  const { strikes, ladder } = await call('api/admin/monitor');
+  $('monitor-rules').textContent = `A strong bad word (in any of 23 languages) in the chat or in voice chat bans the player at once: ${ladder.map(banWords).join(', then ')}. A strike is forgotten after a year. Mild words are only hidden. Pardon a strike if it was a mistake: it stops counting, and the ban it gave is lifted.`;
+  $('monitor').innerHTML = strikes.map((r) => `<div class="report${r.pardoned ? ' done' : ''}">
+      <div><b>${esc(r.name)}</b> <span class="tag bad">strike ${r.strike}</span> <span class="tag">${r.source === 'voice' ? 'voice chat' : 'chat'}</span> banned <b>${banWords(r.days)}</b> <span class="quiet">${when(r.at)}</span>${r.seen ? '' : ' <span class="tag">new</span>'}</div>
+      <div>Said: “${esc(r.said)}”</div>
+      <div class="quiet">Words found: ${esc(r.words)}</div>
+      <div class="row"><button type="button" data-look="${r.accountId}">Open ${esc(r.name)}'s card</button>${r.pardoned ? '<span class="quiet">Pardoned</span>' : can('ban') ? `<button type="button" data-pardon="${r.id}">Pardon (lift the ban)</button>` : ''}</div>
+    </div>`).join('') || '<p class="empty">No bans for bad words yet.</p>';
+  if (strikes.some((r) => !r.seen)) { await call('api/admin/monitor/seen', {}); drawStats().catch(() => {}); }
+}
+$('monitor').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.pardon) { try { const r = await call('api/admin/monitor/pardon', { id: Number(b.dataset.pardon) }); say(r.lifted ? 'Pardoned. The ban was lifted.' : 'Pardoned.', true); drawMonitor(); drawStats(); } catch (err) { say(err.message); } }
   if (b.dataset.look) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); }
 });
 
