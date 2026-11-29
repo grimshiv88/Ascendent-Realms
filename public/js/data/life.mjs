@@ -1,5 +1,6 @@
 // A life in the realm: how old you are, how long your race lives, and what happens when you die.
-//   - A death is not the end: you wait out DEATH_WAIT_MS (30 minutes, real time) away from the game,
+//   - Below WAIT_FROM_LEVEL (25) a death costs no wait: you rise at the shrine at once.
+//   - From level 25 a death is not the end: you wait out DEATH_WAIT_MS (30 minutes, real time) away from the game,
 //     then wake at the nearest shrine. The server keeps the time (c.downUntil), so leaving and
 //     coming back does not cut the wait short.
 //   - No death is ever final, not even old age: dying of old age means the same wait, and the
@@ -12,6 +13,7 @@ import { ageOf, CEREMONY_AGE, seeded, LIFESPAN, ADULT_YEAR_MS } from './birth.mj
 export { LIFESPAN, ADULT_YEAR_MS };
 
 export const DEATH_WAIT_MS = 30 * 60 * 1000;
+export const WAIT_FROM_LEVEL = 25; // the death wait starts to apply at this level
 export const UNDYING_LEVEL = 250;
 export const MARRY_AGE = 25;
 export const RENEW_AGE = 25; // the age the shrine renews you at after dying of old age
@@ -33,8 +35,9 @@ export const diedOfAge = (c) => ageOf(c) == null && ageYears(c) >= lifespanOf(c)
 // What a death means. `cause` is 'monster', 'fall', 'drown', 'fire', 'age' or 'player'.
 // Returns { waitMs, renewed }: wake at a shrine after waitMs, renewed young if it was old age.
 export function deathOutcome(c, cause) {
-  const undying = (c.level || 1) >= UNDYING_LEVEL;
-  return { waitMs: undying && cause !== 'player' ? 0 : DEATH_WAIT_MS, renewed: cause === 'age' };
+  const level = c.level || 1;
+  const free = level < WAIT_FROM_LEVEL || (level >= UNDYING_LEVEL && cause !== 'player');
+  return { waitMs: free ? 0 : DEATH_WAIT_MS, renewed: cause === 'age' };
 }
 // Apply a death: renewed young again if it was old age (the wait is kept by the server)
 export function applyRise(c, out) {

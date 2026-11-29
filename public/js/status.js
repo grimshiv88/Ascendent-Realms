@@ -11,7 +11,7 @@ import { fillFlags, flagHtml, countryOptions } from './flag.js';
 import { birthdateWords } from './data/birthdate.mjs';
 import { uniqueAbility, uniqueTier, TIER_NAMES, rankProofs, isAppraisal, RANK_UP_MAX, TRIALS_PER_PROOF, WORK_PER_PROOF } from './data/unique.mjs';
 import { ageOf, CEREMONY_AGE, PARENT_JOBS, parentAlive, visitDue } from './data/birth.mjs';
-import { ageYears, MARRY_AGE, UNDYING_LEVEL, DEATH_WAIT_MS, RENEW_AGE } from './data/life.mjs';
+import { ageYears, MARRY_AGE, UNDYING_LEVEL, WAIT_FROM_LEVEL, DEATH_WAIT_MS, RENEW_AGE } from './data/life.mjs';
 import { socialClass, SOCIAL_NAME, PERKS } from './data/standing.mjs';
 // your social class and its perks (data/standing.mjs; c.social is set from the houses you keep)
 const socialText = (c) => { const t = c.social || socialClass(c).tier, p = PERKS[t]; return `${SOCIAL_NAME[t]}${p.shop ? ` <small>(${p.shop}% off in shops, +${p.exp}% EXP)</small>` : ''}`; };
@@ -181,7 +181,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${row('Class', className)}
           ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
           ${row('Social class', socialText(c))}
-          ${row('Death', c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at )</small>`)}
+          ${row('Death', c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
           ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', passed away'})</small>`).join(', ')) : ''}
           ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
           ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
@@ -513,7 +513,7 @@ export function renderWelcome(el, name, back = true) {
       <h2>${back ? 'Welcome back' : 'Welcome'}, ${esc(name)}</h2>
       <p>The realm awaits you.</p>
       <button type="button" class="gold-button" data-close>Start</button>
-      <p class="welcome-warn">Be careful out there: if you die, you must rest <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
+      <p class="welcome-warn">Be careful out there: from level ${WAIT_FROM_LEVEL}, if you die you must rest <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
       <p class="bag-hint">Every window is in the ☰ menu at the top of the screen, and in Controls, where every key can be changed.</p>
     </div>`;
 }

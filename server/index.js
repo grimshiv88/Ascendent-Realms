@@ -382,8 +382,8 @@ async function liveFighter(id) {
 async function liveKill(killer, victim) {
   const c = await characters.load(victim.id);
   if (!c) return null;
-  const { DEATH_WAIT_MS } = require('../public/js/data/life.mjs');
-  const r = await characters.startWait(victim.id, c, DEATH_WAIT_MS, killer.name, 'player');
+  const { deathOutcome } = require('../public/js/data/life.mjs');
+  const r = await characters.startWait(victim.id, c, deathOutcome(c, 'player').waitMs, killer.name, 'player');
   const k = await characters.load(killer.id);
   if (k) { k.pvpKills = (k.pvpKills || 0) + 1; await characters.store(killer.id, k); }
   return r.downUntil;

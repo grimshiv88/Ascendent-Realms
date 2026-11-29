@@ -125,10 +125,12 @@ test('elements: your own strongest, others weaker, the opposite not at all', () 
 });
 
 test('a death means a wait; from level 250 only a player\'s hand makes you wait; no death is final', () => {
-  assert.equal(L.deathOutcome({ level: 10 }, 'monster').waitMs, L.DEATH_WAIT_MS);
+  assert.equal(L.deathOutcome({ level: 10 }, 'monster').waitMs, 0, 'below level 25: no wait');
+  assert.equal(L.deathOutcome({ level: 10 }, 'player').waitMs, 0);
+  assert.equal(L.deathOutcome({ level: 25 }, 'monster').waitMs, L.DEATH_WAIT_MS);
   assert.equal(L.deathOutcome({ level: 300 }, 'monster').waitMs, 0);
   assert.equal(L.deathOutcome({ level: 300 }, 'player').waitMs, L.DEATH_WAIT_MS);
-  assert.deepEqual(L.deathOutcome({ level: 10 }, 'age'), { waitMs: L.DEATH_WAIT_MS, renewed: true }, 'old age is never final');
+  assert.deepEqual(L.deathOutcome({ level: 40 }, 'age'), { waitMs: L.DEATH_WAIT_MS, renewed: true }, 'old age is never final');
   assert.equal(L.downFor({ downUntil: 5000 }, 4000), 1000);
   assert.equal(L.downFor({}, 4000), 0);
 });

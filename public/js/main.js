@@ -68,7 +68,7 @@ import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FI
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
-import { UNDYING_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor } from './data/life.mjs';
+import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
 import { renderFamily } from './familyui.js';
@@ -851,7 +851,7 @@ function startGame(character) {
     world?.releaseMouse();
     const what = deathWords(by, cause);
     const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
-      + (!out.waitMs ? `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`
+      + (!out.waitMs ? (character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`)
         : `<b class="death-lives">You must rest ${Math.round(out.waitMs / 60000)} minutes before you play again.</b>`);
     // the server starts the wait (a player's killing blow has already started it there)
     let until = out.waitMs ? realmNow() + out.waitMs : 0;
