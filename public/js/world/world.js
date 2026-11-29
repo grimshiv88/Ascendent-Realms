@@ -79,6 +79,8 @@ import { createLivestock } from './livestock.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
 import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
+import { createWorldBosses } from './worldbosses.js';
+import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
 import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
 import { createHatchery } from './hatchery.js';
@@ -1162,6 +1164,31 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
+  // ---------- world bosses (see worldbosses.js): sealed at their lairs until 10 to 30 players come ----------
+  const worldBosses = createWorldBosses({
+    scene, creatures, say,
+    getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth,
+    myLevel: () => game?.character.level || 1, isAdmin: () => !!castleAccess.admin,
+    // its slam: a heavy blow on you, unless you rolled out of the way
+    hitMe(m) {
+      if (!game || dead) return;
+      if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
+      fight.shake(0.6);
+      fight.fought(clock.elapsedTime);
+      const dmg = Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')) * 2.2);
+      lastHurt = clock.elapsedTime;
+      floatText(`💥 -${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+      if (game.damage(dmg)) defeated(m);
+    },
+    // your share once it falls
+    onReward(r, b) {
+      game.gainExp(r.exp);
+      game.gainCoins(r.coins);
+      for (const [id, n] of r.items) if (ITEMS[id]) game.addItem(id, n);
+      const things = r.items.filter(([id]) => ITEMS[id]).map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`);
+      say(`${b.name} has fallen! You did ${r.share}% of the fight (No. ${r.rank}): +${r.exp.toLocaleString()} EXP, ${moneyWords(r.coins)}${things.length ? `, ${things.join(', ')}` : ''}`, 'exp');
+    },
+  });
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
   const rifts = createRifts({
     scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1,
@@ -4182,6 +4209,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
     creatures.update(dt, t);
     raids?.tick(dt); townChatter(dt);
+    worldBosses.tick(dt, t);
     tickEffects(dt);
     tickArrows(dt);
     skillFx.update(dt);
@@ -4601,11 +4629,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     nearBoss() {
       let best = null, bd = Infinity;
       for (const m of creatures?.list || []) {
-        if (m.dead || m.hp <= 0 || !(m.boss || m.chief || m.kind.beast?.king)) continue;
+        if (m.dead || m.hp <= 0 || m.wbAsleep || !(m.boss || m.chief || m.kind.beast?.king)) continue; // (a world boss asleep under its seal has no bar)
         const d = Math.hypot(m.x - pos.x, m.y - pos.y, m.z - pos.z);
-        if (d < (m.kind.beast ? 120 : 40) && d < bd) { bd = d; best = m; }
+        if (d < (m.kind.beast || m.wb ? 120 : 40) && d < bd) { bd = d; best = m; }
       }
-      return best && { id: best, name: best.title || best.kind.name, level: best.level, hp: best.hp, maxHp: best.maxHp };
+      // (a world boss also has its phase and rage timer under its name)
+      return best && { id: best, name: best.title || best.kind.name, level: best.level, hp: best.hp, maxHp: best.maxHp, note: best.wbNote || '' };
     },
     // for the tutorial's arrow: where you stand, which way the camera looks, and whether you are
     // indoors or down a cave (the arrow points outside the world then)
@@ -4631,6 +4660,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
     debugRaids: () => raids.debugList(),
+    // world bosses: the server's list (every few seconds, and at once from the live connection)
+    setWorldBosses: (list) => worldBosses.set(list),
+    worldBossNews: (v) => worldBosses.news(v),
+    debugWorldBosses: () => worldBosses.debugList(),
+    debugHitWorldBoss(dmg = 1000) { const m = creatures.list.find((q) => q.wb && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, maxHp: m.maxHp, noHit: !!m.noHit, note: m.wbNote }; },
     // the realm's keepers bring slain great beasts back to life (`kind`: a beast id, or 'all')
     reviveBeasts(kind = 'all') {
       const n = creatures.revive(allLairs().filter((L) => kind === 'all' || L.kind === kind).map((L) => L.id));
@@ -5073,6 +5107,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       saveNow();
       renderer.setAnimationLoop(null);
       raids?.dispose();
+      worldBosses.dispose();
       rifts.dispose();
       creatures.clear();
       others.clear();

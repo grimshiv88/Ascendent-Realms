@@ -60,6 +60,11 @@ export const ITEMS = {
   dragon_heart: { name: 'Dragon Heart', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
   wyvern_fang: { name: 'Wyvern Fang', icon: '🦷', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
   star_scale: { name: 'Star Scale', icon: '✨', kind: 'material', price: 4000, text: 'A scale of Astrazhar, King of the Wild Dragons. Tiny stars still drift inside it.' },
+  // the world bosses' own prizes (data/worldbosses.mjs): always to the fighter who did most, now and then to another
+  tyrant_tusk: { name: "Tyrant's Tusk", icon: '🦷', kind: 'material', rank: 4, price: 3000, text: 'A tusk of Gorrath the Goblin Tyrant, as long as a sword. Blacksmiths prize it.' },
+  serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 5, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
+  rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 5, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
+  titan_ember: { name: 'Titan Ember', icon: '🔥', kind: 'material', rank: 6, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Titan. It still burns.' },
   cosmic_heart: { name: 'Cosmic Heart', icon: '🌌', kind: 'material', price: 25000, text: 'The heart of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
   spirit_pearl: { name: 'Spirit Pearl', icon: '🫧', kind: 'material', price: 9000, text: 'The glowing heart of the Spirit King of the great lake. There is only ever one at a time.' },
   // mined in the depths; rank shows how rare each one is

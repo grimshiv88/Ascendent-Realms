@@ -1869,6 +1869,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
   .hot-slot { width: 38px; height: 38px; }
   #skill-bar { bottom: calc(160px + env(safe-area-inset-bottom)); }
 }
+/* world bosses (world/worldbosses.js): the banner every player sees, the card by a sleeping boss's seal, and its phase under the boss bar */
+.raid-banner.wb-banner { top: 100px; border-color: #e8c860; background: linear-gradient(180deg, rgba(58, 40, 8, 0.95), rgba(26, 16, 4, 0.95)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(232, 200, 96, 0.35); }
+.wb-seal { position: fixed; right: 16px; bottom: 140px; z-index: 60; max-width: min(320px, calc(100vw - 32px)); padding: 10px 12px; border: 1px solid #c8921a; border-radius: 6px;
+  background: rgba(20, 12, 4, 0.9); color: #f4ead2; font-size: 13px; line-height: 1.45; }
+.wb-seal[hidden] { display: none; }
+.wb-seal button { margin-top: 6px; padding: 5px 10px; border: 1px solid #e8c860; border-radius: 4px; background: #5a3a0c; color: #fff3d0; cursor: pointer; }
+.boss-bar .bb-note { margin-top: 1px; font: 600 0.75rem 'Oswald', sans-serif; color: #f5c84c; letter-spacing: 0.03em; }
+.boss-bar .bb-note[hidden] { display: none; }
+#game:has(> #overlay:not(.hidden)) ~ .wb-seal { display: none; }
 
 /* ---------- the Titles page of the Status window (status.js) ---------- */
 .tt-list { list-style: none; margin: 0; padding: 0; }

@@ -13,6 +13,7 @@ import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birt
 import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
+import * as WB from './data/worldbosses.mjs';
 import { riftById, breakRaids } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
@@ -837,6 +838,78 @@ export async function artifactClaim(id) {
   return request('api/artifacts', { method: 'POST', body: { id } });
 }
 
+// ---------- world bosses (see data/worldbosses.mjs, server/worldbosses.js) ----------
+// Preview: the bosses are one small document in the page's database (the newer copy wins). Only
+// you stand at a seal here, so a boss wakes only when the game's owner breaks its seal.
+const previewBosses = {
+  load(now = Date.now()) {
+    let all = {};
+    try { all = JSON.parse(storage.get('ar.preview.worldbosses'))?.all || {}; } catch { /* none yet */ }
+    for (const id of Object.keys(WB.WORLD_BOSSES)) all[id] ||= WB.fresh(id, 1, now);
+    for (const s of Object.values(all)) WB.advance(s, now);
+    return all;
+  },
+  save(all) {
+    const doc = { t: Date.now(), all };
+    storage.set('ar.preview.worldbosses', JSON.stringify(doc));
+    if (cloud) cloud.doc('world/worldbosses').set({ t: doc.t, data: JSON.stringify(all) }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  syncedAt: 0,
+  async sync() {
+    if (!cloud || Date.now() - this.syncedAt < 3000) return;
+    this.syncedAt = Date.now();
+    try {
+      const snap = await cloud.doc('world/worldbosses').get();
+      let local = 0;
+      try { local = JSON.parse(storage.get('ar.preview.worldbosses'))?.t || 0; } catch { /* none */ }
+      if (snap.exists && (snap.data().t || 0) > local) storage.set('ar.preview.worldbosses', JSON.stringify({ t: snap.data().t, all: JSON.parse(snap.data().data) }));
+    } catch (e) { console.warn('Could not read the world bosses', e?.code || e); }
+  },
+  me() { const me = previewMe(); return { id: me.username, name: me.character?.name || me.username, level: me.character?.level || 1 }; },
+  views() { const me = this.me(), all = this.load(); return Object.values(all).map((s) => ({ ...WB.view(s, Date.now(), me.id), waiting: s.state === 'sleeping' ? 1 : 0 })); },
+};
+// Every world boss: where, what state, its health and your part in it
+export async function worldBosses() {
+  if (await isPreviewMode()) { await previewBosses.sync(); return { ok: true, worldBosses: previewBosses.views() }; }
+  return request('api/worldbosses');
+}
+// your blows on a world boss since your last (its health, phase and state come back)
+export async function bossStrike(id, dmg) {
+  if (await isPreviewMode()) {
+    await previewBosses.sync();
+    const all = previewBosses.load(), me = previewBosses.me();
+    if (!all[id]) throw new Error('There is no such boss.');
+    const r = WB.hit(all[id], me, dmg);
+    previewBosses.save(all);
+    return { ok: !r.error, ...r, boss: WB.view(all[id], Date.now(), me.id) };
+  }
+  return request('api/worldbosses', { method: 'POST', body: { id, dmg } });
+}
+// your share of a fallen world boss's reward (once)
+export async function bossClaim(id) {
+  if (await isPreviewMode()) {
+    const all = previewBosses.load();
+    const r = all[id] && WB.claim(all[id], previewBosses.me().id);
+    if (!r) throw new Error('Nothing to take.');
+    previewBosses.save(all);
+    return { ok: true, reward: r };
+  }
+  return request('api/worldbosses/claim', { method: 'POST', body: { id } });
+}
+// the game's owner: 'wake' (break its seal now), 'back' (bring a fallen one back) or 'sleep' (end its fight)
+export async function bossAdmin(id, act) {
+  if (await isPreviewMode()) {
+    const all = previewBosses.load(), s = all[id], now = Date.now();
+    if (!s) throw new Error('There is no such boss.');
+    if (act === 'wake') { if (s.state !== 'sleeping') throw new Error('It is not asleep under its seal.'); WB.wake(s, [previewBosses.me()], now, true); }
+    else if (act === 'back') { if (s.state !== 'slain' && s.state !== 'fled') throw new Error('It is already there.'); s.backAt = now; WB.advance(s, now); }
+    else if (act === 'sleep') Object.assign(s, WB.fresh(id, s.gen + 1, now, { ...s.owed }));
+    previewBosses.save(all);
+    return { ok: true, worldBosses: previewBosses.views() };
+  }
+  return request('api/admin/worldboss', { method: 'POST', body: { id, act } });
+}
+
 // ---------- first titles (see data/titles.mjs): who holds each, and claiming one ----------
 // Preview: one small document in the page's database, read again before every claim
 const previewFirsts = {
@@ -1347,6 +1420,7 @@ export async function socialPoll(after = 0) {
       messages: list.map((m) => ({ id: m.n, channel: m.channel === 'x' ? extra.get(m.key) : m.channel === 'general' ? 'general' : (m.from.toLowerCase() === my ? previewSocial.find(m.to)?.username : m.from), from: m.from, mine: m.from.toLowerCase() === my, text: m.text, at: m.at })),
       rooms: [...extra.values()],
       ...previewSocial.lists(d, me.username),
+      worldBosses: await previewBosses.sync().then(() => previewBosses.views()).catch(() => undefined),
       ...(await previewRifts.forGame().catch(() => ({}))),
     };
   }
