@@ -13,7 +13,7 @@ import { startWorld } from './world/world.js';
 import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord } from './data/discovery.mjs';
-import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
+import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
@@ -247,7 +247,9 @@ const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9
 function startGame(character) {
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
-  const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {} };
+  const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {}, lockLetGo: 0 };
+  // when the browser last let the mouse go (its own Esc): that Esc doesn't also ask to leave the game
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) ui.lockLetGo = performance.now(); });
   // Your own marks on the world map (kept with your character) and where your friends are (asked for
   // every few seconds while friends are shown on the map and you have a friend in the game)
   const friendSpots = { list: [], at: 0, busy: false };
@@ -944,6 +946,7 @@ function startGame(character) {
     else if (name === 'controls') renderControlsWindow(overlay, { binding: ui.bindingControl, message: ui.controlMsg || '', tab: ui.ctlTab || 'move', settings, clash: ui.clash, skillBar: character.skillBar, admin: !!ui.adminPowers || !!(myAccount?.powers || []).length });
     else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg });
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
+    else if (name === 'leave') renderLeave(overlay);
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
     else if (name === 'portal' && world?.atPortal) {
       ui.trip = { from: world.atPortal, to: null, onPick: showTrip, level: character.level, shut: (p) => portalShut(p, castleRights()) };
@@ -1115,14 +1118,15 @@ function startGame(character) {
     if (act) { toggleMenu(false); drawHud(); runAct(act); return; }
     if (b) { toggleMenu(false); drawHud(); if (b.dataset.open === 'land') toggleLand(); else openPanel(b.dataset.open); }
   });
-  async function logOut(switchAccount = false) {
+  // (`stay`: leave the game for the title screen but stay signed in, from the Esc window)
+  async function logOut(switchAccount = false, stay = false) {
     if (switchAccount) { try { sessionStorage.setItem('ar.switch', '1'); } catch { /* blocked */ } }
     await Promise.resolve(game.saveNow()).catch(() => {});
     world?.stop();
     gamepad.dispose();
     social?.dispose();
     await api.presenceLeave().catch(() => {});
-    await api.signOut();
+    if (!stay) await api.signOut();
     api.leaveQuietly();
     location.reload();
   }
@@ -1477,6 +1481,7 @@ function startGame(character) {
     if ((v = t('data-land-unpick-mine')) != null) { const [ix, iz] = v.split(',').map(Number); ui.minePick = ui.minePick.filter((p) => p.ix !== ix || p.iz !== iz); world.pickMine(ui.minePick); if (ui.minePick.length) ui.plot = world.selectPlot(ui.minePick[ui.minePick.length - 1]); drawPanel(); return; }
     if ((v = t('data-land-prepare')) != null) { landAction(() => api.landPrepare(ui.plot.ix, ui.plot.iz, v), v === 'clear' ? 'Cleared. The trees, rocks and grass are gone; the ground keeps its shape.' : 'Flattened. Ready to build on.'); return; }
     if (t('data-signout') != null) { logOut(); return; }
+    if (t('data-leave') != null) { overlay.innerHTML = '<div class="status-window leave-window" role="dialog"><h2>Saving…</h2></div>'; logOut(false, true); return; }
     if (t('data-switch') != null) { logOut(true); return; }
     if (t('data-show-pw') != null) {
       const btn = e.target.closest('[data-show-pw]');
@@ -2145,9 +2150,13 @@ function startGame(character) {
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
       if (act === 'view') { e.preventDefault(); if (!e.repeat) world?.toggleView(); }
       if (act === 'chat') { e.preventDefault(); world?.releaseMouse(); social?.focusChat(); }
-      // Esc closes the window that is open, and frees the mouse. It never opens a window by itself
-      // (the ☰ button opens the menu), so pressing it to let the mouse go doesn't fill the screen.
-      if (e.code === 'Escape' && !overlay.classList.contains('hidden')) closePanel();
+      // Esc closes the window that is open, and frees the mouse. With the mouse already free and no
+      // window open it asks whether to leave the game (so with the mouse caught for the camera, that
+      // is the second Esc: the browser takes the first one to let the mouse go)
+      if (e.code === 'Escape' && !e.repeat) {
+        if (!overlay.classList.contains('hidden')) closePanel();
+        else if (!document.pointerLockElement && performance.now() - ui.lockLetGo > 400 && !ui.builder && !ui.walk && !world?.dead && !document.querySelector('.item-pop') && !e.target.closest?.('.item-pop')) openPanel('leave');
+      }
     },
   });
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
