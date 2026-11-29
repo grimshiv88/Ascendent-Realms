@@ -8,6 +8,7 @@ const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
+const { MENTOR } = require('../public/js/data/mentors.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX } = require('../public/js/data/items.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
@@ -403,6 +404,10 @@ async function saveProgress(accountId, p) {
   const skills = (Array.isArray(p.skills) ? p.skills.slice(0, 200) : []).filter((id) => typeof id === 'string' && SKILLS[id]);
   // techniques learned as a child at school (two per school)
   const techniques = [...new Set((Array.isArray(p.techniques) ? p.techniques.slice(0, 20) : []).filter((id) => typeof id === 'string' && SKILLS[id]))];
+  // secret techniques taught by masters after a sparring bout (data/mentors.mjs), and when you last lost to each master
+  const secrets = [...new Set((Array.isArray(p.secrets) ? p.secrets.slice(0, 40) : []).filter((id) => typeof id === 'string' && SKILLS[id]?.secret))];
+  const mentorLost = Object.fromEntries(Object.entries(p.mentorLost && typeof p.mentorLost === 'object' ? p.mentorLost : {})
+    .filter(([id, t]) => MENTOR[id] && Number.isFinite(t)).map(([id, t]) => [id, Math.max(0, Math.min(Date.now(), t))]));
   const skillBar = (Array.isArray(p.skillBar) ? p.skillBar.slice(0, 6) : [])
     .filter((b) => SKILLS[b?.id] && (b.key === null || (typeof b.key === 'string' && /^[A-Za-z0-9]{1,20}$/.test(b.key))))
     .map((b) => ({ id: b.id, key: b.key }));
@@ -468,7 +473,7 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, secrets, mentorLost, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

@@ -1623,6 +1623,9 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .arena-window details { margin: 6px 0; }
 .arena-window summary { cursor: pointer; color: var(--gold-2); font: 14px Georgia, serif; }
 @media (max-width: 520px) { .arena-hud { top: 46px; font-size: 12px; } .arena-count { font-size: 24px; } }
+/* a master who teaches a secret technique (mentorui.js) */
+.mentor-line { font-style: italic; color: var(--ink); margin: 8px 0 12px; }
+.forged-tag.sk-secret { color: #e8c26a; }
 /* Admins: how many players are in the world right now (under the map), and who */
 #online-now { position: absolute; top: 262px; right: max(12px, env(safe-area-inset-right)); z-index: 5; padding: 4px 10px; border-radius: 999px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.85); color: #f5e6c0; font: 600 13px Oswald, sans-serif; cursor: pointer; }
 #online-now .on-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #4cd964; box-shadow: 0 0 6px #4cd964; }

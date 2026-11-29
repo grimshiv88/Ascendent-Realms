@@ -96,6 +96,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Skills: learned ones, the ones ready on keys (the rest are kept in storage), and choices still to make
     c.skills = (c.skills || []).filter((id) => SKILLS[id]);
     c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
+    c.secrets = [...new Set((c.secrets || []).filter((id) => SKILLS[id]?.secret))]; // secret techniques, taught by masters (data/mentors.mjs)
+    c.mentorLost ??= {}; // master id -> when you last lost a bout to them
     // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
     c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
     // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
@@ -209,7 +211,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques, secrets: c.secrets, mentorLost: c.mentorLost,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
   });
 
@@ -1305,9 +1307,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
       }
       return out;
     },
+    // a master's bout: won (their secret technique is yours for life) or lost (train before asking again)
+    learnSecret(id) {
+      if (!SKILLS[id]?.secret || c.secrets.includes(id)) return false;
+      c.secrets.push(id);
+      this.saveNow();
+      return true;
+    },
+    lostToMentor(mentorId) { c.mentorLost[mentorId] = Date.now(); this.saveNow(); },
     // every skill you can use now: learned ones and those in your gear
     // (with a social class's own skill, while you belong to it: data/standing.mjs)
-    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : [])])]; },
+    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...c.secrets, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : [])])]; },
     // the Mythic weapon in your hand's own skill, if you hold one
     mythic() { const w = gearIn('weapon'); return w ? mythicSkill(w, w.plus) : null; },
     // set a Skill Stone (by its item id) into a piece of gear (by uid), or take one out again
