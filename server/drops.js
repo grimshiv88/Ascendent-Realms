@@ -9,8 +9,7 @@ const D = require('../public/js/data/drops.mjs');
 const P = require('../public/js/data/presence.mjs');
 const T = require('../public/js/data/trade.mjs');
 const characters = require('./characters');
-
-const BAG_SLOTS = 30;
+const { bagSlotsOf } = require('../public/js/data/items.mjs');
 // your last reported spot can be a few seconds old: you may have gone this far since (metres a second)
 const MOVE_SLACK = 15;
 const SPOT_MS = 30000; // (a spot older than this is not checked against)
@@ -89,7 +88,7 @@ async function act(acc, body = {}, now = Date.now()) {
       const n = await near(acc.id, d.place, d.x, d.z, D.PICK_NEAR, body.at, now);
       if (n.error) return n;
       const c = await characters.load(acc.id);
-      if (T.bagAfter(c, { items: [] }, { items: [d.item] }) > BAG_SLOTS) return { error: 'Your bag is full.' };
+      if (T.bagAfter(c, { items: [] }, { items: [d.item] }) > bagSlotsOf(c)) return { error: 'Your bag is full.' };
       const r = await db.run("DELETE FROM drops WHERE id = ? AND state = 'ground' RETURNING item", id);
       if (!r.rows.length) return { error: 'Someone got there first.', gone: true };
       return { ok: true, item: JSON.parse(r.rows[0].item) };
