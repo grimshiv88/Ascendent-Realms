@@ -128,7 +128,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Graphics quality (see quality.js): sharpness, shadows, how far you see, and a frame cap on phones
   // On Automatic the sharpness also follows how smoothly the game runs (see createSmoothness)
   const smooth = createSmoothness();
-  const sharpness = () => Math.min(window.devicePixelRatio, quality.pixelRatio) * (quality.auto ? smooth.scale : 1);
+  // (on a computer the automatic sharpness never drops below one dot per screen pixel: any lower
+  // and the whole picture goes blurry, which was the blur after a refresh; phones can go lower)
+  const phone = isMobile();
+  const sharpness = () => {
+    const base = Math.min(window.devicePixelRatio, quality.pixelRatio), s = base * (quality.auto ? smooth.scale : 1);
+    return phone ? s : Math.max(Math.min(base, 1), s);
+  };
   function applyQuality(q) {
     quality = q;
     smooth.reset();
@@ -3085,7 +3091,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pp), Math.sin(pp), Math.cos(yaw) * Math.cos(pp));
     let want = dist;
     // (indoors the walls keep the camera in instead: pulling it in for every chair and table made it shake)
-    for (let d = 1; d < (inside ? 0 : dist); d += 0.75) {
+    // (down a cave the rock is checked in finer steps, so the camera eases along the tunnel walls
+    // instead of hopping in and out by most of a metre at a time)
+    for (let d = 1; d < (inside ? 0 : dist); d += depth ? 0.3 : 0.75) {
       const px = focus.x + dir.x * d, py = focus.y + dir.y * d, pz = focus.z + dir.z * d;
       const hit = (depth && depth.built.shape(px, pz).d > -0.4) || colliders.near(px, pz, 0.6).some(camBlocks(px, py, pz));
       if (hit) { want = Math.max(1.2, d - 0.6); break; }
@@ -3552,18 +3560,55 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // at a time in front of you (the townsfolk in view, the last pieces of land) and get every
     // shader ready, so the world is smooth the moment the clouds part (it used to lag after a
     // refresh while all of that caught up). Never waits longer than `maxMs`.
-    async settle(maxMs = 8000) {
+    // `onStep(key, frac)` tells the loading screen how far along it is (see loading.js). The last
+    // step waits for the frames themselves to come steadily, so the clouds only part when the
+    // world truly runs smoothly. Never waits longer than `maxMs`.
+    async settle(maxMs = 14000, onStep = () => {}) {
       const end = performance.now() + maxMs;
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
       const left = () => Math.max(0, end - performance.now());
+      onStep('world', 0);
       await frame(); await frame(); // (the camera is in place)
+      let first = 0;
+      while (left() > 0 && !depth && !inside) {
+        const n = land.update(pos.x, pos.z, 40);
+        if (n <= 0) break;
+        first = Math.max(first, n);
+        onStep('world', 1 - n / first);
+        await frame();
+      }
+      onStep('folk', 0);
+      await frame();
       updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene, Infinity);
-      while (left() > 0 && !depth && !inside && land.update(pos.x, pos.z, 40) > 0) await frame();
+      onStep('light', 0);
+      await frame();
       // every material in the world, hidden ones too (far city detail, townsfolk just built),
       // compiled side by side instead of one by one as each first comes into view
       try { await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, left()))]); } catch { /* only a head start */ }
-      await frame(); await frame();
-      smooth.reset(); // (the slow frames behind the clouds don't count against the sharpness)
+      // and every picture sent to the graphics card now (a first look at each one used to stall a frame)
+      const pics = new Set();
+      scene.traverse((o) => {
+        for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'aoMap']) if (m[k]?.isTexture) pics.add(m[k]);
+      });
+      let done = 0;
+      for (const t of pics) {
+        if (left() <= 0) break;
+        try { renderer.initTexture(t); } catch { /* only a head start */ }
+        if (++done % 12 === 0) { onStep('light', done / pics.size); await frame(); }
+      }
+      // steady: draw until 20 frames in a row come quickly (or the time runs out). A slow computer
+      // that never gets there still goes in, just after the wait.
+      onStep('steady', 0);
+      let last = performance.now(), good = 0;
+      const need = 20, quick = 1000 / 24;
+      while (left() > 0 && good < need) {
+        await frame();
+        const now = performance.now();
+        good = now - last < quick ? good + 1 : 0;
+        last = now;
+        onStep('steady', good / need);
+      }
+      smooth.reset(true); // (the slow frames behind the clouds don't count against the sharpness)
     },
     // build a little more of the land around you (`ms` of work); returns how many pieces are left
     catchUpLand: (ms = 12) => (depth || inside ? 0 : land.update(pos.x, pos.z, ms)),
