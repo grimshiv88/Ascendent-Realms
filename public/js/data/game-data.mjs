@@ -49,6 +49,9 @@ export const CLASSES = {
   builder:     { name: 'Builder',     bonus: { str: 4, sta: 4, int: 2 }, main: 'sta', blurb: 'Builds 30% faster with 20% less material.' },
   potion_maker: { name: 'Potion Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Brews potions and elixirs from herbs for far less than the shop asks. The only class with a Potion-Maker\'s kit.' },
   farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows crops and raises animals. Food made removes 50% more Fatigue.' },
+  // taken only at the Main Guild Hall, from level 30 (it has no Academy, so nobody is born to it):
+  // binds the souls of beaten monsters and raises them as a host of soldiers (data/host.mjs)
+  soulbinder:  { name: 'Soulbinder',  bonus: { int: 5, sta: 3, dex: 2 }, main: 'int', guild: true, minLevel: 30, blurb: 'Binds the souls of beaten monsters and raises them again as a loyal host of soldiers. More of them as you level.' },
   // every character is a Child from birth (age 4) until the Ceremony of Revealing at 7 (see birth.mjs)
   child:       { name: 'Child',       bonus: {},                         main: 'int', blurb: 'Your class is revealed at the Ceremony, at the age of 7.', hidden: true },
   // the hidden classes, opened only by strange deeds (data/hiddenclasses.mjs)
@@ -56,7 +59,9 @@ export const CLASSES = {
 };
 
 // The classes a new character can grow into
-export const STARTER_CLASSES = Object.keys(CLASSES).filter((id) => !CLASSES[id].dark && !CLASSES[id].hidden);
+export const STARTER_CLASSES = Object.keys(CLASSES).filter((id) => !CLASSES[id].dark && !CLASSES[id].hidden && !CLASSES[id].guild);
+// The classes the Main Guild Hall changes you into: every starter class, and the Guild's own
+export const GUILD_CLASSES = Object.keys(CLASSES).filter((id) => !CLASSES[id].dark && !CLASSES[id].hidden);
 // Change a grown character's class: the old class's bonus points go and the new one's come in
 // their place (a stat never drops below 1). Used by the Dark Side's switch to Mage, the Guild and the
 // admins. A hidden class (secret) can be given this way too: by awakenClass, the Guild (back to one
@@ -119,6 +124,8 @@ export const CLASS_GUIDE = {
     goals: ['Build homes and shops for other players', 'Build towns, roads and one day a castle for a nation', 'Become the Builder King'] },
   potion_maker: { can: ['Brew potions and elixirs from herbs (Potion-Maker window)', 'Make elixirs no shop sells', 'Make coatings that poison, burn or freeze'],
     goals: ['Keep every fighter supplied with potions', 'Brew the rare elixirs only you can make', 'Become the Potion Maker King'] },
+  soulbinder: { can: ['Bind the soul of a monster you just beat (stand beside its body and press Use) and raise it as your soldier', 'Lead a host that grows with your level: up to 60 souls, 8 beside you at once', 'Order the host to fight, follow or stay (Pets window)'],
+    goals: ['Bind stronger souls: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Soulbinder King'] },
   farmer: { can: ['Grow crops and raise animals', 'Make food that removes 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
     goals: ['Feed the realm: every class needs food to heal and rest', 'Own a big farm with fields and animals', 'Become the Farmer King'] },
   // the hidden classes (data/hiddenclasses.mjs): their perk and their own skill
@@ -147,6 +154,7 @@ export const ADVANCEMENTS = {
   businessman: ['Businessman', 'Merchant', 'Trader', 'Guild Master', 'Tycoon', 'Merchant Sovereign'],
   builder:     ['Builder', 'Mason', 'Architect', 'Master Architect', 'City Builder', 'World Builder'],
   potion_maker: ['Potion Maker', 'Apothecary', 'Alchemist', 'Master Alchemist', 'Grand Alchemist', 'Elixir Sovereign'],
+  soulbinder:  ['Soulbinder', 'Soulkeeper', 'Lantern Bearer', 'Host Marshal', 'Warden of Souls', 'Sovereign of the Host'],
   farmer:      ['Farmer', 'Rancher', 'Harvest Master', 'Land Steward', 'Grand Steward', 'Lord of Harvest'],
   child:       ['Child', 'Child', 'Child', 'Child', 'Child', 'Child'],
 };

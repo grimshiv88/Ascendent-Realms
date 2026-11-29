@@ -91,6 +91,8 @@ import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
 import { createDrops } from './drops.js';
+import { createHost } from './host.js';
+import { BIND_SECS, BIND_REACH, REST_SECS, HOST_ORDERS, hostCap, fieldCap, bindChance, bindCost, unbindable, newSoul, soldierStats } from '../data/host.mjs';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
 import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
 
@@ -1070,6 +1072,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
+    onHitAlly: (m, s) => host.hurt(s, m),
     onNet: (k, a) => share({ k, ...a }),
     getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
@@ -1986,6 +1989,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (worn) return [`Tame the ${worn.kind.name.toLowerCase()}`, () => tameBeast(worn)];
     const dig = crops?.useLabel();
     if (dig) return [dig, () => crops.interact()];
+    const soul = soulNear();
+    if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s soul`, () => bindSoul(soul)];
     const body = corpseNear(pos.x, pos.z, 2.4);
     if (body) return [`Cut up the ${body.kind.name.toLowerCase()}`, () => harvestBody(body)];
     const well = oil?.near(pos.x, pos.z);
@@ -2094,6 +2099,103 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a swing of the sword arm
     const arm = guard.body.userData.rig?.arms?.[0];
     if (arm) { const k = guard.swing > 0.6 ? (1.1 - guard.swing) / 0.5 : 0; arm.shoulder.rotation.x = k > 0 ? -2.6 + k * 2.4 : READY[0]; arm.elbow.rotation.x = READY[1]; }
+  }
+
+  // ---------- a Soulbinder's host: beaten monsters bound and raised as soldiers (host.js, data/host.mjs) ----------
+  const host = createHost(scene, {
+    groundAt: (x, z) => groundAt(x, z, pos.y + 1.5),
+    step: stepFollower,
+    player: () => ({ x: pos.x, z: pos.z, heading, foe: lastFoe?.m || null }),
+    onBlow(m, dmg) {
+      floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
+      finishHit(m, creatures.hit(m, dmg, 'slash'));
+    },
+    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Soul Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
+    floatText,
+  });
+  const isBinder = () => game?.character.cls === 'soulbinder';
+  const hostOf = () => (game.character.host ??= { order: 'fight', souls: [], next: 1 });
+  let hostSyncT = 0;
+  function tickHost(dt, t) {
+    if (!game) return;
+    const on = isBinder() && !dead;
+    if ((hostSyncT -= dt) <= 0) {
+      hostSyncT = 2;
+      if (on) { host.setLevel(game.character.level); host.sync(hostOf(), game.character.level); } else host.clear();
+    }
+    if (on) host.update(dt, t, hostOf().order, creatures.list, !!inside || !!depth || !!riding?.flying);
+  }
+  // the fallen monster beside you whose soul you could bind now, or null
+  function soulNear() {
+    if (!isBinder() || inside || depth) return null;
+    let best = null, bd = BIND_REACH;
+    for (const m of creatures.list) {
+      if (!m.dead || m.dead > BIND_SECS || m.bindTried || unbindable(m)) continue;
+      const d = Math.hypot(m.x - pos.x, m.z - pos.z) - m.radius;
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+  function bindSoul(m) {
+    const c = game.character, h = hostOf(), cap = hostCap(c.level), name = (m.title || m.kind.name).replace(/^Wild /, '');
+    if (h.souls.length >= cap) { say(`Your host is full (${cap} souls). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
+    const cost = bindCost(m.level);
+    if (c.sp < cost) { say(`Binding this soul takes ${cost} SP`, 'note'); return; }
+    c.sp -= cost;
+    game.touch('sp');
+    m.bindTried = true;
+    const at = new THREE.Vector3(m.x, m.y + 1.2, m.z);
+    if (Math.random() >= bindChance(c.level, m.level, c.stats.int)) {
+      floatText('The soul slips away', at, 'note');
+      say(`The ${name}'s soul slips through your fingers. Stronger souls are harder to hold`, 'note');
+      return;
+    }
+    const soul = newSoul(m, h.next++);
+    h.souls.push(soul);
+    creatures.removeWhere((q) => q === m);
+    host.sync(h, c.level);
+    floatText('Bound!', at, 'crit');
+    say(host.shown(soul.id) ? `The ${name}'s soul is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
+      : `The ${name}'s soul is bound to you and waits in your Soul Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
+    game.touch('bag');
+    onEvent?.('host-bound', { kind: soul.kind, level: soul.level });
+  }
+  // the Host part of the Pets window (petsui.js): every soul, and what each one is doing
+  function hostList() {
+    if (!isBinder()) return null;
+    const c = game.character, h = hostOf(), now = Date.now();
+    return {
+      order: h.order, cap: hostCap(c.level), field: fieldCap(c.level),
+      souls: h.souls.map((q) => {
+        const s = host.shown(q.id), st = soldierStats(q);
+        return { ...q, maxHp: st.maxHp, atk: st.atk, def: st.def, hp: s ? Math.round(s.hp) : st.maxHp, where: s ? 'out' : q.rest > now ? 'resting' : q.out ? 'waiting' : 'lantern', left: Math.max(0, Math.ceil((q.rest - now) / 1000)) };
+      }),
+    };
+  }
+  function hostOrder(order) {
+    if (!isBinder() || !HOST_ORDERS[order]) return '';
+    hostOf().order = order;
+    game.touch('bag');
+    return `Your host: ${HOST_ORDERS[order].text}`;
+  }
+  // call a soul out (or every soul: id 'all'), or send it back into the lantern
+  function hostCall(id, out) {
+    if (!isBinder()) return '';
+    const h = hostOf();
+    for (const q of h.souls) if (id === 'all' || q.id === Number(id)) q.out = out;
+    host.sync(h, game.character.level);
+    game.touch('bag');
+    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Soul Lantern' : '';
+  }
+  function hostRelease(id) {
+    if (!isBinder()) return '';
+    const h = hostOf(), q = h.souls.find((s) => s.id === Number(id));
+    if (!q) return '';
+    h.souls.splice(h.souls.indexOf(q), 1);
+    host.remove(q.id);
+    host.sync(h, game.character.level);
+    game.touch('bag');
+    return `The ${q.title.toLowerCase()}'s soul is set free, and fades away in peace`;
   }
 
   // ---------- attacking ----------
@@ -4107,6 +4209,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     moveHelper(dt, t);
     moveGuard(dt, t);
+    tickHost(dt, t);
     others.tick(dt, t);
     drops.update(dt);
     lookAtDrops(dt);
@@ -4673,6 +4776,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     commandDragon: () => commandDragon(),
     petOrder, castSpellNamed,
+    hostList, hostOrder, hostCall, hostRelease,
     petNow: () => { const c = riding?.companion(), m = riding?.mount(); return c ? { kind: 'dragon', id: c.id, item: m?.item, name: BEASTS[c.id].name } : m ? { kind: 'mount', id: m.id, item: m.item, name: ITEMS[m.item]?.name } : null; },
     get hasDragon() { return !!riding?.companion(); },
     // an admin's Dragon radar: every dragon and wyvern lair and the Spirit King's lake, and where the
