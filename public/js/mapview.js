@@ -43,13 +43,14 @@ function drawMe(ctx, x, y, heading, size, t) {
   ctx.restore();
 }
 
-// How dangerous a place is, as a colour: green, yellow, orange, red
-const dangerColour = (lv) => (lv < 30 ? '#6fd060' : lv < 100 ? '#e8d048' : lv < 250 ? '#f0902a' : '#e8402a');
+// How dangerous a place of level `lv` is for you at level `me`: green once you are above it, yellow
+// when you are close (within 5 levels, or a sixth of its level when that is more), red until then
+const dangerColour = (lv, me = 1) => (me > lv ? '#6fd060' : lv - me <= Math.max(5, lv / 6) ? '#e8d048' : '#e8402a');
 // The marks for caves, dungeons, Monster Towers and Monster Camps, edged in their danger's colour
-function siteMark(ctx, x, y, kind, lv, k = 1) {
+function siteMark(ctx, x, y, kind, lv, me, k = 1) {
   ctx.save();
   ctx.translate(x, y); ctx.scale(k, k);
-  ctx.lineWidth = 2; ctx.strokeStyle = dangerColour(lv); ctx.lineJoin = 'round';
+  ctx.lineWidth = 2; ctx.strokeStyle = dangerColour(lv, me); ctx.lineJoin = 'round';
   if (kind === 'cave') { // a rocky mound with a dark way in
     ctx.fillStyle = '#6a5340';
     ctx.beginPath(); ctx.moveTo(-8, 5); ctx.quadraticCurveTo(-7, -7, 0, -7); ctx.quadraticCurveTo(7, -7, 8, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -141,9 +142,10 @@ const distText = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
 // continent to choose it
 // `warp(x, z)`, when given (an admin's Teleport power is on), is called when you tap any spot.
 // `extra` (the plain world map only): `pins` = your own marks { list(), save(list) };
-// `friends` = where your friends are { spots(), refresh() }.
+// `friends` = where your friends are { spots(), refresh() }; `level()` = your level (for the danger colours).
 export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: [] }, pick = null, travel = null, warp = null, extra = {}) {
   const pins = !pick && !travel ? extra.pins : null;
+  const myLevel = () => extra.level?.() ?? travel?.level;
   const pals = !travel ? extra.friends : null;
   let marking = false;   // the next tap puts a mark down
   let picked = null;     // the id of the mark being named or moved
@@ -184,7 +186,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
-      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Purple rings are portals. Caves, Dungeons (stone gates), Monster Towers and Monster Camps each have their own mark; its edge shows how dangerous it is (green, yellow, orange, red), and the danger rises the further you go from where your side starts. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
+      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Purple rings are portals. Caves, Dungeons (stone gates), Monster Towers and Monster Camps each have their own mark; its edge shows how dangerous it is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. The danger rises the further you go from where your side starts. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
   const full = document.createElement('canvas');
@@ -382,7 +384,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const q = toMap(m.x, m.z);
       const [x, y] = toCanvas(q.x, q.y);
       if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
-      siteMark(ctx, x, y, m.kind, m.lv, view.zoom < 2 ? 1.1 : 1.6);
+      siteMark(ctx, x, y, m.kind, m.lv, myLevel(), view.zoom < 2 ? 1.1 : 1.6);
       const named = m.kind === 'cave' ? view.zoom >= 8 : m.kind === 'tower' ? view.zoom >= 3 : view.zoom >= 5;
       if (!named) continue;
       const label = `${m.name}${m.floors ? ` (${m.floors} floors)` : ''} · Lv ${m.lv}`;
@@ -593,7 +595,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
 }
 
 // The round minimap in the corner: the real ground about 400 m across, north at the top.
-// `extra` = { pins: () => your marks, friends: () => your friends' spots (when shown) }
+// `extra` = { pins: () => your marks, friends: () => your friends' spots (when shown), level: () => your level }
 export function createMinimap(el, getPlayer, onOpen, extra = {}) {
   const SIZE = 180;          // canvas pixels
   const SPAN = 400;          // metres across the minimap
@@ -639,7 +641,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       for (const m of siteMarks()) {
         const [x, y] = at(m.x, m.z);
         if (x < -20 || y < -20 || x > SIZE + 20 || y > SIZE + 20) continue;
-        siteMark(ctx, x, y, m.kind, m.lv, 0.8);
+        siteMark(ctx, x, y, m.kind, m.lv, extra.level?.(), 0.8);
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(m.name, x, y - 12);
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(m.name, x, y - 12);
       }
