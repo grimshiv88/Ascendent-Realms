@@ -237,7 +237,7 @@ export function renderPower(el, game, power, { binding = null, message = '', mor
     const u = uniqueAbility(c);
     icon = u.icon; name = u.name; kind = `Unique Skill · ${TIER_NAMES[u.tier]}`;
     does = `${esc(u.text)}${descHtml(u.desc)}`;
-    where = `It needs no SP and is always on key <kbd>${esc(keyName(codeFor('unique')))}</kbd> (the first button on your skill bar).`;
+    where = `It needs no SP and is always on key <kbd>${esc(keyName(codeFor('unique')))}</kbd> (and a button on your skill bar unless you hid it).`;
   }
   el.innerHTML = `
     <div class="status-window power-window" role="dialog" aria-label="${kind}">
