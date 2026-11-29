@@ -1866,3 +1866,42 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
   .hot-slot { width: 38px; height: 38px; }
   #skill-bar { bottom: calc(160px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- the Titles page of the Status window (status.js) ---------- */
+.tt-list { list-style: none; margin: 0; padding: 0; }
+.tt { display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; padding: 9px 4px; }
+.tt + .tt { border-top: 1px solid #2e2206; }
+.tt-name { font-size: 1.02rem; font-weight: 600; color: #c9a24a; }
+.tt.have .tt-name { color: #fff3cf; }
+.tt-name small { display: block; margin-top: 2px; font-size: 0.8rem; font-weight: 500; color: #a08546; text-transform: none; letter-spacing: 0.02em; }
+.tt-bonus { grid-area: 1 / 2; justify-self: end; font: 600 0.78rem 'Oswald', sans-serif; letter-spacing: 0.06em; color: #8fc7e8; }
+.tt > button, .tt-held, .tt-gauge { grid-column: 1 / -1; justify-self: start; }
+.tt.worn { background: linear-gradient(90deg, rgba(242, 181, 30, 0.12), transparent 70%); box-shadow: inset 3px 0 #f2b51e; }
+.tt-held { font-size: 0.82rem; color: #c9a24a; }
+.tt-held b { color: #fff3cf; font-weight: 600; }
+.tt-gauge { position: relative; width: min(260px, 100%); height: 14px; background: #140e02; border: 1px solid #7a5a12; }
+.tt-gauge i { display: block; height: 100%; background: linear-gradient(#ffd966, #f2b51e 45%, #a8760c); }
+.tt-gauge em { position: absolute; inset: 0; font: 600 0.7rem/14px 'Oswald', sans-serif; font-style: normal; color: #fff3cf; text-align: center; text-shadow: 0 1px 2px #000; }
+
+/* ---------- the System window (syswin.js): the big moments, a floating panel of glass and light ---------- */
+.syswin { position: absolute; left: 50%; top: 27%; z-index: 6; width: min(380px, calc(100% - 32px)); box-sizing: border-box; padding: 14px 22px 16px; text-align: center; cursor: pointer;
+  color: #e8f6ff; background: linear-gradient(160deg, rgba(14, 34, 58, 0.9), rgba(6, 14, 28, 0.92) 60%); border: 1px solid rgba(140, 210, 255, 0.55); border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(10, 20, 36, 0.8), 0 0 26px rgba(90, 180, 255, 0.28), inset 0 0 22px rgba(90, 180, 255, 0.12);
+  transform: translate(-50%, 8px) scale(0.96); opacity: 0; transition: opacity 0.35s ease, transform 0.35s ease; }
+.syswin.in { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.syswin[hidden] { display: none; }
+/* the four corner brackets */
+.syswin::before, .syswin::after { content: ''; position: absolute; inset: -5px; pointer-events: none;
+  background: linear-gradient(#bfe6ff, #bfe6ff) 0 0 / 14px 2px no-repeat, linear-gradient(#bfe6ff, #bfe6ff) 0 0 / 2px 14px no-repeat,
+    linear-gradient(#bfe6ff, #bfe6ff) 100% 0 / 14px 2px no-repeat, linear-gradient(#bfe6ff, #bfe6ff) 100% 0 / 2px 14px no-repeat; }
+.syswin::after { transform: scaleY(-1); }
+.syswin-head { display: block; font: 600 0.74rem 'Oswald', sans-serif; letter-spacing: 0.32em; text-transform: uppercase; color: #8fd0ff; }
+.syswin-head::before, .syswin-head::after { content: '◆'; margin: 0 10px; font-size: 0.55rem; vertical-align: 2px; color: #5aa8e0; }
+.syswin-main { display: block; margin: 6px 0 4px; font: 700 1.45rem/1.2 'Cinzel', Georgia, serif; color: #fff; text-shadow: 0 0 12px rgba(120, 200, 255, 0.7); }
+.syswin-lines span { display: block; font: 500 0.9rem/1.45 Georgia, serif; color: #cfe6f7; }
+.syswin[data-kind="title"] .syswin-main, .syswin[data-kind="first"] .syswin-main, .syswin[data-kind="cleared"] .syswin-main { color: #ffe9a8; text-shadow: 0 0 12px rgba(245, 200, 76, 0.6); }
+.syswin[data-kind="evolve"] { border-color: rgba(210, 170, 255, 0.6); box-shadow: 0 0 0 1px rgba(10, 20, 36, 0.8), 0 0 30px rgba(170, 120, 255, 0.35), inset 0 0 22px rgba(170, 120, 255, 0.14); }
+.syswin[data-kind="hidden"] .syswin-main { color: #d8c6ff; text-shadow: 0 0 12px rgba(170, 130, 255, 0.7); }
+@media (max-width: 700px) { .syswin { top: 32%; padding: 11px 16px 13px; } .syswin-main { font-size: 1.2rem; } .syswin-lines span { font-size: 0.82rem; } }
+@media (max-height: 500px) { .syswin { top: 22%; width: min(340px, calc(100% - 240px)); } .syswin-main { font-size: 1.1rem; margin: 3px 0 2px; } }
+@media (prefers-reduced-motion: reduce) { .syswin { transition: opacity 0.35s; transform: translate(-50%, 0); } }

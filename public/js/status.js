@@ -20,6 +20,7 @@ import { gameTime, clockText } from './data/clock.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
+import { TITLE_LIST, holdsTitle, wornTitle, progressOf as titleProgress, bonusText } from './data/titles.mjs';
 import { jobOf } from './data/jobs.mjs';
 import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
@@ -155,8 +156,37 @@ function skillsPage(c, open) {
       ${LIFE_GROUPS.map(([g, title]) => `<h3 class="ls-group">${title}</h3><ul class="ls-list">${all.filter((s) => s.group === g).map(row).join('')}</ul>`).join('')}`;
 }
 
+// ---------- the Titles page: every title, how it is earned, its bonus, and the one you wear ----------
+// `firsts` is who holds each first title ({ id: { name, mine } }), once the server has said
+const TITLE_GROUPS = [['deed', 'Earned by deeds'], ['hidden', 'Hidden'], ['first', 'Firsts of the realm (one holder each)'], ['given', 'Given by the game\'s owner']];
+function titlesPage(c, firsts) {
+  const worn = wornTitle(c);
+  const row = (t) => {
+    const have = holdsTitle(c, t.id), p = titleProgress(c, t);
+    // a hidden title shows nothing until its hidden quest has begun, and its name only once earned
+    const secret = t.kind === 'hidden' && !have;
+    const begun = !secret || p.have > 0;
+    const holder = t.kind === 'first' && !have ? (firsts ? firsts[t.id]?.name || 'Nobody yet' : '...') : '';
+    const pct = Math.round(p.share * 100);
+    return `<li class="tt${have ? ' have' : ''}${worn?.id === t.id ? ' worn' : ''}">
+      <span class="tt-name">${secret ? '???' : esc(t.name)}<small>${begun ? esc(t.how) : 'A hidden quest nobody has told you about.'}</small></span>
+      <span class="tt-bonus">${secret ? '' : esc(bonusText(t.bonus))}</span>
+      ${have ? (worn?.id === t.id ? '<button type="button" class="link-button" data-wear-title="">Take off</button>' : '<button type="button" class="gold-button small" data-wear-title="' + t.id + '">Wear</button>')
+    : holder ? `<span class="tt-held">Held by <b>${esc(holder)}</b></span>`
+      : t.kind === 'given' ? '' : begun ? `<span class="tt-gauge" role="img" aria-label="${pct}% done"><i style="width:${pct}%"></i><em>${num(p.have)} / ${num(p.goal)}</em></span>` : ''}
+    </li>`;
+  };
+  const held = TITLE_LIST.filter((t) => holdsTitle(c, t.id)).length;
+  return `
+      <h2>Titles</h2>
+      <p class="ls-sum"><span>Titles held <b>${held}</b> of ${TITLE_LIST.length}</span><span>Wearing <b>${worn ? esc(worn.name) : 'None'}</b></span></p>
+      <p class="ls-hint">Wear one title at a time. It shows under your name for other players, and only the title you wear gives its bonus.</p>
+      ${TITLE_GROUPS.map(([g, name]) => `<h3 class="ls-group">${name}</h3><ul class="tt-list">${TITLE_LIST.filter((t) => t.kind === g).map(row).join('')}</ul>`).join('')}`;
+}
+
 // `pending` holds Stat Points placed with the + buttons but not yet confirmed.
-// `view` is which page is showing ('character' or 'skills') and the skill opened on the Skills page.
+// `view` is which page is showing ('character', 'skills' or 'titles'), the skill opened on the Skills
+// page, and who holds the first titles.
 export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.level), perks = {}, view = {}) {
   const placed = Object.values(pending).reduce((a, b) => a + b, 0);
   const left = c.unspentPoints - placed;
@@ -176,8 +206,9 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       <div class="sw-pages" role="tablist" aria-label="Status pages">
         <button type="button" role="tab" data-status-page="character" aria-selected="${view.page !== 'skills'}">Character</button>
         <button type="button" role="tab" data-status-page="skills" aria-selected="${view.page === 'skills'}">Skills</button>
+        <button type="button" role="tab" data-status-page="titles" aria-selected="${view.page === 'titles'}">Titles</button>
       </div>
-      ${view.page === 'skills' ? skillsPage(c, view.open) : `<h2>Status</h2>
+      ${view.page === 'skills' ? skillsPage(c, view.open) : view.page === 'titles' ? titlesPage(c, view.firsts) : `<h2>Status</h2>
       <div class="sw-grid">
         <dl>
           ${row('Name', esc(c.name))}
@@ -234,7 +265,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       </div>
       <hr>
       <dl>
-        ${row('Titles', c.titles.length ? c.titles.map(esc).join(', ') : 'None yet')}
+        ${row('Title', `${wornTitle(c) ? `${esc(wornTitle(c).name)} <small>(${esc(bonusText(wornTitle(c).bonus))})</small>` : 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
         ${row('Elements', c.elements.join(', '))}
         ${row('Skills', c.skills.length ? c.skills.map((id) => esc(SKILLS[id]?.name || id)).join(', ') : 'None yet')}
       </dl>

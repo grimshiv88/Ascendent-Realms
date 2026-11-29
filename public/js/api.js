@@ -780,6 +780,41 @@ export async function artifactClaim(id) {
   return request('api/artifacts', { method: 'POST', body: { id } });
 }
 
+// ---------- first titles (see data/titles.mjs): who holds each, and claiming one ----------
+// Preview: one small document in the page's database, read again before every claim
+const previewFirsts = {
+  async held() {
+    let held = {};
+    try { held = JSON.parse(storage.get('ar.preview.firsts')) || {}; } catch { /* none yet */ }
+    if (cloud) {
+      try { const snap = await cloud.doc('world/titlefirsts').get(); if (snap.exists) held = snap.data().held || {}; } catch (e) { console.warn('Could not read the first titles', e?.code || e); }
+    }
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    return held;
+  },
+  async save(held) {
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/titlefirsts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+};
+export async function titleFirsts() {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), name = previewMe().character?.name;
+    return { ok: true, firsts: Object.fromEntries(Object.entries(held).map(([id, f]) => [id, { name: f.name, at: f.at, mine: f.name === name }])) };
+  }
+  return request('api/titles/firsts');
+}
+export async function claimFirst(id) {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), c = previewMe().character;
+    if (held[id]) return { ok: true, won: held[id].name === c.name, holder: held[id].name };
+    held[id] = { name: c.name, at: Date.now() };
+    await previewFirsts.save(held);
+    return { ok: true, won: true };
+  }
+  return request('api/titles/first', { method: 'POST', body: { id } });
+}
+
 // ---------- land ----------
 // In preview mode the plots live in this browser; the rules are the same shared ones as the server's.
 const previewLand = {
