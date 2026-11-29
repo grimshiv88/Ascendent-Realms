@@ -79,6 +79,8 @@ import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, R
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
+import { createDrops } from './drops.js';
+import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
 import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
@@ -937,6 +939,49 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   drawTorches();
 
+  // ---------- things dropped on the ground (see drops.js and data/drops.mjs) ----------
+  // You throw a thing a step in front of you; anyone can walk up and pick it up (E). Your animals
+  // eat food they like that lies near them, and your monsters snatch whatever they find (the game
+  // whose creature it is tells the server, so only one of them gets it).
+  const drops = createDrops({ scene, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
+  let throwT = -1, dropPrompt = null, dropCheck = 0;
+  const dropName = (item) => `${ITEMS[item.id]?.name || 'something'}${item.plus ? ` +${item.plus}` : ''}${item.n > 1 ? ` ×${item.n}` : ''}`;
+  // where you are, as the server knows places: out in the world, a cave, or a building
+  function placeNow() {
+    return depth ? `cave:${String(depth.cave.id).replace(/[^\w-]/g, '_').slice(0, 40)}` : inside ? `in:${String(inside.shop.id || 'room').replace(/[^\w-]/g, '_').slice(0, 40)}:${Math.round(inside.shop.x)},${Math.round(inside.shop.z)}` : 'out';
+  }
+  function throwItem(item) {
+    if (!game || dead || sitting || riding?.flying) return null;
+    const at = landing(pos.x, pos.z, heading);
+    at.y = groundAt(at.x, at.z, pos.y + 1);
+    // a wall, a ledge or a drop in front of you: it falls at your feet instead
+    if (Math.abs(at.y - pos.y) > 1.5 || blockedAt(at.x, at.z, 0.2, pos.y)) Object.assign(at, landing(pos.x, pos.z, heading, 0.5), { y: pos.y });
+    const from = new THREE.Vector3(pos.x + Math.sin(heading) * 0.35, pos.y + bodyH * 0.72, pos.z + Math.cos(heading) * 0.35);
+    throwT = 0;
+    return { key: drops.throwLocal(item, from, at, heading), spot: { ...at, h: heading, place: placeNow() }, from: vec(from) };
+  }
+  // twice a second: the drops near your animals and monsters, and the one you stand by
+  function lookAtDrops(dt) {
+    dropCheck -= dt;
+    if (dropCheck > 0 || !drops.count) return;
+    dropCheck = 0.5;
+    const near = !dead && drops.nearest(pos.x, pos.z, PICK_NEAR);
+    if (near && near.id !== dropPrompt) say(`Press ${keyName(codeFor('interact'))}: pick up ${dropName(near.item)}`, 'note');
+    dropPrompt = near ? near.id : null;
+    for (const d of drops.lying()) {
+      if (d.taker && d.taker.lure?.drop === d.id && !d.taker.dead) continue; // (one is on its way to it)
+      let best = null, bd = SCENT;
+      for (const m of creatures.list) {
+        if (m.dead || m.ghost || m.kind.beast || m.lure || m.snared || m.farm || m.guard || m.post || m.storey || m.hurtBy) continue;
+        if (m.kind.animal ? !animalEats(m.kind.animal, d.item.id) : m.carry || m.state !== 'wander') continue;
+        const k = Math.hypot(m.x - d.x, m.z - d.z);
+        if (k < bd) { bd = k; best = m; }
+      }
+      d.taker = best;
+      if (best) best.lure = { x: d.x, z: d.z, snare: false, drop: d.id };
+    }
+  }
+
   // ---------- monsters ----------
   let dead = false;
   // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed }
@@ -964,6 +1009,27 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     isNight: () => night,
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
     onAmbush(n) { say('Ambush!', 'hurt'); onEvent?.('ambush', { n }); },
+    // one of your animals or monsters reached a thing lying on the ground: it eats it or takes it
+    onReach(m, id) {
+      const d = drops.lying().find((q) => q.id === id);
+      if (!d) return;
+      const eat = !!m.kind.animal || isFood(d.item.id);
+      drops.hide(id, true);
+      onEvent?.('drop-reach', { id, item: d.item, eat, then: (ok) => {
+        if (!ok) { drops.hide(id, false); return; }
+        dropGone(id);
+        const who = m.kind.animal?.name || m.kind.name;
+        if (Math.hypot(m.x - pos.x, m.z - pos.z) < 40) say(eat ? `A ${who.toLowerCase()} eats the ${dropName(d.item)} lying on the ground` : `A ${who} snatches up the ${dropName(d.item)}! Defeat it to get it back`, 'note');
+        if (!eat && !m.dead) m.carry = { id, item: d.item };
+      } });
+    },
+    // a monster that carried something off died (or wandered away): it falls to the ground there
+    onSpill(m, carry) {
+      onEvent?.('drop-spill', { id: carry.id, x: m.x, y: m.y, z: m.z, place: placeNow(), then: (row) => {
+        drops.thrown(row, new THREE.Vector3(m.x, m.y + (m.height || 1.5) * 0.6, m.z));
+        share({ k: 'drop', d: row, f: [rd(m.x), rd(m.y + 1), rd(m.z)], p: placeNow() });
+      } });
+    },
     // a beast drawn to your bait, caught in your snare (or tearing free of it)
     onSnare(m, what) {
       const name = m.kind.animal?.name || m.kind.name;
@@ -1652,6 +1718,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
     } else say(`The ${name} throws off the bridle and tears it apart! It takes to the sky again…`, 'hurt');
   }
+  // a thing lying at your feet goes into your bag (the server says whether you got there first)
+  function pickUp() {
+    const d = drops.nearest(pos.x, pos.z, PICK_NEAR);
+    if (!d) return false;
+    drops.hide(d.id, true);
+    onEvent?.('pickup', { id: d.id, item: d.item, name: dropName(d.item), then: (ok, gone) => {
+      if (ok || gone) dropGone(d.id); else drops.hide(d.id, false);
+    } });
+    return true;
+  }
+  // it was picked up, eaten or taken: gone from here, and from the games of players close by
+  function dropGone(id) { drops.remove(id); share({ k: 'gone', n: id }); }
   // Off your boat: onto the ground or pier beside her, or over the side into the water
   function stepOff(quiet = false) {
     const to = sailing.leave(quiet);
@@ -1716,6 +1794,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (game.character.torches?.some((q) => Math.hypot(q.x - pos.x, q.z - pos.z) < 2.2)) {
       return ['Pick up the torch', () => { const took = game.takeTorch(pos.x, pos.z); if (took === 'none') return; say(took === 'ok' ? 'Torch picked up' : 'Your bag is full', took === 'ok' ? 'note' : 'hurt'); drawTorches(); }];
     }
+    const drop = drops.nearest(pos.x, pos.z, PICK_NEAR);
+    if (drop) return [`Pick up the ${dropName(drop.item)}`, pickUp];
     if (nearTent(pos.x, pos.z, TENT_IN + 1)) return ['Pack up your tent', pitchTent];
     const stand = standNear(pos.x, pos.z);
     if (stand) return [stand.mine ? 'Your display stand' : 'Look at the stand', () => onEvent?.('stand', stand)];
@@ -2372,7 +2452,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // but the game's server works out whether a blow lands and what it does (see pvpBlow)
   let pvp = null; // { hit(blow) } while on the game's own server
   let blowKind = { k: 'swing' }; // the blow being struck now, for the server: a swing, a skill or a spell
-  const placeNow = () => (depth ? `cave:${String(depth.cave.id).replace(/[^\w-]/g, '_').slice(0, 40)}` : inside ? `in:${String(inside.shop.id || 'room').replace(/[^\w-]/g, '_').slice(0, 40)}:${Math.round(inside.shop.x)},${Math.round(inside.shop.z)}` : 'out');
   const onFightingGround = () => !!pvp && !game?.character.child && fightingGround(placeNow(), pos.x, pos.z);
   function playerFoes(x, z, h, range, arc) {
     if (!onFightingGround()) return [];
@@ -2537,6 +2616,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.k === 'mobhit') { if (creatures.netHit(m.n, Number(m.d), m.how)) share({ k: 'mobwon', o: m.i, n: m.n }); return; }
     // your blow killed another player's monster in their game (yours had not caught up yet): your EXP and loot
     if (m.k === 'mobwon') { const won = creatures.netWon(m.i, m.n); if (won) finishHit(won.m, won.reward); return; }
+    // a thing someone picked up (or their animal ate): gone; one they threw: it flies from their hand
+    if (m.k === 'gone') { drops.remove(Number(m.n)); return; }
+    if (m.k === 'drop') {
+      const row = m.d, from = toVec(m.f);
+      if (row && Number.isInteger(row.id) && ITEMS[row.item?.id] && [row.x, row.y, row.z].every(Number.isFinite) && from && from.distanceTo(new THREE.Vector3(row.x, row.y, row.z)) < 20 && m.p === placeNow()) drops.thrown(row, from);
+      return;
+    }
     const o = others.entry(m.i);
     if (!o || !o.body.visible) return;
     const b = o.body, p = b.position.clone(), h = b.userData.height || 1.8, hd = b.rotation.y;
@@ -3843,11 +3929,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     moveHelper(dt, t);
     moveGuard(dt, t);
     others.tick(dt, t);
+    drops.update(dt);
+    lookAtDrops(dt);
     // your monsters, for players close by to see (4 times a second)
     mobsSent -= dt;
     if (mobsSent <= 0 && others.count() > 0) { mobsSent = 0.25; share({ k: 'mobs', l: creatures.netState(pos) }); }
 
     if (skillPose) { skillPose.t += dt; poseSkill(rig, skillPose); if (skillPose.t >= skillPose.dur) skillPose = null; }
+    // throwing a thing down: the arm swings back, then forward and lets go
+    if (throwT >= 0 && rig.arms) {
+      throwT += dt;
+      const k = Math.min(1, throwT / 0.45), arm = rig.arms[0];
+      arm.shoulder.rotation.x = k < 0.35 ? 0.8 * (k / 0.35) : 0.8 - 2.1 * Math.sin(((k - 0.35) / 0.65) * Math.PI * 0.5);
+      arm.elbow.rotation.x = -0.5 * Math.sin(k * Math.PI);
+      if (k >= 1) throwT = -1;
+    }
     // Attacks
     cooldown = Math.max(0, cooldown - dt);
     if (attackT >= 0) {
@@ -4350,6 +4446,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
     },
     showOthers: (list) => others.show(list),
+    // ---------- things on the ground (see drops.js; main.js talks to the server) ----------
+    dropItem: (item) => throwItem(item),
+    dropDone(key, row, from, place) { drops.confirm(key, row); share({ k: 'drop', d: row, f: from, p: place }); },
+    dropFailed: (key) => drops.cancel(key),
+    showDrops: (list) => drops.show(list),
     setParty: (names) => others.setParty(names), // (your party glows for you)
     // the torches other players have placed near you: redrawn only when the list changes
     showOtherTorches(list) {

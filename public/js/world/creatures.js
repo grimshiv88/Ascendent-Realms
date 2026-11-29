@@ -145,7 +145,7 @@ export function monsterHit(atk, level, def) {
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
-export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null }) {
+export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null }) {
 
   // Is something solid (a wall, fence, tree, rock) in the way of `m` stepping to (nx, nz)? Checks
   // its body and its nose, so long animals don't push their heads into walls. Gives back what it hit.
@@ -846,6 +846,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     if (m.breath) endBreath(m);
     if (m.nova) endNova(m);
+    if (m.carry) { onSpill?.(m, m.carry); m.carry = null; } // (one that wanders off leaves what it took behind)
     clearDeath(m);
     scene.remove(m.body, m.tag.sprite);
     m.tag.sprite.material.map.dispose();
@@ -1033,7 +1034,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const seen = !hidden || (m.post && m.kind.royal && !otherFloor); // (a Royal Guard sees you inside its own city too)
       const chase = (m.angry || (night && !m.post && !m.spared)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : sense);
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
-      const baited = m.kind.animal ? lureMove(m, dt, p, dist, dx, dz) : -1;
+      const baited = m.kind.animal || m.lure ? lureMove(m, dt, p, dist, dx, dz) : -1;
       let want = m.heading;
       if (baited >= 0) {
         m.state = 'wander';
@@ -1113,7 +1114,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.hurtBy || (!p.dead && dist < (m.kind.aggressive ? 9 : SHY_RANGE))) { m.lure = null; return -1; }
     const lx = m.lure.x - m.x, lz = m.lure.z - m.z, ld = Math.hypot(lx, lz);
     if (ld < 1.2) {
-      if (m.lure.snare) { m.snared = SNARE_HOLD; onSnare?.(m, 'caught'); } else m.lure = null;
+      if (m.lure.snare) { m.snared = SNARE_HOLD; onSnare?.(m, 'caught'); return 0; }
+      // something lying on the ground it came for (see world/drops.js): it eats it or takes it
+      const drop = m.lure.drop;
+      m.lure = null;
+      if (drop != null) { m.timer = 2.5; m.walking = false; onReach?.(m, drop); }
       return 0;
     }
     m.heading = Math.atan2(lx, lz);
@@ -1258,6 +1263,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     m.dead = 0.001;
     startDeath(m, how, scene, { strong: strong || dmg >= before * 1.5 || dmg >= m.maxHp * 0.5 });
     if (m.ghost) claim(m.ghost.key);
+    // what it snatched off the ground falls where it dies
+    if (m.carry) { onSpill?.(m, m.carry); m.carry = null; }
     return rewardFor(m);
   }
   // what a fallen monster gives: EXP, coins and its drops

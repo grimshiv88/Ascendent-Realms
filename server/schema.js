@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -296,6 +296,22 @@ CREATE TABLE IF NOT EXISTS deliveries (
   done_at    BIGINT
 );
 CREATE INDEX IF NOT EXISTS deliveries_waiting ON deliveries (account_id, done_at);
+-- things lying on the ground, dropped by players (see server/drops.js); 'carried' while a monster has one
+CREATE TABLE IF NOT EXISTS drops (
+  id         SERIAL PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  by_name    TEXT NOT NULL DEFAULT '',
+  place      TEXT NOT NULL DEFAULT 'out',
+  x          DOUBLE PRECISION NOT NULL,
+  y          DOUBLE PRECISION NOT NULL,
+  z          DOUBLE PRECISION NOT NULL,
+  h          DOUBLE PRECISION NOT NULL DEFAULT 0,
+  item       TEXT NOT NULL,
+  state      TEXT NOT NULL DEFAULT 'ground',
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS drops_place ON drops (place, state, at);
+CREATE INDEX IF NOT EXISTS drops_account ON drops (account_id, state);
 -- the day each account first earned each achievement (see public/js/data/achievements.mjs); they stay
 -- with the account when its character falls
 CREATE TABLE IF NOT EXISTS achievements (
