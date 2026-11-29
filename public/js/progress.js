@@ -1,5 +1,6 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
+import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
@@ -77,6 +78,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
   c.mount ??= null; // where you left your mount: { item, x, z }
   c.pets ??= {}; // each pet's own record, by its item id (data/pets.mjs)
+  c.boat = cleanBoatOut(c.boat); // the boat you have on the water: { id, x, z, h, hire } (data/boats.mjs)
+  c.boatBuild = cleanBoatBuild(c.boatBuild); // the boat a Shipwright is building for you: { id, at, done }
   c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
   c.caves ??= {}; // cave id -> when you last beat its boss
   c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
@@ -176,7 +179,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
+    journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, mount: c.mount || null, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, livesLeft: livesLeft(c), ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
   });
 
@@ -343,6 +346,67 @@ export function createProgress(c, { save, onChange, onEvent }) {
       c.coins -= price;
       changed('coins');
       return 'ok';
+    },
+    // ---------- boats (data/boats.mjs; the harbour's window is harbourui.js) ----------
+    // Buy one from a Shipwright. Each answer: 'ok', 'level', 'have', 'coins' or 'full'
+    boatBuy(id) {
+      const B = BOATS[id];
+      if (c.level < B.level) return 'level';
+      if (count(boatItem(id))) return 'have';
+      if (c.coins < B.price) return poor(B.price);
+      if (!addItem(boatItem(id), 1)) return 'full';
+      c.coins -= B.price;
+      changed('coins');
+      return 'ok';
+    },
+    // Have him build one from your own timber: cheaper, but it takes a while ('busy': he is already building one for you)
+    boatBuild(id, harbourId, now = Date.now()) {
+      const B = BOATS[id], fee = buildFee(id, c.cls);
+      if (c.level < B.level) return 'level';
+      if (count(boatItem(id))) return 'have';
+      if (c.boatBuild) return 'busy';
+      if (!B.build.needs.every(([it, n]) => count(it) >= n)) return 'needs';
+      if (c.coins < fee) return poor(fee);
+      for (const [it, n] of B.build.needs) removeItem(it, n);
+      c.coins -= fee;
+      c.boatBuild = { id, at: harbourId, done: now + B.build.mins * 60000 };
+      changed('coins');
+      return 'ok';
+    },
+    // …and take it over when it is finished, at the harbour where it was built
+    boatCollect(harbourId, now = Date.now()) {
+      const b = c.boatBuild;
+      if (!b || b.at !== harbourId || now < b.done) return 'wait';
+      if (!addItem(boatItem(b.id), 1)) return 'full';
+      c.boatBuild = null;
+      changed('bag');
+      return 'ok';
+    },
+    // Sell one back to a Shipwright, for half its price
+    boatSell(id) {
+      if (!removeItem(boatItem(id), 1)) return 0;
+      const got = Math.round(BOATS[id].price * SELL_SHARE);
+      c.coins += got;
+      changed('coins');
+      return got;
+    },
+    // A bolt of Sailcloth from the Shipwright's shelf
+    boatCloth() {
+      const price = ITEMS.sailcloth.price;
+      if (c.coins < price) return poor(price);
+      if (!addItem('sailcloth', 1)) return 'full';
+      c.coins -= price;
+      changed('coins');
+      return 'ok';
+    },
+    // Hire one from a Harbour Master for an hour: gives when it is due back, or 'level' / 'coins'
+    boatHire(id, now = Date.now()) {
+      const B = BOATS[id];
+      if (c.level < B.level) return 'level';
+      if (c.coins < B.hire) return poor(B.hire);
+      c.coins -= B.hire;
+      changed('coins');
+      return now + HIRE_MS;
     },
     // ---------- spells on a staff ----------
     // the staff in your hand: its spells and how many it can hold

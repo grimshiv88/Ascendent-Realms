@@ -9,6 +9,7 @@ import { allWonders } from './data/wonders.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
+import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
@@ -136,6 +137,15 @@ function niceMetres(maxM) {
   return [5, 2, 1].map((k) => k * p).find((m) => m <= maxM) || p;
 }
 const distText = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
+
+// a harbour's mark: a blue disc with an anchor
+function anchorMark(ctx, x, y, r) {
+  const font = ctx.font;
+  ctx.fillStyle = '#1f4f8a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.font = `${Math.round(r * 1.4)}px serif`; ctx.fillStyle = '#fff'; ctx.fillText('⚓', x, y + r * 0.5);
+  ctx.font = font;
+}
 
 // `getPlayer()` gives {x, z, heading}; `marks` are quest places [{x, z, label}];
 // `mine` is your territory: { plots: [{ix, iz}], caves: [{x, z, name}], others: plots of other owners };
@@ -305,6 +315,17 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ctx.font = '600 13px Cinzel, Georgia, serif';
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Farm Stand · horses', x, y - 13);
         ctx.fillStyle = '#d8f5c0'; ctx.fillText('Farm Stand · horses', x, y - 13);
+      }
+      // every harbour (its anchor shows from far out, to sail for; its name once you zoom in)
+      for (const hb of HARBOURS) {
+        const m = toMap(hb.x, hb.z);
+        const [x, y] = toCanvas(m.x, m.y);
+        if (x < -100 || y < -40 || x > W + 100 || y > H + 40) continue;
+        ctx.globalAlpha = 1;
+        anchorMark(ctx, x, y, 8);
+        ctx.globalAlpha = detail;
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hb.name, x, y - 13);
+        ctx.fillStyle = '#cfe6ff'; ctx.fillText(hb.name, x, y - 13);
       }
       ctx.restore();
     }
@@ -713,6 +734,13 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(pl.name, x, y - 8);
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(pl.name, x, y - 8);
+      }
+      for (const hb of HARBOURS) {
+        const [x, y] = at(hb.x, hb.z);
+        if (x < -40 || y < -20 || x > SIZE + 40 || y > SIZE + 20) continue;
+        anchorMark(ctx, x, y, 7);
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hb.name, x, y - 11);
+        ctx.fillStyle = '#cfe6ff'; ctx.fillText(hb.name, x, y - 11);
       }
       for (const m of siteMarks()) {
         const [x, y] = at(m.x, m.z);

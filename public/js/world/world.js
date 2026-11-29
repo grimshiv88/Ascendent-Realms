@@ -59,6 +59,9 @@ import { money } from '../data/money.mjs';
 import { howOf, canHarvest, harvest } from './deaths.js';
 import { createHusbandry, BURN_EVERY, BURN_SHARE } from './husbandry.js';
 import { createOil } from './oil.js';
+import { createSailing } from './boats.js';
+import { createHarbours } from './harbour.js';
+import { BOATS, berth, harbourNear } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
 import { createWildfire } from './wildfire.js';
@@ -436,7 +439,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const it of doorsNear(pos.x, pos.z, 14)) list.push([it.d.x, it.d.y, it.d.z, 6, () => useDoor(it)]);
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
-    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
+    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
     for (const e of colliders.near(pos.x, pos.z, 12)) if (e.kind === 'chest') list.push([e.x, (e.y ?? g(e.x, e.z)) + 0.6, e.z, e.r + 1.6, () => openChest(e)]);
     const r = canvas.getBoundingClientRect();
     let best = null, bd = 70;
@@ -605,6 +608,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
+  let harbours = null, sailing = null; // the harbours on every coast, and your boat (see harbour.js, boats.js)
   let myFarmPlots = []; // your own plots set to Farm, where you can dig beds
   let runningNow = false; // (the run key held, for the animals to notice)
   applyQuality(quality);
@@ -634,6 +638,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (top > g && top <= Math.max(g, fromY) + 0.8) g = top;
       }
       for (const s of sites) { const top = s.built?.deckAt?.(x, z); if (top !== undefined && top > g && top <= Math.max(g, fromY) + 0.8) g = top; }
+      // a harbour's quay, piers and slipway
+      const quay = harbours?.deckAt(x, z);
+      if (quay !== undefined && quay > g && quay <= Math.max(g, fromY) + 0.8) g = quay;
       // the floors, galleries, stairs and wall walks of the Monster Kings' castles
       for (const q of castles) { const top = q.built?.floorAt?.(x, z, Math.max(g, fromY) + 0.8); if (top > g) g = top; }
       // the floors and stairs of the Monster Towers
@@ -989,6 +996,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     siteFires: () => sites.filter((s) => s.built && !s.place.cave && Math.hypot(s.place.x - pos.x, s.place.z - pos.z) < 60).map((s) => ({ x: s.place.x + 9.5, z: s.place.z - 11 })),
   });
   oil = createOil({ scene, colliders, groundAt: (x, z) => groundAt(x, z, 1e4), getPos: () => pos });
+  harbours = createHarbours({ scene, colliders });
   // ---------- growing your own and riding (see crops.js, riding.js) ----------
   if (game) {
     crops = createCrops({
@@ -1010,6 +1018,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : null),
     });
     riding.restore();
+    // your boat (see boats.js): sailed from its helm, left lying where you step off it
+    sailing = createSailing({
+      scene, game, say,
+      getPos: () => pos,
+      // dry ground or a pier to step onto at (x, z): its height, or null where there is only water
+      standAt: (x, z) => { const y = groundAt(x, z, 4); return y > sample(x, z, tmpS).water + 0.3 ? y : null; },
+      pierAt: (x, z, r) => harbours.pierAt(x, z, r),
+      canBoard: () => (riding?.riding ? 'Get off your mount first' : dead ? 'You can\'t sail now' : null),
+    });
+    sailing.restore();
     // trees set alight by your dragon's fire (see wildfire.js)
     wildfire = createWildfire({ scene, colliders, land });
     // dragon eggs: the nests at the lairs, hatching, and the hatchling that follows you (see hatchery.js)
@@ -1526,7 +1544,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
 
   // The use key (E): open a chest, pick up a torch or pack up your tent, whichever is closest at hand
-  let inZone = null, atStall = null;
+  let inZone = null, atStall = null, atKeeper = null;
   // the shop door or market stall you're standing at, if any
   function shopNear(x, z) {
     for (const s of sites) {
@@ -1557,6 +1575,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       beastIsYours(m);
       say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
     } else say(`The ${name} throws off the bridle and tears it apart! It takes to the sky again…`, 'hurt');
+  }
+  // Off your boat: onto the ground or pier beside her, or over the side into the water
+  function stepOff(quiet = false) {
+    const to = sailing.leave(quiet);
+    if (!to) return;
+    pos.set(to.x, to.y ?? sample(to.x, to.z, tmpS).water - bodyH * 0.7, to.z);
+    velY = 0; airborne = false; speedNow = 0; autoWalk = false;
   }
   // A creature you tamed becomes your pet where it stands, and stays the creature it was: the same
   // size, colour, speed and strength (its nature), and for a great beast the level it had in the wild
@@ -1602,6 +1627,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!depth) {
       if (sitting) { standUp(); return; }
       if (useFeather(false) !== 'none') return;
+      // your boat: off her if you are aboard, aboard if you stand beside her
+      const sea = sailing?.interact();
+      if (sea === 'leave') { stepOff(); return; }
+      if (sea) return;
+      const quay = harbours.at(pos.x, pos.z);
+      if (quay?.who) { onEvent?.('harbour', quay); return; }
       const seat = colosseumHere()?.seatNear(pos.x, pos.z, pos.y);
       if (seat) { sitDown(seat); onEvent?.('colosseum-seat'); return; }
       const took = game.takeTorch(pos.x, pos.z);
@@ -2810,7 +2841,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'mount' && !e.repeat && game && riding?.callFor() === 'none') guideToStand();
     // Get on / off and Land share a key at first (both can be changed in Controls): in the air it lands
     if (!e.repeat && game && riding && !windowOpen?.()) {
-      if (keyIs(e.code, 'flyland') && riding.flying) riding.startLanding();
+      if (sailing.aboard) { if (keyIs(e.code, 'ride')) stepOff(); }
+      else if (keyIs(e.code, 'flyland') && riding.flying) riding.startLanding();
       else if (keyIs(e.code, 'ride') && riding.ride() === 'none') guideToStand();
     }
     if (act === 'dragon' && !e.repeat) commandDragon();
@@ -3138,8 +3170,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const fp = firstNow();
     // Follow camera: back turns you round. Free camera: you turn and walk towards the camera, which
     // stays where it is. First person: back is a step back.
-    const aloftNow = !!riding?.flying;
-    const backNow = cameraMode === 'follow' && !fp && !aloftNow && fz < -0.4 && Math.abs(fx) < 0.6;
+    const aloftNow = !!riding?.flying, atHelm = !!sailing?.aboard;
+    const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && fz < -0.4 && Math.abs(fx) < 0.6;
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
     if (fz > -0.1) aboutFace = false;
     backWas = backNow;
@@ -3155,7 +3187,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const amount = Math.min(1, Math.hypot(fx, fz));
     let target = 0;
     flyLift = 0;
-    if (aloftNow) {
+    if (atHelm) {
+      // At the helm of your boat (boats.js): forward and back set her sail, left and right her rudder.
+      // You stand (or sit) where her helm is, and the camera comes round behind her.
+      const at = sailing.steer(dt, t, fx, fz, running);
+      pos.set(at.x, at.y, at.z); heading = at.heading; speedNow = 0; aboutFace = false;
+      if (cameraMode === 'follow' && !fp && !look) yaw += Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw)) * Math.min(1, dt * 2);
+    } else if (aloftNow) {
       // Flying a dragon or wyvern: it goes where you look. The mouse (or a drag) turns the camera and
       // it banks round after it; left and right turn the camera and it with it. Look down and it
       // dives, look up and it climbs (see riding.fly), as fast as it is flying.
@@ -3268,6 +3306,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const floatAt = water - bodyH * 0.7;
     swimming = ground < floatAt;
     if (swimming) ground = floatAt;
+    if (atHelm) { ground = pos.y; swimming = false; } // (on her deck, wherever the swell has it)
     // an admin's Fly power (outdoors, on foot): Jump goes up, Fly down goes down, and you hang in the air
     const flying = powers.fly && !dead && !inside && !depth && !riding?.riding;
     if (riding?.flyer()) {
@@ -3288,7 +3327,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       pos.y = Math.min(Math.max(pos.y, ground), ground + 600);
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
-    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !dead) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
+    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
     jumpQueued = false;
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
@@ -3332,6 +3371,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rig.root.position.z = 0;
     // in the saddle you get off to go in, sit, sleep, or when you are knocked down
     if (riding?.riding && (inside || depth || sitting || sleeping || dead || collapsed > 0)) riding.dismount(true);
+    if (atHelm && (sleeping || dead || collapsed > 0)) sailing.leave(true); // (you lie where you fell, on her deck)
     const onHorse = !!riding?.riding;
     animateCharacter(avatar, t, onHorse ? 0 : airborne ? 0.3 : speedNow / WALK * 1.6);
     if (onHorse) {
@@ -3353,6 +3393,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else if (bladeHeld() && !sleeping && !dead && rig.arms) { rig.arms[0].shoulder.rotation.x = READY[0]; rig.arms[0].elbow.rotation.x = READY[1]; }
     if (wasSwimming && !(swimming && !onHorse && !dead && !sleeping)) { wasSwimming = false; endSwim(avatar); }
     if (swimming !== weaponWet) { weaponWet = swimming; showWeapon(); }
+    // at the helm: sitting at the oars (your back to the bow, pulling with each stroke), or standing
+    // with your hands on the tiller or the wheel
+    const helm = sailing?.seat() || null;
+    if (helm) {
+      if (helm.astern) avatar.rotation.y = heading + Math.PI;
+      if (helm.sit) { poseSit(rig); avatar.position.y = pos.y - bodyH * 0.27; }
+      const pull = helm.rowing ? Math.sin(helm.stroke) : 0;
+      for (const arm of rig.arms || []) { arm.shoulder.rotation.x = helm.sit ? -1 + pull * 0.4 : -0.85; if (arm.elbow) arm.elbow.rotation.x = helm.sit ? -0.7 - pull * 0.5 : -0.6; }
+    }
     moveHelper(dt, t);
     moveGuard(dt, t);
     others.tick(dt, t);
@@ -3496,6 +3545,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         husbandry.updateFarms(pos.x, pos.z);
         checkHorseGuide();
         oil?.update(pos.x, pos.z);
+        harbours.update(pos.x, pos.z);
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
@@ -3508,6 +3558,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           here = `${regionName(wonder.w.region)} · ${wonder.w.name}`;
           if (!wonder.seen) { wonder.seen = true; say(`You found ${wonder.w.name}`, 'note'); onEvent?.('wonder', wonder.w); }
         }
+        const port = harbourNear(pos.x, pos.z, 260);
+        if (port) here = `${regionName(port.region)} · ${port.name}`;
+        // beside the Shipwright, the Harbour Master or your boat: what the Open key does there
+        const keeper = sailing?.aboard ? null : harbours.at(pos.x, pos.z)?.who || (sailing?.near() ? 'boat' : null);
+        if (keeper !== atKeeper) { atKeeper = keeper; if (keeper) say(`Press ${keyName(codeFor('interact'))}: ${keeper === 'boat' ? `board your ${BOATS[sailing.out().id].name}` : keeper === 'wright' ? 'Shipwright (buy or build a boat)' : 'Harbour Master (hire or launch a boat)'}`, 'note'); }
         const nowCave = caveHere?.place.id || null;
         if (nowCave !== atCave) { atCave = nowCave; onEvent?.('cave', atCave ? caveById(atCave) : null); }
         const nowPortal = nearestPortal(pos.x, pos.z);
@@ -3521,13 +3576,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
 
     // Camera follows behind and above, pulled in so trees, walls, stall awnings and cave walls don't block the view
-    const focus = new THREE.Vector3(pos.x, pos.y + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85, pos.z);
+    const focus = new THREE.Vector3(pos.x, pos.y + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85 + (helm?.eye || 0), pos.z);
     // (tilted below level in third person, the camera stays behind you at full distance and sinks
     // towards the ground instead, then looks up: see below)
     const up = eyes ? 0 : Math.max(0, -pitch);
     const pp = eyes ? pitch : Math.max(0, pitch);
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pp), Math.sin(pp), Math.cos(yaw) * Math.cos(pp));
-    let want = dist;
+    let want = dist + (helm?.cam || 0); // (further back from a ship, to see all of her)
     // (indoors the walls keep the camera in instead: pulling it in for every chair and table made it shake)
     // (down a cave the rock is checked in finer steps, so the camera eases along the tunnel walls
     // instead of hopping in and out by most of a metre at a time)
@@ -3596,7 +3651,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -3822,8 +3877,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // your dragon (ridden or beside you) or your hatchling, for everyone to see
       // (or your horse, donkey or camel, under you or waiting where you left it; one animal is shown:
       // the one you ride, else your hatchling, else the horse left waiting)
-      const c = riding?.companion(), h = hatchery?.petSpot(), m = !c && riding?.seen();
-      const pet = c ? { k: c.id, x: c.x, y: c.y, z: c.z, h: c.heading, air: c.air } : m && (riding.riding || !h) ? m : h ? { k: `h:${h.kind}`, x: h.x, y: h.y, z: h.z, h: h.heading, air: h.air, s: h.scale } : null;
+      // (at the helm of your boat, it is the boat that shows)
+      const c = riding?.companion(), h = hatchery?.petSpot(), m = !c && riding?.seen(), boat = sailing?.seen();
+      const pet = boat ? boat : c ? { k: c.id, x: c.x, y: c.y, z: c.z, h: c.heading, air: c.air } : m && (riding.riding || !h) ? m : h ? { k: `h:${h.kind}`, x: h.x, y: h.y, z: h.z, h: h.heading, air: h.air, s: h.scale } : null;
       // (a swimmer's body is tipped and moved about the hips: send where they really are)
       const at = pose === 'swim' ? pos : avatar.position;
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
@@ -3852,6 +3908,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (sleeping) toggleSleep();
       if (sitting) sitting = null;
       if (riding?.riding) riding.dismount(true);
+      if (sailing?.aboard) sailing.leave(true);
       pos.set(x, 0, z);
       updateSites(pos.x, pos.z);
       land.update(pos.x, pos.z, Infinity);
@@ -3920,6 +3977,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     digPit: (x, z) => oil?.pit(x, z, heading),
     plantSeed: (id) => (!inside && !depth ? crops?.plantSeed(id) : 'inside'),
+    // boats (the harbour's window: harbourui.js): put one on the water at a harbour's berth (`hire`:
+    // when a hired one is due back), where your boat lies now, and take it off the water
+    launchBoat(id, harbour, hire = 0) { if (sailing.aboard) stepOff(true); const b = berth(harbour, id); sailing.launch(id, b.x, b.z, b.heading, hire); },
+    boatOut: () => sailing?.out() || null,
+    stowBoat() { if (sailing.aboard) stepOff(true); sailing.remove(); },
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
@@ -4176,6 +4238,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatLayer.remove();
       plots.dispose();
       oil?.dispose();
+      sailing?.dispose();
+      harbours.dispose();
       stickEl.remove();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
