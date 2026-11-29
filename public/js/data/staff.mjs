@@ -42,7 +42,7 @@ export function cleanStaff(v) {
 export const ROUTE_PERMS = {
   // looking
   'GET stats': 'any', 'GET accounts': 'any', 'GET online': 'any', 'GET player': 'any', 'GET catalogue': 'any', 'GET me': 'any',
-  'GET chat': 'chat', 'GET reports': 'reports', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET sects': 'world', 'GET skills': 'edit',
+  'GET chat': 'chat', 'GET reports': 'reports', 'GET monitor': 'reports', 'POST monitor/seen': 'reports', 'POST monitor/pardon': 'ban', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET sects': 'world', 'GET skills': 'edit',
   // doing
   'POST mute': 'mute', 'POST ban': 'ban', 'POST signout': 'kick', 'POST chat/delete': 'chat', 'POST reports/close': 'reports',
   'POST announce': 'announce', 'POST move': 'move', 'POST edit': 'edit', 'POST skip/childhood': 'edit',

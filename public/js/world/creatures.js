@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
-import { addOrgans, maim, startDeath, tickDeath, clearDeath } from './deaths.js';
+import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
 import { sample, toWorld, PLACES, safeZoneAt } from '../data/world-layout.mjs';
 import { EVOLUTIONS, rollKillExp } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
@@ -190,7 +190,6 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (kind.beast) return makeBeast(kindId, level, x, y, z, extra);
     const stage = extra.stage ?? kind.body.stage ?? 0;
     const body = buildCharacter({ race: kind.body.race, form: kind.body.form, stage, look: { ...(kind.body.look || {}), size: kind.body.size || 1 } });
-    addOrgans(body.userData.rig); // (inside, for a deep cut to spill)
     joinCrowd(bakeCharacter(body));
     body.position.set(x, y, z);
     const h = body.userData.height;

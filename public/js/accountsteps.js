@@ -1,7 +1,10 @@
-// The steps between typing the password and entering the realm: the 2-step sign-in code, adding an
-// email (accounts from before it was required), confirming the email, and "Forgot password?".
+// The steps between typing the password and entering the realm: the 2-step sign-in code, the birth
+// date and the game's terms (accounts from before they were asked), the age check (12 and over),
+// adding an email (accounts from before it was required), confirming the email, and "Forgot password?".
 // They all show in the one panel #auth-step on the title screen.
 import * as api from './api.js';
+import { TERMS_VERSION, TERMS_DATE } from './data/terms.mjs';
+import { TOO_YOUNG } from './data/birthdate.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const codeInput = (value = '') => `<label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="${esc(value)}" required></label>`;
@@ -31,6 +34,8 @@ export function accountSteps({ el, show, enter }) {
   function next(r) {
     if (r.twofa) return askSignInCode(r);
     if (r.account.needsBirthdate) return askBirthdate(r);
+    if (r.account.tooYoung) return tooYoung();
+    if (r.account.needsTerms) return askTerms(r);
     if (r.account.needsEmail) return askEmail(r);
     if (r.account.mustVerify) return verifyNow(r);
     return enter(r);
@@ -56,6 +61,29 @@ export function accountSteps({ el, show, enter }) {
       <button class="gold-button" type="submit">Save</button>
       <button class="link-button" type="button" data-logout>Log out</button></form>`,
     async ({ birthdate }) => next({ ...r, account: (await api.setBirthdate(birthdate)).account }), { '[data-logout]': logOut });
+  }
+
+  // nobody under 12 plays (the server refuses too)
+  function tooYoung() {
+    render(`<h2>Not yet</h2><form novalidate>
+      <p class="hint">${esc(TOO_YOUNG)}</p>
+      <p class="error" role="alert"></p>
+      <button class="gold-button" type="submit">Log out</button></form>`, logOut);
+  }
+
+  // the game's terms and privacy policy: accepted at sign-up, and again whenever they change
+  function askTerms(r) {
+    render(`<h2>Game terms</h2><form novalidate>
+      <p class="hint">${r.account.termsVersion ? 'The game\'s terms have changed' : 'Before you play, please read the game\'s terms'} (version ${TERMS_VERSION}, ${esc(TERMS_DATE)}). They include the age rules, how to behave, the automatic bans for bad words, and what the game keeps about you.</p>
+      <p><button type="button" class="link-inline" data-terms="terms">Read the Terms and Regulations</button><br><button type="button" class="link-inline" data-terms="privacy">Read the Privacy Policy</button></p>
+      <label class="remember terms-ok"><input name="ok" type="checkbox"> <span>I have read and accept them. If I am 12 to 17, a parent or guardian agrees too.</span></label>
+      <p class="error" role="alert"></p>
+      <button class="gold-button" type="submit">Accept and play</button>
+      <button class="link-button" type="button" data-logout>Log out</button></form>`,
+    async ({ ok }) => {
+      if (ok === undefined) throw new Error('Tick the box to accept the terms, or log out.');
+      next({ ...r, account: (await api.acceptTerms(TERMS_VERSION)).account });
+    }, { '[data-logout]': logOut });
   }
 
   function askSignInCode(t) {
