@@ -28,6 +28,9 @@ function solidGround(x, z, region) {
   return null;
 }
 
+// where a monster homeland's portal stands in its town: in the south-east, between the outer houses
+// and the wall (see world/hometown.js)
+const HOME_PORTAL = [62, 50];
 // where the Central City's public portal stands, from the city's middle (metres; +z is south)
 export const GATE_PORTAL = { x: 40, z: CITY_R + 70 };
 
@@ -46,7 +49,7 @@ export function allPortals() {
   // (the Central City's, on Castle Hill beside the castle, is the castle's private portal: see
   // mayUsePrivate below; the city's public one stands outside its south gate, added last)
   for (const p of PLACES) {
-    const w = toWorld(p.px, p.py); const [ox, oz] = p.village ? [76, 0] : p.city ? [56, -52] : [40, 25];
+    const w = toWorld(p.px, p.py); const [ox, oz] = p.village ? [76, 0] : p.city ? [56, -52] : HOME_PORTAL;
     if (p.spawn) {
       const g = { x: Math.round(w.x + ox), z: Math.round(w.z + oz) }; // the city's ground is levelled
       list.push({ id: `portal${list.length}`, name: `${p.name} Castle Portal`, region: p.region, ...g, private: true });
