@@ -174,7 +174,6 @@ export function setSceneryQuality(q) {
 const TALLS = new Set(['pine', 'snowpine', 'oak', 'swamp', 'glow']);
 const TALL_FROM = 0.12;
 const wildGrowth = (x, z) => Math.min(1, Math.max(0, (landLevelAt(x, z) - 15) / 185));
-const SOLID = { pine: 0.45, snowpine: 0.45, oak: 0.7, dead: 0.3, swamp: 0.9, glow: 0.4, cactus: 0.4, young: 0.15, great: 3.2, bush: 0.4 };
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -301,19 +300,13 @@ export function scenery() {
         dummy.position.set(p.x, p.y - (kind === 'rock' ? sc * 0.3 : 0.1), p.z);
         dummy.rotation.set(kind === 'rock' ? rand() * 3 : 0, rand() * Math.PI * 2, kind === 'rock' ? rand() * 3 : 0);
         dummy.scale.set(sc * (kind === 'rock' ? 0.8 + rand() * 0.6 : 1), sc * (kind === 'rock' ? 0.6 : 0.85 + rand() * 0.3), sc);
-        // a great tree's roots are solid too: high up near the trunk they stop you, and further out,
-        // where they dip into the ground, you can climb over them
+        // a tree is solid as grown (trees.js footing): its trunk, and its stilt or buttress roots, which
+        // stop you high up near the trunk and further out, where they dip into the ground, you climb over
+        const foot = TREES.has(kind) && mesh.geometry.userData.solid;
         const roots = [];
-        if (kind === 'great') {
+        if (foot) {
           const ry = dummy.rotation.y, c = Math.cos(ry), sn = Math.sin(ry), sy = dummy.scale.y;
-          for (let k = 0; k < 7; k++) {
-            const a = (k / 7) * Math.PI * 2;
-            for (const r of [3.5, 4.2, 4.9]) {
-              const lx = Math.cos(a) * r, lz = Math.sin(a) * r;
-              const top = (1.2 - (r - 3) * 0.64 + 0.45 + (5.5 - r) * 0.12) * sy - 0.1;
-              roots.push({ x: p.x + (lx * c + lz * sn) * sc, z: p.z + (-lx * sn + lz * c) * sc, r: 0.45 * sc, y: p.y, height: top, step: true, kind: 'root' });
-            }
-          }
+          for (const [lx, lz, rr, top] of foot.roots) roots.push({ x: p.x + (lx * c + lz * sn) * sc, z: p.z + (-lx * sn + lz * c) * sc, r: rr * sc, y: p.y, height: top * sy - 0.1, step: true, kind: 'root' });
         }
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
@@ -324,17 +317,26 @@ export function scenery() {
           tint.setRGB(l * (1 + w), l * (1 + Math.abs(w) * 0.3), l * (1 - w));
         }
         mesh.setColorAt(i, tint);
-        const entry = SOLID[kind] ? { x: p.x, z: p.z, r: SOLID[kind] * sc } : kind === 'rock' && sc > 0.3 ? { x: p.x, z: p.z, r: sc * 0.8, y: p.y, step: true } : null; // every rock but pebbles is solid, and you can climb on it
+        let entry = null;
+        if (foot) entry = { x: p.x, z: p.z, r: foot.trunk * sc };
+        else if (kind === 'cactus') entry = { x: p.x, z: p.z, r: 0.6 * sc }; // (its arms too)
+        else if (kind === 'rock' && sc > 0.3) {
+          // every rock but pebbles is solid, as wide and as high as it lies turned (and you can climb on it)
+          const m = dummy.matrix.elements, R = 1.2; // (the lumpy stone reaches about 1.2 from its middle)
+          const wx = R * Math.hypot(m[0], m[4], m[8]), wz = R * Math.hypot(m[2], m[6], m[10]), top = dummy.position.y + R * Math.hypot(m[1], m[5], m[9]) * 0.85;
+          entry = { x: p.x, z: p.z, r: (wx + wz) * 0.45, y: p.y, height: Math.max(0.2, top - p.y), step: true };
+        }
         if (BREAKABLE[kind]) {
           // things you can break keep a link to their instance so they can be removed
           const e = entry || { x: p.x, z: p.z, r: 0 };
           solid.push(...roots); // (felled, the tree takes its roots with it)
-          Object.assign(e, { roots, kind, mesh, index: i, y: p.y, hp: BREAKABLE[kind].hp, key: spotKey(kind, p.x, p.z), height: kind === 'young' ? 3.5 * sc : BREAKABLE[kind].needs ? 5 * sc : 1.2 * sc });
+          // (as tall as it is drawn; standing on a hillside the trunk goes on down into the slope)
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          Object.assign(e, { roots, kind, mesh, index: i, y: p.y, hp: BREAKABLE[kind].hp, key: spotKey(kind, p.x, p.z), height: kind === 'reeds' ? 1.2 * sc : mesh.geometry.boundingBox.max.y * dummy.scale.y, sink: e.r + 2 });
           solid.push(e);
           p.ents = [e, ...roots];
         } else if (entry) {
-          entry.kind = kind;
-          entry.height = kind === 'rock' ? sc * 0.55 : 10 * sc;
+          entry.kind = kind; // (a rock)
           solid.push(entry);
           p.ents = [entry];
         }

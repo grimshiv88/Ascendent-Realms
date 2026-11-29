@@ -87,6 +87,8 @@ import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseCli
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
 const RUN = 8;
+const STEP = 0.2;      // the longest single step of movement checked against walls and trees (metres)
+const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster than anything goes)
 // how hard you push off the ground to jump (m/s): about 1.5 m high, up to 1.9 m with high agility
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
@@ -485,7 +487,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function blockedAt(x, z, r, y) {
     for (const e of colliders.near(x, z, r)) {
       if (e.r <= 0 || e.step || e.camOnly || e.kind === 'chest') continue;
-      if (e.y !== undefined && (y === undefined || y >= e.y + (e.height || 8) - 0.4 || y + 1.2 < e.y)) continue;
+      if (e.y !== undefined && (y === undefined || y >= e.y + (e.height || 8) - 0.4 || y + 1.2 < e.y - (e.sink || 0))) continue;
       if (Math.hypot(e.x - x, e.z - z) < e.r + r) return e;
     }
     return null;
@@ -2862,69 +2864,52 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     skillFx.spell(element, from, to);
     share({ k: 'spell', el: element, f: vec(from), t: vec(to), plain: true });
   }
-  // ---------- the city gates: the guards check your ID on the way in ----------
+  // ---------- the city line: the guards check your ID going in and out ----------
   // Everyone carries an ID, so the guards glance at it and wave you through, in and out, with no
   // ID screen. Only those they turn away are stopped: a monster at the Central City (or a player at
-  // a Monster City), and children leaving before their Ceremony. Arriving by waystone or portal
-  // needs no check.
-  const gate = { cleared: null, prev: null, asked: 0, out: false, leaving: false };
-  function checkGates(t) {
-    // the nearest city (the Central City, or a Monster City)
-    const city = sites.filter((s) => s.place.city && s.built?.gates).sort((a, b) => Math.hypot(pos.x - a.place.x, pos.z - a.place.z) - Math.hypot(pos.x - b.place.x, pos.z - b.place.z))[0];
-    if (!city) { gate.prev = null; return; }
-    const { x: cx, z: cz } = city.built.centre;
-    const d = Math.hypot(pos.x - cx, pos.z - cz);
-    if (gate.cleared === null) gate.cleared = d < CITY_R; // starting inside the city
-    if (d > CITY_R + 40) gate.cleared = false;
-    if (d < CITY_R - 30) gate.out = false; // back in town: leaving again means showing your ID again
-    const prev = gate.prev;
-    gate.prev = d;
-    // going out through the outer gate: the guards check your ID, and children may not leave at all
-    if (prev !== null && gate.cleared && !gate.out && prev < CITY_R - 1 && d >= CITY_R - 1 && d - prev < 3) {
-      if (!isChild(character)) {
-        gate.out = true;
-        if (t - gate.asked > 4) { gate.asked = t; say('Guard: "ID checked. Safe travels."', 'exp'); }
-        return;
-      }
-      const k = (CITY_R - 1.8) / d;
-      pos.x = cx + (pos.x - cx) * k; pos.z = cz + (pos.z - cz) * k;
-      gate.prev = CITY_R - 1.8;
-      autoWalk = false;
+  // a Monster City), and children leaving before their Ceremony. The line is the outer wall and,
+  // above it, an unseen wall in the sky all the way up: flying in or out (on a dragon, say) the
+  // guards on the wall check you just as at the gate, and those turned away can't fly past it.
+  // Arriving by waystone or portal crosses no line, so needs no check. An admin with any of their
+  // powers on goes where they like.
+  const gate = { asked: 0, city: null };
+  let lineCity = null;
+  // the walled city whose line is close enough to cross this frame (the Central City, a Monster City)
+  function cityLineNear() {
+    for (const s of sites) {
+      if (!s.place.city || !s.built?.gates) continue;
+      const c = s.built.centre, d = Math.hypot(pos.x - c.x, pos.z - c.z);
+      if (Math.abs(d - CITY_R) < 80) return s;
+    }
+    return null;
+  }
+  // after a step from (px, pz): did it cross the line, and may you?
+  function crossCityLine(px, pz, t) {
+    const { x: cx, z: cz } = lineCity.built.centre;
+    const d0 = Math.hypot(px - cx, pz - cz), d1 = Math.hypot(pos.x - cx, pos.z - cz);
+    if ((d0 < CITY_R) === (d1 < CITY_R)) return;
+    const city = lineCity.place, leaving = d1 >= CITY_R;
+    const monster = RACES[character.race].side === 'monster';
+    const ok = Object.values(powers).some(Boolean) || (leaving ? !isChild(character) : monster === !!city.monster);
+    const aloft = pos.y > groundAt(pos.x, pos.z, pos.y) + 4; // (over the wall, not through the gate)
+    if (ok) {
       if (t - gate.asked > 4) {
         gate.asked = t;
-        gate.city = city.place;
-        if (isChild(character)) { say('Guard: "Children stay inside the walls until their Ceremony."', 'hurt'); return; }
-        gate.leaving = true;
-        say('Guard: "Show your ID before you leave."', 'hurt');
-        onEvent?.('gate', { barred: false, monster: RACES[character.race].side === 'monster', city: city.place.name, leaving: true });
+        if (leaving) say(aloft ? 'A guard on the wall checks your ID: "Safe travels."' : 'Guard: "ID checked. Safe travels."', 'exp');
+        else say(aloft ? `A guard on the wall checks your ID: "Welcome to ${city.name}."` : `Guard: "ID checked. Welcome to ${city.name}."`, 'exp');
       }
       return;
     }
-    if (gate.cleared || prev === null || prev < CITY_R + 1 || d >= CITY_R + 1 || prev - d > 3) {
-      if (prev !== null && prev - d > 3 && d < CITY_R) gate.cleared = true; // came in by magic
-      return;
-    }
-    // at the gate: the guard checks your ID as you walk past, unless you are not allowed in
-    const monster = RACES[character.race].side === 'monster';
-    const barred = monster !== !!city.place.monster;
-    if (!barred) {
-      gate.cleared = true;
-      gate.city = city.place;
-      if (t - gate.asked > 4) { gate.asked = t; say(`Guard: "ID checked. Welcome to ${city.place.name}."`, 'exp'); }
-      return;
-    }
-    // turned away: back a step, and the guard says why
-    const k = (CITY_R + 1.6) / d;
+    // turned away: held on your own side of the line (sliding along it), and the guard says why
+    const k = (leaving ? CITY_R - 0.6 : CITY_R + 0.6) / Math.max(d1, 1e-3);
     pos.x = cx + (pos.x - cx) * k; pos.z = cz + (pos.z - cz) * k;
-    gate.prev = CITY_R + 1.6;
     autoWalk = false;
     if (t - gate.asked > 4) {
       gate.asked = t;
-      // monsters may not enter the Central City, and players may not enter a Monster City
-      gate.city = city.place;
-      gate.leaving = false;
-      say(barred ? (monster ? 'Guard: "Halt, monster! You may not enter."' : 'Guard: "Halt, outsider! This city is for monsters."') : 'Guard: "Halt! Show your ID."', 'hurt');
-      onEvent?.('gate', { barred, monster, city: city.place.name });
+      gate.city = city;
+      if (leaving) { say(aloft ? 'A guard shouts from the wall: "Children stay inside the walls until their Ceremony!"' : 'Guard: "Children stay inside the walls until their Ceremony."', 'hurt'); return; }
+      say(monster ? 'Guard: "Halt, monster! You may not enter."' : 'Guard: "Halt, outsider! This city is for monsters."', 'hurt');
+      onEvent?.('gate', { barred: true, monster, city: city.name });
     }
   }
   // ---------- the gates between a city's rings: the guards read your City Pass going in ----------
@@ -2997,17 +2982,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     ring.last = null;
     if (t - ring.warned > 4) { ring.warned = t; say(`Guards found you in the ${name} without a pass and walked you down to the gate checkpoint`, 'hurt'); }
   }
+  // the ID card shown at the gate: the guards only stop those they turn away, so it never opens the way
   function passGate() {
-    if (gate.leaving) {
-      gate.leaving = false;
-      if (isChild(character)) return false;
-      gate.out = true;
-      say(`Guard: "All in order. Safe travels."`, 'exp');
-      return true;
-    }
     const monster = RACES[character.race].side === 'monster';
     if (monster !== !!gate.city?.monster) return false;
-    gate.cleared = true;
     say(`Guard: "All in order. Welcome to ${gate.city?.name || 'Central City'}."`, 'exp');
     return true;
   }
@@ -3087,7 +3065,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return;
     }
     best.hp -= chop * (1 + str / 100); // stronger arms chop faster
-    floatText(best.hp > 0 ? 'Crack!' : '', new THREE.Vector3(best.x, best.y + best.height * 0.6, best.z), 'dmg');
+    floatText(best.hp > 0 ? 'Crack!' : '', new THREE.Vector3(best.x, best.y + Math.min(best.height * 0.6, 2), best.z), 'dmg');
     if (best.hp <= 0) {
       land.breakThing(best);
       for (const [id, min, max] of info.drops) {
@@ -3742,34 +3720,42 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (k >= 1) { rollT = -1; rolled = true; speedNow = Math.min(speedNow, target); }
     }
     if (speedNow > 0.01 && !feat) {
-      const px = pos.x, pz = pos.z;
-      pos.x += move.x * speedNow * dt;
-      pos.z += move.z * speedNow * dt;
-      // (flying a dragon or wyvern: over the trees, rocks and roofs, not through them)
-      const aloft = riding?.flying;
-      if (!aloft) pushOffFolk(pos, bodyR);
-      colliders.push(pos, bodyR, aloft ? (x, z) => sample(x, z, tmpS).h : null);
-      if (depth) {
-        // the cave walls: slide along them instead of walking in
-        const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
-        if (!open(pos.x, pos.z)) {
-          if (open(pos.x, pz)) pos.z = pz;
-          else if (open(px, pos.z)) pos.x = px;
-          else { pos.x = px; pos.z = pz; }
+      // Moved in short steps, each checked against everything solid: fast (sprinting, a slow frame,
+      // a dragon at full speed) you never jump past a wall or a tree in one step and out the far side
+      const aloft = riding?.flying; // (flying a dragon or wyvern: over the trees, rocks and roofs, not through them)
+      const tops = aloft ? (x, z) => sample(x, z, tmpS).h : null;
+      const go = speedNow * dt, steps = Math.min(MAX_STEPS, Math.ceil(go / STEP)), d = go / steps;
+      lineCity = cityLineNear();
+      for (let i = 0; i < steps; i++) {
+        const px = pos.x, pz = pos.z;
+        pos.x += move.x * d;
+        pos.z += move.z * d;
+        if (!aloft && i === steps - 1) pushOffFolk(pos, bodyR);
+        colliders.push(pos, bodyR, tops);
+        if (depth) {
+          // the cave walls: slide along them instead of walking in
+          const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
+          if (!open(pos.x, pos.z)) {
+            if (open(pos.x, pz)) pos.z = pz;
+            else if (open(px, pos.z)) pos.x = px;
+            else { pos.x = px; pos.z = pz; }
+          }
+        } else if (inside) {
+          // never out through the walls, whatever the colliders miss
+          inside.built.clampPos(pos);
+        } else {
+          pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
+          pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
+          // stairs and floors are solid from the side too: slide along them instead of walking or
+          // flying in (never when already inside one, so nothing can trap you)
+          if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
+            if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
+            else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
+            else { pos.x = px; pos.z = pz; }
+          }
+          if (lineCity) crossCityLine(px, pz, t);
         }
-      } else if (inside) {
-        // never out through the walls, whatever the colliders miss
-        inside.built.clampPos(pos);
-      } else {
-        pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
-        pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
-        // stairs and floors are solid from the side too: slide along them instead of walking or
-        // flying in (never when already inside one, so nothing can trap you)
-        if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
-          if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
-          else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
-          else { pos.x = px; pos.z = pz; }
-        }
+        if (pos.x === px && pos.z === pz) break; // (stopped dead: the rest of the way is blocked too)
       }
     }
 
@@ -4080,7 +4066,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     if (!depth && !inside) {
-      checkGates(t);
       checkInnerGates(t);
       keepToPass(t);
       // walk into a townsperson and they talk to you
@@ -4666,6 +4651,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
+    debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
     debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
     debugTalkParent() { for (const c of builtCities()) { const n = c.built.npcs.find((q) => q.kind === 'parent' && q.mine); if (n) { pos.set(n.x + 1, pos.y, n.z); talkTo(n); return true; } } return false; },

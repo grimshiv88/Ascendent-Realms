@@ -315,7 +315,7 @@ export function oakTree(seed = 1, tall = false) {
   }, r, V(0, tall ? 12.2 : 8, 0));
   // the flare of the roots at the foot
   for (let k = 0; k < 5; k++) { const a = k * 1.26 + r() * 0.4; B.tube([V(Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3), V(Math.cos(a) * 0.8, 0.25, Math.sin(a) * 0.8), V(Math.cos(a) * 1.25, -0.15, Math.sin(a) * 1.25)], 0.28, 0.08, 6, BARK); }
-  return B.geometry(tall ? 14 : 10, 4);
+  return footing(B.geometry(tall ? 14 : 10, 4), 0.75); // (the bole, leaning a little, and the flare of its roots)
 }
 export function pineTree(snowy = false, seed = 2, tall = false) {
   const B = new Builder(), r = rng(seed), H = 15.5;
@@ -349,7 +349,7 @@ export function pineTree(snowy = false, seed = 2, tall = false) {
   }
   // the leader at the very top
   for (let k = 0; k < 4; k++) { const a = k * 1.57; const col = B.col.set(snowy ? '#e8eef2' : '#7aa466'); B.card(V(0, H - 1.2, 0), V(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3), V(-Math.sin(a), 0, Math.cos(a)), 0.9, 1.6, 'needle', col.clone(), V(Math.cos(a), 0.6, Math.sin(a))); }
-  return B.geometry(H, 3, 0.022);
+  return footing(B.geometry(H, 3, 0.022), 0.55);
 }
 export function youngTree(seed = 3) {
   const B = new Builder(), r = rng(seed);
@@ -362,16 +362,19 @@ export function youngTree(seed = 3) {
     ],
     leaves: { from: 0, per: [4, 5, 4], start: 0.5, size: 0.62, kind: 'broad', color: '#8cba56' },
   }, r, V(0, 2.2, 0));
-  return B.geometry(3.2, 1.2, 0.06);
+  return footing(B.geometry(3.2, 1.2, 0.06), 0.15);
 }
 export function greatTree(seed = 4) {
   const B = new Builder(), r = rng(seed), bark = '#937a64';
   // the vast trunk, 24 m, and seven buttress roots (where the ground blocks you: see scenery.js)
   const trunk = path(V(0, 0, 0), V(0, 1, 0), 25, 10, 0, 0.03, r);
   B.tube(trunk, (t) => 3.2 - 1.6 * t + (t < 0.1 ? (0.1 - t) * 10 : 0), 0, 18, bark);
+  const roots = [];
   for (let k = 0; k < 7; k++) {
     const a = (k / 7) * Math.PI * 2;
     B.tube([V(Math.cos(a) * 1.5, 5, Math.sin(a) * 1.5), V(Math.cos(a) * 3, 2.2, Math.sin(a) * 3), V(Math.cos(a) * 4.4, 0.7, Math.sin(a) * 4.4), V(Math.cos(a) * 5.6, -0.3, Math.sin(a) * 5.6)], 1.25, 0.28, 8, bark);
+    // (solid where it is: high up near the trunk it stops you, further out you climb over it)
+    for (const d of [4.0, 4.6, 5.2]) roots.push([Math.cos(a) * d, Math.sin(a) * d, 0.7, rootTop(d, 3, 2.2, 4.4, 0.7, 5.6, -0.3) + 1.25 - 0.97 * (d - 1.5) / 4.1]);
   }
   // great limbs from the crown of the trunk, then branches and twigs
   B._mark = B.p.length;
@@ -390,7 +393,17 @@ export function greatTree(seed = 4) {
     // (grow() starts at the ground: lift this limb's vertices up onto the trunk)
     shiftFrom(B, V(Math.cos(a) * 1.2, y, Math.sin(a) * 1.2));
   }
-  return B.geometry(40, 14, 0.012);
+  return footing(B.geometry(40, 14, 0.012), 3.9, roots); // (the trunk flares to 4.2 m at the foot, 3.7 m a metre up)
+}
+// Where a tree is solid (see scenery.js): the trunk's radius over the height of a body, and the
+// stilt or buttress roots as [x, z, radius, top], all before the tree is scaled
+function footing(geo, trunk, roots = []) {
+  geo.userData.solid = { trunk, roots };
+  return geo;
+}
+// how high the middle of a root running out (d0, y0) -> (d1, y1) -> (d2, y2) is at d from the trunk
+function rootTop(d, d0, y0, d1, y1, d2, y2) {
+  return Math.max(0, d < d1 ? y0 + (y1 - y0) * (d - d0) / (d1 - d0) : y1 + (y2 - y1) * (d - d1) / (d2 - d1));
 }
 // move every vertex added since the last mark by `by` (to graft a grown limb onto a trunk)
 function shiftFrom(B, by) {
@@ -403,7 +416,12 @@ export function swampTree(seed = 5, tall = false) {
   // a fat, fluted trunk on stilt roots, arching limbs, and curtains of hanging leaves
   const H = tall ? 12 : 6.5;
   B.tube(path(V(0, 0, 0), V(0, 1, 0), H, 6, 0, 0.1, r), (t) => 1.0 - 0.55 * t, 0, 12, bark);
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + r() * 0.3; B.tube([V(Math.cos(a) * 0.6, 2.2, Math.sin(a) * 0.6), V(Math.cos(a) * 1.4, 1.0, Math.sin(a) * 1.4), V(Math.cos(a) * 2.0, -0.2, Math.sin(a) * 2.0)], 0.28, 0.1, 6, bark); }
+  const roots = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + r() * 0.3;
+    B.tube([V(Math.cos(a) * 0.6, 2.2, Math.sin(a) * 0.6), V(Math.cos(a) * 1.4, 1.0, Math.sin(a) * 1.4), V(Math.cos(a) * 2.0, -0.2, Math.sin(a) * 2.0)], 0.28, 0.1, 6, bark);
+    for (const d of [1.2, 1.55, 1.85]) roots.push([Math.cos(a) * d, Math.sin(a) * d, 0.3, rootTop(d, 0.6, 2.2, 1.4, 1.0, 2.0, -0.2) + 0.28 - 0.18 * (d - 0.6) / 1.4]);
+  }
   B._mark = B.p.length;
   for (let k = 0; k < 6; k++) {
     const a = k * 1.05 + r() * 0.4;
@@ -417,7 +435,7 @@ export function swampTree(seed = 5, tall = false) {
     }, r, V(0, 1.4, 0));
     shiftFrom(B, V(0, H - 0.9, 0));
   }
-  return B.geometry(H + 2.5, 5, 0.03);
+  return footing(B.geometry(H + 2.5, 5, 0.03), 1.05, roots);
 }
 export function glowTree(seed = 6, tall = false) {
   const B = new Builder(), r = rng(seed);
@@ -430,7 +448,7 @@ export function glowTree(seed = 6, tall = false) {
     ],
     leaves: { from: 1, per: [4, 7], start: 0.3, size: 1.15, kind: 'round', color: '#7fe0c0' },
   }, r, V(0, tall ? 13.5 : 8.5, 0));
-  return B.geometry(tall ? 16 : 11, 3.5);
+  return footing(B.geometry(tall ? 16 : 11, 3.5), 0.42);
 }
 export function deadTree(seed = 7) {
   const B = new Builder(), r = rng(seed);
@@ -442,7 +460,7 @@ export function deadTree(seed = 7) {
       { len: 0.5, thick: 0.6, segs: 3, up: 0, wob: 0.8, taper: 0.3, sides: 3 },
     ],
   }, r, V(0, 4, 0));
-  return B.geometry(5.5, 2.5, 0.02);
+  return footing(B.geometry(5.5, 2.5, 0.02), 0.4);
 }
 export function berryBush(seed = 8) {
   const B = new Builder(), r = rng(seed);
@@ -464,5 +482,5 @@ export function berryBush(seed = 8) {
     const a = r() * Math.PI * 2, d = 0.25 + r() * 0.45, c = V(Math.cos(a) * d, 0.35 + r() * 0.6, Math.sin(a) * d);
     for (let j = 0; j < bp.count; j++) B.vert(V(bp.getX(j), bp.getY(j), bp.getZ(j)).add(c), V(bn.getX(j), bn.getY(j), bn.getZ(j)), 0.2, 0.5, berry, 0.6);
   }
-  return B.geometry(1.4, 0.9, 0.05);
+  return footing(B.geometry(1.4, 0.9, 0.05), 0.4); // (you push through the twigs to its middle)
 }
