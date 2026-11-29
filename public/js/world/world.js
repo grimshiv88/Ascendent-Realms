@@ -34,7 +34,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -578,12 +578,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
-  let hiddenPlaces = null;
+  let hiddenPlaces = null, towns = null;
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
     if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    // a town's name goes on your map when you get there
+    towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
+    for (const p of towns) if (Math.abs(p.x - pos.x) < p.near && Math.abs(p.z - pos.z) < p.near && Math.hypot(p.x - pos.x, p.z - pos.z) < p.near && game.findTown(p.id)) say(`You have reached ${p.name}. Its name is on your map now.`, 'note');
     hiddenPlaces ||= [...allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, name: c.name, den: isDen(c) })), ...allSites().map((q) => ({ id: q.id, name: q.name, site: q })), ...allSeaCities().map((c) => ({ id: c.id, x: c.x, z: c.z, name: c.name, sea: true }))];
     for (const m of hiddenPlaces) {
       const at = m.site || m; // (a camp moves when it is beaten)

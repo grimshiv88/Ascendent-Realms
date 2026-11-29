@@ -3,14 +3,20 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { REGIONS, PLACES, RIVERS, LAKE, LAKES, SECTIONS, METRES_PER_PX, ORIGIN_PX, WILD_LANDS, wildLand, sample, sectionAt, noise1, toMap, frozenLake } from '../data/world-layout.mjs';
 
 const tmpS = {};
+// the continents' names: [region, map x, map y, name, letter size]
+export const LAND_NAMES = [['heart', 800, 268, 'The Verdant Heartland', 28], ['peaks', 790, 40, 'Dragon Peaks', 24], ['warrens', 230, 250, 'Ashen Wastes', 22],
+  ['fae', 1440, 150, 'The Fae Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]];
+// where a land's parts are named on the map ([name, map x, map y, dark?]); some are named elsewhere already
+export const sectionNames = () => SECTIONS.filter((sc) => sc.region !== 'fae' && sc.region !== 'frost' && sc.name !== 'Gloomhollow').map((sc) => ({ region: sc.region, name: sc.name, x: sc.px, y: sc.py + (sc.region === 'heart' ? sc.r * 0.45 : 22), dark: sc.biome === 'darkwood' }));
 
 let cache = null, cacheKey = null;
 
 // Paint the map ahead of time (while the game is idle), so the first time it opens is instant.
 // `known` is what this player's map shows: { lands: [region ids], isles: [{ id, name }] }, or null
 // for everything (the map draft page, and the admins). It is painted again only when that changes.
-export function warmWorldMap(known = null) {
-  const key = known ? `${[...known.lands].sort()}|${known.isles.map((q) => `${q.id}:${q.name}`).sort()}` : '*';
+// `labels`: false leaves every name and place mark off (the game's map adds its own on top).
+export function warmWorldMap(known = null, labels = true) {
+  const key = (labels ? '' : 'bare|') + (known ? `${[...known.lands].sort()}|${known.isles.map((q) => `${q.id}:${q.name}`).sort()}` : '*');
   if (cache && key === cacheKey) return;
   cache ||= document.createElement('canvas');
   cacheKey = key;
@@ -18,14 +24,14 @@ export function warmWorldMap(known = null) {
   cache.height = 2000;
   const c2 = cache.getContext('2d');
   c2.scale(2, 2);
-  paint(c2, 1600, 1000, known);
+  paint(c2, 1600, 1000, known, labels);
 }
 
 // Draws the map once and keeps it; `player` ({x, z, heading} in world metres) adds a marker.
 // `marks` ([{x, z, label}]) adds quest targets as glowing blue diamonds.
-export function drawWorldMap(cv, { player = null, marks = [], known = null } = {}) {
+export function drawWorldMap(cv, { player = null, marks = [], known = null, labels = true } = {}) {
   const ctx = cv.getContext('2d');
-  warmWorldMap(known); // (painted at twice the size so the map stays sharp when zoomed in)
+  warmWorldMap(known, labels); // (painted at twice the size so the map stays sharp when zoomed in)
   ctx.drawImage(cache, 0, 0, cv.width, cv.height);
   for (const m of marks) {
     const p = toMap(m.x, m.z);
@@ -54,7 +60,7 @@ export function drawWorldMap(cv, { player = null, marks = [], known = null } = {
   }
 }
 
-function paint(ctx, W, H, known) {
+function paint(ctx, W, H, known, labels) {
   // what this map shows: a land the player has not reached is open sea on it
   const has = (id) => !known || known.lands.includes(id);
   const isles = known ? known.isles.map((q) => ({ w: wildLand(q.id), name: q.name })).filter((q) => q.w) : WILD_LANDS.map((w) => ({ w, name: '' }));
@@ -232,6 +238,10 @@ function paint(ctx, W, H, known) {
   scatter('sun', 220, 20, (x, y) => dot(x, y, '#b08a4a'));
 
   // --- places ---
+  // A place's dot or star, and its name beside it. The names are kept off each other and off the
+  // other dots: each tries its usual side first, then the other sides (`boxes`: what is taken).
+  const boxes = [];
+  const clear = (q) => boxes.every((o) => q[0] > o[2] || q[2] < o[0] || q[1] > o[3] || q[3] < o[1]);
   function marker(x, y, label, opts = {}) {
     if (opts.star) {
       ctx.fillStyle = '#f5c84c'; ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 1.5; ctx.beginPath();
@@ -241,9 +251,17 @@ function paint(ctx, W, H, known) {
       ctx.fillStyle = opts.color || '#8a1f1a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x, y, (opts.size || 15) < 13 ? 4 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    ctx.font = `${opts.bold ? 700 : 500} ${opts.size || 15}px Cinzel, Georgia, serif`;
-    ctx.textAlign = opts.align || 'left'; ctx.textBaseline = 'middle';
-    const tx = x + (opts.align === 'right' ? -12 : opts.align === 'center' ? 0 : 12), ty = y + (opts.dy || 0);
+    const size = opts.size || 15, gap = opts.star ? 16 : 12;
+    ctx.font = `${opts.bold ? 700 : 500} ${size}px Cinzel, Georgia, serif`;
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(label).width, h = size * 0.5 + 1;
+    const sides = { left: [x + gap, y, 'left'], right: [x - gap, y, 'right'], below: [x, y + size + 3, 'center'], above: [x, y - size - 3, 'center'] };
+    const first = opts.align === 'right' ? 'right' : opts.align === 'center' ? ((opts.dy || 0) < 0 ? 'above' : 'below') : 'left';
+    const box = ([tx, ty, al]) => { const x0 = al === 'left' ? tx : al === 'right' ? tx - w : tx - w / 2; return [x0 - 2, ty - h, x0 + w + 2, ty + h]; };
+    const side = [first, 'left', 'right', 'below', 'above'].find((k) => clear(box(sides[k]))) || first;
+    const [tx, ty, al] = sides[side];
+    boxes.push(box(sides[side]));
+    ctx.textAlign = al;
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(245,235,205,0.9)'; ctx.strokeText(label, tx, ty);
     ctx.fillStyle = '#2a1c0c'; ctx.fillText(label, tx, ty);
   }
@@ -253,17 +271,15 @@ function paint(ctx, W, H, known) {
     ctx.fillStyle = '#5a3a14'; ctx.fillText(text.toUpperCase(), x, y);
   }
 
+  if (labels) { // (the game's own map writes the names itself, by how far in you have zoomed: see mapview.js)
   // section names, small and slanted
   ctx.font = 'italic 600 12px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const sc of SECTIONS) {
+  for (const sc of sectionNames()) {
     if (!has(sc.region)) continue;
-    if (sc.region === 'fae' || sc.region === 'frost' || sc.name === 'Gloomhollow') continue; // named elsewhere already
-    const y = sc.py + (sc.region === 'heart' ? sc.r * 0.45 : 22);
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,235,205,0.8)'; ctx.strokeText(sc.name, sc.px, y);
-    ctx.fillStyle = sc.biome === 'darkwood' ? '#2a1a10' : '#6a4a20'; ctx.fillText(sc.name, sc.px, y);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,235,205,0.8)'; ctx.strokeText(sc.name, sc.x, sc.y);
+    ctx.fillStyle = sc.dark ? '#2a1a10' : '#6a4a20'; ctx.fillText(sc.name, sc.x, sc.y);
   }
-  for (const [id, x, y, text, size] of [['heart', 800, 268, 'The Verdant Heartland', 28], ['peaks', 790, 40, 'Dragon Peaks', 24], ['warrens', 230, 250, 'Ashen Wastes', 22],
-    ['fae', 1440, 150, 'The Fae Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]]) if (has(id)) regionLabel(x, y, text, size);
+  for (const [id, x, y, text, size] of LAND_NAMES) if (has(id)) regionLabel(x, y, text, size);
   // an uncharted land carries the name its finder gave it (none until it is charted)
   for (const { w, name } of isles) if (name) regionLabel(w.px, w.py - w.r * w.stretch[1] - (w.kind === 'continent' ? 14 : 9), name, w.kind === 'continent' ? 16 : 11);
   if (known) {
@@ -285,7 +301,11 @@ function paint(ctx, W, H, known) {
     marsh: { color: '#8a1f1a', align: 'right' },
   };
   const VILLAGE = { color: '#5a3a14', size: 11 };
-  for (const p of PLACES) if (has(p.region)) marker(p.px, p.py, LABEL[p.id]?.label || p.name, LABEL[p.id] || (p.village ? { ...VILLAGE, color: p.summit ? '#7a6a5a' : VILLAGE.color } : {}));
+  // (the great places first, so they keep their usual side)
+  const shown = PLACES.filter((p) => has(p.region));
+  for (const p of shown) boxes.push([p.px - 7, p.py - 7, p.px + 7, p.py + 7]);
+  for (const p of [...shown].sort((a, b) => !!a.village - !!b.village)) marker(p.px, p.py, LABEL[p.id]?.label || p.name, LABEL[p.id] || (p.village ? { ...VILLAGE, color: p.summit ? '#7a6a5a' : VILLAGE.color } : {}));
+  }
 
   // the great beasts' lairs (data/beasts.mjs): dragons, wyverns and the Spirit King
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

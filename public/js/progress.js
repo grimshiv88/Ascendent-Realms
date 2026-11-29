@@ -881,6 +881,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Discovery (data/discovery.mjs). Each answers true the first time only.
     findLand(region) { if (c.found.lands.includes(region)) return false; c.found.lands.push(region); changed('found'); return true; },
     findIsle(id) { if (c.found.isles[id]) return false; c.found.isles[id] = 1; changed('found'); return true; },
+    findTown(id) { if (c.found.towns[id]) return false; c.found.towns[id] = 1; changed('found'); return true; },
     findSite(id) { if (c.found.sites[id]) return false; c.found.sites[id] = 1; changed('found'); return true; },
     forgetSite(id) { if (c.found.sites[id]) { delete c.found.sites[id]; changed('found'); } }, // (a beaten camp packs up and moves away)
     // the Guild's Cartographer draws every place you found onto your map; returns how many were new
