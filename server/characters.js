@@ -170,10 +170,10 @@ async function fall(accountId) {
   return { ok: true, kept: keep };
 }
 
-// An admin changed this character after the game loaded it: the game must load it again instead of
-// saving its older copy over the change
+// The character was changed after the game loaded it (by an admin, or by its player on the website):
+// the game must load it again instead of saving its older copy over the change
 const staleCopy = (character, p) => ((character.adminRev || 0) > (Number(p?.adminRev) || 0)
-  ? { error: 'Your character was changed by the game\'s owner. Loading it again...', reload: true } : null);
+  ? { error: 'Your character was changed outside this window. Loading it again...', reload: true } : null);
 
 async function saveLocation(accountId, loc) {
   const character = await load(accountId);

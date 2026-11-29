@@ -348,6 +348,37 @@ app.post('/api/presence/leave', requireAccount, answer((body, acc) => presence.l
 
 app.post('/api/report', requireAccount, answer((body, acc) => admin.report(acc, body)));
 
+// The companion website (public/site): your own profile and achievements, and the Support Team's
+// messages. Support stays open to an account that is banned or hasn't confirmed its email yet,
+// since those are things a player writes to Support about.
+const site = require('./site');
+const support = require('./support');
+async function requireSignedIn(req, res, next) {
+  req.account = await auth.accountRow(bearer(req));
+  if (!req.account) return res.status(401).json({ error: 'Not signed in.' });
+  next();
+}
+app.get('/api/site/me', requireAccount, answer((body, acc) => site.me(acc)));
+app.get('/api/support', requireSignedIn, answer((body, acc) => support.list(acc)));
+app.get('/api/support/thread', requireSignedIn, async (req, res) => {
+  const r = await support.read(req.account, req.query || {});
+  res.status(r.error ? 404 : 200).json(r);
+});
+for (const [route, fn] of [['new', support.open], ['reply', support.reply], ['close', support.close]]) {
+  app.post(`/api/support/${route}`, requireSignedIn, answer((body, acc) => fn(acc, body)));
+}
+// the bag on the website: selling to the shop, and trade offers between friends (server/offers.js)
+const offers = require('./offers');
+app.get('/api/site/bag', requireAccount, answer((body, acc) => offers.bag(acc)));
+app.post('/api/site/sell', requireAccount, answer((body, acc) => offers.sell(acc, body)));
+app.get('/api/site/offers', requireAccount, answer((body, acc) => offers.list(acc)));
+app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action === 'send' ? offers.send(acc, body) : offers.answer(acc, body))));
+// orders for Blacksmiths and Farmers, and the townsfolk's daily orders (server/orders.js)
+const orders = require('./orders');
+app.get('/api/site/orders', requireAccount, answer((body, acc) => orders.list(acc)));
+app.post('/api/site/orders', requireAccount, answer((body, acc) => orders.act(acc, body)));
+app.post('/api/support/appeal', answer((body) => support.appeal(body)));
+
 app.post('/api/signout', async (req, res) => {
   await auth.signOut(bearer(req));
   res.json({ ok: true });

@@ -398,7 +398,7 @@ async function twofaOff(row, { password }) {
 }
 
 module.exports = {
-  shownEmail, hasEmail, mustVerify, banned, hashPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
+  shownEmail, hasEmail, mustVerify, banned, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
   makeCode, useCode, ticketRow, hideEmail,
   sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff,
 };
