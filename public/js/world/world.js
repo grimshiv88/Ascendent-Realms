@@ -259,6 +259,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.gainCoins(coins);
       say(`${title} is beaten! You take the treasure: +${money(coins)}${s.kind === 'camp' ? '. The warband will strike camp and move on' : ''}`, 'exp');
       onEvent?.('chest', { coins, items: loot.items.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`) });
+      onEvent?.('cleared', { what: s.kind === 'tower' ? 'tower' : 'den' });
     };
     if (s.kind === 'tower') {
       const T = s.theme;
@@ -1154,6 +1155,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!v || !villageCleared(v)) return;
     mobVillages.get(v.id)?.built.unlock();
     say(`${villageName(v)} is beaten! Its chest is open to you`, 'exp');
+    onEvent?.('cleared', { what: 'den' });
   }
   function openVillageChest(e) {
     const q = mobVillages.get(e.village);
@@ -1297,6 +1299,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           game.clearCave(cave.id);
           say('The boss is beaten! Its chest is open to you', 'exp');
           onEvent?.('cave-boss', { name: cave.name });
+          onEvent?.('cleared', { what: 'den' });
         };
         for (let k = 0; k < 2; k++) creatures.spawnAt(T.kinds[0], lvl, ...spots(k), { keep: true, depth: true });
         return;
@@ -3848,7 +3851,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Stand when you press H with no mount (horseGuide, gone once you get there or own a mount)
   let journeyGuide = null, horseGuide = null;
   // pillars of light over the places you marked on the world map (markbeams.js)
-  const markBeams = createMarkBeams(scene, () => !!inside || !!depth);
+  const markBeams = createMarkBeams(scene, () => !!inside || !!depth, () => pos);
   function setGuide(at) {
     journeyGuide = at || null;
     if (!horseGuide) showGuide(journeyGuide);
@@ -3889,6 +3892,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rebuildAvatar,
     setGuide,
     setMarkBeams: (list) => markBeams.set(list),
+    // the nearest living boss close to you (a Warden, a chief, a cave boss, a dragon...), for the bar
+    // at the top of the screen: within 40 m, or 120 m for one in the air
+    nearBoss() {
+      let best = null, bd = Infinity;
+      for (const m of creatures?.list || []) {
+        if (m.dead || m.hp <= 0 || !(m.boss || m.chief || m.kind.beast?.king)) continue;
+        const d = Math.hypot(m.x - pos.x, m.y - pos.y, m.z - pos.z);
+        if (d < (m.kind.beast ? 120 : 40) && d < bd) { bd = d; best = m; }
+      }
+      return best && { id: best, name: best.title || best.kind.name, level: best.level, hp: best.hp, maxHp: best.maxHp };
+    },
     // for the tutorial's arrow: where you stand, which way the camera looks, and whether you are
     // indoors or down a cave (the arrow points outside the world then)
     guideView: () => ({ x: pos.x, z: pos.z, yaw, inside: !!inside, depth: !!depth }),
@@ -3947,6 +3961,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
     },
     showOthers: (list) => others.show(list),
+    // the game's server refused a move (further than anyone could go): back where it has you
+    putBack(x, y, z) { pos.set(x, y, z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true; },
     moveOther: (m) => others.move(m),
     // ---------- the Colosseum (see arenaui.js) ----------
     // the other fighter, for your blows to find; a fighter is kept on the sand during a fight

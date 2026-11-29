@@ -6,6 +6,11 @@
 // Lighter blows can take a hand or a forearm off without killing (maim).
 import * as THREE from 'three';
 
+// Blood and wounds are for players 14 and over (data/birthdate.mjs GORE_AGE): for younger ones
+// no wound, no blood and no cut-off hand is ever made, and bodies just fall.
+export const gore = { on: true };
+export const setGore = (on) => { gore.on = !!on; };
+
 export const CORPSE_SECS = 600; // an animal's body left alone rots away after 10 minutes
 // a monster's body dissolves after 3 minutes of real time (by the clock, so it holds even while
 // the game is slow, paused or in the background)
@@ -81,21 +86,6 @@ const pool = () => {
 };
 const flat = (r, m) => { const g = new THREE.CircleGeometry(r, 18); g.rotateX(-Math.PI / 2); return new THREE.Mesh(g, m); };
 
-// The organs inside a humanoid monster's body (hidden in the torso, there to spill from a deep cut)
-export function addOrgans(rig) {
-  if (!rig?.spine || !rig.torsoLen || rig.organs) return;
-  const H = rig.H || 1.6, tl = rig.torsoLen, g = new THREE.Group();
-  const o = (rx, ry, rz, c, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat('organ' + c, c, { roughness: 0.35 })); m.scale.set(rx * H, ry * H, rz * H); m.position.set(x * H, y * tl, z * H); g.add(m); return m; };
-  o(0.035, 0.07, 0.04, '#b0505a', -0.035, 0.72, 0); o(0.035, 0.07, 0.04, '#b0505a', 0.035, 0.72, 0); // lungs
-  o(0.022, 0.026, 0.02, '#7a1018', -0.008, 0.68, 0.015);                                            // heart
-  o(0.05, 0.025, 0.035, '#5a1a14', 0.02, 0.5, 0.01);                                                  // liver
-  o(0.03, 0.022, 0.025, '#c08a7a', -0.025, 0.47, 0.01);                                               // stomach
-  for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.018 * H, 0.008 * H, 6, 12), mat('gut', '#d08a8a', { roughness: 0.35 })); t.position.set(((i % 3) - 1) * 0.02 * H, (0.22 + (i % 2) * 0.08) * tl, 0.005 * H); t.rotation.set(1.2, i, 0.4); g.add(t); } // intestines
-  g.visible = false; // inside the body; shown only when spilled
-  rig.spine.add(g);
-  rig.organs = g;
-}
-
 // clone a body's materials, so tinting this one (burning, freezing) leaves the others alone
 function ownMaterials(body) {
   if (body.userData.ownMats) return;
@@ -127,7 +117,7 @@ function detach(part, scene) {
 // a solid cut (a blade, at least a sixth of its health) has a chance to take a hand off
 export function maim(m, how, dmg, scene) {
   const rig = m.body.userData.rig;
-  if (!rig?.arms || !['slash', 'wind'].includes(how) || dmg < m.maxHp / 6 || Math.random() > 0.3) return null;
+  if (!gore.on || !rig?.arms || !['slash', 'wind'].includes(how) || dmg < m.maxHp / 6 || Math.random() > 0.3) return null;
   const arm = rig.arms.find((a) => !a.lost);
   if (!arm) return null;
   arm.lost = true;
@@ -272,14 +262,17 @@ export function startDeath(m, how, scene, { strong = false } = {}) {
   if (style === 'slash' || style === 'wind' || style === 'pierce' || style === 'bleed') {
     // a weapon kill leaves the body whole, lying where it fell, with the wound where the blow landed
     // (a long gash for a blade, cuts for the wind, a deep hole for a stab) and blood pooling under it
-    const count = style === 'wind' ? 3 : 1;
-    for (let i = 0; i < count; i++) wound(m, style, scene, { strong, i });
-    D.pool = at(pool(), -Math.sin(m.heading) * 0.35 * H, -Math.cos(m.heading) * 0.35 * H, 0.04);
-    D.poolR = (style === 'bleed' ? 0.36 : strong ? 0.26 : 0.2) * H;
+    // (for a player under 14 the body just falls: no wound, no blood)
+    if (gore.on) {
+      const count = style === 'wind' ? 3 : 1;
+      for (let i = 0; i < count; i++) wound(m, style, scene, { strong, i });
+      D.pool = at(pool(), -Math.sin(m.heading) * 0.35 * H, -Math.cos(m.heading) * 0.35 * H, 0.04);
+      D.poolR = (style === 'bleed' ? 0.36 : strong ? 0.26 : 0.2) * H;
+    }
   } else if (style === 'stone') {
     const spear = new THREE.Mesh(new THREE.ConeGeometry(0.12 * H, 1.6 * H, 6), mat('stone', '#7a7266'));
     spear.rotation.z = 0.35; at(spear, 0, 0, 0.6 * H);
-    D.pool = at(flat(0.05, blood())); D.poolR = 0.4 * H;
+    if (gore.on) { D.pool = at(flat(0.05, blood())); D.poolR = 0.4 * H; }
   } else if (style === 'crack') {
     const crack = flat(0.05, mat('crack', '#0a0806', { polygonOffset: true, polygonOffsetFactor: -3 }));
     crack.scale.z = 0.35; D.crack = at(crack);
@@ -421,7 +414,7 @@ function dissolve(objs, k) {
 // and blood pooling under it.
 export function animalWounds(m, how, scene) {
   const p = m.body.userData.beast;
-  if (!p?.body) return;
+  if (!gore.on || !p?.body) return;
   const stab = how === 'pierce' || how === 'bleed';
   const hits = Math.max(1, Math.min(4, m.hitCount || 1));
   m.body.updateWorldMatrix(true, true);
