@@ -6,10 +6,14 @@
 // The listening is the browser's own speech recognition (best in Chrome and Edge; Safari has it
 // too; Firefox does not). It is separate from voice chat: it works without joining it, at any age,
 // and what you say for a command is never sent to other players.
+// Commands can be said in English or in Arabic as spoken in the Emirates (the panel's language
+// buttons): Arabic listens as ar-AE, and the words are in data/voicecmd-ar.mjs.
 import { parseCommand, cleanPetName, ORDER_HELP, KIND_WORDS, PET_NAME_MAX } from './data/voicecmd.mjs';
+import { HELP_AR, KIND_NAME_AR } from './data/voicecmd-ar.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const ON_KEY = 'ar.voicecmd.on';
+const LANG_KEY = 'ar.voicecmd.lang';
 const Recognition = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition || null) : null;
 export const voiceCommandsSupported = () => !!Recognition;
 // Inside the claude.ai preview page the browser's own listening is blocked, so the page's
@@ -35,6 +39,11 @@ export function createVoiceCommands(root, hooks) {
   const canListen = () => !!(dictation || Recognition);
   let dictOff = null; // (unsubscribes from the dictation events)
   let on = false, rec = null, party = false, partyAt = 0, heard = '', did = '', restartT = null, failed = 0;
+  // the language listened for: 'en' or 'ar' (Emirati). Arabic asks for ar-AE, and plain Arabic
+  // where ar-AE is not offered.
+  let lang = 'en', arCode = 'ar-AE';
+  try { lang = localStorage.getItem(LANG_KEY) || (/^ar\b/i.test(navigator.language || '') ? 'ar' : 'en'); } catch { /* private window */ }
+  const speechLang = () => (lang === 'ar' ? arCode : /^ar\b/i.test(navigator.language || '') ? 'en-US' : navigator.language || 'en-US');
 
   function petLine() {
     const p = hooks.pet();
@@ -43,18 +52,32 @@ export function createVoiceCommands(root, hooks) {
     return `<label class="vc-name">Your ${esc(p.name.toLowerCase())}'s name
       <input type="text" maxlength="${PET_NAME_MAX}" value="${esc(name)}" placeholder="${esc(p.name.split(' ').pop())}" data-item="${esc(p.item || '')}" autocomplete="off" spellcheck="false">
       <button type="button" data-act="name">Save</button></label>
-      <p class="vc-hint">It also answers to "${esc(p.name.split(' ').pop().toLowerCase())}".</p>`;
+      <p class="vc-hint">It also answers to "${esc(kindOf(p))}"${KIND_NAME_AR[kindOf(p)] ? ` (${esc(KIND_NAME_AR[kindOf(p)])})` : ''}.</p>`;
   }
+  const kindOf = (p) => p.name.split(' ').pop().toLowerCase();
   function draw() {
-    const help = Object.entries(ORDER_HELP).map(([k, v]) => `<li><b>${k === 'back' ? 'come back' : k}</b>: ${esc(v)}</li>`).join('');
+    const ar = lang === 'ar';
+    const help = ar
+      ? HELP_AR.map(([k, v]) => `<li><b>${esc(k)}</b>: ${esc(v)}</li>`).join('')
+      : Object.entries(ORDER_HELP).map(([k, v]) => `<li><b>${k === 'back' ? 'come back' : k}</b>: ${esc(v)}</li>`).join('');
+    const mode = ar
+      ? (party ? 'في القروب: قول اسم حيوانك أول ("تنين، اهجم")، واسم المهارة أو التعويذة بروحه.' : 'بروحك: "اهجم"، "رد"، أو اسم أي مهارة أو تعويذة.')
+      : (party ? 'In a party: say your pet\'s name first ("Ignis, attack"), and a skill or spell name on its own.' : 'On your own: "attack", "come back", or any skill or spell name works.');
+    const tip = ar
+      ? 'قول الأمر بعد اسمه: "تنين، ضو"، "تنين، اهجم الذيب"، "تنين، انطر". المهارات والتعويذات: قول اسمها بالعربي ("كرة نار"، "ضربة رعد") أو بالإنجليزي. التعويذات تنطلق من العصا اللي في يدك.'
+      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the wolf", "Ignis, stay". Skills and spells: just say the name. Spells are cast from the staff in your hand.';
     panel.innerHTML = `
       <div class="vc-head"><b>Voice commands</b><button type="button" data-act="close" aria-label="Close">✕</button></div>
       ${canListen() ? `<button type="button" class="vc-switch" data-act="switch" aria-pressed="${on}">${on ? 'Listening: on' : 'Listening: off'}</button>` : '<p class="vc-hint">This browser can\'t listen for commands. Use Chrome or Edge (or Safari).</p>'}
-      <p class="vc-mode">${party ? 'In a party: say your pet\'s name first ("Ignis, attack"), and a skill or spell name on its own.' : 'On your own: "attack", "come back", or any skill or spell name works.'}</p>
-      ${heard ? `<p class="vc-heard">Heard: “${esc(heard)}”${did ? ` <span>→ ${esc(did)}</span>` : ''}</p>` : ''}
+      <div class="vc-lang" role="group" aria-label="Language">
+        <button type="button" data-act="lang" data-lang="en" aria-pressed="${!ar}">English</button>
+        <button type="button" data-act="lang" data-lang="ar" aria-pressed="${ar}" lang="ar">عربي (إماراتي)</button>
+      </div>
+      <p class="vc-mode" dir="auto"${ar ? ' lang="ar"' : ''}>${esc(mode)}</p>
+      ${heard ? `<p class="vc-heard" dir="auto">Heard: “<bdi>${esc(heard)}</bdi>”${did ? ` <span>→ ${esc(did)}</span>` : ''}</p>` : ''}
       ${petLine()}
-      <ul class="vc-help">${help}</ul>
-      <p class="vc-hint">Say a pet's order after its name: "Dragon, breathe fire", "Ignis, attack the wolf", "Ignis, stay". Skills and spells: just say the name. Spells are cast from the staff in your hand.</p>`;
+      <ul class="vc-help"${ar ? ' dir="rtl" lang="ar"' : ''}>${help}</ul>
+      <p class="vc-hint" dir="auto"${ar ? ' lang="ar"' : ''}>${esc(tip)}</p>`;
   }
   function show(v) {
     btn.classList.toggle('on', on);
@@ -106,7 +129,8 @@ export function createVoiceCommands(root, hooks) {
         d.onState(({ state, reason }) => {
           rec = state === 'idle' ? null : d;
           if (state === 'idle' && on) {
-            if (reason === 'not_granted' || reason === 'unavailable') { hooks.say('Voice commands need your microphone. Allow dictation for this page, then switch them on again', 'hurt'); stop(true); }
+            if (reason === 'unavailable' && lang === 'ar') noArabic();
+            else if (reason === 'not_granted' || reason === 'unavailable') { hooks.say('Voice commands need your microphone. Allow dictation for this page, then switch them on again', 'hurt'); stop(true); }
             else if (reason === 'viewer_stopped' || reason === 'time_limit') stop(true);
             else waitForClick(); // (hidden, a hiccup: listen again at the next click)
           }
@@ -116,8 +140,18 @@ export function createVoiceCommands(root, hooks) {
       dictOff = () => offs.forEach((f) => f());
     }
     rec = d;
-    d.start().catch((e) => { if (e?.code === 'not_granted' || e?.code === 'unavailable') { hooks.say('Voice commands need your microphone. Allow dictation for this page, then switch them on again', 'hurt'); stop(true); } });
+    d.start(lang === 'ar' ? { language: arCode } : undefined).catch((e) => {
+      if (e?.code === 'unavailable' && lang === 'ar') noArabic();
+      else if (e?.code === 'not_granted' || e?.code === 'unavailable') { hooks.say('Voice commands need your microphone. Allow dictation for this page, then switch them on again', 'hurt'); stop(true); }
+    });
     show();
+  }
+  // Emirati Arabic is not offered here: fall back to plain Arabic (it needs one more tap to start)
+  function noArabic() {
+    if (!on) return; // (the start's refusal and its state change both tell us)
+    if (arCode === 'ar-AE') { arCode = 'ar'; hooks.say('Emirati Arabic listening is not offered here, so plain Arabic is used. Tap Listening to start again', 'note'); }
+    else hooks.say('Arabic listening is not offered in this browser. Switch the language to English', 'hurt');
+    stop(true);
   }
   function waitForClick() {
     const again = () => { window.removeEventListener('pointerdown', again, true); if (on && !rec) startDictation(); };
@@ -127,7 +161,7 @@ export function createVoiceCommands(root, hooks) {
     if (dictation) { startDictation(); return; }
     if (!Recognition || rec) return;
     const r = new Recognition();
-    r.lang = navigator.language || 'en-US';
+    r.lang = speechLang();
     r.continuous = true;
     r.interimResults = false;
     r.maxAlternatives = 1;
@@ -140,7 +174,8 @@ export function createVoiceCommands(root, hooks) {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         hooks.say('Voice commands need your microphone. Allow it for this site in your browser, then switch them on again', 'hurt');
         stop(true);
-      } else if (e.error === 'network') { failed++; }
+      } else if (e.error === 'language-not-supported' && lang === 'ar') { noArabic(); }
+      else if (e.error === 'network') { failed++; }
     };
     // the browser stops listening after a while of quiet; it starts again while commands are on
     r.onend = () => {
@@ -176,12 +211,26 @@ export function createVoiceCommands(root, hooks) {
     hooks.say(party ? 'Voice commands on. In a party, say your pet\'s name first, or a skill or spell name on its own' : 'Voice commands on. Say your pet\'s name and an order, or a skill or spell name', 'exp');
   }
 
+  // a new language: listening starts again in it (straight from this click, as the page's dictation needs)
+  function setLang(l) {
+    if (l === lang) return;
+    lang = l;
+    try { localStorage.setItem(LANG_KEY, l); } catch { /* private window */ }
+    if (on && rec) {
+      if (rec === dictation) { dictation.stop().catch(() => {}); startDictation(); }
+      else try { rec.stop(); } catch { /* it starts again from onend, in the new language */ }
+    }
+    hooks.say(l === 'ar' ? 'الأوامر الصوتية بالعربي (إماراتي)' : 'Voice commands in English', 'note');
+    draw();
+  }
+
   btn.addEventListener('click', () => { const open = panel.hidden; if (open) hooks.onOpen?.(); show(open); });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     if (b.dataset.act === 'close') show(false);
     if (b.dataset.act === 'switch') toggle();
+    if (b.dataset.act === 'lang') setLang(b.dataset.lang);
     if (b.dataset.act === 'name') {
       const input = panel.querySelector('.vc-name input');
       const raw = input.value.trim();
