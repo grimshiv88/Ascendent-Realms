@@ -178,6 +178,7 @@ function buildAscent(at) {
   const sealSolids = [];
   for (let x = -DOOR + 0.6; x <= DOOR - 0.6 + 0.01; x += 1.2) sealSolids.push({ x: cx + x, z: cz + HALL_R + 0.6, r: 0.8, kind: 'wall', built: true, y: F, height: DOOR_H });
   B.g.position.set(cx, F, cz);
+  B.g.name = 'tower-of-ascent';
 
   const walk = solidFloors(cx, F, cz, P + steps + 2, B.floors, B.ramps);
   const toWorld = (x, z) => ({ x: cx + x, z: cz + z });

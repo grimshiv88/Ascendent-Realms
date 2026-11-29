@@ -10,7 +10,7 @@
 // you are carried out to the door. Leaving the tower (at the Climbing Stone) ends it too.
 //
 // The highest floor each climber has reached goes on the Climbers' Board for the whole realm.
-import { placesWithPositions } from './world-layout.mjs';
+import { placesWithPositions, addClearing } from './world-layout.mjs';
 
 export const ASCENT_NAME = 'Tower of Ascent';
 // where it stands: this far from the Central City's middle, at this angle (x = sin a, z = cos a;
@@ -36,6 +36,7 @@ export function ascentPlace() {
   if (!city) return null;
   return { x: city.x + Math.sin(ASCENT.a) * ASCENT.r, z: city.z + Math.cos(ASCENT.a) * ASCENT.r };
 }
+{ const at = ascentPlace(); if (at) addClearing({ ...at, r: GROUNDS_R }); } // (no trees on its grounds)
 export const nearAscent = (x, z, r = GROUNDS_R, at = ascentPlace()) => !!at && Math.hypot(x - at.x, z - at.z) < r;
 
 // ---------- the floors ----------
