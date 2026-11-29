@@ -113,3 +113,64 @@ test('the profile reads achievements from what the account has done, and keeps t
   assert.deepEqual(later.earned, after.earned);
   assert.equal(later.facts.level, 0);
 });
+
+test('selling from the website bag, and a trade offer between friends', { skip }, async () => {
+  const { st_ayla: ayla, st_bram: bram, st_owner: owner } = who;
+  const ids = {};
+  await db.run("UPDATE accounts SET banned_until = 0 WHERE username = 'st_bram'");
+  for (const n of ['st_ayla', 'st_bram']) ids[n] = (await db.get('SELECT id FROM accounts WHERE username = ?', n)).id;
+  const sword = { id: 'iron_sword', n: 1, uid: 'gtest1', plus: 2 };
+  const worn = { id: 'iron_sword', n: 1, uid: 'gtest2' };
+  const make = (name, coins, inventory, equipped = {}) => db.run('INSERT INTO characters (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data',
+    ids[name], JSON.stringify({ name, race: 'human', cls: 'warrior', level: 5, coins, stats: {}, inventory, equipped }));
+  await make('st_ayla', 100, [sword, worn, { id: 'iron_ore', n: 6 }, { id: 'dawn_book', n: 1 }], { weapon: 'gtest2' });
+  await make('st_bram', 500, []);
+  const read = async (name) => JSON.parse((await db.get('SELECT data FROM characters WHERE account_id = ?', ids[name])).data);
+
+  // the bag shows what a shop pays; worn and bound things can't be sold
+  const bag = await call('/api/site/bag', { token: ayla });
+  assert.equal(bag.items.length, 4);
+  const ore = bag.items.find((e) => e.id === 'iron_ore');
+  assert.match((await call('/api/site/sell', { token: ayla, body: { id: 'iron_sword', uid: 'gtest2' } })).error, /Take it off/);
+  assert.match((await call('/api/site/sell', { token: ayla, body: { id: 'dawn_book', n: 1 } })).error, /can't be sold/);
+  assert.match((await call('/api/site/sell', { token: ayla, body: { id: 'iron_ore', n: 7 } })).error, /don't have/);
+  const sold = await call('/api/site/sell', { token: ayla, body: { id: 'iron_ore', n: 2 } });
+  assert.equal(sold.earned, ore.price * 2);
+  assert.equal(sold.coins, 100 + ore.price * 2);
+  assert.equal((await read('st_ayla')).adminRev, 1);
+  // not while the character is in the world
+  await db.run("INSERT INTO presence (account_id, name, x, y, z, at) VALUES (?, 'st_ayla', 0, 0, 0, ?) ON CONFLICT (account_id) DO UPDATE SET at = excluded.at", ids.st_ayla, Date.now());
+  assert.match((await call('/api/site/sell', { token: ayla, body: { id: 'iron_ore', n: 1 } })).error, /in the game/);
+  await db.run('DELETE FROM presence WHERE account_id = ?', ids.st_ayla);
+
+  // offers go to friends only
+  const offer = { action: 'send', to: 'st_bram', items: [{ id: 'iron_sword', uid: 'gtest1', n: 1 }, { id: 'iron_ore', n: 3 }], coins: 10, ask: 200 };
+  assert.match((await call('/api/site/offers', { token: ayla, body: offer })).error, /friends/);
+  await db.run('INSERT INTO friends (a, b, requested_by, accepted) VALUES (?, ?, ?, 1)', Math.min(ids.st_ayla, ids.st_bram), Math.max(ids.st_ayla, ids.st_bram), ids.st_ayla);
+  assert.match((await call('/api/site/offers', { token: ayla, body: { ...offer, items: [{ id: 'iron_sword', uid: 'gtest2', n: 1 }] } })).error, /Take off/);
+  const sent = await call('/api/site/offers', { token: ayla, body: offer });
+  assert.equal(sent.outgoing.length, 1, sent.error);
+  const id = sent.outgoing[0].id;
+  assert.equal((await call('/api/site/me', { token: bram })).waiting.trades, 1);
+  const seen = await call('/api/site/offers', { token: bram });
+  assert.deepEqual([seen.incoming[0].with, seen.incoming[0].ask, seen.incoming[0].items[0].plus], ['st_ayla', 200, 2]);
+  // nobody else can answer it, and the sender can't accept their own
+  assert.match((await call('/api/site/offers', { token: owner, body: { action: 'accept', id } })).error, /no longer open/);
+  assert.match((await call('/api/site/offers', { token: ayla, body: { action: 'accept', id } })).error, /no longer open/);
+  const done = await call('/api/site/offers', { token: bram, body: { action: 'accept', id } });
+  assert.equal(done.past[0].state, 'accepted', done.error);
+  const [a, b] = [await read('st_ayla'), await read('st_bram')];
+  assert.equal(a.coins, sold.coins - 10 + 200);
+  assert.equal(b.coins, 500 + 10 - 200);
+  assert.deepEqual(a.inventory.map((e) => [e.id, e.n]), [['iron_sword', 1], ['iron_ore', 1], ['dawn_book', 1]]);
+  assert.deepEqual(b.inventory, [sword, { id: 'iron_ore', n: 3 }]);
+  assert.equal(b.adminRev, 1);
+  // it can't be accepted twice
+  assert.match((await call('/api/site/offers', { token: bram, body: { action: 'accept', id } })).error, /no longer open/);
+  // an offer whose goods are gone lapses instead of moving anything
+  const again = await call('/api/site/offers', { token: ayla, body: { action: 'send', to: 'st_bram', items: [{ id: 'iron_ore', n: 1 }], coins: 0, ask: 0 } });
+  await make('st_ayla', 5, []);
+  const lapsed = await call('/api/site/offers', { token: bram, body: { action: 'accept', id: again.outgoing[0].id } });
+  assert.match(lapsed.lapsed, /no longer has/);
+  assert.equal((await read('st_bram')).inventory.length, 2);
+});

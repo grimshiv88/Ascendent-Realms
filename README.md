@@ -42,6 +42,9 @@ The age comes from the birth date given at sign-up. `VOICE_AGE_CHECK=id` makes v
 `/site/` is the game's website, outside the game: a search over every weapon, armour, item, skill, spell, race, class, creature, person, place and control (built from the game's own rules in `public/js/data`, so it never falls behind), with the trailer on its front page. Signed in with their game account, players see their profile and achievements, chat, answer friend requests and Colosseum challenges, and write to the Support Team.
 
 - **Support:** the owner (`ADMIN_EMAILS`) reads and answers every message on the same Support page, signed in with their own account. On the Admin Board the owner can tick **Answer Support messages** for another admin. With emails on, the owner is told of new messages (at most one email every 10 minutes) and a player is told when they are answered. A banned player can send one appeal from the sign-in page.
+- **Phones first:** five tabs along the bottom (Codex, Activity, Bag, Chat, Profile), and it can be added to an iPhone's Home Screen like an app.
+- **Bag and trade offers:** a player sells from their bag for the shop's price, and sends a friend an offer (things and coins, for a price or as a gift) that moves all at once when accepted (`server/offers.js`, limits in `public/js/data/offers.mjs`). Selling and accepting are refused while that character is in the world.
+- **Activity:** everything waiting for an answer, the keepers' announcement, how your offers went and which friends are in the realm.
 - **What it never shows:** what a race evolves into or a class advances into, Unique Skills, cults and the Dark Side, and the Monster Kings' powers. `test/codex.test.js` checks this.
 - **Tests:** `node --test` (set `DATABASE_URL` to an empty test database to run the Support and profile tests too).
 

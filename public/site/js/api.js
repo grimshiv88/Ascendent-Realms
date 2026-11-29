@@ -53,7 +53,7 @@ export const session = {
       if (e.status === 403) {
         // signed in, but not let into the game (email not confirmed, or banned): Support still works
         const who = await api('me').catch(() => null);
-        this.set(who ? { limited: e.message, account: { username: who.account.username }, waiting: { invitations: 0, support: 0 } } : null);
+        this.set(who ? { limited: e.message, account: { username: who.account.username }, waiting: {} } : null);
       } else if (e.status !== 401) this.set(this.me); // the server is away: keep what is known
     }
     return this.me;

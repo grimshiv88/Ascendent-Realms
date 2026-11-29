@@ -3,6 +3,7 @@
 const db = require('./db');
 const staff = require('./staff');
 const support = require('./support');
+const offers = require('./offers');
 const characters = require('./characters');
 const A = require('../public/js/data/achievements.mjs');
 const { canAnswer } = require('../public/js/data/support.mjs');
@@ -44,7 +45,7 @@ async function me(acc, now = Date.now()) {
     } : null,
     record: { wins: held.wins, losses: arena?.losses || 0, cups: held.cups },
     facts, earned,
-    waiting: { invitations, support: await support.waiting(acc) },
+    waiting: { invitations, support: await support.waiting(acc), trades: await offers.waiting(id, now) },
   };
 }
 

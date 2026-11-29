@@ -343,6 +343,12 @@ app.get('/api/support/thread', requireSignedIn, async (req, res) => {
 for (const [route, fn] of [['new', support.open], ['reply', support.reply], ['close', support.close]]) {
   app.post(`/api/support/${route}`, requireSignedIn, answer((body, acc) => fn(acc, body)));
 }
+// the bag on the website: selling to the shop, and trade offers between friends (server/offers.js)
+const offers = require('./offers');
+app.get('/api/site/bag', requireAccount, answer((body, acc) => offers.bag(acc)));
+app.post('/api/site/sell', requireAccount, answer((body, acc) => offers.sell(acc, body)));
+app.get('/api/site/offers', requireAccount, answer((body, acc) => offers.list(acc)));
+app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action === 'send' ? offers.send(acc, body) : offers.answer(acc, body))));
 app.post('/api/support/appeal', answer((body) => support.appeal(body)));
 
 app.post('/api/signout', async (req, res) => {

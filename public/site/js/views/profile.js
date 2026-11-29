@@ -46,6 +46,8 @@ function achievements(me) {
 const sheet = (me) => [
   h('p.quiet', null, `${me.account.username}, in the realm since ${day(me.account.joined)}`,
     me.account.adminBoard ? [' · ', h('a', { href: '../admin.html' }, 'Admin Board')] : null),
+  h('p.home-actions', null, h('a.button.small.quiet', { href: address('invitations') }, 'Invitations'), h('a.button.small.quiet', { href: address('support') }, 'Support Team'),
+    h('button.button.small.quiet', { type: 'button', on: { click: () => session.signOut() } }, 'Sign out')),
   character(me.character),
   h('section.record', null, h('h2', null, 'Colosseum'),
     h('div.figures', null, figure(number(me.record.wins), 'Duels won'), figure(number(me.record.losses), 'Duels lost'), figure(number(me.record.cups), 'Championships')),

@@ -10,14 +10,19 @@ const PAGES = {
   signin: () => import('./views/signin.js'),
   profile: () => import('./views/profile.js'),
   chat: () => import('./views/chat.js'),
+  activity: () => import('./views/activity.js'),
+  bag: () => import('./views/bag.js'),
   invitations: () => import('./views/invitations.js'),
   support: () => import('./views/support.js'),
 };
-const NAV = [['codex', 'Codex'], ['profile', 'Profile'], ['chat', 'Chat'], ['invitations', 'Invitations'], ['support', 'Support']];
+// the bar across the top on wide screens; phones get the five tabs along the bottom (in index.html)
+const NAV = [['codex', 'Codex'], ['activity', 'Activity'], ['bag', 'Bag'], ['chat', 'Chat'], ['profile', 'Profile'], ['support', 'Support']];
+// pages reached from another page light that page's tab
+const UNDER = { invitations: 'activity', support: 'profile' };
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
-const menuButton = document.getElementById('menu-button');
+const tabbar = document.getElementById('tabbar');
 const topSearch = document.getElementById('top-search');
 const topQ = document.getElementById('top-q');
 
@@ -57,27 +62,33 @@ async function show() {
   if (document.activeElement && document.activeElement !== document.body && !view.contains(document.activeElement)) view.focus({ preventScroll: true });
 }
 
-// the bar: which page is marked, the small search box (everywhere but the pages with their own), the menu
+// the bars: which page is marked, and the small search box (everywhere but the pages with their own)
 function mark(at) {
   document.title = `${current?.title?.() || 'Codex'} · Ascendant Realms`.replace(/^Codex · /, 'Codex of ');
-  for (const a of nav.querySelectorAll('a[data-page]')) {
-    if (a.dataset.page === at.page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  for (const bar of [nav, tabbar]) {
+    const shown = [...bar.querySelectorAll('a[data-page]')];
+    // the tab of the page itself, or of the page it is reached from where the bar has no tab for it
+    const lit = shown.some((a) => a.dataset.page === at.page) ? at.page : UNDER[at.page];
+    for (const a of shown) { if (a.dataset.page === lit) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   }
   topSearch.hidden = at.page === '' || (at.page === 'codex' && !at.parts.length);
-  closeMenu();
 }
 function drawNav(me) {
-  const waiting = { invitations: me?.waiting?.invitations || 0, support: me?.waiting?.support || 0 };
+  const w = me?.waiting || {};
+  const waiting = { activity: (w.invitations || 0) + (w.trades || 0), support: w.support || 0 };
   fill(nav, 
     ...NAV.map(([page, name]) => h('a', { href: address(page), 'data-page': page }, name,
       waiting[page] ? h('span.count', { title: `${waiting[page]} waiting` }, String(waiting[page])) : null)),
     me ? h('button.nav-user', { type: 'button', title: 'Sign out', on: { click: () => session.signOut() } }, me.account.username, h('span.nav-out', null, 'Sign out'))
       : h('a.nav-signin', { href: address('signin'), 'data-page': 'signin' }, 'Sign in'),
   );
+  // the bottom tabs: Activity carries everything that waits (Support has no tab of its own there)
+  const all = waiting.activity + waiting.support;
+  const tab = tabbar.querySelector('[data-page="activity"]');
+  tab.querySelector('.count')?.remove();
+  if (all) tab.append(h('span.count', { title: `${all} waiting` }, String(all)));
   mark(readAddress());
 }
-const closeMenu = () => { nav.classList.remove('open'); menuButton.setAttribute('aria-expanded', 'false'); };
-menuButton.addEventListener('click', () => menuButton.setAttribute('aria-expanded', String(nav.classList.toggle('open'))));
 topSearch.addEventListener('submit', (e) => {
   e.preventDefault();
   location.hash = address('codex', [], { q: topQ.value.trim() });

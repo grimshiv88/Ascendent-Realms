@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -294,6 +294,24 @@ CREATE TABLE IF NOT EXISTS support_messages (
   at         BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS support_messages_thread ON support_messages (thread_id, id);
+-- trade offers sent between friends from the website (see server/offers.js). state: open, accepted,
+-- declined, cancelled, or lapsed (the sender no longer had what was offered)
+CREATE TABLE IF NOT EXISTS trade_offers (
+  id         SERIAL PRIMARY KEY,
+  from_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  to_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  from_name  TEXT NOT NULL,
+  to_name    TEXT NOT NULL,
+  give       TEXT NOT NULL,
+  give_coins BIGINT NOT NULL DEFAULT 0,
+  ask_coins  BIGINT NOT NULL DEFAULT 0,
+  state      TEXT NOT NULL DEFAULT 'open',
+  at         BIGINT NOT NULL,
+  until_at   BIGINT NOT NULL,
+  done_at    BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS trade_offers_to ON trade_offers (to_id, state);
+CREATE INDEX IF NOT EXISTS trade_offers_from ON trade_offers (from_id, state);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
