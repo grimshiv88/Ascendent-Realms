@@ -26,8 +26,19 @@ function wordScore(w, e) {
   return 0;
 }
 
+const byName = (a, b) => a.e.name.localeCompare(b.e.name);
+// things with no rank, level or price come after those that have one
+const by = (get, dir = 1) => (a, b) => ((get(a.e) == null) - (get(b.e) == null)) || dir * ((get(a.e) ?? 0) - (get(b.e) ?? 0)) || byName(a, b);
+const rank = (e) => e.rank?.order;
+export const SORTS = {
+  name: byName,
+  'rank-low': by(rank), rank: by(rank, -1),
+  type: (a, b) => a.e.kind.localeCompare(b.e.kind) || by(rank)(a, b),
+  level: by((e) => e.level), price: by((e) => e.price), 'price-high': by((e) => e.price, -1),
+};
+
 // The entries that answer `q`, best first. `cat` narrows to one category. With no question, the
-// category's entries in the order given by `sort`.
+// category's entries in the order given by `sort` (a key of SORTS; anything else is best first).
 export function search(entries, q, { cat = null, sort = 'best' } = {}) {
   const asked = words(q || '');
   const whole = asked.join(' ');
@@ -46,8 +57,6 @@ export function search(entries, q, { cat = null, sort = 'best' } = {}) {
     if (whole && e.nameWords.join(' ') === whole) score += 100;
     out.push({ e, score });
   }
-  const byName = (a, b) => a.e.name.localeCompare(b.e.name);
-  const byRank = (a, b) => (b.e.rank?.order ?? -1) - (a.e.rank?.order ?? -1) || byName(a, b);
-  out.sort(sort === 'name' ? byName : sort === 'rank' ? byRank : (a, b) => b.score - a.score || a.e.name.length - b.e.name.length || byName(a, b));
+  out.sort(SORTS[sort] || ((a, b) => b.score - a.score || a.e.name.length - b.e.name.length || byName(a, b)));
   return out.map((r) => r.e);
 }
