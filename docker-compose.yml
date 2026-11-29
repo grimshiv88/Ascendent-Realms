@@ -1,0 +1,35 @@
+# The game on your own server: the game itself, and Caddy in front of it (it gets the HTTPS
+# certificate for your domain by itself and passes the live connection through).
+# Set the settings in a file called .env next to this one (copy deploy/env.example), then:
+#   docker compose up -d --build
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+      TRUST_PROXY: "1"
+    expose:
+      - "3000"
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    depends_on: [game]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, for example play.ascendantrealms.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

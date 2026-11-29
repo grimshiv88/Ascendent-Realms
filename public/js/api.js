@@ -7,7 +7,9 @@ import * as P from './data/citypass.mjs';
 import { setServerNow } from './data/clock.mjs';
 import * as uniqueData from './data/unique.mjs';
 import { moveToNewWorld } from './data/world-layout.mjs';
-import { checkBirthdate, ageOf } from './data/birthdate.mjs';
+import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birthdate.mjs';
+import { TERMS_VERSION } from './data/terms.mjs';
+import { checkText } from './data/social.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -47,10 +49,14 @@ async function request(path, { method = 'GET', body } = {}) {
     try { again = sessionStorage.getItem('ar.verify-reload') === '1'; sessionStorage.setItem('ar.verify-reload', '1'); } catch { /* blocked */ }
     if (!again) location.reload();
   }
-  // the game's owner changed this character after it was loaded: load it again instead of saving over the change
-  if (res.status === 409 && data.reload) {
+  // the game's owner changed this character after it was loaded: the game takes the change in where you
+  // stand (main.js adminTake) instead of saving its older copy over it
+  if (res.status === 409 && data.adminChanged) window.dispatchEvent(new Event('ar-admin-change'));
+  // the game's terms changed (or the age rules stop this account) while playing: back to the title
+  // screen, which asks for them (once, so a refusal can't loop)
+  if (res.status === 403 && (data.needsTerms || data.tooYoung) && path !== 'api/me') {
     let again = false;
-    try { again = Date.now() - (Number(sessionStorage.getItem('ar.admin-reload')) || 0) < 15000; sessionStorage.setItem('ar.admin-reload', String(Date.now())); } catch { /* blocked */ }
+    try { again = sessionStorage.getItem('ar.terms-reload') === '1'; sessionStorage.setItem('ar.terms-reload', '1'); } catch { /* blocked */ }
     if (!again) location.reload();
   }
   // banned while playing: back to the title screen, where signing in shows why
@@ -62,6 +68,8 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 let adminRev = 0;
+// which of the owner's changes this game has taken in (the server says when there is a newer one)
+export const adminRevision = () => adminRev;
 
 // ---------- private cloud saves ----------
 // Inside the private preview page, accounts, characters and land are also kept in the page's own
@@ -175,6 +183,7 @@ const previewAccount = (a) => ({
   email: realEmail(a), username: a.username, character: a.character, emailVerified: !!a.verified, needsEmail: !realEmail(a),
   mustVerify: !realEmail(a) || (!a.verified && !a.welcomed), twofa: a.twofa || null, mail: true, preview: true,
   birthdate: a.birthdate || null, age: ageOf(a.birthdate), needsBirthdate: !a.birthdate, keys: a.keys || null, tutorialDone: !!a.tutorialDone,
+  ...ageRules(a.birthdate), termsVersion: a.terms || 0, needsTerms: (a.terms || 0) < TERMS_VERSION,
 });
 
 // Authenticator-app codes (TOTP, the same as server/totp.js), for the preview
@@ -217,19 +226,22 @@ const preview = {
     email = email.toLowerCase();
     return this.accounts().some((a) => a !== me && a.email !== me?.email && (a.email.toLowerCase() === email || (a.mail || '').toLowerCase() === email));
   },
-  async signUp({ email, password, username, remember, country, birthdate }) {
+  async signUp({ email, password, username, remember, country, birthdate, terms }) {
     email = (email || '').trim(); username = username.trim();
     if (!email) throw new Error('Please enter your email. It is needed to confirm your account and to get it back if you forget your password.');
     if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
     if (password.length < 8) throw new Error('Your password needs at least 8 characters.');
     if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) throw new Error('Usernames are 3 to 16 letters, numbers or underscores.');
+    if (checkText(username).words.length) throw new Error('Please choose a username without bad words.');
     const born = checkBirthdate(birthdate);
     if (born.error) throw new Error(born.error);
+    if (ageOf(born.date) < MIN_AGE) throw new Error(TOO_YOUNG);
+    if (Number(terms) !== TERMS_VERSION) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
     const list = this.accounts();
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
     const digest = await sha256(password);
-    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date };
+    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now() };
     list.push(acc);
     this.save(list, acc);
     token.set(`preview:${email}`, remember);
@@ -413,6 +425,14 @@ export async function setBirthdate(birthdate) {
   return request('api/birthdate', { method: 'POST', body: { birthdate } });
 }
 
+// the game's terms and privacy policy were read and accepted (data/terms.mjs)
+export async function acceptTerms(version) {
+  if (await isPreviewMode()) return updatePreviewAccount((acc) => { acc.terms = version; acc.termsAt = Date.now(); return { ok: true, account: previewAccount(acc) }; });
+  const r = await request('api/terms', { method: 'POST', body: { version } });
+  try { sessionStorage.removeItem('ar.terms-reload'); } catch { /* blocked */ }
+  return r;
+}
+
 // the tutorial for new players was finished or skipped: it isn't shown again on this account
 export async function setTutorialDone() {
   if (await isPreviewMode()) return updatePreviewAccount((acc) => { acc.tutorialDone = true; return { ok: true }; });
@@ -521,6 +541,13 @@ export async function resume() {
     token.remove(); // the session ended on the server
     return null;
   }
+}
+
+// The character as the server has it now, after the game's owner changed it (null: none any more).
+// Asking also moves adminRevision on, so the game's next saves are taken.
+export async function freshCharacter() {
+  if (await isPreviewMode()) return null;
+  return (await request('api/me')).account?.character || null;
 }
 
 export async function signOut() {
@@ -878,10 +905,11 @@ export async function landPrepareMany(list, how = 'flatten') {
 export async function landBuild(body) {
   if (await isPreviewMode()) {
     const BM = await import('./data/building.mjs');
+    const { knownOf } = await import('./data/discoveries.mjs');
     return previewLand.run((plots, acc, spend) => {
       const mine = plots.filter((p) => p.owner === acc.character.name);
       for (const p of mine) p.pieces ||= [];
-      const r = BM.applyBuild(mine, body, acc.character.cls, Date.now());
+      const r = BM.applyBuild(mine, body, acc.character.cls, Date.now(), knownOf(acc.character));
       if (r.error) throw new Error(r.error);
       spend(r.cost);
       for (const [k, pieces] of r.byPlot) mine.find((q) => `${q.ix},${q.iz}` === k).pieces = pieces;
@@ -1472,6 +1500,8 @@ export async function presence(spot) {
   if (await isPreviewMode()) return { players: [], preview: true };
   return request('api/presence', { method: 'POST', body: spot });
 }
+// The sign-in token, for the live connection to the game's own server (see live.js)
+export const liveToken = () => token.get();
 // For admins: everyone in the world right now, and where they are
 export async function onlineNow() {
   if (await isPreviewMode()) return { players: [] };
@@ -1486,6 +1516,12 @@ export async function presenceLeave() {
 export async function voicePass() {
   if (await isPreviewMode()) throw new Error('Voice chat works on the live game only, not in this preview.');
   return request('api/voice/pass', { method: 'POST', body: {} });
+}
+
+// what you said in voice chat, written down by the browser, checked for bad words (a strong one bans you)
+export async function voiceHeard(text) {
+  if (await isPreviewMode()) return { ok: true };
+  return request('api/voice/heard', { method: 'POST', body: { text } });
 }
 
 // ---------- the Colosseum: duels and the Weekly Championship (see server/arena.js) ----------

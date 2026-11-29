@@ -1,6 +1,7 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { RACES } from './data/game-data.mjs';
 import { sharedNotices } from './notices.js';
+import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
@@ -22,6 +23,9 @@ import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
+import { renderHarbour, harbourAct } from './harbourui.js';
+import { renderJobs, cityName } from './jobsui.js';
+import { JOB_OFFICE_ID, JOBS, WATCH_REACH } from './data/jobs.mjs';
 import { depositById, BANK_ID, bankPlace } from './data/economy.mjs';
 import { caveById } from './data/depths.mjs';
 import { portalFee, portalKm, portalLevel, portalShut } from './data/portals.mjs';
@@ -70,6 +74,8 @@ import { UNDYING_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge } from './data/life.mjs'
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
 import { renderFamily } from './familyui.js';
+import { renderPets } from './petsui.js';
+import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
 import { piecesCost } from './data/building.mjs';
@@ -77,6 +83,9 @@ import { money, moneyWords } from './data/money.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
+import { openTerms } from './termsview.js';
+import { TERMS_VERSION } from './data/terms.mjs';
+import { setGore } from './world/deaths.js';
 import { createTrade } from './tradeui.js';
 
 paintCloudBanks();
@@ -166,6 +175,7 @@ let keysTimer = 0;
 const sendKeys = (k) => { clearTimeout(keysTimer); keysTimer = setTimeout(() => api.saveKeys(k).catch(() => {}), 800); };
 function enterRealm({ account }) {
   myAccount = account;
+  setGore(account.gore); // (blood and wounds only for players 14 and over)
   useAccountKeys(account.keys, sendKeys);
   return cloudTransition(async () => {
     if (account.character) loading.step('self', 0);
@@ -207,6 +217,10 @@ let arena = null; // the Colosseum (see arenaui.js)
 let tutorial = null; // the guide for new players, while it runs (see tutorial.js)
 let journey = null; // a newcomer's first journey: goals with arrows and notices (see journey.js)
 let presenceOn = false; // (the loop that shows other players runs once, whatever world is current)
+let adminTake = null; // takes in a change the game's owner made to the character playing now (see startGame)
+let adminHintAt = 0;
+// a save refused for being older than the owner's change (api.js)
+window.addEventListener('ar-admin-change', () => adminTake?.());
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
@@ -252,6 +266,7 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    level: () => character?.level,
   };
   // what lifts your City Pass besides birth and level (see data/citypass.mjs): houses you own, a crown
   const passPerks = () => {
@@ -312,6 +327,40 @@ function startGame(character) {
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
     },
   });
+
+  // ---------- the game's owner changed you on the admin board ----------
+  // No reload: the change is taken in where you stand. A beam of light comes down round you, a message
+  // says what changed, and you play on. The server says there is a change in its presence replies, at
+  // once through Realtime when that is on (live.js), and by refusing a save that is older than it.
+  let adminTaking = false;
+  const bodyOf = (ch) => JSON.stringify([ch.race, ch.form, ch.stage || 0, ch.look || {}, Math.floor(ageOf(ch))]);
+  adminTake = async () => {
+    if (adminTaking || !world) return;
+    adminTaking = true;
+    const seen = api.adminRevision();
+    try {
+      const fresh = await api.freshCharacter();
+      if (!fresh) { location.reload(); return; } // (the character is gone: back to the title screen)
+      if ((Number(fresh.adminRev) || 0) <= seen) return;
+      const notes = (fresh.adminNotes || []).filter((n) => n.rev > seen);
+      const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
+      const healed = fresh.hp == null || fresh.hp >= 1e6;
+      // what is fresher here than in the server's copy stays: where you stand (unless you were moved),
+      // SP and hunger, and HP and tiredness (unless you were healed)
+      const keep = ['sp', 'hunger', ...(moved ? [] : ['location']), ...(healed ? [] : ['hp', 'fatigue'])];
+      const bodyWas = bodyOf(character);
+      game.replace(fresh, keep);
+      if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();
+      if (moved) world.moveTo(fresh.location.x, fresh.location.z);
+      ui.uniqueTier = uniqueTier(character.level);
+      drawSkillBar();
+      // (a change with no note was made by the player themselves on the website: no beam for that)
+      if (!notes.length) { world.say('Your character was changed outside this window (on the website).', 'note'); return; }
+      world.blessing();
+      const said = notes.map((n) => n.text).filter(Boolean).join('; ');
+      world.say(`The game's owner changed your character${said ? `: ${said}` : ''}`, 'area');
+    } catch (e) { console.warn('admin change', e); } finally { adminTaking = false; }
+  };
 
   // ---------- not enough coins: "Insufficient funds" in the middle of the screen ----------
   let fundsTimer = null;
@@ -762,6 +811,7 @@ function startGame(character) {
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
+    else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree });
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
@@ -798,7 +848,9 @@ function startGame(character) {
     else if (name === 'trade' && trade) trade.render(overlay);
     else if (name === 'bank' && ui.bankCity) renderBank(overlay, game, { city: ui.bankCity, info: ui.bankInfo, tab: ui.bankTab, message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy, wells: ui.wells || [] });
     else if (name === 'derrick' && ui.well) renderDerrick(overlay, ui.well, { message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
+    else if (name === 'harbour' && ui.harbour) renderHarbour(overlay, game, ui.harbour, { out: world?.boatOut(), message: ui.harbourMsg || '', bad: ui.harbourBad });
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
+    else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, message: ui.estateMsg || '', busy: ui.estateBusy });
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
@@ -821,6 +873,7 @@ function startGame(character) {
     if (name === 'trade') trade?.opened();
     if (name === 'cult') { ui.cultMsg = ''; loadCult(); }
     if (name === 'family') { ui.familyMsg = ''; loadFamily(); }
+    if (name === 'pets') { ui.petMsg = ''; ui.petFree = null; }
     if (name === 'rankings') {
       ui.top = null;
       game.saveNow();
@@ -835,7 +888,44 @@ function startGame(character) {
   // The screen turns grey at once with the news and the lives left; the heavy work of moving you
   // to the shrine (building its town and land) happens only after that has been drawn, behind a
   // dark screen, so the moment of death never freezes the game. Then you stand up again by yourself.
+  // With a player close by, death waits REVIVE_SECS first: they can still bring you back with a
+  // Phoenix Feather (data/pets.mjs), and then no life is lost. You can also choose not to wait.
+  let reviveWait = null; // { el, timer, by, cause }
   function died(by, cause) {
+    if (cause === 'age' || !world?.someoneNear(40)) { diedNow(by, cause); return; }
+    if (!overlay.classList.contains('hidden')) closePanel();
+    world.releaseMouse();
+    world.setRevivable(true);
+    const el = document.createElement('div');
+    el.id = 'death-screen';
+    el.setAttribute('role', 'alert');
+    el.innerHTML = `<div class="death-box"><h2>You have fallen</h2>
+      <p>A player near you can still bring you back with a Phoenix Feather.</p>
+      <p class="death-wait"><span data-count>${REVIVE_SECS}</span> seconds left…</p>
+      <p><button type="button" class="gold-button small" data-give-up>Don't wait</button></p></div>`;
+    document.body.append(el);
+    document.body.classList.add('player-dead');
+    const t0 = performance.now(), count = el.querySelector('[data-count]');
+    const end = () => { clearInterval(reviveWait.timer); el.remove(); reviveWait = null; world.setRevivable(false); };
+    const giveUp = () => { end(); diedNow(by, cause); };
+    reviveWait = { end, timer: setInterval(() => {
+      const left = REVIVE_SECS - (performance.now() - t0) / 1000;
+      count.textContent = Math.max(0, Math.ceil(left));
+      if (left <= 0) giveUp();
+    }, 250) };
+    el.querySelector('[data-give-up]').addEventListener('click', giveUp);
+  }
+  // another player's Phoenix Feather reached you in time: you stand up where you fell
+  function revived(by) {
+    if (!reviveWait) return;
+    reviveWait.end();
+    document.body.classList.remove('player-dead');
+    game.heal(Math.ceil(game.stats().hp * REVIVE_HP));
+    world.stand();
+    drawHud();
+    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Phoenix Feather. No life lost.`);
+  }
+  function diedNow(by, cause) {
     const out = game.die(cause);
     if (!out.rise) { fallen(by); return; }
     if (!overlay.classList.contains('hidden')) closePanel();
@@ -1149,6 +1239,7 @@ function startGame(character) {
       plots: list,
       cls: character.cls,
       coins: () => character.coins,
+      known: () => game.known(),
       async build(body) {
         await game.saveNow();
         const r = await api.landBuild(body);
@@ -1173,6 +1264,9 @@ function startGame(character) {
       plots: list,
       cls: character.cls,
       coins: () => character.coins,
+      known: () => game.known(),
+      count: (item) => game.count(item),
+      discover: (id, built) => game.discover(id, built),
       async build(body) {
         await game.saveNow(); // so the server charges from your latest coins
         const r = await api.landBuild(body);
@@ -1423,11 +1517,25 @@ function startGame(character) {
       else econ(() => api.bankAct({ act: v, amount, cur: e.target.closest('[data-cur]')?.dataset.cur || overlay.querySelector('#bank-from')?.value, to: overlay.querySelector('#bank-to')?.value, from: e.target.closest('[data-from]')?.dataset.from, city: ui.bankCity?.id }));
       return;
     }
+    if ((v = t('data-harbour')) != null && ui.harbour && world) { const r = harbourAct(v, game, world, ui.harbour); ui.harbourMsg = r.message; ui.harbourBad = r.bad; drawPanel(); return; }
     if ((v = t('data-oil')) != null) {
       if (v === 'drill' && ui.oilSpot) econ(() => api.oilAct({ act: 'drill', x: ui.oilSpot.x, z: ui.oilSpot.z })).then((r) => { if (r?.ok) { ui.well = (ui.wells || []).find((w) => w.id === ui.oilSpot.id); if (ui.well) { overlay.dataset.panel = 'derrick'; drawPanel(); } } });
       else if (ui.well) econ(() => api.oilAct({ act: v, id: ui.well.id })).then((r) => { if (r?.ok && v === 'close') { ui.well = null; closePanel(); showArea(r.message); } });
       return;
     }
+    // the Job Office counter
+    if ((v = t('data-job-apply')) != null && ui.jobCity) {
+      const r = game.jobApply(v, ui.jobCity.id);
+      ui.jobMsg = r === 'ok' ? `You are hired: ${JOBS[v].name} at ${JOBS[v].at}. Here is today's work order.` : '';
+      drawPanel(); return;
+    }
+    if ((v = t('data-job-hand')) != null) {
+      const r = game.jobHandIn(Number(v));
+      ui.jobMsg = r.n ? `The clerk counts your work and pays you ${moneyWords(r.pay)}.${r.done ? ' That finishes today\'s order: the bonus is in your pay.' : ''}` : '';
+      drawPanel(); return;
+    }
+    if (t('data-job-collect') != null) { const pay = game.jobCollect(); ui.jobMsg = pay ? `The clerk pays you ${moneyWords(pay)}.` : ''; drawPanel(); return; }
+    if (t('data-job-quit') != null) { const pay = game.jobQuit(); ui.jobMsg = `You have left your job${pay ? ` and were paid the ${moneyWords(pay)} you were owed` : ''}.`; drawPanel(); return; }
     if ((v = t('data-estate-ring')) != null) { ui.estateRing = v; ui.estateMsg = ''; drawPanel(); return; }
     if ((v = t('data-home-buy')) != null && ui.estateCity) {
       ui.estateBusy = true; drawPanel();
@@ -1460,6 +1568,12 @@ function startGame(character) {
     if (t('data-tent') != null) { closePanel(); world?.pitchTent(); return; }
     if (t('data-campfire') != null) { closePanel(); world?.lightCampfire(); return; }
     if ((v = t('data-plant')) != null) { closePanel(); world?.plantSeed(v); return; }
+    // the Pets window (petsui.js): orders, sending home or to your land, setting free
+    if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
+    if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
+    if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
+    if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
+    if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
@@ -1680,7 +1794,14 @@ function startGame(character) {
       if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => location.reload()); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
-      if (type === 'kill') for (const title of game.questKill(data.kind, data.level)) questReady(title);
+      if (type === 'kill') for (const title of game.questKill(data.kind, data.level, data.boss || data.chief)) questReady(title);
+      if (type === 'cleared') for (const title of game.questClear(data.what)) questReady(title);
+      // a monster felled near the city you keep watch over counts for a City Watch job
+      if (type === 'kill' && character.job) {
+        const p = world?.position(), city = p && placesWithPositions().find((q) => q.id === character.job.city);
+        const r = city && Math.hypot(city.x - p.x, city.z - p.z) < WATCH_REACH ? game.jobKill(data.level, city.id) : false;
+        if (r === 'done') showArea(`Your watch is done for today. Collect your wages at the Job Office in ${cityName(city.id)}.`);
+      }
       // life skills that grow from what just happened in the world (data/lifeskills.mjs)
       if (type === 'kill') { const w = game.weapon(); game.practise(w?.type === 'bow' ? 'archery' : w?.magic ? 'magic' : 'blade', (10 + (data.level || 0)) * (data.boss || data.chief ? 3 : 1)); }
       if (type === 'hunt') game.practise('hunting', 12 + (data.level || 0));
@@ -1726,6 +1847,14 @@ function startGame(character) {
         openPanel('estate');
         return; // the office's own window, not a shop (it used to fall through and open a plain shop)
       }
+      // the clerk's counter in a city's Job Office
+      if (type === 'market' && data === JOB_OFFICE_ID) {
+        const p = world?.outdoors();
+        ui.jobCity = p && placesWithPositions().filter((q) => q.city).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+        ui.jobMsg = '';
+        if (ui.jobCity) openPanel('jobs');
+        return;
+      }
       // the counter of a city's Bank, or a village's Bank Kiosk: the window opens only there
       if ((type === 'market' && data === BANK_ID) || type === 'kiosk') {
         const p = world?.outdoors();
@@ -1738,6 +1867,7 @@ function startGame(character) {
         openPanel('bank');
         return;
       }
+      if (type === 'harbour') { ui.harbour = data; ui.harbourMsg = ''; ui.harbourBad = false; openPanel('harbour'); return; }
       if (type === 'derrick') { ui.well = data; ui.econMsg = ''; ui.econBad = false; openPanel('derrick'); loadOil().then(drawPanel); return; }
       if (type === 'oil-spot') { ui.oilSpot = data; ui.econMsg = ''; ui.econBad = false; openPanel('oilspot'); loadOil().then(drawPanel); return; }
       else if (type === 'market') { ui.market = data; openPanel('market'); }
@@ -1817,10 +1947,11 @@ function startGame(character) {
       if (type === 'tired') showArea('You are getting very tired. Sleep (Z) by a fire or a torch before you collapse.');
       if (type === 'collapsed') showArea('You collapsed from exhaustion! Monsters may find you…');
       if (type === 'defeated') died(data.by, data.cause);
+      if (type === 'pet-fell' && overlay.dataset.panel === 'pets' && !overlay.classList.contains('hidden')) drawPanel();
     },
     onKey(e) {
       const act = actionFor(e.code);
-      const open = { status: 'status', bag: 'bag', shop: 'shop', smith: 'smith', quests: 'quests', help: 'help', map: 'map', settings: 'settings', controls: 'controls', rankings: 'rankings', skills: 'skills', groups: 'groups', trade: 'trade' }[act];
+      const open = { status: 'status', bag: 'bag', shop: 'shop', smith: 'smith', quests: 'quests', help: 'help', map: 'map', settings: 'settings', controls: 'controls', rankings: 'rankings', skills: 'skills', groups: 'groups', trade: 'trade', pets: 'pets' }[act];
       if (open) openPanel(open);
       if (act === 'builder' && !ui.builder) { if (e.shiftKey && !ui.walk) walkBuild(); else openBuilder(); }
       if (act === 'walkbuild' && !ui.builder && !ui.walk) walkBuild();
@@ -1840,7 +1971,7 @@ function startGame(character) {
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
-  if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; } // for tests
+  if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
   window.addEventListener('pagehide', () => game.saveNow());
   // Friends and chat: search at the top right, chat at the bottom left
@@ -1864,6 +1995,7 @@ function startGame(character) {
   let reviveSeen = null;
   const onWorld = (r) => {
     if (r.deliveries) gifts.take(r.deliveries);
+    if (r.monitor) monitorNotice(r.monitor);
     if (r.raids) world?.setRaids(r.raids);
     if (r.revive !== undefined) {
       const at = r.revive?.at || 0;
@@ -1871,19 +2003,55 @@ function startGame(character) {
       reviveSeen = at;
     }
   };
+  // for the owner and admins who handle reports: each new ban for a bad word shows as a notice
+  // (the Admin Board's Monitor tab has what was said)
+  let monitorSeen = null;
+  const monitorNotice = (list) => {
+    const newest = list[0]?.id || 0;
+    if (monitorSeen !== null) for (const m of list.filter((x) => x.id > monitorSeen).reverse()) sharedNotices($('game')).say(`Monitor: ${m.name} was banned ${m.ban} for a bad word in ${m.source}. See the Admin Board.`, 'hurt');
+    monitorSeen = Math.max(monitorSeen || 0, newest);
+  };
   social = createSocial($('game'), { onDone: () => world?.lockMouse(), onWorld });
   // Other players close by: every second or so the game says where you are and draws who is near
   // (every few seconds while nobody is). Your body is sent again whenever it or your gear changes.
   if (!presenceOn) (async () => {
     presenceOn = true;
     const P = await import('./data/presence.mjs');
-    let sentSig = '', sentAt = 0, busy = false;
-    // live movement: about 10 updates a second between players close by (see live.js)
-    let live = null, liveAsked = false;
+    let sentSig = '', sentAt = 0, busy = false, revAsked = 0;
+    // live movement: about 10 updates a second between players close by (see live.js), or with the
+    // game's own server, one open connection that carries everything 20 times a second
+    let live = null, liveAsked = false, ownServer = false;
     const startLiveMoves = async (r) => {
-      if (!r.live || !r.me || typeof WebSocket === 'undefined') return;
+      if (typeof WebSocket === 'undefined') return;
+      if (r.server) {
+        const { startGameServer } = await import('./live.js');
+        ownServer = true;
+        live = startGameServer(api.liveToken(), {
+          onMove: (m) => world?.moveOther(m),
+          onPlayers: (list) => { world?.showOthers(list); ui.nearPlayers = list; },
+          onAct: (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); },
+          // a move the server refused (further than anyone could go): back where the server has you
+          onFix: (m) => world?.putBack(m.x, m.y, m.z),
+          onState: (state, why) => { if (state === 'bye' && why) world?.say(why, 'hurt'); },
+          onAdmin: () => adminTake?.(),
+        });
+        liveRef = live;
+        let bodyAt = 0;
+        setInterval(() => {
+          if (!world || document.visibilityState === 'hidden') return;
+          const spot = world.presence();
+          const ring = arena?.place();
+          if (ring) spot.place = ring;
+          // (your look is checked for changes once a second: new gear shows to others in a moment)
+          if (performance.now() - bodyAt > 1000) { bodyAt = performance.now(); live.body(myBody()); }
+          live.update(spot);
+        }, 25);
+        return;
+      }
+      if (!r.live || !r.me) return;
       const { startLive } = await import('./live.js');
-      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m); });
+      live = startLive(r.live, r.me, (m) => world?.moveOther(m), (state, why) => { if (state === 'refused') console.warn('live movement refused', why); }, (m) => { if (m.k === 'revive') { if (m.to === r.me) revived(m.i); return; } if ((m.k !== 'mobhit' && m.k !== 'mobwon') || m.o === r.me) world?.actOther(m);  },
+        () => { if (Date.now() - adminHintAt > 2000) { adminHintAt = Date.now(); adminTake?.(); } });
       liveRef = live;
       setInterval(() => { if (world && document.visibilityState !== 'hidden') live.update(world.presence(), world.othersNear > 0); }, 50);
     };
@@ -1931,10 +2099,13 @@ function startGame(character) {
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
           if (r.preview) return; // the preview page has nobody else in it
-          world.showOthers(r.players || []);
-          ui.nearPlayers = r.players || [];
+          // the game's owner made a change this game hasn't taken in (asked about once per change)
+          if (r.rev > api.adminRevision() && r.rev !== revAsked) { revAsked = r.rev; adminTake?.(); }
+          // (on the game's own server, who is near comes through the live connection instead)
+          if (!ownServer) { world.showOthers(r.players || []); ui.nearPlayers = r.players || []; }
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }
-          if (r.players?.length) wait = live?.on ? P.POLL_LIVE_MS : P.POLL_MS;
+          if (ownServer) wait = P.POLL_SERVER_MS;
+          else if (r.players?.length) wait = live?.on ? P.POLL_LIVE_MS : P.POLL_MS;
           if (r.online != null) showOnline(r.online);
           arena?.take(r.arena);
           if (arena?.fast()) wait = 600; // a fight on: both HP bars keep up
@@ -1951,10 +2122,11 @@ function startGame(character) {
     openPanel, closePanel, drawPanel, isOpen: () => !overlay.classList.contains('hidden') && overlay.dataset.panel === 'colosseum',
   });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
-  createVoice($('game'), { position: () => world?.position() });
+  ui.voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
   // Voice commands: your pet's name and an order, or a skill or spell name, said aloud
   ui.voiceCmd ||= createVoiceCommands($('game'), {
     say: (t, k) => world?.say(t, k),
+    heard: (t) => ui.voiceChat?.heard(t), // (voice chat checks what you say for bad words)
     inParty: async () => !!(await api.groupsList())?.party,
     pet: () => world?.petNow() || null,
     petName: (item) => (item && game.character.petNames?.[item]) || null,
@@ -2056,7 +2228,9 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Death is final: heal or run', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level });
+  // a boss's name, level and health at the top of the screen while you are near it
+  createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
   // character), after the welcome. It can be skipped, and played again from Settings.
   const who = (myAccount?.username || character.name || '').toLowerCase();
@@ -2255,10 +2429,13 @@ document.querySelectorAll('.reveal').forEach((btn) => {
 // the country picker on the sign-up form, with its flag beside it
 $('signup-country').innerHTML = countryOptions('');
 wireCountryPicker($('signup-country'), $('signup-flag'));
-wireForm('signup-form', ({ confirm, ...fields }) => {
+wireForm('signup-form', ({ confirm, terms, ...fields }) => {
   if (fields.password !== confirm) throw new Error('The two passwords don\'t match.');
-  return api.signUp(fields);
+  if (terms === undefined) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
+  return api.signUp({ ...fields, terms: TERMS_VERSION });
 });
+// the Terms and Privacy Policy, read from the sign-up form
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
 wireForm('signin-form', api.signIn);
 wireForm('forgot-form', ({ login }) => api.forgotPassword(login), (f) => steps.askReset(f));
 

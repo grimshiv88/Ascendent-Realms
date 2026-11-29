@@ -8,6 +8,7 @@ export const GONE_MS = 12000;      // a player not heard from for this long has 
 export const POLL_MS = 1200;        // how often the game reports in while someone is near (without live movement)
 export const POLL_LIVE_MS = 2500;  // ...and with live movement, which moves them in between
 export const POLL_ALONE_MS = 4000; // ...and while nobody is
+export const POLL_SERVER_MS = 5000; // ...and on the game's own server, where the live connection does the rest
 export const SLOTS = ['weapon', 'head', 'body', 'legs', 'feet', 'shield'];
 
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -27,14 +28,15 @@ export function cleanSpot(s = {}) {
     place: placeKey(s.place),
     // what they are doing that changes how they look: riding, sitting, lying down (asleep or knocked out)
     // (and 'swing': a blow, seen in a Colosseum fight)
-    pose: ['ride', 'sit', 'lie', 'fly', 'swim', 'swing'].includes(s.pose) ? s.pose : '',
+    pose: ['ride', 'sit', 'lie', 'dead', 'fly', 'swim', 'swing'].includes(s.pose) ? s.pose : '',
   };
 }
 
-// The tamed dragon or wyvern with them (ridden or at their side), or their hatchling ('h:<kind>'):
+// The tamed dragon or wyvern with them (ridden or at their side), their hatchling ('h:<kind>'), their
+// horse ('m:<kind>') or the boat they sail ('b:<kind>', with s for how much sail is set):
 // which beast, where it is, which way it faces, how high it flies, and (a hatchling) how big it is
 export function cleanPet(p) {
-  if (!p || typeof p !== 'object' || !/^([hm]:)?\w{1,24}$/.test(String(p.k || ''))) return null;
+  if (!p || typeof p !== 'object' || !/^([hmb]:)?\w{1,24}$/.test(String(p.k || ''))) return null;
   return {
     k: String(p.k),
     x: round(num(p.x, -1e5, 1e5)), y: round(num(p.y, -1e4, 1e4)), z: round(num(p.z, -1e5, 1e5)),
