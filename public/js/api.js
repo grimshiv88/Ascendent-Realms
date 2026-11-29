@@ -1,6 +1,6 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace } from './data/game-data.mjs';
+import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
 import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
@@ -13,6 +13,8 @@ import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birt
 import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
+import * as WB from './data/worldbosses.mjs';
+import { riftById, breakRaids } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -684,6 +686,20 @@ export async function changeSelf(body) {
   return request('api/character/change', { method: 'POST', body });
 }
 
+// Take a hidden class whose deed is done ({ cls }, data/hiddenclasses.mjs); free. The game loads the
+// character again afterwards
+export async function awaken(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      if (!acc.character) return { error: 'No character yet.' };
+      const why = awakenClass(acc.character, body.cls);
+      if (why) throw new Error(why);
+      return { ok: true };
+    });
+  }
+  return request('api/character/awaken', { method: 'POST', body });
+}
+
 // A death you rise from: the server starts the wait before you may play again (data/life.mjs)
 export async function died(body) {
   if (await isPreviewMode()) {
@@ -734,6 +750,48 @@ export async function saveProgress(progress) {
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
 }
 
+// ---------- the Gates (see data/rifts.mjs) ----------
+// Preview: who closed each Gate is a small document of its own in the page's database (read again
+// before a close is written, so the first to beat the boss is the one named). Read now and then
+// with the chat's check, not every time.
+const previewRifts = {
+  load() { try { return JSON.parse(storage.get('ar.preview.rifts')) || {}; } catch { return {}; } },
+  readAt: 0,
+  async sync(force = false) {
+    if (!cloud || (!force && Date.now() - this.readAt < 15000)) return;
+    this.readAt = Date.now();
+    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts', JSON.stringify(snap.data().cleared || {})); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
+  },
+  async save(cleared) {
+    // (only the ones still worth knowing about)
+    const keep = Object.fromEntries(Object.entries(cleared).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
+    storage.set('ar.preview.rifts', JSON.stringify(keep));
+    if (cloud) await cloud.doc('world/rifts').set({ cleared: keep }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  // what the chat's check carries, the same as the server's (server/rifts.js forGame)
+  async forGame() {
+    await this.sync();
+    const done = Object.fromEntries(Object.entries(this.load()).map(([id, c]) => [id, c.by]));
+    return { rifts: done, raids: breakRaids(done) };
+  },
+};
+// The boss of a Gate's dungeon is beaten: close it for the whole realm. { ok, first, by }
+export async function riftClear(id) {
+  if (await isPreviewMode()) {
+    const g = riftById(id);
+    if (!g) throw new Error('There is no such Gate.');
+    if (g.breaks <= Date.now()) throw new Error('Too late: the Gate has already broken.');
+    await previewRifts.sync(true);
+    const cleared = previewRifts.load();
+    if (cleared[g.id]) return { ok: true, first: false, by: cleared[g.id].by };
+    const by = previewMe().username;
+    cleared[g.id] = { by, at: Date.now() };
+    await previewRifts.save(cleared);
+    return { ok: true, first: true, by };
+  }
+  return request('api/rift/clear', { method: 'POST', body: { id } });
+}
+
 // ---------- the Artifacts (see data/artifacts.mjs) ----------
 // Preview: who bears each one is a small document of its own in the page's database, read again
 // before every claim and written at once, so two devices can't both take the same artifact.
@@ -778,6 +836,113 @@ export async function artifactClaim(id) {
     return { ok: true, won: true, held: previewArtifacts.of(c.name) };
   }
   return request('api/artifacts', { method: 'POST', body: { id } });
+}
+
+// ---------- world bosses (see data/worldbosses.mjs, server/worldbosses.js) ----------
+// Preview: the bosses are one small document in the page's database (the newer copy wins). Only
+// you stand at a seal here, so a boss wakes only when the game's owner breaks its seal.
+const previewBosses = {
+  load(now = Date.now()) {
+    let all = {};
+    try { all = JSON.parse(storage.get('ar.preview.worldbosses'))?.all || {}; } catch { /* none yet */ }
+    for (const id of Object.keys(WB.WORLD_BOSSES)) all[id] ||= WB.fresh(id, 1, now);
+    for (const s of Object.values(all)) WB.advance(s, now);
+    return all;
+  },
+  save(all) {
+    const doc = { t: Date.now(), all };
+    storage.set('ar.preview.worldbosses', JSON.stringify(doc));
+    if (cloud) cloud.doc('world/worldbosses').set({ t: doc.t, data: JSON.stringify(all) }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  syncedAt: 0,
+  async sync() {
+    if (!cloud || Date.now() - this.syncedAt < 3000) return;
+    this.syncedAt = Date.now();
+    try {
+      const snap = await cloud.doc('world/worldbosses').get();
+      let local = 0;
+      try { local = JSON.parse(storage.get('ar.preview.worldbosses'))?.t || 0; } catch { /* none */ }
+      if (snap.exists && (snap.data().t || 0) > local) storage.set('ar.preview.worldbosses', JSON.stringify({ t: snap.data().t, all: JSON.parse(snap.data().data) }));
+    } catch (e) { console.warn('Could not read the world bosses', e?.code || e); }
+  },
+  me() { const me = previewMe(); return { id: me.username, name: me.character?.name || me.username, level: me.character?.level || 1 }; },
+  views() { const me = this.me(), all = this.load(); return Object.values(all).map((s) => ({ ...WB.view(s, Date.now(), me.id), waiting: s.state === 'sleeping' ? 1 : 0 })); },
+};
+// Every world boss: where, what state, its health and your part in it
+export async function worldBosses() {
+  if (await isPreviewMode()) { await previewBosses.sync(); return { ok: true, worldBosses: previewBosses.views() }; }
+  return request('api/worldbosses');
+}
+// your blows on a world boss since your last (its health, phase and state come back)
+export async function bossStrike(id, dmg) {
+  if (await isPreviewMode()) {
+    await previewBosses.sync();
+    const all = previewBosses.load(), me = previewBosses.me();
+    if (!all[id]) throw new Error('There is no such boss.');
+    const r = WB.hit(all[id], me, dmg);
+    previewBosses.save(all);
+    return { ok: !r.error, ...r, boss: WB.view(all[id], Date.now(), me.id) };
+  }
+  return request('api/worldbosses', { method: 'POST', body: { id, dmg } });
+}
+// your share of a fallen world boss's reward (once)
+export async function bossClaim(id) {
+  if (await isPreviewMode()) {
+    const all = previewBosses.load();
+    const r = all[id] && WB.claim(all[id], previewBosses.me().id);
+    if (!r) throw new Error('Nothing to take.');
+    previewBosses.save(all);
+    return { ok: true, reward: r };
+  }
+  return request('api/worldbosses/claim', { method: 'POST', body: { id } });
+}
+// the game's owner: 'wake' (break its seal now), 'back' (bring a fallen one back) or 'sleep' (end its fight)
+export async function bossAdmin(id, act) {
+  if (await isPreviewMode()) {
+    const all = previewBosses.load(), s = all[id], now = Date.now();
+    if (!s) throw new Error('There is no such boss.');
+    if (act === 'wake') { if (s.state !== 'sleeping') throw new Error('It is not asleep under its seal.'); WB.wake(s, [previewBosses.me()], now, true); }
+    else if (act === 'back') { if (s.state !== 'slain' && s.state !== 'fled') throw new Error('It is already there.'); s.backAt = now; WB.advance(s, now); }
+    else if (act === 'sleep') Object.assign(s, WB.fresh(id, s.gen + 1, now, { ...s.owed }));
+    previewBosses.save(all);
+    return { ok: true, worldBosses: previewBosses.views() };
+  }
+  return request('api/admin/worldboss', { method: 'POST', body: { id, act } });
+}
+
+// ---------- first titles (see data/titles.mjs): who holds each, and claiming one ----------
+// Preview: one small document in the page's database, read again before every claim
+const previewFirsts = {
+  async held() {
+    let held = {};
+    try { held = JSON.parse(storage.get('ar.preview.firsts')) || {}; } catch { /* none yet */ }
+    if (cloud) {
+      try { const snap = await cloud.doc('world/titlefirsts').get(); if (snap.exists) held = snap.data().held || {}; } catch (e) { console.warn('Could not read the first titles', e?.code || e); }
+    }
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    return held;
+  },
+  async save(held) {
+    storage.set('ar.preview.firsts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/titlefirsts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+};
+export async function titleFirsts() {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), name = previewMe().character?.name;
+    return { ok: true, firsts: Object.fromEntries(Object.entries(held).map(([id, f]) => [id, { name: f.name, at: f.at, mine: f.name === name }])) };
+  }
+  return request('api/titles/firsts');
+}
+export async function claimFirst(id) {
+  if (await isPreviewMode()) {
+    const held = await previewFirsts.held(), c = previewMe().character;
+    if (held[id]) return { ok: true, won: held[id].name === c.name, holder: held[id].name };
+    held[id] = { name: c.name, at: Date.now() };
+    await previewFirsts.save(held);
+    return { ok: true, won: true };
+  }
+  return request('api/titles/first', { method: 'POST', body: { id } });
 }
 
 // ---------- land ----------
@@ -1255,6 +1420,8 @@ export async function socialPoll(after = 0) {
       messages: list.map((m) => ({ id: m.n, channel: m.channel === 'x' ? extra.get(m.key) : m.channel === 'general' ? 'general' : (m.from.toLowerCase() === my ? previewSocial.find(m.to)?.username : m.from), from: m.from, mine: m.from.toLowerCase() === my, text: m.text, at: m.at })),
       rooms: [...extra.values()],
       ...previewSocial.lists(d, me.username),
+      worldBosses: await previewBosses.sync().then(() => previewBosses.views()).catch(() => undefined),
+      ...(await previewRifts.forGame().catch(() => ({}))),
     };
   }
   return request(`api/social?after=${Number(after) || 0}`);
@@ -1782,4 +1949,26 @@ export async function arenaBoard() {
 export async function arenaAct(body) {
   if (await isPreviewMode()) throw new Error('Duels and the championship are between real players, on the live game. Here in the preview, try a practice bout.');
   return request('api/arena', { method: 'POST', body });
+}
+
+// ---------- the Tower of Ascent: starting a climb, each floor cleared, the Climbers' Board (see server/ascent.js) ----------
+// In the preview the board is made from every preview player's character (they are shared there).
+export async function ascentBoard() {
+  if (await isPreviewMode()) {
+    const list = preview.accounts().filter((a) => a.character?.ascent?.best > 0).map(({ character: c }) => ({ name: c.name, best: c.ascent.best, at: c.ascent.at || 0 }))
+      .sort((a, b) => b.best - a.best || a.at - b.at);
+    const mine = previewSocial.me()?.character, best = mine?.ascent?.best || 0;
+    const rank = best ? list.findIndex((r) => r.name === mine.name) + 1 : 0;
+    return { ok: true, preview: true, me: { best, rank }, top: list.slice(0, 20).map(({ name, best: b }) => ({ name, best: b })) };
+  }
+  return request('api/ascent');
+}
+export async function ascentAct(body) {
+  if (await isPreviewMode()) {
+    const A = await import('./data/ascent.mjs');
+    const best = previewSocial.me()?.character?.ascent?.best || 0;
+    if (body.do === 'start' && !A.canStartAt(Number(body.from), best)) throw new Error('You can only start on Floor 1, or just above a checkpoint you have reached.');
+    return { ok: true, best };
+  }
+  return request('api/ascent', { method: 'POST', body });
 }

@@ -1,0 +1,64 @@
+// Gates and dungeon breaks (public/js/data/rifts.mjs). Run with: npm test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const G = require('../public/js/data/rifts.mjs');
+const L = require('../public/js/data/world-layout.mjs');
+const D = require('../public/js/data/depths.mjs');
+
+test('Gates are the same every time they are worked out, and open out in the fields', () => {
+  const now = Date.UTC(2026, 11, 3, 12);
+  const a = G.riftsAround(now), b = JSON.parse(JSON.stringify(G.riftsAround(now)));
+  assert.ok(a.length > 0);
+  assert.deepEqual(a, b);
+  for (const g of a) {
+    assert.ok(G.RIFT_RANKS.includes(g.rank));
+    const R = G.RANK[g.rank];
+    assert.ok(g.level >= R.lv[0] && g.level <= R.lv[1]);
+    assert.equal(g.breaks - g.opens, R.open * 60000);
+    assert.ok(g.opens <= now && g.breaks > now);
+    assert.equal(L.safeZoneAt(g.x, g.z), null, 'not on a town\'s safe ground');
+    const s = L.sample(g.x, g.z, {});
+    assert.ok(s.h > s.water, 'on dry land');
+    assert.equal(G.riftById(g.id, now).id, g.id);
+  }
+});
+
+test('every rank turns up, the low ones near Central City', () => {
+  const n = {};
+  let nearCentral = 0, nearLow = 0;
+  for (let s = 0; s < 2000; s++) for (const g of G.slotRifts(s)) {
+    n[g.rank] = (n[g.rank] || 0) + 1;
+    if (g.town === 'central') { nearCentral++; if (['F', 'E', 'D'].includes(g.rank)) nearLow++; }
+  }
+  for (const r of G.RIFT_RANKS) assert.ok(n[r] > 0, `${r} turns up`);
+  assert.ok(n.SSS < n.F / 5, 'SSS is rare');
+  assert.ok(nearLow / nearCentral > 0.8, 'mostly low ranks by Central City');
+});
+
+test('a Gate nobody closes breaks into an attack on its town; a closed one never does', () => {
+  const now = Date.UTC(2026, 11, 3, 12);
+  const g = G.riftsAround(now)[0];
+  const after = g.breaks + 60000;
+  const breaks = G.breakRaids({}, after).filter((r) => r.rift === g.id);
+  assert.equal(breaks.length, 1);
+  const r = breaks[0];
+  assert.equal(r.place, g.town);
+  assert.equal(r.n, G.RANK[g.rank].out);
+  assert.equal(r.level, g.level);
+  assert.ok(r.id >= G.BREAK_ID);
+  assert.equal(G.breakRaids({ [g.id]: 'Someone' }, after).filter((x) => x.rift === g.id).length, 0);
+  assert.equal(G.breakRaids({}, g.breaks - 1000).filter((x) => x.rift === g.id).length, 0, 'not before its time');
+  assert.equal(G.riftOpen(g, {}, after), false);
+  assert.equal(G.riftOpen(g, { [g.id]: 'x' }, g.opens + 1000), false);
+  assert.equal(G.riftOpen(g, {}, g.opens + 1000), true);
+});
+
+test('a Gate\'s dungeon is laid out like a cave, with its boss in the last hall', () => {
+  for (const g of G.riftsAround(Date.UTC(2026, 11, 3, 12))) {
+    const cave = G.riftCave(g);
+    const lay = D.caveLayout(cave);
+    assert.equal(lay.chambers.length, D.SIZES[cave.size].chambers);
+    assert.ok(lay.chambers.at(-1).boss);
+    assert.ok(D.THEMES[cave.theme]);
+  }
+});

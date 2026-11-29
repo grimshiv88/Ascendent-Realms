@@ -14,7 +14,8 @@
 // (CLASS_CHANGE coins) or another race of their own side (RACE_CHANGE coins: player races stay
 // player races, monster races stay monster races), at most once every CHANGE_EVERY_MS. A King or
 // Overlord of a Monster Court can't change race (the court is of their race), and the Dark Side's
-// own classes can't be bought.
+// own classes can't be bought. A hidden class can't be bought either, but one who awakened it and
+// later left it may pay to return to it.
 import { bornTier } from './citypass.mjs';
 import { RACES, CLASSES } from './game-data.mjs';
 import { moneyWords } from './money.mjs';
@@ -68,9 +69,11 @@ export function changeBlocked(c, { cls = null, race = null, crowned = false } = 
   const wait = (Number(c.changedAt) || 0) + CHANGE_EVERY_MS - now;
   if (wait > 0) return `You changed not long ago. You can change again in ${Math.ceil(wait / 86400000)} day${wait > 86400000 ? 's' : ''}.`;
   if (cls) {
-    if (!CLASSES[cls] || CLASSES[cls].hidden) return 'There is no such class.';
+    // (a hidden class only for one who once awakened it: data/hiddenclasses.mjs)
+    if (!CLASSES[cls] || (CLASSES[cls].hidden && !(CLASSES[cls].secret && (c.awakened || []).includes(cls)))) return 'There is no such class.';
     if (CLASSES[cls].dark) return 'That class is the Dark Side\'s own: it can\'t be bought.';
     if (cls === c.cls) return 'You are that class already.';
+    if (CLASSES[cls].minLevel && (c.level || 1) < CLASSES[cls].minLevel) return `The Guild takes on ${CLASSES[cls].name}s from level ${CLASSES[cls].minLevel}.`;
     if ((c.coins || 0) < CLASS_CHANGE) return `A change of class costs ${moneyWords(CLASS_CHANGE)}.`;
   }
   if (race) {

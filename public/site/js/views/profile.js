@@ -33,6 +33,7 @@ function character(c, stops) {
       h('p.quiet', null, `${number(c.exp)} of ${number(c.expNext)} EXP to level ${number(c.level + 1)}`),
       h('dl.stats', null, MAIN_STATS.filter((k) => c.stats[k] != null).map((k) => h('div', null, h('dt', null, STAT_NAMES[k]), h('dd', null, number(c.stats[k]))))),
       h('p', null, 'Purse: ', h('strong', null, moneyWords(c.coins))),
+      c.title ? h('p', null, 'Wearing the title ', h('strong', null, c.title)) : null,
       c.titles.length ? h('p', null, 'Titles: ', c.titles.join(', ')) : null));
 }
 

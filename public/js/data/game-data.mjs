@@ -2,6 +2,7 @@
 import { homePlace, toWorld, PLACES, WORLD_VERSION } from './world-layout.mjs';
 import { STARTER_ITEMS } from './items.mjs';
 import { pickUnique, uniqueByName, uniqueSlot } from './unique.mjs';
+import { HIDDEN_CLASSES, awakenBlocked } from './hiddenclasses.mjs';
 
 export const MAIN_STATS = ['str', 'agi', 'dex', 'sta', 'int'];
 export const STAT_NAMES = { str: 'Strength', agi: 'Agility', dex: 'Dexterity (AIM)', sta: 'Stamina', int: 'Intelligence' };
@@ -48,16 +49,25 @@ export const CLASSES = {
   builder:     { name: 'Builder',     bonus: { str: 4, sta: 4, int: 2 }, main: 'sta', blurb: 'Builds 30% faster with 20% less material.' },
   potion_maker: { name: 'Potion Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Brews potions and elixirs from herbs for far less than the shop asks. The only class with a Potion-Maker\'s kit.' },
   farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows crops and raises animals. Food made removes 50% more Fatigue.' },
+  // taken only at the Main Guild Hall, from level 30 (it has no Academy, so nobody is born to it):
+  // binds the souls of beaten monsters and raises them as a host of soldiers (data/host.mjs)
+  soulbinder:  { name: 'Soulbinder',  bonus: { int: 5, sta: 3, dex: 2 }, main: 'int', guild: true, minLevel: 30, blurb: 'Binds the souls of beaten monsters and raises them again as a loyal host of soldiers. More of them as you level.' },
   // every character is a Child from birth (age 4) until the Ceremony of Revealing at 7 (see birth.mjs)
   child:       { name: 'Child',       bonus: {},                         main: 'int', blurb: 'Your class is revealed at the Ceremony, at the age of 7.', hidden: true },
+  // the hidden classes, opened only by strange deeds (data/hiddenclasses.mjs)
+  ...Object.fromEntries(Object.entries(HIDDEN_CLASSES).map(([id, h]) => [id, { name: h.name, bonus: h.bonus, main: h.main, blurb: h.blurb, like: h.like, hidden: true, secret: true }])),
 };
 
 // The classes a new character can grow into
-export const STARTER_CLASSES = Object.keys(CLASSES).filter((id) => !CLASSES[id].dark && !CLASSES[id].hidden);
+export const STARTER_CLASSES = Object.keys(CLASSES).filter((id) => !CLASSES[id].dark && !CLASSES[id].hidden && !CLASSES[id].guild);
+// The classes the Main Guild Hall changes you into: every starter class, and the Guild's own
+export const GUILD_CLASSES = Object.keys(CLASSES).filter((id) => !CLASSES[id].dark && !CLASSES[id].hidden);
 // Change a grown character's class: the old class's bonus points go and the new one's come in
-// their place (a stat never drops below 1). Used by the Dark Side's switch to Mage and by the admins.
+// their place (a stat never drops below 1). Used by the Dark Side's switch to Mage, the Guild and the
+// admins. A hidden class (secret) can be given this way too: by awakenClass, the Guild (back to one
+// you once awakened) or the admins.
 export function changeClass(c, cls) {
-  if (c.cls === cls || !CLASSES[c.cls] || !CLASSES[cls] || CLASSES[cls].hidden) return false;
+  if (c.cls === cls || !CLASSES[c.cls] || !CLASSES[cls] || (CLASSES[cls].hidden && !CLASSES[cls].secret)) return false;
   for (const [k, v] of Object.entries(CLASSES[c.cls].bonus)) c.stats[k] = Math.max(1, (c.stats[k] || 0) - v);
   for (const [k, v] of Object.entries(CLASSES[cls].bonus)) c.stats[k] = (c.stats[k] || 0) + v;
   const oldEl = CLASS_ELEMENT[c.cls], newEl = CLASS_ELEMENT[cls];
@@ -67,6 +77,15 @@ export function changeClass(c, cls) {
   return true;
 }
 export const becomeMage = (c) => changeClass(c, 'mage');
+// Take a hidden class whose deed is done (data/hiddenclasses.mjs): '' when done, else why not.
+// It is remembered (c.awakened), so the Guild can give it back after a change.
+export function awakenClass(c, id) {
+  const why = awakenBlocked(c, id);
+  if (why) return why;
+  if (!changeClass(c, id)) return 'That path can\'t be taken.';
+  c.awakened = [...new Set([...(c.awakened || []), id])];
+  return '';
+}
 // Change a character's race (admins only): the old race's base stats go and the new race's come in
 // their place, with its side, its look and its element. Its Unique Skill and everything else stay.
 export function changeRace(c, raceId) {
@@ -105,8 +124,13 @@ export const CLASS_GUIDE = {
     goals: ['Build homes and shops for other players', 'Build towns, roads and one day a castle for a nation', 'Become the Builder King'] },
   potion_maker: { can: ['Brew potions and elixirs from herbs (Potion-Maker window)', 'Make elixirs no shop sells', 'Make coatings that poison, burn or freeze'],
     goals: ['Keep every fighter supplied with potions', 'Brew the rare elixirs only you can make', 'Become the Potion Maker King'] },
+  soulbinder: { can: ['Bind the soul of a monster you just beat (stand beside its body and press Use) and raise it as your soldier', 'Lead a host that grows with your level: up to 60 souls, 8 beside you at once', 'Order the host to fight, follow or stay (Pets window)'],
+    goals: ['Bind stronger souls: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Soulbinder King'] },
   farmer: { can: ['Grow crops and raise animals', 'Make food that removes 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
     goals: ['Feed the realm: every class needs food to heal and rest', 'Own a big farm with fields and animals', 'Become the Farmer King'] },
+  // the hidden classes (data/hiddenclasses.mjs): their perk and their own skill
+  ...Object.fromEntries(Object.entries(HIDDEN_CLASSES).map(([id, h]) => [id, { can: [h.blurb, 'Use a skill no other class has', `Learn ${h.like.map((k) => CLASSES[k].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} skills as often as your own`],
+    goals: ['Few in the realm walk this path: make it count', 'You can go back to your old class at the Guild Hall, and return to this one later'] }])),
 };
 
 // Shown only in the designer gallery. Players never see the next form's name.
@@ -130,6 +154,7 @@ export const ADVANCEMENTS = {
   businessman: ['Businessman', 'Merchant', 'Trader', 'Guild Master', 'Tycoon', 'Merchant Sovereign'],
   builder:     ['Builder', 'Mason', 'Architect', 'Master Architect', 'City Builder', 'World Builder'],
   potion_maker: ['Potion Maker', 'Apothecary', 'Alchemist', 'Master Alchemist', 'Grand Alchemist', 'Elixir Sovereign'],
+  soulbinder:  ['Soulbinder', 'Soulkeeper', 'Lantern Bearer', 'Host Marshal', 'Warden of Souls', 'Sovereign of the Host'],
   farmer:      ['Farmer', 'Rancher', 'Harvest Master', 'Land Steward', 'Grand Steward', 'Lord of Harvest'],
   child:       ['Child', 'Child', 'Child', 'Child', 'Child', 'Child'],
 };

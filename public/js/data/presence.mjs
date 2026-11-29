@@ -11,6 +11,8 @@ export const POLL_ALONE_MS = 4000; // ...and while nobody is
 export const POLL_SERVER_MS = 5000; // ...and on the game's own server, where the live connection does the rest
 export const SLOTS = ['weapon', 'head', 'body', 'legs', 'feet', 'shield'];
 
+import { isTitle } from './titles.mjs';
+
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const word = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const round = (v, k = 100) => Math.round(v * k) / k;
@@ -75,6 +77,7 @@ export function cleanBody(b) {
   return {
     race: word(b.race, 24), form: word(b.form, 16) || 'monster', stage: Math.round(num(b.stage, 0, 20)),
     age: b.age == null ? null : Math.round(num(b.age, 0, 10000)), look, gear,
+    ...(isTitle(b.title) ? { title: b.title } : {}), // the title they wear, shown under their name (data/titles.mjs)
   };
 }
 

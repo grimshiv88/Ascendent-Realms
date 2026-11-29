@@ -3,6 +3,7 @@
 // bakeCharacter() also joins a finished character's still parts (same joint, same material) into
 // one mesh each, so a person costs a few draw calls instead of eighty.
 import * as THREE from 'three';
+import { joinParts } from '../world/merge.js';
 
 const crowd = new Set();
 export const SEE_FAR = 75;   // townsfolk further than this are not drawn
@@ -74,7 +75,8 @@ export function updateCrowd(x, y, z, scene, buildEach = BUILD_EACH) {
       if (!b.userData.rig) continue;
     }
     const inner = b.children[0];
-    if (inner && inner.visible !== show) inner.visible = show;
+    // (a hidden body's hundred-odd joints aren't worked out every frame either)
+    if (inner && inner.visible !== show) { inner.visible = show; inner.matrixWorldAutoUpdate = show; }
     const shadow = show && d < SHADOW_FAR;
     if (b.userData.lodShadow !== shadow) {
       b.userData.lodShadow = shadow;
@@ -103,14 +105,9 @@ export function bakeCharacter(body) {
   for (const [parent, byMat] of groups) {
     for (const [mat, list] of byMat) {
       if (list.length < 2) continue;
-      const geos = list.map((m) => {
-        m.updateMatrix();
-        const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone());
-        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
-        g.applyMatrix4(m.matrix);
-        return g;
-      });
-      const merged = joinGeometries(geos, !!mat.map);
+      // (corners written straight into the joined mesh: copying every part first was half the time a
+      // townsperson took to build, a stutter each time one came into view)
+      const merged = joinParts(list.map((m) => { m.updateMatrix(); return { geo: m.geometry, at: m.matrix, tint: null }; }), !!mat.map);
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = true; mesh.receiveShadow = true;
       for (const m of list) parent.remove(m);
@@ -118,24 +115,4 @@ export function bakeCharacter(body) {
     }
   }
   return body;
-}
-
-function joinGeometries(geos, withUv) {
-  let n = 0;
-  for (const g of geos) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = withUv ? new Float32Array(n * 2) : null;
-  let at = 0;
-  for (const g of geos) {
-    pos.set(g.attributes.position.array, at * 3);
-    if (g.attributes.normal) nor.set(g.attributes.normal.array, at * 3);
-    if (uv && g.attributes.uv) uv.set(g.attributes.uv.array, at * 2);
-    at += g.attributes.position.count;
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  if (uv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  out.computeBoundingSphere();
-  return out;
 }

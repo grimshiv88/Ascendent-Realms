@@ -50,7 +50,7 @@ export const ROUTE_PERMS = {
   'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST sects': 'world',
   // gifts and pets (Change characters), monster attacks and bringing back the great beasts (Run the world)
   'GET gifts': 'edit', 'POST gift': 'edit', 'POST gift/unsend': 'edit', 'POST pet': 'edit',
-  'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world',
+  'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world', 'GET worldbosses': 'world', 'POST worldboss': 'world',
 };
 // Board requests that act on one player (by id): an admin the owner made can't use them on the owner
 // or on another admin
