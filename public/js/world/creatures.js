@@ -146,7 +146,7 @@ export function monsterHit(atk, level, def) {
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
-export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null }) {
+export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
 
   // Is something solid (a wall, fence, tree, rock) in the way of `m` stepping to (nx, nz)? Checks
   // its body and its nose, so long animals don't push their heads into walls. Gives back what it hit.
@@ -1018,6 +1018,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.nid && folk.length && !m.kind.animal) {
         for (const o of folk) { if (o.dead) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < dist - 1) { dist = d; dx = o.x - m.x; dz = o.z - m.z; other = o; } }
       }
+      // a foe that a Soulbinder's soldier struck turns on that soldier while it stands near (host.js)
+      if (m.vs) {
+        const s = m.vs, d = s.gone || s.fade ? 1e9 : Math.hypot(s.x - m.x, s.z - m.z);
+        if (d > 30) m.vs = null;
+        else if (d < dist + 2 || p.dead) { dist = d; dx = s.x - m.x; dz = s.z - m.z; other = s; }
+      }
       // (a monster on a tower's floor only comes for you when you're on the same floor)
       const otherFloor = m.storey && !other && Math.abs((p.y ?? m.y) - m.y) > 3.5;
       const hidden = (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor; // a torch or a campfire keeps you hidden (but not from monsters attacking a town)
@@ -1056,6 +1062,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
           m.attackCd = 1.6;
           m.lunge = 0.3;
           if (!other) onHitPlayer(m);
+          else if (other.ally) onHitAlly?.(m, other);
         }
       } else if (m.post) {
         // back to its post, then it stands facing the way in

@@ -923,7 +923,7 @@ function startGame(character) {
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
-    else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree });
+    else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null });
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
@@ -1715,6 +1715,11 @@ function startGame(character) {
     if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
     if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
     if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
+    // a Soulbinder's host, in the same window
+    if ((v = t('data-host-order')) != null) { ui.petMsg = world?.hostOrder(v) || ''; drawPanel(); return; }
+    if ((v = t('data-host-out')) != null) { ui.petMsg = world?.hostCall(v, true) || ''; drawPanel(); return; }
+    if ((v = t('data-host-in')) != null) { ui.petMsg = world?.hostCall(v, false) || ''; drawPanel(); return; }
+    if ((v = t('data-host-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.hostRelease(v) || ''; drawPanel(); return; }
     if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
     if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }

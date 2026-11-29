@@ -15,6 +15,7 @@ const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs')
 const { cleanText } = require('../public/js/data/social.mjs');
 const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { cleanPets } = require('../public/js/data/pets.mjs');
+const { cleanHost } = require('../public/js/data/host.mjs');
 const { CARD_RANKS } = require('../public/js/data/guildcard.mjs');
 const { VILLAGE_RACES } = require('../public/js/data/mobvillages.mjs');
 const { UNDYING_LEVEL, canMarry, deathOutcome } = require('../public/js/data/life.mjs');
@@ -468,7 +469,9 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  // a Soulbinder's host: the souls bound and how they stand (data/host.mjs)
+  const host = cleanHost(p.host);
+  Object.assign(character, fields, { known, tradesTaken, petNames, pets, host, crops, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }
