@@ -27,7 +27,7 @@ export const CONTROLS = [
   ['run', 'Run (hold)', ['ShiftLeft', 'ShiftRight'], 'move'],
   ['jump', 'Jump', ['Space', null], 'move'],
   ['autowalk', 'Auto-walk on / off', [null, null], 'move', 'Keep walking forward without holding a key.'],
-  ['attack', 'Attack', ['KeyF', null], 'combat', 'Clicking the game attacks too.'],
+  ['attack', 'Attack', ['KeyF', null], 'combat', 'Clicking the game attacks too. On a dragon or wyvern, hold it (or the left mouse button) to breathe at the dot; let go and it stops.'],
   ['spell', 'Change spell (staff)', ['KeyX', null], 'combat'],
   ['unique', 'Unique Skill', ['KeyU', null], 'combat'],
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
@@ -35,8 +35,10 @@ export const CONTROLS = [
   ['zoomin', 'Camera closer', [null, null], 'camera', 'The same as scrolling the mouse wheel up.'],
   ['zoomout', 'Camera further', [null, null], 'camera', 'The same as scrolling the mouse wheel down.'],
   ['mouse', 'Free the mouse / catch it again', [null, null], 'camera', 'Lets the mouse go so you can click windows, or catches it again to turn the camera.'],
-  ['mount', 'Call / ride your mount', ['KeyH', null], 'fly'],
-  ['dragon', 'Your dragon: attack / come back', ['Digit7', null], 'fly', 'Sets your tamed dragon or wyvern on the foe in front of you, or calls it back. On its back, it breathes fire ahead.'],
+  ['mount', 'Call your mount', ['KeyH', null], 'fly', 'Your horse, donkey, camel, dragon or wyvern comes to you. It never puts you on its back.'],
+  ['ride', 'Get on / get off your mount', ['Backquote', null], 'fly', 'Beside your mount: climb on. On its back: get off (a dragon or wyvern lands first).'],
+  ['flyland', 'Land (dragon / wyvern)', ['Backquote', null], 'fly', 'In the air, your dragon or wyvern glides down and lands. Holding Fly down (or Shift) down to the ground lands too.'],
+  ['dragon', 'Your dragon: attack / come back', ['Digit7', null], 'fly', 'Sets your tamed dragon or wyvern on the foe in front of you, or calls it back. On its back, it breathes a burst at the dot in the middle of the screen.'],
   ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or spell name.'],
   ['flyup', 'Fly up / climb', ['Space', null], 'fly', 'On a dragon or wyvern, or with the admin Fly power.'],
   ['flydown', 'Fly down / dive', [null, null], 'fly', 'Pick any key you like. Until you do, Run (Shift) dives.'],
@@ -75,7 +77,7 @@ const DEFAULTS = Object.fromEntries(CONTROLS.map(([id, , k]) => [id, [...k]]));
 export const FIXED_KEYS = ['Escape'];
 const BUILD = new Set(CONTROLS.filter((c) => c[3] === 'build' && c[0].startsWith('b_')).map((c) => c[0]));
 // two actions may share a key without it being a clash
-const SHARES = [['jump', 'flyup']];
+const SHARES = [['jump', 'flyup'], ['ride', 'flyland']]; // (Land works in the air, Get off on the ground)
 const canShare = (a, b) => (BUILD.has(a) !== BUILD.has(b)) || SHARES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
 const STORE = 'ar-keys';
@@ -129,6 +131,8 @@ export function actionFor(code, { building = false } = {}) {
   for (const [id, k] of Object.entries(keys)) if ((k[0] === code || k[1] === code) && BUILD.has(id) === building) return id;
   return null;
 }
+// is this one of the action's keys? (for actions that share a key, such as Get on / off and Land)
+export const keyIs = (code, id) => !!code && !!keys[id] && (keys[id][0] === code || keys[id][1] === code);
 // is this key held for the action? (keys = the Set of keys down)
 export const isHeld = (down, id) => !!keys[id] && ((keys[id][0] && down.has(keys[id][0])) || (keys[id][1] && down.has(keys[id][1])));
 
