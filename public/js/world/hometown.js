@@ -344,13 +344,13 @@ function footprint(out, x, z, rot, shape, y, h) {
 }
 
 // A road that lies on the land: a ribbon `w` wide along the points [x, z] (from the waystone)
-function ribbon(points, w, at, closed = false) {
+function ribbon(points, w, at, closed = false, lift = 0.1) {
   const pos = [], idx = [];
   const n = points.length;
   for (let i = 0; i < n; i++) {
     const a = points[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = points[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
     const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
-    for (const s of [-1, 1]) { const x = points[i][0] - (dz / L) * s * w / 2, z = points[i][1] + (dx / L) * s * w / 2; pos.push(x, at(x, z) + 0.1, z); }
+    for (const s of [-1, 1]) { const x = points[i][0] - (dz / L) * s * w / 2, z = points[i][1] + (dx / L) * s * w / 2; pos.push(x, at(x, z) + lift, z); }
   }
   for (let i = 0; i < (closed ? n : n - 1); i++) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry();
@@ -432,11 +432,11 @@ export function buildHomeTown(place) {
 
   // the roads: a ring round the waystone, the two ring roads, and the four roads out to the gates
   // (the north one stops at the hall's door)
-  const roadMat = cached(`road${T.road}`, () => new THREE.MeshStandardMaterial({ color: T.road, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const roadMat = cached(`road${T.road}`, () => new THREE.MeshStandardMaterial({ color: T.road, roughness: 1 }));
   const circle = (R) => Array.from({ length: 96 }, (_, i) => [Math.sin((i / 96) * Math.PI * 2) * R, Math.cos((i / 96) * Math.PI * 2) * R]);
   const line = (x0, z0, x1, z1) => { const k = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 4); return Array.from({ length: k + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / k, z0 + ((z1 - z0) * i) / k]); };
   const roads = [ribbon(circle(13.5), 8, at, true), ...ROADS.map((R) => ribbon(circle(R), ROAD_W, at, true))];
-  for (const [dx, dz, end] of [[0, 1, WALL_R + 6], [1, 0, WALL_R + 6], [-1, 0, WALL_R + 6], [0, -1, HALL_AT - sz]]) roads.push(ribbon(line(dx * 16, dz * 16, dx * end, dz * end), ROAD_W, at));
+  for (const [dx, dz, end] of [[0, 1, WALL_R + 6], [1, 0, WALL_R + 6], [-1, 0, WALL_R + 6], [0, -1, HALL_AT - sz]]) roads.push(ribbon(line(dx * 16, dz * 16, dx * end, dz * end), ROAD_W, at, false, 0.11)); // a hair over the rings they cross, so the crossings never flicker
   for (const geoR of roads) { const m = new THREE.Mesh(geoR, roadMat); m.receiveShadow = true; fixed.add(m); }
 
   mergeStill(fixed, { cell: 70 });

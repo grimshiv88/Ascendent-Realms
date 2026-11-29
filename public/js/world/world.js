@@ -1,5 +1,6 @@
 // The playable world: the whole map as streamed 3D land, your character, monsters, and a third-person camera.
 import { createMarkBeams } from './markbeams.js';
+import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
 import { GlowLight, lightPool } from './lightpool.js';
 import { sharedNotices } from '../notices.js';
@@ -7,6 +8,7 @@ import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail } from './merge.js';
+import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -35,7 +37,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL } from '../data/building.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -100,7 +102,7 @@ const STEER_RUN = 0.9;
 
 // `game` is the progress object (HP, bag, gear). `onEvent(type, data)` reports kills, pickups,
 // defeat and level-ups to the page.
-export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, windowOpen, view, pad } = {}) {
+export function startWorld(canvas, character, { game, onSaveLocation, onKey, onArea, onEvent, onPlot, onSweep, onMouseFreed, onView, onWheel, windowOpen, view, pad } = {}) {
   allCastles(); // levels the ground under the Monster Kings' castles before any land is built
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
@@ -179,7 +181,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function updatePortals(x, z) {
     for (const q of portals) {
       const d = Math.hypot(x - q.p.x, z - q.p.z);
-      if (d < 900 && !q.built) { q.built = buildPortal(q.p); scene.add(q.built.group); colliders.add(q.built.solid); }
+      if (d < 900 && !q.built) { q.built = buildPortal(q.p); addCamBlocks(q.built.group); scene.add(q.built.group); colliders.add(q.built.solid); }
       else if (d > 1200 && q.built) { scene.remove(q.built.group); colliders.remove(q.built.solid); q.built = null; }
     }
   }
@@ -579,6 +581,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         s.built = s.place.cave ? buildCave(s.place) : s.place.city ? s.ready || finish(s.job || buildCitySteps(s.place, { home: homeOf() })) : s.place.village ? buildVillage(s.place) : buildHomeTown(s.place);
         s.job = s.ready = null;
         s.built.group.name ||= s.place.id || 'place';
+        if (!s.place.cave) addCamBlocks(s.built.group); // (a cave mouth's rock has its own camera rules)
         scene.add(s.built.group);
         if (s.built.solid) colliders.add(s.built.solid);
         if (cityRaised[s.place.id]) s.built.setRaised?.(true, colliders);
@@ -598,12 +601,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
-  let hiddenPlaces = null;
+  let hiddenPlaces = null, towns = null;
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
     if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    // a town's name goes on your map when you get there
+    towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
+    for (const p of towns) if (Math.abs(p.x - pos.x) < p.near && Math.abs(p.z - pos.z) < p.near && Math.hypot(p.x - pos.x, p.z - pos.z) < p.near && game.findTown(p.id)) say(`You have reached ${p.name}. Its name is on your map now.`, 'note');
     hiddenPlaces ||= [...allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, name: c.name, den: isDen(c) })), ...allSites().map((q) => ({ id: q.id, name: q.name, site: q })), ...allSeaCities().map((c) => ({ id: c.id, x: c.x, z: c.z, name: c.name, sea: true }))];
     for (const m of hiddenPlaces) {
       const at = m.site || m; // (a camp moves when it is beaten)
@@ -732,7 +738,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // nothing rises through a floor or a stair over its head: the height `y` you may climb to from `from`
   const underCeiling = (y, from) => (y > from ? Math.min(y, Math.max(from, ceilingOver(pos.x, pos.z, from) - TALL)) : y);
-  pos.y = groundAt(pos.x, pos.z);
+  // back where you left off: on the stair, floor or wall walk you stood on, not the ground under it
+  // (see arrive below for the rest)
+  let arrival = Number.isFinite(loc.y) && Number.isFinite(loc.x) ? { x: pos.x, z: pos.z, y: loc.y, at: performance.now() } : null;
+  pos.y = groundAt(pos.x, pos.z, arrival ? arrival.y : -Infinity);
   let area = '';
   let atCave = null; // the cave you're standing in up top
   let lastArea = -10;
@@ -755,6 +764,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     scene.add(avatar);
     bodyH = avatar.userData.height;
     bodyR = Math.max(0.25, Math.min(bodyH * 0.18, 0.9));
+    // (what was in your hands goes into the new body's hands)
+    attachTorch();
+    if (heldFood) holdFood(heldFood);
   }
 
   // Camera orbit
@@ -762,6 +774,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pitch = view?.pitch ?? 0.32;
   let dist = view?.dist ?? THREE.MathUtils.clamp(bodyH * 2.6 + 2, 3, 16);
   let camDist = dist;
+  const CAM_GAP = 0.35; // (how far the camera keeps off a wall, so the corners of the view don't go in)
   // 'free': you turn the camera yourself and move relative to it. 'follow': it stays behind your body.
   let cameraMode = view?.camera === 'follow' ? 'follow' : 'free';
   // Free camera while the mouse isn't captured (Free Move mouse, or a touch screen): as you walk,
@@ -1167,6 +1180,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // your free hand (the rope's end), or your waist if your body has no hands
     getHand: () => { const a = avatar.userData.rig?.arms; const hand = a?.[1]?.hand || a?.[0]?.hand; if (hand) { avatar.updateMatrixWorld(true); return hand.getWorldPosition(new THREE.Vector3()); } return new THREE.Vector3(pos.x, pos.y + bodyH * 0.5, pos.z); },
     onTame: (item, m) => adoptPet(item, m, 1),
+    heldFood: () => heldNow(),
     creatures: () => creatures,
     getPos: () => pos, getHeading: () => heading, isNight: () => night,
     groundAt: (x, z) => groundAt(x, z, pos.y),
@@ -1280,6 +1294,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       let q = mobVillages.get(v.id);
       if (d < 700 && !q) {
         q = { v, built: buildMobVillage(v), out: false };
+        addCamBlocks(q.built.group);
         scene.add(q.built.group);
         colliders.add(q.built.solid);
         if (villageCleared(v)) q.built.unlock();
@@ -1404,6 +1419,31 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     heldTorch.light.intensity = v ? 22 : 0;
     say(v ? 'Torch lit' : 'Torch put out', 'note');
   }
+  // Food held out in your hand (a cabbage, a carrot, hay…) to feed your horse or an animal: the use
+  // key beside it feeds it that. It goes back in the bag once the last one is eaten.
+  let heldFood = null;
+  const heldFoodG = new THREE.Group();
+  function holdFood(id) {
+    heldFoodG.removeFromParent();
+    heldFoodG.clear();
+    heldFood = id && ITEMS[id]?.feed && game?.has(id) ? id : null;
+    if (!heldFood) return;
+    let obj = null;
+    try { obj = itemModel(heldFood); } catch { obj = null; }
+    if (obj) {
+      const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+      obj.scale.multiplyScalar(0.2 / Math.max(size.x, size.y, size.z, 1e-3));
+      heldFoodG.add(obj);
+    }
+    // in the free hand (the right one while a torch is lit in the left), or at your side
+    const arms = avatar.userData.rig?.arms, hand = (holding ? arms?.[0] : arms?.[1] || arms?.[0])?.hand;
+    if (hand) { heldFoodG.position.set(0, -bodyH * 0.05, 0.04); hand.add(heldFoodG); } else { heldFoodG.position.set(bodyR * 0.8, bodyH * 0.55, bodyR * 0.6); avatar.add(heldFoodG); }
+  }
+  // what you hold, if you still have one in the bag
+  function heldNow() {
+    if (heldFood && !game?.has(heldFood)) holdFood(null);
+    return heldFood;
+  }
   // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
   function applyDark() {
     sun.intensity = 0;
@@ -1520,7 +1560,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     others.clear(); // (the players in here are shown at the next report)
     // back outside: a step out of the door, facing away from it
     const out = Math.atan2(pos.x - shop.x, pos.z - shop.z);
-    inside = { built, shop, leftExit: false, back: { x: shop.x, z: shop.z, heading: heading + Math.PI } };
+    // (y: a door can stand up a flight of stairs, like the castle's; you come out at the same height)
+    inside = { built, shop, leftExit: false, back: { x: shop.x, y: pos.y, z: shop.z, heading: heading + Math.PI } };
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
     void out;
@@ -1539,7 +1580,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setUnderground(null);
     inside = null;
     others.clear();
-    pos.set(back.x, heightAt(back.x, back.z), back.z);
+    pos.set(back.x, groundAt(back.x, back.z, back.y ?? -Infinity), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     scene.fog.density = quality.fog;
     scene.background = null;
@@ -1850,6 +1891,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (myAnvilNear(pos.x, pos.z)) return ['Use your anvil', () => onEvent?.('anvil')];
     const bed = crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst()];
+    // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+    const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
+    if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+      return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food)];
+    }
     const farm = husbandry.useLabel();
     if (farm) return [farm, () => husbandry.interact()];
     const nest = !riding?.riding && hatchery?.useLabel();
@@ -3391,7 +3437,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else if (dist <= 2 && deltaY < 0) setView('first', true);
     else dist = THREE.MathUtils.clamp(dist + deltaY * 0.01 * feel.zoom, 2, 30);
   }
-  canvas.addEventListener('wheel', (e) => { zoomBy(e.deltaY); e.preventDefault(); }, { passive: false });
+  // (the wheel moves along the item hotbar when the game takes it: then Ctrl + wheel, or a trackpad pinch, zooms)
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!e.ctrlKey && onWheel?.(e.deltaY)) return; zoomBy(e.deltaY); }, { passive: false });
   // catch the mouse for the camera again (after the chat, or the Free the mouse key); a key press
   // counts as the player asking, so the browser allows it
   function lockMouse() {
@@ -4175,6 +4222,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
     if (snapCam) camDist = want;
+    // a building's wall, roof, floor or tower in the way: the camera comes in to just in front of
+    // it at once (outdoors; indoors the room keeps it in, below)
+    if (!inside && !eyes) { const t = castCam(focus, dir, camDist + CAM_GAP); if (t < camDist + CAM_GAP) camDist = Math.max(0.3, t - CAM_GAP); }
     const cam = focus.clone().addScaledVector(dir, camDist);
     if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45);
     // (above the waves, or right under them with you once you dive: never cut in half by the surface)
@@ -4204,6 +4254,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else {
       // after going through a door (or a portal), the camera jumps with you instead of flying across
       if (snapCam) camera.position.copy(cam); else camera.position.lerp(cam, Math.min(1, dt * 10));
+      // (easing round a corner, the camera cuts across: never through a building on the way)
+      if (!inside) {
+        v3.subVectors(camera.position, focus);
+        const len = v3.length();
+        if (len > 0.3) { v3.divideScalar(len); const t = castCam(focus, v3, len + CAM_GAP); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0.3, t - CAM_GAP)); }
+      }
       // looking up, the view aims above your head, so you sink to the bottom of the screen and the
       // sky fills the rest
       if (up > 0) {
@@ -4223,7 +4279,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lightTorches(t);
     sun.position.copy(pos).addScaledVector(lightDir, 120);
     sun.target.position.copy(pos);
-    for (const s of sites) s.built?.update?.(t, pos, blockedAt);
+    const castleOpen = mayEnterCastle(castleAccess);
+    for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen);
     // a Ceremony: the townsfolk gather round the shrine while you stand there for yours, and while
     // a new card (yours or anyone's) is fresh in the sky over it
     if (t - gatherAt > 1) {
@@ -4285,7 +4342,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     : inside ? { x: inside.back.x, y: heightAt(inside.back.x, inside.back.z), z: inside.back.z, heading: inside.back.heading }
       : { x: pos.x, y: pos.y, z: pos.z, heading });
   const saveNow = () => onSaveLocation?.(here());
-  window.addEventListener('pagehide', saveNow);
+  // Leaving the game (closing the tab, refreshing, going back): where you stand is saved at once,
+  // and the browser asks first ("Leave site?": browsers only allow their own plain question there).
+  // Hiding the tab or switching app saves too, as phones often close a hidden tab without a word.
+  let leaveOk = false; // (the game's own reloads, and logging out, don't ask)
+  let leftAt = -1e4;
+  const leaveSave = () => { if (performance.now() - leftAt > 1500) { leftAt = performance.now(); saveNow(); } }; // (hiding and closing come together: saved once)
+  const askLeave = (e) => { if (leaveOk || dead) return; e.preventDefault(); e.returnValue = ''; };
+  const hiddenSave = () => { if (document.visibilityState === 'hidden') leaveSave(); };
+  const letLeave = () => { leaveOk = true; };
+  window.addEventListener('pagehide', leaveSave);
+  window.addEventListener('beforeunload', askLeave);
+  document.addEventListener('visibilitychange', hiddenSave);
+  window.addEventListener('ar-leaving', letLeave);
+
 
   // What everyone has built on their land; redrawn when it changes or a hired builder finishes
   const structures = new Map(); // "ix,iz" -> { group, solid, sig }
@@ -4331,7 +4401,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (old) { scene.remove(old.group); colliders.remove(old.solid); }
       const group = buildPieces(p.pieces, () => p.flat, { now });
       const solid = pieceColliders(p.pieces, () => p.flat);
-      scene.add(group); colliders.add(solid);
+      addCamBlocks(group); scene.add(group); colliders.add(solid);
       structures.set(k, { group, solid, sig });
     }
     for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); structures.delete(k); }
@@ -4348,6 +4418,43 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   setInterval(() => { if (lastLands.length) showStructures(lastLands); }, 15000);
+
+  // Back in the world after a refresh: if something solid now stands where you left off (someone
+  // built there, a wall, a rock, a stair), you are set down at the nearest open spot right outside it.
+  // A spot on someone else's built land counts as inside their building, so you step off their land.
+  // Runs at the start, and once more when the land's buildings arrive from the server.
+  const othersBuilt = (x, z) => lastLands.find((p) => !p.mine && p.pieces?.length && p.ix === Math.floor(x / PLOT) && p.iz === Math.floor(z / PLOT));
+  const clearAt = (x, z, y) => !blockedAt(x, z, bodyR, y) && !stoneAt(x, z, y);
+  function openSpotNear(x, z, y) {
+    const theirs = othersBuilt(x, z);
+    for (let r = 0.5; r <= 30; r += 0.5) {
+      const n = Math.ceil((Math.PI * 2 * r) / 0.5), a0 = Math.random() * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * Math.PI * 2, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
+        if (theirs && othersBuilt(nx, nz) === theirs) continue;
+        const ny = groundAt(nx, nz, y);
+        if (clearAt(nx, nz, ny)) return { x: nx, z: nz, y: ny };
+      }
+    }
+    return null;
+  }
+  function arrive(final = false) {
+    if (!arrival || depth || inside) { arrival = null; return; }
+    // (only while you are still standing where you came in, and not long after)
+    if (Math.hypot(pos.x - arrival.x, pos.z - arrival.z) > 1.5 || performance.now() - arrival.at > 60000) { arrival = null; return; }
+    pos.y = Math.max(pos.y, groundAt(pos.x, pos.z, arrival.y)); // (an upper floor of a house drawn only now)
+    if (!clearAt(pos.x, pos.z, pos.y)) {
+      const to = openSpotNear(pos.x, pos.z, pos.y);
+      if (to) {
+        pos.set(to.x, to.y, to.z); velY = 0; snapCam = true;
+        arrival.x = to.x; arrival.z = to.z;
+        say('Something was built where you left off, so you step out right beside it.', 'note');
+        saveNow();
+      }
+    }
+    if (final) arrival = null;
+  }
+  arrive();
 
   // Step out of a portal somewhere else (a few metres in front of its stones)
   function teleport(x, z) {
@@ -4394,7 +4501,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
@@ -4615,7 +4722,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
     // feed your horse, donkey or camel (from the bag): 'ok', 'full', 'food', 'far' or 'none'
-    feedMount: () => riding?.feed() || 'none',
+    feedMount: () => riding?.feed(heldNow()) || 'none',
     mountNow: () => riding?.mount() || null,
     // the realm's keepers move a pet (see gifts.js): to you, home, and whether you are flying on it
     petCome: (id) => riding?.come(id) || 'none',
@@ -4638,6 +4745,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // make every bed `mins` minutes older (for tests)
     debugAgeCrops(mins) { for (const b of game.character.crops) if (b.at) { b.at -= mins * 60000; if (b.w) b.w -= mins * 60000; } crops?.redraw(); },
     debugMount: () => riding?.mount(),
+    debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugBlocked: (x, z, r, y) => { const e = blockedAt(x, z, r, y); return e ? { x: e.x, z: e.z, y: e.y, r: e.r, kind: e.kind, part: !!e.part } : null; },
     debugAnimalYs: () => creatures.list.filter((m) => m.kind.animal).map((m) => ({ id: m.kind.animalId, x: m.x, y: m.y, z: m.z, r: m.radius })),
     debugCalmAnimals() { for (const m of creatures.list) if (m.kind.animal) { m.fedT = Math.min(m.fedT || 0, 20); m.fleeT = 0; } },
@@ -4669,6 +4777,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugDiveTo(x, z, d) { this.debugTeleport(x, z); dive = d; },
     debugHitSea(id, dmg = 1e6) { const m = creatures.list.find((q) => q.kind.seaId === id && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, dead: !!m.dead }; },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
+    debugView(p, d) { pitch = p; dist = d; snapCam = true; },
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
@@ -4706,6 +4815,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugCam(at, look, showSelf = false) { camOverride = at ? [at, look, showSelf] : null; if (!at) avatar.visible = true; },
     debugMove(x, z, h) { pos.set(x, groundAt(x, z), z); if (h !== undefined) { heading = h; yaw = h + Math.PI; } },
     debugMonsters: () => creatures.list.filter((m) => !m.dead).map((m) => ({ n: m.title || m.kind.name, x: m.x, y: m.y, z: m.z, g: surfaceAt(m.x, m.z), by: m.body.position.y })),
+    debugCamBlocks: () => camBlockStats(),
     debugRoofs: (r = 80) => colliders.near(pos.x, pos.z, r).filter((e) => e.camOnly).map((e) => [e.x, e.z]),
     debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
     teleport,
@@ -4799,6 +4909,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Redraw your gear after equipping or taking something off
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
+    // hold a food out to feed animals (null puts it away); heldFood() is what you hold
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
+    heldFood: () => heldNow(),
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
     get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },
@@ -4842,6 +4955,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
     here: () => here(),
+    // the menu's Save checkpoint: where you stand now is where you come back after a refresh
+    saveSpot: () => saveNow(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
@@ -4860,6 +4975,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       crops?.redraw();
       setSettledLand(list); // settled land tames the wilds around it
       showStructures(list);
+      arrive(true); // (the buildings around where you came back in are all here now)
     },
     // let the mouse go (a window is opening)
     releaseMouse() { if (locked()) { letGo = true; document.exitPointerLock(); } },
@@ -4900,7 +5016,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       window.removeEventListener('blur', letGoKeys);
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('pagehide', saveNow);
+      window.removeEventListener('pagehide', leaveSave);
+      window.removeEventListener('beforeunload', askLeave);
+      document.removeEventListener('visibilitychange', hiddenSave);
+      window.removeEventListener('ar-leaving', letLeave);
       renderer.dispose();
     },
   };

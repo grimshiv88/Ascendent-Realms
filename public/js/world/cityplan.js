@@ -2,15 +2,47 @@
 // read it: the walls and moat, the plaza and streets, every building in its roof's colour, the
 // shop lots, the training grounds and the playground, with the names of the city's own buildings
 // and quarters. North is at the top, as on the rest of the map.
-import { CITY_R } from '../data/world-layout.mjs';
+import { CITY_R, placesWithPositions } from '../data/world-layout.mjs';
 import { MARKETS } from '../data/items.mjs';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS } from '../data/birth.mjs';
 import { TIERS, TERRACE, ROAD_ANGLES, ROAD_HALF } from '../data/citylevels.mjs';
-import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID } from '../data/citylayout.mjs';
+import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, CASTLE_PLAN } from '../data/citylayout.mjs';
 import { BANK_NAME } from '../data/economy.mjs';
 import { JOB_OFFICE_ID, JOB_OFFICE_NAME } from '../data/jobs.mjs';
 import { INNER_R, MOAT, GATE_ANGLES, GUILD_NAME, DARK_GUILD_NAME, ESTATE_NAME } from './city.js';
 import { TOWN_TONES } from './houses.js';
+
+// Who holds the houses that were for sale (from the Real Estate office's list), so every map can
+// show yours in gold and leave the sold ones out of "For sale". `${city}|${house}` -> 'mine' | 'sold'
+let HOMES = new Map(), SPOTS = [];
+export function setCityHomes(list = []) {
+  HOMES = new Map(list.map((h) => [`${h.city}|${h.house}`, h.mine ? 'mine' : 'sold']));
+  SPOTS = homeSpots();
+}
+export const homeState = (city, house) => HOMES.get(`${city}|${house}`) || null;
+export const MINE_FILL = '#e8b228', MINE_EDGE = '#fff4d8';
+// your houses in the world: [{x, z, name}] (for the world map and the minimap; worked out when
+// the list changes, not while drawing)
+export const myHomeSpots = () => SPOTS;
+function homeSpots() {
+  const out = [];
+  let places = null;
+  for (const [key, how] of HOMES) {
+    if (how !== 'mine') continue;
+    const [city, id] = key.split('|');
+    const h = cityPlan().sale.find((q) => q.id === id);
+    const pl = h && (places ||= placesWithPositions()).find((q) => q.id === city);
+    if (pl) out.push({ x: pl.x + h.x, z: pl.z + h.z, name: `Your house, No. ${h.i + 1}` });
+  }
+  return out;
+}
+// a little gold house: the mark for a house you own on the world map and the minimap
+export function homeMark(ctx, x, y, s = 8) {
+  ctx.fillStyle = MINE_FILL; ctx.strokeStyle = '#3a2a08'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - s, y + s * 0.8); ctx.lineTo(x - s, y - s * 0.1); ctx.lineTo(x, y - s); ctx.lineTo(x + s, y - s * 0.1); ctx.lineTo(x + s, y + s * 0.8);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
 
 // the rings' names, drawn on the ring (at an angle clear of the roads)
 const RING_LABEL_A = Math.PI * 0.75;
@@ -77,9 +109,19 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
   rect(PG.x, PG.z, PG.w, PG.d, PG.a, '#8fb05a', '#5a7a3a', 1);
   // the homes, each in its roof's colour; houses for sale outlined in green
   for (const h of cityHouses(place.id)) if (!h.gone) rect(h.x, h.z, h.w, h.d, h.rot, h.style === 'shack' ? '#6a5a44' : TOWN_TONES[(h.i * 7 + Math.floor(h.i / 3)) % TOWN_TONES.length][1], 'rgba(30, 20, 10, 0.6)', 0.6);
-  for (const h of plan.sale) rect(h.x, h.z, h.w, h.d, h.rot, h.style === 'shack' ? '#6a5a44' : '#8a7a5a', '#7aff8a', 1.2);
+  // (sold ones look like any home; yours are gold)
+  for (const h of plan.sale) {
+    const how = homeState(place.id, h.id);
+    if (how === 'mine') rect(h.x, h.z, h.w, h.d, h.rot, MINE_FILL, MINE_EDGE, 2);
+    else rect(h.x, h.z, h.w, h.d, h.rot, h.style === 'shack' ? '#6a5a44' : '#8a7a5a', how ? 'rgba(30, 20, 10, 0.6)' : '#7aff8a', how ? 0.6 : 1.2);
+  }
   // the castle and the city's own buildings, outlined in gold
-  if (!monster) rect(CASTLE_SPOT.x, CASTLE_SPOT.z, 30, 24, 0, '#3a3e5a', '#ffd76a', 2);
+  if (!monster) {
+    const { base: B, keep: K, court: C } = CASTLE_PLAN; // (the castle faces south on the map, as it is built)
+    rect(CASTLE_SPOT.x, CASTLE_SPOT.z + (B.z1 + C.z1) / 2, C.x * 2, C.z1 - B.z1, 0, '#9aa07a', '#8a8274', 1.6);
+    rect(CASTLE_SPOT.x, CASTLE_SPOT.z + (B.z0 + B.z1) / 2, B.x * 2, B.z1 - B.z0, 0, '#9a9284', '#ffd76a', 2);
+    rect(CASTLE_SPOT.x, CASTLE_SPOT.z + K.z, K.w, K.d, 0, '#3a3e5a', '#ffd76a', 1.2);
+  }
   const named = [];
   const guildA = Math.atan2(-GUILD_SPOT.x, -GUILD_SPOT.z);
   rect(GUILD_SPOT.x, GUILD_SPOT.z, GUILD_SPOT.w, GUILD_SPOT.d, guildA, '#5a2a24', '#ffd76a', 1.6);
@@ -107,7 +149,7 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
     label('Playground', PG.x, PG.z, size * 0.85);
     label('Plaza', 0, 0, size);
     if (k >= 3.5) for (const L of plan.lots) label('Shop lot', L.x, L.z, size * 0.7, '#e8dcc0');
-    if (k >= 3.5) for (const h of plan.sale) label('For sale', h.x, h.z, size * 0.6, '#b8ffc0');
+    if (k >= 3.5) for (const h of plan.sale) { const how = homeState(place.id, h.id); if (how !== 'sold') label(how ? 'Your house' : 'For sale', h.x, h.z, size * 0.6, how ? '#ffe9a8' : '#b8ffc0'); }
   }
   ctx.restore();
 }

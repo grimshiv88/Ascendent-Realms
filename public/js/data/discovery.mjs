@@ -7,12 +7,14 @@
 //     mini-continent is too big for one owner, so its founder is granted land for a nation there),
 //     sell the chart to the Guild for coins (it goes on everyone's map), or keep it secret (it
 //     stays on your map only). Whoever charts it first names it.
+//   - A town, village or city is a nameless dot on your map until you have been there (your own
+//     home town and Central City are known from the start).
 //   - Caves, Dungeons, Monster Towers, Monster Camps and the Merfolk's underwater cities
 //     (seacities.mjs) are never on the map until you find them
 //     yourself and have the Guild's Cartographer draw them in.
 //   - Dens (the small caves, and the monster villages) are small and hidden: once you know the land,
 //     the map shows only a ring with a den somewhere inside it. Beat the den and it is marked.
-import { PLACES, WILD_LANDS, UNCHARTED, wildLand, regionName, sample, METRES_PER_PX } from './world-layout.mjs';
+import { PLACES, WILD_LANDS, UNCHARTED, wildLand, regionName, sample, METRES_PER_PX, CITY_R } from './world-layout.mjs';
 import { allCaves } from './depths.mjs';
 import { allSites } from './sites.mjs';
 import { allSeaCities } from './seacities.mjs';
@@ -21,6 +23,8 @@ import { RACES } from './game-data.mjs';
 
 export const SIGHT = 600;        // you have found an uncharted land once you are this close to its shore (metres)
 export const SITE_NEAR = 70;     // and a cave, tower or camp once you are this close to it
+export const TOWN_NEAR = 220;    // a town or village once you are this close to its middle (a city: this far outside its wall)
+export const townNear = (p) => (p.city ? CITY_R + TOWN_NEAR : TOWN_NEAR);
 export const DEN_RADIUS = 50;    // the ring a hidden den lies somewhere inside (metres)
 export const GRANT_PLOTS = 100;  // free plots for the founder of a mini-continent: enough to found a nation
 export const ISLE_NAME = 24;     // the longest name a land can be given
@@ -33,14 +37,16 @@ export const landWord = (w) => (w.kind === 'continent' ? 'mini-continent' : 'isl
 export const landSize = (w) => Math.round(w.r * 2 * METRES_PER_PX * Math.max(...w.stretch) / 100) / 10;
 
 // ---------- what one character knows ----------
-// found: { lands: [region id], isles: { id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
+// found: { lands: [region id], isles: { id: 1 }, towns: { place id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
 const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id)]));
 let siteIds = null;
 const LAND_IDS = new Set(PLACES.map((p) => p.region));
+const TOWN_IDS = new Set(PLACES.map((p) => p.id));
 export function cleanFound(f) {
-  const out = { lands: [], isles: {}, sites: {} };
+  const out = { lands: [], isles: {}, towns: {}, sites: {} };
   for (const id of Array.isArray(f?.lands) ? f.lands : []) if (LAND_IDS.has(id) && !out.lands.includes(id)) out.lands.push(id);
   for (const id of Object.keys(f?.isles && typeof f.isles === 'object' ? f.isles : {})) if (wildLand(id)) out.isles[id] = 1;
+  for (const id of Object.keys(f?.towns && typeof f.towns === 'object' ? f.towns : {})) if (TOWN_IDS.has(id)) out.towns[id] = 1;
   const ids = SITE_IDS();
   for (const [id, v] of Object.entries(f?.sites && typeof f.sites === 'object' ? f.sites : {})) if (ids.has(id)) out.sites[id] = v === 2 ? 2 : 1;
   return out;
@@ -51,6 +57,8 @@ export function startFound(c) {
   const f = cleanFound(c.found);
   const home = PLACES.find((p) => p.home && p.home === RACES?.[c.race]?.home)?.region || 'heart';
   if (!f.lands.includes(home)) f.lands.push(home);
+  // the towns everyone knows: Central City and the home town of their own race
+  for (const p of PLACES) if (p.spawn || (p.home && p.home === RACES?.[c.race]?.home)) f.towns[p.id] = 1;
   if (!c.found) {
     const here = Number.isFinite(c.location?.x) ? sample(c.location.x, c.location.z, {}) : null;
     if (here?.region && LAND_IDS.has(here.region) && !f.lands.includes(here.region)) f.lands.push(here.region);
@@ -72,6 +80,8 @@ export function cleanCharts(charts) {
 }
 // Does this character's map show this land? (`isle`: an uncharted land's id, else `region`)
 export const knowsLand = (found, charts, region, isle = null) => (isle ? !!(found?.isles?.[isle] || charts?.[isle]) : region === UNCHARTED ? false : !region || !!found?.lands?.includes(region));
+// Is this town's name on this character's map? (they have been there)
+export const knowsTown = (found, id) => !!found?.towns?.[id];
 // the name to show for an uncharted land
 export const isleName = (charts, id) => charts?.[id]?.name || (wildLand(id)?.kind === 'continent' ? 'Uncharted land' : 'Uncharted island');
 // the name of the land at a spot: the continent, or what an uncharted land was named

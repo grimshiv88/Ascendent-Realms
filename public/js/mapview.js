@@ -1,25 +1,30 @@
 // The world map window (M) and the minimap in the corner. Both follow you as you move.
 // Zoom in far enough and the map shows the real ground at its true size.
 import { allSeaCities } from './data/seacities.mjs';
-import { drawWorldMap, warmWorldMap } from './world/mapdraw.js';
+import { drawWorldMap, warmWorldMap, LAND_NAMES, sectionNames } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
 import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
-import { knowsLand, isDen, denRing, chartReward, landWord, landSize, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
+import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
+import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
-import { drawCityPlan } from './world/cityplan.js';
+import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
 const W = 1600, H = 1000;          // the map canvas, in map pixels at zoom 1
 const MAX_ZOOM = 2560;             // at the closest, the window is about 250 m across
+// which names the map writes at which zoom (see drawNames): the great cities from ZOOM_CITIES, every
+// city and home town from ZOOM_ALL_CITIES, the towns and villages from ZOOM_TOWNS
+const ZOOM_CITIES = 1.6, ZOOM_ALL_CITIES = 3.5, ZOOM_TOWNS = 7, ZOOM_LANDS_END = 6, ZOOM_PARTS_END = 12;
+const ZOOM_SMALL = 60;             // a portal's or a Farm Stand's own name: only this close, clear of its town's name
 const DETAIL_FROM = 4;             // real ground starts showing from this zoom
 const VIEW_KEY = 'ar-mapview';
 
@@ -98,6 +103,8 @@ function landOf(o) {
 }
 const seesAll = (know) => !know || know.all;
 // is the land under this thing on your map?
+// has this player been to this town? (its name and its streets are on their map)
+const named = (know, pl) => seesAll(know) || knowsTown(know.found(), pl.id);
 const sees = (know, o) => { if (seesAll(know)) return true; const l = landOf(o); return knowsLand(know.found(), know.charts(), l.region, l.isle); };
 // the lands to paint: { lands, isles: [{ id, name }] }, or null for all of them
 function knownLands(know) {
@@ -106,7 +113,7 @@ function knownLands(know) {
   return { lands: found.lands, isles: WILD_LANDS.filter((w) => found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || '' })) };
 }
 // paint the map this player knows ahead of time (while the game is idle), so it opens at once
-export const warmMap = (know) => warmWorldMap(knownLands(know));
+export const warmMap = (know) => warmWorldMap(knownLands(know), false); // (bare: the names are written on top, by zoom)
 // How a cave, tower or camp shows: 'mark' (drawn in), 'ring' (a den hides somewhere in a ring), or null.
 // A den is marked once beaten; anything else once you found it and the Guild's Cartographer drew it.
 function siteShows(know, m) {
@@ -242,7 +249,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
-      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
+      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. A small purple dot is a town you have not been to yet: its name is written once you get there. From far away only the lands are named; zoom in for the great cities, then every city, then the towns. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length || myHomeSpots().length ? `<b>Gold is yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'} and ${myHomeSpots().length} house${myHomeSpots().length === 1 ? '' : 's'}.` : 'Land, caves and houses you buy show here in gold.'}</p>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
   const full = document.createElement('canvas');
@@ -259,7 +266,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const known = knownLands(know), key = JSON.stringify(known);
     if (key === knownKey) return;
     knownKey = key;
-    drawWorldMap(full, { known });
+    drawWorldMap(full, { known, labels: false });
     ground.stale(); asked = null;
   }
   paintKnown(0);
@@ -297,6 +304,61 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) if (!own.has(`${ix},${iz}`)) out.push({ ix, iz });
     return out;
   }
+
+  // The names on the map, by how far in you are: from far away only the continents; closer, the
+  // great cities; closer still, every city and home town; right in, the towns and villages too.
+  // A place you have not been to is a purple dot with no name. The names are written at one size
+  // at every zoom, and kept off each other (each tries above its dot, then below and the sides).
+  const TIER = (pl) => (pl.city ? ZOOM_CITIES : pl.village ? ZOOM_TOWNS : ZOOM_ALL_CITIES);
+  const lands = LAND_NAMES, parts = sectionNames();
+  const bossLairs = allLairs().filter((L) => BEASTS[L.kind].boss), townNames = new Set(places.map((pl) => pl.name));
+  function drawNames(detail) {
+    const z = view.zoom, onGround = detail > 0.5; // (over the real ground the letters are pale, on the painted map dark)
+    const ink = onGround ? '#f5ebd0' : '#2a1c0c', halo = onGround ? 'rgba(0, 0, 0, 0.75)' : 'rgba(245, 235, 205, 0.9)';
+    const found = seesAll(know) ? null : know.found(), charts = seesAll(know) ? null : know.charts();
+    ctx.save();
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    const write = (text, x, y, font, color = ink) => { ctx.font = font; ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
+    // the continents (and the uncharted lands that have been named), until you are close in
+    if (z < ZOOM_LANDS_END) {
+      ctx.globalAlpha = Math.min(1, (ZOOM_LANDS_END - z) / 1.5);
+      for (const [id, mx, my, text, size] of lands) if (!found || found.lands.includes(id)) write(text.toUpperCase(), ...toCanvas(mx, my), `700 ${size}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14');
+      for (const w of WILD_LANDS) { const name = charts ? charts[w.id]?.name : ''; if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), `700 ${w.kind === 'continent' ? 16 : 12}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14'); }
+      ctx.globalAlpha = 1;
+    }
+    if (z < ZOOM_CITIES) { // (from far away: the great cities are dots, with no names)
+      for (const pl of places) if (pl.city && sees(know, pl)) { const [x, y] = toCanvas(pl.px, pl.py); dot(x, y, 3, named(know, pl) ? '#8a1f1a' : '#7a4ac8'); }
+      ctx.restore();
+      return;
+    }
+    // the parts of a land (its forests, hills and vales), slanted
+    if (z < ZOOM_PARTS_END) for (const sc of parts) if (!found || found.lands.includes(sc.region)) write(sc.name, ...toCanvas(sc.x, sc.y), 'italic 600 13px Cinzel, Georgia, serif', onGround ? ink : sc.dark ? '#2a1a10' : '#6a4a20');
+    // the places: every dot first, then the names of those you know, the greatest first
+    const list = [];
+    for (const pl of places) {
+      if (z < TIER(pl) || !sees(know, pl)) continue;
+      const [x, y] = toCanvas(pl.px, pl.py);
+      if (x < -150 || y < -40 || x > W + 150 || y > H + 40) continue;
+      list.push({ pl, x, y, known: named(know, pl) });
+    }
+    const boxes = list.map((q) => [q.x - 7, q.y - 7, q.x + 7, q.y + 7]);
+    const clear = (b) => boxes.every((o) => b[0] > o[2] || b[2] < o[0] || b[1] > o[3] || b[3] < o[1]);
+    for (const q of list) dot(q.x, q.y, !q.known ? 4 : q.pl.village ? 4 : 6, !q.known ? '#7a4ac8' : q.pl.village ? '#5a3a14' : '#8a1f1a');
+    list.sort((a, b) => TIER(a.pl) - TIER(b.pl));
+    for (const q of list) {
+      if (!q.known) continue;
+      const size = q.pl.city ? 17 : q.pl.village ? 13 : 15, font = `${q.pl.city ? 700 : 600} ${size}px Cinzel, Georgia, serif`;
+      ctx.font = font;
+      const w = ctx.measureText(q.pl.name).width / 2 + 2, h = size * 0.55;
+      const spots = [[q.x, q.y - size - 1], [q.x, q.y + size + 1], [q.x + w + 9, q.y], [q.x - w - 9, q.y]];
+      const at = spots.find(([x, y]) => clear([x - w, y - h, x + w, y + h]));
+      if (!at) continue; // (no room beside its dot at this zoom: it shows when you zoom in)
+      boxes.push([at[0] - w, at[1] - h, at[0] + w, at[1] + h]);
+      write(q.pl.name, at[0], at[1], font);
+    }
+    ctx.restore();
+  }
+  const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = r > 4 ? 2 : 1.5; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
 
   function frame(t) {
     const p = getPlayer();
@@ -338,7 +400,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const k = view.zoom / METRES_PER_PX;
       const cityAlpha = Math.min(1, Math.max(0, (k * CITY_R * 2 - 160) / 160));
       if (cityAlpha > 0) for (const pl of places) {
-        if (!pl.city || !sees(know, pl)) continue;
+        if (!pl.city || !sees(know, pl) || !named(know, pl)) continue;
         const m = toMap(pl.x, pl.z), [x, y] = toCanvas(m.x, m.y), r = CITY_R * k;
         if (x < -r || y < -r || x > W + r || y > H + r) continue;
         drawCityPlan(ctx, pl, (wx, wz) => { const q = toMap(wx, wz); return toCanvas(q.x, q.y); }, k, cityAlpha);
@@ -346,16 +408,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       // place names stay readable over the real ground
       ctx.save();
       ctx.globalAlpha = detail;
-      ctx.font = '600 15px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
-      for (const pl of places) {
-        const m = toMap(pl.x, pl.z);
-        const [x, y] = toCanvas(m.x, m.y);
-        if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, pl)) continue;
-        ctx.fillStyle = '#8a1f1a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(pl.name, x, y - 12);
-        ctx.fillStyle = '#f5ebd0'; ctx.fillText(pl.name, x, y - 12);
-      }
+      ctx.textAlign = 'center';
       // every farm's Farm Stand, where horses and donkeys are sold
       ctx.font = '600 13px Cinzel, Georgia, serif';
       for (const f of allFarms()) {
@@ -366,6 +419,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.font = '12px serif'; ctx.fillText('🐎', x, y + 4);
         ctx.font = '600 13px Cinzel, Georgia, serif';
+        if (view.zoom < ZOOM_SMALL) continue; // (its name only close in, where it is clear of the town's)
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Farm Stand · horses', x, y - 13);
         ctx.fillStyle = '#d8f5c0'; ctx.fillText('Farm Stand · horses', x, y - 13);
       }
@@ -382,6 +436,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       }
       ctx.restore();
     }
+    drawNames(detail);
 
     // the land grid, once squares are big enough to tap; other people's land in red
     ctx.save();
@@ -455,6 +510,15 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(c.name, x, y - 14);
       ctx.fillStyle = '#ffd76a'; ctx.fillText(c.name, x, y - 14);
     }
+    // the houses you own in the cities: a gold house (the house itself turns gold on the city's plan)
+    for (const hm of myHomeSpots()) {
+      const q = toMap(hm.x, hm.z);
+      const [x, y] = toCanvas(q.x, q.y);
+      if (x < -60 || y < -30 || x > W + 60 || y > H + 30) continue;
+      homeMark(ctx, x, y, 8);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hm.name, x, y - 13);
+      ctx.fillStyle = '#ffd76a'; ctx.fillText(hm.name, x, y - 13);
+    }
     ctx.restore();
     // portals: on a portal's map, the ones you can go to glow and carry their names
     ctx.save();
@@ -469,7 +533,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.strokeStyle = chosen ? '#fff' : here ? '#ffd76a' : shut ? '#d0605a' : '#b98cff'; ctx.lineWidth = chosen || here ? 3.5 : 2.5;
       ctx.fillStyle = shut ? 'rgba(90, 20, 20, 0.6)' : 'rgba(60, 20, 120, 0.6)';
       ctx.beginPath(); ctx.arc(x, y, travel ? 7 : 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      if ((travel && (open || here)) || view.zoom >= 4) {
+      // (off a portal's own map its name shows only close in, and not where it would repeat its town's)
+      if ((travel && (open || here)) || (view.zoom >= ZOOM_SMALL && !townNames.has(pt.name.replace(/ Portal$/, '')))) {
         const label = here ? 'You are here' : shut ? (travel.shut?.(pt) ? '🔒 Private' : `🔒 Lv ${lvOf.get(pt)}`) : pt.name.replace(/ Portal$/, '');
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, x, y - 11);
         ctx.fillStyle = chosen ? '#fff' : here ? '#ffd76a' : shut ? '#ffb0a8' : '#e2d2ff'; ctx.fillText(label, x, y - 11);
@@ -487,6 +552,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.fillStyle = '#3a2a4a'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 9, y + 7); ctx.lineTo(x - 9, y - 5); ctx.lineTo(x - 5, y - 1); ctx.lineTo(x, y - 9); ctx.lineTo(x + 5, y - 1); ctx.lineTo(x + 9, y - 5); ctx.lineTo(x + 9, y + 7); ctx.closePath();
       ctx.fill(); ctx.stroke();
+      if (view.zoom < ZOOM_ALL_CITIES) continue; // (a sight's name: from where every city's is written)
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(c.castle, x, y - 14);
       ctx.fillStyle = '#ffd76a'; ctx.fillText(c.castle, x, y - 14);
     }
@@ -502,8 +568,17 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.beginPath();
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 3.5 : 8; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (view.zoom < ZOOM_ALL_CITIES) continue;
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(w.name, x, y + 22);
       ctx.fillStyle = '#bfe8ff'; ctx.fillText(w.name, x, y + 22);
+    }
+    // the great beasts' names under their lairs (the lairs themselves are painted on the map)
+    if (view.zoom >= ZOOM_ALL_CITIES) for (const L of bossLairs) {
+      if (!sees(know, L)) continue;
+      const q = toMap(L.x, L.z), [x, y] = toCanvas(q.x, q.y), b = BEASTS[L.kind];
+      if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(b.name, x, y + 20);
+      ctx.fillStyle = b.king ? '#d8b8ff' : '#ffb8a8'; ctx.fillText(b.name, x, y + 20);
     }
     ctx.restore();
     // the Merfolk's underwater cities you have found and had drawn in: a pearl in a ring of water
@@ -515,6 +590,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       if (x < -80 || y < -30 || x > W + 80 || y > H + 30) continue;
       ctx.strokeStyle = '#7ae8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      if (view.zoom < ZOOM_ALL_CITIES) continue;
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(c.name, x, y + 21);
       ctx.fillStyle = '#bff3ff'; ctx.fillText(c.name, x, y + 21);
     }
@@ -851,13 +927,16 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       ctx.fillStyle = '#2b3a2a'; ctx.fillRect(0, 0, SIZE, SIZE);
       ground.draw(ctx, (g) => [...at(g.x0, g.z0), (g.x1 - g.x0) * k, (g.z1 - g.z0) * k]);
       // in or near a city: its plan
-      for (const pl of places) if (pl.city && Math.hypot(pl.x - p.x, pl.z - p.z) < CITY_R + SPAN / 2) { const c = planOf(pl, k), [x, y] = at(pl.x, pl.z); ctx.drawImage(c, x - c.width / 2, y - c.height / 2); }
+      const know = extra.know || null;
+      for (const pl of places) if (pl.city && named(know, pl) && Math.hypot(pl.x - p.x, pl.z - p.z) < CITY_R + SPAN / 2) { const c = planOf(pl, k), [x, y] = at(pl.x, pl.z); ctx.drawImage(c, x - c.width / 2, y - c.height / 2); }
       ctx.font = '600 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
       for (const pl of places) {
         const [x, y] = at(pl.x, pl.z);
         if (x < -40 || y < -20 || x > SIZE + 40 || y > SIZE + 20) continue;
-        ctx.fillStyle = '#8a1f1a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 1.5;
+        const known = named(know, pl);
+        ctx.fillStyle = known ? '#8a1f1a' : '#7a4ac8'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (!known) continue;
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(pl.name, x, y - 8);
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(pl.name, x, y - 8);
       }
@@ -868,7 +947,6 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hb.name, x, y - 11);
         ctx.fillStyle = '#cfe6ff'; ctx.fillText(hb.name, x, y - 11);
       }
-      const know = extra.know || null;
       for (const m of siteMarks()) {
         const [x, y] = at(m.x, m.z);
         if (x < -40 || y < -40 || x > SIZE + 40 || y > SIZE + 40) continue;
@@ -887,6 +965,14 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         if (d > max) { cx = SIZE / 2 + (dx / d) * max; cy = SIZE / 2 + (dy / d) * max; }
         return [cx, cy, d > max];
       };
+      // what you own, in gold: your land plots and your houses
+      for (const q of extra.plots?.() || []) {
+        const [x, y] = at(q.ix * PLOT, q.iz * PLOT), w = Math.max(3, PLOT * k);
+        if (x < -w || y < -w || x > SIZE || y > SIZE) continue;
+        ctx.fillStyle = 'rgba(232, 178, 40, 0.55)'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 1.5;
+        ctx.fillRect(x, y, w, w); ctx.strokeRect(x, y, w, w);
+      }
+      for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
       if (mapShowsFriends()) for (const f of extra.friends?.() || []) { const [x, y, edge] = rim(f.x, f.z); drawFriend(ctx, x, y, edge ? { ...f, name: '' } : f, 0.75); }
       drawMe(ctx, SIZE / 2, SIZE / 2, p.heading, 9, t);
