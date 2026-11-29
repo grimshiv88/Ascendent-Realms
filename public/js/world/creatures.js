@@ -1069,7 +1069,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   // `how`: the kind of blow (deaths.js howOf), and whether it was a hard one (a crit, or a big share
   // of its health), for what it does to the body
   function hit(m, dmg, how = 'blunt', strong = false) {
-    if (m.dead) return null;
+    if (m.dead || m.shielded?.()) return null;
     if (m.ghost) { onNet?.('mobhit', { o: m.ghost.owner, n: m.ghost.nid, d: Math.round(dmg), how: String(how || 'blunt') }); m.lastHow = String(how || 'blunt').slice(0, 12); }
     if (m.nid && !m.ghost) m.lastHow = String(how || 'blunt').slice(0, 12);
     const before = m.hp;
