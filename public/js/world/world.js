@@ -53,7 +53,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -77,6 +77,8 @@ import { createLivestock } from './livestock.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
 import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
+import { createRifts } from './rifts.js';
+import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
@@ -1139,6 +1141,34 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
+  // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
+  const rifts = createRifts({
+    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1,
+    onEnter(g) {
+      // (you come back out a few steps in front of it, facing away)
+      const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
+      openDepths(riftCave(g), { x: g.x + (dx / d) * 6, z: g.z + (dz / d) * 6, heading: Math.atan2(dx, dz) }, g);
+    },
+  });
+  // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
+  function checkRift() {
+    const g = depth?.rift;
+    if (!g || depth.closed || rifts.stillOpen(g.id)) return;
+    const by = rifts.closedBy(g.id);
+    leaveDepths();
+    say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
+  }
+  // the server's answer once you beat a Gate's boss (main.js): the first to beat it closes it
+  function riftClosed(r, id) {
+    if (!depth?.rift || depth.rift.id !== id) return;
+    depth.closed = true;
+    rifts.markClosed(id, r.by);
+    if (!r.first) { say(`${r.by} closed this Gate a moment before you. The chest is still yours.`, 'note'); return; }
+    const g = depth.rift;
+    const exp = Math.round(expToNext(Math.min(g.level, game.character.level), game.character.race) * CLEAR_EXP(RIFT_RANKS.indexOf(g.rank))); // (a share of a level at your own level, or the Gate's if lower)
+    game.gainExp(exp);
+    say(`You closed the ${riftName(g)}! +${exp} EXP. The whole realm hears of it.`, 'exp');
+  }
   let chatterT = 6;
   // while the news is fresh the townsfolk crowd the plaza, and you hear what they say as you pass
   function townChatter(dt) {
@@ -1443,23 +1473,40 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function enterDepths(site) {
     const cave = caveById(site.place.id);
-    if (!cave || !game) return;
+    if (cave) openDepths(cave, site.built.mouth);
+  }
+  // `rift`: a Gate's dungeon (see rifts.js): its monsters are the Gate's own level, whoever you are,
+  // and its boss is always there (each Gate opens once)
+  function openDepths(cave, back, rift = null) {
+    if (!game) return;
     const built = buildDepths(cave);
     setUnderground(built.sample);
     scene.add(built.group);
     colliders.add(built.solid);
     creatures.clear();
     others.clear(); // (the players in here are shown at the next report)
-    depth = { cave, built, back: site.built.mouth, leftExit: false };
+    depth = { cave, built, back, rift, leftExit: false };
     safeAt = null; pitTime = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
-    const lvl = Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
+    const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
     const T = built.theme;
     for (const n of built.nests) { n.hp = n.maxHp = Math.round(30 + lvl * 8); }
     built.layout.chambers.forEach((c, i) => {
       if (i === 0) return;
       const spots = (k) => { const a = Math.random() * Math.PI * 2, r = c.r * (0.3 + Math.random() * 0.4); return [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r]; };
+      if (c.boss && rift) {
+        const boss = creatures.spawnAt(T.boss, Math.round(rift.level * 1.1 + 3), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${riftName(rift)} Boss`, ...(greatCave(cave) ? { bossHp: GREAT.bossHp, bossHit: GREAT.bossHit } : {}) });
+        boss.onDeath = () => {
+          built.unlockChest();
+          if (depth?.rift) depth.closed = true; // (the Gate closes with you inside: you leave by the way out)
+          say('The Gate\'s boss is beaten! Its chest is open to you', 'exp');
+          onEvent?.('rift-boss', { id: rift.id });
+          onEvent?.('cleared', { what: 'den' });
+        };
+        for (let k = 0; k < 2 + RIFT_RANKS.indexOf(rift.rank) / 3; k++) creatures.spawnAt(T.kinds[k % T.kinds.length], lvl, ...spots(k), { keep: true, depth: true });
+        return;
+      }
       if (c.boss) {
         if (!game.bossHome(cave.id)) { built.openChest(); return; }
         // a Great Cavern's boss is bigger, with far more HP, and hits harder
@@ -1487,7 +1534,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     applyDark();
     say(holding ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding ? 'note' : 'hurt');
-    onEvent?.('depths', { cave });
+    onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
     const { built, back } = depth;
@@ -1660,7 +1707,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       n.timer = 16;
       if (Math.hypot(pos.x - n.x, pos.z - n.z) > 35) continue;
       if (creatures.list.filter((m) => m.nest === n && !m.dead).length >= 3) continue;
-      const m = creatures.spawnAt(depth.built.theme.nest, (game?.character.level || 1) - 1, n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
+      const m = creatures.spawnAt(depth.built.theme.nest, (depth.rift?.level ?? game?.character.level ?? 1) - 1, n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
       m.state = 'chase';
     }
   }
@@ -4106,6 +4153,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     tickEffects(dt);
     tickArrows(dt);
     skillFx.update(dt);
+    rifts.tick(dt);
+    checkRift();
     if (depth) {
       tickNests(dt);
       depth.built.update(t);
@@ -4543,6 +4592,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     flyDown(on) { flyDown = !!on; },
     // monster attacks on the towns (the list from the server, every few seconds)
     setRaids(list) { raids.set(list); setCityGates(); },
+    setRifts(cleared) { rifts.set(cleared); },
+    riftClosed,
+    openRifts: () => rifts.open(),
+    debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
     debugRaids: () => raids.debugList(),
@@ -4988,6 +5041,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       saveNow();
       renderer.setAnimationLoop(null);
       raids?.dispose();
+      rifts.dispose();
       creatures.clear();
       others.clear();
       skillFx.clear();

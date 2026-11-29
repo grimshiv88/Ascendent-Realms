@@ -132,6 +132,7 @@ const cityGates = async () => { const r = await db.get("SELECT data FROM world_s
 // (a monster attack on a city keeps its bridges raised while it lasts: see server/gifts.js)
 app.get('/api/cities', async (req, res) => res.json({ raised: { ...(await cityGates()), ...(await gifts.raidCities()) }, ceremonies: await characters.recentCeremonies() }));
 // a gift from the realm's keepers: the pop-up was seen, it is opened, or a pet order was carried out
+app.post('/api/rift/clear', requireAccount, answer((body, acc) => require('./rifts').clear(acc, body)));
 app.post('/api/gifts', requireAccount, answer((body, acc) => gifts.act(acc.id, body)));
 
 app.post('/api/character/ceremony', requireAccount, async (req, res) => {
