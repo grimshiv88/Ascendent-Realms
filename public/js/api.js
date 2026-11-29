@@ -1,6 +1,8 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp } from './data/game-data.mjs';
+import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace } from './data/game-data.mjs';
+import { deathOutcome } from './data/life.mjs';
+import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
 import * as birthData from './data/birth.mjs';
 import * as P from './data/citypass.mjs';
@@ -10,6 +12,7 @@ import { moveToNewWorld } from './data/world-layout.mjs';
 import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birthdate.mjs';
 import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
+import * as A from './data/artifacts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -135,6 +138,12 @@ async function cloudStart() {
     for (const c of previewCaves.all()) if (!caves.some((q) => q.cave === c.cave)) caves.push(c);
     storage.set('ar.preview.caves', JSON.stringify(caves));
     if (caves.length !== remoteCaves.length) await db.doc('world/caves').set({ caves }).catch(() => {});
+    // the charts of the uncharted lands: whoever charted a land first keeps it
+    const chartSnap = await db.doc('world/charts').get().catch(() => null);
+    const remoteCharts = chartSnap?.exists ? chartSnap.data().charts || {} : {};
+    const charts = { ...previewCharts.all(), ...remoteCharts };
+    storage.set('ar.preview.charts', JSON.stringify(charts));
+    if (Object.keys(charts).length !== Object.keys(remoteCharts).length) await db.doc('world/charts').set({ charts }).catch(() => {});
     // oil derricks: the copy with the latest collection wins
     const wells = new Map(previewOil.all().map((w) => [w.id, w]));
     for (const w of (oilSnap?.exists ? oilSnap.data().wells || [] : [])) if (!wells.has(w.id) || (w.last || 0) > (wells.get(w.id).last || 0)) wells.set(w.id, w);
@@ -649,12 +658,44 @@ export async function rankUp(live) {
   return request('api/character/rankup', { method: 'POST' });
 }
 
-// Death is final: the character is gone, and only their Unique Skill passes to the next one
+// Pay the Guild to become another class ({ cls }) or race ({ race }) (data/standing.mjs); the game
+// loads the character again afterwards
+export async function changeSelf(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      const why = changeBlocked(c, body);
+      if (why) throw new Error(why);
+      if (body.cls) { changeClass(c, body.cls); c.coins -= CLASS_CHANGE; } else { changeRace(c, body.race); c.coins -= RACE_CHANGE; }
+      c.changedAt = Date.now();
+      return { ok: true };
+    });
+  }
+  return request('api/character/change', { method: 'POST', body });
+}
+
+// A death you rise from: the server starts the wait before you may play again (data/life.mjs)
+export async function died(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      const out = deathOutcome(c, body.cause);
+      if (out.waitMs) Object.assign(c, { downUntil: Math.max(Number(c.downUntil) || 0, Date.now() + out.waitMs), downBy: body.by || null, downCause: body.cause });
+      return { ok: true, downUntil: out.waitMs ? c.downUntil : 0 };
+    });
+  }
+  return request('api/character/died', { method: 'POST', body });
+}
+
+// The end of a life (old age): the character is gone, and only their Unique Skill passes to the next one
 export async function fall() {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
       if (!acc.character) return { error: 'No character yet.' };
       forgetPreviewCults(acc.username);
+      previewArtifacts.giveBack(acc.character.name);
       acc.fallen = fallenKeep(acc.character);
       acc.character = null;
       return { ok: true, kept: acc.fallen };
@@ -676,12 +717,58 @@ export async function saveLocation(loc) {
 export async function saveProgress(progress) {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
-      if (acc.character) Object.assign(acc.character, progress);
+      if (acc.character) Object.assign(acc.character, progress, { inventory: A.settleBag(progress.inventory, previewArtifacts.of(acc.character.name)) });
       if (progress.country !== undefined) acc.country = progress.country || null; // (kept for the next life too)
       return { ok: true };
     });
   }
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
+}
+
+// ---------- the Artifacts (see data/artifacts.mjs) ----------
+// Preview: who bears each one is a small document of its own in the page's database, read again
+// before every claim and written at once, so two devices can't both take the same artifact.
+const previewArtifacts = {
+  held() { try { return JSON.parse(storage.get('ar.preview.artifacts')) || {}; } catch { return {}; } },
+  of(name) { return Object.entries(this.held()).filter(([, h]) => h.name === name).map(([id]) => id); },
+  async sync() {
+    if (!cloud) return;
+    try { const snap = await cloud.doc('world/artifacts').get(); if (snap.exists) storage.set('ar.preview.artifacts', JSON.stringify(snap.data().held || {})); } catch (e) { console.warn('Could not read the artifacts', e?.code || e); }
+  },
+  async save(held) {
+    storage.set('ar.preview.artifacts', JSON.stringify(held));
+    if (cloud) await cloud.doc('world/artifacts').set({ held }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+  },
+  // a character who died for good: theirs go back to their guardians
+  giveBack(name) {
+    const held = this.held();
+    const mine = this.of(name);
+    for (const id of mine) delete held[id];
+    if (mine.length) this.save(held);
+  },
+};
+// Every artifact, where the legends put it, who bears it, and which are yours
+export async function artifactsList() {
+  if (await isPreviewMode()) {
+    await previewArtifacts.sync();
+    return { ok: true, artifacts: A.legends(Object.fromEntries(Object.entries(previewArtifacts.held()).map(([id, h]) => [id, h.name]))), mine: previewArtifacts.of(previewMe().character?.name) };
+  }
+  return request('api/artifacts');
+}
+// You have just beaten the artifact's guardian: take it, if it still rests there
+export async function artifactClaim(id) {
+  if (await isPreviewMode()) {
+    await previewArtifacts.sync();
+    const held = previewArtifacts.held();
+    const c = previewMe().character;
+    if (held[id]) return { ok: true, won: false, mine: held[id].name === c.name, bearer: held[id].name };
+    const bar = A.claimBar(id, c, previewArtifacts.of(c.name));
+    if (bar) throw new Error(bar);
+    held[id] = { name: c.name, since: Date.now() };
+    await previewArtifacts.save(held);
+    return { ok: true, won: true, held: previewArtifacts.of(c.name) };
+  }
+  return request('api/artifacts', { method: 'POST', body: { id } });
 }
 
 // ---------- land ----------
@@ -731,13 +818,38 @@ export async function caveBuy(id) {
   return request('api/caves/buy', { method: 'POST', body: { cave: id } });
 }
 
+// ---------- the charts of the uncharted lands (data/discovery.mjs) ----------
+const previewCharts = {
+  all() { try { return JSON.parse(storage.get('ar.preview.charts')) || {}; } catch { return {}; } },
+  save(charts) { storage.set('ar.preview.charts', JSON.stringify(charts)); cloudPush('world/charts', { charts }); },
+};
+export async function chartList() {
+  if (await isPreviewMode()) return { ok: true, charts: previewCharts.all() };
+  return request('api/charts');
+}
+// Chart a land you found: how = 'claim' (make it yours) or 'sell' (to the Guild, for everyone's map)
+export async function chartLand(isle, how, name) {
+  if (await isPreviewMode()) {
+    const D = await import('./data/discovery.mjs');
+    return updatePreviewAccount((acc) => {
+      const charts = D.cleanCharts(previewCharts.all());
+      const r = D.chartLand(charts, acc.character, { isle, how, name });
+      if (r.error) throw new Error(r.error);
+      acc.character.coins += r.reward;
+      previewCharts.save(charts);
+      return { ok: true, reward: r.reward, coins: acc.character.coins, charts };
+    });
+  }
+  return request('api/charts', { method: 'POST', body: { isle, how, name } });
+}
+
 // ---------- houses for sale at the Real Estate office of each great city ----------
 const MAX_HOMES = 3;
 const previewHomes = {
   all() { try { return JSON.parse(storage.get('ar.preview.homes')) || []; } catch { return []; } },
   save(list) { storage.set('ar.preview.homes', JSON.stringify(list)); cloudPush('world/homes', { homes: list }); },
 };
-const homeView = (list, name) => list.map((h) => ({ city: h.city, house: h.house, owner: h.owner, mine: h.owner === name }));
+const homeView = (list, name) => list.map((h) => ({ city: h.city, house: h.house, owner: h.owner, mine: h.owner === name, ...(h.owner === name ? { paidUntil: h.paidUntil || 0, keptSince: h.keptSince || 0 } : {}) }));
 export async function homeList() {
   if (await isPreviewMode()) return updatePreviewAccount((acc) => ({ ok: true, homes: homeView(previewHomes.all(), acc.character.name) }));
   return request('api/homes');
@@ -753,12 +865,32 @@ export async function homeBuy(city, house) {
       if (list.filter((q) => q.owner === acc.character.name).length >= MAX_HOMES) throw new Error(`You can own at most ${MAX_HOMES} houses.`);
       if (acc.character.coins < h.price) throw poor(`You need ${moneyWords(h.price)}.`, h.price);
       acc.character.coins -= h.price;
-      list.push({ city, house, owner: acc.character.name });
+      list.push({ city, house, owner: acc.character.name, paidUntil: Date.now() + WEEK_MS, keptSince: Date.now() });
       previewHomes.save(list);
       return { ok: true, coins: acc.character.coins, homes: homeView(list, acc.character.name) };
     });
   }
   return request('api/homes/buy', { method: 'POST', body: { city, house } });
+}
+// pay a house's weekly upkeep (data/standing.mjs)
+export async function homeUpkeep(city, house, weeks = 1) {
+  if (await isPreviewMode()) {
+    const S = await import('./data/standing.mjs');
+    return updatePreviewAccount((acc) => {
+      const list = previewHomes.all();
+      const h = list.find((q) => q.city === city && q.house === house && q.owner === acc.character.name);
+      if (!h) throw new Error('That house is not yours.');
+      const next = S.payUpkeep(h, weeks);
+      if (!next) throw new Error(`You can pay at most ${S.PREPAY_WEEKS} weeks ahead.`);
+      const cost = weeks * S.UPKEEP[S.houseTier(house)];
+      if (acc.character.coins < cost) throw poor(`You need ${moneyWords(cost)}.`, cost);
+      acc.character.coins -= cost;
+      Object.assign(h, next);
+      previewHomes.save(list);
+      return { ok: true, coins: acc.character.coins, homes: homeView(list, acc.character.name) };
+    });
+  }
+  return request('api/homes/upkeep', { method: 'POST', body: { city, house, weeks } });
 }
 
 // ---------- the Bank and oil (rules in data/economy.mjs) ----------
@@ -838,11 +970,18 @@ export async function landBuy(list, purpose, at) {
       const check = R.checkPurchase(list, {
         owned: new Set(plots.map((p) => `${p.ix},${p.iz}`)),
         mine: new Set(plots.filter((p) => p.owner === acc.character.name).map((p) => `${p.ix},${p.iz}`)),
-        at,
+        at, me: acc.character.name,
       });
       if (check.error) throw new Error(check.error);
       spend(check.total);
       for (const p of list) plots.push({ ix: p.ix, iz: p.iz, owner: acc.character.name, purpose, flat: null });
+      // a mini-continent's founder used some of their free plots
+      if (Object.keys(check.grants).length) {
+        const charts = previewCharts.all();
+        for (const [isle, n] of Object.entries(check.grants)) if (charts[isle]?.founder) charts[isle].grant = Math.max(0, charts[isle].grant - n);
+        previewCharts.save(charts);
+        R.setLandCharts(charts);
+      }
     });
   }
   return request('api/land/buy', { method: 'POST', body: { plots: list, purpose } });
@@ -1293,6 +1432,50 @@ export async function groupsAct(body) {
   return request('api/groups', { method: 'POST', body });
 }
 
+// ---------- the governments of the nations (see data/nations.mjs) ----------
+// Preview: they live with the parties and guilds; the castle is looked for among the plots this
+// browser knows, and the player's place is where they were last saved.
+const builtKeys = (B, emperor) => new Set(previewLand.all().filter((p) => p.owner === emperor).flatMap((p) => p.pieces || []).map(B.pieceKey));
+export async function nationsList() {
+  if (await isPreviewMode()) {
+    const N = await import('./data/nations.mjs');
+    await previewSocial.sync();
+    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, previewMe().username) };
+  }
+  return request('api/nations');
+}
+// body: { op, nation, ... }
+export async function nationsAct(body) {
+  if (await isPreviewMode()) {
+    const [N, B] = await Promise.all([import('./data/nations.mjs'), import('./data/building.mjs')]);
+    await previewSocial.sync();
+    const me = previewMe(), d = previewSocial.load();
+    const target = d.groups && N.nationById(d.groups, body.nation);
+    if (!target) throw new Error('There is no such nation.');
+    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor) });
+    if (r.error) throw poor(r.error, r.need ?? null);
+    d.groups.t = Date.now();
+    previewSocial.save(d);
+    const coins = updatePreviewAccount((acc) => { acc.character.coins += r.delta || 0; return acc.character.coins; });
+    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username) };
+  }
+  return request('api/nations', { method: 'POST', body });
+}
+// Preview: the nation (with a government) on whose land the player was last saved, and its tax on a trade
+async function previewSoil(me) {
+  const [N, { plotOf }] = await Promise.all([import('./data/nations.mjs'), import('./data/world-layout.mjs')]);
+  const at = me.character?.location;
+  if (!Number.isFinite(at?.x)) return null;
+  const { ix, iz } = plotOf(at.x, at.z);
+  const plot = previewLand.all().find((p) => p.ix === ix && p.iz === iz);
+  return (plot && N.nationOfEmperor(previewSocial.load().groups || {}, plot.owner)?.id) || null;
+}
+async function previewTradeSeen(T, s, name, now) {
+  const v = T.view(s, name, now);
+  if (v.trade?.soil) v.trade.duty = (await import('./data/nations.mjs')).dutyView(previewSocial.load().groups || {}, v.trade.soil, name);
+  return v;
+}
+
 // ---------- trading between players (see data/trade.mjs) ----------
 // Preview: the trades are one small document of their own in the page's database, written at once
 // after each change (not on the 2.5 s delay the rest of the social data uses). The two players
@@ -1339,7 +1522,7 @@ export async function tradeView() {
   if (await isPreviewMode()) {
     const T = await import('./data/trade.mjs');
     await previewTrades.sync();
-    return { ok: true, ...T.view(previewTrades.load() || T.emptyTrades(), previewMe().username, Date.now()) };
+    return { ok: true, ...(await previewTradeSeen(T, previewTrades.load() || T.emptyTrades(), previewMe().username, Date.now())) };
   }
   return request('api/trade');
 }
@@ -1357,7 +1540,11 @@ export async function tradeAct(body) {
       const t = previewSocial.find(body.name);
       if (t && !t.character) throw new Error(`${t.username} has no character yet.`);
       r = T.ask(s, me.username, t?.username || null, now);
-    } else if (body.action === 'answer') r = T.answer(s, me.username, id, body.accept === true, now);
+    } else if (body.action === 'answer') {
+      r = T.answer(s, me.username, id, body.accept === true, now);
+      const soil = r.trade && await previewSoil(me); // a trade on a nation's land pays that nation's tax
+      if (soil) r.trade.soil = soil;
+    }
     else if (body.action === 'offer') {
       r = T.cleanOffer(body.offer, (x) => (ITEMS[x?.id] && Number.isInteger(x.n) && x.n >= 1 ? { ...x } : null));
       if (!r.error) r = T.canGive(me.character, r.offer).error ? T.canGive(me.character, r.offer) : T.setOffer(s, me.username, id, r.offer, now);
@@ -1372,13 +1559,18 @@ export async function tradeAct(body) {
         if (T.bagAfter(other.character, get, give) > 30) throw new Error(`${other.username}'s bag has no room for all of that.`);
       }
       r = T.confirm(s, me.username, id, body.v, now);
+      if (r.done && r.trade.soil) {
+        const N = await import('./data/nations.mjs');
+        const d = previewSocial.load(), n = d.groups && N.nationById(d.groups, r.trade.soil);
+        if (n) { r.trade.cut = N.takeDuty(d.groups, n, T.coinsGot(r.trade), now); d.groups.t = now; previewSocial.save(d); }
+      }
     } else if (body.action === 'cancel') r = T.cancel(s, me.username, id, now);
     else if (body.action === 'taken') r = T.taken(s, me.username, id, now);
     else r = { error: 'Do what?' };
     if (r.error) throw new Error(r.error);
     s.t = now;
     await previewTrades.save(s);
-    return { ok: true, done: !!r.done, ...T.view(s, me.username, now) };
+    return { ok: true, done: !!r.done, ...(await previewTradeSeen(T, s, me.username, now)) };
   }
   return request('api/trade', { method: 'POST', body });
 }
@@ -1502,6 +1694,50 @@ export async function presence(spot) {
 }
 // The sign-in token, for the live connection to the game's own server (see live.js)
 export const liveToken = () => token.get();
+
+// ---------- things dropped on the ground (see data/drops.mjs, server/drops.js) ----------
+// Online, the drops close by come back with each presence report. The preview page has nobody else
+// in it, so there they are kept in this browser (a drop you leave is still there after a reload).
+const previewDrops = {
+  load() { try { return JSON.parse(storage.get('ar.preview.drops')) || []; } catch { return []; } },
+  save(list) { storage.set('ar.preview.drops', JSON.stringify(list)); },
+};
+export async function dropsAround(spot) {
+  const D = await import('./data/drops.mjs');
+  const now = Date.now();
+  return previewDrops.load().filter((d) => d.state === 'ground' && now - d.at < D.LAST_MS && d.place === (spot.place || 'out')
+    && Math.hypot(d.x - spot.x, d.z - spot.z) < D.SEE_FAR).map(D.view);
+}
+// body: { action: 'drop'|'take'|'eat'|'grab'|'spill', ... } (see server/drops.js)
+export async function dropAct(body) {
+  if (!(await isPreviewMode())) return request('api/drops', { method: 'POST', body });
+  const D = await import('./data/drops.mjs');
+  const now = Date.now(), id = Number(body.id);
+  const list = previewDrops.load().filter((d) => now - d.at < (d.state === 'ground' ? D.LAST_MS : D.CARRY_MS));
+  const d = list.find((q) => q.id === id);
+  let out;
+  if (body.action === 'drop') {
+    const item = { ...body.item, n: body.item.uid ? 1 : body.item.n };
+    let by = '';
+    try { by = previewMe().username; } catch { /* not signed in */ }
+    const row = { id: Math.max(0, ...list.map((q) => q.id)) + 1, place: body.place || 'out', x: body.x, y: body.y, z: body.z, h: body.h || 0, item, by, at: now, state: 'ground' };
+    list.push(row);
+    out = { ok: true, drop: D.view(row) };
+  } else if (!d || d.state !== (body.action === 'spill' ? 'carried' : 'ground')) throw new Error(body.action === 'take' ? 'Someone got there first.' : 'It is gone.');
+  else if (body.action === 'take' || body.action === 'eat') { list.splice(list.indexOf(d), 1); out = { ok: true, item: d.item }; }
+  else if (body.action === 'grab') { d.state = 'carried'; d.at = now; out = { ok: true }; }
+  else if (body.action === 'spill') { Object.assign(d, { state: 'ground', x: body.x, y: body.y, z: body.z, place: body.place || 'out', at: now }); out = { ok: true, drop: D.view(d) }; }
+  else throw new Error('Do what?');
+  previewDrops.save(list);
+  return out;
+}
+
+// Prayer times where you are, from the server's live source (null in the preview page, which has no
+// server: the game then works them out itself, see data/prayer.mjs)
+export async function prayerTimes({ lat, lon }, country) {
+  if (await isPreviewMode()) return null;
+  return request(`api/prayer?lat=${Number(lat)}&lon=${Number(lon)}&country=${encodeURIComponent(country || '')}`);
+}
 // For admins: everyone in the world right now, and where they are
 export async function onlineNow() {
   if (await isPreviewMode()) return { players: [] };

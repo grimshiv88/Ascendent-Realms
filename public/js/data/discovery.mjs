@@ -1,0 +1,139 @@
+// Discovery: the map starts out nearly empty and fills in as you explore. Shared by the game and the
+// server, so both agree on what a character knows and what a find is worth.
+//   - Each race knows its own homeland from the start. Another continent goes on your map the first
+//     time you reach it. The great continents were named long ago by the races that live there.
+//   - The uncharted lands (WILD_LANDS in world-layout.mjs) are on no map at all. Whoever finds one
+//     chooses: claim it (an island becomes a nation of your own, where land is free for you alone; a
+//     mini-continent is too big for one owner, so its founder is granted land for a nation there),
+//     sell the chart to the Guild for coins (it goes on everyone's map), or keep it secret (it
+//     stays on your map only). Whoever charts it first names it.
+//   - Caves, Dungeons, Monster Towers, Monster Camps and the Merfolk's underwater cities
+//     (seacities.mjs) are never on the map until you find them
+//     yourself and have the Guild's Cartographer draw them in.
+//   - Dens (the small caves, and the monster villages) are small and hidden: once you know the land,
+//     the map shows only a ring with a den somewhere inside it. Beat the den and it is marked.
+import { PLACES, WILD_LANDS, UNCHARTED, wildLand, regionName, sample, METRES_PER_PX } from './world-layout.mjs';
+import { allCaves } from './depths.mjs';
+import { allSites } from './sites.mjs';
+import { allSeaCities } from './seacities.mjs';
+import { cleanText } from './social.mjs';
+import { RACES } from './game-data.mjs';
+
+export const SIGHT = 600;        // you have found an uncharted land once you are this close to its shore (metres)
+export const SITE_NEAR = 70;     // and a cave, tower or camp once you are this close to it
+export const DEN_RADIUS = 50;    // the ring a hidden den lies somewhere inside (metres)
+export const GRANT_PLOTS = 100;  // free plots for the founder of a mini-continent: enough to found a nation
+export const ISLE_NAME = 24;     // the longest name a land can be given
+export const MAX_NATION_ISLES = 1; // island nations one character may hold
+
+// What the Guild pays for the chart of an uncharted land: more for a bigger one
+export const chartReward = (w) => (w.kind === 'continent' ? 6000 : Math.round((300 + w.r * w.r * 20) / 50) * 50);
+export const landWord = (w) => (w.kind === 'continent' ? 'mini-continent' : 'island');
+// how far across it is, in kilometres (for the chart)
+export const landSize = (w) => Math.round(w.r * 2 * METRES_PER_PX * Math.max(...w.stretch) / 100) / 10;
+
+// ---------- what one character knows ----------
+// found: { lands: [region id], isles: { id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
+const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id)]));
+let siteIds = null;
+const LAND_IDS = new Set(PLACES.map((p) => p.region));
+export function cleanFound(f) {
+  const out = { lands: [], isles: {}, sites: {} };
+  for (const id of Array.isArray(f?.lands) ? f.lands : []) if (LAND_IDS.has(id) && !out.lands.includes(id)) out.lands.push(id);
+  for (const id of Object.keys(f?.isles && typeof f.isles === 'object' ? f.isles : {})) if (wildLand(id)) out.isles[id] = 1;
+  const ids = SITE_IDS();
+  for (const [id, v] of Object.entries(f?.sites && typeof f.sites === 'object' ? f.sites : {})) if (ids.has(id)) out.sites[id] = v === 2 ? 2 : 1;
+  return out;
+}
+// A character's knowledge to begin with: their race's homeland, the land they stand on, and the
+// caves they have already beaten (drawn in, as they were on the old map)
+export function startFound(c) {
+  const f = cleanFound(c.found);
+  const home = PLACES.find((p) => p.home && p.home === RACES?.[c.race]?.home)?.region || 'heart';
+  if (!f.lands.includes(home)) f.lands.push(home);
+  if (!c.found) {
+    const here = Number.isFinite(c.location?.x) ? sample(c.location.x, c.location.z, {}) : null;
+    if (here?.region && LAND_IDS.has(here.region) && !f.lands.includes(here.region)) f.lands.push(here.region);
+    for (const id of Object.keys(c.caves || {})) if (SITE_IDS().has(id)) f.sites[id] = 2;
+  }
+  return f;
+}
+
+// ---------- the charts everyone shares ----------
+// charts: { isle id: { name, by (who charted it), owner (the island's Emperor, if it was claimed),
+// founder + grant (a mini-continent's founder and the free plots they have left), at } }
+export function cleanCharts(charts) {
+  const out = {};
+  for (const [id, c] of Object.entries(charts && typeof charts === 'object' ? charts : {})) {
+    if (!wildLand(id) || !c || typeof c.name !== 'string') continue;
+    out[id] = { name: c.name.slice(0, ISLE_NAME), by: String(c.by || ''), owner: c.owner ? String(c.owner) : null, founder: c.founder ? String(c.founder) : null, grant: Math.max(0, Math.floor(c.grant) || 0), at: Number(c.at) || 0 };
+  }
+  return out;
+}
+// Does this character's map show this land? (`isle`: an uncharted land's id, else `region`)
+export const knowsLand = (found, charts, region, isle = null) => (isle ? !!(found?.isles?.[isle] || charts?.[isle]) : region === UNCHARTED ? false : !region || !!found?.lands?.includes(region));
+// the name to show for an uncharted land
+export const isleName = (charts, id) => charts?.[id]?.name || (wildLand(id)?.kind === 'continent' ? 'Uncharted land' : 'Uncharted island');
+// the name of the land at a spot: the continent, or what an uncharted land was named
+export const landNameAt = (s, charts) => (s.isle ? isleName(charts, s.isle) : regionName(s.region));
+
+export function checkLandName(name) {
+  name = String(name || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 3 || name.length > ISLE_NAME) return { error: `A name is 3 to ${ISLE_NAME} letters long.` };
+  if (!/^[\p{L}][\p{L} '-]*$/u.test(name)) return { error: 'A name is made of letters, spaces, hyphens and apostrophes.' };
+  if (cleanText(name) !== name) return { error: 'Choose a cleaner name.' };
+  return { name };
+}
+
+// Chart a land you found. how: 'claim' (make it yours) or 'sell' (to the Guild, for everyone's map).
+// Changes `charts` and returns { ok, reward (coins the Guild pays), chart }, or { error }.
+// `c` is the character (name, found). Keeping it secret needs no chart at all.
+export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
+  const w = wildLand(isle);
+  if (!w) return { error: 'There is no such land.' };
+  if (!c?.found?.isles?.[isle]) return { error: 'You have not found that land yet.' };
+  if (charts[isle]) return { error: `${charts[isle].name} is on the map already: ${charts[isle].by} charted it first.` };
+  if (how !== 'claim' && how !== 'sell') return { error: 'Choose what to do with it.' };
+  const n = checkLandName(name);
+  if (n.error) return n;
+  if (Object.values(charts).some((q) => q.name.toLowerCase() === n.name.toLowerCase())) return { error: 'Another land has that name already.' };
+  const chart = { name: n.name, by: c.name, owner: null, founder: null, grant: 0, at: now };
+  if (how === 'claim') {
+    if (w.kind === 'island') {
+      if (Object.values(charts).filter((q) => q.owner === c.name).length >= MAX_NATION_ISLES) return { error: 'You already rule an island nation. Sell this chart to the Guild, or keep it secret.' };
+      chart.owner = c.name;
+    } else { chart.founder = c.name; chart.grant = GRANT_PLOTS; }
+  }
+  charts[isle] = chart;
+  return { ok: true, reward: how === 'sell' ? chartReward(w) : 0, chart };
+}
+
+// ---------- land on the uncharted lands ----------
+// Why a plot on an uncharted land can't be taken by `me`, or null if it can
+export function isleLandWhyNot(isle, charts, me) {
+  const w = wildLand(isle), chart = charts?.[isle];
+  if (!w) return 'This land can\'t be bought.';
+  if (!chart) return w.kind === 'island' ? 'This island belongs to no one yet. Whoever finds it can claim it as their own nation.' : 'This land is on no map yet. It must be charted before land here can be sold.';
+  if (w.kind === 'island') return chart.owner === me ? null : chart.owner ? `${chart.name} is the nation of ${chart.owner}. Only its Emperor takes land here.` : `${chart.name} was given to the Guild's map and belongs to everyone.`;
+  return null;
+}
+// How many of `n` plots on this land are free for `me` (an island's Emperor pays nothing; a
+// mini-continent's founder has a grant)
+export function freePlots(isle, charts, me, n) {
+  const w = wildLand(isle), chart = charts?.[isle];
+  if (!w || !chart) return 0;
+  if (w.kind === 'island') return chart.owner === me ? n : 0;
+  return chart.founder === me ? Math.min(n, chart.grant) : 0;
+}
+
+// ---------- the hidden places ----------
+// a den: a small cave, easy to miss
+export const isDen = (cave) => !cave.dungeon && cave.size === 'small';
+// The ring a den hides in: its middle is pushed off the den by a fixed amount (worked out from the
+// den's own place, so it never moves), and the den lies somewhere inside
+export function denRing(x, z) {
+  const a = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, b = Math.sin(x * 39.346 + z * 11.135) * 24634.6345;
+  const ang = (a - Math.floor(a)) * Math.PI * 2, d = (b - Math.floor(b)) * DEN_RADIUS * 0.8;
+  return { x: x + Math.cos(ang) * d, z: z + Math.sin(ang) * d, r: DEN_RADIUS };
+}
+export { WILD_LANDS, wildLand };

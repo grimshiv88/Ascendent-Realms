@@ -45,6 +45,16 @@ export function cleanPet(p) {
   };
 }
 
+// The torches a player has stood in the ground (see progress.js placeTorch): at most 10 [x, z] spots
+export const TORCHES_MAX = 10;
+export const TORCH_SEE_FAR = 240; // metres: torches further away than this are not sent to you
+export function cleanTorches(list) {
+  if (!Array.isArray(list)) return null;
+  return list.slice(0, TORCHES_MAX).map((t) => [Number(t?.x ?? t?.[0]), Number(t?.z ?? t?.[1])])
+    .filter(([x, z]) => Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < 1e5 && Math.abs(z) < 1e5)
+    .map(([x, z]) => [round(x, 10), round(z, 10)]);
+}
+
 // How a player's body looks: race, form, evolution, colours and what they wear
 export function cleanBody(b) {
   if (!b || typeof b !== 'object') return null;

@@ -5,6 +5,7 @@
 // { parties, guilds, invites, next } and changes it in place.
 import { cleanText } from './social.mjs';
 import { COUNTRY_PLOTS } from './building.mjs';
+import { passportsOf, MAX_PASSPORTS } from './nations.mjs';
 
 export const PARTY_MAX = 5;
 export const GUILD_MAX = 30;
@@ -52,6 +53,7 @@ export const nationOf = (s, name) => (s.nations || []).find((n) => same(n.empero
 export function foundNation(s, me, rawName, territory, now = Date.now()) {
   s.nations ||= [];
   if (nationOf(s, me)) return { error: 'You already rule a nation.' };
+  if (passportsOf(s, me).length >= MAX_PASSPORTS) return { error: `You hold ${MAX_PASSPORTS} passports already, and an Emperor holds their own nation's. Give one up first.` };
   if (territory < COUNTRY_PLOTS) return { error: `A nation needs ${COUNTRY_PLOTS} plots of land, all joined up. Your biggest joined-up land is ${territory} plots.` };
   const check = checkGuildName(s, rawName, s.nations, 'nation');
   if (check.error) return check;

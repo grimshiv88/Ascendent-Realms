@@ -1,7 +1,7 @@
 // The in-game HUD and the Status Window (laid out like Mohammed's black-and-gold design).
 import { HUNGRY, hungerWord } from './data/hunger.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
-import { CONTROLS, CATEGORIES, CONTROL, codeFor, codesFor, keyName, clashes, isDefault } from './data/controls.mjs';
+import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, codeFor, codesFor, keyName, clashes, isDefault } from './data/controls.mjs';
 import {
   RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL,
 } from './data/game-data.mjs';
@@ -11,7 +11,10 @@ import { fillFlags, flagHtml, countryOptions } from './flag.js';
 import { birthdateWords } from './data/birthdate.mjs';
 import { uniqueAbility, uniqueTier, TIER_NAMES, rankProofs, isAppraisal, RANK_UP_MAX, TRIALS_PER_PROOF, WORK_PER_PROOF } from './data/unique.mjs';
 import { ageOf, CEREMONY_AGE, PARENT_JOBS, parentAlive, visitDue } from './data/birth.mjs';
-import { ageYears, livesLeft, LIVES, MARRY_AGE, UNDYING_LEVEL } from './data/life.mjs';
+import { ageYears, MARRY_AGE, UNDYING_LEVEL, WAIT_FROM_LEVEL, DEATH_WAIT_MS, RENEW_AGE } from './data/life.mjs';
+import { socialClass, SOCIAL_NAME, PERKS } from './data/standing.mjs';
+// your social class and its perks (data/standing.mjs; c.social is set from the houses you keep)
+const socialText = (c) => { const t = c.social || socialClass(c).tier, p = PERKS[t]; return `${SOCIAL_NAME[t]}${p.shop ? ` <small>(${p.shop}% off in shops, +${p.exp}% EXP)</small>` : ''}`; };
 import { PRIVACY, privacyOf, PARTY_INVITES, partyInvitesOf, SHARE_LOCATION, shareLocationOf } from './data/social.mjs';
 import { gameTime, clockText } from './data/clock.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
@@ -181,7 +184,8 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${row('Class', className)}
           ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
           ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
-          ${row('Lives', c.level >= UNDYING_LEVEL ? `${livesLeft(c)} <small>(undying: only another player's hand can take one)</small>` : (livesLeft(c) > LIVES ? `${livesLeft(c)}` : `${livesLeft(c)} of ${LIVES}`))}
+          ${row('Social class', socialText(c))}
+          ${row('Death', c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
           ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', passed away'})</small>`).join(', ')) : ''}
           ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
           ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
@@ -320,10 +324,11 @@ const FEEL = [
   ['mouse', 'Mouse look speed', 10, 400, 5, '%', 'How far the camera turns when you move the mouse (or drag with it).'],
   ['touch', 'Touch look speed', 10, 400, 5, '%', 'How far the camera turns when you drag a finger on a phone or tablet.'],
   ['turn', 'Key turn speed', 30, 300, 5, '%', 'How fast left and right turn you while walking (Follow your body camera).'],
+  ['pad', 'Gamepad look speed', 10, 400, 5, '%', 'How fast a gamepad\'s right stick turns the camera.'],
   ['zoom', 'Zoom speed', 20, 400, 10, '%', 'How fast the mouse wheel and the Camera closer / further keys zoom.'],
   ['fov', 'Field of view', 45, 100, 1, '°', 'How wide the camera sees. Wider shows more around you; narrower looks closer.'],
 ];
-export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true };
+export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true };
 // on / off choices under the sliders: [setting, name, about, on label, off label]
 const FEEL_FLAGS = [
   ['shake', 'Screen shake', 'The camera shakes a little when you land a blow or get hit.', 'On', 'Off'],
@@ -375,6 +380,7 @@ export function renderControlsWindow(el, keys = {}) {
       <p class="bag-hint ctl-more"><button type="button" class="link-button" data-open="settings">Settings</button><button type="button" class="link-button" data-switch>Switch account</button></p>
     </div>`;
 }
+const SLOT_NAMES = ['Key', 'Second key', 'Gamepad button'];
 export function renderControls(keys = {}) {
   const tabs = CATEGORIES.filter(([id]) => id !== 'admin' || keys.admin);
   const tab = tabs.some(([id]) => id === keys.tab) ? keys.tab : 'move';
@@ -384,10 +390,10 @@ export function renderControls(keys = {}) {
   if (tab === 'feel') return `${tabRow}<div role="tabpanel">${feelPanel(keys.settings)}</div>`;
   const slot = (id, i) => {
     const code = codesFor(id)[i], waiting = keys.binding === `${id}:${i}`;
-    return `<span class="ctl-slot${bad[`${id}:${i}`] ? ' clash' : ''}"><button type="button" class="sk-key${waiting ? ' waiting' : ''}${code ? '' : ' empty'}" data-control="${id}:${i}" aria-label="${i ? 'Second key' : 'Key'} for ${esc(CONTROL[id].name)}: ${esc(code ? keyName(code) : 'none')}">${waiting ? 'Press a key…' : code ? esc(keyName(code)) : 'No key'}</button>${code && !waiting ? `<button type="button" class="ctl-x" data-control-clear="${id}:${i}" aria-label="Leave it with no key" title="Leave it with no key">×</button>` : ''}</span>`;
+    return `<span class="ctl-slot${bad[`${id}:${i}`] ? ' clash' : ''}"><button type="button" class="sk-key${waiting ? ' waiting' : ''}${code ? '' : ' empty'}" data-control="${id}:${i}" aria-label="${SLOT_NAMES[i]} for ${esc(CONTROL[id].name)}: ${esc(code ? keyName(code) : 'none')}">${waiting ? (i === PAD_SLOT ? 'Press a button…' : 'Press a key…') : code ? esc(keyName(code)) : i === PAD_SLOT ? 'No button' : 'No key'}</button>${code && !waiting ? `<button type="button" class="ctl-x" data-control-clear="${id}:${i}" aria-label="Leave it with no key" title="Leave it with no key">×</button>` : ''}</span>`;
   };
   const rows = CONTROLS.filter((c) => c[3] === tab).map(([id, name, , , about]) => `
-    <div class="ctl-row"><span class="ctl-name"><b>${esc(name)}</b>${about ? `<small>${esc(about)}</small>` : ''}</span>${openBtn(id)}${slot(id, 0)}${slot(id, 1)}
+    <div class="ctl-row"><span class="ctl-name"><b>${esc(name)}</b>${about ? `<small>${esc(about)}</small>` : ''}</span>${openBtn(id)}${slot(id, 0)}${slot(id, 1)}${slot(id, PAD_SLOT)}
       <button type="button" class="ctl-undo" data-control-default="${id}" aria-label="Back to the first key" title="Back to the first key"${isDefault(id) ? ' disabled' : ''}>↺</button></div>`).join('');
   const skills = tab === 'combat' && keys.skillBar?.length ? `<h4 class="ctl-group">Skill bar</h4><div class="ctl-table">${keys.skillBar.map((b) => `
     <div class="ctl-row"><span class="ctl-name"><b>${esc(SKILLS[b.id]?.icon || '')} ${esc(SKILLS[b.id]?.name || b.id)}</b></span><span class="ctl-slot"><button type="button" class="sk-key${b.key ? '' : ' empty'}" data-open="skills">${b.key ? esc(keyName(b.key)) : 'No key'}</button></span></div>`).join('')}</div>
@@ -403,6 +409,7 @@ export function renderControls(keys = {}) {
       </div></div>` : '';
   return `${tabRow}
     <p class="bag-hint">Click a key, then press the key (or mouse side button) you want. × leaves it with no key, ↺ puts it back. Esc always frees the mouse and closes windows.</p>
+    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, A (✕) presses, B (○) closes and the right stick scrolls.</p>
     ${ask}
     <p class="shop-msg" role="status">${esc(keys.message || '')}${Object.keys(bad).length ? `${keys.message ? ' ' : ''}<span class="ctl-warn">Keys in red are on two actions at once.</span>` : ''}</p>
     <div class="ctl-table" role="tabpanel">${rows}</div>
@@ -429,8 +436,8 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
-          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
-          ['medium', 'Balanced', 'Shadows and a medium view distance.'],
+          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
+          ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
           ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
       </div>
@@ -440,6 +447,9 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <h3 class="bag-sub">Controls</h3>
       <p class="bag-hint">Put any action on any key, give it a second key, or leave it with no key. Every window can be opened from there too.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="move">Change keys</button>
+      ${keys.prayer ? `<h3 class="bag-sub">Prayer times</h3>
+      <p class="bag-hint">The game pauses for every prayer, from 10 minutes before the Iqama until 10 minutes after it. Times for: <b>${esc(keys.prayer)}</b></p>
+      <button type="button" class="gold-button small" data-prayer-setup>Change where I am</button>` : ''}
       <h3 class="bag-sub">Account</h3>
       ${keys.country !== undefined ? `<label class="country-setting">Where you are from <small>(its flag is on your ID)</small><span class="country-field"><select data-country>${countryOptions(keys.country || '')}</select><span data-country-flag>${flagHtml(keys.country)}</span></span></label>` : ''}
       ${keys.account ? accountSettings(keys.account, keys.acct || {}) : ''}
@@ -488,7 +498,7 @@ export function renderChallenge(el, court, me, message = '') {
     </div>`;
 }
 
-export function renderRankings(el, players, me, courts = []) {
+export function renderRankings(el, players, me, courts = [], legends = []) {
   const rows = players === null ? '<p class="bag-hint">Loading…</p>'
     : players.length ? `<ol class="rankings">${players.map((p, i) => `
         <li class="${p.name === me ? 'me' : ''}"><span class="rk-place">${i + 1}</span>
@@ -510,6 +520,10 @@ export function renderRankings(el, players, me, courts = []) {
       <h3>Top players</h3>
       <p class="bag-hint">The highest-level characters right now.</p>
       ${rows}
+      ${legends.length ? `<h3>Artifacts of the realm</h3>
+      <p class="bag-hint">There is one of each in the whole world. Beat its guardian while it still rests there and it is yours, until you die for good.</p>
+      <ul class="crowns">${legends.map((a) => `<li><b>${esc(a.icon)} ${esc(a.name)}</b> <span>${a.bearer ? `Borne by ${esc(a.bearer)}${a.bearer === me ? ' <small>(you)</small>' : ''}` : 'Unclaimed'}</span>
+          <small>${esc(a.rests)} · needs level ${a.level}</small></li>`).join('')}</ul>` : ''}
 
     </div>`;
 }
@@ -521,7 +535,7 @@ export function renderWelcome(el, name, back = true) {
       <h2>${back ? 'Welcome back' : 'Welcome'}, ${esc(name)}</h2>
       <p>The realm awaits you.</p>
       <button type="button" class="gold-button" data-close>Start</button>
-      <p class="welcome-warn">Be careful out there: <b>death is final</b>. If you die, you start again from nothing and choose a new race and class. Only your Unique Skill stays with you.</p>
+      <p class="welcome-warn">Be careful out there: from level ${WAIT_FROM_LEVEL}, if you die you must rest <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
       <p class="bag-hint">Every window is in the ☰ menu at the top of the screen, and in Controls, where every key can be changed.</p>
     </div>`;
 }

@@ -52,6 +52,31 @@ function nameTag(name) {
   return s;
 }
 
+// The soft glow around a player in your party, so you can pick them out of a crowd or a fight. One
+// texture and one material are shared by every glow (no lights: it costs next to nothing to draw).
+let glowMat = null;
+function partyGlow(height) {
+  if (!glowMat) {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 64, 4, 32, 64, 62);
+    grad.addColorStop(0, 'rgba(120, 255, 190, 0.9)');
+    grad.addColorStop(0.45, 'rgba(70, 230, 160, 0.45)');
+    grad.addColorStop(1, 'rgba(40, 200, 140, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    glowMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 });
+  }
+  const s = new THREE.Sprite(glowMat);
+  s.scale.set(height * 0.95, height * 1.3, 1);
+  s.position.y = height * 0.5;
+  s.userData.partyGlow = true;
+  return s;
+}
+
 function makeBody(b, name) {
   const body = buildCharacter({ race: b.race, form: b.form, stage: b.stage || 0, look: b.look || {}, age: b.age });
   const worn = {};
@@ -76,9 +101,16 @@ const EXTRAPOLATE = 250; // past the newest update, carry on along their path fo
 
 // hooks.pose(o, act): bends their body for an attack or spell they did (world.js knows the moves)
 export function createOthers(scene, hooks = {}) {
-  // account id -> { body, sig, name, snaps: [{ t, x, y, z, h }], speed, pose, heard, live }
+  // account id -> { body, sig, name, snaps: [{ t, x, y, z, h }], speed, pose, heard, live, glow }
   const seen = new Map();
   const nowMs = () => performance.now();
+  // the usernames of the players in your party (lower case): they glow
+  let party = new Set();
+  function setGlow(o) {
+    const want = party.has(o.name.toLowerCase());
+    if (want && !o.glow) { o.glow = partyGlow(o.body.userData.height || 1.8); o.body.add(o.glow); }
+    else if (!want && o.glow) { o.body.remove(o.glow); o.glow = null; }
+  }
 
   function dropPet(o) { if (o.pet) { scene.remove(o.pet.root); o.pet = null; } }
   function drop(id) {
@@ -131,8 +163,9 @@ export function createOthers(scene, hooks = {}) {
           let body;
           try { body = makeBody(p.body, p.medal ? `🥇 ${p.name}` : p.name); } catch (e) { console.warn('could not draw player', p.name, e); continue; } // a race this game doesn't know yet
           scene.add(body);
-          o = { body, sig, name: p.name, snaps: [], speed: 0, pose: '', live: 0 };
+          o = { body, sig, name: p.name, snaps: [], speed: 0, pose: '', live: 0, glow: null };
           seen.set(p.id, o);
+          setGlow(o);
         }
         o.heard = Date.now();
         if (nowMs() - o.live > LIVE_FRESH) { addSnap(o, p.x, p.y, p.z, p.heading); o.speed = p.speed; o.pose = p.pose; }
@@ -248,6 +281,22 @@ export function createOthers(scene, hooks = {}) {
     fallenNear(x, z, r) { for (const [id, o] of seen) if (o.pose === 'dead' && o.snaps.length && Math.hypot(o.body.position.x - x, o.body.position.z - z) < r) return { id, name: o.name }; return null; },
     spots: () => [...seen.values()].filter((o) => o.snaps.length).map((o) => ({ x: o.body.position.x, z: o.body.position.z, dead: o.pose === 'lie' || o.pose === 'dead' })),
     clear() { for (const id of [...seen.keys()]) drop(id); },
+    // who is in your party (their usernames): they glow for you
+    setParty(names) {
+      party = new Set((names || []).map((n) => String(n).toLowerCase()));
+      for (const o of seen.values()) setGlow(o);
+    },
+    // the players on their feet (not lying down) whose bodies are within r metres of (x, z), for
+    // blows between players out in the wild (see data/pvp.mjs): { id, x, y, z, height, name }
+    targets(x, z, r) {
+      const out = [];
+      for (const [id, o] of seen) {
+        const b = o.body.position;
+        if (o.pose === 'lie' || !o.snaps.length || Math.abs(b.x - x) > r || Math.abs(b.z - z) > r) continue;
+        out.push({ id, x: b.x, y: b.y, z: b.z, height: o.body.userData.height || 1.8, name: o.name });
+      }
+      return out;
+    },
     // one player by their account id: where they stand now (for a duel in the Colosseum)
     get(id) { const o = seen.get(id); return o ? { x: o.body.position.x, y: o.body.position.y, z: o.body.position.z, height: o.body.userData.height || 1.8, name: o.name } : null; },
     count: () => seen.size,

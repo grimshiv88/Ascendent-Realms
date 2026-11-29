@@ -104,12 +104,23 @@ async function today(since, now = Date.now()) {
   };
 }
 
-// POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet? } -> { players: [...] }
+// POST /api/presence { x, y, z, heading, speed, place, pose, body?, pet?, torches? } -> { players: [...], torches?: [[x, z]] }
+// `torches` (your placed torches) is sent only when they change; out in the world you hear back the
+// torches other players have placed near you
 // (`others` false: the live connection tells the game who is near, so only the spot is kept)
 async function report(acc, body = {}, now = Date.now(), isAdmin = false, others = true) {
   const me = P.cleanSpot(body);
   const look = P.cleanBody(body.body);
   const pet = P.cleanPet(body.pet);
+  const myTorches = P.cleanTorches(body.torches);
+  if (myTorches) {
+    await db.run('DELETE FROM torches WHERE account_id = ?', acc.id);
+    if (myTorches.length) await db.run(`INSERT INTO torches (account_id, x, z) VALUES ${myTorches.map(() => '(?, ?, ?)').join(', ')}`, ...myTorches.flatMap(([x, z]) => [acc.id, x, z]));
+  }
+  const torches = me.place !== 'out' ? null : await db.all(`SELECT x, z FROM torches
+      WHERE account_id != ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?
+      ORDER BY (x - ?) * (x - ?) + (z - ?) * (z - ?) LIMIT 50`,
+  acc.id, me.x - P.TORCH_SEE_FAR, me.x + P.TORCH_SEE_FAR, me.z - P.TORCH_SEE_FAR, me.z + P.TORCH_SEE_FAR, me.x, me.x, me.z, me.z);
   const mine = await db.run(`INSERT INTO presence (account_id, name, x, y, z, heading, speed, place, pose, body, pet, at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (account_id) DO UPDATE SET name = EXCLUDED.name, x = EXCLUDED.x, y = EXCLUDED.y, z = EXCLUDED.z,
@@ -133,6 +144,7 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false, others 
     rev: mine.rows?.[0]?.admin_rev || 0, // the owner's latest change to this character: the game takes it in when it is newer than its copy
     ...(body.wantLive && others ? { live: liveConfig() } : {}),
     ...(isAdmin ? { online: await onlineCount(now) } : {}),
+    ...(torches ? { torches: torches.map((t) => [t.x, t.z]) } : {}),
     players: rows.map((r) => ({
       id: r.account_id, name: r.name, x: r.x, y: r.y, z: r.z, heading: r.heading, speed: r.speed, pose: r.pose,
       body: r.body ? JSON.parse(r.body) : null,

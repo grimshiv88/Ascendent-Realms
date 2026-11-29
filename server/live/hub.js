@@ -5,6 +5,7 @@
 // `buffered` count, so the hub can be tested without a network.
 const N = require('../../public/js/data/livenet.mjs');
 const P = require('../../public/js/data/presence.mjs');
+const { createFights } = require('./pvp');
 
 const CELL = N.SEE_FAR; // players are filed by square, so finding who is near looks at 9 squares, not everyone
 const SLOW_CLIENT = 512 * 1024; // bytes waiting to go out: a player this far behind skips ticks until caught up
@@ -13,8 +14,9 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const cellKey = (place, x, z) => (place === 'out' ? `out|${Math.floor(x / CELL)}|${Math.floor(z / CELL)}` : place);
 
 // options: now() (ms), anchors(x, z) -> true where a jump may land (portals, towns),
-// onFlag(player, why) when a player keeps sending moves that can't be real
-function createHub({ now = Date.now, anchors = () => false, onFlag = () => {} } = {}) {
+// onFlag(player, why) when a player keeps sending moves that can't be real,
+// onKill(killer, victim) -> (a promise of) until when the victim must rest (see pvp.js)
+function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, onKill } = {}) {
   const players = new Map(); // account id -> player
   const cells = new Map();   // cell key -> Set of players
   const lastSeen = new Map(); // account id -> { x, y, z, place, at }: where players who left were (a reconnect starts there)
@@ -43,6 +45,8 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {} } 
     stats.sentBytes += text.length;
     try { p.send(text); } catch { /* the connection is closing */ }
   };
+  // fights between players out in the wild (pvp.js)
+  const fights = createFights({ now, players, sendTo, onKill });
 
   // what others are told about a player when they come into view
   const card = (p) => ({ id: p.id, name: p.name, body: p.body, pet: p.pet, x: p.x, y: p.y, z: p.z, heading: p.h, speed: p.s, pose: p.pose, medal: p.id === champion });
@@ -262,11 +266,17 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {} } 
 
   return {
     join, leave, move, setBody, act, tick, sweep, setChampion,
+    // fights between players: a blow, your HP, your numbers, and deaths told by the game's server
+    hit: (p, m) => fights.hit(p, m),
+    reportHp: (p, hp) => fights.reportHp(p, hp),
+    setFighter(id, f) { const p = players.get(id); if (p && f) fights.setFighter(p, f); },
+    died(id, until) { const p = players.get(id); if (p) fights.died(p, until); },
+    woke(id) { const p = players.get(id); if (p) fights.woke(p); },
     get: (id) => players.get(id) || null,
     count: () => players.size,
     // everyone connected, for the admins' "Online now" list
     list: () => [...players.values()].filter((p) => p.placed).map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, place: p.place, pose: p.pose })),
-    stats: () => ({ ...stats, players: players.size, cells: cells.size }),
+    stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats() }),
     // tell one player something without closing their connection (the owner changed their character)
     tell(id, msg) { const p = players.get(id); if (p) sendTo(p, msg); },
     // say something to one player (a kick, a notice) and close their connection when `close`

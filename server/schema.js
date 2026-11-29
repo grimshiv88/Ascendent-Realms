@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'profiles'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -130,6 +130,11 @@ CREATE TABLE IF NOT EXISTS city_homes (
   bought_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (city, house)
 );
+-- a house's weekly upkeep (data/standing.mjs): paid until when, and kept without a break since when
+-- (houses bought before upkeep began count as kept since they were bought, with a week paid)
+ALTER TABLE city_homes ADD COLUMN IF NOT EXISTS paid_until BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE city_homes ADD COLUMN IF NOT EXISTS kept_since BIGINT NOT NULL DEFAULT 0;
+UPDATE city_homes SET paid_until = (extract(epoch FROM now()) * 1000)::bigint + 604800000, kept_since = (extract(epoch FROM bought_at) * 1000)::bigint WHERE paid_until = 0;
 -- the Monster Kings' courts, one per monster race
 CREATE TABLE IF NOT EXISTS courts (
   race TEXT PRIMARY KEY,
@@ -225,6 +230,15 @@ CREATE TABLE IF NOT EXISTS presence (
 CREATE INDEX IF NOT EXISTS presence_place_at ON presence (place, at);
 -- the dragon, wyvern or hatchling with them (see cleanPet in public/js/data/presence.mjs)
 ALTER TABLE presence ADD COLUMN IF NOT EXISTS pet TEXT;
+-- the torches each player has stood in the ground out in the world (up to 10), for players close by
+-- to see, even after their owner has gone (see server/presence.js)
+CREATE TABLE IF NOT EXISTS torches (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  x          DOUBLE PRECISION NOT NULL,
+  z          DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS torches_x ON torches (x);
+CREATE INDEX IF NOT EXISTS torches_account ON torches (account_id);
 -- the latest change the game's owner made to this player's character (the game takes it in live, see adminChanged)
 ALTER TABLE presence ADD COLUMN IF NOT EXISTS admin_rev INTEGER NOT NULL DEFAULT 0;
 
@@ -282,6 +296,22 @@ CREATE TABLE IF NOT EXISTS deliveries (
   done_at    BIGINT
 );
 CREATE INDEX IF NOT EXISTS deliveries_waiting ON deliveries (account_id, done_at);
+-- things lying on the ground, dropped by players (see server/drops.js); 'carried' while a monster has one
+CREATE TABLE IF NOT EXISTS drops (
+  id         SERIAL PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  by_name    TEXT NOT NULL DEFAULT '',
+  place      TEXT NOT NULL DEFAULT 'out',
+  x          DOUBLE PRECISION NOT NULL,
+  y          DOUBLE PRECISION NOT NULL,
+  z          DOUBLE PRECISION NOT NULL,
+  h          DOUBLE PRECISION NOT NULL DEFAULT 0,
+  item       TEXT NOT NULL,
+  state      TEXT NOT NULL DEFAULT 'ground',
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS drops_place ON drops (place, state, at);
+CREATE INDEX IF NOT EXISTS drops_account ON drops (account_id, state);
 -- the day each account first earned each achievement (see public/js/data/achievements.mjs); they stay
 -- with the account when its character falls
 CREATE TABLE IF NOT EXISTS achievements (
@@ -367,6 +397,15 @@ CREATE TABLE IF NOT EXISTS town_orders_done (
   slot       INTEGER NOT NULL,
   PRIMARY KEY (account_id, day, slot)
 );
+
+-- the Artifacts that are out in the world, and who bears each (see server/artifacts.js). An artifact's
+-- id is the key, so it can only ever be with one player; no row means it rests with its guardian.
+CREATE TABLE IF NOT EXISTS artifacts (
+  id         TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  since      BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artifacts_account ON artifacts (account_id);
 
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
