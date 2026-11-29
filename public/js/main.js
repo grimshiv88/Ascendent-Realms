@@ -13,7 +13,7 @@ import { villageName } from './data/mobvillages.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, forgeCost } from './data/items.mjs';
+import { ITEMS, forgeCost, isGear } from './data/items.mjs';
 import { playWork } from './workscene.js';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
@@ -595,6 +595,45 @@ function startGame(character) {
       } catch (err) { showArea(err.message); }
       digging = false;
     }, 2500);
+  }
+  // ---------- things on the ground (see world/drops.js, server/drops.js) ----------
+  // where you stand now, for the server to check you are close enough
+  const standing = () => { const p = world.presence(); return { x: p.x, z: p.z, place: p.place }; };
+  // Drop from the bag: it is thrown in front of you at once, and leaves the bag when the server has it
+  // (one at a time: a second press before the first is done would drop the same thing twice)
+  let dropping = false;
+  async function dropFromBag(key, n) {
+    const e = game.entry(key);
+    if (!e || !world || dropping) return;
+    if (game.isEquipped(e)) { showArea('Take it off before you drop it.'); return; }
+    const item = { ...e, n: e.uid ? 1 : Math.min(n, e.n) };
+    const t = world.dropItem(item);
+    if (!t) { showArea('You can\'t drop things right now.'); return; }
+    dropping = true;
+    try {
+      await game.saveNow(); // (so the server sees you have it)
+      const r = await api.dropAct({ action: 'drop', item, ...t.spot, at: standing() });
+      if (e.uid) game.takeOut(key); else game.removeItem(key, item.n);
+      if (!game.entry(key)) ui.selected = null;
+      world.dropDone(t.key, r.drop, t.from, t.spot.place);
+      game.saveNow();
+    } catch (err) { world.dropFailed(t.key); showArea(err.message); }
+    dropping = false;
+    drawPanel();
+  }
+  // E beside a thing on the ground: into your bag, if nobody got there first
+  async function pickUpDrop(d) {
+    const it = ITEMS[d.item.id];
+    const fits = it && (d.item.uid || isGear(it) ? !game.bagFull() : game.count(d.item.id) > 0 || !game.bagFull());
+    if (!fits) { world.say('Your bag is full', 'hurt'); d.then(false); return; }
+    try {
+      const r = await api.dropAct({ action: 'take', id: d.id, at: standing() });
+      const x = r.item || d.item;
+      if (x.uid || isGear(ITEMS[x.id])) game.putBack(x); else game.addItem(x.id, x.n);
+      world.say(`Picked up ${d.name}`, 'note');
+      d.then(true);
+      game.saveNow();
+    } catch (err) { world.say(err.message, 'hurt'); d.then(false, /first|gone/i.test(err.message)); }
   }
   function toggleLand() {
     const on = !world.landMode;
@@ -1492,7 +1531,8 @@ function startGame(character) {
     if (t('data-reset-points') != null) { ui.pending = {}; drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
     if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
-    if ((v = t('data-drop')) != null) { game.removeItem(v, 1); if (!game.entry(v)) ui.selected = null; return; }
+    if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
+    if ((v = t('data-drop-all')) != null) { dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
     if ((v = t('data-item')) != null) { ui.selected = ui.selected === v ? null : v; drawPanel(); return; }
     if ((v = t('data-mint')) != null) {
@@ -1600,6 +1640,10 @@ function startGame(character) {
     onEvent(type, data) {
       // an attack or spell you did: players close by see it (live.js)
       if (type === 'act') { liveRef?.act(data); return; }
+      // things on the ground: you picked one up, your animal or monster reached one, a monster dropped one
+      if (type === 'pickup') { pickUpDrop(data); return; }
+      if (type === 'drop-reach') { api.dropAct({ action: data.eat ? 'eat' : 'grab', id: data.id, at: standing() }).then(() => data.then(true), () => data.then(false)); return; }
+      if (type === 'drop-spill') { api.dropAct({ action: 'spill', id: data.id, x: data.x, y: data.y, z: data.z, place: data.place, at: standing() }).then((r) => data.then(r.drop), () => {}); return; }
       tutorial?.saw(type, data);
       journey?.saw(type, data);
       // the Colosseum's board, blows in a duel, sitting in the stands (see arenaui.js)
@@ -1852,7 +1896,9 @@ function startGame(character) {
           if (sig !== sentSig || Date.now() - sentAt > 60000) { spot.body = body; sentSig = sig; sentAt = Date.now(); }
           if (!liveAsked) spot.wantLive = true;
           const r = await api.presence(spot);
-          if (r.preview) return; // the preview page has nobody else in it
+          // the preview page has nobody else in it (its drops are kept in this browser)
+          if (r.preview) { world.showDrops(await api.dropsAround(spot)); return; }
+          if (r.drops) world.showDrops(r.drops);
           world.showOthers(r.players || []);
           ui.nearPlayers = r.players || [];
           if (!liveAsked) { liveAsked = true; startLiveMoves(r); }

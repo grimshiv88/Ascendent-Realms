@@ -18,6 +18,7 @@ const mail = require('./mail');
 const voice = require('./voice');
 const economy = require('./economy');
 const presence = require('./presence');
+const drops = require('./drops');
 const arena = require('./arena');
 
 const app = express();
@@ -309,8 +310,13 @@ app.post('/api/presence', requireAccount, answer(async (body, acc) => {
   // and the Colosseum: your fights and challenges, a fight you watch, and who holds the No.1 medal
   const fights = await arena.status(acc, body).catch((e) => { console.error('arena:', e); return null; });
   if (fights?.champion) for (const p of r.players) p.medal = p.id === fights.champion.id;
-  return { ...r, arena: fights };
+  // and the things lying on the ground close by (see server/drops.js)
+  const spot = require('../public/js/data/presence.mjs').cleanSpot(body);
+  const near = await drops.around(spot.place, spot.x, spot.z).catch((e) => { console.error('drops:', e); return null; });
+  return { ...r, arena: fights, ...(near ? { drops: near } : {}) };
 }));
+// Dropping things on the ground, and picking them up (see server/drops.js)
+app.post('/api/drops', requireAccount, answer((body, acc) => drops.act(acc, body)));
 
 // The Colosseum (see server/arena.js): the board, and challenging, answering, coming to fight, blows
 app.get('/api/arena', requireAccount, answer((body, acc) => arena.board(acc)));

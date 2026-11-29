@@ -1436,6 +1436,43 @@ export async function presence(spot) {
   if (await isPreviewMode()) return { players: [], preview: true };
   return request('api/presence', { method: 'POST', body: spot });
 }
+// ---------- things dropped on the ground (see data/drops.mjs, server/drops.js) ----------
+// Online, the drops close by come back with each presence report. The preview page has nobody else
+// in it, so there they are kept in this browser (a drop you leave is still there after a reload).
+const previewDrops = {
+  load() { try { return JSON.parse(storage.get('ar.preview.drops')) || []; } catch { return []; } },
+  save(list) { storage.set('ar.preview.drops', JSON.stringify(list)); },
+};
+export async function dropsAround(spot) {
+  const D = await import('./data/drops.mjs');
+  const now = Date.now();
+  return previewDrops.load().filter((d) => d.state === 'ground' && now - d.at < D.LAST_MS && d.place === (spot.place || 'out')
+    && Math.hypot(d.x - spot.x, d.z - spot.z) < D.SEE_FAR).map(D.view);
+}
+// body: { action: 'drop'|'take'|'eat'|'grab'|'spill', ... } (see server/drops.js)
+export async function dropAct(body) {
+  if (!(await isPreviewMode())) return request('api/drops', { method: 'POST', body });
+  const D = await import('./data/drops.mjs');
+  const now = Date.now(), id = Number(body.id);
+  const list = previewDrops.load().filter((d) => now - d.at < (d.state === 'ground' ? D.LAST_MS : D.CARRY_MS));
+  const d = list.find((q) => q.id === id);
+  let out;
+  if (body.action === 'drop') {
+    const item = { ...body.item, n: body.item.uid ? 1 : body.item.n };
+    let by = '';
+    try { by = previewMe().username; } catch { /* not signed in */ }
+    const row = { id: Math.max(0, ...list.map((q) => q.id)) + 1, place: body.place || 'out', x: body.x, y: body.y, z: body.z, h: body.h || 0, item, by, at: now, state: 'ground' };
+    list.push(row);
+    out = { ok: true, drop: D.view(row) };
+  } else if (!d || d.state !== (body.action === 'spill' ? 'carried' : 'ground')) throw new Error(body.action === 'take' ? 'Someone got there first.' : 'It is gone.');
+  else if (body.action === 'take' || body.action === 'eat') { list.splice(list.indexOf(d), 1); out = { ok: true, item: d.item }; }
+  else if (body.action === 'grab') { d.state = 'carried'; d.at = now; out = { ok: true }; }
+  else if (body.action === 'spill') { Object.assign(d, { state: 'ground', x: body.x, y: body.y, z: body.z, place: body.place || 'out', at: now }); out = { ok: true, drop: D.view(d) }; }
+  else throw new Error('Do what?');
+  previewDrops.save(list);
+  return out;
+}
+
 // For admins: everyone in the world right now, and where they are
 export async function onlineNow() {
   if (await isPreviewMode()) return { players: [] };
