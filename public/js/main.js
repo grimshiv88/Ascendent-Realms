@@ -1551,9 +1551,9 @@ function startGame(character) {
       // the materials go on the anvil, then the hammer work decides how good the piece is
       const at = ui.forgeAt, r = game.forgeBegin(v, t('data-ore') || null, at);
       ui.smithMsg = r === 'ok' ? '' : FORGE_SAYS[r];
-      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at) }, (made) => {
-        const job = game.forgeEnd(made ? made.quality.q : null, made?.w);
-        ui.smithMsg = job ? `Forged: ${qualityName(ITEMS[v].name, made.quality.q)}${job.plus ? ` +${job.plus}` : ''} (score ${made.total} of 100). It is in your bag.` : 'You scrapped the piece. The materials are gone.';
+      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), nameOk: (t) => game.weaponName(t), canInlay: game.canInlay }, (made) => {
+        const job = game.forgeEnd(made ? made.quality.q : null, made?.w, made || {});
+        ui.smithMsg = job ? `Forged: ${made.nm ? `${made.nm}, ` : ''}${qualityName(ITEMS[v].name, made.quality.q)}${job.plus ? ` +${job.plus}` : ''} (score ${made.total} of 100). It is in your bag.` : 'You scrapped the piece. The materials are gone.';
         drawPanel();
       });
       drawPanel(); return;
@@ -1825,7 +1825,7 @@ function startGame(character) {
     };
     const myBody = () => {
       const gear = {};
-      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0 };
+      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
       return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear };
     };
     // admins: how many are in the world right now; tap it for who and where

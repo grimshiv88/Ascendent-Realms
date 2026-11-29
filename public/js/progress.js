@@ -6,7 +6,8 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { ITEMS, shopFor, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
-import { withQuality, qualityOf, makeOf } from './data/forging.mjs';
+import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
+import { cleanText } from './data/social.mjs';
 import { deathOutcome, applyRise, livesLeft } from './data/life.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
@@ -104,8 +105,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const e = c.equipped[slot] && c.inventory.find((s) => s.uid === c.equipped[slot]);
     if (!e) return null;
     const g = { ...ITEMS[e.id], entry: e, plus: e.plus || 0, q: e.q || 0, coat: e.coat || null };
-    // a weapon forged heavy or light hits and swings that way (see MAKES in data/forging.mjs)
-    if (e.w && g.kind === 'weapon') { const m = makeOf(e.w); g.power = Math.round(g.power * m.power); g.speed = Math.round(g.speed * m.speed * 100) / 100; }
+    // a weapon forged heavy or light hits and swings that way, and a silver inlay makes it a little
+    // stronger (see MAKES and INLAYS in data/forging.mjs)
+    if ((e.w || e.inl) && g.kind === 'weapon') { const m = makeOf(e.w); g.power = Math.round(g.power * m.power * (inlayOf(e.inl)?.power || 1)); g.speed = Math.round(g.speed * m.speed * 100) / 100; }
     return g;
   };
 
@@ -164,12 +166,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
   // worn gear doesn't take up room in the bag
   const used = () => c.inventory.filter((s) => !(s.uid && Object.values(c.equipped).includes(s.uid))).length;
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
-  function addItem(id, n = 1, plus = 0, q = 0, w = 0, by = null) {
+  // `marks` is what a Blacksmith put on a piece they forged: { by, nm, inl } (see forgeEnd)
+  function addItem(id, n = 1, plus = 0, q = 0, w = 0, marks = null) {
     const it = ITEMS[id];
     if (isGear(it)) {
       for (let i = 0; i < n; i++) {
         if (used() >= BAG_SLOTS) { onEvent?.('bag-full'); return false; }
-        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...(by ? { by } : {}) });
+        c.inventory.push({ id, n: 1, uid: uid(), ...(plus ? { plus } : {}), ...(q ? { q } : {}), ...(w ? { w } : {}), ...marks });
       }
     } else {
       const slot = c.inventory.find((s) => s.id === id);
@@ -453,7 +456,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return 'ok';
     },
     // the city's own shops (bots) pay less than ordinary shops
-    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
+    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
       const e = entry(key);
@@ -619,13 +622,26 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('bag');
       return 'ok';
     },
-    // the work is done: the piece goes in the bag with the quality it earned (null = scrapped)
-    // and the make it was given (heavy or light, weapons only), signed with the smith's name
-    forgeEnd(q, w = 0) {
+    // A name for a weapon you forged: '' for none, null if it isn't allowed (bad words, odd letters)
+    weaponName(text) {
+      const t = tidyName(text);
+      if (!t) return '';
+      return nameShape(t) && !cleanText(t).includes('#') ? t : null;
+    },
+    // what an inlay would cost now: true if the ore is in the bag
+    canInlay: (inl) => { const k = inlayOf(inl); return !!k && count(k.ore) >= k.n; },
+    // the work is done: the piece goes in the bag with the quality it earned (null = scrapped), the
+    // make it was given (heavy or light), signed with the smith's name. A weapon can also be given a
+    // name of its own and an inlay of silver or gold (the ore is used now; without it there's none).
+    forgeEnd(q, w = 0, { nm = '', inl = null } = {}) {
       const job = forging;
       forging = null;
       if (!job || q == null) return null;
-      addItem(job.id, 1, job.plus, q, ITEMS[job.id].kind === 'weapon' ? w : 0, c.name);
+      const weapon = ITEMS[job.id].kind === 'weapon';
+      const marks = { by: c.name };
+      if (weapon && (nm = this.weaponName(nm))) marks.nm = nm;
+      if (weapon && this.canInlay(inl)) { removeItem(inlayOf(inl).ore, inlayOf(inl).n); marks.inl = inl; }
+      addItem(job.id, 1, job.plus, q, weapon ? w : 0, marks);
       work(40);
       changed('gear');
       return job;

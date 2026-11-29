@@ -4,7 +4,7 @@
 // for fine work, strong hits to move a lot; back in the fire when it cools; quench it; then bring
 // it to keen on the wheel (dip it before it scorches) and strop off the burr.
 // Drawn on one small 2D canvas, and only while the window is open.
-import { SEGMENTS, COLD, FREE_HEATS, newForging, cool, strike, reheat, quench, quenchZone, BATHS, MAKES, grind, rest, dip, strop, keenBand, finishEdge, score, sliceRight, qualityName } from './data/forging.mjs';
+import { SEGMENTS, COLD, FREE_HEATS, newForging, cool, strike, reheat, quench, quenchZone, BATHS, MAKES, grind, rest, dip, strop, keenBand, finishEdge, score, sliceRight, qualityName, INLAYS, NAME_MAX } from './data/forging.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // the colour of the metal at each heat, coldest first
@@ -18,9 +18,11 @@ function heatColor(h, dim = 1) {
 const EYES = [[0.9, 'Master\'s eye'], [0.72, 'Keen eye'], [0.5, 'Steady eye'], [0.35, 'Learning eye'], [0, 'Untrained eye']];
 
 let running = null;
-// Plays one forging. `job`: { item, level, need, plus } (plus = the better-metal bonus, for the name).
-// onDone gets the score (see forging.mjs) with the make `w` when the piece is taken, or null if it
-// was scrapped.
+// Plays one forging. `job`: { item, level, need, plus, nameOk, canInlay } (plus = the better-metal
+// bonus, for the name; nameOk(text) gives the tidied name, '' for none or null if it isn't allowed;
+// canInlay(id) says if the ore for that inlay is in the bag). onDone gets the score (see
+// forging.mjs) with the make `w`, the weapon's name `nm` and its inlay `inl` when the piece is
+// taken, or null if it was scrapped.
 export function playForge(job, onDone = () => {}) {
   running?.();
   const designs = job.item.kind === 'weapon';
@@ -342,15 +344,32 @@ export function playForge(job, onDone = () => {}) {
     result = { ...score(f), w: f.w };
     const q = result.quality, name = `${qualityName(job.item.name, q.q)}${job.plus ? ` +${job.plus}` : ''}`;
     const pct = Math.round((q.mult - 1) * 100);
+    // a weapon can be given a name of its own and an inlay, before it is taken
+    const extras = designs ? `<label class="forge-name">Name it <small>(optional)</small><input type="text" maxlength="${NAME_MAX}" placeholder="${esc(job.item.name)}" data-name autocomplete="off" spellcheck="false"></label>
+      <div class="forge-inlays">${[['', 'No inlay', 'leave it plain'], ...Object.entries(INLAYS).map(([id, k]) => [id, `${k.name} inlay`, `${k.n} ${k.name} Ore · ${k.text}`])].map(([id, label, text]) => `<button type="button" class="forge-btn${id ? ` inlay-${id}` : ' on'}" data-inlay="${id}"${id && !job.canInlay?.(id) ? ' disabled' : ''}><b>${label}</b><small>${esc(text)}</small></button>`).join('')}</div>
+      <p class="forge-sum" data-name-says></p>` : '';
     const card = document.createElement('div');
     card.className = 'forge-result';
     card.innerHTML = `<p class="forge-grade" style="--q:${q.color}">${esc(q.name)}</p><h3>${esc(name)}</h3>
       <p class="forge-sum">Shape <b>${result.shape}</b> · Temper <b>${result.temper > 0 ? '+' : ''}${result.temper}</b> · Finish <b>${result.finish > 0 ? '+' : ''}${result.finish}</b>${result.word ? ` (${result.word.toLowerCase()})` : ''}${result.cracks ? ` · Cracks <b>−${result.cracks * 2}</b>` : ''}${result.burnt ? ` · Burnt metal <b>−${result.burnt * 4}</b>` : ''} · Score <b>${result.total}</b> of 100</p>
       <p class="forge-sum">${pct ? `${pct > 0 ? `${pct}% stronger` : `${-pct}% weaker`} than a plain one, for good.` : 'As strong as any plain one.'}${f.w ? ` ${MAKES.find((m) => m.w === f.w).name} make: ${MAKES.find((m) => m.w === f.w).text}.` : ''}</p>
-      <button type="button" class="gold-button" data-take>Take it</button>`;
+      ${extras}<button type="button" class="gold-button" data-take>Take it</button>`;
     el.querySelector('.forge-box').appendChild(card);
     say('');
-    card.querySelector('[data-take]').focus();
+    card.querySelector('[data-name]')?.addEventListener('input', () => { card.querySelector('[data-name-says]').textContent = ''; });
+    card.querySelector('[data-take]').focus(); // not the name box: on a phone that would pop up the keyboard
+  }
+  // the piece leaves the anvil, with its name (if it is allowed) and inlay
+  function take() {
+    if (phase !== 'done') return;
+    const input = el.querySelector('[data-name]');
+    if (input) {
+      const nm = job.nameOk ? job.nameOk(input.value) : '';
+      if (nm === null) { el.querySelector('[data-name-says]').textContent = 'That name is not allowed. Use letters and numbers, and nothing rude.'; input.focus(); return; }
+      result.nm = nm;
+      result.inl = el.querySelector('[data-inlay].on')?.dataset.inlay || null;
+    }
+    stop(result);
   }
 
   // ---------- controls ----------
@@ -375,7 +394,8 @@ export function playForge(job, onDone = () => {}) {
     else if (b.dataset.dip != null) wheel('dip');
     else if (b.dataset.strop != null) wheel('strop');
     else if (b.dataset.finish != null) finish();
-    else if (b.dataset.take != null) stop(result);
+    else if (b.dataset.take != null) take();
+    else if (b.dataset.inlay != null) { for (const x of el.querySelectorAll('[data-inlay]')) x.classList.toggle('on', x === b); }
     else if (b.dataset.scrap != null) {
       if (b.dataset.sure) stop(null);
       else { b.dataset.sure = '1'; b.textContent = 'Scrap it and lose the materials?'; }
@@ -393,6 +413,8 @@ export function playForge(job, onDone = () => {}) {
   // the anvil takes the keyboard while it is open, so nothing moves or opens behind it
   function keys(e) {
     e.stopPropagation();
+    // typing a name: the keys are letters, and Enter takes the piece
+    if (e.target.matches?.('input')) { if (e.type === 'keydown' && e.code === 'Enter') { e.preventDefault(); take(); } return; }
     if (phase === 'grind') {
       if (e.code === 'Space') { e.preventDefault(); grinding = e.type === 'keydown' ? (e.shiftKey ? 'heavy' : 'light') : null; }
       else if (e.type === 'keydown' && !e.repeat) { if (e.code === 'KeyF') wheel('dip'); else if (e.code === 'KeyQ') wheel('strop'); else if (e.code === 'Enter') { e.preventDefault(); finish(); } }
@@ -405,7 +427,7 @@ export function playForge(job, onDone = () => {}) {
     else if (e.code === 'KeyQ') toQuench('water');
     else if (e.code === 'KeyE') toQuench('oil');
     else if (e.code === 'Space') { e.preventDefault(); if (phase === 'quench') plunge(); else hit(hover); }
-    else if (e.code === 'Enter') { e.preventDefault(); if (phase === 'done') stop(result); else start(); }
+    else if (e.code === 'Enter') { e.preventDefault(); if (phase === 'done') take(); else start(); }
   }
   for (const type of ['keydown', 'keyup']) window.addEventListener(type, keys, true);
   window.addEventListener('resize', resize);
