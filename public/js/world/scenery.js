@@ -1,8 +1,9 @@
 // Trees, rocks, reeds and grass for each terrain tile, chosen by region. Every model is one
 // merged mesh with its colours baked in, drawn many times at once (instancing).
 import * as THREE from 'three';
-import { sample, placesWithPositions, isPrepared, surfaceAt } from '../data/world-layout.mjs';
+import { sample, placesWithPositions, isPrepared, surfaceAt, HOME_TOWN_R } from '../data/world-layout.mjs';
 import { allPortals } from '../data/portals.mjs';
+import { landLevelAt } from '../data/wilds.mjs';
 import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
 
 // ---------- building the models ----------
@@ -78,8 +79,17 @@ function lowGeos() {
     { geo: new THREE.ConeGeometry(2.2, 6, 6), color: snowy ? '#e6ebef' : '#38552c', at: [0, 12.5, 0] },
   ]);
   const blobs = (trunk, list, color) => merge([trunk, ...list.map(([x, y, z, r]) => ({ geo: new THREE.IcosahedronGeometry(r, 0), color, at: [x, y, z], scale: [1, 0.85, 1] }))]);
+  // (the tall shapes of the deep wilds: the same crowns on a long bare trunk)
+  const tallPine = (snowy) => merge([
+    { geo: new THREE.CylinderGeometry(0.2, 0.42, 11, 5), color: BARK, at: [0, 5.5, 0] },
+    { geo: new THREE.ConeGeometry(3.2, 5.5, 6), color: snowy ? '#c8d0d4' : '#2f4a2a', at: [0, 9.8, 0] },
+    { geo: new THREE.ConeGeometry(2, 4.5, 6), color: snowy ? '#e6ebef' : '#38552c', at: [0, 13.3, 0] },
+  ]);
   return {
-    pine: pine(false), snowpine: pine(true),
+    pine: pine(false), snowpine: pine(true), pinet: tallPine(false), snowpinet: tallPine(true),
+    oakt: blobs({ geo: new THREE.CylinderGeometry(0.35, 0.65, 10, 5), color: BARK, at: [0, 5, 0] }, [[0, 12.2, 0, 3.4], [1.9, 11.2, 0.6, 2.5], [-1.8, 11.4, -0.6, 2.5]], leaf),
+    swampt: blobs({ geo: new THREE.CylinderGeometry(0.45, 1.0, 11.5, 5), color: '#3e3a2a', at: [0, 5.75, 0] }, [[0, 12.8, 0, 4.4]], '#4a5a2a'),
+    glowt: blobs({ geo: new THREE.CylinderGeometry(0.2, 0.4, 12, 5), color: '#d8d2c0', at: [0, 6, 0] }, [[0, 13.5, 0, 2.8], [1.4, 12.4, 0.5, 2]], '#7fd0b0'),
     oak: blobs({ geo: new THREE.CylinderGeometry(0.35, 0.65, 6, 5), color: BARK, at: [0, 3, 0] }, [[0, 8, 0, 3.4], [1.9, 7, 0.6, 2.5], [-1.8, 7.2, -0.6, 2.5]], leaf),
     swamp: blobs({ geo: new THREE.CylinderGeometry(0.45, 1.0, 6, 5), color: '#3e3a2a', at: [0, 3, 0] }, [[0, 7.4, 0, 4.4]], '#4a5a2a'),
     glow: blobs({ geo: new THREE.CylinderGeometry(0.2, 0.4, 7, 5), color: '#d8d2c0', at: [0, 3.5, 0] }, [[0, 8.5, 0, 2.8], [1.4, 7.4, 0.5, 2]], '#7fd0b0'),
@@ -158,6 +168,12 @@ export function setSceneryQuality(q) {
   NEAR_TREES = q.nearTrees; grassDensity = q.grassDensity;
   setLeafDetail(q.nearTrees <= 60 ? 0.45 : q.nearTrees <= 110 ? 0.75 : 1); // (fewer, bigger leaves on low graphics)
 }
+// In the deep wilds, where the monsters are big, the trees are too: from about level 15 they grow
+// with the land's level, up to 2.8 times the size out where the strongest live. From TALL_FROM on,
+// the kinds in TALLS are the tall shapes, with their first branches high overhead.
+const TALLS = new Set(['pine', 'snowpine', 'oak', 'swamp', 'glow']);
+const TALL_FROM = 0.12;
+const wildGrowth = (x, z) => Math.min(1, Math.max(0, (landLevelAt(x, z) - 15) / 185));
 const SOLID = { pine: 0.45, snowpine: 0.45, oak: 0.7, dead: 0.3, swamp: 0.9, glow: 0.4, cactus: 0.4, young: 0.15, great: 3.2, bush: 0.4 };
 
 function rng(seed) {
@@ -180,11 +196,11 @@ export function hideInstance(mesh, index) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-// Keep the shrines and their clearings free of trees and rocks: villages out to their walls, and the
-// portal halls
+// Keep the shrines and their clearings free of trees and rocks: villages and the monster homelands'
+// towns out to their walls, and the portal halls
 let clearings = null;
 function nearPlace(x, z) {
-  clearings ??= [...placesWithPositions().map((p) => ({ x: p.x, z: p.z, r: p.village ? 54 : 32 })), ...allPortals().map((p) => ({ x: p.x, z: p.z, r: 20 }))];
+  clearings ??= [...placesWithPositions().map((p) => ({ x: p.x, z: p.z, r: p.home ? HOME_TOWN_R + 8 : p.village ? 54 : 32 })), ...allPortals().map((p) => ({ x: p.x, z: p.z, r: 20 }))];
   for (const c of clearings) if (Math.abs(x - c.x) < c.r && Math.abs(z - c.z) < c.r) return true;
   return false;
 }
@@ -198,20 +214,22 @@ export function scenery() {
   const grown = {};
   // each kind is grown in a few shapes (other seeds), so no two trees side by side are the same
   const SHAPES = 3;
-  const growAll = () => {
+  const growAll = (tall = false) => {
     const out = {};
     for (let v = 0; v < SHAPES; v++) {
       const k = (base) => base + v * 101;
-      Object.assign(out, {
+      if (tall) Object.assign(out, { [`pine#${v}t`]: pineTree(false, k(2), true), [`snowpine#${v}t`]: pineTree(true, k(2), true), [`oak#${v}t`]: oakTree(k(1), true), [`swamp#${v}t`]: swampTree(k(5), true), [`glow#${v}t`]: glowTree(k(6), true) });
+      else Object.assign(out, {
         [`pine#${v}`]: pineTree(false, k(2)), [`snowpine#${v}`]: pineTree(true, k(2)), [`oak#${v}`]: oakTree(k(1)), [`dead#${v}`]: deadTree(k(7)),
         [`swamp#${v}`]: swampTree(k(5)), [`glow#${v}`]: glowTree(k(6)), [`young#${v}`]: youngTree(k(3)), [`bush#${v}`]: berryBush(k(8)), [`great#${v}`]: greatTree(k(4)),
       });
     }
     return out;
   };
-  const treeGeos = () => (grown[getLeafDetail()] ||= growAll());
+  // (the tall shapes are grown the first time you come to land wild enough for them)
+  const treeGeos = (tall) => (grown[(tall ? 'tall' : '') + getLeafDetail()] ||= growAll(tall));
   // the same trees built lighter, for the middle distance (the full ones are only drawn close by)
-  const midGeos = () => (grown['mid' + getLeafDetail()] ||= grownLite(growAll));
+  const midGeos = (tall) => (grown[(tall ? 'tallmid' : 'mid') + getLeafDetail()] ||= grownLite(() => growAll(tall)));
   const TREES = new Set(['pine', 'snowpine', 'oak', 'dead', 'swamp', 'glow', 'young', 'bush', 'great']);
   const tree = treeMaterials(), glowTreeMat = treeMaterials({ emissive: '#2fa080', emissiveIntensity: 0.45, emissiveMap: null });
   const low = lowGeos();
@@ -260,8 +278,9 @@ export function scenery() {
           if (s.h < s.water + 0.6 && kind !== 'reeds') break;
           if (kind === 'great' && s.forest < 0.5) break;
           if (BREAKABLE[kind] && isBroken(spotKey(kind, x, z))) break;
-          const shape = TREES.has(kind) ? `#${((Math.floor(x * 7.3) * 31 + Math.floor(z * 5.1) * 17) % SHAPES + SHAPES) % SHAPES}` : ''; // (from its place, so the rest of the forest stays where it was)
-          (spots[`${kind}${shape}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.region, dark: s.dark || 0 }); // on the land as drawn, not floating over it
+          const big = TREES.has(kind) && kind !== 'young' && kind !== 'bush' ? wildGrowth(x, z) : 0;
+          const shape = TREES.has(kind) ? `#${((Math.floor(x * 7.3) * 31 + Math.floor(z * 5.1) * 17) % SHAPES + SHAPES) % SHAPES}${big > TALL_FROM && TALLS.has(kind) ? 't' : ''}` : ''; // (from its place, so the rest of the forest stays where it was)
+          (spots[`${kind}${shape}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.region, dark: s.dark || 0, big }); // on the land as drawn, not floating over it
           break;
         }
       }
@@ -274,11 +293,11 @@ export function scenery() {
     // each kind is drawn per quarter of the tile, so the full-detail trees reach only so far
     for (const [spot, list] of Object.entries(spots)) {
       const [shaped, q] = spot.split('|');
-      const kind = shaped.split('#')[0];
+      const kind = shaped.split('#')[0], tall = shaped.endsWith('t');
       const box = { x0: cx * size + (q & 1) * size / 2, z0: cz * size + (q >> 1) * size / 2, s: size / 2 };
-      const mesh = new THREE.InstancedMesh(geos[kind] || treeGeos()[shaped], mats[kind] || plain, list.length);
+      const mesh = new THREE.InstancedMesh(geos[kind] || treeGeos(tall)[shaped], mats[kind] || plain, list.length);
       list.forEach((p, i) => {
-        const sc = kind === 'rock' ? 0.3 + rand() * rand() * 3 : 0.7 + rand() * 0.6;
+        const sc = kind === 'rock' ? 0.3 + rand() * rand() * 3 : (0.7 + rand() * 0.6) * (1 + (p.big || 0) * (kind === 'great' ? 0.6 : 1.8));
         dummy.position.set(p.x, p.y - (kind === 'rock' ? sc * 0.3 : 0.1), p.z);
         dummy.rotation.set(kind === 'rock' ? rand() * 3 : 0, rand() * Math.PI * 2, kind === 'rock' ? rand() * 3 : 0);
         dummy.scale.set(sc * (kind === 'rock' ? 0.8 + rand() * 0.6 : 1), sc * (kind === 'rock' ? 0.6 : 0.85 + rand() * 0.3), sc);
@@ -344,10 +363,10 @@ export function scenery() {
           meshes.push(m);
           return m;
         };
-        hi = copy(treeGeos()[shaped]);
-        mid = copy(midGeos()[shaped]);
+        hi = copy(treeGeos(tall)[shaped]);
+        mid = copy(midGeos(tall)[shaped]);
       }
-      const lo = low[kind] && new THREE.InstancedMesh(low[kind], mats[kind] || plain, list.length);
+      const lo = low[kind] && new THREE.InstancedMesh((tall && low[`${kind}t`]) || low[kind], mats[kind] || plain, list.length);
       if (lo) {
         lo.instanceMatrix = mesh.instanceMatrix;
         lo.instanceColor = mesh.instanceColor;

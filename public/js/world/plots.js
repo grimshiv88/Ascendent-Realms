@@ -205,12 +205,15 @@ export function createPlots(scene) {
       }
       return null;
     },
+    // who owns a plot and whether it can be bought, without choosing it
+    info(plot) {
+      const owned = lands.get(key(plot.ix, plot.iz)) || null;
+      return { ...plot, owned, why: owned ? null : why(plot.ix, plot.iz), river: !owned && base(plot.ix, plot.iz).river };
+    },
     select(plot) {
       selected = plot;
       buildPick();
-      if (!plot) return null;
-      const owned = lands.get(key(plot.ix, plot.iz)) || null;
-      return { ...plot, owned, why: owned ? null : why(plot.ix, plot.iz), river: !owned && base(plot.ix, plot.iz).river };
+      return plot ? this.info(plot) : null;
     },
     // the plots picked to buy together ([{ix, iz}])
     setChosen(list) {

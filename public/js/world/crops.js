@@ -89,6 +89,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     const now = Date.now();
     if (bed.entry) Object.assign(bed.entry, { crop, at: now, w: 0 });
     else mine().push({ k: bed.k, x: bed.x, z: bed.z, crop, at: now, w: 0 });
+    game.practise('farming', 4, 0);
     saved();
     floatText('🌱', new THREE.Vector3(bed.x, (bed.y ?? groundAt(bed.x, bed.z)) + 0.8, bed.z), 'exp');
     say(`You plant ${CROPS[crop].name.toLowerCase()}. Ripe in about ${minsLeft({ crop, at: now }, now, farmer())} minutes${game.has('watering_can_full') ? '. Press E again to water it' : ' (water it to grow faster)'}`, 'exp');
@@ -103,6 +104,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     if (c.hay) got.push(['hay', 1 + Math.floor(Math.random() * 2)]);
     if (Math.random() < SEED_BACK) got.push([c.seed, 1]);
     for (const [id, k] of got) game.addItem(id, k);
+    game.practise('farming', 12);
     if (bed.own) Object.assign(e, { crop: null, at: 0, w: 0 });
     else game.character.crops = mine().filter((b) => b !== e);
     saved();
