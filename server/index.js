@@ -25,7 +25,7 @@ const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '80kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -396,6 +396,17 @@ async function requireSignedIn(req, res, next) {
   next();
 }
 app.get('/api/site/me', requireAccount, answer((body, acc) => site.me(acc)));
+// what a player says about themselves there, and a friend's page (server/profile.js)
+const profile = require('./profile');
+app.post('/api/site/profile', requireAccount, async (req, res) => {
+  const r = await profile.save(req.account, req.body || {});
+  res.status(r.banned ? 403 : r.error ? 400 : 200).json(r);
+});
+app.post('/api/site/picture', requireAccount, answer((body, acc) => profile.picture(acc, body)));
+app.get('/api/site/player/:name', requireAccount, async (req, res) => {
+  const r = await profile.friend(req.account, req.params.name);
+  res.status(r.error ? 403 : 200).json(r);
+});
 app.get('/api/support', requireSignedIn, answer((body, acc) => support.list(acc)));
 app.get('/api/support/thread', requireSignedIn, async (req, res) => {
   const r = await support.read(req.account, req.query || {});

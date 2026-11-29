@@ -52,6 +52,7 @@ export default function activity() {
           h('p', null, !friends.length ? 'You have no friends in the realm yet. Add some in the game.'
             : here.length ? `In the realm now: ${here.map((f) => f.name).join(', ')}.`
               : `None of your ${number(friends.length)} friends is in the realm right now.`),
+          friends.length ? h('ul.threads', null, friends.map((f) => row(address('player', [f.name]), f.name, f.online ? 'In the realm now' : 'Open their page'))) : null,
           friends.length ? h('p', null, h('a', { href: address('chat') }, 'Open chat')) : null),
         c ? h('section', null, h('h2', null, 'Your character'),
           h('p', null, `${c.name}, level ${number(c.level)} ${c.rank}, carries ${moneyWords(c.coins)}.`),

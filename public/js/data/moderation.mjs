@@ -11,7 +11,7 @@ export const AUTO = 'Automatic:';            // how an automatic ban's reason be
 // days banned for this strike (1 = the first): -1 is for good
 export const banDaysFor = (strike) => BAN_LADDER[Math.min(Math.max(1, strike), BAN_LADDER.length) - 1];
 
-export const SOURCES = { chat: 'chat', voice: 'voice chat' };
+export const SOURCES = { chat: 'chat', voice: 'voice chat', profile: 'your profile' };
 
 // the reason the player is shown
 export function banReason(strike, source) {
