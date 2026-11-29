@@ -19,7 +19,8 @@ import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const key = (id) => `<kbd>${esc(keyName(codeFor(id)))}</kbd>`;
+// (Attack has no key at first: a click attacks, and so does the Use key with nothing in front of you)
+const key = (id) => `<kbd>${esc(codeFor(id) ? keyName(codeFor(id)) : id === 'attack' ? 'Click' : '—')}</kbd>`;
 const metres = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
 
 // How each class fights its first monster (what its Academy trained it for)

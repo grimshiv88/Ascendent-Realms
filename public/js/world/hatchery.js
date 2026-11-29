@@ -318,6 +318,13 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     }
     return false;
   }
+  // what E would do here, for the use key's prompt (world.js useHere)
+  function useLabel() {
+    const p = getPos();
+    if (eggNear(p.x, p.z)) return 'Your egg';
+    if (nestNear(p.x, p.z)) return 'Take an egg';
+    return [...nests.values()].some((q) => !q.eggs.length && Math.hypot(q.x - p.x, q.z - p.z) < 3.5) ? 'Empty nest' : null;
+  }
   function tapTargets(list) {
     const p = getPos();
     for (const e of eggs()) if (Math.hypot(e.x - p.x, e.z - p.z) < 14) list.push([e.x, landAt(e.x, e.z) + 0.4, e.z, 1.2, () => (Math.hypot(e.x - getPos().x, e.z - getPos().z) < 2.5 ? tendEgg(e) : say('Walk up to the egg', 'note'))]);
@@ -325,7 +332,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
   }
 
   return {
-    tick, interact, tapTargets, placeEgg,
+    tick, interact, useLabel, tapTargets, placeEgg,
     // where your hatchling is (for other players to see it)
     petSpot: () => (pet ? { kind: pet.kind, x: pet.x, y: pet.root.position.y, z: pet.z, heading: pet.heading, air: pet.air, scale: pet.root.scale.x } : null),
     clear() { for (const n of nests.values()) scene.remove(n.group); nests.clear(); for (const m of placed.values()) scene.remove(m); placed.clear(); clearPet(); },

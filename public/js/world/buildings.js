@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CELL, STOREY, SLAB, PIECES } from '../data/building.mjs';
 import { itemModel } from '../characters/icons.js';
+import { GlowLight } from './lightpool.js';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 export const MATS = {
@@ -20,6 +21,8 @@ export const MATS = {
   iron: mat('#3e4046', { metalness: 0.8, roughness: 0.4 }),
   cloth: mat('#7a2a2a', { roughness: 0.95 }),
   coals: new THREE.MeshStandardMaterial({ color: '#ff6a18', emissive: '#ff4a08', emissiveIntensity: 2 }),
+  flame: new THREE.MeshStandardMaterial({ color: '#ffb040', emissive: '#ff8a18', emissiveIntensity: 2.2, transparent: true, opacity: 0.85 }),
+  bulb: new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#fff0b0', emissiveIntensity: 3 }),
   crystal: new THREE.MeshStandardMaterial({ color: '#7fd8ff', emissive: '#3fb0ff', emissiveIntensity: 1.2, roughness: 0.2, transparent: true, opacity: 0.9 }),
 };
 const STONE = { plaster: MATS.keep, timber: MATS.keepTrim, roof: MATS.slate, floor: MATS.keepTrim };
@@ -122,6 +125,21 @@ function drawPiece(g, p, y0, look, stone) {
       g.add(c);
       break;
     }
+    case 'lantern': case 'electric_lamp': {
+      // an iron post on the corner with its light on top: a flame in a glass box, or a bare bulb
+      // on a taller post. Only a finished lamp in the world shines (a pooled glow light).
+      const tall = p.t === 'electric_lamp', top = tall ? 3.6 : 2.5, lo = sunk ? -SLAB : 0;
+      block(g, look || MATS.iron, X, y0 + (lo + top) / 2, Z, 0.12, top - lo, 0.12);
+      block(g, look || MATS.iron, X, y0 + lo + 0.12, Z, 0.34, 0.24, 0.34);
+      block(g, look || MATS.iron, X, y0 + top + (tall ? 0.03 : 0.56), Z, 0.4, 0.06, 0.4);
+      block(g, look || (tall ? MATS.bulb : MATS.flame), X, y0 + top + (tall ? -0.14 : 0.28), Z, 0.26, tall ? 0.28 : 0.5, 0.26).castShadow = false;
+      if (!look) {
+        const glow = tall ? new GlowLight('#fff2c8', 14, 22, 1.6) : new GlowLight('#ffb060', 6, 11, 1.6);
+        glow.position.set(X, y0 + top, Z);
+        g.add(glow);
+      }
+      break;
+    }
     case 'spawn': {
       // a stone plinth with a glowing crystal floating over it: where you wake up when you fall
       const cx = X + CELL / 2, cz = Z + CELL / 2;
@@ -202,7 +220,8 @@ export function pieceColliders(pieces, flatOf) {
     if (PIECES[p.t].on === 'edge') {
       const spots = p.t === 'door' ? [0.6, CELL - 0.6] : p.t === 'gate' ? [0.25, CELL - 0.25] : [0.6, CELL / 2, CELL - 0.6];
       for (const s of spots) out.push({ x: p.e === 'n' ? p.x * CELL + s : p.x * CELL, z: p.e === 'n' ? p.z * CELL : p.z * CELL + s, r: 0.75, kind: 'wall', built: true, height: STOREY, y });
-    } else if (p.t === 'pillar') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.4, kind: 'wall', built: true, height: STOREY, y });
+    } else if (p.t === 'lantern' || p.t === 'electric_lamp') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.2, kind: 'wall', built: true, height: STOREY, y });
+    else if (p.t === 'pillar') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.4, kind: 'wall', built: true, height: STOREY, y });
     else if (p.t === 'wall_tower') out.push({ x: p.x * CELL, z: p.z * CELL, r: 1.2, kind: 'wall', built: true, height: STOREY, y });
     else if (p.t === 'anvil' || p.t === 'stand' || p.t === 'spawn') out.push({ x: (p.x + 0.5) * CELL, z: (p.z + 0.5) * CELL, r: p.t === 'stand' ? 0.6 : 0.9, kind: 'wall', built: true, height: 1.2, y });
   }

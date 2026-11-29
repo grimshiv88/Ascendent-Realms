@@ -3,6 +3,7 @@
 // what stands where, what holds it up and what it costs.
 import { PLOT } from './world-layout.mjs';
 import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
+import { DISCOVERIES } from './discoveries.mjs';
 
 export const CELL = 4;                 // metres a side
 export const CELLS_PER_PLOT = PLOT / CELL;
@@ -36,36 +37,42 @@ export function largestTerritory(plots) {
 }
 export const isRuler = (plots) => plots.length >= COUNTRY_PLOTS && largestTerritory(plots) >= COUNTRY_PLOTS;
 
-// Where a piece sits: on a cell, on a cell's north or west edge, or on a cell's north-west corner
+// Where a piece sits: on a cell, on a cell's north or west edge, or on a cell's north-west corner.
+// `know` is the discovery a character needs before they can build it (see data/discoveries.mjs).
 export const PIECES = {
   foundation: { name: 'Foundation', on: 'cell', price: 40, text: 'Stone base on levelled ground. Everything starts here.' },
   floor: { name: 'Floor', on: 'cell', price: 40, text: 'An upper floor. Rest it on walls or pillars below.' },
   wall: { name: 'Wall', on: 'edge', price: 30, text: 'Stands on a floor or foundation, or on a wall below.' },
   door: { name: 'Doorway', on: 'edge', price: 40, text: 'A wall with a way through.' },
-  window: { name: 'Window wall', on: 'edge', price: 35, text: 'A wall with a window.' },
+  window: { name: 'Window wall', on: 'edge', price: 35, know: 'glass', text: 'A wall with a window.' },
   pillar: { name: 'Pillar', on: 'corner', price: 15, text: 'Holds up floors and roofs without a whole wall.' },
   stairs: { name: 'Stairs', on: 'cell', price: 60, text: 'Up to the next storey. Needs a floor under it.' },
   roof: { name: 'Roof', on: 'cell', price: 45, text: 'Sits on top of the walls of its storey. Add more storeys and roof them again.' },
-  anvil: { name: 'Anvil and Forge', on: 'cell', price: 400, text: 'A Blacksmith\'s own anvil, forge and mould. A Blacksmith working here can forge more pieces than anywhere else. Stands on a foundation or floor.' },
+  anvil: { name: 'Anvil and Forge', on: 'cell', price: 400, know: 'ironwork', text: 'A Blacksmith\'s own anvil, forge and mould. A Blacksmith working here can forge more pieces than anywhere else. Stands on a foundation or floor.' },
   stand: { name: 'Display stand', on: 'cell', price: 50, text: 'A Blacksmith puts a weapon or piece of armour they made on it, so everyone who comes by can see their work and touch it to read about it. Stands on a foundation or floor.' },
   spawn: { name: 'Spawn Shrine', on: 'cell', price: 800, text: 'When you fall, you wake up here instead of back home. One per player. Stands on a foundation or floor.' },
   // fortress and castle walls: stone, thick, and they can stand straight on levelled ground
-  stone_wall: { name: 'Fortress wall', on: 'edge', price: 55, wall: true, ground: true, text: 'Thick stone. Stands on levelled ground, a foundation, or another wall.' },
-  slit_wall: { name: 'Arrow-slit wall', on: 'edge', price: 60, wall: true, ground: true, text: 'Fortress wall with a narrow slit to shoot through.' },
-  battlement: { name: 'Battlements', on: 'edge', price: 35, wall: true, text: 'The notched top of a castle wall. Goes on top of a wall.' },
-  gate: { name: 'Great gate', on: 'edge', price: 90, wall: true, ground: true, text: 'A wide stone gateway for a fortress or castle wall.' },
-  wall_tower: { name: 'Wall turret', on: 'corner', price: 70, ground: true, text: 'A thick stone turret where walls meet. Stack them to build a tower.' },
+  stone_wall: { know: 'masonry', name: 'Fortress wall', on: 'edge', price: 55, wall: true, ground: true, text: 'Thick stone. Stands on levelled ground, a foundation, or another wall.' },
+  slit_wall: { know: 'masonry', name: 'Arrow-slit wall', on: 'edge', price: 60, wall: true, ground: true, text: 'Fortress wall with a narrow slit to shoot through.' },
+  battlement: { know: 'masonry', name: 'Battlements', on: 'edge', price: 35, wall: true, text: 'The notched top of a castle wall. Goes on top of a wall.' },
+  gate: { know: 'masonry', name: 'Great gate', on: 'edge', price: 90, wall: true, ground: true, text: 'A wide stone gateway for a fortress or castle wall.' },
+  wall_tower: { know: 'masonry', name: 'Wall turret', on: 'corner', price: 70, ground: true, text: 'A thick stone turret where walls meet. Stack them to build a tower.' },
   // fences: light walls round a garden, a field or a camp
   palisade: { name: 'Palisade', on: 'edge', price: 20, wall: true, ground: true, text: 'Sharpened wooden stakes. A cheap wall for a camp or a fort.' },
   fence: { name: 'Wooden fence', on: 'edge', price: 10, wall: true, ground: true, text: 'A low fence for a garden or a field.' },
-  iron_fence: { name: 'Iron railings', on: 'edge', price: 30, wall: true, ground: true, text: 'Tall black railings.' },
+  iron_fence: { know: 'ironwork', name: 'Iron railings', on: 'edge', price: 30, wall: true, ground: true, text: 'Tall black railings.' },
+  // lamps: posts that stand on a corner, on a floor or straight on levelled ground
+  lantern: { know: 'lamp', name: 'Lantern post', on: 'corner', price: 60, ground: true, text: 'An oil flame behind glass on an iron post. Lights the ground around it at night.' },
+  electric_lamp: { know: 'electricity', name: 'Electric lamp', on: 'corner', price: 150, ground: true, text: 'A tall post with a bright bulb that needs no flame. Lights twice as far as a lantern.' },
 };
+// The discoveries these pieces need that `known` (a list of discovery ids) doesn't hold yet
+export const unknownFor = (pieces, known) => [...new Set(pieces.map((p) => PIECES[p.t].know).filter((k) => k && !known.includes(k)))];
 // The pieces in sections, as the Builder shows them
 export const PIECE_GROUPS = [
   ['Floors and roofs', ['foundation', 'floor', 'stairs', 'roof']],
   ['Walls', ['wall', 'door', 'window', 'pillar']],
   ['Fortress and castle', ['stone_wall', 'slit_wall', 'battlement', 'gate', 'wall_tower']],
-  ['Fences', ['palisade', 'fence', 'iron_fence']],
+  ['Fences and lamps', ['palisade', 'fence', 'iron_fence', 'lantern', 'electric_lamp']],
   ['Special', ['anvil', 'stand', 'spawn']],
 ];
 const WALLISH = new Set(Object.keys(PIECES).filter((t) => t === 'wall' || t === 'door' || t === 'window' || PIECES[t].wall));
@@ -123,7 +130,7 @@ export function unsupported(pieces, ground) {
       case 'foundation': { const c = pieceCell(p); return ground(c.ix, c.iz); }
       case 'floor':
         return edgeKeys(x, z, l - 1).some(has) || cornerKeys(x, z, l - 1).some(has) || near(x, z).some(([a, b]) => has(floorAt(a, b, l)));
-      case 'pillar': case 'wall_tower':
+      case 'pillar': case 'wall_tower': case 'lantern': case 'electric_lamp':
         return [[x, z], [x - 1, z], [x, z - 1], [x - 1, z - 1]].some(([a, b]) => has(floorAt(a, b, l)) || (l === 0 && PIECES[p.t].ground && onGround(a, b))) || has(`c:${x},${z},${l - 1}`);
       case 'stairs': return has(floorAt(x, z, l)) || has(`s:${x},${z},${l - 1}`);
       case 'spawn': case 'anvil': case 'stand': return has(floorAt(x, z, l));
@@ -250,6 +257,13 @@ export const BUILDING_GROUPS = [
   ['Special', ['shrine']],
 ];
 
+// The discoveries a ready-made building needs: those of every piece in it
+const needsOf = new Map();
+export function buildingNeeds(type) {
+  if (!needsOf.has(type)) needsOf.set(type, unknownFor(BUILDINGS[type].pieces(), []));
+  return needsOf.get(type);
+}
+
 // A ready-made building's pieces placed with its north-west corner on cell (x, z), turned `r` quarter turns
 export function placeBuilding(type, x, z, r = 0) {
   const b = BUILDINGS[type];
@@ -294,9 +308,10 @@ export function buildingCost(type, cls, how) {
 export const hireMinutes = (type) => Math.max(2, Math.ceil(BUILDINGS[type].pieces().length / 12));
 
 // Work out a build on your plots ([{ix, iz, flat, pieces}]): `body` is { add: [pieces], remove: [keys] }
-// or { building: { type, x, z, r, how: 'self' | 'hire' } }. Returns { cost, byPlot: Map("ix,iz" -> pieces) }
-// for every plot that changes, or { error }.
-export function applyBuild(plots, body, cls, now) {
+// or { building: { type, x, z, r, how: 'self' | 'hire' } }. `known` is the discoveries the builder
+// has made (a hired builder only builds what you could explain to them). Returns
+// { cost, byPlot: Map("ix,iz" -> pieces) } for every plot that changes, or { error }.
+export function applyBuild(plots, body, cls, now, known) {
   const mine = new Map(plots.map((p) => [`${p.ix},${p.iz}`, p]));
   const ground = (ix, iz) => mine.get(`${ix},${iz}`)?.flat != null;
   const current = plots.flatMap((p) => p.pieces || []);
@@ -317,6 +332,8 @@ export function applyBuild(plots, body, cls, now) {
     add = add.map((p) => cleanPiece({ ...p, u: undefined }));
     cost = piecesCost(add, cls);
   }
+  const lacks = unknownFor(add, known);
+  if (lacks.length) return { error: `You have not discovered ${DISCOVERIES[lacks[0]].name} yet. Work it out on the Discoveries page of the Builder View.`, lacks };
   const remove = new Set(Array.isArray(body?.remove) ? body.remove.map(String) : []);
   if (current.some((p) => p.show && remove.has(pieceKey(p)))) return { error: 'Take the piece off the display stand before you take the stand down.' };
   const kept = current.filter((p) => !remove.has(pieceKey(p)));
