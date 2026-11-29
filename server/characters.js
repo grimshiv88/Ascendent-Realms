@@ -4,6 +4,7 @@ const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = requir
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
+const { cleanSecrets } = require('../public/js/data/hiddenclasses.mjs');
 const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
@@ -387,6 +388,8 @@ async function saveProgress(accountId, p) {
   const lastChildPlay = int(p.lastChildPlay ?? character.lastChildPlay ?? 0, 0, 1e15) ?? 0;
   const ageShift = character.level >= UNDYING_LEVEL && Number.isFinite(p.ageShift) && p.ageShift <= 0 && p.ageShift > -1e5 ? p.ageShift : (character.ageShift || 0);
   const lifeSkills = p.lifeSkills === undefined ? (character.lifeSkills || {}) : cleanLifeSkills(p.lifeSkills);
+  // the tallies of deeds that open hidden classes (data/hiddenclasses.mjs); they only ever go up
+  const secrets = cleanSecrets(p.secrets, character.secrets);
   const growth = { work: int(p.growth?.work ?? 0, 0, 1e9) ?? 0, trials: int(p.growth?.trials ?? 0, 0, 1e6) ?? 0 };
   // a broken bone from a bad fall, and the treatments it has had (one a day)
   // a day pass bought at a city's inner gate: which ring, which city, until when (one day of the realm)
@@ -476,7 +479,7 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
-  Object.assign(character, fields, { deeds, known, tradesTaken, petNames, pets, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { deeds, known, tradesTaken, petNames, pets, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
   character.titles = earnedTitles(character);
   await store(accountId, character);

@@ -1,6 +1,6 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace } from './data/game-data.mjs';
+import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
 import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
@@ -683,6 +683,20 @@ export async function changeSelf(body) {
     });
   }
   return request('api/character/change', { method: 'POST', body });
+}
+
+// Take a hidden class whose deed is done ({ cls }, data/hiddenclasses.mjs); free. The game loads the
+// character again afterwards
+export async function awaken(body) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      if (!acc.character) return { error: 'No character yet.' };
+      const why = awakenClass(acc.character, body.cls);
+      if (why) throw new Error(why);
+      return { ok: true };
+    });
+  }
+  return request('api/character/awaken', { method: 'POST', body });
 }
 
 // A death you rise from: the server starts the wait before you may play again (data/life.mjs)

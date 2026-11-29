@@ -318,6 +318,7 @@ Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Rare or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
+  if (sk.secret) continue; // (a hidden class's own skill is never held in a stone)
   ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} Set it into a Rare or better piece of gear (Bag) to use it while you wear that piece.` };
 }
 // Monster gear, sold only to monster players at the Dark Market: made for claws, tusks, tails and

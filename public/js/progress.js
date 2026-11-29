@@ -15,6 +15,7 @@ import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './
 import { cleanText } from './data/social.mjs';
 import { deathOutcome, applyRise } from './data/life.mjs';
 import { PERKS, SOCIAL_SKILL } from './data/standing.mjs';
+import { HIDDEN_CLASSES, perkOf, bumpTally, GIANT_GAP, BRINK_SHARE } from './data/hiddenclasses.mjs';
 import { DISCOVERIES, knownOf, discoverCheck } from './data/discoveries.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { JOBS, jobOf, newJob, startShift, shiftTasks, shiftDone, shiftBonus, forgedWage, SHIFT_EXP, WATCH_BELOW } from './data/jobs.mjs';
@@ -200,6 +201,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
     if (now.level > was) { onEvent?.('life-level', { id, level: now.level, title: now.title }); checkTitles(); }
     changed('life');
   }
+  // Deeds that open a hidden class (data/hiddenclasses.mjs): the game says nothing of them until
+  // halfway (a hint) and the goal (the offer)
+  function tally(t, n = 1) {
+    for (const x of bumpTally(c, t, n)) onEvent?.(x.open ? 'hidden-path' : 'hidden-hint', x.open || x.hint);
+    changed('secrets');
+  }
   // not enough coins: the game says so on screen
   // Proofs of growth for the Unique Skill's rank (see rankProofs): honest work adds up here
   c.growth = { work: 0, trials: 0, ...(c.growth || {}) };
@@ -226,7 +233,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null,
+    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, lifeSkills: c.lifeSkills, job: c.job || null, secrets: c.secrets || {},
     deeds: c.deeds, title: c.title, titlesGiven: c.titlesGiven,
   });
 
@@ -433,9 +440,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
         c.boosts.push({ stat: it.buff.stat, pct: it.buff.pct, until: Date.now() + it.buff.minutes * 60000 });
       }
       if (it.rest) c.fatigue = Math.max(0, c.fatigue - it.rest);
-      if (it.heal) c.hp = Math.min(stats().hp, c.hp + levelHeal(it.heal, c.level));
+      const chef = perkOf(c.cls).food || 1; // (a Grand Chef gets more from every meal)
+      if (it.heal) c.hp = Math.min(stats().hp, c.hp + levelHeal(it.heal, c.level) * chef);
       if (it.sp) c.sp = Math.min(stats().sp, c.sp + it.sp);
-      c.hunger = Math.min(HUNGER_MAX, c.hunger + fillOf(e.id, it));
+      c.hunger = Math.min(HUNGER_MAX, c.hunger + fillOf(e.id, it) * chef);
       changed('hp');
     },
     // ---------- hunting, cooking and the farms ----------
@@ -451,7 +459,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
         out.push([to, n]);
       }
       const cooked = out.reduce((a, [, n]) => a + n, 0);
-      if (cooked) { work(cooked); practise('cooking', 3 * cooked, cooked); changed('bag'); }
+      if (cooked) { work(cooked); practise('cooking', 3 * cooked, cooked); tally('cooked', cooked); changed('bag'); }
       return out;
     },
     has: (id) => count(id) > 0,
@@ -1353,7 +1361,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // every skill you can use now: learned ones and those in your gear
     // (with a social class's own skill, while you belong to it: data/standing.mjs)
-    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : [])])]; },
+    knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : []), ...(HIDDEN_CLASSES[c.cls] ? [HIDDEN_CLASSES[c.cls].skill] : [])])]; },
     // the Mythic weapon in your hand's own skill, if you hold one
     mythic() { const w = gearIn('weapon'); return w ? mythicSkill(w, w.plus) : null; },
     // set a Skill Stone (by its item id) into a piece of gear (by uid), or take one out again
@@ -1423,6 +1431,14 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // Something changed that only the HUD shows (fatigue ticking)
     practise,
+    tally,
+    // a monster you beat yourself: the deeds it may count for (night: whether it is night in the realm)
+    tallyKill({ race, unarmed, level = 0, night }) {
+      if (unarmed && race === 'slime') tally('fists');
+      if (night) tally('night');
+      if (level - c.level >= GIANT_GAP) tally('giants');
+      if (c.hp > 0 && c.hp < stats().hp * BRINK_SHARE) tally('brink');
+    },
     touch(what) { changed(what); },
     // how full your horse, donkey or camel is (0-100; see riding.js)
     mountFed: (item) => (c.mount?.item === item && Number.isFinite(c.mount.fed) ? c.mount.fed : 100),
