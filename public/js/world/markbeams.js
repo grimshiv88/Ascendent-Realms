@@ -1,29 +1,43 @@
 // A pillar of light up to the sky over each place you marked on the world map (mapview.js), in the
 // mark's colour, so you can see from far away where to go. It grows wider with distance so it never
-// thins to nothing, and close by your mark's name floats over the spot. Only you see your own marks.
+// thins to nothing, and over it floats the mark's name and how far you are from it, the same size on
+// screen near or far. Only you see your own marks.
 import * as THREE from 'three';
 import { surfaceAt } from '../data/world-layout.mjs';
 
 const HEIGHT = 900;      // metres: up into the clouds
 const SEEN_TO = 30000;   // beams further away than this are not drawn
-const NAME_TO = 250;     // the name shows within this distance
 
-function nameSprite(text, colour) {
+// how far away a mark is, as the label shows it: to 10 m close by, to a tenth of a km further out
+const markDistance = (d) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : d < 100000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 1000)} km`);
+
+// the mark's name, and under it the distance (redrawn only when that changes)
+function labelSprite(name, colour) {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 96;
+  c.width = 512; c.height = 160;
   const g = c.getContext('2d');
-  g.font = '700 46px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 9; g.strokeStyle = 'rgba(0, 0, 0, 0.85)'; g.strokeText(text, 256, 48);
-  g.fillStyle = colour; g.fillText(text, 256, 48);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
-  s.scale.set(8, 1.5, 1);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+  s.renderOrder = 10; // drawn over hills and trees, so it can always be found
+  let shownAs = '';
+  s.userData.distance = (text) => {
+    if (text === shownAs) return;
+    shownAs = text;
+    g.clearRect(0, 0, 512, 160);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 9; g.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+    g.font = '700 46px Cinzel, Georgia, serif';
+    g.strokeText(name, 256, 48); g.fillStyle = colour; g.fillText(name, 256, 48);
+    g.font = '700 50px Cinzel, Georgia, serif';
+    g.strokeText(text, 256, 116); g.fillStyle = '#ffffff'; g.fillText(text, 256, 116);
+    tex.needsUpdate = true;
+  };
   return s;
 }
 
 // `hidden()`: true while you are indoors or underground, where the sky can't be seen
-export function createMarkBeams(scene, hidden = () => false) {
+// `me()`: where you are ({ x, z }), to measure how far each mark is
+export function createMarkBeams(scene, hidden = () => false, me = () => null) {
   const root = new THREE.Group();
   root.name = 'mark-beams';
   scene.add(root);
@@ -40,8 +54,7 @@ export function createMarkBeams(scene, hidden = () => false) {
     const core = new THREE.MeshBasicMaterial({ color: colour.clone().lerp(new THREE.Color('#ffffff'), 0.2), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
     const outer = new THREE.Mesh(geo, glow), inner = new THREE.Mesh(geo, core);
     outer.frustumCulled = inner.frustumCulled = false;
-    const sprite = nameSprite(m.name || 'Marked place', `#${colour.getHexString()}`);
-    sprite.position.y = 9;
+    const sprite = labelSprite(m.name || 'Marked place', `#${colour.getHexString()}`);
     group.add(outer, inner, sprite);
     // every frame: wider the further you are (so it stays a few pixels wide), softly pulsing
     outer.onBeforeRender = (r, s, cam) => {
@@ -54,8 +67,14 @@ export function createMarkBeams(scene, hidden = () => false) {
       // (faded out rather than hidden, so this keeps running and brings it back)
       glow.opacity = far ? 0 : 0.3 + Math.sin(t * 2) * 0.06;
       core.opacity = far ? 0 : 0.4 + Math.sin(t * 2 + 1) * 0.1;
-      sprite.visible = !far && d < NAME_TO;
-      sprite.position.y = 9 + Math.sin(t * 1.6) * 0.4;
+      // the label: a steady size on screen, a little way up the beam
+      sprite.visible = !far;
+      if (far) return;
+      const p = me();
+      sprite.userData.distance(markDistance(p ? Math.hypot(p.x - m.x, p.z - m.z) : d));
+      const k = Math.max(5, d * 0.4);
+      sprite.scale.set(k, k * 0.3125, 1);
+      sprite.position.y = Math.min(HEIGHT * 0.8, 9 + d * 0.06) + Math.sin(t * 1.6) * 0.4;
     };
     return {
       group,

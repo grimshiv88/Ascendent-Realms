@@ -69,7 +69,7 @@ const angleTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d 
 // Each player is drawn a moment in the past (DELAY), between the two updates either side of that
 // moment, so they move smoothly even though updates come in steps. With live updates (10 a second)
 // that moment is a tenth of a second ago; with only the slower server checks it has to be longer.
-const DELAY_LIVE = 130, DELAY_SLOW = 1300; // milliseconds
+const DELAY_LIVE = 130, DELAY_SLOW = 1300; // milliseconds (20 or 10 updates a second: two of them fit in 130 ms)
 const LIVE_FRESH = 1500; // live updates this recent mean the slower server spots are not needed
 const KEEP = 24; // updates kept per player
 const EXTRAPOLATE = 250; // past the newest update, carry on along their path for at most this long
@@ -97,6 +97,25 @@ export function createOthers(scene, hooks = {}) {
     if (o.snaps.length > KEEP) o.snaps.shift();
   }
 
+  // their pet now: `pt` { k, x, y, z, h, air, s } or null, `p` where they are { x, y, z, heading, pose }
+  function petTo(o, pt, p) {
+    if (o.pet && o.pet.k !== pt?.k) dropPet(o);
+    if (pt && !o.pet) {
+      try { o.pet = makePet(pt.k); } catch (e) { console.warn('could not draw pet', pt.k, e); }
+      if (o.pet) { scene.add(o.pet.root); Object.assign(o.pet, { x: pt.x, y: pt.y, z: pt.z, h: pt.h, air: pt.air || 0 }); }
+    }
+    if (!o.pet) return;
+    if (Math.hypot(pt.x - o.pet.x, pt.z - o.pet.z) > 40) Object.assign(o.pet, { x: pt.x, y: pt.y, z: pt.z });
+    o.pet.to = pt;
+    if (o.pet.steed) o.pet.root.scale.setScalar(pt.s || 1);
+    // in the saddle: how far below and behind their body the animal is (its saddle is that high,
+    // its seat that far forward), so it stays right under them between the slower updates
+    if (p.pose === 'ride' || p.pose === 'fly') {
+      const fw = (p.x - pt.x) * Math.sin(p.heading) + (p.z - pt.z) * Math.cos(p.heading);
+      o.pet.under = { up: Math.max(-2, Math.min(15, p.y - pt.y)), fw: Math.max(-6, Math.min(6, fw)) };
+    }
+  }
+
   return {
     // the latest list from the server: who is near, their body and name (and their spot, when no
     // live updates are coming from them)
@@ -117,24 +136,7 @@ export function createOthers(scene, hooks = {}) {
         }
         o.heard = Date.now();
         if (nowMs() - o.live > LIVE_FRESH) { addSnap(o, p.x, p.y, p.z, p.heading); o.speed = p.speed; o.pose = p.pose; }
-        // their pet
-        const pt = p.pet;
-        if (o.pet && o.pet.k !== pt?.k) dropPet(o);
-        if (pt && !o.pet) {
-          try { o.pet = makePet(pt.k); } catch (e) { console.warn('could not draw pet', pt.k, e); }
-          if (o.pet) { scene.add(o.pet.root); Object.assign(o.pet, { x: pt.x, y: pt.y, z: pt.z, h: pt.h, air: pt.air || 0 }); }
-        }
-        if (o.pet) {
-          if (Math.hypot(pt.x - o.pet.x, pt.z - o.pet.z) > 40) Object.assign(o.pet, { x: pt.x, y: pt.y, z: pt.z });
-          o.pet.to = pt;
-          if (o.pet.steed) o.pet.root.scale.setScalar(pt.s || 1);
-          // in the saddle: how far below and behind their body the animal is (its saddle is that high,
-          // its seat that far forward), so it stays right under them between the slower updates
-          if (p.pose === 'ride' || p.pose === 'fly') {
-            const fw = (p.x - pt.x) * Math.sin(p.heading) + (p.z - pt.z) * Math.cos(p.heading);
-            o.pet.under = { up: Math.max(-2, Math.min(15, p.y - pt.y)), fw: Math.max(-6, Math.min(6, fw)) };
-          }
-        }
+        petTo(o, p.pet, p);
       }
       for (const id of [...seen.keys()]) if (!now.has(id)) drop(id);
     },
@@ -143,9 +145,17 @@ export function createOthers(scene, hooks = {}) {
       const o = seen.get(m.i);
       if (!o) return;
       const t = nowMs();
+      // how far apart their updates come (players further off are sent less often): drawn far enough
+      // in the past that there are always two updates to move between
+      if (o.live && t - o.live < 1000) o.gap = (o.gap || 100) * 0.8 + (t - o.live) * 0.2;
       o.live = t; o.heard = Date.now();
       addSnap(o, m.x, m.y, m.z, m.h, t);
       o.speed = m.s; o.pose = m.p || '';
+      // (the game's own server sends their pet with each move: `pt` is [k, x, y, z, h, air, s] or null)
+      if (m.pt !== undefined) {
+        const q = Array.isArray(m.pt) ? { k: String(m.pt[0]), x: +m.pt[1], y: +m.pt[2], z: +m.pt[3], h: +m.pt[4], air: +m.pt[5] || 0, s: +m.pt[6] || 0 } : null;
+        petTo(o, q && [q.x, q.y, q.z].every(Number.isFinite) ? q : null, { x: m.x, y: m.y, z: m.z, heading: m.h, pose: o.pose });
+      }
     },
     // every frame: where each one was a moment ago, and their legs moving
     tick(dt, t) {
@@ -156,7 +166,7 @@ export function createOthers(scene, hooks = {}) {
       for (const o of seen.values()) {
         const s = o.snaps;
         if (!s.length) continue;
-        const at = now - (now - o.live < LIVE_FRESH ? DELAY_LIVE : DELAY_SLOW);
+        const at = now - (now - o.live < LIVE_FRESH ? Math.max(DELAY_LIVE, (o.gap || 0) * 1.6) : DELAY_SLOW);
         let x, y, z, h;
         if (at <= s[0].t) ({ x, y, z, h } = s[0]);
         else {
@@ -177,7 +187,7 @@ export function createOthers(scene, hooks = {}) {
         }
         o.body.position.set(x, y, z);
         o.body.rotation.y = h;
-        const lying = o.pose === 'lie';
+        const lying = o.pose === 'lie' || o.pose === 'dead';
         o.body.rotation.z = lying ? Math.PI / 2 : 0;
         const astride = o.pose === 'ride' || o.pose === 'fly';
         animateCharacter(o.body, t, lying || o.pose === 'sit' || astride ? 0 : o.speed / WALK * 1.6);
@@ -234,7 +244,9 @@ export function createOthers(scene, hooks = {}) {
       return out;
     },
     // where every player close by is (monsters may go for them too: see creatures.js)
-    spots: () => [...seen.values()].filter((o) => o.snaps.length).map((o) => ({ x: o.body.position.x, z: o.body.position.z, dead: o.pose === 'lie' })),
+    // a player lying dead close by who can still be revived (pose 'dead': see world.js presence)
+    fallenNear(x, z, r) { for (const [id, o] of seen) if (o.pose === 'dead' && o.snaps.length && Math.hypot(o.body.position.x - x, o.body.position.z - z) < r) return { id, name: o.name }; return null; },
+    spots: () => [...seen.values()].filter((o) => o.snaps.length).map((o) => ({ x: o.body.position.x, z: o.body.position.z, dead: o.pose === 'lie' || o.pose === 'dead' })),
     clear() { for (const id of [...seen.keys()]) drop(id); },
     // one player by their account id: where they stand now (for a duel in the Colosseum)
     get(id) { const o = seen.get(id); return o ? { x: o.body.position.x, y: o.body.position.y, z: o.body.position.z, height: o.body.userData.height || 1.8, name: o.name } : null; },
