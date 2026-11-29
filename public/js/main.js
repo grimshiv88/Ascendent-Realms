@@ -571,15 +571,26 @@ function startGame(character) {
   function useHeld() {
     const e = game.hotEntry(character.hotPick), it = e && ITEMS[e.id];
     if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
-    if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    // horse and animal food in hand: fed to the horse or animal beside you, else eaten
+    if (it.feed && world?.feedHere()) { /* fed */ }
+    else if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
+    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to feed it`, 'note');
     else world?.say(`Open your Bag to use the ${it.name}`, 'note');
     hotbar.draw();
   }
+  // horse and animal food picked on the hotbar is held out in your hand, ready to feed
+  let hotFood = null;
+  function syncHeldFood() {
+    const e = game.hotEntry(character.hotPick), id = e && ITEMS[e.id]?.feed ? e.id : null;
+    if (!world || id === hotFood) return;
+    hotFood = id;
+    world.setHeldFood(id);
+  }
   const hotbar = createHotbar($('game'), game, { use: useHeld });
-  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); hotbar.draw(); }, 100);
+  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); hotbar.draw(); syncHeldFood(); }, 100);
   // the Potion-Maker's brewing: finished potions go into the bag
   setInterval(() => {
     const got = game.collectBrews();
@@ -1640,6 +1651,7 @@ function startGame(character) {
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
+    if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {

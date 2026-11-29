@@ -73,6 +73,7 @@ import { createSailing } from './boats.js';
 import { createHarbours } from './harbour.js';
 import { BOATS, berth, harbourNear } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
+import { createLivestock } from './livestock.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
 import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
@@ -659,7 +660,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
-  let crops = null, riding = null, hatchery = null; // growing your own, and your horse (made with husbandry)
+  let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
   let harbours = null, sailing = null; // the harbours on every coast, and your boat (see harbour.js, boats.js)
   let myFarmPlots = []; // your own plots set to Farm, where you can dig beds
@@ -1181,6 +1182,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // a river, lake or the sea within a step or two
       nearWater: (x, z) => [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5]].some(([dx, dz]) => { const s = sample(x + dx, z + dz, tmpS); return s.h < s.water + 0.05; }),
     });
+    // your own farm animals on your Farm land
+    livestock = createLivestock({ game, creatures: () => creatures, say, floatText, getPos: () => pos, myFarmPlots: () => myFarmPlots });
     riding = createRiding({
       scene, game, say,
       getPos: () => pos, getHeading: () => heading,
@@ -1876,6 +1879,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
       return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food)];
     }
+    const stock = livestock?.useLabel();
+    if (stock) return [stock, () => livestock.collect()];
     const farm = husbandry.useLabel();
     if (farm) return [farm, () => husbandry.interact()];
     const nest = !riding?.riding && hatchery?.useLabel();
@@ -4273,7 +4278,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -4891,6 +4896,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // hold a food out to feed animals (null puts it away); heldFood() is what you hold
     holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
     heldFood: () => heldNow(),
+    // the hotbar took food in hand (or put it down): no message, no toggling
+    setHeldFood(id) { if ((id || null) !== heldFood) holdFood(id); },
+    // feed what you hold to your horse or the animal beside you; false when nothing here eats it
+    feedHere() { const u = heldNow() && useHere(); if (u && /^Feed /.test(u[0])) { u[1](); return true; } return false; },
+    // let one of your farm animals out on the Farm land you stand on (data/livestock.mjs)
+    letOut: (item) => livestock?.letOut(item) || 'none',
+    debugHerd: () => livestock?.herd() || [],
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
     get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },
