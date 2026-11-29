@@ -2,6 +2,8 @@
 import { RACES, CLASSES, changeClass, changeRace } from './data/game-data.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
+import { sharedSystemWindow } from './syswin.js';
+import { TITLE_LIST, killGroup, mayClaimFirst, bonusText } from './data/titles.mjs';
 import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
@@ -321,11 +323,37 @@ function startGame(character) {
       const r = await api.rankUp(character);
       if (r?.ok) {
         character.uniqueSkill = r.uniqueSkill;
-        world?.say(`${r.uniqueSkill.name} rose to rank ${r.uniqueSkill.rank}!`, 'exp');
-        showArea(`Your Unique Skill grew: ${r.uniqueSkill.name} is now rank ${r.uniqueSkill.rank}.`);
+        sysWin({ kind: 'rank', main: `${r.uniqueSkill.name}: rank ${r.uniqueSkill.rank}`, lines: ['Your Unique Skill grew stronger.'] });
       }
     } catch { /* not yet, or the rank is full: tried again on the next proof */ }
     climbing = false;
+  }
+  // ---------- the System window and first titles (data/titles.mjs) ----------
+  const sysWin = (w) => sharedSystemWindow($('game')).show(w);
+  // who holds each first title ({ id: { name, mine } }), and the ones already asked for this session
+  ui.firsts = null;
+  const firstTried = new Set();
+  function loadFirsts() {
+    return api.titleFirsts().then((r) => {
+      ui.firsts = r.firsts || {};
+      // (won before, but the character's copy missed it: the server's table is the truth)
+      for (const [id, f] of Object.entries(ui.firsts)) if (f.mine && !character.titlesGiven?.includes(id)) game.gainTitle(id);
+      tryFirsts();
+      if (overlay.dataset.panel === 'status' && !overlay.classList.contains('hidden')) drawPanel();
+    }).catch(() => {});
+  }
+  async function tryFirsts() {
+    if (!ui.firsts) return;
+    for (const t of TITLE_LIST) {
+      if (t.kind !== 'first' || ui.firsts[t.id] || firstTried.has(t.id) || !mayClaimFirst(character, t.id)) continue;
+      firstTried.add(t.id);
+      try {
+        await game.saveNow(); // (the server checks the deed on its own copy)
+        const r = await api.claimFirst(t.id);
+        ui.firsts[t.id] = { name: r.won ? character.name : r.holder, mine: !!r.won };
+        if (r.won) game.gainTitle(t.id);
+      } catch { /* tried again next session */ }
+    }
   }
   const game = createProgress(character, {
     save: (p) => api.saveProgress(p).catch(() => {}),
@@ -338,7 +366,11 @@ function startGame(character) {
       if (what === 'skills') drawSkillBar();
     },
     onEvent(type, data) {
-      if (type === 'level') { world?.say(`Level ${data}!`, 'exp'); showArea(`Level ${data}! New Stat Points and a purse of coins.`); }
+      // (an upgrade or evolution has its own window for the same level)
+      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'Place your points in Status (C).'] });
+      if (type === 'level') tryFirsts();
+      if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear it from Status (C), Titles.'] });
+      if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
@@ -354,7 +386,9 @@ function startGame(character) {
         newPower({ kind: 'spell', id: data.id });
       }
       if (type === 'upgrade') {
-        showArea(data.evolution ? `Level ${data.level}!` : `Level ${data.level} upgrade! Every stat +2.`);
+        ui.sysUpgrade = data.level;
+        sysWin(data.evolution ? { kind: 'evolve', main: `Level ${data.level}`, lines: ['A seal breaks: you evolve.', 'Ten Stat Points, and more of your Unique Skill.'] }
+          : { kind: 'upgrade', main: `Level ${data.level}`, lines: ['Every stat +2.', data.skill ? `New skill: ${SKILLS[data.skill].name}` : ''] });
         if (data.skill) { world?.say(`New skill: ${SKILLS[data.skill].name}`, 'exp'); drawSkillBar(); newPower({ kind: 'skill', id: data.skill }); }
       }
       // an evolution lets more of the Unique Skill out
@@ -918,7 +952,7 @@ function startGame(character) {
   }
   function drawPanelNow() {
     const name = overlay.dataset.panel;
-    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen });
+    if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen, firsts: ui.firsts });
     else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
@@ -1800,7 +1834,8 @@ function startGame(character) {
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
-    if ((v = t('data-status-page')) != null) { ui.statusPage = v; drawPanel(); return; }
+    if ((v = t('data-status-page')) != null) { ui.statusPage = v; if (v === 'titles') loadFirsts(); drawPanel(); return; }
+    if ((v = t('data-wear-title')) != null) { game.wearTitle(v || null); drawPanel(); return; }
     if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
@@ -1985,6 +2020,21 @@ function startGame(character) {
       if (type === 'tamed') game.practise('taming', 200);
       if (type === 'hatched') game.practise('taming', 60);
       if (type === 'chest' && !data.village) game.practise('exploring', 20);
+      // deeds counted for titles (data/titles.mjs)
+      if (type === 'kill') {
+        const t = realmTime(), group = killGroup(data.kind);
+        game.deed('kill');
+        if (group) game.deed(`kill:${group}`);
+        if (data.boss) game.deed('boss');
+        if (data.chief) game.deed('chief');
+        if (t.night) game.deed('night');
+        if (!game.weapon()) game.deed('bare');
+        if (data.level >= 50 && Math.floor(t.hour) === 0) game.deed('midnight');
+      }
+      if (type === 'cleared') game.deed(data.what === 'tower' ? 'tower' : 'den');
+      if (type === 'hunt') game.deed('hunt');
+      if (type === 'chest') game.deed('chest');
+      if (type === 'tamed') game.deed('tame');
       if (type === 'kill') {
         const t = realmTime();
         if (data.chief) deed(t.night ? 'village_chief_night' : 'village_chief');
@@ -2274,7 +2324,7 @@ function startGame(character) {
     const myBody = () => {
       const gear = {};
       for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
-      return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear };
+      return { race: character.race, form: character.form, stage: character.stage || 0, look: character.look || {}, age: ageOf(character), gear, ...(character.title ? { title: character.title } : {}) };
     };
     // admins: how many are in the world right now; tap it for who and where
     let onlineBtn = null, onlineList = null;
@@ -2415,6 +2465,9 @@ function startGame(character) {
   setLandBuyer(character.name);
   loadCharts();
   loadHomes();
+  // titles from what you found or became outside the deeds (lands, towns, life skills), and firsts
+  loadFirsts();
+  setInterval(() => { game.checkTitles(); tryFirsts(); }, 5000);
   loadOil();
   setInterval(loadOil, 120000); // derricks' tanks fill, and others put new ones up
   api.kingsList().then((r) => { takeCourts(r.courts); world.setCourts(r.courts); }).catch(() => {});

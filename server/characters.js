@@ -29,6 +29,7 @@ const artifacts = require('./artifacts');
 const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
+const { cleanDeeds, holdsTitle, earnedTitles } = require('../public/js/data/titles.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
 const { cleanTuning } = require('../public/js/data/game-data.mjs');
@@ -212,6 +213,8 @@ async function saveLocation(accountId, loc) {
   if (stale) return stale;
   const n = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
   character.location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
+  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
+  character.titles = earnedTitles(character);
   await store(accountId, character);
   return { ok: true };
 }
@@ -470,7 +473,12 @@ async function saveProgress(accountId, p) {
   }
   // each pet's own record: its nature, level, skills, health and orders (data/pets.mjs)
   const pets = cleanPets(p.pets);
-  Object.assign(character, fields, { known, tradesTaken, petNames, pets, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
+  // server's own (firsts, and the owner's changes), never taken from the game
+  const deeds = cleanDeeds(p.deeds, character.deeds);
+  Object.assign(character, fields, { deeds, known, tradesTaken, petNames, pets, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, lifeSkills, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
+  character.titles = earnedTitles(character);
   await store(accountId, character);
   return { ok: true };
 }
