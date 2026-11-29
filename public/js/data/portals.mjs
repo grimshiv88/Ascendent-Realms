@@ -1,13 +1,15 @@
 // Portal stones: each continent has a ring of them, and any portal can send you to another on the
 // same continent for a fee. No portal reaches across the sea to another continent.
 // Shared by the game and the server, so both agree where portals stand and what a trip costs.
-import { REGIONS, PLACES, toWorld, sample } from './world-layout.mjs';
+import { REGIONS, PLACES, toWorld, sample, heightAt, PLOT, addFixedFlats, isFixedPlot, cityFloorAt } from './world-layout.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { CITY_R } from './citylevels.mjs';
 import { mayEnterCastle } from './interiors.mjs';
 
 // how close you need to stand to use one (metres)
 export const PORTAL_REACH = 5;
+// half the width of the stone hall each portal stands in (see world/portal.js)
+export const PORTAL_HALL = 7.5;
 
 const COMPASS = ['East', 'South-East', 'South', 'South-West', 'West', 'North-West', 'North', 'North-East'];
 const SHORT = { heart: 'Heartland', peaks: 'Peaks', warrens: 'Wastes', fae: 'Isle', mire: 'Mire', frost: 'Frost', sun: 'Sunscar' };
@@ -82,7 +84,39 @@ export function allPortals() {
     list.push({ id: `portal${list.length}`, name: `${p.name} Gate Portal`, region: p.region, ...g });
   }
   cache = list;
+  levelHalls(list);
   return list;
+}
+// The ground under each portal's hall (and its doorstep, where the guards stand) is levelled for
+// good, at the height of the portal's middle: on a slope the land used to poke up through the
+// hall's floor on one side and drop away under its walls on the other (Mohammed, 2026-11-29).
+// A great city's floor is the city's own, and ground already levelled for something else is kept.
+const hallPlots = new Map(); // plot key -> the portals whose hall is on that plot
+const plotKey = (ix, iz) => (ix + 100000) * 200000 + (iz + 100000); // (a number: no string made on every step)
+function levelHalls(list) {
+  const flats = [];
+  const pad = PORTAL_HALL + 2.5, front = PORTAL_HALL + 4.5; // (the doorway faces +z)
+  for (const p of list) {
+    const flat = cityFloorAt(p.x, p.z) ? null : heightAt(p.x, p.z);
+    for (let ix = Math.floor((p.x - pad) / PLOT); ix <= Math.floor((p.x + pad) / PLOT); ix++) {
+      for (let iz = Math.floor((p.z - pad) / PLOT); iz <= Math.floor((p.z + front) / PLOT); iz++) {
+        const k = plotKey(ix, iz);
+        if (!hallPlots.has(k)) hallPlots.set(k, []);
+        hallPlots.get(k).push(p);
+        if (flat !== null && !isFixedPlot(ix, iz)) flats.push({ ix, iz, flat });
+      }
+    }
+  }
+  addFixedFlats(flats);
+}
+// Is (x, z) inside a portal's hall (or within `pad` metres of its walls)? Animals and monsters
+// keep out (see world/creatures.js).
+export function inPortalHall(x, z, pad = 0.6) {
+  if (!cache) allPortals();
+  const near = hallPlots.get(plotKey(Math.floor(x / PLOT), Math.floor(z / PLOT)));
+  if (!near) return false;
+  const r = PORTAL_HALL + pad;
+  return near.some((p) => Math.abs(x - p.x) < r && Math.abs(z - p.z) < r);
 }
 // A private portal (the Central City's Castle Portal) only serves the castle's own people: whoever
 // may walk into the Emperors' Castle today (Emperors; Guild Masters on council days; an Emperor's
