@@ -189,6 +189,8 @@ function anchorMark(ctx, x, y, r) {
 // `getPlayer()` gives {x, z, heading}; `marks` are quest places [{x, z, label}];
 // `mine` is your territory: { plots: [{ix, iz}], caves: [{x, z, name}], others: plots of other owners };
 // `pick(x, z)`, when given (the land grid is open), is called when you tap a spot to buy land there;
+// then `mine.sweep(list)` gets the plots in a box you hold and drag out, and `mine.picked()` your own
+// plots chosen to clear or flatten;
 // `travel`, when given ({ from, to, onPick }), turns the map into a portal's: tap a portal on this
 // continent to choose it
 // `warp(x, z)`, when given (an admin's Teleport power is on), is called when you tap any spot.
@@ -237,7 +239,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
-      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
+      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length ? `<b>Gold is your territory:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land and ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}.` : 'Land and caves you buy show here in gold.'}</p>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
   const full = document.createElement('canvas');
@@ -267,12 +269,43 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   };
   // map pixel -> canvas pixel
   const toCanvas = (mx, my) => [(mx - view.cx) * view.zoom + W / 2, (my - view.cy) * view.zoom + H / 2];
+  // canvas pixel -> world metres
+  const worldAt = (x, y) => toWorld(view.cx + (x - W / 2) / view.zoom, view.cy + (y - H / 2) / view.zoom);
+
+  // With the land grid open, hold still a moment and then drag to choose every square in a box
+  // (a quick drag just moves the map). Near the edge of the map, it scrolls along.
+  const BOX_HOLD = 300; // ms
+  const EDGE = 70;      // canvas px from the edge where the map starts to scroll
+  let box = null;       // { a, b: corners in world metres, px, py: the pointer on the canvas }
+  const boxRect = () => ({
+    ix0: Math.floor(Math.min(box.a.x, box.b.x) / PLOT), ix1: Math.floor(Math.max(box.a.x, box.b.x) / PLOT),
+    iz0: Math.floor(Math.min(box.a.z, box.b.z) / PLOT), iz1: Math.floor(Math.max(box.a.z, box.b.z) / PLOT),
+  });
+  // the plots in the box worth looking at: your own, and those within buying reach of you
+  function boxPlots() {
+    const r = boxRect();
+    const inBox = (p) => p.ix >= r.ix0 && p.ix <= r.ix1 && p.iz >= r.iz0 && p.iz <= r.iz1;
+    const out = mine.plots.filter(inBox).map((p) => ({ ix: p.ix, iz: p.iz }));
+    const me = getPlayer();
+    if (!me || !mine.reach) return out;
+    const own = new Set(out.map((p) => `${p.ix},${p.iz}`));
+    const ix0 = Math.max(r.ix0, Math.floor((me.x - mine.reach) / PLOT)), ix1 = Math.min(r.ix1, Math.floor((me.x + mine.reach) / PLOT));
+    const iz0 = Math.max(r.iz0, Math.floor((me.z - mine.reach) / PLOT)), iz1 = Math.min(r.iz1, Math.floor((me.z + mine.reach) / PLOT));
+    for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) if (!own.has(`${ix},${iz}`)) out.push({ ix, iz });
+    return out;
+  }
 
   function frame(t) {
     const p = getPlayer();
     const me = p ? toMap(p.x, p.z) : null;
     if (view.follow && me) { view.cx = me.x; view.cy = me.y; }
     if (t - knownAt > 1000) paintKnown(t);
+    // choosing a box of squares: near the edge, the map scrolls along under your finger
+    if (box) {
+      const push = (v, max) => (v < EDGE ? (v - EDGE) / EDGE : v > max - EDGE ? (v - max + EDGE) / EDGE : 0);
+      const dx = push(box.px, W), dy = push(box.py, H);
+      if (dx || dy) { view.follow = false; view.cx += dx * 10 / view.zoom; view.cy += dy * 10 / view.zoom; clampView(); box.b = worldAt(box.px, box.py); }
+    }
     clampView();
     const sw = W / view.zoom, sh = H / view.zoom;
     const vx0 = view.cx - sw / 2, vy0 = view.cy - sh / 2;
@@ -389,6 +422,26 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
       ctx.fillStyle = 'rgba(232, 178, 40, 0.55)'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2;
       ctx.fillRect(cx - w / 2, cy - h / 2, w, h); ctx.strokeRect(cx - w / 2, cy - h / 2, w, h);
+    }
+    // your own plots chosen to clear or flatten together
+    for (const p of mine.picked?.() || []) {
+      const a = toMap(p.ix * PLOT, p.iz * PLOT), b = toMap((p.ix + 1) * PLOT, (p.iz + 1) * PLOT);
+      const [x0, y0] = toCanvas(a.x, a.y), [x1, y1] = toCanvas(b.x, b.y);
+      ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 3;
+      ctx.strokeRect(x0, y0, Math.max(6, x1 - x0), Math.max(6, y1 - y0));
+    }
+    // the box being dragged out, snapped to whole squares
+    if (box) {
+      const r = boxRect();
+      const a = toMap(r.ix0 * PLOT, r.iz0 * PLOT), b = toMap((r.ix1 + 1) * PLOT, (r.iz1 + 1) * PLOT);
+      const [x0, y0] = toCanvas(a.x, a.y), [x1, y1] = toCanvas(b.x, b.y);
+      ctx.fillStyle = 'rgba(159, 212, 255, 0.18)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.setLineDash([8, 5]); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.setLineDash([]);
+      const label = `${r.ix1 - r.ix0 + 1} × ${r.iz1 - r.iz0 + 1} squares`;
+      ctx.font = '600 15px Cinzel, Georgia, serif'; ctx.textAlign = 'left';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, box.px + 14, box.py - 12);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(label, box.px + 14, box.py - 12);
     }
     ctx.font = '600 14px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
     for (const c of mine.caves) {
@@ -509,7 +562,13 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   const touches = new Map();
   let pinch = 0;
   let tap = null; // where a press started, to tell a tap from a drag
-  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); touches.set(e.pointerId, pointer(e)); tap = touches.size === 1 ? pointer(e) : null; });
+  let pressed = 0, dragged = false, tapAt = null; // when, whether it has moved the map, and the world spot under it
+  cv.addEventListener('pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId); touches.set(e.pointerId, pointer(e));
+    tap = touches.size === 1 ? pointer(e) : null;
+    if (tap) { pressed = performance.now(); dragged = false; tapAt = worldAt(...tap); }
+    else if (box) { box = null; cv.classList.remove('boxing'); } // a second finger: pinch instead
+  });
   cv.addEventListener('pointermove', (e) => {
     if (!touches.has(e.pointerId)) return;
     const [x, y] = pointer(e);
@@ -520,13 +579,28 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
       pinch = d;
-    } else if (x !== ox || y !== oy) {
+    } else if (box) { box.px = x; box.py = y; box.b = worldAt(x, y); }
+    else if (x !== ox || y !== oy) {
+      // the land grid is open, and the press was held still a moment: drag out a box of squares
+      if (pick && tap && !dragged && performance.now() - pressed >= BOX_HOLD && (PLOT / METRES_PER_PX) * view.zoom >= 8) {
+        box = { a: tapAt, b: worldAt(x, y), px: x, py: y };
+        cv.classList.add('boxing');
+        return;
+      }
+      if (tap && Math.hypot(x - tap[0], y - tap[1]) >= 6) dragged = true;
       view.follow = false; // dragging lets you look around; ◎ follows you again
       view.cx -= (x - ox) / view.zoom;
       view.cy -= (y - oy) / view.zoom;
     }
   });
   const lift = (e) => {
+    // a box of squares dragged out: hand over every plot in it
+    if (box) {
+      if (e.type === 'pointerup') mine.sweep?.(boxPlots());
+      box = null; cv.classList.remove('boxing');
+      tap = null; touches.delete(e.pointerId); pinch = 0; saveView();
+      return;
+    }
     // on a portal's map, a tap picks the nearest portal you can go to
     if (travel && tap && e.type === 'pointerup' && touches.size === 1) {
       const [x, y] = pointer(e);
@@ -540,7 +614,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (pick && tap && e.type === 'pointerup' && touches.size === 1) {
       const [x, y] = pointer(e);
       if (Math.hypot(x - tap[0], y - tap[1]) < 6) {
-        const w = toWorld(view.cx + (x - W / 2) / view.zoom, view.cy + (y - H / 2) / view.zoom);
+        const w = worldAt(x, y);
         if ((PLOT / METRES_PER_PX) * view.zoom >= 8) pick(w.x, w.z);
         else zoomAt(4, x, y); // too small to tap a square: zoom in on it first
       }
@@ -555,7 +629,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         if (best && !marking) { picked = best.id; used = true; drawPinEdit(); }
         else if (marking) {
           used = true;
-          const w = toWorld(view.cx + (x - W / 2) / view.zoom, view.cy + (y - H / 2) / view.zoom);
+          const w = worldAt(x, y);
           const list = pins.list();
           if (list.length >= MAX_MAP_MARKS) note(`You already have ${MAX_MAP_MARKS} marks. Remove one first.`);
           else {
@@ -573,7 +647,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (warp && !used && !pick && !travel && tap && e.type === 'pointerup' && touches.size === 1) {
       const [x, y] = pointer(e);
       if (Math.hypot(x - tap[0], y - tap[1]) < 6) {
-        const w = toWorld(view.cx + (x - W / 2) / view.zoom, view.cy + (y - H / 2) / view.zoom);
+        const w = worldAt(x, y);
         warp(w.x, w.z);
       }
     }
