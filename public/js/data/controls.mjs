@@ -33,6 +33,17 @@ export const CONTROLS = [
   ['unique', 'Unique Skill', ['KeyU', null], 'combat'],
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
   ['lockon', 'Lock on to a foe', ['Mouse3', 'Tab'], 'combat', 'The camera holds on the nearest foe in front of you and your blows aim at it. Press again to let go.'],
+  ['useitem', 'Use the item in hand (hotbar)', ['Mouse2', null], 'combat', 'Eats or drinks the food or potion picked on the hotbar, holds a torch, or puts on (or takes off) armour there.'],
+  ['hotnext', 'Hotbar: next slot', [null, null], 'combat', 'The mouse wheel does this too (Ctrl + wheel zooms the camera).'],
+  ['hotprev', 'Hotbar: slot before', [null, null], 'combat', 'The mouse wheel does this too.'],
+  ['hot1', 'Hotbar slot 1', [null, null], 'combat'],
+  ['hot2', 'Hotbar slot 2', [null, null], 'combat'],
+  ['hot3', 'Hotbar slot 3', [null, null], 'combat'],
+  ['hot4', 'Hotbar slot 4', [null, null], 'combat'],
+  ['hot5', 'Hotbar slot 5', [null, null], 'combat'],
+  ['hot6', 'Hotbar slot 6', [null, null], 'combat'],
+  ['hot7', 'Hotbar slot 7', [null, null], 'combat'],
+  ['hot8', 'Hotbar slot 8', [null, null], 'combat'],
   ['dodge', 'Dodge roll', ['AltLeft', null], 'combat', 'A quick roll the way you are moving (or back, standing still). Nothing can hit you in the middle of it. Uses stamina. Tapping left, right or back twice rolls too (Sensitivity can turn that off).'],
   ['view', 'First / third person', ['F5', null], 'camera'],
   ['zoomin', 'Camera closer', [null, null], 'camera', 'The same as scrolling the mouse wheel up.'],
@@ -210,12 +221,12 @@ export function resetKeys(tab) {
 }
 
 // A mouse button as a key: the middle button and the two side buttons can be used
-export const mouseCode = (button) => ({ 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' })[button] || null;
+export const mouseCode = (button) => ({ 1: 'Mouse3', 2: 'Mouse2', 3: 'Mouse4', 4: 'Mouse5' })[button] || null;
 
 // A key's name as printed on the keyboard (or on the gamepad)
 export function keyName(code) {
   if (!code) return '—';
   if (isPad(code)) return PAD_NAMES[padStyle][Number(code.slice(3))] || `Button ${code.slice(3)}`;
-  const named = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', MetaLeft: 'Cmd / Win', MetaRight: 'Right Cmd / Win', Enter: 'Enter', NumpadEnter: 'Num Enter', Backspace: 'Backspace', CapsLock: 'Caps Lock', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', PageUp: 'Page Up', PageDown: 'Page Down', Mouse3: 'Middle mouse', Mouse4: 'Mouse back', Mouse5: 'Mouse forward', ContextMenu: 'Menu' };
+  const named = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', MetaLeft: 'Cmd / Win', MetaRight: 'Right Cmd / Win', Enter: 'Enter', NumpadEnter: 'Num Enter', Backspace: 'Backspace', CapsLock: 'Caps Lock', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', PageUp: 'Page Up', PageDown: 'Page Down', Mouse2: 'Right mouse', Mouse3: 'Middle mouse', Mouse4: 'Mouse back', Mouse5: 'Mouse forward', ContextMenu: 'Menu' };
   return named[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
 }

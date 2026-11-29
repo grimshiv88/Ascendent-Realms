@@ -15,6 +15,8 @@ import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
+import { wireBagDrag } from './bagdrag.js';
+import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
 import { ITEMS, isGear, isPlainGear } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
@@ -562,7 +564,20 @@ function startGame(character) {
     e.preventDefault(); e.stopPropagation();
     trySkill(b.dataset.skill);
   });
-  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); }, 100);
+  // ---------- the item hotbar (hotbar.js) ----------
+  // use what is in hand: eat or drink it, hold a torch, put armour on or take it off, take up a weapon
+  function useHeld() {
+    const e = game.hotEntry(character.hotPick), it = e && ITEMS[e.id];
+    if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
+    if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    else if (e.id === 'torch') world?.holdTorch();
+    else if (it.kind === 'armour') game.equip(e.uid);
+    else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
+    else world?.say(`Open your Bag to use the ${it.name}`, 'note');
+    hotbar.draw();
+  }
+  const hotbar = createHotbar($('game'), game, { use: useHeld });
+  setInterval(() => { drawSkillBar(); updateSkillBar(skillBar, game, cooling, skillOf); hotbar.draw(); }, 100);
   // the Potion-Maker's brewing: finished potions go into the bag
   setInterval(() => {
     const got = game.collectBrews();
@@ -1371,6 +1386,15 @@ function startGame(character) {
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
   window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
+  // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
+  wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
+    hot: (i, key) => { game.setHot(i, key); drawPanel(); },
+    hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
+    move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
+    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
+    takeOff: (key) => { game.equip(key); drawPanel(); },
+    drop: (key) => dropFromBag(key, 1),
+  });
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close]')) { closePanel(); return; }
     if (overlay.dataset.panel === 'trade' && trade?.click(e)) return;
@@ -1897,6 +1921,7 @@ function startGame(character) {
   world = startWorld($('world'), character, {
     game,
     view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics },
+    onWheel: (dy) => overlay.classList.contains('hidden') && hotbar.wheel(dy),
     onView(v) { settings.view = v; saveSettings(); showArea(v === 'first' ? 'First person view' : 'Third person view'); if (overlay.dataset.panel === 'settings' && !overlay.classList.contains('hidden')) drawPanel(); },
     onArea: (name) => showArea(name),
     onSweep: (list, done) => sweepPlots(list, done),
@@ -2109,6 +2134,12 @@ function startGame(character) {
       if (act === 'powers') document.querySelector('#game .pw-toggle')?.click();
       if (act === 'radar') document.querySelector('#game .rd:not([hidden]) .rd-disc')?.click();
       if (act === 'portal') { if (overlay.dataset.panel === 'portal' && !overlay.classList.contains('hidden')) closePanel(); else openPortal(); }
+      if (overlay.classList.contains('hidden')) {
+        const hot = /^hot([1-8])$/.exec(act || '');
+        if (hot) { game.pickHot(Number(hot[1]) - 1); hotbar.draw(); }
+        if (act === 'hotnext' || act === 'hotprev') { game.pickHot(character.hotPick + (act === 'hotnext' ? 1 : -1)); hotbar.draw(); }
+        if (act === 'useitem' && !e.repeat) useHeld();
+      }
       if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); }
       if (act === 'land') toggleLand();
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
