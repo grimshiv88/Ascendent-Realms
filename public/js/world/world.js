@@ -21,7 +21,7 @@ import { VILLAGES_AT_ONCE, VILLAGE_RETURNS_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLA
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
 import { tickWind } from './trees.js';
-import { codeFor, actionFor, keyName, isHeld, mouseCode } from '../data/controls.mjs';
+import { codeFor, actionFor, keyName, isHeld, mouseCode, keyIs } from '../data/controls.mjs';
 import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
@@ -61,6 +61,7 @@ import { createHusbandry, BURN_EVERY, BURN_SHARE } from './husbandry.js';
 import { createOil } from './oil.js';
 import { createCrops } from './crops.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
+import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
@@ -807,6 +808,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let powers = {};
   let lastHurt = -99;
   let lastFoe = null, sicOn = null, dragonCd = 0; // (your tamed dragon: what attacked you, what you set it on)
+  let wildfire = null;
+  const SMALL_TREES = new Set(['young', 'bush', 'dead', 'cactus', 'reeds']); // (a low-flying dragon snaps these)
+  // the dot in the middle of the screen while you ride a dragon or wyvern: where it breathes
+  const crosshair = document.createElement('div');
+  crosshair.id = 'dragon-aim';
+  crosshair.setAttribute('aria-hidden', 'true');
+  crosshair.style.cssText = 'position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 6px rgba(255,140,40,.9);pointer-events:none;z-index:5;display:none';
+  canvas.parentElement.appendChild(crosshair);
+  let crossOn = false;
+  const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
   const skillFx = createSkillFx(scene);
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
@@ -860,6 +871,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // `breath`: fire, frost, storm or water from a great beast (half again as strong as a bite)
     onHitPlayer(m, breath = null) {
       if (!game || dead) return;
+      // flying on a dragon or wyvern, out of reach above it: a monster on the ground can't bite or
+      // claw you (only great beasts in the sky, and ranged attacks, reach you up there)
+      if (riding?.flying && !breath && !m.kind.beast && !m.kind.ranged && pos.y > m.y + m.height + 0.6) return;
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
@@ -925,6 +939,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : null),
     });
     riding.restore();
+    // trees set alight by your dragon's fire (see wildfire.js)
+    wildfire = createWildfire({ scene, colliders, land });
     // dragon eggs: the nests at the lairs, hatching, and the hatchling that follows you (see hatchery.js)
     hatchery = createHatchery({
       scene, game, say, onEvent,
@@ -1466,7 +1482,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (m.lair && game.character.grudges?.[m.lair.id]) delete game.character.grudges[m.lair.id];
       game.addItem(item, 1);
       riding?.adopt(item, m.x, m.z, m.heading);
-      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press H or E beside it to climb on`, 'exp');
+      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
       onEvent?.('tamed', { id });
     } else say(`The ${name} throws off the bridle and tears it apart! It takes to the sky again…`, 'hurt');
   }
@@ -1490,7 +1506,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!riding?.riding && hatchery?.interact()) return;
       const worn = !riding?.riding && creatures.downedNear(pos.x, pos.z, 4);
       if (worn) { tameBeast(worn); return; }
-      if (riding?.interact()) return;
       if (crops?.interact()) return;
       const body = corpseNear(pos.x, pos.z, 2.4);
       if (body) { harvestBody(body); return; }
@@ -1672,7 +1687,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const m = riding?.mount();
     if (!c) {
       // no dragon: a horse, donkey or camel can still be called over
-      if (m && (order === 'back' || order === 'follow')) { riding.toggle(m.item); return null; }
+      if (m && (order === 'back' || order === 'follow')) { riding.callFor(m.item); return null; }
       if (m) return `Your ${ITEMS[m.item]?.name?.toLowerCase() || 'mount'} only knows "come"`;
       return 'You have no dragon with you to command. Tame one (a Dragon Bridle on a worn-out one) or hatch an egg';
     }
@@ -1725,21 +1740,128 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     cooldown = Math.max(cooldown, (game.weapon() || FIST).speed);
     return 'ok';
   }
-  // breath from your dragon's jaws while you ride it: it burns what is ahead of you
-  function riderBreath() {
-    const c = riding?.companion();
-    if (!c || dragonCd > 0) return;
-    dragonCd = c.breath ? 1.6 : 1;
-    const far = c.len * 1.2 + 10;
-    riding.breathe(() => ({ x: pos.x + Math.sin(heading) * far, y: pos.y - (riding.flying ? 4 : 0), z: pos.z + Math.cos(heading) * far }), 1.1);
-    const foes = creatures.targets(pos.x, pos.z, heading, far, 0.45).filter((m) => Math.abs(m.y + m.height * 0.5 - pos.y) < 20).slice(0, c.breath ? 5 : 1);
-    for (const m of foes) dragonHit(m, c, c.breath ? 1 : 0.8);
+  // a burst of breath from your dragon's jaws while you ride it (the dragon key, a voice order, a tap
+  // of a phone's attack button): it breathes at the dot for a moment
+  function riderBreath(secs = 1) { breathTap = Math.max(breathTap, secs); }
+
+  // ---------- on a dragon's back: breathe at the dot while the button is held ----------
+  // The dot in the middle of the screen is where it aims: the first monster or animal on the line
+  // from the camera through the dot, else the tree or ground it meets, within its reach. Fire sets
+  // trees alight (wildfire.js). It breathes only while you hold the left mouse button (or Attack),
+  // and stops the moment you let go. A Peak Wyvern has no breath: it bites what is at the dot, close up.
+  let mouseHeld = false, breathTap = 0, breathing = false, breathDmg = 0, lightT = 0, aimAge = 0, aim = null, toldFire = false;
+  const aimDir = new THREE.Vector3(), aimTo = new THREE.Vector3(), aimFrom = new THREE.Vector3();
+  const breathReach = (c) => c.len * 2 + 25;
+  function aimAt(c) {
+    const far = breathReach(c);
+    camera.getWorldDirection(aimDir);
+    const o = camera.position;
+    // the line starts at you (not behind you, where the camera is)
+    const t0 = Math.max(0, aimDir.dot(aimFrom.set(pos.x - o.x, pos.y + 1.5 - o.y, pos.z - o.z)));
+    let foe = null, bestT = t0 + far;
+    for (const m of creatures.list) {
+      if (m.dead || m.farm || m.hp <= 0) continue;
+      if (Math.abs(m.x - pos.x) > far + 10 || Math.abs(m.z - pos.z) > far + 10) continue;
+      const cy = m.y + m.height * 0.5;
+      const dx = m.x - o.x, dy = cy - o.y, dz = m.z - o.z;
+      const t = dx * aimDir.x + dy * aimDir.y + dz * aimDir.z;
+      if (t < t0 || t > bestT) continue;
+      const off = Math.hypot(dx - aimDir.x * t, dy - aimDir.y * t, dz - aimDir.z * t);
+      if (off < m.radius + Math.max(1.5, m.height * 0.5) + 1 && Math.hypot(m.x - pos.x, cy - pos.y, m.z - pos.z) < far + m.radius) { foe = m; bestT = t; }
+    }
+    if (foe) return { foe, x: foe.x, y: foe.y + foe.height * 0.5, z: foe.z, ground: false };
+    // nothing alive: march along the line to the first tree or the ground
+    for (let t = t0 + 2; t <= t0 + far; t += 2) {
+      const x = o.x + aimDir.x * t, y = o.y + aimDir.y * t, z = o.z + aimDir.z * t;
+      if (wildfire?.treeAt(x, y, z)) return { x, y, z, ground: true };
+      if (y <= groundAt(x, z, y + 2) + 0.2) return { x, y: groundAt(x, z, y + 2), z, ground: true };
+    }
+    const t = t0 + far;
+    return { x: o.x + aimDir.x * t, y: o.y + aimDir.y * t, z: o.z + aimDir.z * t, ground: false };
   }
+  function dragonBreath(dt) {
+    const c = riding.companion();
+    if (!c) return;
+    // (the aim is worked out ten times a second, not every frame)
+    aimAge -= dt;
+    if (aimAge <= 0 || !aim) { aimAge = 0.1; aim = aimAt(c); }
+    aimTo.set(aim.x, aim.y, aim.z);
+    if (!c.breath) {
+      // a Peak Wyvern: a bite at what is at the dot, if it is close enough
+      if (dragonCd > 0) return;
+      const foe = aim.foe && Math.hypot(aim.foe.x - c.x, aim.foe.z - c.z) < c.reach + aim.foe.radius + 3 && Math.abs(aim.foe.y - pos.y) < 8 ? aim.foe : null;
+      if (!foe) return;
+      dragonCd = 1;
+      riding.lunge();
+      dragonHit(foe, c, 0.8);
+      return;
+    }
+    riding.breatheHold(aimTo, breathReach(c));
+    breathing = true;
+    // the breath hurts all along its length, a few times a second
+    breathDmg -= dt;
+    if (breathDmg <= 0) {
+      breathDmg = 0.3;
+      const from = riding.mouth() || aimFrom.set(pos.x, pos.y + 2, pos.z);
+      const len = Math.max(1, from.distanceTo(aimTo));
+      const hits = [];
+      for (const m of creatures.list) {
+        if (m.dead || m.farm || m.hp <= 0) continue;
+        const cy = m.y + m.height * 0.5;
+        const k = THREE.MathUtils.clamp(((m.x - from.x) * (aimTo.x - from.x) + (cy - from.y) * (aimTo.y - from.y) + (m.z - from.z) * (aimTo.z - from.z)) / (len * len), 0, 1);
+        const off = Math.hypot(from.x + (aimTo.x - from.x) * k - m.x, from.y + (aimTo.y - from.y) * k - cy, from.z + (aimTo.z - from.z) * k - m.z);
+        if (off < m.radius + m.height * 0.4 + 1.2 + k * 2) hits.push(m);
+      }
+      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22);
+      // fire sets what it reaches alight (frost and lightning don't)
+      lightT -= 0.3;
+      if (lightT <= 0 && aim.ground && (c.breath === 'fire' || c.breath === 'cosmic') && Math.hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) < breathReach(c)) {
+        lightT = 0.6;
+        const n = wildfire?.ignite(aim.x, aim.y, aim.z, 3) || 0;
+        if (n && !toldFire) { toldFire = true; say('The trees catch fire! A fire can spread from tree to tree', 'note'); }
+      }
+    }
+  }
+  // Flying low: small trees and bushes in its way snap and fall, and monsters and animals it sweeps
+  // through are knocked about and hurt (more the faster it flies). Never inside a city's walls.
+  let lowT = 0, snapSaid = -99;
+  function lowFlight(dt) {
+    lowT -= dt;
+    if (lowT > 0 || !riding?.flying || sheathed) return;
+    lowT = 0.1;
+    const c = riding.companion();
+    if (!c) return;
+    const above = pos.y - groundAt(pos.x, pos.z, pos.y);
+    if (above > 9) return;
+    const r = c.len * 0.3 + 1, fx = pos.x + Math.sin(heading) * c.len * 0.25, fz = pos.z + Math.cos(heading) * c.len * 0.25;
+    let snapped = 0;
+    for (const e of colliders.near(fx, fz, r + 1)) {
+      if (!SMALL_TREES.has(e.kind) || !e.mesh || e.burning) continue;
+      if (Math.hypot(e.x - fx, e.z - fz) > r + (e.r || 0)) continue;
+      if (pos.y > (e.y ?? 0) + (e.height || 1.5) + 0.8) continue; // (it flies over the top)
+      land.breakThing(e);
+      if (snapped++ < 2) floatText('Snap!', new THREE.Vector3(e.x, (e.y ?? 0) + (e.height || 1.5) * 0.7, e.z), 'dmg');
+    }
+    if (snapped && clock.elapsedTime - snapSaid > 20) { snapSaid = clock.elapsedTime; say(`Your ${BEASTS[c.id].name.toLowerCase()} flies so low it snaps the young trees!`, 'note'); }
+    if (speedNow < 8) return;
+    for (const m of creatures.list) {
+      if (m.dead || m.farm || m.hp <= 0 || (m.kind.beast && m.air > 3)) continue;
+      if (Math.abs(m.x - fx) > r + 6 || Math.abs(m.z - fz) > r + 6) continue;
+      if (Math.hypot(m.x - fx, m.z - fz) > r + m.radius) continue;
+      if (pos.y - 1 > m.y + m.height || pos.y + 4 < m.y) continue;
+      if (clock.elapsedTime - (m.rammedAt || -99) < 1.2) continue;
+      m.rammedAt = clock.elapsedTime;
+      dragonHit(m, { ...c, breath: null }, 0.35 + Math.min(0.5, speedNow / 100));
+    }
+  }
+  function stopDragonBreath() { if (breathing) { riding?.stopBreath(); breathing = false; } breathTap = 0; aim = null; }
   function attack() {
     if (dead) return;
+    // (on a dragon's back it breathes for you, only while you hold the button: see dragonBreath; a
+    //  tap, as on a phone's attack button, is a short burst)
+    if (riding?.flyer()) { comboQueued = false; if (!mouseHeld && !held('attack')) riderBreath(0.5); return; }
     if (cooldown > 0) { if (attackT >= 0 || sinceSwing < 0.3) comboQueued = true; return; }
     comboQueued = false;
-    if (riding?.flyer()) { riderBreath(); return; } // (on a dragon's back, it breathes for you)
     if (sheathed) { sayPutAway(); return; }
     if (swimming) { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('You can\'t fight while swimming. Get out of the water first', 'note'); } return; }
     const w = game?.weapon();
@@ -2414,7 +2536,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'torch') placeTorch();
     if (act === 'tent') pitchTent();
     if (act === 'interact') interact();
-    if (act === 'mount' && !e.repeat && game && riding?.toggle() === 'none') guideToStand();
+    if (act === 'mount' && !e.repeat && game && riding?.callFor() === 'none') guideToStand();
+    // Get on / off and Land share a key at first (both can be changed in Controls): in the air it lands
+    if (!e.repeat && game && riding && !windowOpen?.()) {
+      if (keyIs(e.code, 'flyland') && riding.flying) riding.startLanding();
+      else if (keyIs(e.code, 'ride') && riding.ride() === 'none') guideToStand();
+    }
     if (act === 'dragon' && !e.repeat) commandDragon();
     if (act === 'spell' && !e.repeat) nextSpell();
     if ((act === 'zoomin' || act === 'zoomout') && !windowOpen?.()) zoomBy(act === 'zoomin' ? -150 : 150);
@@ -2431,16 +2558,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (e.button === 1 || actionFor(code)) e.preventDefault(); // (no scroll wheel autoscroll, no browser back)
     down(fakeKey(code, keys.has(code)));
   });
-  window.addEventListener('mouseup', (e) => { const code = mouseCode(e.button); if (code) { keys.delete(code); if (actionFor(code)) e.preventDefault(); } });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) mouseHeld = false; const code = mouseCode(e.button); if (code) { keys.delete(code); if (actionFor(code)) e.preventDefault(); } });
   // Fly down has no key until the player picks one: until then Run (Shift) dives, as it always did
   const flyDownHeld = () => (codeFor('flydown') ? held('flydown') : held('run'));
   let jumpQueued = false; // the jump button on touch screens
   let climbFor = 0, flyDown = false; // (flying on a dragon or wyvern)
+  let flyLift = 0; // (m/s up or down from where you look, while flying forward on one)
   // Let go of every key and the touch stick when the game stops hearing the keyboard (another window
   // or tab): a key let go meanwhile never sends its keyup, and you'd keep walking. Opening a window
   // in the game doesn't: keep holding a movement key and you keep moving, let go and you stop.
   const letGoKeys = () => {
-    keys.clear();
+    keys.clear(); mouseHeld = false;
     if (stick.id !== null || stick.x || stick.y) { stick.id = null; stick.x = 0; stick.y = 0; stickEl.classList.add('hidden'); }
   };
   const hidden = () => { if (document.hidden) letGoKeys(); };
@@ -2474,6 +2602,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pinch = null;
   document.addEventListener('pointerlockerror', lockRefused);
   document.addEventListener('pointerlockchange', () => {
+    if (!locked()) mouseHeld = false;
     if (locked()) { lockEver = true; lockFails = 0; }
     if (!locked() && !letGo) onMouseFreed?.();
     letGo = false;
@@ -2484,6 +2613,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pitch = THREE.MathUtils.clamp(pitch + e.movementY * 0.0018 * feel.mouse * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
   });
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button === 0 && riding?.flyer()) mouseHeld = true; // (held: your dragon breathes)
     if (e.pointerType === 'mouse' && locked()) { if (e.button === 0 && !talkAt(window.innerWidth / 2, window.innerHeight / 2)) attack(); return; }
     if (e.pointerType === 'mouse' && e.button === 0 && !plots.on && !noLock && !freeMouse && !windowOpen?.() && canvas.requestPointerLock) {
       let refused = false;
@@ -2737,7 +2867,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const fp = firstNow();
     // Follow camera: back turns you round. Free camera: you turn and walk towards the camera, which
     // stays where it is. First person: back is a step back.
-    const backNow = cameraMode === 'follow' && !fp && fz < -0.4 && Math.abs(fx) < 0.6;
+    const aloftNow = !!riding?.flying;
+    const backNow = cameraMode === 'follow' && !fp && !aloftNow && fz < -0.4 && Math.abs(fx) < 0.6;
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
     if (fz > -0.1) aboutFace = false;
     backWas = backNow;
@@ -2752,7 +2883,25 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     runningNow = running;
     const amount = Math.min(1, Math.hypot(fx, fz));
     let target = 0;
-    if (cameraMode === 'follow' && !fp) {
+    flyLift = 0;
+    if (aloftNow) {
+      // Flying a dragon or wyvern: it goes where you look. The mouse (or a drag) turns the camera and
+      // it banks round after it; left and right turn the camera and it with it. Look down and it
+      // dives, look up and it climbs (see riding.fly), as fast as it is flying.
+      const turn = fx * dt * 1.3 * feel.turn;
+      yaw -= turn; backYaw -= turn;
+      const want = yaw + Math.PI;
+      heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * Math.min(1, dt * 3);
+      if (Math.abs(fz) > 0.05) {
+        move.set(Math.sin(heading) * Math.sign(fz), 0, Math.cos(heading) * Math.sign(fz));
+        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed ? 3 : 1);
+      }
+      if (fz > 0.05) {
+        const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
+        const lean = THREE.MathUtils.clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.05) * 1.5, -1, 1); // (+ looking up)
+        flyLift = lean * Math.max(0, speedNow) * 0.85;
+      }
+    } else if (cameraMode === 'follow' && !fp) {
       // Follow camera: left and right turn your body, forward and back walk the way you face,
       // and the camera swings round behind you
       heading -= fx * dt * (running ? STEER_RUN : STEER) * feel.turn;
@@ -2844,12 +2993,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // an admin's Fly power (outdoors, on foot): Jump goes up, Fly down goes down, and you hang in the air
     const flying = powers.fly && !dead && !inside && !depth && !riding?.riding;
     if (riding?.flyer()) {
-      // on a dragon or wyvern: Space climbs (and takes off), Shift dives, and it lands on the ground
+      // on a dragon or wyvern: Space climbs (and takes off), where you look takes it up or down, Shift
+      // (or Fly down) dives, and the Land key lands it
       // (over water it hovers just above the waves instead)
       if (jumpQueued) climbFor = 0.7; // (a tap of the jump button on a phone climbs for a moment)
       climbFor = Math.max(0, climbFor - dt);
       const land0 = groundAt(pos.x, pos.z), g0 = Math.max(land0, water + 2.5);
-      pos.y = riding.fly(dt, held('flyup') || climbFor > 0, (flyDownHeld() || flyDown) && g0 === land0, g0, pos.y); // (no landing on water)
+      pos.y = riding.fly(dt, held('flyup') || climbFor > 0, flyDownHeld() || flyDown, g0, pos.y, flyLift, g0 === land0); // (no landing on water)
       if (riding.flying) swimming = false;
       ground = pos.y; velY = 0; airborne = false; fallFrom = pos.y;
     }
@@ -2943,7 +3093,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (k >= 1) { attackT = -1; sinceSwing = 0; }
     } else sinceSwing += dt;
     checkSheathed();
-    if ((held('attack') || comboQueued) && cooldown <= 0 && attackT < 0) attack();
+    if ((held('attack') || comboQueued) && cooldown <= 0 && attackT < 0 && !riding?.flyer()) attack();
+    // on a dragon's back: it breathes at the dot while you hold the button, and stops when you let go
+    if (riding?.flyer() && !dead && game) {
+      breathTap = Math.max(0, breathTap - dt);
+      const want = (mouseHeld || held('attack') || breathTap > 0) && !windowOpen?.();
+      if (want && sheathed) { sayPutAway(); stopDragonBreath(); }
+      else if (want) dragonBreath(dt);
+      else if (breathing) stopDragonBreath();
+    } else if (breathing) stopDragonBreath();
 
     // Fatigue: it builds while you're awake (faster when running) and falls while you sleep.
     // At 100 you collapse where you stand, and monsters may find you.
@@ -3158,7 +3316,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); }
+    if (!depth && !inside) { husbandry.tick(dt, t); crops?.tick(t); riding?.tick(dt, t, speedNow, airborne); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    wildfire?.tick(dt, t);
+    showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
     sky.follow(camera);
 
@@ -3467,7 +3627,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     digPit: (x, z) => oil?.pit(x, z, heading),
     plantSeed: (id) => (!inside && !depth ? crops?.plantSeed(id) : 'inside'),
-    callMount: (id) => { const r = riding?.toggle(id); if (r === 'none') guideToStand(); return r; },
+    callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
+    rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
+    landNow: () => riding?.startLanding(),
     // the realm's keepers move a pet (see gifts.js): to you, home, and whether you are flying on it
     petCome: (id) => riding?.come(id) || 'none',
     petHome: (id) => riding?.putAway(id) || 'none',
@@ -3499,7 +3661,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugBeastClose(d = 25, air = 10) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.x = pos.x + d; m.z = pos.z; m.air = air; m.heading = -Math.PI / 2; if (m.kind.beast.shape !== 'spirit') { m.mode = 'dive'; m.angry = true; } return true; },
     debugBeastMode(mode) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.mode = mode; m.modeT = 0; m.angry = true; return true; },
     debugInteract() { interact(); },
-    debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, flyer: !!riding?.flyer(), y: pos.y, ground: groundAt(pos.x, pos.z) }; },
+    debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, landing: !!riding?.landing, flyer: !!riding?.flyer(), breathing, y: pos.y, ground: groundAt(pos.x, pos.z) }; },
     debugHitBeast(dmg) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; const r = creatures.hit(m, dmg, 'slash'); finishHit(m, r); return r ? { exp: r.exp, drops: r.drops } : { hp: m.hp }; },
     debugDragon: () => ({ c: riding?.companion(), sic: sicOn ? sicOn.kind.name : null, foe: lastFoe ? lastFoe.m.kind.name : null, grudges: game?.character.grudges || null, cd: dragonCd }),
     debugSpawnAnimal(id, dx = 0, dz = 6) { return creatures.spawnAt(`a_${id}`, 1, pos.x + dx, pos.z + dz, { keep: true }); },
