@@ -249,6 +249,9 @@ export function riverDistance(x, z) {
   return best + (vnoise(x * 0.01, z * 0.01) - 0.5) * 30;
 }
 
+// A monster race's homeland is a town (world/hometown.js): its houses stand out to this many metres
+// from the waystone, on ground levelled a little further out, inside a wall with four gates
+export const HOME_TOWN_R = 100;
 // The places and lakes, and a grid over them (1 km squares) so a point only checks those near it.
 // Filled once the generated villages, caves and lakes are known (see the end of this file).
 const PLACE_POS = [];
@@ -460,11 +463,11 @@ export function sample(x, z, out = {}, withLakes = true) {
   // flatten the ground around each named place, so camps and the spawn sit level
   if (flattenOn) for (const p of gridAt(placeGrid, x, z)) {
     const d = Math.hypot(x - p.x, z - p.z);
-    if (d < 180) {
+    const flat = p.home ? HOME_TOWN_R + 12 : 45, far = p.home ? 270 : 180;
+    if (d < far) {
       const flatH = p.y ?? (p.y = placeBaseHeight(p));
-      const t = smoothstep(d, 45, 180);
-      h = lerp(flatH, h, t);
-      forest *= smoothstep(d, 30, 60);
+      h = lerp(flatH, h, smoothstep(d, flat, far));
+      forest *= smoothstep(d, flat - 15, flat + 15);
     }
   }
 
@@ -635,7 +638,7 @@ export function placesWithPositions() {
 export const SAFE_R = 60;
 // The Central City: owned by no one, walled, on levelled ground, and safe all the way to its walls
 export { CITY_R };
-export const safeRadius = (p) => (p.city ? CITY_R + 8 : SAFE_R);
+export const safeRadius = (p) => (p.city ? CITY_R + 8 : p.home ? HOME_TOWN_R + 6 : SAFE_R);
 const SAFE_EXTRA = []; // safe ground that is not a named place: the harbours ({ id, name, x, z, r }, see boats.mjs)
 export function addSafeZone(zone) { SAFE_EXTRA.push(zone); }
 export function safeZoneAt(x, z) {
@@ -823,7 +826,7 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
 for (const p of PLACES) PLACE_POS.push({ ...p, ...toWorld(p.px, p.py) });
 CAVES.forEach(([px, py, facing, ruin], i) => PLACE_POS.push({ id: `cave${i}`, name: ruin ? 'Ruined Dungeon' : 'Cave', cave: true, ...(ruin ? { ruin: true } : {}), px, py, facing, ...toWorld(px, py) }));
 LAKES.forEach(([px, py, r], i) => LAKE_POS.push({ ...toWorld(px, py), r: r * METRES_PER_PX, seed: 50 + i, depth: 3 + r * 0.8 }));
-for (const p of PLACE_POS) gridAdd(placeGrid, p.x, p.z, 185, p);
+for (const p of PLACE_POS) gridAdd(placeGrid, p.x, p.z, p.home ? 275 : 185, p);
 for (const L of LAKE_POS) gridAdd(lakeGrid, L.x, L.z, L.r * 1.8, L);
 
 // Level the ground under the cities for good (it also keeps trees and rocks out); inside the inner

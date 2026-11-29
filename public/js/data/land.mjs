@@ -49,9 +49,14 @@ export function whyNot(ix, iz, besideMine = null) {
   if (placesWithPositions().some((p) => p.city && Math.hypot(p.x - cx, p.z - cz) < CITY_R + 40)) return 'The cities belong to no one: their land can\'t be bought.';
   if (placesWithPositions().some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.cave ? 40 : 90))) return 'This land belongs to everyone: it is too close to a landmark.';
   if (harbourNear(cx, cz, HARBOUR_R)) return 'The harbours belong to everyone: their land can\'t be bought.';
-  const spread = Math.max(...hs.map((p) => p.h)) - Math.min(...hs.map((p) => p.h));
-  if (spread > 12) return 'Too steep to build on.';
-  return null;
+  return null; // steep land can be bought too: it must be flattened before anything is built on it
+}
+
+// How far the ground rises and falls across a plot (m): above STEEP, it is steep land
+export const STEEP = 12;
+export function plotSpread(ix, iz) {
+  const hs = plotHeights(ix, iz).map((p) => p.h);
+  return Math.max(...hs) - Math.min(...hs);
 }
 
 export const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -101,9 +106,7 @@ export function plotPrice(ix, iz) {
 
 // Clearing and levelling costs more on steep ground; Builders pay half
 export function prepareCost(ix, iz, cls) {
-  const hs = plotHeights(ix, iz);
-  const spread = Math.max(...hs.map((p) => p.h)) - Math.min(...hs.map((p) => p.h));
-  const cost = Math.round((40 + spread * 12) / 5) * 5;
+  const cost = Math.round((40 + plotSpread(ix, iz) * 12) / 5) * 5;
   return cls === 'builder' ? Math.round(cost / 2) : cost;
 }
 
