@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
-import { sample, toWorld, PLACES, safeZoneAt, gorgeDepth } from '../data/world-layout.mjs';
+import { sample, toWorld, PLACES, safeZoneAt, outsideZone, gorgeDepth } from '../data/world-layout.mjs';
 import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
@@ -160,6 +160,13 @@ export const gapBoost = (you, foe) => Math.min(20, 1 + gapOver(you, foe));
 // EXP for a kill: a small fraction of a level, more for higher levels and for evolved monsters
 // (a Hobgoblin is worth more than a goblin of the same level)
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
+
+// The safe zones (towns, waystones, harbours) are for players: no monster spawns in one, walks into
+// one or fights there. Only those that live there or are there on purpose may be inside: a monster
+// city's royals, sparring partners, farm animals, grazing animals, the sea's and the sky's creatures,
+// and anything under the ground or up a tower's floors.
+export const keptOut = (kind, m) => !(kind.royal || kind.sea || kind.beast || (kind.animal && !kind.aggressive)
+  || m.practice || m.farm || m.pen || m.depth || m.ghost || m.site === 'ascent');
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
 export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
@@ -378,7 +385,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const pAir = p.flying ? Math.max(0, (p.y ?? 0) - groundH(p.x, p.z)) : 0; // (how high you fly)
     // (one whose egg you stole hunts you down whenever it sees you, far from its lair too)
     const grudge = !!(m.lair && p.grudges?.[m.lair.id]);
-    const sees = !p.dead && !p.underground && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
+    const sees = !p.dead && !p.underground && !p.zone && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
     // (the King of the Wild Dragons never strikes first: he only fights once you have struck him)
     const calmKing = b.king && !m.angry;
     // (one you set free, or brought back to life, leaves you be unless you strike it; one that has
@@ -626,7 +633,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       return;
     }
     const afloat = !p.dead && (p.swim || p.boat);
-    const prey = afloat && (p.swim || d.boats) && (d.temper === 'fierce' || (m.angry && d.fights)); // (`fights`: gentle until it is struck)
+    const prey = afloat && !p.zone && (p.swim || d.boats) && (d.temper === 'fierce' || (m.angry && d.fights)); // (`fights`: gentle until it is struck)
     const reach = m.radius + (d.boats ? 5 : 1.6);
     const hunting = prey && dist < (d.notice || 30);
     // how far under the surface it swims: a hunter goes down after a diver; the folk of an
@@ -873,7 +880,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (Math.hypot(g.x - m.x, g.z - m.z) > 20) { m.x = g.x; m.z = g.z; m.y = g.y; }
     let d = g.h - m.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); m.heading += d * k;
     const speed = Math.hypot(m.x - was.x, m.z - was.z) / Math.max(dt, 1e-3);
-    if (m.state !== 'lurk' && g.mode === 1 && !p.dead) {
+    if (m.state !== 'lurk' && g.mode === 1 && !p.dead && !p.zone) {
       const reach = m.radius + p.radius + 0.6;
       m.attackCd -= dt;
       if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) { m.attackCd = 1.6; m.lunge = 0.3; onHitPlayer(m); }
@@ -1022,6 +1029,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   function update(dt, t) {
     const p = getPlayer();
+    p.zone = !p.underground && !p.dead && !!safeZoneAt(p.x, p.z); // (in a town or by a waystone: no monster comes for you there)
     if (toMake.length) toMake.shift()();
     spawnTimer -= dt;
     nowT = t;
@@ -1062,6 +1070,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const bodies = list.filter((m) => m.death && m.death.left > 0 && !m.death.harvested);
     if (bodies.length > 20) bodies.sort((a, b) => a.death.left - b.death.left)[0].death.left = 0;
     const folk = getOthers() || [];
+    const folkOut = folk.filter((o) => !o.dead && !safeZoneAt(o.x, o.z)); // (the players a monster may go for)
     for (const m of [...list]) {
       let dx = p.x - m.x, dz = p.z - m.z;
       let dist = Math.hypot(dx, dz);
@@ -1095,8 +1104,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       let speed = 0;
       // one of yours goes for whichever player is nearest (their own game takes the bites: see stepGhost)
       let other = null;
-      if (m.nid && folk.length && !m.kind.animal) {
-        for (const o of folk) { if (o.dead) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < dist - 1) { dist = d; dx = o.x - m.x; dz = o.z - m.z; other = o; } }
+      if (m.nid && folkOut.length && !m.kind.animal) {
+        for (const o of folkOut) { const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < dist - 1) { dist = d; dx = o.x - m.x; dz = o.z - m.z; other = o; } }
       }
       // a foe that a Soulbinder's soldier struck turns on that soldier while it stands near (host.js)
       if (m.vs) {
@@ -1106,7 +1115,15 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       }
       // (a monster on a tower's floor only comes for you when you're on the same floor)
       const otherFloor = m.storey && !other && Math.abs((p.y ?? m.y) - m.y) > 3.5;
-      const hidden = (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor; // a torch or a campfire keeps you hidden (but not from monsters attacking a town)
+      // a monster that finds itself in a safe zone (pushed in by a blow, or sent there) heads straight
+      // back out and fights nobody on the way (looked at twice a second)
+      if ((m.zoneT = (m.zoneT ?? Math.random() * 0.5) - dt) <= 0) {
+        m.zoneT = 0.5;
+        m.inZone = m.floorY == null && keptOut(m.kind, m) ? safeZoneAt(m.x, m.z) : null;
+      }
+      // a torch or a campfire keeps you hidden (but not from monsters attacking a town); a safe zone
+      // keeps you from all of them (but a monster city's royals, in their own city)
+      const hidden = (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal);
       // lurkers wait without moving until you walk into them (or hit one)
       if (m.state === 'lurk') {
         if (!p.dead && (dist < 13 || m.hurtBy)) spring(m.pack);
@@ -1124,7 +1141,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
       const baited = m.kind.animal || m.lure ? lureMove(m, dt, p, dist, dx, dz) : -1;
       let want = m.heading;
-      if (baited >= 0) {
+      if (m.inZone) {
+        m.state = 'wander';
+        const out = outsideZone(m.inZone, m.x, m.z);
+        want = Math.atan2(out.x - m.x, out.z - m.z);
+        speed = m.speed;
+      } else if (baited >= 0) {
         m.state = 'wander';
         speed = baited;
       } else if (stalk) {
@@ -1405,6 +1427,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     //  to that floor, and only fights someone on it)
     debugSea: () => list.filter((m) => m.kind.sea).map((m) => ({ id: m.kind.seaId, lv: m.level, hp: m.hp, dead: +(+m.dead).toFixed(1), x: Math.round(m.x), z: Math.round(m.z), y: +m.y.toFixed(2) })),
     spawnAt(kindId, level, x, z, extra = {}) {
+      // (one sent somewhere in a safe zone stands just outside it instead)
+      const zone = extra.y == null && KINDS[kindId] && keptOut(KINDS[kindId], extra) && safeZoneAt(x, z);
+      if (zone) ({ x, z } = outsideZone(zone, x, z, 4 + Math.random() * 6));
       const s = sample(x, z, tmp);
       const y = KINDS[kindId]?.sea ? s.water + KINDS[kindId].sea.ride : feet(x, z, extra.y ?? s.h, s.h);
       const m = make(kindId, Math.max(1, level), x, y, z, extra);
