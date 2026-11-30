@@ -2280,3 +2280,7 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .nation-needs li { margin-bottom: 6px; }
 .nation-meter { display: block; height: 8px; margin-top: 4px; max-width: 320px; background: rgba(255, 255, 255, 0.12); border-radius: 4px; overflow: hidden; }
 .nation-meter i { display: block; height: 100%; background: linear-gradient(90deg, #c9a13b, #ffd76a); }
+/* the little city map on a tutorial step about a place (the Academies, the Butcher) */
+.tut-map { display: block; width: 220px; height: 220px; margin: 10px auto 0; border: 1px solid var(--gold-3); border-radius: 6px; }
+@media (max-width: 700px), (max-height: 560px) { .tut-map { width: 140px; height: 140px; margin-top: 6px; } }
+.tut-card { max-height: calc(100% - 110px); overflow-y: auto; }
