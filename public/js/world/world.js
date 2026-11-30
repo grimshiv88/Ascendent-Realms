@@ -688,7 +688,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    const now = performance.now(), secs = Math.min(1, (now - lastDiscover) / 1000);
+    const now = performance.now(), secs = Math.min(5, (now - lastDiscover) / 1000); // (real time, so a slow frame rate doesn't slow the survey; a long pause counts as 5 s)
     lastDiscover = now;
     surveyLeft = -1;
     if (s.isle) {
@@ -4947,7 +4947,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
         const spot = discover();
-        const land = landNameAt(spot, charts) + isleHint(spot);
+        const land = landNameAt(spot, charts), hint = caveHere ? '' : isleHint(spot);
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -4959,6 +4959,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         }
         const port = harbourNear(pos.x, pos.z, 260);
         if (port) here = `${regionName(port.region)} · ${port.name}`;
+        here += hint; // (on an uncharted island: whether it can be claimed, and how long is left)
         // beside the Shipwright, the Harbour Master or your boat: what the Open key does there
         const keeper = sailing?.aboard ? null : harbours.at(pos.x, pos.z)?.who || (sailing?.near() ? 'boat' : null);
         if (keeper !== atKeeper) { atKeeper = keeper; if (keeper) say(`Press ${keyName(codeFor('interact'))}: ${keeper === 'boat' ? `board your ${BOATS[sailing.out().id].name}` : keeper === 'wright' ? 'Shipwright (buy or build a boat)' : 'Harbour Master (launch or hire a boat, berths, a skipper)'}`, 'note'); }
