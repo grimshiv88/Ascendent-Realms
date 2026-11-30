@@ -26,7 +26,7 @@ const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '80kb' }));
+app.use(express.json({ limit: '256kb' })); // (a long-played character's save is big)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');

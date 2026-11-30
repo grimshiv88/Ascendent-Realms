@@ -52,7 +52,7 @@ async function request(path, { method = 'GET', body } = {}) {
   const text = body && JSON.stringify(body);
   // while the page is closing or hidden, a save is sent so that it still arrives after the tab is
   // gone (browsers only let small ones, under 64 KB, go that way)
-  const keepalive = document.visibilityState === 'hidden' && (!text || text.length < 60000);
+  const keepalive = (closing || document.visibilityState === 'hidden') && (!text || text.length < 60000);
   const res = await fetch(path, { method, headers, body: text, keepalive });
   const data = await res.json().catch(() => ({}));
   // emails were just switched on and this account hasn't confirmed one: back to the title screen to do it
@@ -80,6 +80,11 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 let adminRev = 0;
+// the page is being closed or refreshed (set before the game's own leaving saves run, as this file
+// is loaded first; a refresh can still count as a visible page at that moment)
+let closing = false;
+addEventListener('pagehide', () => { closing = true; });
+addEventListener('pageshow', () => { closing = false; }); // (come back with the browser's Back button)
 // which of the owner's changes this game has taken in (the server says when there is a newer one)
 export const adminRevision = () => adminRev;
 

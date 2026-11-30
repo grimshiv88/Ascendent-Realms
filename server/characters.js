@@ -216,10 +216,10 @@ async function saveLocation(accountId, loc) {
   const stale = staleCopy(character, loc);
   if (stale) return stale;
   const n = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
-  character.location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
-  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
-  character.titles = earnedTitles(character);
-  await store(accountId, character);
+  const location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
+  // only the spot is written: closing the game sends this and the last progress together, and
+  // neither may put back the other's older copy
+  await db.run("UPDATE characters SET data = jsonb_set(data::jsonb, '{location}', ?::jsonb)::text, updated_at = now() WHERE account_id = ?", JSON.stringify(location), accountId);
   return { ok: true };
 }
 
@@ -493,7 +493,8 @@ async function saveProgress(accountId, p) {
   Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
   character.titles = earnedTitles(character);
-  await store(accountId, character);
+  // everything but the spot, which saveLocation keeps (see there)
+  await db.run("UPDATE characters SET data = (?::jsonb || jsonb_build_object('location', data::jsonb -> 'location'))::text, updated_at = now() WHERE account_id = ?", JSON.stringify(character), accountId);
   return { ok: true };
 }
 
