@@ -51,6 +51,9 @@ export function butcherMark(ctx, x, y, r) {
   ctx.fillStyle = '#fff'; ctx.fillText('🥩', x, y + r / 9);
   ctx.restore();
 }
+// a survey timer for a land you found (see surveyTime in data/discovery.mjs), e.g. "⏳ 1:40 left of 5:00"
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const surveyLabel = (found, w) => (mayChart(found, w) ? '✓ Ready to chart' : `⏳ ${clock(surveyTime(w) - surveyed(found, w))} left of ${clock(surveyTime(w))}`);
 function drawMe(ctx, x, y, heading, size, t) {
   const ring = (t / 1400) % 1;
   ctx.save();
@@ -394,6 +397,13 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       for (const [id, mx, my, text, size] of lands) if (!found || found.lands.includes(id)) write(text.toUpperCase(), ...toCanvas(mx, my), `700 ${size}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14');
       for (const w of WILD_LANDS) { const name = w.kind === 'continent' && isleName(w); if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), '700 16px Cinzel, Georgia, serif', onGround ? ink : '#5a3a14'); }
       ctx.globalAlpha = 1;
+    }
+    // the lands you found and are still surveying: how long you must stay alive there, and how much is left
+    const ours = know?.found?.();
+    if (ours) for (const w of WILD_LANDS) {
+      if (w.known || !ours.isles[w.id] || charts[w.id]) continue;
+      const [x, y] = toCanvas(w.px, w.py + w.r * w.stretch[1] + 6);
+      write(surveyLabel(ours, w), x, y, '700 12px Oswald, sans-serif', mayChart(ours, w) ? '#2f8a3a' : '#b07a10');
     }
     // the islands' names, once close enough that they don't crowd the sea
     if (z >= ISLE_NAMES && z < ZOOM_PARTS_END) for (const w of WILD_LANDS) { const name = w.kind === 'island' && isleName(w); if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), '700 12px Cinzel, Georgia, serif', onGround ? ink : '#5a3a14'); }
@@ -913,7 +923,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across (${landArea(w)} km²)`;
       if (c) return `<li><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${esc(c.name)}</button><small>${size} · charted by ${esc(c.by)}${c.owner ? ` · the nation of ${esc(c.owner)}` : c.founder ? ` · founded by ${esc(c.founder)}` : ' · on everyone\'s map'}</small></li>`;
       // (it can be charted only once you have stayed alive on it long enough: see surveyTime)
-      if (!mayChart(found, w)) return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it · set foot on it and stay alive there to chart it: ${Math.floor(surveyed(found, w) / 60)} of ${Math.ceil(surveyTime(w) / 60)} min${surveyed(found, w) > 1 ? '' : ' (dying starts it over)'}</small></li>`;
+      if (!mayChart(found, w)) return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it · stay alive on it to chart it: <b data-survey="${w.id}">${surveyLabel(found, w)}</b> (dying starts it over)</small></li>`;
       const riches = landRiches(w);
       return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
         <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] || '')}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
@@ -937,6 +947,19 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ${pals && mapShowsFriends() ? `<details class="map-list"><summary>Friends on the map (${spots.length})</summary>
         ${spots.length ? `<ul>${spots.map((f) => `<li><i class="pal"></i><button type="button" class="map-link" data-pal-go="${esc(f.name)}">${esc(f.name)}</button><small>${esc(f.where || '')}</small></li>`).join('')}</ul>`
         : '<p>None of your friends are in the game right now, or they keep where they are hidden.</p>'}</details>` : ''}`;
+  }
+  // the survey timers in Your discoveries count down while the map is open (the rest of the list is left alone)
+  if (know?.found) {
+    const ticker = setInterval(() => {
+      if (!cv.isConnected) { clearInterval(ticker); return; }
+      const found = know.found();
+      for (const el of listsEl?.querySelectorAll('[data-survey]') || []) {
+        const w = WILD_LANDS.find((q) => q.id === el.dataset.survey);
+        if (!w) continue;
+        if (mayChart(found, w)) { drawLists(); return; } // (time is up: show the name box and buttons)
+        el.textContent = surveyLabel(found, w);
+      }
+    }, 1000);
   }
   // the friends list changes as they move: redraw it when the names or places change
   let palsKey = '';
