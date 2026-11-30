@@ -10,6 +10,8 @@ const SPARKS = 96; // at most this many in the air at once (old ones are reused 
 export const STAMINA_MAX = 100;
 const STAMINA_BACK = 34; // per second, once you stop using it for a moment
 const STAMINA_WAIT = 0.6;
+// in the water you tire faster: everything costs more stamina and it comes back slower
+export const WET_COST = 1.25, WET_BACK = 0.6;
 const QUIET_AFTER = 8; // seconds without a fight before the status card fades
 const SHOW_FOR = 4; // seconds it stays after your health or SP changes
 const LOW_HP = 1 / 3; // under this share of your health the screen's edges pulse red
@@ -81,25 +83,26 @@ export function createCombatFeel({ scene, layer, feel }) {
   const shakeOff = (camera) => { camera.position.sub(off); off.set(0, 0, 0); };
 
   // ---------- stamina (for the dodge roll) ----------
-  let stamina = STAMINA_MAX, restAt = 0;
+  let stamina = STAMINA_MAX, restAt = 0, wet = false;
   const bar = document.createElement('div');
   bar.className = 'stamina-bar';
   bar.innerHTML = '<span></span>';
   layer.appendChild(bar);
   const fill = bar.firstChild;
-  let shown = -1;
+  let shown = -1, fades = null;
   function useStamina(n, t) {
+    if (wet) n *= WET_COST;
     if (stamina < n) return false;
     stamina -= n; restAt = t + STAMINA_WAIT;
     return true;
   }
   function tickStamina(dt, t) {
-    if (t > restAt && stamina < STAMINA_MAX) stamina = Math.min(STAMINA_MAX, stamina + STAMINA_BACK * dt);
+    if (t > restAt && stamina < STAMINA_MAX) stamina = Math.min(STAMINA_MAX, stamina + STAMINA_BACK * (wet ? WET_BACK : 1) * dt);
     const v = Math.round(stamina);
-    if (v === shown) return;
-    shown = v;
+    if (v === shown && feel.staminaFade === fades) return;
+    shown = v; fades = feel.staminaFade;
     fill.style.width = `${v}%`;
-    bar.classList.toggle('full', v >= STAMINA_MAX);
+    bar.classList.toggle('full', fades && v >= STAMINA_MAX); // (hidden when full, unless Settings says always show)
     bar.classList.toggle('low', v < 25);
   }
 
@@ -163,7 +166,7 @@ export function createCombatFeel({ scene, layer, feel }) {
 
   return {
     sparks, shake, hitStop, slow, shakeOn, shakeOff,
-    useStamina, get stamina() { return stamina; },
+    useStamina, get stamina() { return stamina; }, setWet(v) { wet = v; },
     placeMark, fought, wake,
     tick(dt, t, c, locked, hpMax) { tickSparks(dt); tickStamina(dt, t); tickHud(t, c, locked); tickHurt(dt, t, c, hpMax); },
     dispose() {

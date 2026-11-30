@@ -711,6 +711,7 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
       else if (game.character.boat) { game.character.boat = null; game.touch('bag'); }
     },
     remove() { drop(); remember(); },
+    hull: () => boat?.root || null, // (her model, to bump into: see hullBlocks)
     out: () => (boat ? { id: boat.id, hire: boat.hire, x: boat.x, z: boat.z, h: boat.h, aboard, speed: boat.v } : null),
     near: () => nearBoat(),
     // at the helm: how you sit or stand, and how far back the camera goes
@@ -726,4 +727,26 @@ export function poseBoat(root, t, dt, sail, heading, speed) {
   const [, roll, pitch] = SWELL[root.userData.boat.id];
   root.rotation.set(Math.sin(t * 0.63 + root.position.z * 0.02) * pitch, heading, Math.sin(t * 0.9 + 1.3) * roll);
   trim(root, t, dt, { wind: Math.atan2(WIND.uWindDir.value.x, WIND.uWindDir.value.y), heading, speed, rudder: 0, sail, row: root.userData.boat.id === 'rowboat' && speed > 0.3 ? 0.5 : 0 });
+}
+
+// ---------- hulls are solid ----------
+// Is a body from height y0 up to y1 standing at (x, z) inside this boat (`root`, as built by
+// buildBoat, wherever it is in the scene)? Her plan is taken as pointed at both ends, and she is
+// solid from below her keel to the top of her masts, so nobody walks, swims, rides or flies through
+// her. (Stepping aboard is the Open key from beside her: see board.)
+const HULL_PAD = 0.35;                  // (a body's own width, past her planking)
+const hullTops = new Map();             // boat kind -> how high her masts reach over her waterline
+const inv = new THREE.Matrix4(), hp = new THREE.Vector3(), hb = new THREE.Box3();
+export function hullBlocks(root, x, z, y0, y1) {
+  const id = root.userData.boat?.id, B = BOATS[id];
+  if (!B || !root.parent) return false;
+  const m = root.matrixWorld.elements, wy = m[13];
+  if (Math.abs(x - m[12]) > B.len / 2 + 1 || Math.abs(z - m[14]) > B.len / 2 + 1) return false; // (nowhere near her)
+  if (!hullTops.has(id)) hullTops.set(id, hb.setFromObject(root).max.y - wy);
+  if (y1 < wy - B.draft - 0.4 || y0 > wy + hullTops.get(id)) return false;
+  hp.set(x, Math.min(Math.max(wy, y0), y1), z).applyMatrix4(inv.copy(root.matrixWorld).invert());
+  const half = B.len / 2 + HULL_PAD;
+  if (Math.abs(hp.z) > half) return false;
+  const f = hp.z / half; // (narrowing towards her bow and stern)
+  return Math.abs(hp.x) < (B.beam / 2) * Math.sqrt(Math.max(0, 1 - f ** 4)) + HULL_PAD;
 }

@@ -1,8 +1,9 @@
-// How strong the wild monsters are: weak near the towns, villages and waystones (and near land
+// How strong the wild monsters are: weak near the towns, villages, waystones and harbours (and near land
 // that players have settled), stronger the deeper into the wilds you go. Out in the wilds they top
 // out just below level 500; anything stronger lives only in the castles.
 import { PLACES, SECTIONS, toWorld, toMap, PLOT } from './world-layout.mjs';
 import { COUNTRY_PLOTS } from './building.mjs';
+import { HARBOURS } from './boats.mjs';
 
 export const WILD_MAX = 499;
 // level at `d` metres from the nearest settled place: about 5 at 2.5 km, 28 at 12 km, 70 at 25 km,
@@ -64,6 +65,7 @@ export const wardedAt = (x, z) => warded.size > 0 && warded.has(`${Math.floor(x 
 export function settledDistance(x, z) {
   let d = Infinity;
   for (const t of TOWNS) d = Math.min(d, Math.hypot(x - t.x, z - t.z));
+  for (const h of HARBOURS) d = Math.min(d, Math.hypot(x - h.x, z - h.z)); // (a harbour is a settled place too)
   for (const t of settled) d = Math.min(d, Math.hypot(x - t.x, z - t.z));
   return d;
 }
