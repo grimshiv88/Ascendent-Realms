@@ -33,7 +33,7 @@ import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
-import { setCityHomes } from './world/cityplan.js';
+import { setCityHomes, setFamilyHome } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderAscent } from './ascentui.js';
@@ -94,7 +94,7 @@ import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PA
 import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
-import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
+import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome } from './data/birth.mjs';
 import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor, deathWaitOff } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
@@ -271,7 +271,18 @@ const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9
 
 function startGame(character) {
   // your map marks out in the world (pillars of light, compass bar, minimap), or only on the world map (Settings)
-  const marksAbroad = () => (settings.marks === 'map' ? [] : character?.mapMarks || []);
+  const NO_MARKS = [];
+  const marksAbroad = () => (settings.marks === 'map' ? NO_MARKS : character?.mapMarks || NO_MARKS);
+  // your family's house: "Home" on the world map, the minimap and the compass bar
+  const home = familyHome(character);
+  setFamilyHome(home);
+  const homeDot = home && { id: 'home', x: home.x, z: home.z, colour: '#ff7a8a', name: 'Home', home: true };
+  let compassFrom = null, compassList = [];
+  const compassMarks = () => { // (your marks, and Home unless one of them already stands on it; worked out only when the marks change)
+    const list = marksAbroad();
+    if (list !== compassFrom) { compassFrom = list; compassList = homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [...list, homeDot] : list; }
+    return compassList;
+  };
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
   const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {}, lockLetGo: 0 };
@@ -2923,7 +2934,7 @@ function startGame(character) {
   }, 1000);
   // the compass bar across the top, with a dot for each of your map marks (Settings → Your map marks)
   compassBar?.stop();
-  compassBar = createCompassBar($('game'), () => world?.position(), marksAbroad, () => settings.marks !== 'map' && !$('minimap').classList.contains('hidden'));
+  compassBar = createCompassBar($('game'), () => world?.position(), compassMarks, () => settings.marks !== 'map' && !$('minimap').classList.contains('hidden'));
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
