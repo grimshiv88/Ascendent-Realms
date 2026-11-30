@@ -6,6 +6,7 @@ import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
 import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX, stacksOf, stackKey } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
+import { mayHold } from './data/elements.mjs';
 import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand } from './data/goods.mjs';
 import { hotSlotHtml } from './hotbar.js';
 import { HOT_SLOTS } from './data/hotbar.mjs';
@@ -172,7 +173,8 @@ function gearSkillsHtml(game, e, it) {
   // each skill shows what it does, with its longer description a tap away (like the Skills window)
   const about = (sk) => `<span class="gear-skill-text">${esc(sk.text)}</span>${descHtml(sk.desc)}`;
   const rows = set.map((id) => `<li class="gear-skill">${SKILLS[id].icon} <b>${esc(SKILLS[id].name)}</b> <button type="button" class="link-button" data-take-stone="${e.uid}|${id}">Take out</button>${about(SKILLS[id])}</li>`).join('');
-  const stones = set.length >= slots ? [] : game.character.inventory.filter((x) => ITEMS[x.id]?.kind === 'stone' && !set.includes(ITEMS[x.id].skill));
+  // (only stones of your element, or of none: the others can be sold or traded)
+  const stones = set.length >= slots ? [] : game.character.inventory.filter((x) => ITEMS[x.id]?.kind === 'stone' && !set.includes(ITEMS[x.id].skill) && mayHold(game.character, ITEMS[x.id].skill, SKILLS[ITEMS[x.id].skill].el));
   const add = stones.map((x) => { const sk = SKILLS[ITEMS[x.id].skill]; return `<li class="gear-skill"><button type="button" class="gold-button small" data-set-stone="${e.uid}|${x.id}">${sk.icon} ${esc(sk.name)}</button>${about(sk)}</li>`; }).join('');
   return `${own}<div class="gear-skills"><b>Skills (${set.length} of ${slots})</b>${rows ? `<ul>${rows}</ul>` : '<p class="bag-hint">None set yet. Skill Stones drop from monsters now and then.</p>'}
     ${add ? `<p class="bag-hint">Set a stone in:</p><ul class="gear-stones">${add}</ul>` : ''}<p class="bag-hint">You can use these skills while you wear it (put them on a key in the Skills window).</p></div>`;
@@ -298,8 +300,9 @@ export function renderShop(el, game, message = '', market = null) {
   const open = mk ? marketStock(market, c.level, land).map((id) => [id, 0]) : list.filter(([id, lvl]) => c.level >= lvl && inStock(id));
   const full = game.bagSlots >= BAG_MAX;
   const next = mk ? Infinity : list.filter(([, lvl]) => c.level < lvl).reduce((m, [, lvl]) => Math.min(m, lvl), Infinity);
+  // (things animals eat have their own group, as feed, whatever their kind)
   const group = (title, kind) => {
-    const cards = open.filter(([id]) => ITEMS[id].kind === kind).map(([id]) => {
+    const cards = open.filter(([id]) => (kind === 'feed' ? !!ITEMS[id].feed : ITEMS[id].kind === kind && !ITEMS[id].feed)).map(([id]) => {
       const it = ITEMS[id];
       const price = game.priceOf(id, mk ? market : null);
       const poor = c.coins < price, maxed = it.bagSlots && full;
@@ -351,6 +354,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${group(mk?.bot && market !== 'city_potions' ? 'Food and drink (all halal)' : 'Potions and food', 'food')}
       ${group('Coatings for weapons', 'coating')}
       ${group('Furniture', 'furniture')}
+      ${group('Feed for your horse and animals', 'feed')}
       ${group('Mounts to ride', 'mount')}
       ${group('Farm animals to keep', 'livestock')}
       ${group('Seeds', 'seed')}

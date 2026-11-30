@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -322,6 +322,21 @@ CREATE TABLE IF NOT EXISTS drops (
 );
 CREATE INDEX IF NOT EXISTS drops_place ON drops (place, state, at);
 CREATE INDEX IF NOT EXISTS drops_account ON drops (account_id, state);
+-- bridges players built across the canyons (see server/bridges.js); everyone can cross them
+CREATE TABLE IF NOT EXISTS bridges (
+  id         SERIAL PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+  by_name    TEXT NOT NULL DEFAULT '',
+  kind       TEXT NOT NULL,
+  x1         DOUBLE PRECISION NOT NULL,
+  z1         DOUBLE PRECISION NOT NULL,
+  y1         DOUBLE PRECISION NOT NULL,
+  x2         DOUBLE PRECISION NOT NULL,
+  z2         DOUBLE PRECISION NOT NULL,
+  y2         DOUBLE PRECISION NOT NULL,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bridges_account ON bridges (account_id);
 -- the day each account first earned each achievement (see public/js/data/achievements.mjs); they stay
 -- with the account when its character falls
 CREATE TABLE IF NOT EXISTS achievements (
