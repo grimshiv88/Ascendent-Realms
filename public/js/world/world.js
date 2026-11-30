@@ -1747,7 +1747,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures.clear();
     others.clear(); // (the players in here are shown at the next report)
     depth = { cave, built, back, rift, leftExit: false };
-    safeAt = null; pitTime = 0;
+    safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
@@ -2005,10 +2005,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // A hard cave's dangers: traps go off under your feet (jump a plate and it can't catch you), a
   // fall into a chasm hurts and you climb back out where you jumped from, and a cracked wall nearby
   // lets a cold draught through
-  let safeAt = null, pitTime = 0;
+  let safeAt = null, pitTime = 0, openAt = null, stuckT = 0;
   function tickDangers(dt, t) {
     const b = depth.built;
     if (dead) return;
+    // never stuck in the rock: whatever put you there (a dash, a blow, a roll, a lag spike), if you
+    // stand inside a wall or under the floor for a moment you are put back where you last stood clear
+    const inRock = b.shape(pos.x, pos.z).d > 0.3, under = !b.inPit(pos.x, pos.z) && pos.y < b.floorAt(pos.x, pos.z) - 1.5;
+    if (!inRock && !under) { stuckT = 0; if (b.shape(pos.x, pos.z).d < -bodyR) openAt = { x: pos.x, z: pos.z }; }
+    else if ((stuckT += dt) > 0.25) {
+      const to = openAt || b.start;
+      pos.set(to.x, b.floorAt(to.x, to.z), to.z);
+      velY = 0; speedNow = 0; autoWalk = false; snapCam = true; stuckT = 0;
+    }
     if (!airborne) {
       const tr = b.trapAt(pos.x, pos.z, t);
       if (tr) {
@@ -3240,7 +3249,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // rush forward, stopping at the first foe in the way
       look.path = [];
       for (let d = 0; d < sk.dist; d += 0.4) {
+        const px = pos.x, pz = pos.z;
         pos.x += Math.sin(heading) * 0.4; pos.z += Math.cos(heading) * 0.4;
+        // (a dash stops at a cave's or a Gate's wall, or a room's, instead of running on into it)
+        if (depth && depth.built.shape(pos.x, pos.z).d > -bodyR * 0.6) { pos.x = px; pos.z = pz; break; }
+        if (inside) inside.built.clampPos(pos);
         colliders.push(pos, bodyR);
         look.path.push(new THREE.Vector3(pos.x, heightAt(pos.x, pos.z) + bodyH * 0.5, pos.z));
         const m = foeAt(pos.x, pos.z, heading, reachNear);
