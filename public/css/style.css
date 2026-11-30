@@ -2089,6 +2089,8 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .pet-bar { position: relative; height: 18px; margin: 8px 0 0; background: #1c150a; border: 1px solid #4a3608; border-radius: 3px; overflow: hidden; }
 .pet-bar i { position: absolute; inset: 0 auto 0 0; background: #a8322a; }
 .pet-bar.xp i { background: #2f6fb0; }
+.pet-bar.fed i { background: #6f8f2a; }
+.owned-card .pet-actions { margin-top: 10px; }
 .pet-bar span { position: relative; display: block; text-align: center; font: 600 0.72rem/18px 'Oswald', sans-serif; letter-spacing: 0.05em; color: #fff; text-shadow: 0 1px 2px #000; }
 .pet-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; margin: 10px 0 0; }
 .pet-stats div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted #4a3608; padding-bottom: 2px; }
