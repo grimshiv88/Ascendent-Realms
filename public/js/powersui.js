@@ -30,6 +30,10 @@ export function createPowers(host, have, { apply, say, weather }) {
   const setOpen = (v) => { panel.hidden = !v; toggle.setAttribute('aria-expanded', String(v)); };
   toggle.addEventListener('click', () => setOpen(panel.hidden));
   $('.pw-close').addEventListener('click', () => setOpen(false));
+  // a click or tap anywhere outside the panel (and its crown button) closes it
+  document.addEventListener('pointerdown', (e) => {
+    if (!panel.hidden && !panel.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
+  }, true);
   function show() {
     toggle.classList.toggle('on', Object.values(on).some(Boolean));
     // on touch screens a Fly down button shows while flying (the Jump button goes up)
