@@ -4,8 +4,9 @@ import { STOCK_ITEMS, PER_PLOT } from './data/livestock.mjs';
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
-import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, marketPrice, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX, stacksOf, stackKey } from './data/items.mjs';
+import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, commissionCost, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, gearSkillSlots, mythicSkill, inStock, restockIn, BAG_MAX, stacksOf, stackKey } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
+import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand } from './data/goods.mjs';
 import { hotSlotHtml } from './hotbar.js';
 import { HOT_SLOTS } from './data/hotbar.mjs';
 import { descHtml } from './skillsui.js';
@@ -263,6 +264,27 @@ export function renderBag(el, game, selected, held = null) {
     </div>`;  wireItemFilter(el, 'bag');
 }
 
+// Where a good comes from, beside its price: cheap where it is found, dear (and well paid for) elsewhere
+function fromTag(id, land, buying) {
+  const st = standing(id, land);
+  if (!st) return '';
+  const text = st === 'home' ? (buying ? 'From this land: cheap here' : 'Plenty here: shops pay less')
+    : buying ? `Brought from ${homesWords(id)}` : `From ${homesWords(id)}: shops here pay more`;
+  return buying ? `<small class="sys-from ${st}">${esc(text)}</small>` : ` · <span class="sys-from ${st}">${esc(text)}</span>`;
+}
+// What the land the shop stands in is rich in, and what it must get from other lands
+function goodsHtml(land) {
+  if (!isLand(land)) return '';
+  const names = (ids) => ids.map((id) => `${ITEMS[id].icon || ''} ${esc(ITEMS[id].name)}`).join(', ');
+  const rich = richIn(land).filter((id) => ITEMS[id]), only = onlyIn(land).filter((id) => ITEMS[id]);
+  const lack = Object.keys(GOODS).filter((id) => ITEMS[id] && standing(id, land) === 'rare');
+  return `<details class="sys-goods"><summary>Goods of ${esc(landName(land))}</summary>
+    ${only.length ? `<p><b>Found only here:</b> ${names(only)}</p>` : ''}
+    ${rich.length ? `<p><b>Plenty here:</b> ${names(rich)}</p>` : ''}
+    ${lack.length ? `<p><b>Never found here:</b> ${names(lack)}. No shop here sells them; bring them from their lands and shops pay well.</p>` : ''}
+  </details>`;
+}
+
 // The shop, styled like a Solo Leveling system window. It only shows what your level can buy;
 // more appears as you level up.
 export function renderShop(el, game, message = '', market = null) {
@@ -272,7 +294,8 @@ export function renderShop(el, game, message = '', market = null) {
   // a spawn-point market sells its own speciality stock (and unlocks it a few levels early)
   const list = shopFor(c), dark = !mk && c.side === 'monster';
   // the Shop's stock changes every hour: common things are always there, better gear comes and goes
-  const open = mk ? marketStock(market, c.level).map((id) => [id, 0]) : list.filter(([id, lvl]) => c.level >= lvl && inStock(id));
+  const land = game.landOf(market);
+  const open = mk ? marketStock(market, c.level, land).map((id) => [id, 0]) : list.filter(([id, lvl]) => c.level >= lvl && inStock(id));
   const full = game.bagSlots >= BAG_MAX;
   const next = mk ? Infinity : list.filter(([, lvl]) => c.level < lvl).reduce((m, [, lvl]) => Math.min(m, lvl), Infinity);
   const group = (title, kind) => {
@@ -282,7 +305,7 @@ export function renderShop(el, game, message = '', market = null) {
       const poor = c.coins < price, maxed = it.bagSlots && full;
       return `<div class="sys-card sys-item${poor || maxed ? ' poor' : ''}" data-info="${id}" data-fid="${id}" data-fprice="${price}" title="Touch to see what it does">
         <div class="sys-pic">${pic(id, 0, 'sys-emoji')}</div>
-        <div class="sys-side"><b>${esc(formName(it, c.form))}</b><span class="sys-price">${money(price)}</span>
+        <div class="sys-side"><b>${esc(formName(it, c.form))}</b><span class="sys-price">${money(price)}</span>${fromTag(id, land, true)}
         <button type="button" class="sys-button" data-buy="${id}">${maxed ? 'Bag is as big as it gets' : poor ? 'Not enough' : 'Buy'}</button></div></div>`;
     }).join('');
     return cards ? `<div class="sys-group"><h3 class="sys-sub">${title}</h3><div class="sys-grid">${cards}</div></div>` : '';
@@ -293,7 +316,7 @@ export function renderShop(el, game, message = '', market = null) {
   const rows = stacksOf(sellable);
   const sell = rows.length ? rows.map(({ e, n, key: all }) => {
     const it = ITEMS[e.id], each = game.sellPrice(e, market);
-    return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${n} · shop price ${money(it.price)}</small></span>
+    return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${n} · shop price ${money(it.price)}${fromTag(e.id, land, false)}</small></span>
       <span class="sys-price">${money(each)}</span><span class="sys-sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${n > 1 ? `<button type="button" class="sys-button" data-sell-all="${all}">Sell all ${n} · ${money(each * n)}</button>` : ''}</span></div>`;
   }).join('') : '<p class="sys-hint">Nothing to sell yet. Gather wood and berries, or defeat monsters for their drops. Take gear off before selling it.</p>';
   // A market with a forge: its smith makes forge-only pieces to order, and a Blacksmith may use the forge
@@ -319,6 +342,7 @@ export function renderShop(el, game, message = '', market = null) {
       <p class="sys-msg${bad ? ' bad' : ''}" role="status">${esc(message)}</p>
       <p class="sys-hint">Touch an item to see what it does.</p>
       ${itemFilterHtml('shop', [...open.map(([id]) => id), ...sellable.map((e) => e.id)])}
+      ${goodsHtml(land)}
       ${market === 'tavern' ? roomHtml(game) : ''}
       ${market === 'city_potions' ? treatHtml(game) : ''}
       ${forgeHtml}
