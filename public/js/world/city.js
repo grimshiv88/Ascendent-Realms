@@ -536,7 +536,7 @@ export function* buildCitySteps(place, opts = {}) {
     shops.push({ id: 'castle', name: "The Emperors' Castle", x: castle.door.x, z: castle.door.z, building: true });
     yield;
     // its private gardens, round the outside of its walls
-    castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S });
+    castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S, stone: stoneWallMat('#d6cdb8'), stoneBox });
     yield;
   }
   // (a monster city has no castle: the Elders' Circle and its great fire stand on the hill)
@@ -768,7 +768,7 @@ export function* buildCitySteps(place, opts = {}) {
     const fam = familyOf(place.id, h.i, race);
     const out = h.d / 2 + 1.4;
     fam.parents.forEach((p, j) => {
-      if (h.i === homeAt && opts.home.dead?.includes(j)) return; // passed away of old age
+      if (h.i === homeAt && opts.home.dead?.includes(j)) return; // gone dark of old age
       const side = j ? 1.1 : -1.1;
       addNpc(race, h.x + (h.door?.x || 0) + h.fx * out - h.fz * side, h.z + (h.door?.z || 0) + h.fz * out + h.fx * side, h.rot, { kind: 'parent', name: p.name, job: p.job, mine: h.i === homeAt, house: h.i });
     });

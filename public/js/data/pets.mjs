@@ -91,6 +91,14 @@ const STEED_SKILLS = ['kick', 'sure_foot', 'thick_hide', 'second_wind', 'trample
 const BEAST_SKILLS = ['bite', 'tail_sweep', 'iron_scales', 'roar', 'deep_breath', 'sky_heart', 'fury'];
 export const mountOf = (item) => ITEMS[item]?.mount || null;
 export const isBeastPet = (item) => !!MOUNTS[mountOf(item)]?.beast;
+// Where a pet goes when sent to one of your plots (a place from world.petPlaces()): the resting place
+// built there for its kind (a Stable, a Dragon Roost...), else the island it is on, else "Property".
+// { label: for the button, to: for the message, x, z: where it waits }
+export function petPlace(place, item) {
+  const rest = place.rests?.[isBeastPet(item) ? 'beast' : 'steed'];
+  if (rest) return { label: rest.name, to: `your ${rest.name.toLowerCase()}`, x: rest.x, z: rest.z };
+  return { label: place.isle || 'Property', to: place.isle || 'your property', x: place.x, z: place.z };
+}
 export const skillLine = (item) => (isBeastPet(item) ? BEAST_SKILLS : STEED_SKILLS);
 export const ORDERS = {
   fight: { name: 'Fight with me', text: 'It follows you and fights whatever attacks you, or whatever you set it on.' },

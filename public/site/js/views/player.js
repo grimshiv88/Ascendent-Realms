@@ -25,7 +25,7 @@ export default function player(at) {
           h('div', null, h('div.sheet-head', null,
             h('div', null, h('h2', null, c.name), h('p.sheet-what', null, [RACES[c.race]?.name, CLASSES[c.cls]?.name].filter(Boolean).join(', '))),
             h('div.sheet-level', null, h('span.figure-n', null, number(c.level)), h('span.figure-label', null, c.rank)))))
-          : h('p.quiet', null, 'They have no living character right now.'));
+          : h('p.quiet', null, 'They have no character right now.'));
     }).catch((e) => { if (!gone) fill(el, h('p', { role: 'alert' }, e.message), h('p', null, h('a', { href: address('activity') }, 'Back to Activity'))); });
     return { el, leave() { gone = true; for (const stop of stops.splice(0)) stop(); } };
   });

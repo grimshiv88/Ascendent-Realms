@@ -35,6 +35,8 @@ const GEO = {
   barrel: new THREE.CylinderGeometry(0.34, 0.3, 0.9, 10),
   branch: new THREE.CylinderGeometry(0.04, 0.09, 1.5, 5),
 };
+// the garden gate's arch stones and the ball on a pier
+const VOUSSOIR = new THREE.BoxGeometry(0.62, 0.5, 1.0), KEYSTONE = new THREE.BoxGeometry(0.66, 0.72, 1.12), BALL = new THREE.SphereGeometry(0.3, 12, 8);
 // the leaves of each land's trees (none: its trees stand bare), and its flowers
 const LEAF = { lava: null, bones: null, crystals: ['#9a7ac8', '#7ab8b0'], reeds: ['#3e5a34', '#4a6a3a'] };
 const BLOOMS = { lava: ['#ff7a2a', '#c8301a', '#ffb040'], bones: ['#e8dcc0', '#c89a5a', '#a86a3a'], crystals: ['#d8b0ff', '#90fff0', '#f0c0e8'], reeds: ['#b0ffa0', '#e8e08a', '#8ac8a0'] };
@@ -91,7 +93,7 @@ function kit(group, solid, cx, cz, y, matOf, S) {
       add(GEO.stem, dark, x, 1.25, z);
       add(GEO.shade, shadeM, x, 2.6, z, seed);
       for (let k = 0; k < 4; k++) { const a = seed + (k / 4) * Math.PI * 2; add(GEO.stool, wood, x + Math.cos(a) * 1.05, 0.225, z + Math.sin(a) * 1.05); }
-      post(x, z, 0.7, 1);
+      post(x, z, 1.2, 1); // (the stools round it too)
     },
     // flowers: a line of them from (x0, z0) to (x1, z1), about `gap` apart
     flowers(x0, z0, x1, z1, gap = 0.8, seed = 0) {
@@ -177,10 +179,10 @@ export function plazaGardens({ fixed, solid, cx, cz, matOf, S }) {
 // The castle's private gardens, on Castle Hill round the outside of the castle's walls, shut in by
 // a tall clipped hedge between stone piers. `lamps` gets the spots for its lamp posts and `pads`
 // the summer house's floor. Returns the two garden gates' signs' spots (nothing else moves).
-export function castleGardens({ fixed, solid, pads, lamps, cx, cz, matOf, S }) {
+export function castleGardens({ fixed, solid, pads, lamps, cx, cz, matOf, S, stone, stoneBox }) {
   const K = kit(fixed, solid, cx, cz, HILL.y, matOf, S);
   const { base: B, court: C } = CASTLE_PLAN, G = CASTLE_GARDEN;
-  const gravel = matOf('#cdbf9a', 1), hedge = matOf('#35602c', 1), soil = matOf('#4a3826', 1), pale = matOf('#e8e2d4', 0.9), roofM = matOf(S.tones[0][1], 0.8), water = waterMat();
+  const gravel = matOf('#cdbf9a', 1), hedge = matOf('#35602c', 1), soil = matOf('#4a3826', 1), pale = matOf('#e8e2d4', 0.9), roofM = matOf(S.tones[0][1], 0.8), water = waterMat(), cap = matOf('#cfc8b8', 0.9);
   const sx = CASTLE_SPOT.x, xo = C.x + G;                      // the hedge's sides, this far either side of the castle's middle
   const zGate = CASTLE_SPOT.z + C.z1, zFront = zGate + G;      // the castle's gate line, and the front hedge
   const zBase = CASTLE_SPOT.z + B.z0;                          // the back of the castle
@@ -190,18 +192,35 @@ export function castleGardens({ fixed, solid, pads, lamps, cx, cz, matOf, S }) {
   const hedgeRun = (x0, z0, x1, z1, gate) => {
     const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0);
     const p = (t) => [x0 + (x1 - x0) * (t / len), z0 + (z1 - z0) * (t / len)];
+    // a stone pier: a plinth, a shaft of dressed blocks, a cap and a ball on top; solid
+    const pier = (t, h) => {
+      const [x, z] = p(t);
+      K.add(new THREE.BoxGeometry(1.4, 0.3, 1.4), cap, sx + x, 0.15, z, ry);
+      K.add(stoneBox(1.05, h, 1.05), stone, sx + x, h / 2, z, ry);
+      K.add(new THREE.BoxGeometry(1.4, 0.2, 1.4), cap, sx + x, h + 0.1, z, ry);
+      if (!gate || t === 0 || t === len) K.add(BALL, cap, sx + x, h + 0.48, z);
+      K.post(sx + x, z, 0.8, h + 0.6);
+    };
     for (const [t0, t1] of gate ? [[0, gate[0]], [gate[1], len]] : [[0, len]]) {
       const [mx, mz] = p((t0 + t1) / 2);
       K.add(new THREE.BoxGeometry(t1 - t0, 1.7, 0.9), hedge, sx + mx, 0.85, mz, ry);
-      for (let t = t0; t <= t1 + 0.01; t += 0.9) { const [x, z] = p(t); K.post(sx + x, z, 0.55, 1.9); }
-      for (const t of [t0, t1]) { const [x, z] = p(t); K.add(new THREE.BoxGeometry(1.1, 2.3, 1.1), K.stone, sx + x, 1.15, z, ry); }
+      // (solid all along, to both ends)
+      const n = Math.ceil((t1 - t0) / 0.8);
+      for (let i = 0; i <= n; i++) { const [x, z] = p(t0 + (t1 - t0) * (i / n)); K.post(sx + x, z, 0.55, 1.9); }
+      pier(t0, gate && t0 === gate[1] ? 2.9 : 2.3);
+      pier(t1, gate && t1 === gate[0] ? 2.9 : 2.3);
     }
     if (gate) {
-      // the stone over the gate, and the gardens' name on it, facing the way in
-      const [mx, mz] = p((gate[0] + gate[1]) / 2), s = Math.sign(x0);
-      K.add(new THREE.BoxGeometry(gate[1] - gate[0] + 1.1, 0.6, 1.1), K.stone, sx + mx, 2.6, mz, ry);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.46), new THREE.MeshBasicMaterial({ map: signTex ||= textTexture('Royal Gardens', { board: true }) }));
-      sign.position.set(sx + mx - s * 0.57, HILL.y + 2.6, mz); sign.rotation.y = -s * Math.PI / 2;
+      // the gate: a round arch of cut stones springing from the two tall piers, a keystone at its
+      // crown, and the gardens' name on a board hung under it, facing the way in
+      const [mx, mz] = p((gate[0] + gate[1]) / 2), s = Math.sign(x0), R = (gate[1] - gate[0]) / 2, N = 9;
+      for (let k = 0; k < N; k++) {
+        const th = Math.PI * (k + 0.5) / N, key = k === (N - 1) / 2, [x, z] = p((gate[0] + gate[1]) / 2 + Math.cos(th) * R);
+        const v = K.add(key ? KEYSTONE : VOUSSOIR, key ? cap : stone, sx + x, 3.1 + Math.sin(th) * R, z, ry);
+        v.rotation.z = th + Math.PI / 2;
+      }
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.44), new THREE.MeshBasicMaterial({ map: signTex ||= textTexture('Royal Gardens', { board: true }) }));
+      sign.position.set(sx + mx - s * 0.5, HILL.y + 3.1 + R - 0.75, mz); sign.rotation.y = -s * Math.PI / 2;
       fixed.add(sign);
     }
   };
@@ -269,6 +288,7 @@ export function guildTerrace({ fixed, solid, lamps, cx, cz, matOf, S, spot }) {
     for (const side of [-1, 1]) {
       const [x, z] = at(side * lx, 4.6);
       K.add(GEO.board, K.wood, x, 0.78, z, spot.rot + Math.PI / 2);
+      K.post(x, z, 1.1, 0.9); // (the table and the benches either side of it)
       for (const e of [-1, 1]) { const [ex, ez] = at(side * lx, 4.6 + e); K.add(GEO.trestle, K.dark, ex, 0.37, ez, spot.rot); K.post(ex, ez, 0.8, 0.9); }
       for (const e of [-1, 1]) {
         const [fx, fz] = at(side * lx + e * 0.8, 4.6);

@@ -634,7 +634,7 @@ export async function appraise(name) {
     if (!U.isAppraisal(previewMe()?.character)) throw new Error('Only the holder of Appraisal can do that.');
     await previewSocial.sync();
     const acc = previewSocial.find(name);
-    if (!acc?.character) throw new Error('There is no living player with that username.');
+    if (!acc?.character) throw new Error('There is no player with that username.');
     const s = previewSocial.load().cults || C.emptyCults();
     const cult = C.cultOf(s, acc.username);
     const side = cult ? { cult: cult.name, rank: C.CULT_RANKS[C.memberOf(cult, acc.username).rank] } : C.inOrder(s, acc.username) ? { order: C.ORDER_NAME } : null;

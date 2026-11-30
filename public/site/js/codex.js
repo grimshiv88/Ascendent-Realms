@@ -4,7 +4,7 @@
 // Left out on purpose: what a character evolves or advances into, Unique Skills, cults and the
 // Dark Side, the Monster Kings' powers, where lairs and hidden caves lie, and anything the game
 // marks `hidden` or `dark`. Players find those out by playing.
-import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, isDesign, ORDER, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
+import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, SMELT_SCRAP, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, isDesign, ORDER, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
 import { MERGES } from '../../js/data/merges.mjs';
 import { withKeys } from '../../js/data/controls.mjs';
 import { CROPS } from '../../js/data/crops.mjs';
@@ -99,10 +99,11 @@ function waysToMake(id, it) {
   const byHand = RECIPES.find((r) => r.makes === id);
   if (byHand) ways.push({ title: 'Made by hand', needs: byHand.needs, note: 'Anyone can make it from what they carry, from the bag.' });
   if (id === SMELT.makes) ways.push({ title: 'Smelted at a forge', needs: [[SMELT.ore, SMELT.n], [SMELT.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
+  if (id === SMELT_SCRAP.makes) ways.push({ title: 'Smelted from wreck scrap', needs: [[SMELT_SCRAP.ore, SMELT_SCRAP.n], [SMELT_SCRAP.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
   if (BREWS.includes(id)) ways.push({ title: 'Brewed by a Potion Maker', needs: [['herb', brewHerbs(id)]], coins: brewCost(id), note: `Only the Potion Maker class brews. It takes ${brewSeconds(id)} seconds.` });
-  if (cookedFrom[id]) ways.push({ title: 'Cooked over a campfire', needs: [[cookedFrom[id], 1]], note: 'Light a campfire with Firewood, then cook the meat at it.' });
+  if (cookedFrom[id]) ways.push({ title: 'Recharged over a campfire', needs: [[cookedFrom[id], 1]], note: 'Light a campfire with Firewood, then recharge the drained cell at it.' });
   if (grownFrom[id]) { const c = grownFrom[id]; ways.push({ title: 'Grown in a farm bed', needs: [[c.seed, 1]], note: `Ripe in about ${c.mins} minutes, sooner if it is watered. One bed gives ${c.n[0]} to ${c.n[1]}, and a Farmer picks two more.` }); }
-  if (it.trophy) ways.push({ title: 'Made by taxidermy', needs: [['taxidermy_kit', TAXIDERMY[it.trophy].kits]], note: `Made beside a hunted ${ANIMALS[it.animal]?.name || 'animal'}.` });
+  if (it.trophy) ways.push({ title: 'Made with a Trophy Kit', needs: [['taxidermy_kit', TAXIDERMY[it.trophy].kits]], note: `Made beside a hunted ${ANIMALS[it.animal]?.name || 'animal'}.` });
   return ways;
 }
 const usedIn = {};  // item id -> ids of what it helps to make
@@ -127,7 +128,7 @@ for (const [id, it] of Object.entries(ITEMS)) {
       ['Reach', reach && `${Math.round(reach.reach * 10) / 10} m`],
       ['Defence', it.def],
       ['Magic defence', it.mdef],
-      ['Restores', [it.heal && `${it.heal} HP`, it.sp && `${it.sp} SP`, it.fill && `${it.fill} hunger`].filter(Boolean).join(', ')],
+      ['Restores', [it.heal && `${it.heal} HP`, it.sp && `${it.sp} SP`, it.fill && `${it.fill} Energy`].filter(Boolean).join(', ')],
       ['On a hit', effectText(it)],
       ['Price', it.price ? moneyWords(it.price) : null],
       ['Shops pay', it.price && !it.bound ? moneyWords(sellPrice(it)) : null],

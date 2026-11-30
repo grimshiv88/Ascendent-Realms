@@ -93,7 +93,7 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
     const goods = SUPPLY.filter(([, lvl]) => lvl <= c.level);
     const [item] = pick(goods.slice(-4));
     const need = Math.min(20, Math.round(between(2, 4) * Math.sqrt(k)));
-    return { type: 'gather', item, need, have: 0, title: `Supply: ${ITEMS[item].name}`, text: `The waystone keepers need ${need} ${ITEMS[item].name}. Buy, brew or cook them; they are taken from your bag when you claim the reward.`, reward: rewardFor(c, 0.5 + need / 6) };
+    return { type: 'gather', item, need, have: 0, title: `Supply: ${ITEMS[item].name}`, text: `The waystone keepers need ${need} ${ITEMS[item].name}. Buy, brew or recharge them; they are taken from your bag when you claim the reward.`, reward: rewardFor(c, 0.5 + need / 6) };
   }
   if (type === 'gather') {
     const options = GATHER.filter(([id]) => !GATHER_REGION[id] || GATHER_REGION[id] === region);

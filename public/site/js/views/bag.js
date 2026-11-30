@@ -28,7 +28,7 @@ const SORTS = [['name', 'A to Z'], ['type', 'By type'], ['value', 'Most valuable
 const SORT_KEY = 'codex-bag-sort';
 let sortBy = (() => { try { const v = localStorage.getItem(SORT_KEY); return SORTS.some(([k]) => k === v) ? v : 'name'; } catch { return 'name'; } })();
 // the order the type groups come in
-const CAT_ORDER = ['Weapon', 'Armour', 'Potion', 'Food & drink', 'Coating', 'Skill Stone', 'Mount', 'Boat', 'Seeds', 'Material'];
+const CAT_ORDER = ['Weapon', 'Armour', 'Potion', 'Energy', 'Coating', 'Skill Stone', 'Mount', 'Boat', 'Seeds', 'Material'];
 const CAT_LABEL = { Weapon: 'Weapons', Potion: 'Potions', Coating: 'Coatings', 'Skill Stone': 'Skill Stones', Mount: 'Mounts', Boat: 'Boats', Material: 'Materials' };
 const catOf = (e) => (ITEMS[e.id] ? categoryOf(ITEMS[e.id]) : { cat: 'Material', sub: null });
 const byName = (a, b) => nameOf(a.e).localeCompare(nameOf(b.e));

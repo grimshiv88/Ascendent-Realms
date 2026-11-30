@@ -7,7 +7,7 @@
 // (They are still kept in character.inventory, so trades and saves are as before: see OWNED_KINDS.)
 import { ITEMS } from './data/items.mjs';
 import { MOUNTS } from './data/mounts.mjs';
-import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf } from './data/pets.mjs';
+import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf, petPlace } from './data/pets.mjs';
 import { keyName, keyOrName, codeFor } from './data/controls.mjs';
 import { HOST_ORDERS, REST_SECS, KILLS_PER_LEVEL } from './data/host.mjs';
 import { LIVESTOCK, PER_PLOT, MAX_STOCK, readyAt } from './data/livestock.mjs';
@@ -17,11 +17,11 @@ import { EGG_ITEMS } from './data/eggs.mjs';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pct = (v) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
 const bar = (cls, now, max, label) => `<div class="pet-bar ${cls}" role="img" aria-label="${esc(label)}"><i style="width:${Math.max(0, Math.min(100, (now / max) * 100)).toFixed(1)}%"></i><span>${esc(label)}</span></div>`;
-const DOING = { grazing: 'Grazing', hunting: 'Hunting', eating: 'Eating its catch' };
+const DOING = { grazing: 'Recharging', hunting: 'Hunting for a core', eating: 'Taking in a core' };
 const WHERE = { out: 'With you', riding: 'You are riding it', land: 'Waiting on your land', home: 'Resting at home', away: 'Not called', fallen: 'Fallen' };
 
 // A Soulbinder's host (world.hostList()): the orders for all of them, and each soul bound
-const HOST_WHERE = { out: 'Beside you', waiting: 'Waiting: too many out at once', lantern: 'In your Soul Lantern', resting: 'Resting in the lantern' };
+const HOST_WHERE = { out: 'Beside you', waiting: 'Waiting: too many out at once', lantern: 'In your Core Lantern', resting: 'Resting in the lantern' };
 function hostHtml(h, freeing) {
   const order = (id) => `<button type="button" class="pet-order" data-host-order="${id}" aria-pressed="${h.order === id}" title="${esc(HOST_ORDERS[id].text)}">${esc(HOST_ORDERS[id].name)}</button>`;
   const rows = h.souls.map((q) => `<li class="host-soul ${q.where}">
@@ -33,12 +33,12 @@ function hostHtml(h, freeing) {
     </li>`).join('');
   return `<section class="pet-card host-card">
       <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} souls</small></h3>
-        <p>${h.field} can stand beside you at once; the rest wait in your Soul Lantern. More of both as you level.</p></div></header>
-      <p class="sys-hint">Beat a monster, then stand beside its body and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its soul (it costs SP, and stronger souls slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
+        <p>${h.field} can stand beside you at once; the rest wait in your Core Lantern. More of both as you level.</p></div></header>
+      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its core (it costs SP, and stronger cores slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
       <h4>Orders</h4>
       <div class="pet-orders">${Object.keys(HOST_ORDERS).map(order).join('')}</div>
       <div class="pet-actions"><button type="button" class="gold-button small" data-host-out="all">Call them all out</button> <button type="button" class="gold-button small" data-host-in="all">All into the lantern</button></div>
-      ${rows ? `<ul class="host-souls">${rows}</ul>` : '<p class="sys-hint">No souls bound yet.</p>'}
+      ${rows ? `<ul class="host-souls">${rows}</ul>` : '<p class="sys-hint">No cores bound yet.</p>'}
     </section>`;
 }
 
@@ -115,7 +115,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     const near = where === 'out' || where === 'riding';
     const order = (id) => `<button type="button" class="pet-order" data-pet-order="${item}:${id}" aria-pressed="${rec.order === id}" title="${esc(ORDERS[id].text)}">${esc(ORDERS[id].name)}</button>`;
     const send = places.length
-      ? places.map((p, i) => `<button type="button" class="gold-button small" data-pet-send="${item}:${i}">Send to ${esc(p.label)} <small>(${p.d < 1000 ? `${Math.round(p.d)} m` : `${(p.d / 1000).toFixed(1)} km`})</small></button>`).join('')
+      ? places.map((p, i) => `<button type="button" class="gold-button small" data-pet-send="${item}:${i}">Send to ${esc(petPlace(p, item).label)} <small>(${p.d < 1000 ? `${Math.round(p.d)} m` : `${(p.d / 1000).toFixed(1)} km`})</small></button>`).join('')
       : '<span class="sys-hint">Buy a plot of land and it can wait there for you.</span>';
     return `<section class="pet-card${fallen ? ' fallen' : ''}">
       <header><span class="pet-icon" aria-hidden="true">${it.icon}</span>
@@ -124,7 +124,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       ${fallen ? `<p class="pet-fallen" role="alert">It has fallen. ${left} s left: use a Phoenix Feather beside it (${esc(keyName(codeFor('interact')))}), or it is lost for good.</p>` : ''}
       ${bar('hp', hp, st.maxHp, `Health ${Math.max(0, Math.round(hp))} / ${st.maxHp}`)}
       ${bar('xp', rec.exp, petExpToNext(rec.level), `EXP ${rec.exp} / ${petExpToNext(rec.level)}`)}
-      ${fed != null ? bar('fed', fed, 100, `Fed ${Math.round(fed)}%${fed < 15 ? (beast ? ' · too hungry to fly fast' : ' · too hungry to gallop') : ''}`) : ''}
+      ${fed != null ? bar('fed', fed, 100, `Charge ${Math.round(fed)}%${fed < 15 ? (beast ? ' · too low to fly fast' : ' · too low to gallop') : ''}`) : ''}
       <dl class="pet-stats">
         <div><dt>Strength</dt><dd>${st.atk} <small>${pct(n.str)}</small></dd></div>
         <div><dt>Defence</dt><dd>${st.def}</dd></div>
@@ -144,7 +144,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       <div class="pet-actions">
         <button type="button" class="gold-button small" data-mount="${item}">Call it to me</button>
         <button type="button" class="gold-button small" data-ride="${item}">Get on / off</button>
-        ${fed != null && near ? `<button type="button" class="gold-button small" data-feed-mount>Feed it</button>` : ''}
+        ${fed != null && near ? `<button type="button" class="gold-button small" data-feed-mount>Charge it</button>` : ''}
         <button type="button" class="gold-button small" data-pet-send="${item}:home">Send home</button>
         ${send}
       </div>
@@ -155,10 +155,10 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     </section>`;
   }).join('');
   const babies = hatchlingsHtml(game);
-  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold hay, oats or carrots in your hand (from the bag) and a hungry horse eats them first. Left standing on grass, a horse, donkey or camel grazes by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby when it is hungry. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
+  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down horse takes them first. Left standing on open ground, a horse, donkey or camel recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
       ${host ? hostHtml(host, freeing) : ''}
       ${cards}${babies}
-      ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a horse, a donkey or a camel at a Farm Stand, feed a wild horse or camel three times, or tame a wyvern or dragon: offer it raw meat again and again, or wear it down and use a Dragon Bridle.</p>'}`;
+      ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a horse, a donkey or a camel at a Farm Stand, give a wild horse or camel a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;
   const part = tab === 'farm' ? farmHtml(game, herd) : tab === 'ships' ? shipsHtml(game, ships) : petsPart;
   el.innerHTML = `
     <div class="system-window quest-window pets-window" role="dialog" aria-label="Pets, mounts and ships">

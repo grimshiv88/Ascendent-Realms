@@ -9,7 +9,7 @@ import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
 import { strengthOf } from '../data/butchery.mjs';
 import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
-import { CORPSE_SECS, animalWounds, tickAnimalBlood } from './deaths.js';
+import { CORPSE_SECS, animalWounds, tickAnimalOil } from './deaths.js';
 import { TAMEABLE, TAME_FEEDS, BEAST_TAME } from '../data/mounts.mjs';
 import { natureOf, rollSeed, tint, tintAll, REVIVE_SECS, REVIVE_HP, OFFER_CALM } from '../data/pets.mjs';
 import { BEASTS, BEAST_RETURNS, lairsNear } from '../data/beasts.mjs';
@@ -1178,7 +1178,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         lieDown(m.body, m.dead / 0.7);
         if (!m.dragged) m.death.left -= dt;
         m.death.t += dt;
-        tickAnimalBlood(m);
+        tickAnimalOil(m);
         if (m.death.left <= 0 || m.death.harvested) remove(m);
         continue;
       }

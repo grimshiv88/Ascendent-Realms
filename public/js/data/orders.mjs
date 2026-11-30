@@ -43,7 +43,7 @@ const POOLS = {
   blacksmith: ORDERABLE.blacksmith.filter((id) => ITEMS[id].forged && (ITEMS[id].rank || 0) <= RANK.RARE),
   farmer: ORDERABLE.farmer,
   // what anyone can gather: wood, hides, bones, meat for the pot, and the common ores
-  anyone: ['log', 'firewood', 'reed', 'feather', 'animal_hide', 'animal_fang', 'monster_bone', 'monster_hide', 'lizard_scale', 'slime_gel', 'copper_ore', 'iron_ore', 'silver_ore', 'steel_ingot',
+  anyone: ['log', 'firewood', 'reed', 'feather', 'animal_hide', 'animal_fang', 'monster_bone', 'monster_hide', 'scrap_metal', 'lizard_scale', 'slime_gel', 'copper_ore', 'iron_ore', 'silver_ore', 'steel_ingot',
     'raw_rabbit', 'raw_venison', 'raw_mutton', 'raw_goat', 'raw_beef', 'raw_poultry'].filter((id) => ITEMS[id]),
 };
 export const dayOf = (now) => Math.floor(now / DAY_MS);

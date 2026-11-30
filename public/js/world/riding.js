@@ -31,20 +31,23 @@ const onOffKey = () => (codeFor('mount') ? keyOf('mount') : 'Get on / off in the
 
 const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
-// A horse, donkey or camel gets hungry as you ride it (galloping most): full (100) lasts about 8 minutes
-// of galloping or 40 of walking. Below HUNGRY it won't gallop, only trot. Each mouthful of hay, grain,
-// a carrot, an apple or another vegetable fills it by FEED_FILL; oats, sugar cubes and feed sacks by their
-// own mountFill (data/items.mjs).
-// A dragon or wyvern gets hungry as it carries you too (flying most: full lasts about 30 minutes in the
-// air); below HUNGRY it flies at BEAST_SLOW of its speed. It eats raw meat from your hand (MEAT_FILL each).
-// Left to itself it feeds itself: a horse, donkey or camel standing still grazes (GRAZE_FILL a second,
-// on grass; a camel or donkey also browses desert scrub), and a dragon or wyvern told to stay, or
-// waiting on your land, hunts when hungry (world.js: prowl, eat).
+// A mount is a Construct too, and its charge (`fed`, the old name) runs down as you ride it
+// (galloping most): full (100) lasts about 8 minutes of galloping or 40 of walking. Below HUNGRY it
+// won't gallop, only trot. Each helping of hay, grain, a carrot, a button cell or another fuel plant
+// charges it by FEED_FILL; mount cells, spark cubes and mount batteries by their own mountFill
+// (data/items.mjs).
+// A dragon or wyvern runs down as it carries you too (flying most: full lasts about 30 minutes in the
+// air); below HUNGRY it flies at BEAST_SLOW of its speed. It takes drained cells from your hand
+// (MEAT_FILL each).
+// Left to itself it recharges itself: a horse, donkey or camel standing still on open ground draws
+// charge with its head down (GRAZE_FILL a second, on grass; a camel or donkey also on desert scrub),
+// and a dragon or wyvern told to stay, or waiting on your land, hunts weaker creatures for their
+// cores when it runs low (world.js: prowl, eat).
 const HUNGER_RUN = 100 / 480, HUNGER_WALK = 100 / 2400, HUNGRY = 15, FEED_FILL = 35, FEED_REACH = 4;
 const BEAST_FLY = 100 / 1800, BEAST_WALK = 100 / 5400, BEAST_SLOW = 0.7, MEAT_FILL = 30;
 const GRAZE_AFTER = 4, GRAZE_FILL = 100 / 300, HUNT_BELOW = 70, EAT_SECS = 6;
 const MOUNT_FOOD = ['hay', 'oats', 'grain', 'carrot', 'apple']; // (picked first, cheapest first, when you hold nothing out)
-const MEAT = Object.keys(ITEMS).filter((id) => id.startsWith('raw_')); // (what a dragon or wyvern eats from your hand)
+const MEAT = Object.keys(ITEMS).filter((id) => id.startsWith('raw_')); // (the drained cells a dragon or wyvern takes from your hand)
 // Is there something to graze at (x, z)? Dry ground below the snow, not ice, not a city's paved streets;
 // the Sunscar and the Ashen Wastes only for a camel or a donkey (they browse the scrub)
 const _s = {};
@@ -136,14 +139,14 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     const p = getPos();
     if (!riding && Math.hypot(horse.x - p.x, horse.z - p.z) > (horse.beast ? horse.reach + 1 : FEED_REACH)) return 'far';
     const name = horse.a.name.toLowerCase();
-    if (horse.fed >= 95) { say(`Your ${name} is full (${Math.round(horse.fed)}%) and won't eat now. ${horse.beast ? 'Fly' : 'Ride'} it a while and it will be hungry again`, 'note'); return 'full'; }
+    if (horse.fed >= 95) { say(`Your ${name} is fully charged (${Math.round(horse.fed)}%) and takes no more now. ${horse.beast ? 'Fly' : 'Ride'} it a while and it will run down again`, 'note'); return 'full'; }
     const food = foodFor(prefer);
-    if (!food) { say(horse.beast ? `You have nothing to feed your ${name}: it eats raw meat (hunt, or buy it at a Butcher). Or tell it to stay, and it hunts for itself` : `You have nothing to feed your ${name}. Hay, oats, feed sacks, carrots and apples are sold in the Shop and at any Farm Stand. Or leave it standing on grass, and it grazes`, 'hurt'); return 'food'; }
+    if (!food) { say(horse.beast ? `You have nothing to charge your ${name} with: it takes drained cells (hunt, or buy them at a Salvager). Or tell it to stay, and it hunts for cores itself` : `You have nothing to charge your ${name} with. Mount cells, mount batteries, button cells, hay and carrots are sold in the Shop and at any Farm Stand. Or leave it standing on open ground, and it recharges itself`, 'hurt'); return 'food'; }
     game.giveAway(food);
     horse.fed = Math.min(100, horse.fed + (horse.beast ? MEAT_FILL : ITEMS[food].mountFill || FEED_FILL));
     warned = 0;
     remember();
-    say(`You feed your ${name} ${ITEMS[food].name.toLowerCase()}. ${horse.fed >= 95 ? 'It is full' : `It is ${Math.round(horse.fed)}% full`}`, 'exp');
+    say(`You give your ${name} a ${ITEMS[food].name.toLowerCase()}. ${horse.fed >= 95 ? 'It is fully charged' : `It is ${Math.round(horse.fed)}% charged`}`, 'exp');
     return 'ok';
   }
   let warned = 0; // (the last hunger warning given: 1 getting hungry, 2 too hungry to gallop)
@@ -305,13 +308,13 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       if (horse.beast && (flying || speed > 0.5)) {
         horse.fed = Math.max(0, horse.fed - (flying ? BEAST_FLY : BEAST_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to fly fast. Feed it raw meat, or land, tell it to stay and let it hunt`, 'hurt'); }
-        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Give it raw meat, or leave it to hunt (tell it to stay)`, 'note'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too low on charge to fly fast. Give it drained cells, or land, tell it to stay and let it hunt for cores`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is running low. Give it drained cells, or leave it to hunt for cores (tell it to stay)`, 'note'); }
       } else if (!horse.beast && speed > 0.5) {
         horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Get off and let it graze on grass, or feed it hay, grain, carrots or apples`, 'hurt'); }
-        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Let it graze a while, or feed it`, 'note'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too low on charge to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Get off and let it recharge on open ground, or give it a mount cell, hay or carrots`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is running low. Let it recharge a while, or give it a cell`, 'note'); }
       }
       saveT -= dt;
       if (saveT <= 0) { saveT = 15; remember(); } // (where it is and how full, in case the game is closed mid-ride)
