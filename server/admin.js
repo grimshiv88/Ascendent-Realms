@@ -83,6 +83,7 @@ const { PLACES, toWorld } = require('../public/js/data/world-layout.mjs');
 const G = require('../public/js/data/game-data.mjs');
 const { SKILLS, SKILL_CATEGORIES, SKILL_RANKS, skillCategory, skillPower, skillClasses, SKILL_SHAPES } = require('../public/js/data/skills.mjs');
 const { SPELLS, spellRank, spellCategory, spellText, KIND_TEXT } = require('../public/js/data/spells.mjs');
+const { fitsElement } = require('../public/js/data/elements.mjs');
 const U = require('../public/js/data/unique.mjs');
 const DS = require('../public/js/data/descriptions.mjs');
 const P = require('../public/js/data/citypass.mjs');
@@ -283,6 +284,16 @@ function changeCharacter(c, body, said) {
   return null;
 }
 
+// Players only get skills and spells of their own element (data/elements.mjs). An admin can give one
+// outside it on purpose (`anyElement`): it is then kept in c.elementWaived, so the game lets them keep it.
+// True when it is outside and not meant to be.
+function outside(c, id, el, anyElement, said) {
+  if (fitsElement(c, el)) return false;
+  if (!anyElement) return true;
+  c.elementWaived = [...new Set([...(c.elementWaived || []), id])];
+  said.push(`(${el}, outside their element, given on purpose)`);
+  return false;
+}
 // The rest of the admins' powers over one character (see edit)
 function morePowers(c, body, said) {
   const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake }, said);
@@ -298,6 +309,7 @@ function morePowers(c, body, said) {
     if (!SKILLS[body.addSkill]) return { error: 'No such skill.' };
     c.skills ||= [];
     if (c.skills.includes(body.addSkill)) return { error: 'They know that skill already.' };
+    if (outside(c, body.addSkill, SKILLS[body.addSkill].el, body.anyElement, said)) return { error: `${SKILLS[body.addSkill].name} is ${SKILLS[body.addSkill].el}, not one of their elements.` };
     c.skills.push(body.addSkill);
     c.skillBar ||= [];
     if (c.skillBar.length < 6) c.skillBar.push({ id: body.addSkill, key: null });
@@ -306,6 +318,7 @@ function morePowers(c, body, said) {
   if (body.removeSkill) {
     if (!(c.skills || []).includes(body.removeSkill)) return { error: 'They don\'t know that skill.' };
     c.skills = c.skills.filter((x) => x !== body.removeSkill);
+    c.elementWaived = (c.elementWaived || []).filter((x) => x !== body.removeSkill);
     c.skillBar = (c.skillBar || []).filter((b) => b.id !== body.removeSkill);
     said.push(`took skill ${SKILLS[body.removeSkill]?.name || body.removeSkill}`);
   }
@@ -313,11 +326,13 @@ function morePowers(c, body, said) {
     if (!SPELLS[body.addSpell]) return { error: 'No such spell.' };
     c.spells ||= [];
     if (c.spells.includes(body.addSpell)) return { error: 'They know that spell already.' };
+    if (outside(c, body.addSpell, SPELLS[body.addSpell].element, body.anyElement, said)) return { error: `${SPELLS[body.addSpell].name} is ${SPELLS[body.addSpell].element}, not one of their elements.` };
     c.spells.push(body.addSpell);
     said.push(`gave spell ${SPELLS[body.addSpell].name}`);
   }
   if (body.removeSpell) {
     c.spells = (c.spells || []).filter((x) => x !== body.removeSpell);
+    c.elementWaived = (c.elementWaived || []).filter((x) => x !== body.removeSpell);
     said.push(`took spell ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
   }
   // titles (data/titles.mjs): a given title is held whatever the deeds; a taken one is not, even if earned
@@ -401,7 +416,7 @@ async function editCharacter(id, fn) {
 }
 
 // body: { id, coins, addCoins, level, exp, stat: {key, value}, points, addItem: {id, n}, removeItem: {index, n}, heal, lives,
-//   rename, race, cls, extraHp, cityAccess, addSkill, removeSkill, addSpell, removeSpell, unique: {name, rank}, giveTitle, takeTitle }
+//   rename, race, cls, extraHp, cityAccess, addSkill, removeSkill, addSpell, removeSpell, anyElement, unique: {name, rank}, giveTitle, takeTitle }
 async function edit(body, me) {
   const said = [];
   const r = await editCharacter(body.id, (c) => {

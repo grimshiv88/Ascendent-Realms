@@ -62,7 +62,7 @@ import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
-import { elementPower, blockedText } from '../data/elements.mjs';
+import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
@@ -2929,9 +2929,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.gainExp(reward.exp);
       reward.coins = Math.round(reward.coins * (perkOf(game.character.cls).loot || 1)); // (more for a Treasure Seeker)
       game.gainCoins(reward.coins);
-      // now and then a Skill Stone, with a skill chosen at random
+      // now and then a Skill Stone, with a skill of your element (or none) chosen at random
       if (Math.random() < stoneChance(m.level)) {
-        const st = randomStone();
+        const st = randomStone((el) => fitsElement(game.character, el));
         reward.drops.push([st, 1]);
         floatText(ITEMS[st].name, new THREE.Vector3(m.x, m.y + m.height + 1.2, m.z), 'crit');
       }
