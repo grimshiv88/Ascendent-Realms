@@ -225,10 +225,19 @@ export function riftWhere(g) {
   const dir = DIRS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8]; // (+z is south)
   return `${(Math.hypot(dx, dz) / 1000).toFixed(1)} km ${dir} of ${t.name}`;
 }
+// the same from you, for the news ("5.1 km south of you"); nothing when your spot is not known
+export function fromYou(g, me) {
+  if (!me || !Number.isFinite(me.x) || !Number.isFinite(me.z)) return '';
+  const dx = g.x - me.x, dz = g.z - me.z, d = Math.hypot(dx, dz);
+  if (d < 60) return 'right beside you';
+  const dir = DIRS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8];
+  return `${d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`} ${dir} of you`;
+}
+const both = (g, me) => { const y = fromYou(g, me); return `${riftWhere(g)}${y ? ` (${y})` : ''}`; };
 export const timeLeft = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-export const openText = (g, now = clockNow()) => `🌀 A ${riftName(g)} has opened ${riftWhere(g)}! Inside: ${WORLDS[g.world]?.name || 'a cavern'}. Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
-export const breakText = (g) => `💥 Dungeon Break! The ${riftName(g)} ${riftWhere(g)} has broken. Its monsters are marching on ${g.townName} and reach it in ${MARCH_MINUTES} minutes. Soldiers ride out of ${g.townName} to meet them: help them, and fewer will reach the town.`;
-export const boughtText = (g, guild) => `🏴 The guild ${guild} has bought the ${riftName(g)} ${riftWhere(g)}. Only its members may go in.`;
+export const openText = (g, now = clockNow(), me = null) => `🌀 A ${riftName(g)} has opened ${both(g, me)}! Inside: ${WORLDS[g.world]?.name || 'a cavern'}. Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
+export const breakText = (g, me = null) => `💥 Dungeon Break! The ${riftName(g)} ${both(g, me)} has broken. Its monsters are marching on ${g.townName} and reach it in ${MARCH_MINUTES} minutes. Soldiers ride out of ${g.townName} to meet them: help them, and fewer will reach the town.`;
+export const boughtText = (g, guild, me = null) => `🏴 The guild ${guild} has bought the ${riftName(g)} ${both(g, me)}. Only its members may go in.`;
 export const closedText = (g, by) => `✨ The ${riftName(g)} ${riftWhere(g)} was closed${by ? ` by ${by}` : ''}.`;
 // what a clear is worth: a share of a level's EXP at the Gate's level (on top of the boss and chest)
 export const CLEAR_EXP = (ri) => 0.25 + ri * 0.05;
