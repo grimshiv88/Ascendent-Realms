@@ -2635,7 +2635,9 @@ function startGame(character) {
         onlineBtn.type = 'button'; onlineBtn.id = 'online-now'; onlineBtn.setAttribute('aria-expanded', 'false');
         onlineList = document.createElement('div');
         onlineList.id = 'online-list'; onlineList.hidden = true;
-        $('game').append(onlineBtn, onlineList);
+        // beside Find a player and Friends at the top right (it sat on the coordinates under the minimap)
+        const top = document.querySelector('#social-top');
+        if (top) { top.querySelector('.so-search').prepend(onlineBtn); top.append(onlineList); } else $('game').append(onlineBtn, onlineList);
         onlineBtn.addEventListener('click', async () => {
           onlineList.hidden = !onlineList.hidden;
           onlineBtn.setAttribute('aria-expanded', String(!onlineList.hidden));
