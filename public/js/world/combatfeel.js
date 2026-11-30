@@ -89,7 +89,7 @@ export function createCombatFeel({ scene, layer, feel }) {
   bar.innerHTML = '<span></span>';
   layer.appendChild(bar);
   const fill = bar.firstChild;
-  let shown = -1;
+  let shown = -1, fades = null;
   function useStamina(n, t) {
     if (wet) n *= WET_COST;
     if (stamina < n) return false;
@@ -99,10 +99,10 @@ export function createCombatFeel({ scene, layer, feel }) {
   function tickStamina(dt, t) {
     if (t > restAt && stamina < STAMINA_MAX) stamina = Math.min(STAMINA_MAX, stamina + STAMINA_BACK * (wet ? WET_BACK : 1) * dt);
     const v = Math.round(stamina);
-    if (v === shown) return;
-    shown = v;
+    if (v === shown && feel.staminaFade === fades) return;
+    shown = v; fades = feel.staminaFade;
     fill.style.width = `${v}%`;
-    bar.classList.toggle('full', v >= STAMINA_MAX);
+    bar.classList.toggle('full', fades && v >= STAMINA_MAX); // (hidden when full, unless Settings says always show)
     bar.classList.toggle('low', v < 25);
   }
 

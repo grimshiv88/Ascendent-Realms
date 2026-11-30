@@ -289,8 +289,9 @@ for (const [route, fn] of [['friends/request', social.request], ['friends/respon
 }
 
 // The admin board (admin.html): the owner (the accounts listed in ADMIN_EMAILS) can do everything;
-// an account the owner gave admin access to can make only the requests its permissions allow
-// (see public/js/data/staff.mjs). Checked here, on the server, for every request.
+// an account the owner gave admin access to can make only the requests its permissions allow, and
+// only if the owner also gave it the website permission (see public/js/data/staff.mjs). Checked here,
+// on the server, for every request.
 const staff = require('./staff');
 const ST = require('../public/js/data/staff.mjs');
 const adminGate = (method, route) => async (req, res, next) => {
@@ -298,9 +299,11 @@ const adminGate = (method, route) => async (req, res, next) => {
   if (!req.account) return res.status(401).json({ error: 'Please sign in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account) });
   const a = staff.access(req.account);
-  if (!staff.canBoard(a)) return res.status(403).json({ error: 'This account is not an admin.' });
+  if (!a) return res.status(403).json({ error: 'This account is not an admin.' });
   if (a.owner) return next();
   const key = `${method} ${route}`;
+  // the board itself only for those the owner gave the website to (a few buttons in the game still work)
+  if (!staff.canBoard(a) && !ST.IN_GAME_ROUTES.includes(key)) return res.status(403).json({ error: 'Only the owner can give you access to the Admin Board website.', noBoard: true });
   const body = req.body || {};
   if (!ST.allowed(a.perms, key, body)) return res.status(403).json({ error: 'Only the owner can do that (or give you permission for it).' });
   // an admin the owner made can't use their powers on the owner, on another admin, or on themselves
