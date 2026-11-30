@@ -50,9 +50,9 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
-import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
+import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
-import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
+import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -383,9 +383,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     } else {
       const T = s.theme;
-      built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 6 - 1), x, null, z));
+      built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 4 - 2), x, null, z)); // (about the camp's own level, the one on the map)
       const [x, z] = built.chief;
-      const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
+      const c = put(T.chief, campChiefLevel(s), x, null, z, { boss: true, title: `Chief of the ${s.name}` });
       c.onDeath = reward(`The chief of the ${s.name}`);
     }
   }
@@ -718,7 +718,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const cave = caveById(s.place.id);
     const kind = cave && THEMES[cave.theme].guards;
     if (!kind || !creatures || !game?.bossHome(cave.id)) return;
-    const lvl = Math.max(game.character.level, caveFloorLevel(cave));
+    const lvl = caveLevel(cave);
     s.built.guardSpots.forEach((g, i) => {
       if (i === 2 && Math.random() < 0.5) return;
       creatures.spawnAt(kind, lvl + Math.round(Math.random() * 2 - 1), g.x, g.z, { guard: { heading: g.heading }, keep: true, site: s.place.id, angry: true, title: `${KINDS[kind].name} Guard` });
@@ -946,11 +946,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- day and night ----------
   // A day of the realm is DAY_MINUTES real minutes (data/clock.mjs). The sun crosses the sky, low and
-  // golden at dawn and dusk; at night a dim moon lights the land. A mist lies low at dawn.
+  // golden at dawn and dusk; at night a bright moon lights the land, enough to see the paths and creatures by. A mist lies low at dawn.
   let night = false, daylight = 1, warm = 0, mist = 0, mistGround = null, timeShift = 0;
-  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#7f98d8');
+  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#a4b8ec');
   const HEMI_SKY = [new THREE.Color('#9db0e6'), new THREE.Color('#dfeaff'), new THREE.Color('#ffc9a0')]; // night, day, dawn and dusk
-  const HEMI_GROUND = [new THREE.Color('#3a4660'), new THREE.Color('#4a5a30')];
+  const HEMI_GROUND = [new THREE.Color('#56648a'), new THREE.Color('#4a5a30')];
   const GLOW = [new THREE.Color(0.05, 0.07, 0.12), new THREE.Color(0.16, 0.13, 0.08), new THREE.Color(0.6, 0.25, 0.06)]; // moon, high sun, low sun
   const MIST = 0.002; // the thickest the dawn mist gets (per metre, at the ground)
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
@@ -973,11 +973,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight).lerp(LOW_SUN, warm * daylight * 0.8);
     // (under the weather's clouds the sun is dimmed, and the haze no longer glows toward it)
     const air = weatherFx.look;
-    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up) * (1 - air.dim);
+    sun.intensity = (0.9 + daylight * 1.9) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = hemiBase = (1.05 - daylight * 0.25 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
-    renderer.toneMappingExposure = (0.6 + daylight * 0.4) * (1 - air.dim * 0.4);
+    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    renderer.toneMappingExposure = (0.85 + daylight * 0.15) * (1 - air.dim * 0.4);
     glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
     // some days are mistier than others (the same for everyone)
@@ -1864,9 +1864,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // what to beware of
   function downInfo(cave, rift) {
     const me = game.character.level || 1;
-    const lvl = rift ? rift.level : Math.max(me, caveFloorLevel(cave));
+    const lvl = rift ? rift.level : caveLevel(cave);
     const great = greatCave(cave), T = THEMES[cave.theme];
-    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave, lvl) : 0;
+    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave) : 0;
     const gap = lvl - me;
     const danger = Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (great ? 1 : 0) + (cave.dungeon && !rift ? 1 : 0));
     const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
@@ -1911,7 +1911,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
-    const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
+    const lvl = rift ? rift.level : caveLevel(cave); // (the cave's own level, the one on the map, whoever you are)
     const T = built.theme;
     // (a Gate's world adds monsters of its own: frost slimes on the ice, sand lizards in the desert...)
     const kinds = rift && built.world?.also.length ? [...T.kinds, ...built.world.also] : T.kinds;
@@ -1935,7 +1935,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (!game.bossHome(cave.id)) { built.openChest(); return; }
         // a Great Cavern's boss is bigger, with far more HP, and hits harder
         const G = greatCave(cave) ? GREAT : null;
-        const boss = creatures.spawnAt(T.boss, bossLevel(cave, lvl), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
+        const boss = creatures.spawnAt(T.boss, bossLevel(cave), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
         boss.onDeath = () => {
           built.unlockChest();
           game.clearCave(cave.id);
@@ -2420,9 +2420,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const bed = ok('use_farm') && crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst(), 'use_farm'];
     if (ok('use_animal')) {
-      // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+      // food it eats in your hand, on foot beside your own hungry mount: feed it that (never while you
+      // ride it: Mohammed saw "Feed your horse" all the time in the saddle)
       const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
-      if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+      if (mine && !mine.riding && !mine.coming && mine.fed < 95 && Math.hypot(mine.x - pos.x, mine.z - pos.z) < (riding.companion() ? riding.companion().reach + 1 : 3.5)) {
         return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
       }
       const stock = livestock?.useLabel();
@@ -2700,23 +2701,76 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
     floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
+    const r = creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
+    if (foe === huntOn) { if (r) preyDown(foe, c); return; } // (its own meal: nothing for you, no EXP for it)
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
-    finishHit(foe, creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt'));
+    finishHit(foe, r);
     // frost slows and then freezes, fire burns, a storm shocks (data/ailments.mjs)
     if (BREATH_FX[c.breath]) applyEffect(foe, BREATH_FX[c.breath], dmg, fxPower, c.pet.level);
   }
   const alive = (m) => m && !m.dead && m.hp > 0 && creatures.list.includes(m);
+  // ---------- a dragon or wyvern left to itself hunts when it is hungry (riding.js prowl) ----------
+  // Told to stay, or waiting on your land, it looks round its spot every HUNT_EVERY seconds for the
+  // weakest wild creature within HUNT_R metres (never above its own level), outside every safe zone:
+  // never a player, another player's pet, a farm animal, a town's folk, a boss, a royal or another
+  // great beast. It kills it, eats it where it lies (the body is gone after), and goes back to its spot.
+  const HUNT_R = 70, HUNT_EVERY = 3;
+  let huntOn = null, huntHome = null, huntT = 0, huntMeal = null;
+  function preyFor(c) {
+    let best = null, bestS = Infinity;
+    for (const m of creatures.list) {
+      const k = m.kind;
+      if (m.dead || m.hp <= 0 || m.level > c.pet.level || m.farm || m.pen || m.practice || m.friend || m.ghost || m.wb || m.noHit
+        || m.boss || m.chief || m.depth || m.tamed || m.fedT > 0 || m.inZone || k.royal || k.beast || k.sea) continue;
+      const d = Math.hypot(m.x - huntHome.x, m.z - huntHome.z);
+      if (d > HUNT_R) continue;
+      const score = (m.level / Math.max(1, c.pet.level)) * 40 + d; // (the weakest first, then the nearest)
+      if (score < bestS && !safeZoneAt(m.x, m.z)) { bestS = score; best = m; }
+    }
+    return best;
+  }
+  function preyDown(m, c) {
+    huntOn = null; huntMeal = m;
+    const fill = Math.round(Math.max(15, Math.min(60, 15 + (m.height || 1) * 20)));
+    riding.eat(fill);
+    floatText('Eating…', petTop(c), 'note');
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and eats it`, 'note');
+  }
+  // What it hunts now (a foe for dragonFight), 'busy' while it eats or goes back to its spot, or null
+  function huntStep(dt, c) {
+    const rec = c.pet, left = rec.order === 'stay' || rec.at?.x != null;
+    if (!c.beast || !left) { huntOn = null; huntHome = null; return null; }
+    if (riding.eating) { riding.setGoal(null); return 'busy'; }
+    if (huntMeal) { const meal = huntMeal; huntMeal = null; creatures.removeWhere((q) => q === meal); }
+    if (huntOn && (!alive(huntOn) || Math.hypot(huntOn.x - huntHome.x, huntOn.z - huntHome.z) > HUNT_R + 30)) huntOn = null; // (gone, or ran too far)
+    if (!huntOn && (huntT -= dt) <= 0) {
+      huntT = HUNT_EVERY;
+      const st = petStats(c.item, rec);
+      if (riding.prowl() && (rec.hp ?? st.maxHp) > st.maxHp * 0.6) {
+        huntHome ??= rec.at?.x != null ? { x: rec.at.x, z: rec.at.z } : { x: c.x, z: c.z };
+        huntOn = preyFor(c);
+      }
+    }
+    if (huntOn) return huntOn;
+    if (huntHome) {
+      if (Math.hypot(c.x - huntHome.x, c.z - huntHome.z) > 3) { riding.setGoal({ x: huntHome.x, z: huntHome.z, r: 2, air: 0, hunt: true }); return 'busy'; }
+      huntHome = null;
+    }
+    return null;
+  }
   const foesNear = (c, r, not) => creatures.list.filter((o) => o !== not && alive(o) && !o.farm && (!o.kind.animal || o.kind.aggressive) && Math.hypot(o.x - c.x, o.z - c.z) - o.radius < r);
   function dragonFight(dt) {
     dragonCd -= dt;
     if (petDown) { petDown.t -= dt; if (petDown.t <= 0) losePet(); return; }
     const c = riding?.fighter();
-    if (!c) return;
-    if (c.riding) { riding.setGoal(null); return; }
+    if (!c || c.riding) { huntOn = null; huntHome = null; if (c) riding.setGoal(null); return; }
     const rec = c.pet, has = (id) => rec.skills.includes(id);
     if (sicOn && (!alive(sicOn) || Math.hypot(sicOn.x - pos.x, sicOn.z - pos.z) > 120)) sicOn = null;
     if (lastFoe && (!alive(lastFoe.m) || clock.elapsedTime - lastFoe.at > 25 || Math.hypot(lastFoe.m.x - pos.x, lastFoe.m.z - pos.z) > 60)) lastFoe = null;
-    const foe = sicOn || (rec.order === 'fight' && lastFoe?.m) || null;
+    let foe = sicOn || (rec.order === 'fight' && lastFoe?.m) || null;
+    if (foe) huntOn = null;
+    else { const h = huntStep(dt, c); if (h === 'busy') return; foe = h; }
+    const hunting = !!foe && foe === huntOn;
     if (!foe || dead) {
       // (one waiting on your land keeps to its place there)
       riding.setGoal(rec.at?.x != null ? { x: rec.at.x, z: rec.at.z, r: 2, air: 0 } : null);
@@ -2730,18 +2784,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     petCalm = 0; petSweep -= dt; petRoar -= dt;
     const reach = c.breath ? Math.max(9, c.len * 0.7) : c.reach + (foe.radius || 1);
     const foeAir = foe.air || 0;
-    riding.setGoal({ x: foe.x, z: foe.z, r: reach - 1, air: foeAir > 4 ? foeAir : undefined });
+    riding.setGoal({ x: foe.x, z: foe.z, r: reach - 1, air: foeAir > 4 ? foeAir : undefined, hunt: hunting });
     const d = Math.hypot(foe.x - c.x, foe.z - c.z);
     if (d > reach + 2 || Math.abs((foe.y + foe.height * 0.5) - (c.y + 2)) > 25) return;
     if (dragonCd <= 0) {
       dragonCd = c.breath ? 2.2 : 1.4;
       riding.breathe(() => ({ x: foe.x, y: foe.y + foe.height * 0.5, z: foe.z }), 1.2);
-      const also = has('trample') ? foesNear(c, 3, foe) : [];
+      const also = has('trample') && !hunting ? foesNear(c, 3, foe) : [];
       dragonHit(foe, c);
       for (const o of also) dragonHit(o, c, 0.6);
     }
-    if (has('tail_sweep') && petSweep <= 0) { petSweep = 8; for (const o of foesNear(c, c.len * 0.6, null)) dragonHit(o, c, 0.7); }
-    if (has('roar') && petRoar <= 0) {
+    if (has('tail_sweep') && petSweep <= 0 && !hunting) { petSweep = 8; for (const o of foesNear(c, c.len * 0.6, null)) dragonHit(o, c, 0.7); }
+    if (has('roar') && petRoar <= 0 && !hunting) {
       petRoar = 20;
       floatText('ROAR!', petTop(c), 'crit');
       for (const o of foesNear(c, 15, null)) if (!o.kind.beast && !o.boss) o.stun = Math.max(o.stun || 0, 2);
@@ -2830,7 +2884,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function petList() {
     return MOUNT_ITEMS.filter((item) => game.has(item)).map((item) => {
       const rec = petOf(game.character, item), m = out(item);
-      return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
+      return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', doing: m?.doing || null, left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
   // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
