@@ -44,7 +44,7 @@ export function homeMark(ctx, x, y, s = 8) {
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
-// Your family's house (where you were born, and where your Makers live): set once your character
+// Your family's house (where you were born, and where your parents live): set once your character
 // is known (main.js), drawn on the world map, the minimap and the compass bar as "Home"
 let FAMILY = null;
 export function setFamilyHome(spot) { FAMILY = spot || null; }

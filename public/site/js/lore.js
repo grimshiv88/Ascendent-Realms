@@ -34,7 +34,7 @@ export const PEOPLE = [
   ['banker', 'Banker', 'The Bank of the Realm', 'Keeps your coins safe, changes money between the lands\' own notes, gives halal loans with nothing added on top, and buys oil.'],
   ['estate_agent', 'Real Estate agent', 'The Real Estate office', 'Sells and rents the houses of the city, from shacks in the Dump to manors on the noble rings.'],
   ['teacher', 'Academy teacher', 'The Academy', 'Teaches the children of the city. Training on a school\'s mat raises a child\'s odds of that class at the Ceremony of Revealing.'],
-  ['parents', 'Your Makers', 'Your family\'s house', 'Every character is a Construct, built by two Makers of the townsfolk. Their jobs lean a young Construct towards a class, and they hope for a visit now and then.'],
+  ['parents', 'Your parents', 'Your family\'s house', 'Every character is a Construct, born to two parents of the townsfolk, who made it together. Their jobs lean a young Construct towards a class, and they hope for a visit now and then.'],
   ['stallholder', 'Stallholders and shopkeepers', 'Markets and shop streets', 'The townsfolk who keep the realm\'s shops and stalls. They buy as well as sell, though for less than the price on the shelf.'],
   ['townsfolk', 'Townsfolk', 'Every city and village', 'The people who live in the cities: shoppers, idlers and children at play. Stop beside one and they have a word for you.'],
 ];

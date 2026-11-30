@@ -132,17 +132,17 @@ function buildSteps(character, T) {
     ? 'Drag on the <b>right half</b> of the screen to turn. Pinch to zoom.'
     : 'Click the game once, then move the mouse to look around. Scroll to zoom.';
   const steps = [
-    { id: 'hello', title: 'Welcome', text: `${child ? 'You were just built by a family of Makers in this city. Your frame is 4 years old.' : 'Welcome to the realm.'} This guide shows you the basics and where the important places are.`, when: 'next', button: 'Start' },
+    { id: 'hello', title: 'Welcome', text: `${child ? 'You were just born to a family in this city, made by your two parents. Your frame is 4 years old.' : 'Welcome to the realm.'} This guide shows you the basics and where the important places are.`, when: 'next', button: 'Start' },
     { id: 'move', title: 'Walking', text: `${move} Take a few steps now.`, when: 'moved' },
     { id: 'look', title: 'Looking around', text: look, when: 'next' },
   ];
-  if (child && T?.home) steps.push({ id: 'parents', title: 'Your Makers', text: `Your Makers are by your front door. Walk up to one and press ${key('interact')} to talk. Visit them often.`, target: T.home, label: 'Your home', when: { event: 'npc', test: (d) => d?.kind === 'parent' && d.mine } });
+  if (child && T?.home) steps.push({ id: 'parents', title: 'Your parents', text: `Your parents are by your front door. Walk up to one and press ${key('interact')} to talk. Visit them often.`, target: T.home, label: 'Your home', when: { event: 'npc', test: (d) => d?.kind === 'parent' && d.mine } });
   if (child && T?.academy) steps.push({ id: 'academies', title: `${ACADEMIES.length} Academies to choose from`, map: 'academies', target: T.academy, label: 'Academy Street', button: 'Got it', when: { near: 25 },
     text: `On <b>Academy Street</b> there are <b>${ACADEMIES.length} Academies side by side</b> (in gold on the map below; you are the red arrow), one for each way of life: ${ACADEMIES.map((a) => `${SCHOOLS[a.school].icon} ${esc(SCHOOLS[a.school].academy.replace(/^Academy of (the )?/, '').replace(/'? Academy$/, ''))}`).join(', ')}. Pick one, go in and register at the counter (${key('interact')}).` });
   steps.push(
     { id: 'status', title: 'Your Status', text: `Press ${key('status')} (or ☰ then Status) to see your level, HP, SP and stats.`, point: '.menu-btn', when: { panel: 'status' } },
     { id: 'bars', title: 'Your bars', text: '<b>HP</b> is health, <b>SP</b> is for skills, <b>Fatigue</b> means sleep soon, <b>Energy</b> means charge up soon, and <b>EXP</b> fills up to level you up.', point: '.hud-card', when: 'next' },
-    { id: 'bag', title: 'Your Bag', text: `Press ${key('bag')} to open your Bag. ${child ? 'Your Makers packed you energy cells: tap one to use it when your Energy runs low.' : 'Tap an item to use it or wear it.'}`, point: '.menu-btn', when: { panel: 'bag' } },
+    { id: 'bag', title: 'Your Bag', text: `Press ${key('bag')} to open your Bag. ${child ? 'Your parents packed you energy cells: tap one to use it when your Energy runs low.' : 'Tap an item to use it or wear it.'}`, point: '.menu-btn', when: { panel: 'bag' } },
     { id: 'map', title: 'The map', text: `Tap the little map, or press ${key('map')}, for the world map. Zoom in on a city to see every building by name.`, point: '#minimap', when: { panel: 'map' } },
   );
   if (T?.butcher) steps.push({ id: 'butcher', title: 'The Salvager', map: 'butcher', target: T.butcher, label: 'Salvager', button: 'Got it', when: { near: 8 },

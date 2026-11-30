@@ -382,7 +382,7 @@ async function saveProgress(accountId, p) {
   const questNext = int(p.questNext ?? 0, 0, 1e15) ?? 0;
   const questDay = p.questDay && int(p.questDay.day, 0, 1e9) !== null && int(p.questDay.n, 0, 100) !== null ? { day: p.questDay.day, n: p.questDay.n } : null;
   const room = p.room && int(p.room.until, 0, 1e15) !== null ? { until: p.room.until, n: int(p.room.n ?? 1, 1, 3) ?? 1 } : null;
-  // visiting your Makers (play time of the last visit), and whether you once left them unvisited
+  // visiting your parents (play time of the last visit), and whether you once left them unvisited
   const visitPlay = int(p.visitPlay ?? 0, 0, 1e15) ?? 0;
   const neglect = p.neglect === true || character.neglect === true; // once a sinner, always (this life)
   // lives only ever go down; an undying character (level 250+) can be renewed younger after old age

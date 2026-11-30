@@ -270,9 +270,9 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
             ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
             ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
             ${row('Social class', socialText(c))}
-            ${(c.child?.family || c.family) ? row('Makers', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', gone dark'})</small>`).join(', ')) : ''}
-            ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit Makers', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
-            ${c.neglect ? row('Soul', 'Sinner <small>(left Makers unvisited)</small>') : ''}
+            ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', gone dark'})</small>`).join(', ')) : ''}
+            ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
+            ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
             ${passRows(c, perks)}
           </dl>
         </section>

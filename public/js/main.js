@@ -434,7 +434,7 @@ function startGame(character) {
       if (type === 'element-swaps') tellSwaps(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
-      if (type === 'neglect') showArea('You have not visited your Makers for too long. You are now counted a sinner in this life.');
+      if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
         const sp = SPELLS[data.id];
@@ -2294,8 +2294,9 @@ function startGame(character) {
       drawPanel(); return;
     }
     if ((v = t('data-smelt')) != null) {
-      const n = game.smelt(ui.forgeAt, v === 'all');
-      ui.smithMsg = n ? `Smelted ${n} Steel Ingot${n > 1 ? 's' : ''}.` : 'You need 2 Iron Ore and a bundle of Firewood for each ingot.';
+      const scrap = v.startsWith('scrap');
+      const n = game.smelt(ui.forgeAt, v.endsWith('all'), scrap);
+      ui.smithMsg = n ? `Smelted ${n} Steel Ingot${n > 1 ? 's' : ''}.` : `You need ${scrap ? '4 Scrap Metal' : '2 Iron Ore'} and a bundle of Firewood for each ingot.`;
       drawPanel(); return;
     }
     if (t('data-order-place') != null) {
@@ -2538,7 +2539,7 @@ function startGame(character) {
       if (type === 'npc') {
         const job = PARENT_JOBS[data.job]?.name;
         const line = data.kind === 'parent'
-          ? (data.mine ? (isChild(character) ? `${data.name}, your Maker (${job}): "Off to Academy Street with you! Pick the Academy of the class you want, register, and work hard."` : `${data.name}, your Maker (${job}): "We are proud of you. Come home safe."`) : `${data.name} (${job}): "Good day to you."`)
+          ? (data.mine ? (isChild(character) ? `${data.name}, your parent (${job}): "Off to Academy Street with you! Pick the Academy of the class you want, register, and work hard."` : `${data.name}, your parent (${job}): "We are proud of you. Come home safe."`) : `${data.name} (${job}): "Good day to you."`)
           : data.kind === 'teacher' ? `${data.name}, teacher of the ${SCHOOLS[data.school].name}: "${isChild(character) ? (character.child.school === data.school ? 'Stand here with me and practise. Every minute counts, and soon you will learn our techniques.' : 'Is this your school? Choose it at the Academy, then come and train with me.') : 'You have grown well. Come back and teach the little ones some day.'}"`
           : data.kind === 'child' ? `${data.name}: "Want to play? Catch me if you can!"`
           : data.kind === 'shopper' ? `${data.name}: "Busy market today. The cells here are fresh off the charger."`

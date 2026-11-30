@@ -486,13 +486,15 @@ export function tickAnimalOil(m) {
 
 // a wreck that can still be stripped (E beside it)
 export const canHarvest = (m) => !!(m.death && m.death.corpse && !m.death.harvested && m.death.t > 1 && m.body.visible);
-// what you get from stripping a wreck: frame struts and hide (a burnt or ruined one gives nothing)
+// what you get from stripping a wreck: Scrap Metal (more from a bigger or stronger one), frame
+// struts and skin; a slime's gives gel and a little scrap
 export function harvest(m) {
   if (!canHarvest(m)) return null;
   m.death.harvested = true;
   const big = Math.max(1, Math.round((m.height || 1.5) / 1.2));
-  const out = [['monster_bone', 1 + Math.floor(Math.random() * 2) * big], ['monster_hide', big]];
-  if (m.body.userData.rig?.core) return [['slime_gel', 2 + big]];
+  const scrap = big + Math.min(5, Math.floor((m.level || 1) / 100));
+  const out = [['scrap_metal', scrap], ['monster_bone', 1 + Math.floor(Math.random() * 2) * big], ['monster_hide', big]];
+  if (m.body.userData.rig?.core) return [['slime_gel', 2 + big], ['scrap_metal', 1]];
   return out;
 }
 

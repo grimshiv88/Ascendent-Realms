@@ -215,12 +215,14 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (hide > 0) out.push(['animal_hide', hide]);
     if (a.fang && !trophy) out.push(['animal_fang', a.fang]);
     if (a.shape === 'bird') out.push(['feather', trophy === 'paws' ? 1 : 2]);
+    // the frame itself: Scrap Metal, more from a bigger animal (a Blacksmith smelts it into steel)
+    out.push(['scrap_metal', Math.max(1, Math.round(a.len || 1))]);
     return out;
   }
   function cut(m = offered) {
     if (!m || !canHarvest(m)) return;
     const b = blade();
-    if (!b) { say('You need a blade to cut it up: a Hunting Knife, or a sword, dagger or axe in your hand', 'hurt'); return; }
+    if (!b) { say('You need a blade to strip it: a Salvage Knife, or a sword, dagger or axe in your hand', 'hurt'); return; }
     const a = m.kind.animal, grow = m.grow || 1;
     if (m === dragging) dragging = null;
     m.death.harvested = true; offered = null;
