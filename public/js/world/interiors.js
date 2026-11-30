@@ -5,21 +5,27 @@
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
 import { DEPTHS_X } from '../data/world-layout.mjs';
-import { MEETING_ROOMS, CASTLE_ROOMS, GUILD_ROOMS } from '../data/interiors.mjs';
+import { MEETING_ROOMS, GUILD_ROOMS } from '../data/interiors.mjs';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
+import { bakeCharacter } from '../characters/crowd.js';
+import { wearGear } from '../characters/gear.js';
+import { mergeStill } from './merge.js';
+import { buildCastleHalls } from './castlehalls.js';
+import * as CASTLE from '../data/castleplan.mjs';
 import { textTexture } from './spawn.js';
 import { buildWork, WORKER_Z } from './work.js';
 
 // where the insides are laid out: past the caves, one at a time
 const OX = DEPTHS_X + 150000, OZ = 0;
 const UP = 4.5; // the Guild Hall's upper floor
-const CASTLE_UP = 5; // the castle's gallery over the reception
 const TAVERN_UP = 8.6; // how deep the tavern's upstairs (landing and bedrooms) is
 const SEAT_H = 0.48;
 const STEPS = 15; // steps on a staircase
 
-// [width, depth, ceiling] of each kind of room (the Guild Hall's ground floor)
-const SIZES = { rest: [18, 16, 7], castle: [30, 34, 12], guild: [36, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
+// [width, depth, ceiling] of each kind of room (the Guild Hall's ground floor). Every building is
+// far roomier inside than its walls outside: a shop that is a small house on the street is a wide,
+// high room within. (The castle is laid out by its own plan: data/castleplan.mjs.)
+const SIZES = { rest: [18, 16, 7], castle: [48, 34, 20], guild: [36, 20, 9], tavern: [24, 19, 8], potions: [17, 14, 6], smith: [19, 16, 6.5], armoury: [19, 15, 6.5], tailor: [17, 14, 6], jobs: [18, 15, 6], food: [22, 16, 6], academy: [21, 18, 7] };
 export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { rest: 'rest', castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
 // an Academy's training floor: a mat on the left, with the teacher beside it (local x, z)
 const MAT = { x: -3.6, z: 5.6, r: 2.6 };
@@ -47,28 +53,34 @@ export function buildInterior(shop) {
   let practice = null; // an Academy's practice monster (see practice.js)
   const mats = [];
   const mat = (color, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra }); mats.push(m); return m; };
+  // the still pieces (walls, floors, furniture) are gathered apart and joined into a few meshes at
+  // the end: far fewer things to draw, and no hairline cracks where two pieces of wall meet
+  const into = new THREE.Group();
+  g.add(into);
   const box = (w, h, d, m, x, y, z, ry = 0) => {
     const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     o.position.set(x, y + h / 2, z); o.rotation.y = ry;
     o.castShadow = true; o.receiveShadow = true;
-    g.add(o);
+    into.add(o);
     return o;
   };
   const cyl = (r1, r2, h, m, x, y, z, n = 16) => {
     const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, n), m);
     o.position.set(x, y + h / 2, z);
     o.castShadow = true; o.receiveShadow = true;
-    g.add(o);
+    into.add(o);
     return o;
   };
-  // something solid at a spot inside (local coordinates)
-  const block = (x, z, r, y = 0, height = 3) => solid.push({ x: OX + x, z: OZ + z, r, y, kind: 'wall', height });
+  // something solid at a spot inside (local coordinates). `extra.rail`: a railing, which stops you
+  // but not the camera (you see through it)
+  const block = (x, z, r, y = 0, height = 3, extra = null) => solid.push({ x: OX + x, z: OZ + z, r, y, kind: 'wall', height, ...extra });
 
-  const wood = mat('#6b4a2e'), darkWood = mat('#3f2a1a'), plaster = mat(kind === 'smith' ? '#7a7068' : '#d8ccb0'), floorMat = mat(kind === 'smith' ? '#5a5652' : '#8a6440');
+  const wood = mat('#6b4a2e'), darkWood = mat('#3f2a1a'), wallMat = mat(kind === 'smith' ? '#7a7068' : kind === 'castle' ? '#e4d9c2' : '#d8ccb0'), floorMat = mat(kind === 'smith' ? '#5a5652' : '#8a6440');
   const stone = mat('#8f8676'), cloth = mat('#7a2a24'), brass = mat('#c8a040', { metalness: 0.8, roughness: 0.35 });
 
-  // a wall from (x0, z0) to (x1, z1) at floor y, with gaps [from, to, floor of the gap] measured along it
-  function wall(x0, z0, x1, z1, y, h, gaps = []) {
+  // a wall from (x0, z0) to (x1, z1) at floor y, with gaps [from, to, floor of the gap, its top]
+  // measured along it
+  function wall(x0, z0, x1, z1, y, h, gaps = [], plaster = wallMat) {
     const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
     const cuts = [[0, 0], ...gaps.sort((a, b) => a[0] - b[0]), [len, len]];
     for (let i = 0; i < cuts.length - 1; i++) {
@@ -78,11 +90,12 @@ export function buildInterior(shop) {
       box(b - a, h, 0.3, plaster, x0 + ux * m, y, z0 + uz * m, Math.atan2(-uz, ux));
       for (let s = a + 0.3; s < b; s += 0.8) block(x0 + ux * s, z0 + uz * s, 0.45, y, h);
     }
-    // a lintel over each gap
-    for (const [a, b, base = 0] of gaps) {
-      const top = base + 2.6;
-      if (h - top > 0.2) box(b - a, h - top, 0.3, plaster, x0 + ux * (a + b) / 2, y + top, z0 + uz * (a + b) / 2, Math.atan2(-uz, ux));
-      if (base > 0) box(b - a, base, 0.3, plaster, x0 + ux * (a + b) / 2, y, z0 + uz * (a + b) / 2, Math.atan2(-uz, ux));
+    // a lintel over each gap. It reaches a finger's width into the wall either side and stands a
+    // hair proud of it: laid flush and edge to edge, the ends of the pieces showed through the
+    // wall's face as a dotted line up from each corner of every doorway
+    for (const [a, b, base = 0, top = base + 2.6] of gaps) {
+      if (h - top > 0.2) box(b - a + 0.06, h - top, 0.32, plaster, x0 + ux * (a + b) / 2, y + top, z0 + uz * (a + b) / 2, Math.atan2(-uz, ux));
+      if (base > 0) box(b - a + 0.06, base, 0.32, plaster, x0 + ux * (a + b) / 2, y, z0 + uz * (a + b) / 2, Math.atan2(-uz, ux));
     }
   }
   // a single wooden door in a doorway along x, hinged on its left, swinging in (towards +z) while
@@ -91,37 +104,54 @@ export function buildInterior(shop) {
   function swingDoor(x, y, z, w) {
     const hinge = new THREE.Group();
     hinge.position.set(x - w / 2, y, z);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(w, 2.5, 0.07), wood);
-    leaf.position.set(w / 2, 1.25, 0);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(w, 2.54, 0.07), wood);
+    leaf.position.set(w / 2, 1.27, 0);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), brass);
     knob.position.set(w - 0.15, 1.1, -0.06);
     for (const by of [0.45, 2.05]) { const band = new THREE.Mesh(new THREE.BoxGeometry(w - 0.05, 0.06, 0.09), darkWood); band.position.set(w / 2, by, 0); hinge.add(band); }
     hinge.add(leaf, knob);
     g.add(hinge);
     swings.push({ hinge, x: x, y, z, open: 0 });
+    // its frame: a post each side and a head over it, so the door meets the wall all round
+    for (const sx of [-1, 1]) box(0.12, 2.6, 0.36, darkWood, x + sx * (w / 2 + 0.05), y, z);
+    box(w + 0.22, 0.12, 0.36, darkWood, x, y + 2.55, z);
+  }
+  // a name board on a wall: gilt-edged dark wood with the name on it, facing `ry` (0: towards +z)
+  function plaque(text, x, y, z, ry = Math.PI, w = 2.6) {
+    const h = (w * 192) / 1024 + 0.1, nx = Math.sin(ry), nz = Math.cos(ry);
+    // (the board stands well proud of its wall: nearer to it, the two flickered from across a big room)
+    box(w + 0.14, h + 0.14, 0.12, brass, x + nx * 0.02, y - h / 2 - 0.07, z + nz * 0.02, ry);
+    box(w, h, 0.12, darkWood, x + nx * 0.05, y - h / 2, z + nz * 0.05, ry);
+    const words = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, ((w - 0.1) * 192) / 1024), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true }));
+    words.position.set(x + nx * 0.12, y, z + nz * 0.12);
+    words.rotation.y = ry;
+    g.add(words);
   }
   function floor(x0, x1, z0, z1, y, m = floorMat) {
     const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m);
     f.rotation.x = -Math.PI / 2;
     f.position.set((x0 + x1) / 2, y + 0.01, (z0 + z1) / 2);
     f.receiveShadow = true;
-    g.add(f);
+    into.add(f);
   }
   function ceiling(x0, x1, z0, z1, y) {
     const c = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat('#4a3a2a'));
     c.rotation.x = Math.PI / 2;
     c.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-    g.add(c);
+    into.add(c);
     for (let x = x0 + 2; x < x1; x += 3) box(0.3, 0.35, z1 - z0, darkWood, x, y - 0.35, (z0 + z1) / 2);
   }
-  function lamp(x, y, z, power = 18) {
-    const l = new GlowLight('#ffc878', power, 18, 1.4);
+  // a lamp: its light reaches `reach` metres (`bare`: only the light, with no globe drawn)
+  const globeMat = mat('#ffe0a0', { emissive: '#ffb050', emissiveIntensity: 2 });
+  function lamp(x, y, z, power = 18, reach = 18, bare = false) {
+    const l = new GlowLight('#ffc878', power, reach, 1.4);
     l.position.set(x, y, z);
     g.add(l);
     lights.push(l);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mat('#ffe0a0', { emissive: '#ffb050', emissiveIntensity: 2 }));
+    if (bare) return;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), globeMat);
     glow.position.set(x, y, z);
-    g.add(glow);
+    into.add(glow);
   }
   // a chandelier of candles hanging from the beams
   function chandelier(x, y, z) {
@@ -154,9 +184,46 @@ export function buildInterior(shop) {
     c.position.set(x, y, z);
     c.rotation.y = facing;
     c.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.add(c);
+    into.add(c);
     seats.push({ x: OX + x, z: OZ + z, y, heading: facing });
     block(x, z, 0.28, y, 1); // solid: you walk round it (E to sit)
+  }
+  // People of the house who stand at their posts (the castle's guards, maids and butler). Each is
+  // built only when you can see where they stand, one at a time, and joined into a few meshes.
+  // `act(body, t)`: what they do besides standing; `area`: the part of the building they are in.
+  const staff = [], STAFF_FAR = 40; // (each is as costly to draw as a townsperson: only those near are)
+  function person({ race, look = {}, gear = null, x, y = 0, z, face = 0, area = null, title = null, act = null }) {
+    staff.push({ race, look, gear, x, y, z, face, area, title, act, body: null });
+    block(x, z, 0.35, y, 1.8);
+  }
+  function buildStaff(p) {
+    const body = buildCharacter({ race: p.race, form: 'humanoid', look: p.look });
+    if (p.gear) wearGear(body, p.gear);
+    bakeCharacter(body);
+    body.position.set(p.x, p.y, p.z);
+    body.rotation.y = p.face;
+    body.userData.at = { x: p.x, z: p.z };
+    if (p.title) {
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(p.title), transparent: true, depthWrite: false }));
+      tag.scale.set(1.9, 0.36, 1);
+      tag.position.y = (body.userData.height || 1.8) + 0.4;
+      body.add(tag);
+    }
+    g.add(body);
+    p.body = body;
+  }
+  let staffAt = 0;
+  function staffUpdate(t, you) {
+    const from = you ? CASTLE.areaOf(CASTLE.zoneAt(you.x - OX, you.z - OZ, you.y)) : null;
+    for (const p of staff) {
+      const seen = !!from && CASTLE.seesArea(from, p.area) && Math.hypot(you.x - OX - p.x, you.z - OZ - p.z) < STAFF_FAR;
+      if (seen && !p.body && t >= staffAt) { staffAt = t + 0.12; buildStaff(p); }
+      if (!p.body) continue;
+      p.body.visible = seen;
+      if (!seen) continue;
+      animateCharacter(p.body, t, 0);
+      p.act?.(p.body, t);
+    }
   }
   // the counter where the keeper stands, and the keeper
   let counter = null;
@@ -181,11 +248,7 @@ export function buildInterior(shop) {
       people.pop();
       workers.push({ station, body: keeper });
     }
-    // the sign on the wall behind
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(W - 2, 7), 1), new THREE.MeshBasicMaterial({ map: textTexture(label), transparent: true }));
-    sign.position.set(x, 3.1, D - 0.2);
-    sign.rotation.y = Math.PI;
-    g.add(sign);
+    plaque(label, x, 3.3, D - 0.19, Math.PI, Math.min(W - 2, 5)); // its name on the wall behind
     counter = { x: OX + x, z: OZ + z - 0.9, y: 0 };
   }
   function shelf(x, z, ry, colors) {
@@ -234,19 +297,23 @@ export function buildInterior(shop) {
   }
 
   // ---------- the ground floor: walls, floor, ceiling and the door you came in by ----------
-  floor(-W / 2, W / 2, 0, D, 0);
-  wall(-W / 2, 0, W / 2, 0, 0, H, [[W / 2 - 1, W / 2 + 1]]); // front, with the door
-  wall(-W / 2, 0, -W / 2, D, 0, H);
-  wall(W / 2, 0, W / 2, D, 0, H);
+  // (the castle lays out its own: you come in by the gate of its ward, see castlehalls.js)
+  const doorZ = kind === 'castle' ? CASTLE.GATE_Z : 0;
+  if (kind !== 'castle') {
+    floor(-W / 2, W / 2, 0, D, 0);
+    wall(-W / 2, 0, W / 2, 0, 0, H, [[W / 2 - 1, W / 2 + 1, 0, 2.75]]); // front, with the door
+    wall(-W / 2, 0, -W / 2, D, 0, H);
+    wall(W / 2, 0, W / 2, D, 0, H);
+  }
   // the way out: a wooden door frame with two doors that swing open as you come to them, and the
   // daylight beyond
   const light = new THREE.Mesh(new THREE.PlaneGeometry(2, 2.6), new THREE.MeshStandardMaterial({ color: '#d8c8a0', emissive: '#e8d4a0', emissiveIntensity: 0.55 }));
-  light.position.set(0, 1.3, -0.12);
+  light.position.set(0, 1.3, doorZ - 0.12);
   g.add(light);
-  box(0.18, 2.75, 0.36, darkWood, -1.09, 0, 0); box(0.18, 2.75, 0.36, darkWood, 1.09, 0, 0); box(2.36, 0.2, 0.36, darkWood, 0, 2.6, 0);
+  box(0.18, 2.75, 0.36, darkWood, -1.09, 0, doorZ); box(0.18, 2.75, 0.36, darkWood, 1.09, 0, doorZ); box(2.36, 0.2, 0.36, darkWood, 0, 2.6, doorZ);
   const leaves = [-1, 1].map((side) => {
     const hinge = new THREE.Group();
-    hinge.position.set(side * 1, 0, 0.05);
+    hinge.position.set(side * 1, 0, doorZ + 0.05);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 2.55, 0.08), wood);
     leaf.position.set(-side * 0.5, 1.28, 0);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 12), brass);
@@ -256,8 +323,8 @@ export function buildInterior(shop) {
     g.add(hinge);
     return { hinge, side, open: 0 };
   });
-  const exit = { x: OX, z: OZ + 0.4 };
-  const start = { x: OX, z: OZ + (kind === 'castle' ? 2.2 : 3.6), heading: 0 }; // (in the castle, just short of the grand staircase)
+  const exit = { x: OX, z: OZ + doorZ + 0.4 };
+  const start = { x: OX, z: OZ + doorZ + 3.6, heading: 0 };
 
   let ramp = null;
   if (kind === 'guild') {
@@ -280,8 +347,8 @@ export function buildInterior(shop) {
     const glassMat = mat('#bfe4ff', { transparent: true, opacity: 0.22, metalness: 0.4, roughness: 0.05 });
     const glass = box(4, 2.6, 0.06, glassMat, -10, 0, 16.5);
     glass.castShadow = false;
-    box(4, 0.9, 0.3, plaster, -10, 0, 16.5);              // the sill under the glass
-    box(4, H - 2.6, 0.3, plaster, -10, 2.6, 16.5);        // and the wall over it
+    box(4, 0.9, 0.3, wallMat, -10, 0, 16.5);              // the sill under the glass
+    box(4, H - 2.6, 0.3, wallMat, -10, 2.6, 16.5);        // and the wall over it
     for (let x = -11.7; x <= -8.2; x += 0.8) block(x, 16.5, 0.45, 0, H);
     // the crystal board: a slab of crystal on a stone stand, glowing where the hand goes
     cyl(0.3, 0.4, 1.0, stone, -10, 0, 15.2, 10);
@@ -304,7 +371,7 @@ export function buildInterior(shop) {
     people.push(assessor);
     lamp(-10, H - 0.8, 13);
     lamp(-7, H - 0.8, 14, 10);
-    const sign = (text, x, z, turn = Math.PI / 2) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true })); pl.position.set(x, 2.85, z); pl.rotation.y = turn; g.add(pl); };
+    const sign = (text, x, z, turn = Math.PI / 2) => plaque(text, x, 3.05, z, turn, 2.4);
     sign('Assessment Room', -5.83, 9.2);   // over the way into the hallway, seen from the hall
     sign('Assessment Room', -7.83, 13.8);  // over the room's door, seen from the hallway
     nooks.push({ x0: OX - 8, x1: OX - 6, z0: OZ + 8, z1: OZ + D }, { x0: OX - 12, x1: OX - 8, z0: OZ + 8, z1: OZ + D }, { x0: OX - W / 2, x1: OX - 12, z0: OZ + 8, z1: OZ + D });
@@ -331,7 +398,7 @@ export function buildInterior(shop) {
       box(ramp.x1 - ramp.x0, ((i + 1) / steps) * UP, (ramp.z1 - ramp.z0) / steps, wood, (ramp.x0 + ramp.x1) / 2, 0, z);
     }
     // a rail on the open side of the stairs
-    for (let z = ramp.z0 + 0.6; z < ramp.z1; z += 0.8) block(ramp.x0 - 0.25, z, 0.4, 0, 6);
+    for (let z = ramp.z0 + 0.6; z < ramp.z1; z += 0.8) block(ramp.x0 - 0.25, z, 0.4, 0, 6, { rail: true });
     // the handrail: a sloped rail along the stairs on posts, a metre above each step
     {
       const run = ramp.z1 - ramp.z0, L = Math.hypot(run, UP);
@@ -359,10 +426,7 @@ export function buildInterior(shop) {
       table(cx, cz, UP, 0.95, 6);
       swingDoor(cx, UP, Z1, 1.4);
       lamp(cx, UP + 3.2, cz, 14);
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.5), new THREE.MeshBasicMaterial({ map: textTexture(room.name), transparent: true }));
-      plate.position.set(cx, UP + 3.1, Z1 - 0.2);
-      plate.rotation.y = Math.PI;
-      g.add(plate);
+      plaque(room.name, cx, UP + 3.2, Z1 - 0.19, Math.PI, 2.4);
       rooms.push({ ...room, x0: OX + x0, x1: OX + x1, z0: OZ + Z1, z1: OZ + Z2, door: { x: OX + cx, z: OZ + Z1 - 1.2 } });
     });
     lamp(0, UP + 3.2, D + 1.7, 14);
@@ -372,85 +436,8 @@ export function buildInterior(shop) {
     // banners on the side walls
     for (const z of [5, 12]) for (const s of [-1, 1]) box(0.05, 3, 1.4, cloth, s * (W / 2 - 0.2), 3.5, z);
   } else if (kind === 'castle') {
-    // ---------- the Emperors' Castle ----------
-    // In through the great door: the reception, red carpet wall to wall, a chandelier, and a grand
-    // staircase in the middle up to a gallery. Under the gallery, a wide doorway into the great hall
-    // with the council table and the throne, and the chambers behind.
-    const R = 12; // the reception is the first 12 m; the great hall is behind it
-    const n = CASTLE_ROOMS.length, rw = W / n, Z2 = D + 10;
-    wall(-W / 2, D, W / 2, D, 0, H, CASTLE_ROOMS.map((_, i) => [i * rw + rw / 2 - 0.8, i * rw + rw / 2 + 0.8]));
-    ceiling(-W / 2, W / 2, 0, D, H);
-    floor(-W / 2, W / 2, D, Z2, 0, mat('#5a3a2a'));
-    wall(-W / 2, D, -W / 2, Z2, 0, 6); wall(W / 2, D, W / 2, Z2, 0, 6); wall(-W / 2, Z2, W / 2, Z2, 0, 6);
-    ceiling(-W / 2, W / 2, D, Z2, 6);
-    // the reception
-    const red = mat('#8a1a1a'), gold = mat('#c8a040', { metalness: 0.8, roughness: 0.3 });
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(W - 1, R - 0.4), red);
-    rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.02, R / 2); g.add(rug);
-    const trimRug = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.4, R + 0.2), gold);
-    trimRug.rotation.x = -Math.PI / 2; trimRug.position.set(0, 0.015, R / 2); g.add(trimRug);
-    counterAt(W / 2 - 5, 3.5, 3, "The Emperors' Castle"); // the steward's desk: E for the chambers and today's rule
-    chandelier(0, H - 2, 4.5);
-    // the grand staircase, in the middle, up to the gallery along the back of the reception
-    ramp = { x0: -2.6, x1: 2.6, z0: 3.2, z1: R - 3.2, top: CASTLE_UP, gallery: { z0: R - 3.2, z1: R } };
-    const cSteps = 16;
-    for (let i = 0; i < cSteps; i++) {
-      const z = ramp.z0 + ((ramp.z1 - ramp.z0) * (i + 0.5)) / cSteps, top = ((i + 1) / cSteps) * CASTLE_UP;
-      box(ramp.x1 - ramp.x0, top, (ramp.z1 - ramp.z0) / cSteps, stone, 0, 0, z);
-      box(ramp.x1 - ramp.x0 - 0.8, 0.02, (ramp.z1 - ramp.z0) / cSteps, red, 0, top, z); // the carpet runs up the stairs
-    }
-    for (const sx of [-1, 1]) {
-      const run = ramp.z1 - ramp.z0, L = Math.hypot(run, CASTLE_UP);
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, L), gold);
-      rail.position.set(sx * (ramp.x1 + 0.1), CASTLE_UP / 2 + 1, (ramp.z0 + ramp.z1) / 2);
-      rail.rotation.x = -Math.atan2(CASTLE_UP, run); g.add(rail);
-      for (let z = ramp.z0 + 0.3; z <= ramp.z1; z += 1) box(0.07, 1, 0.07, gold, sx * (ramp.x1 + 0.1), (CASTLE_UP * (z - ramp.z0)) / run, z);
-      for (let z = ramp.z0 + 0.5; z < ramp.z1; z += 0.8) block(sx * (ramp.x1 + 0.3), z, 0.35, 0, 6);
-    }
-    // the gallery: a floor along the back at the top of the stairs, a gold railing at its edge
-    box(W, 0.3, R - ramp.gallery.z0, stone, 0, CASTLE_UP - 0.3, (ramp.gallery.z0 + R) / 2);
-    box(W, 0.02, R - ramp.gallery.z0, red, 0, CASTLE_UP, (ramp.gallery.z0 + R) / 2);
-    for (const [a, b] of [[-W / 2, ramp.x0], [ramp.x1, W / 2]]) {
-      box(b - a, 0.08, 0.08, gold, (a + b) / 2, CASTLE_UP + 1, ramp.gallery.z0);
-      for (let x = a + 0.4; x < b; x += 0.9) { box(0.06, 1, 0.06, gold, x, CASTLE_UP, ramp.gallery.z0); block(x, ramp.gallery.z0, 0.4, CASTLE_UP, 1.2); }
-    }
-    for (const sx of [-1, 1]) { cyl(0.5, 0.6, CASTLE_UP - 0.3, stone, sx * 11.5, 0, ramp.gallery.z0 + 0.4, 12); block(sx * 11.5, ramp.gallery.z0 + 0.4, 0.6, 0, CASTLE_UP - 0.3); }
-    // the wall between the reception and the great hall, with a wide doorway each side of the stairs
-    wall(-W / 2, R, W / 2, R, 0, H, [[W / 2 - 9, W / 2 - 5], [W / 2 + 5, W / 2 + 9]]);
-    for (const sx of [-1, 1]) box(0.05, 3, 1.4, cloth, sx * (W / 2 - 0.2), 1.6, 6);
-    // the great hall: a red carpet up the middle to the council table and the empty throne
-    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(3, D - R - 6), red);
-    carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, 0.02, R + (D - R - 6) / 2); g.add(carpet);
-    // the long council table, chairs down both sides and one at each end
-    box(2.2, 0.1, 11, wood, 0, 0.75, R + 11);
-    for (const [lx, lz] of [[-0.9, 6], [0.9, 6], [-0.9, 16], [0.9, 16]]) box(0.15, 0.75, 0.15, darkWood, lx, 0, R + lz);
-    for (let z = 6.5; z <= 15.5; z += 1.5) block(0, R + z, 1.1, 0, 1);
-    for (let z = 6.5; z <= 15.5; z += 1.8) { chair(-1.6, R + z, 0, Math.PI / 2); chair(1.6, R + z, 0, -Math.PI / 2); }
-    chair(0, R + 4.6, 0, 0);
-    // the throne on its dais
-    const TZ = D - 3.6; // at the head of the table, in front of the middle chamber's door, with room to walk round
-    box(5, 0.4, 3, stone, 0, 0, TZ);
-    box(1.4, 0.6, 1.2, gold, 0, 0.4, TZ + 0.4);
-    box(1.4, 2.4, 0.25, gold, 0, 0.4, TZ + 0.95);
-    for (const sx of [-1.6, 0, 1.6]) block(sx, TZ, 1, 0, 2);
-    // pillars and banners
-    for (const z of [4, 10, 16]) for (const sx of [-1, 1]) { cyl(0.6, 0.7, H, stone, sx * (W / 2 - 4), 0, R + z, 12); block(sx * (W / 2 - 4), R + z, 0.8, 0, H); }
-    for (const z of [6, 13]) for (const sx of [-1, 1]) box(0.05, 4, 1.6, cloth, sx * (W / 2 - 0.2), 4, R + z);
-    chandelier(0, H - 2, R + 7); chandelier(0, H - 2, R + 15);
-    lamp(-9, 5, R + 3); lamp(9, 5, R + 19);
-    // the chambers behind, each with a table
-    CASTLE_ROOMS.forEach((room, i) => {
-      const x0 = -W / 2 + i * rw, x1 = x0 + rw, cx = (x0 + x1) / 2, cz = (D + Z2) / 2;
-      if (i) wall(x0, D, x0, Z2, 0, 6);
-      table(cx, cz, 0, 1.1, 8);
-      swingDoor(cx, 0, D, 1.6);
-      lamp(cx, 5, cz, 14);
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ map: textTexture(room.name), transparent: true }));
-      plate.position.set(cx, 3.2, D - 0.2);
-      plate.rotation.y = Math.PI;
-      g.add(plate);
-      rooms.push({ ...room, x0: OX + x0, x1: OX + x1, z0: OZ + D, z1: OZ + Z2, door: { x: OX + cx, z: OZ + D - 1.2 } });
-    });
+    buildCastleHalls({ box, cyl, block, mat, mats, wall, ceiling, chair, table, lamp, swingDoor, plaque, person, add: (o) => into.add(o), setCounter: (x, z) => { counter = { x: OX + x, z: OZ + z, y: 0 }; },
+      plaster: wallMat, wood, darkWood, seats, spots, rooms, nooks, OX, OZ });
   } else if (kind === 'rest') {
     restHall();
   } else {
@@ -459,7 +446,7 @@ export function buildInterior(shop) {
     ceiling(-W / 2, W / 2, 0, D, H);
     counterAt(0, D - 2.6, Math.min(6, W - 4), shop.name);
     if (kind === 'tavern') {
-      for (const [x, z] of [[-4.5, 4.5], [3.5, 4], [3, 8.4]]) table(x, z);
+      for (const [x, z] of [[-6, 5], [0, 4.5], [6, 5], [-3, 10], [4, 10], [9.5, 9]]) table(x, z);
       barrel(W / 2 - 1, D - 1); barrel(W / 2 - 2, D - 1); barrel(W / 2 - 3, D - 1);
       hearth(W / 2 - 0.8, 7.5);
       chandelier(0, H - 1, 6);
@@ -476,7 +463,7 @@ export function buildInterior(shop) {
         rail.rotation.x = -Math.atan2(UP, run);
         g.add(rail);
         for (let z = ramp.z0 + 0.3; z <= ramp.z1; z += 0.9) box(0.06, 1, 0.06, darkWood, ramp.x1 + 0.1, (UP * (z - ramp.z0)) / run, z);
-        for (let z = ramp.z0 + 0.6; z < ramp.z1; z += 0.8) block(ramp.x1 + 0.25, z, 0.4, 0, 6);
+        for (let z = ramp.z0 + 0.6; z < ramp.z1; z += 0.8) block(ramp.x1 + 0.25, z, 0.4, 0, 6, { rail: true });
       }
       // upstairs: a landing along the front, and three bedrooms behind, each with a bed and a lamp
       const Z0 = D, Z1 = D + 2.6, Z2 = D + TAVERN_UP;
@@ -490,8 +477,7 @@ export function buildInterior(shop) {
         const x0 = -W / 2 + i * rw, x1 = x0 + rw, cx = (x0 + x1) / 2;
         if (i) wall(x0, Z1, x0, Z2, UP, 3.6);
         swingDoor(cx, UP, Z1, 1.2);
-        const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.4), new THREE.MeshBasicMaterial({ map: textTexture(`Room ${i + 1}`), transparent: true }));
-        plate.position.set(cx, UP + 2.9, Z1 - 0.17); plate.rotation.y = Math.PI; g.add(plate);
+        plaque(`Room ${i + 1}`, cx, UP + 3.1, Z1 - 0.19, Math.PI, 1.6);
         // the bed against the back wall: a frame, a blanket and a pillow
         const bx = cx - 0.6, bz = Z2 - 1.3;
         box(1.2, 0.45, 2.2, darkWood, bx, UP, bz);
@@ -507,14 +493,16 @@ export function buildInterior(shop) {
       lamp(0, UP + 2.8, D + 1.3, 10);
       tavernLife();
     } else if (kind === 'food') {
-      for (const [x, z] of [[-4.5, 4], [4.5, 4], [-4.5, 7.5]]) table(x, z);
+      for (const [x, z] of [[-6.5, 4.5], [0, 4.5], [6.5, 4.5], [-6.5, 9.5], [6.5, 9.5]]) table(x, z);
       const pot = cyl(0.6, 0.5, 0.7, mat('#2e2a26', { metalness: 0.6, roughness: 0.4 }), W / 2 - 1.5, 0, D - 1.5);
       pot.castShadow = true;
       block(W / 2 - 1.5, D - 1.5, 0.7, 0, 1);
       chandelier(0, H - 1, 5.5);
     } else if (kind === 'potions') {
-      shelf(-W / 2 + 0.5, 4, Math.PI / 2, ['#e0262a', '#2a7aff', '#3ae0ff', '#5ad04a']);
-      shelf(W / 2 - 0.5, 4, -Math.PI / 2, ['#c84ae0', '#e0262a', '#ffd040']);
+      for (const z of [4, 8]) {
+        shelf(-W / 2 + 0.5, z, Math.PI / 2, ['#e0262a', '#2a7aff', '#3ae0ff', '#5ad04a']);
+        shelf(W / 2 - 0.5, z, -Math.PI / 2, ['#c84ae0', '#e0262a', '#ffd040']);
+      }
       cyl(0.5, 0.45, 0.8, mat('#3a5a3a'), -2.5, 0, D - 1.5, 14);
       block(-2.5, D - 1.5, 0.55, 0, 1);
       lamp(0, H - 0.8, D / 2);
@@ -532,13 +520,15 @@ export function buildInterior(shop) {
       box(0.1, 0.1, 2.8, darkWood, W / 2 - 0.4, 1.5, 3.9);
       lamp(2, H - 0.8, 4);
     } else if (kind === 'armoury') {
-      stand(-4, 3.5, '#9aa0a8', true); stand(-4, 6.5, '#6a6e74', true); stand(4, 3.5, '#5a3a24', false); stand(4, 6.5, '#b8b8c0', true);
+      stand(-6, 4, '#9aa0a8', true); stand(-6, 8, '#6a6e74', true); stand(6, 4, '#5a3a24', false); stand(6, 8, '#b8b8c0', true); stand(-3, 6, '#c8a040', true); stand(3, 6, '#7a5a34', false);
       lamp(0, H - 0.8, D / 2);
     } else if (kind === 'academy') {
       academyHall(shop.school);
     } else if (kind === 'tailor') {
-      rack(-3.2, 3.5, ['#7a2a5a', '#2a5a7a', '#e0d4c0', '#3a6a3a']);
-      rack(3.2, 3.5, ['#d8b060', '#5a3a7a', '#a02a2a', '#f0f0e8']);
+      rack(-4.5, 4.5, ['#7a2a5a', '#2a5a7a', '#e0d4c0', '#3a6a3a']);
+      rack(4.5, 4.5, ['#d8b060', '#5a3a7a', '#a02a2a', '#f0f0e8']);
+      rack(-4.5, 8, ['#3a6a3a', '#e0d4c0', '#7a2a5a', '#2a5a7a']);
+      rack(4.5, 8, ['#f0f0e8', '#a02a2a', '#d8b060', '#5a3a7a']);
       box(1.2, 2, 0.08, mat('#bcd0e0', { metalness: 0.9, roughness: 0.05 }), -W / 2 + 0.3, 0, 6.5, Math.PI / 2);
       lamp(0, H - 0.8, D / 2);
     } else if (kind === 'jobs') {
@@ -583,10 +573,7 @@ export function buildInterior(shop) {
       block(x, z - 0.6, 0.4, 0, 0.5); block(x, z + 0.6, 0.4, 0, 0.5);
       for (const dz of [-0.5, 0.5]) seats.push({ x: OX + x, z: OZ + z + dz, y: 0, heading: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
     }
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.7), new THREE.MeshBasicMaterial({ map: textTexture(shop.name || 'Hall of Rest'), transparent: true }));
-    plate.position.set(0, H - 1.6, D - 0.2);
-    plate.rotation.y = Math.PI;
-    g.add(plate);
+    plaque(shop.name || 'Hall of Rest', 0, H - 1.6, D - 0.19, Math.PI, 4);
   }
 
   // ---------- an Academy: the registrar at the counter, and the training floor ----------
@@ -658,7 +645,7 @@ export function buildInterior(shop) {
     pm.position.set(px, 0, pz);
     pm.rotation.y = -Math.PI / 2;
     const tag = cyl(0.18, 0.22, 0.12, straw, 0, (pm.userData.height || 1.2) + 0.05, 0, 8);
-    g.remove(tag); pm.add(tag); tag.position.set(0, (pm.userData.height || 1.2) + 0.05, 0);
+    pm.add(tag); tag.position.set(0, (pm.userData.height || 1.2) + 0.05, 0);
     g.add(pm); people.push(pm);
     block(px, pz, 0.45, 0, 1.6);
     practice = { body: pm, ox: OX, oz: OZ, school };
@@ -725,48 +712,67 @@ export function buildInterior(shop) {
     if (cup.visible) { cup.position.set(waiter.position.x + Math.sin(waiter.rotation.y) * 0.35, 1.05, waiter.position.z + Math.cos(waiter.rotation.y) * 0.35); }
   }
 
+  into.userData.camBlocks = true; // (indoors the camera is kept in by the rooms themselves: see world.js)
+  mergeStill(into);
+
   // ---------- the ground: floors, the stairs, and the upper floor ----------
+  const isCastle = kind === 'castle';
+  let lastY = 0; // (how high you stood last: the castle has floors over floors)
   function sampleAt(x, z, out = {}) {
     const lx = x - OX, lz = z - OZ;
     let h = 0;
+    if (isCastle) h = CASTLE.standAt(lx, lz, lastY);
     // on the stairs you stand on the step under you (not a slope through them)
-    if (ramp && lx >= ramp.x0 && lx <= ramp.x1 && lz >= ramp.z0 && lz <= ramp.z1) { const n = ramp.top ? 16 : STEPS; h = (Math.min(n, Math.floor(((lz - ramp.z0) / (ramp.z1 - ramp.z0)) * n) + 1) / n) * (ramp.top || UP); }
+    else if (ramp && lx >= ramp.x0 && lx <= ramp.x1 && lz >= ramp.z0 && lz <= ramp.z1) h = (Math.min(STEPS, Math.floor(((lz - ramp.z0) / (ramp.z1 - ramp.z0)) * STEPS) + 1) / STEPS) * UP;
     else if ((kind === 'guild' || kind === 'tavern') && lz > D) h = UP;
-    out.h = h; out.water = -1e6; out.region = 'indoors'; out.look = null; out.isle = null; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
+    // (in the castle the walls count as deep water to a monster, as a cave's do: the one you train
+    // against in the Training Hall keeps to the rooms)
+    out.h = h; out.water = isCastle && !CASTLE.walkable(lx, lz) ? h + 1 : -1e6; out.region = 'indoors'; out.look = null; out.isle = null; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
     return out;
   }
   const tmp = {};
-  // where you stand, knowing how high you are now: on the castle's gallery only if you're up there
-  // (underneath it is the ground floor)
-  const standAt = (x, z, fromY) => {
-    const lz = z - OZ;
-    if (ramp?.gallery && lz > ramp.gallery.z0 - 0.05 && lz < ramp.gallery.z1 && fromY > ramp.top - 0.9) return ramp.top;
-    return sampleAt(x, z, tmp).h;
-  };
+  // where you stand, knowing how high you are now: on an upper floor of the castle only if you are
+  // up there (underneath it is the floor below)
+  const standAt = isCastle ? (x, z, fromY) => { lastY = fromY; return CASTLE.standAt(x - OX, z - OZ, fromY); } : null;
+  const local = { x: 0, z: 0 };
   return {
-    standAt,
+    ...(standAt && { standAt }),
     kind, group: g, solid, seats, rooms, nooks, spots, counter, exit, start, training, practice,
     sample: sampleAt,
-    floorAt: (x, z) => sampleAt(x, z, tmp).h,
-    roofAt: (x, z) => (z - OZ > D ? (kind === 'guild' ? UP + 4 : kind === 'tavern' ? UP + 3.6 : 6) : H) - 0.3,
-    // keep the camera inside the walls of the floor you're on
-    clampCam(v, upstairs) {
-      const lo = upstairs ? D + 0.4 : 0.4, hi = upstairs ? D + (kind === 'tavern' ? TAVERN_UP : 12) - 0.4 : (kind === 'castle' ? D + 10 : D) - 0.4;
+    floorAt: (x, z, fromY = Infinity) => (isCastle ? CASTLE.standAt(x - OX, z - OZ, fromY) : sampleAt(x, z, tmp).h),
+    // the ceiling over (x, z), for someone standing at height y
+    roofAt: (x, z, y = 0) => (isCastle ? CASTLE.roofAt(x - OX, z - OZ, y) : z - OZ > D ? (kind === 'guild' ? UP + 4 : kind === 'tavern' ? UP + 3.6 : 6) : H) - 0.3,
+    // keep the camera inside the walls of the floor (in the castle: the hall) you're on
+    clampCam(v, upstairs, you) {
+      if (isCastle) {
+        const b = CASTLE.camBox(you.x - OX, you.z - OZ, you.y);
+        v.x = OX + Math.max(b.x0, Math.min(b.x1, v.x - OX)); v.z = OZ + Math.max(b.z0, Math.min(b.z1, v.z - OZ));
+        return v;
+      }
+      const lo = upstairs ? D + 0.4 : 0.4, hi = upstairs ? D + (kind === 'tavern' ? TAVERN_UP : 12) - 0.4 : D - 0.4;
       v.x = OX + Math.max(-W / 2 + 0.4, Math.min(W / 2 - 0.4, v.x - OX));
       v.z = OZ + Math.max(lo, Math.min(hi, v.z - OZ));
       return v;
     },
     clampPos(v) {
+      if (isCastle) { local.x = v.x - OX; local.z = v.z - OZ; CASTLE.keepIn(local); v.x = OX + local.x; v.z = OZ + local.z; return v; }
       v.x = OX + Math.max(-W / 2 + 0.4, Math.min(W / 2 - 0.4, v.x - OX));
-      v.z = OZ + Math.max(0.4, Math.min((kind === 'guild' ? D + 12 : kind === 'tavern' ? D + TAVERN_UP : kind === 'castle' ? D + 10 : D) - 0.4, v.z - OZ));
+      v.z = OZ + Math.max(0.4, Math.min((kind === 'guild' ? D + 12 : kind === 'tavern' ? D + TAVERN_UP : D) - 0.4, v.z - OZ));
       return v;
     },
     upstairs: (p) => (kind === 'guild' || kind === 'tavern') && p.z - OZ > D,
+    // the castle only: is this point inside a staircase or a floor (the camera cannot see through
+    // it), where you are on its plan, and its Training Hall's ring
+    ...(isCastle && {
+      camHit: (x, y, z) => CASTLE.solidAt(x - OX, y, z - OZ),
+      planAt: (p) => ({ x: p.x - OX, z: p.z - OZ, y: p.y, zone: CASTLE.zoneAt(p.x - OX, p.z - OZ, p.y) }),
+      ring: { x: OX + CASTLE.TRAIN_RING.x, z: OZ + CASTLE.TRAIN_RING.z, r: CASTLE.TRAIN_RING.r },
+    }),
     bedrooms,
     order,
     update(t, you) {
       // the front doors open while someone is near them
-      const near = you && Math.hypot(you.x - OX, you.z - OZ) < 3;
+      const near = you && Math.hypot(you.x - OX, you.z - OZ - doorZ) < 3;
       for (const l of leaves) { l.open += ((near ? 1.4 : 0) - l.open) * 0.12; l.hinge.rotation.y = l.side * l.open; }
       for (const d of swings) {
         const by = you && Math.hypot(you.x - OX - d.x, you.z - OZ - d.z) < 2.2 && Math.abs(you.y - d.y) < 1.5;
@@ -774,6 +780,7 @@ export function buildInterior(shop) {
         d.hinge.rotation.y = -d.open;
       }
       for (const p of people) animateCharacter(p, t, 0);
+      if (staff.length) staffUpdate(t, you);
       // (in the tavern the keeper only works while there's an order to make)
       for (const w of workers) { if (kind === 'tavern' && !making) animateCharacter(w.body, t, 0); else w.station.play(w.body, t); }
       if (waiter) lifeUpdate(t);

@@ -7,7 +7,8 @@ import { sharedNotices } from './notices.js';
 import { sharedSystemWindow, setSystemWindowSeconds } from './syswin.js';
 import { TITLE_LIST, killGroup, mayClaimFirst, bonusText } from './data/titles.mjs';
 import { createBossBar } from './bossbar.js';
-import { renderCastlePlan } from './castleplan.js';
+import { trainLevel } from './data/castleplan.mjs';
+import { renderCastlePlan, createCastleMini, renderCastleTrain, createCastleTraining, renderCrown } from './castleplan.js';
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
 import * as api from './api.js';
@@ -770,6 +771,15 @@ function startGame(character) {
   // everyone's plots go to the world; yours are kept for the map
   // storage chests on your own land (chestui.js)
   const chestsUi = () => chestWindow({ game, popup: showItemPop, say: showArea, setLands });
+  // the Emperors' Castle (castleplan.js): its corner map, shown while you are inside, and the
+  // Training Hall's bouts. Both are made the first time you walk in.
+  let castleMiniUi = null, castleTrainUi = null;
+  const castleMini = () => (castleMiniUi ||= (() => {
+    const mini = createCastleMini($('game'), () => { ui.castleFloor = null; openPanel('map'); });
+    setInterval(() => { const here = world?.indoors(); if (here?.kind === 'castle') mini.update(here); }, 400);
+    return mini;
+  })());
+  const castleTraining = () => (castleTrainUi ||= createCastleTraining({ root: $('game'), world: () => world, game: () => game, say: (text, kind) => world?.say(text, kind), showArea }));
   // A display stand (anyone's): see what's on it; at your own, a Blacksmith puts their work on it
   // or takes it back
   function showStand(st, message = '') {
@@ -1107,7 +1117,9 @@ function startGame(character) {
     }
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
-    else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
+    else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors(), ui.castleFloor);
+    else if (name === 'castletrain') renderCastleTrain(overlay, ui.train ||= {}, castleTraining().bout, character.level);
+    else if (name === 'crown') renderCrown(overlay, { emperor: castleRights().emperor || castleRights().admin, nation: ui.groups?.nation?.name });
     else if (name === 'map') renderMap(overlay, () => world?.position(), (character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
       { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, picked: () => ui.minePick, sweep: (list) => sweepPlots(list, true, true), reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
       world?.landMode ? (x, z) => {
@@ -1773,6 +1785,22 @@ function startGame(character) {
       return;
     }
     if (t('data-open-nations') != null) { openPanel('nations'); return; }
+    // the castle: its map's floors, the Training Hall and the Crown Room
+    if ((v = t('data-castle-floor')) != null) { ui.castleFloor = Number(v); drawPanel(); return; }
+    if (t('data-train-start') != null) {
+      const tr = (ui.train ||= {});
+      tr.kind = overlay.querySelector('[data-train-kind]')?.value;
+      tr.level = trainLevel(overlay.querySelector('[data-train-level]')?.value);
+      tr.msg = castleTraining().start(tr.kind, tr.level);
+      if (tr.msg) drawPanel(); else closePanel();
+      return;
+    }
+    if (t('data-train-stop') != null) { castleTraining().stop('You stop the bout.'); drawPanel(); return; }
+    if ((v = t('data-crown')) != null) {
+      if (v === 'nations') openPanel('nations');
+      else { ui.roomsCastle = true; ui.roomPick = null; ui.roomMsg = ''; loadRooms(); openPanel('rooms'); }
+      return;
+    }
     if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
     if ((v = t('data-nation-op')) != null) {
       const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
@@ -1889,7 +1917,7 @@ function startGame(character) {
             game.setCoins(r.coins);
             takeRentals(r.rentals);
             ui.roomPick = null;
-            ui.roomMsg = v.startsWith('castle') ? 'The chamber is open. Its door is at the back of the great hall; your guests can come in too, and on trade days they may enter the castle. Its private chat is a new tab in the chat (bottom left).' : 'The room is yours. Go up the stairs to its door; your guests can come in too. Its private chat is a new tab in the chat (bottom left).';
+            ui.roomMsg = v.startsWith('castle') ? 'The chamber is open. Its door is upstairs in the East Wing; your guests can come in too, and on trade days they may enter the castle. Its private chat is a new tab in the chat (bottom left).' : 'The room is yours. Go up the stairs to its door; your guests can come in too. Its private chat is a new tab in the chat (bottom left).';
             social?.refresh();
           } else {
             const r = await api.roomGuests(Number(v), names);
@@ -2466,7 +2494,12 @@ function startGame(character) {
       else if (type === 'market') { ui.market = data; openPanel('market'); }
       if (type === 'indoors') {
         $('minimap').classList.add('hidden');
-        if (data.kind === 'castle') { showArea("The Emperors' Castle: meetings at the council table are free. The steward's desk by the door ({key:use_talk}) opens the chambers for private business."); loadRooms(); }
+        if (data.kind === 'castle') {
+          showArea("The Emperors' Castle: the Head Butler's desk in the Entrance Hall ({key:use_talk}) opens the chambers. The wings on both floors lead to the rooms; the corner map shows the way.");
+          loadRooms();
+          ui.castleFloor = null;
+          castleMini().show(true);
+        }
         else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter ({key:use_talk}), then train on the red mat beside the teacher.`)
@@ -2474,7 +2507,9 @@ function startGame(character) {
         else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter ({key:use_talk}) has guild requests; the Recruiters\' desk ({key:use_talk}, far left) is for founding, joining and recruiting; sit at a table ({key:use_sit} by a chair); the stairs lead up to the meeting rooms and the guild rooms.' : `${data.shop.name}: walk up to the counter and press {key:use_talk}. Sit on a chair with {key:use_sit}.`);
         if (data.kind === 'guild') loadRooms();
       }
-      if (type === 'outdoors') $('minimap').classList.remove('hidden');
+      if (type === 'outdoors') { $('minimap').classList.remove('hidden'); castleMini().show(false); }
+      if (type === 'castle-train') { (ui.train ||= {}).msg = ''; openPanel('castletrain'); }
+      if (type === 'crown') openPanel('crown');
       if (type === 'castle') { ui.roomsCastle = true; ui.roomPick = null; ui.roomMsg = ''; loadRooms(); openPanel('rooms'); }
       if (type === 'stand') showStand(data);
       if (type === 'storechest') chestsUi().open(data);
