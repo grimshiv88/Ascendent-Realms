@@ -20,7 +20,7 @@ import { mentorsIn, mentorRank, knightTitle, RANK_LEVEL } from '../data/mentors.
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
-import { plazaGardens, castleGardens, guildTerrace, avenueTrees, dumpBleak } from './citygardens.js';
+import { plazaGardens, castleGardens, hillCircle, guildTerrace, avenueTrees, dumpBleak } from './citygardens.js';
 
 export { PLAZA_R, INNER_R };
 // the look of the city's own buildings: [wall, roof, awning or banner colour]
@@ -539,6 +539,8 @@ export function* buildCitySteps(place, opts = {}) {
     castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S });
     yield;
   }
+  // (a monster city has no castle: the Elders' Circle and its great fire stand on the hill)
+  const hillFire = monster ? hillCircle({ fixed, solid, lamps: lampSpots, cx, cz, matOf, S }) : null;
 
   // the houses of the townsfolk: shacks in the Dump, town houses in the Common Quarter, manors
   // in the Noble Quarter; and the houses standing empty, for sale (a sign in front says so, or
@@ -623,6 +625,7 @@ export function* buildCitySteps(place, opts = {}) {
   }
   // (and the Dump's barrel fires: a low, red glow)
   for (const f of fires) { const glow = new GlowLight('#ff5a1a', 4, 8, 1.6); glow.position.set(f.x, 1.3, f.z); g.add(glow); }
+  if (hillFire) { const glow = new GlowLight('#ff6a20', 9, 22, 1.6); glow.position.set(hillFire.x, hillFire.y + 2.4, hillFire.z); g.add(glow); }
   yield* mergeStillSteps(lampIron);
 
   // two guards at each gate, in plate with spears, who check everyone's ID on the way in

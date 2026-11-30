@@ -10,8 +10,8 @@
 // Everything here stands still, so it is all added to the city's `fixed` group before that is
 // merged. Positions are metres from the city's middle; (cx, cz) is that middle in the world.
 import * as THREE from 'three';
-import { HILL, ROAD_ANGLES, ROAD_HALF, RAMP_WALL, TIERS, alongRoad, hillDist } from '../data/citylevels.mjs';
-import { PLAZA_R, GARDEN_R, CASTLE_SPOT, CASTLE_PLAN, CASTLE_GARDEN, RING_ROADS, HILL_ROAD, cityPlan } from '../data/citylayout.mjs';
+import { HILL, ROAD_ANGLES, ROAD_HALF, RAMP_IN, RAMP_WALL, TIERS, alongRoad, hillDist } from '../data/citylevels.mjs';
+import { PLAZA_R, GARDEN_R, CASTLE_SPOT, CASTLE_PLAN, CASTLE_GARDEN, PORTAL_CLEAR, RING_ROADS, HILL_ROAD, cityPlan } from '../data/citylayout.mjs';
 import { underColosseum } from '../data/arena.mjs';
 import { seeded } from '../data/birth.mjs';
 import { textTexture } from './spawn.js';
@@ -294,6 +294,33 @@ export function guildTerrace({ fixed, solid, lamps, cx, cz, matOf, S, spot }) {
   }
   for (const side of [-1, 1]) { const [x, z] = at(side * (spot.w / 2 + 1), deep - 0.6); lamps.push({ x, z, y: 0 }); }
   return folk;
+}
+
+// A monster city has no castle: on its Castle Hill stands the Elders' Circle instead. A paved way
+// from the top of the ramp, a round court ringed by twelve standing stones with a great fire bowl
+// in the middle, and trees round it. Returns where the fire burns: { x, z, y }.
+export function hillCircle({ fixed, solid, lamps, cx, cz, matOf, S }) {
+  const K = kit(fixed, solid, cx, cz, HILL.y, matOf, S);
+  const paving = matOf(S.paving, 0.95), rock = matOf(S.tones[0][0], 0.95), ember = new THREE.MeshStandardMaterial({ color: '#ff7a2a', emissive: '#ff5a1a', emissiveIntensity: 1.6, roughness: 0.6 });
+  const R = 24, hx = HILL.x, hz = HILL.z, top = HILL.r - RAMP_IN;
+  K.flat(hx, hz + (top + R) / 2 + 1, ROAD_HALF * 2, top - R + 4, paving, 0.03);
+  const court = K.add(new THREE.CircleGeometry(R, 40), paving, hx, 0.04, hz); court.rotation.x = -Math.PI / 2; court.castShadow = false;
+  for (let k = 0; k < 12; k++) {
+    const a = ((k + 0.5) / 12) * Math.PI * 2, x = hx + Math.sin(a) * (R - 3), z = hz + Math.cos(a) * (R - 3), h = 4.6 + (k % 3) * 0.7;
+    K.add(new THREE.BoxGeometry(1.5, h, 0.9), rock, x, h / 2, z, a + (k % 2 ? 0.12 : -0.1));
+    K.post(x, z, 0.9, h);
+  }
+  K.add(new THREE.CylinderGeometry(2.2, 1.5, 1.1, 14), rock, hx, 0.55, hz);
+  const fire = K.add(new THREE.CircleGeometry(1.9, 14), ember, hx, 1.12, hz); fire.rotation.x = -Math.PI / 2; fire.castShadow = false;
+  K.post(hx, hz, 2.3, 1.2);
+  for (let k = 0; k < 14; k++) {
+    const a = ((k + 0.5) / 14) * Math.PI * 2, x = hx + Math.sin(a) * 40, z = hz + Math.cos(a) * 40;
+    if (Math.abs(x - hx) < ROAD_HALF + 4 && z > hz) continue; // (the way in from the ramp)
+    if (Math.hypot(x - PORTAL_CLEAR.x, z - PORTAL_CLEAR.z) < PORTAL_CLEAR.r + 4) continue;
+    K.tree(x, z, 1.3, false, k);
+  }
+  for (const a of [0.5, 2.1, 4.2, 5.8]) lamps.push({ x: hx + Math.sin(a) * (R + 2), z: hz + Math.cos(a) * (R + 2), y: HILL.y });
+  return { x: hx, z: hz, y: HILL.y };
 }
 
 // Trees either side of the main roads through the Noble and Common Quarters, one every 14 m,
