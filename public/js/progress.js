@@ -29,7 +29,8 @@ import { PACT_PCT, DARK_MATK_PCT, DARK_SPELL_EVERY, BOOK_ID, bookStops, spellStr
 import { GUILD_HALL_LEVEL, CARD_FEE, assess, mayTake } from './data/guildcard.mjs';
 import { fillBoard, progressOf, questsToday, QUESTS_PER_DAY, BOARDS } from './quests.js';
 import { rankProofs, TRIAL_LEVEL, UNIQUE_RANKS } from './data/unique.mjs';
-import { gameTime, DAY_MS } from './data/clock.mjs';
+import { gameTime, DAY_MS, now as realmNow } from './data/clock.mjs';
+import { legByKey, cargoOf, escortPay, JOIN_LATE_MS } from './data/caravans.mjs';
 import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTitle } from './data/titles.mjs';
 
 export const INJURY = {
@@ -1155,6 +1156,45 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return 'hired';
     },
     dismissGuard() { c.guard = null; changed('guard'); },
+    // ---- merchant caravans (see data/caravans.mjs) ----
+    // take escort work for a caravan leg at the Guild: 'ok', 'card' (no Guild Card), 'busy' or 'late'
+    escortTake(key) {
+      const L = legByKey(key, realmNow());
+      if (!L) return 'bad';
+      if (!c.guildCard?.rank) return 'card';
+      c.caravan ||= { escort: null, bought: {} };
+      if (c.caravan.escort) return 'busy';
+      if (realmNow() > L.depart + JOIN_LATE_MS) return 'late';
+      c.caravan.escort = { key, pay: escortPay(L, c.level, expToNext(c.level, c.race)), with: 0, joined: false, fought: 0 };
+      changed('quests');
+      this.saveNow();
+      return 'ok';
+    },
+    escortDrop() { if (c.caravan) c.caravan.escort = null; changed('quests'); },
+    // what is left of a good on a caravan leg (its load less what you have bought from it)
+    caravanLeft(key, id) {
+      const L = legByKey(key, realmNow());
+      const g = L && cargoOf(L).goods.find((q) => q.id === id);
+      return g ? Math.max(0, g.n - (c.caravan?.bought?.[key]?.[id] || 0)) : 0;
+    },
+    // buy one of a good from a caravan's merchant, at the price it asks where it is going
+    caravanBuy(key, id) {
+      const L = legByKey(key, realmNow());
+      const g = L && cargoOf(L).goods.find((q) => q.id === id);
+      if (!g) return 'bad';
+      if (this.caravanLeft(key, id) <= 0) return 'gone';
+      if (c.coins < g.price) return poor(g.price);
+      if (!addItem(id, 1)) return 'full';
+      c.coins -= g.price;
+      c.caravan ||= { escort: null, bought: {} };
+      const row = (c.caravan.bought[key] ||= {});
+      row[id] = (row[id] || 0) + 1;
+      // (only the last few legs are remembered)
+      const keys = Object.keys(c.caravan.bought);
+      if (keys.length > 8) delete c.caravan.bought[keys[0]];
+      changed('coins'); changed('bag');
+      return 'ok';
+    },
     // ---- the gates between a city's rings (see data/citypass.mjs) ----
     // buy a day pass at an inner gate: 'bought' or 'coins'
     buyDayPass(tier, city) {

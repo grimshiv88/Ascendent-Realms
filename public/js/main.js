@@ -34,6 +34,7 @@ import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderAscent } from './ascentui.js';
 import { renderJobs, cityName } from './jobsui.js';
+import { renderCaravan } from './caravanui.js';
 import { JOB_OFFICE_ID, JOBS, WATCH_REACH } from './data/jobs.mjs';
 import { depositById, BANK_ID, bankPlace } from './data/economy.mjs';
 import { caveById } from './data/depths.mjs';
@@ -988,7 +989,8 @@ function startGame(character) {
     else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
-    else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
+    else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
+    else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
     else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null });
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
@@ -1706,6 +1708,20 @@ function startGame(character) {
       ui.questMsg = { hired: `Your ${BODYGUARDS[tier].name} is ready. They will follow you and fight anything that comes near.`, coins: 'You cannot afford that hunter.', busy: 'You already have a bodyguard.' }[r] || '';
       world?.refreshGuard(); drawPanel(); return;
     }
+    // merchant caravans: escort work at the Guild, and buying from a wagon (data/caravans.mjs)
+    if ((v = t('data-escort')) != null) {
+      const r = game.escortTake(v);
+      ui.questMsg = { ok: 'The escort is yours. Be at the wagon before it sets out: a pillar of light marks it.', card: 'You need a Hunter\'s Guild Card first.', busy: 'You are already escorting a caravan.', late: 'That caravan has already gone.' }[r] || '';
+      drawPanel(); return;
+    }
+    if (t('data-escort-drop') != null) { game.escortDrop(); ui.questMsg = 'You give up the escort.'; drawPanel(); return; }
+    if ((v = t('data-caravan-buy')) != null && ui.caravan) {
+      const near = world?.caravanTrader();
+      if (!near || near.key !== ui.caravan.key) { ui.caravanMsg = 'The wagon has moved on. Walk up to it again.'; drawPanel(); return; }
+      const r = game.caravanBuy(ui.caravan.key, v);
+      ui.caravanMsg = { ok: `Bought: ${ITEMS[v]?.name}.`, gone: 'Sold out.', full: 'Your bag is full.', coins: 'You cannot afford that.' }[r] || '';
+      drawPanel(); drawHud(); return;
+    }
     if (t('data-guard-dismiss') != null) { game.dismissGuard(); world?.refreshGuard(); ui.questMsg = 'Your bodyguard heads home.'; drawPanel(); return; }
     if (t('data-ceremony') != null) {
       ui.ceremonyBusy = true; drawPanel();
@@ -2256,6 +2272,7 @@ function startGame(character) {
       if (type === 'citygate') { ui.cityGate = data; ui.cityGateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'citygate') openPanel('citygate'); }
       if (type === 'gate') { ui.gate = data; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
       if (type === 'guild') { game.fillQuests(here(), 'guild'); openPanel('guild'); loadBounties(); }
+      if (type === 'caravan') { ui.caravan = data; ui.caravanMsg = ''; openPanel('caravan'); }
       if (type === 'guild-denied') showArea(`The guards at the Main Guild Hall turn you away: only hunters of level ${data.level} or more may enter.`);
       if (type === 'assess') {
         const r = game.assessCard();

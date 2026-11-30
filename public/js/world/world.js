@@ -85,6 +85,7 @@ import { createRiding, poseRide, seatRider } from './riding.js';
 import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
 import { createWorldBosses } from './worldbosses.js';
+import { createCaravans } from './caravans.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
 import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
@@ -1090,7 +1091,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
-    onHitAlly: (m, s) => host.hurt(s, m),
+    onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : host.hurt(s, m)), // (a Soulbinder's soldier, or a caravan's wagon or guard)
     onNet: (k, a) => share({ k, ...a }),
     getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
@@ -1214,6 +1215,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const [id, n] of r.items) if (ITEMS[id]) game.addItem(id, n);
       const things = r.items.filter(([id]) => ITEMS[id]).map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`);
       say(`${b.name} has fallen! You did ${r.share}% of the fight (No. ${r.rank}): +${r.exp.toLocaleString()} EXP, ${moneyWords(r.coins)}${things.length ? `, ${things.join(', ')}` : ''}`, 'exp');
+    },
+  });
+  // ---------- merchant caravans on the roads (see caravans.js), and their Guild escorts ----------
+  const caravans = createCaravans({
+    scene, creatures, say, game: () => game,
+    getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth,
+    // a guard's blow (the kill is yours only if you fought that monster too)
+    onBlow(m, dmg) {
+      floatText(`-${dmg}`, new THREE.Vector3(m.x, (m.y ?? heightAt(m.x, m.z)) + m.height, m.z), 'hit');
+      const r = creatures.hit(m, dmg, 'slash');
+      if (r && m.caravanHelped) finishHit(m, r);
     },
   });
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
@@ -2053,6 +2065,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (well) return ['Oil derrick', () => onEvent?.('derrick', well)];
     const seep = oil?.seepAt(pos.x, pos.z);
     if (seep) return ['Look at the oil', () => onEvent?.('oil-spot', seep)];
+    const van = !inside && !depth && caravans.traderNear(pos.x, pos.z);
+    if (van) return [van.label, () => onEvent?.('caravan', van)];
     const npc = npcNear(pos.x, pos.z);
     if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc)];
     const shop = shopNear(pos.x, pos.z);
@@ -2903,6 +2917,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // `blow`: set when the blow was your own ({ unarmed }), so a kill can count for your deeds
   function finishHit(m, reward, blow = null) {
+    if (m.caravanFoe && !m.caravanHelped) { m.caravanHelped = true; caravans.helped(m); } // (you are defending a caravan)
     if (m.practice) { if (reward) { m.onYield?.(); setTimeout(() => creatures.removeWhere((q) => q === m), 2500); } return; }
     if (!reward && !lastFoe) lastFoe = { m, at: clock.elapsedTime }; // (a pet told to fight joins in against what you strike)
     // a hunter says Allah's name over the animal as they strike (halal hunting)
@@ -4386,6 +4401,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures.update(dt, t);
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
+    caravans.tick(dt, t);
     tickEffects(dt);
     tickArrows(dt);
     skillFx.update(dt);
@@ -4841,6 +4857,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setWorldBosses: (list) => worldBosses.set(list),
     worldBossNews: (v) => worldBosses.news(v),
     debugWorldBosses: () => worldBosses.debugList(),
+    // merchant caravans near you, and the trader you stand beside (main.js opens the market)
+    caravanTrader: () => (!inside && !depth ? caravans.traderNear(pos.x, pos.z) : null),
+    debugCaravans: () => caravans.debugList(),
+    debugCaravanAmbush: (n, level) => caravans.debugAmbush(n, level),
     debugHitWorldBoss(dmg = 1000) { const m = creatures.list.find((q) => q.wb && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, maxHp: m.maxHp, noHit: !!m.noHit, note: m.wbNote }; },
     // the realm's keepers bring slain great beasts back to life (`kind`: a beast id, or 'all')
     reviveBeasts(kind = 'all') {
@@ -5335,6 +5355,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       renderer.setAnimationLoop(null);
       raids?.dispose();
       worldBosses.dispose();
+      caravans.dispose();
       rifts.dispose();
       creatures.clear();
       others.clear();
