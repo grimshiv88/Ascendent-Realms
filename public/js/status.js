@@ -480,6 +480,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
         <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
       </div>
+      <h3 class="bag-sub">Skill bar on screen</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-skillbar="on" aria-pressed="${settings.skillBar !== 'off'}"><b>Show the skill bar</b><span>Your ready skills as buttons at the bottom of the screen, to tap or click.</span></button>
+        <button type="button" class="setting-opt" data-skillbar="off" aria-pressed="${settings.skillBar === 'off'}"><b>Hide the skill bar</b><span>No skill buttons on the screen. Every skill still works with its key (keys are set in Skills, K).</span></button>
+      </div>
       <h3 class="bag-sub">Camera, mouse and sensitivity</h3>
       <p class="bag-hint">The camera, the mouse, how fast they turn, invert and field of view are in Controls → Sensitivity.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="feel">Sensitivity</button>
