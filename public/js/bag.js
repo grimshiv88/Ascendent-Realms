@@ -272,8 +272,8 @@ function fromTag(id, land, buying) {
   const st = standing(id, land);
   if (!st) return '';
   const text = st === 'home' ? (buying ? 'From this land: cheap here' : 'Plenty here: shops pay less')
-    : buying ? `Brought from ${homesWords(id)}` : `From ${homesWords(id)}: shops here pay more`;
-  return buying ? `<small class="sys-from ${st}">${esc(text)}</small>` : ` · <span class="sys-from ${st}">${esc(text)}</span>`;
+    : buying ? `Brought from ${homesWords(id)}` : `Pays more here · from ${homesWords(id)}`;
+  return `<small class="sys-from ${st}">${esc(text)}</small>`;
 }
 // What the land the shop stands in is rich in, and what it must get from other lands
 function goodsHtml(land) {
@@ -318,11 +318,20 @@ export function renderShop(el, game, message = '', market = null) {
   // pieces of gear that are all the same (no upgrades or skills in them) share one row, as in the bag,
   // so two War Axes read "You have 2" and not as the same axe listed twice
   const rows = stacksOf(sellable);
-  const sell = rows.length ? rows.map(({ e, n, key: all }) => {
-    const it = ITEMS[e.id], each = game.sellPrice(e, market);
-    return `<div class="sys-row" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}"><span class="sys-mini">${pic(e.id, e.plus)}</span><span class="sys-name"><b>${esc(nameOf(e))}</b><small>You have ${n} · shop price ${money(it.price)}${fromTag(e.id, land, false)}</small></span>
-      <span class="sys-price">${money(each)}</span><span class="sys-sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${n > 1 ? `<button type="button" class="sys-button" data-sell-all="${all}">Sell all ${n} · ${money(each * n)}</button>` : ''}</span></div>`;
-  }).join('') : '<p class="sys-hint">Nothing to sell yet. Gather wood and berries, or defeat monsters for their drops. Take gear off before selling it.</p>';
+  // each thing you can sell is a card like the ones you buy from: its picture in a frame of its rank's
+  // colour, how many you have, what the shop pays for one, and Sell one / Sell all lined up underneath
+  const sellCards = rows.map(({ e, n, key: all }) => {
+    const it = ITEMS[e.id] || {}, each = game.sellPrice(e, market);
+    const rank = RANKS[rankOf(it, e.plus || 0)], { cat, sub } = categoryOf(it);
+    return `<div class="sys-card sell-card" style="--rank:${rank.color}" data-info-entry="${keyOf(e)}" data-fid="${esc(e.id)}" data-sort-name="${esc(nameOf(e).toLowerCase())}" data-sort-type="${SELL_TYPES.indexOf(cat)}" data-sort-value="${each * n}" title="Touch to see what it does">
+      <div class="sell-pic">${pic(e.id, e.plus, 'sys-emoji')}${n > 1 ? `<span class="sell-n">×${n}</span>` : ''}</div>
+      <div class="sell-info"><b>${esc(nameOf(e))}</b><small class="sell-kind"><span class="sell-rank">${rank.name}</span> · ${esc(sub || cat)}</small>
+        <span class="sell-each"><span class="sys-price">${money(each)}</span>${n > 1 ? ' <small>each</small>' : ''}</span>${fromTag(e.id, land, false)}</div>
+      <div class="sell-btns"><button type="button" class="sys-button ghost" data-sell="${keyOf(e)}">Sell one</button>${n > 1 ? `<button type="button" class="sys-button" data-sell-all="${all}">Sell all · ${money(each * n)}</button>` : ''}</div></div>`;
+  });
+  const sell = rows.length ? `<div class="sell-sort" data-sell-sorts><span>Sort</span>${SELL_SORTS.map(([k, label]) => `<button type="button" class="sk-chip${sellSort === k ? ' on' : ''}" data-sell-sort="${k}">${label}</button>`).join('')}</div>
+    <div class="sell-grid" data-sell-grid>${sellCards.join('')}</div>`
+    : '<p class="sys-hint">Nothing to sell yet. Gather wood and berries, or defeat monsters for their drops. Take gear off before selling it.</p>';
   // A market with a forge: its smith makes forge-only pieces to order, and a Blacksmith may use the forge
   const orders = mk?.forge ? game.commissions(market) : [];
   const forgeHtml = !mk?.forge ? '' : `<div><h3 class="sys-sub">Made to order <small>forge-only pieces: bring the materials, pay for the labour</small></h3>
@@ -363,6 +372,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${group('Bag upgrades', 'upgrade')}
       ${foldHtml('Sell', sell, '<small>for less than the shop price</small>', false)}
     </div>`;  wireItemFilter(el, 'shop', c.coins);
+  wireSellSort(el);
 }
 
 // Each Shop section folds open and shut with the arrow beside its name; what you shut stays shut
@@ -380,6 +390,35 @@ document.addEventListener('toggle', (e) => {
   if (d.open) shutFolds.delete(d.dataset.fold); else shutFolds.add(d.dataset.fold);
   try { localStorage.setItem(SHOP_FOLDS, JSON.stringify([...shutFolds])); } catch { /* private window: kept only while the game is open */ }
 }, true);
+
+// The Sell list's order: A to Z (the default), by type, or most valuable first (the whole stack). Kept in this browser.
+const SELL_SORTS = [['name', 'A to Z'], ['type', 'By type'], ['value', 'Most valuable']];
+const SELL_TYPES = ['Weapon', 'Armour', 'Potion', 'Food & drink', 'Coating', 'Skill Stone', 'Mount', 'Boat', 'Seeds', 'Material'];
+const SELL_SORT_KEY = 'ar-sell-sort';
+let sellSort = (() => { try { const v = localStorage.getItem(SELL_SORT_KEY); return SELL_SORTS.some(([k]) => k === v) ? v : 'name'; } catch { return 'name'; } })();
+function orderSell(grid) {
+  const name = (x) => x.dataset.sortName;
+  const by = {
+    name: (a, b) => name(a).localeCompare(name(b)),
+    type: (a, b) => a.dataset.sortType - b.dataset.sortType || name(a).localeCompare(name(b)),
+    value: (a, b) => b.dataset.sortValue - a.dataset.sortValue || name(a).localeCompare(name(b)),
+  }[sellSort];
+  grid.append(...[...grid.children].sort(by));
+}
+function wireSellSort(el) {
+  const bar = el.querySelector('[data-sell-sorts]'), grid = el.querySelector('[data-sell-grid]');
+  if (!bar || !grid) return;
+  orderSell(grid);
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sell-sort]');
+    if (!b) return;
+    e.stopPropagation();
+    sellSort = b.dataset.sellSort;
+    try { localStorage.setItem(SELL_SORT_KEY, sellSort); } catch { /* kept while the game is open */ }
+    for (const x of bar.querySelectorAll('[data-sell-sort]')) x.classList.toggle('on', x === b);
+    orderSell(grid);
+  });
+}
 
 // Broken bones from a bad fall are set and treated here, once a day until they mend
 function treatHtml(game) {
