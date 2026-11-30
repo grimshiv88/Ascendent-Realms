@@ -17,6 +17,7 @@ import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
+import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
 // [name, body to build, level range, aggressive?, speed m/s, drops [item, chance, min, max]]
@@ -188,6 +189,38 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     tmpP.x = m.x; tmpP.z = m.z; tmpP.y = m.y;
     pushOut(tmpP, m.radius * 0.8);
     m.x = tmpP.x; m.z = tmpP.z;
+  }
+  // How steep the ground is under each square metre (see data/footing.mjs): nothing walks up or
+  // down a cliff, where its body would sink into the rock face
+  const footing = createFooting(sample);
+  const tmpF = {};
+  // Is `m` stuck inside the rock (a cave's wall underground, a cliff face, or deep in something
+  // solid)? Looked at once a second; one found so is moved to the nearest open ground round it
+  // (a monster on a castle's or tower's floor keeps to its floor, so is left alone)
+  function inRock(m, x = m.x, z = m.z) {
+    const s = sample(x, z, tmpF);
+    if (m.depth) return s.h <= s.water + 0.2; // (underground the walls count as deep water)
+    if (s.h <= s.water - 0.6 && !m.kind.sea) return false; // (in the water is not in the rock)
+    return footing.steepAt(x, z) > BAD_STEEP || !!blockedAt?.(x, z, 0.05, m.y);
+  }
+  function free(m, dt) {
+    if (m.floorY != null || m.storey || m.ghost || m.kind.sea || m.kind.beast || m.life?.asleep) return;
+    if ((m.freeT = (m.freeT ?? Math.random()) - dt) > 0) return;
+    m.freeT = 1;
+    if (!inRock(m)) { m.rockT = 0; return; }
+    if ((m.rockT = (m.rockT || 0) + 1) < 2) return; // (two looks in a row: not just brushing past)
+    const cave = !!isInsideCave?.(m.x, m.z), r = m.radius * 0.8;
+    const at = findFree(m.x, m.z, (x, z) => {
+      const s = sample(x, z, tmpF);
+      if (s.h <= s.water + 0.3 || footing.steepAt(x, z) > STEEP || !!isInsideCave?.(x, z) !== cave) return false;
+      if (!m.kind.royal && keptOut(m.kind, m) && safeZoneAt(x, z)) return false;
+      return !blockedAt?.(x, z, r, feet(x, z, s.h, s.h)) && (!m.depth || !inRock(m, x + r, z) && !inRock(m, x - r, z) && !inRock(m, x, z + r) && !inRock(m, x, z - r));
+    });
+    if (!at) return;
+    const s = sample(at.x, at.z, tmpF);
+    m.x = at.x; m.z = at.z; m.y = feet(at.x, at.z, s.h, s.h);
+    m.rockT = 0; m.stuck = 0; m.slope = undefined;
+    m.roam = null; // (it roams round its new spot from now on)
   }  const list = [];
   const tmp = {};
   const feet = (x, z, fromY, h) => (groundAt ? groundAt(x, z, fromY) : h);
@@ -702,7 +735,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
     if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone, built land or a portal's hall
-    return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
+    const y = feet(x, z, s.h, s.h);
+    if (footing.steepAt(x, z) > STEEP || blockedAt?.(x, z, 1, y)) return null; // (nor on a cliff face, or in a rock, tree or wall)
+    return { x, z, y, region: s.look, s: { ...s } };
   }
 
   // A pack's monsters are made one a frame (each body takes 10-45 ms to build: five at once was a
@@ -913,20 +948,28 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   // ---------- finding the way ----------
   // Is the step from `m` along heading `h` blocked? Monsters stay out of the water, caves they
   // weren't in, the safe zones round the waystones, land with buildings on it or that belongs to a
-  // nation, and walls, fences, trees and rocks. Gives back what is in the way (true: the land
-  // itself), or null with the spot it would step to in `to`.
-  const to = { x: 0, z: 0, y: 0 };
+  // nation, walls, fences, trees and rocks, and cliffs (ground steeper than 45°: only players climb).
+  // Underground its whole body keeps out of the rock, not only its middle. Gives back what is in
+  // the way (true: the land itself), or null with the spot it would step to in `to`.
+  const to = { x: 0, z: 0, y: 0, slope: 0 };
+  const tmpN = {};
   function blockedTo(m, h, step) {
     const nx = m.x + Math.sin(h) * step, nz = m.z + Math.cos(h) * step;
     const s = sample(nx, nz, tmp);
     if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
       || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))
       || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall)
+    if (m.depth) {
+      const r = m.radius * 0.8, q = sample(nx + Math.sin(h) * r, nz + Math.cos(h) * r, tmpN);
+      if (q.h <= q.water + 0.2) return true;
+    }
+    const slope = m.floorY != null || m.storey ? 0 : footing.steepAt(nx, nz);
+    if (!stepOk(m.slope ??= footing.steepAt(m.x, m.z), slope)) return true;
     const wall = wallAhead(m, nx, nz, h);
     if (wall) return wall;
     const ny = feet(nx, nz, m.y, s.h);
     if (m.floorY != null && Math.abs(ny - m.floorY) > 1.2) return true; // (it keeps to its own floor)
-    to.x = nx; to.z = nz; to.y = ny;
+    to.x = nx; to.z = nz; to.y = ny; to.slope = slope;
     return null;
   }
   // Walk `m` towards heading `want`. When something is in the way (a tree, a wall, water) it tries a
@@ -941,7 +984,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const hit = blockedTo(m, want + k, speed * dt);
       if (!hit) {
         if (k) m.side = Math.sign(k);
-        m.x = to.x; m.z = to.z; m.y = to.y;
+        m.x = to.x; m.z = to.z; m.y = to.y; m.slope = to.slope;
         turnTo(m, want + k, 9, dt);
         m.stuck = 0;
         return speed;
@@ -1192,6 +1235,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.stun > 0) { m.stun -= dt; speed = 0; }
       if (speed > 0) speed = walk(m, want, speed, dt);
       unstick(m);
+      free(m, dt);
       if (m.crashT > 0) m.crashT -= dt;
       m.hurt = Math.max(0, m.hurt - dt);
       m.lunge = Math.max(0, (m.lunge || 0) - dt);
@@ -1277,8 +1321,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const s = sample(nx, nz, tmp);
       const out = m.pen && (Math.abs(nx - m.pen.x) > m.pen.hw || Math.abs(nz - m.pen.z) > m.pen.hd);
       const wall = !(s.h <= s.water + 0.1 || out) && wallAhead(m, nx, nz);
-      const blocked = s.h <= s.water + 0.1 || out || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z)) || !!wall;
-      if (!blocked) { m.x = nx; m.z = nz; m.y = feet(nx, nz, m.y, s.h); }
+      const slope = footing.steepAt(nx, nz), cliff = !stepOk(m.slope ??= footing.steepAt(m.x, m.z), slope); // (no deer up a cliff face)
+      const blocked = s.h <= s.water + 0.1 || out || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z)) || !!wall || cliff;
+      if (!blocked) { m.x = nx; m.z = nz; m.y = feet(nx, nz, m.y, s.h); m.slope = slope; }
       else if (m.pen && out) { m.heading = Math.atan2(m.pen.x - m.x, m.pen.z - m.z) + (Math.random() - 0.5); m.walking = true; m.timer = 2; }
       else {
         // running flat out into it: a crash (it may break a fence), then it reels back and turns
@@ -1288,6 +1333,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     if (m.crashT > 0) m.crashT -= dt;
     unstick(m);
+    free(m, dt);
     m.hurt = Math.max(0, m.hurt - dt);
     m.body.position.set(m.x, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.03 : 0), m.z);
     m.body.rotation.y = m.heading;
@@ -1421,7 +1467,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       for (const m of list) { if (m.dead || !m.kind.animal || m.kind.aggressive) continue; const d = Math.hypot(m.x - x, m.z - z) - m.radius; if (d < bd) { bd = d; best = m; } }
       return best;
     },
-    clear() { toMake.length = 0; for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
+    clear() { footing.clear(); toMake.length = 0; for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
     // put a monster somewhere on purpose (cave guards, cave dwellers, bosses)
     // (`extra.y`: stand on the floor at that height, such as a floor of a castle's keep; it then keeps
     //  to that floor, and only fights someone on it)
