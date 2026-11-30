@@ -1,12 +1,13 @@
 // Monster attacks on the towns (see data/raids.mjs), as each player's game shows them:
 //   - close to the town (RAID_SEEN), the monsters are there: a band round a city's walls (its
-//     bridges are raised) or in among a village's houses, fighting anyone they find
+//     bridges are raised) or round a village's edge, fighting anyone who comes out to them (a town's
+//     safe ground is never theirs: see creatures.js keptOut)
 //   - close by (RAID_NEAR), a warning across the screen when it starts, and when it is over
 //   - in the towns round about (NEWS_FAR), the news: the townsfolk crowd the plaza and talk about it
 // Each game has its own monsters (like every monster in the wilds); a player who beats every one of
 // them has saved the town in their own world.
 import { RAIDERS, RAID_NEAR, RAID_SEEN, NEWS_FAR, GATHER_NEWS_MS, raidActive, newsLine, raidWarning, raidEndText } from '../data/raids.mjs';
-import { placesWithPositions, sample, CITY_R } from '../data/world-layout.mjs';
+import { placesWithPositions, sample, safeRadius } from '../data/world-layout.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -32,11 +33,12 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBe
     bannerTimer = setTimeout(() => { banner.hidden = true; }, secs * 1000);
   }
 
-  // where around the town the monsters stand: outside a city's moat, in among a village's houses
+  // where around the town the monsters stand: just outside its safe ground (a city's moat, a
+  // village's wall)
   function spotFor(p, i, n) {
     const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
     for (let k = 0; k < 8; k++) {
-      const r = p.city ? CITY_R + 25 + Math.random() * 45 : 15 + Math.random() * 40;
+      const r = safeRadius(p) + 15 + Math.random() * 45;
       const x = p.x + Math.cos(a + k * 0.4) * r, z = p.z + Math.sin(a + k * 0.4) * r;
       const s = sample(x, z, {});
       if (s.h > s.water + 0.4) return { x, z };
@@ -57,7 +59,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBe
       const m = creatures.spawnAt(kind, level, at.x, at.z, {
         keep: true, angry: true, raid: r.id, leader, boss: leader,
         title: leader ? `${RAIDERS[r.raiders]?.name.replace(/s$/, '')} Warlord` : undefined,
-        leash: { x: p.x, z: p.z, r: p.city ? CITY_R + 90 : 70 },
+        leash: { x: p.x, z: p.z, r: safeRadius(p) + 80 },
       });
       ms.push(m);
     }

@@ -64,7 +64,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -629,12 +629,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
-  let hiddenPlaces = null, towns = null;
+  let hiddenPlaces = null, towns = null, lastDiscover = 0, surveyLeft = -1; // (seconds still to stay on an uncharted land, or -1)
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    if (s.isle) { if (s.coast > -SIGHT && !wildLand(s.isle).known && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
-    else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    const now = performance.now(), secs = Math.min(1, (now - lastDiscover) / 1000);
+    lastDiscover = now;
+    surveyLeft = -1;
+    if (s.isle) {
+      if (!wildLand(s.isle).known) {
+        if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle);
+        // standing on it, alive: the survey a land needs before it can be charted
+        if (s.coast > 0 && s.h > s.water && !dead) surveyLeft = game.surveyIsle(s.isle, secs);
+        if (surveyLeft === 0) onEvent?.('surveyed-isle', s.isle);
+      }
+    } else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
     // a town's name goes on your map when you get there
     towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
     for (const p of towns) if (Math.abs(p.x - pos.x) < p.near && Math.abs(p.z - pos.z) < p.near && Math.hypot(p.x - pos.x, p.z - pos.z) < p.near && game.findTown(p.id)) say(`You have reached ${p.name}. Its name is on your map now.`, 'note');
@@ -1738,7 +1747,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures.clear();
     others.clear(); // (the players in here are shown at the next report)
     depth = { cave, built, back, rift, leftExit: false };
-    safeAt = null; pitTime = 0;
+    safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
@@ -1996,10 +2005,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // A hard cave's dangers: traps go off under your feet (jump a plate and it can't catch you), a
   // fall into a chasm hurts and you climb back out where you jumped from, and a cracked wall nearby
   // lets a cold draught through
-  let safeAt = null, pitTime = 0;
+  let safeAt = null, pitTime = 0, openAt = null, stuckT = 0;
   function tickDangers(dt, t) {
     const b = depth.built;
     if (dead) return;
+    // never stuck in the rock: whatever put you there (a dash, a blow, a roll, a lag spike), if you
+    // stand inside a wall or under the floor for a moment you are put back where you last stood clear
+    const inRock = b.shape(pos.x, pos.z).d > 0.3, under = !b.inPit(pos.x, pos.z) && pos.y < b.floorAt(pos.x, pos.z) - 1.5;
+    if (!inRock && !under) { stuckT = 0; if (b.shape(pos.x, pos.z).d < -bodyR) openAt = { x: pos.x, z: pos.z }; }
+    else if ((stuckT += dt) > 0.25) {
+      const to = openAt || b.start;
+      pos.set(to.x, b.floorAt(to.x, to.z), to.z);
+      velY = 0; speedNow = 0; autoWalk = false; snapCam = true; stuckT = 0;
+    }
     if (!airborne) {
       const tr = b.trapAt(pos.x, pos.z, t);
       if (tr) {
@@ -3231,7 +3249,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // rush forward, stopping at the first foe in the way
       look.path = [];
       for (let d = 0; d < sk.dist; d += 0.4) {
+        const px = pos.x, pz = pos.z;
         pos.x += Math.sin(heading) * 0.4; pos.z += Math.cos(heading) * 0.4;
+        // (a dash stops at a cave's or a Gate's wall, or a room's, instead of running on into it)
+        if (depth && depth.built.shape(pos.x, pos.z).d > -bodyR * 0.6) { pos.x = px; pos.z = pz; break; }
+        if (inside) inside.built.clampPos(pos);
         colliders.push(pos, bodyR);
         look.path.push(new THREE.Vector3(pos.x, heightAt(pos.x, pos.z) + bodyH * 0.5, pos.z));
         const m = foeAt(pos.x, pos.z, heading, reachNear);
@@ -3897,7 +3919,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let lean = 0, lastHeading = heading;
   // free to climb, vault and slide: on your own feet, out of the water and up and about
   const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly;
-  const climbSpeed = () => Math.min(1.8, 0.9 + (game?.character || character).stats.agi * 0.002);
   function startFeat(kind, to) {
     feat = { kind, t: 0, dur: kind === 'mantle' ? MANTLE_S * Math.max(1, Math.sqrt(bodyH / 1.8)) : VAULT_S, x0: pos.x, y0: pos.y, z0: pos.z, ...to };
     slide = null; velY = 0; airborne = false; autoWalk = false;
@@ -4203,9 +4224,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const steep = Math.hypot(gx, gz);
       const along = target > 0 ? (gx * move.x + gz * move.z) : 0;
       if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne) {
-        if (!slipping && fight.useStamina(COST.climb * dt * (target > 0 ? 1 : 0.5), t)) {
+        // Stamina: you hold on longer; Agility and Strength: you climb faster (game-data.mjs)
+        const st = (game?.character || character).stats, pace = climbSpeed(st);
+        if (!slipping && fight.useStamina(climbCost(st) * dt * (target > 0 ? 1 : 0.5), t)) {
           climbing = true; climbFace = Math.atan2(gx, gz);
-          if (target > 0) { target = Math.min(target, climbSpeed() / Math.max(1, Math.abs(along))); climbP += dt * 4.5; }
+          if (target > 0) { target = Math.min(target, pace / Math.max(1, Math.abs(along))); climbP += dt * 4.5 * pace / CLIMB_PACE; }
           slide = null;
         } else {
           // too tired to hold on: you slide down the face until it is less steep
@@ -4652,7 +4675,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        const land = landNameAt(discover(), charts);
+        const land = landNameAt(discover(), charts) + (surveyLeft > 0 ? ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it` : '');
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -4986,7 +5009,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
