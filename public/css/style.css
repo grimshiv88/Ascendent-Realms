@@ -802,6 +802,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* out past the safe ground, where other players may attack (data/pvp.mjs): a small red sign under the minimap */
 body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
 @media (max-width: 700px) { body.pvp-ground #game::after { top: 199px; width: 135px; } }
+body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
+.nation-war { color: var(--danger); }
 .device-accounts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .device-accounts li { padding: 8px 10px; border: 1px solid rgba(200, 146, 26, 0.4); border-radius: 4px; background: rgba(0, 0, 0, 0.3); font-size: 0.9rem; }
 .device-accounts small { color: #b9ab8a; }

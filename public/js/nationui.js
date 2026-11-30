@@ -1,6 +1,7 @@
 // The Nations window: every nation, your passports, and (for citizens and ministers) the inside of
 // a nation's government. Rules in data/nations.mjs.
-import { POSTS, OFFICE_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, roleName } from './data/nations.mjs';
+import { POSTS, OFFICE_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, WAR_COST, NOBLE_WAIT_MS, MAX_SOLDIERS, WAGE, ARMS, ARMOUR, roleName } from './data/nations.mjs';
+import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,10 +23,56 @@ function listPage(v) {
   const mine = v.nations.filter((n) => n.role);
   const rows = v.nations.slice().sort((a, b) => b.citizens - a.citizens).map((n) => `
     <div class="sk-row"><span class="sk-icon">${n.role ? '🛂' : '🏰'}</span>
-      <span class="sk-name"><b>${esc(n.name)}</b><small>Emperor ${esc(n.emperor)} · ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}${n.cur ? ` · 1 ${esc(n.cur.name)} = ${money(n.cur.value)}` : ''}${n.role ? ` · you: ${esc(roleName(n.role))}` : n.passed ? ' · your passport is approved' : n.asked ? ' · you asked for a passport' : ''}${n.office ? '' : ' · no Head Office yet'}</small></span>
+      <span class="sk-name"><b>${esc(n.name)}</b><small>Emperor ${esc(n.emperor)} · ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}${n.cur ? ` · 1 ${esc(n.cur.name)} = ${money(n.cur.value)}` : ''}${n.role ? ` · you: ${esc(roleName(n.role))}` : n.passed ? ' · your passport is approved' : n.asked ? ' · you asked for a passport' : ''}${n.office ? '' : ' · no Head Office yet'}${n.wars.length ? ` · <span class="nation-war">⚔ at war with ${n.wars.map((w) => esc(w.with)).join(', ')}</span>` : ''}</small></span>
       <button type="button" class="gold-button small" data-nation-pick="${n.id}">Open</button></div>`).join('');
   return `<p class="bag-hint">Your passports: <b>${mine.length} of ${v.max}</b>${mine.length ? ` (${mine.map((n) => esc(n.name)).join(', ')})` : ''}. A passport is given at a nation's castle, and nobody holds more than ${v.max}.</p>
     ${rows || '<p class="bag-hint">No nation has been founded yet. Own 100 joined-up plots of land to found one (Party, Guild and Nation window).</p>'}`;
+}
+
+const hours = (ms) => { const h = Math.max(1, Math.ceil(ms / 3600000)); return h < 48 ? `${h} hour${h === 1 ? '' : 's'}` : `${Math.ceil(h / 24)} days`; };
+// what anyone may know of a nation abroad: its allies, its wars and their score, its truces
+function abroad(n) {
+  const allies = n.pacts.filter((p) => p.on);
+  const wars = n.wars.map((w) => `<div class="sk-row"><span class="sk-icon">⚔️</span><span class="sk-name"><b>War with ${esc(w.with)}</b><small>${w.ally ? 'defending an ally' : w.declared ? 'declared by us' : 'declared on us'} · ${w.on ? `score ${w.score[0]} to ${w.score[1]}` : `the fighting begins in ${hours(w.from - Date.now())}`}</small></span></div>`).join('');
+  return `${allies.length ? `<p class="bag-hint">Allies: <b>${allies.map((p) => esc(p.with)).join(', ')}</b>.</p>` : ''}${wars}
+    ${n.truces.length ? `<p class="bag-hint">Truce with ${n.truces.map((t) => `${esc(t.with)} (${hours(t.until - Date.now())} more)`).join(', ')}.</p>` : ''}`;
+}
+// the Emperor, the Prime Minister, the Minister of Foreign Affairs and Nobles: alliances, war, peace
+function foreignPage(n, v) {
+  const busy = new Set([...n.pacts.map((p) => p.withId), ...n.wars.map((w) => w.withId)]);
+  const others = v.nations.filter((o) => o.id !== n.id && o.office);
+  const pick = (list) => `<select data-f="other">${list.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select>`;
+  const canAlly = others.filter((o) => !busy.has(o.id)), canWar = others.filter((o) => !n.pacts.some((p) => p.on && p.withId === o.id) && !n.wars.some((w) => w.withId === o.id) && !n.truces.some((t) => t.withId === o.id));
+  const pacts = n.pacts.map((p) => `<div class="sk-row"><span class="sk-icon">🛡️</span><span class="sk-name"><b>${esc(p.with)}</b><small>${p.on ? 'allies' : p.mine ? 'waiting for their answer' : 'they offer an alliance'}</small></span>
+    ${!p.on && !p.mine ? `${btn('ally-answer', 'Sign', `data-id="${p.id}" data-accept`)}${btn('ally-answer', 'Turn down', `data-id="${p.id}"`, 'link-button')}` : btn('ally-end', p.on ? 'End the alliance' : 'Withdraw', `data-id="${p.id}"`, 'link-button')}</div>`).join('');
+  const peace = n.wars.filter((w) => !w.ally).map((w) => {
+    const o = w.offer;
+    const offer = !o ? '' : o.mine ? `<p class="bag-hint">You offered ${esc(w.with)} peace${o.amount ? ` (${o.wePay ? 'we pay' : 'they pay'} ${money(o.amount)})` : ''}. ${btn('peace-answer', 'Withdraw', `data-id="${w.id}"`, 'link-button')}</p>`
+      : `<p class="bag-hint">${esc(w.with)} offers peace${o.amount ? `: ${o.wePay ? 'we pay them' : 'they pay us'} ${money(o.amount)}` : ' with nothing paid'}. ${btn('peace-answer', 'Sign the peace', `data-id="${w.id}" data-accept`)}${btn('peace-answer', 'Turn down', `data-id="${w.id}"`, 'link-button')}</p>`;
+    return `${offer}${form(`Offer ${esc(w.with)} peace. Coins from one vault to the other, in Copper (0 for none)`, `${num('amount', { min: 0, value: 0, hint: 'Copper' })}<select data-f="payer"><option value="us">we pay</option><option value="them">they pay</option></select>${btn('peace', 'Offer peace', `data-id="${w.id}"`)}`)}`;
+  }).join('');
+  return `<h3 class="bag-sub">Foreign Affairs</h3>
+    <p class="bag-hint">Allies pay each other's market tax as citizens do, can't make war on each other, and defend each other: a war declared on one is fought by its allies too. Ending an alliance leaves a day before war may be declared.</p>
+    ${pacts}
+    ${canAlly.length ? form('Offer an alliance', `${pick(canAlly)}${btn('ally', 'Offer')}`) : ''}
+    <p class="bag-hint">War costs ${money(WAR_COST)} from the free vault and begins an hour after it is declared. While it lasts, trade deals between you stop, and each enemy player slain on the land of a nation in the war (outside the safe ground of cities, towns and villages) is a point for the slayer's side. A war ends with peace, or by itself after 7 days, and a truce of 3 days follows.</p>
+    ${canWar.length ? form('Declare war', `${pick(canWar)}${btn('war', 'Declare war')}`) : ''}
+    ${peace}`;
+}
+
+// the Emperor, the Prime Minister and the Marshal: soldiers, their wages, their arms, the General
+const gearPick = (f, list, chosen, none = '') => `<select data-f="${f}">${none ? `<option value="">${none}</option>` : ''}${list.map((id) => `<option value="${id}"${id === chosen ? ' selected' : ''}>${esc(ITEMS[id].name)} (${money(ITEMS[id].price)})</option>`).join('')}</select>`;
+function armyPage(n, g) {
+  const a = g.army;
+  const rows = a.list.map((sd) => `<div class="sk-row"><span class="sk-icon">${sd.id === a.general ? '🎖️' : '💂'}</span><span class="sk-name"><b>${a.general === sd.id ? 'General ' : ''}${esc(sd.name)}</b><small>${esc(sd.race)} · ${sd.weapon ? `level ${sd.level} · ${esc(ITEMS[sd.weapon].name)}${sd.armour ? `, ${esc(ITEMS[sd.armour].name)}` : ''}` : 'no weapon: can\'t fight yet'} · ${money(sd.wage)} a day</small></span>${btn('dismiss', 'Send home', `data-id="${sd.id}"`, 'link-button')}</div>`).join('');
+  const who = `<select data-f="id"><option value="all">every soldier</option>${a.list.map((sd) => `<option value="${sd.id}">${esc(sd.name)}</option>`).join('')}</select>`;
+  return `<h3 class="bag-sub">Army</h3>
+    <p class="bag-hint">Soldiers are recruited from ${esc(n.name)}'s own people and paid every day from the free vault (${money(WAGE.soldier)} each, a General ${money(WAGE.general)}): <b>${money(a.wages) || 'nothing'}</b> a day now. If the vault can't pay, the newest go home. A soldier fights only with a weapon. Armed soldiers guard the castle, and in a war they attack enemy players who come near.</p>
+    ${rows}
+    ${a.list.length < MAX_SOLDIERS ? form(`Recruit (up to ${MAX_SOLDIERS} in all)`, `${num('count', { min: 1, max: Math.min(10, MAX_SOLDIERS - a.list.length), value: 1 })}${btn('recruit', 'Recruit')}`) : ''}
+    ${a.list.length ? form('Buy arms and armour from the vault', `${who}${gearPick('weapon', ARMS)}${gearPick('armour', ARMOUR, null, 'no armour')}${btn('equip', 'Arm')}`) : ''}
+    ${a.list.length ? form('Name a General to run the army: they recruit up to this many and arm each recruit with this kit, whenever the vault can pay (and keep 3 days of wages)',
+    `<select data-f="id"><option value="">No General</option>${a.list.map((sd) => `<option value="${sd.id}"${sd.id === a.general ? ' selected' : ''}>${esc(sd.name)}</option>`).join('')}</select>${num('muster', { max: MAX_SOLDIERS, value: a.muster || a.list.length })}${gearPick('weapon', ARMS, a.kit?.weapon, 'no kit')}${gearPick('armour', ARMOUR, a.kit?.armour, 'no armour')}${btn('general', 'Set')}`) : ''}`;
 }
 
 function nationPage(n, v, here) {
@@ -36,7 +83,9 @@ function nationPage(n, v, here) {
     ${n.office ? `The Head Office is in its castle (${wayTo(here, n.seat)}). Government business is done there in person.` : 'It has no Head Office yet, so it has no government.'}</p>
     ${Object.keys(POSTS).map(post).join('')}
     <p class="bag-hint">Passport fee <b>${coin(n.fees.passport)}</b> · ${n.open ? 'open borders (pay and it is yours)' : 'passports need the Interior Minister\'s approval'} · market tax on trades on its land <b>${n.fees.market}%</b> for citizens, <b>${n.fees.tariff}%</b> for foreigners.
-    ${n.deals.filter((d) => d.on).length ? `Trade deals: ${n.deals.filter((d) => d.on).map((d) => `${esc(d.with)} (${d.rate}%)`).join(', ')}.` : ''}</p>`;
+    ${n.deals.filter((d) => d.on).length ? `Trade deals: ${n.deals.filter((d) => d.on).map((d) => `${esc(d.with)} (${d.rate}%)`).join(', ')}.` : ''}</p>
+    ${abroad(n)}
+    ${n.army.soldiers ? `<p class="bag-hint">Army: <b>${n.army.soldiers}</b> soldier${n.army.soldiers === 1 ? '' : 's'}, ${n.army.guard.length} armed${n.army.guard.length ? ` (the best of level ${Math.max(...n.army.guard.map((sd) => sd.level))})` : ''}.</p>` : ''}`;
 
   // your passport
   out += '<h3 class="bag-sub">Passport</h3>';
@@ -86,6 +135,9 @@ function nationPage(n, v, here) {
       ${n.deals.map((d) => `<div class="sk-row"><span class="sk-icon">🤝</span><span class="sk-name"><b>${esc(d.with)}</b><small>${d.rate}% · ${d.on ? 'signed' : d.mine ? 'waiting for their answer' : 'they offer this deal'}</small></span>
         ${!d.on && !d.mine ? `${btn('deal-answer', 'Sign', `data-id="${d.id}" data-accept`)}${btn('deal-answer', 'Turn down', `data-id="${d.id}"`, 'link-button')}` : btn('deal-end', d.on ? 'End the deal' : 'Withdraw', `data-id="${d.id}"`, 'link-button')}</div>`).join('')}`;
   }
+  if (can.army) out += armyPage(n, g);
+  if (can.foreign) out += foreignPage(n, v);
+  else if (n.role === 'citizen') out += `<p class="bag-hint">Foreign affairs are for the Emperor, the Prime Minister, the ${POSTS.foreign.name} and Noble citizens who have held the passport ${NOBLE_WAIT_MS / 86400000} days.</p>`;
   if (can.interior) {
     out += `<h3 class="bag-sub">Interior</h3>
       <p class="bag-hint">${n.open ? 'The borders are open: anyone who pays the fee gets a passport.' : 'Each passport needs your approval.'} ${btn('borders', n.open ? 'Close the borders' : 'Open the borders', n.open ? '' : 'data-open', 'link-button')}</p>
@@ -119,7 +171,7 @@ export function nationRequest(button, nation) {
   if (d.id) body.id = Number(d.id);
   if (d.to) body.to = Number(d.to);
   if ('clear' in d) body.name = '';
-  if (d.nationOp === 'deal-answer' || d.nationOp === 'decide') body.accept = 'accept' in d;
+  if (['deal-answer', 'decide', 'ally-answer', 'peace-answer'].includes(d.nationOp)) body.accept = 'accept' in d;
   if (d.nationOp === 'borders') body.open = 'open' in d;
   return body;
 }

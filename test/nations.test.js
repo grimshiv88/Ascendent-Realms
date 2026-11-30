@@ -211,3 +211,134 @@ test('the view shows the books to citizens only', () => {
   assert.deepEqual(mine.gov.asks, ['Zed']);
   assert.equal(mine.gov.can.emperor, true);
 });
+
+// ---------- alliances and war ----------
+// a third nation, and the act of a Noble citizen
+function threeNations() {
+  const w = world();
+  const { s, act, keys, at, purse } = w;
+  assert.ok(G.foundNation(s, 'Cid', 'Eastholm', 100).ok);
+  const c = s.nations[2];
+  keys[c.id] = castle(900, 900); at[c.id] = inside(900, 900); purse.Cid = 20 * GOLD;
+  assert.ok(act('Cid', { op: 'office', nation: c.id }).ok);
+  for (const n of s.nations) act(n.emperor, { op: 'give', nation: n.id, amount: 10 * GOLD });
+  const noble = (me, body) => N.act(s, me, body, { now: act.now, coins: 0, at: at[body.nation], keys: keys[body.nation], noble: true });
+  return { ...w, c, noble };
+}
+
+test('alliances: offered and signed by those who speak abroad; allies pay the citizens\' tax', () => {
+  const { s, a, b, act, noble, purse } = threeNations();
+  // a plain citizen can't, a new Noble can't yet, the Minister of Foreign Affairs can
+  a.open = true; purse.Dee = purse.Eve = 1 * GOLD;
+  assert.ok(act('Dee', { op: 'apply', nation: a.id }).ok);
+  assert.match(act('Dee', { op: 'ally', nation: a.id, other: b.id }).error, /Only the Emperor/);
+  assert.match(noble('Dee', { op: 'ally', nation: a.id, other: b.id }).error, /3 days/);
+  act.now += N.NOBLE_WAIT_MS;
+  assert.ok(noble('Dee', { op: 'ally', nation: a.id, other: b.id }).ok);
+  assert.match(act('Ada', { op: 'ally', nation: a.id, other: b.id }).error, /already an alliance/);
+  assert.match(act('Bo', { op: 'ally-answer', nation: a.id, id: s.pacts[0].id, accept: true }).error, /Only the Emperor/);
+  assert.ok(act('Bo', { op: 'ally-answer', nation: b.id, id: s.pacts[0].id, accept: true }).ok);
+  assert.ok(N.allied(s, a.id, b.id));
+  // Eve holds Southreach's passport: on Northmark's land she pays its market tax, not the tariff
+  b.open = true;
+  assert.ok(act('Eve', { op: 'apply', nation: b.id }).ok);
+  a.fees.market = 2; a.fees.tariff = 20;
+  assert.equal(N.dutyRate(s, a, 'Eve'), 2);
+  assert.equal(N.dutyRate(s, a, 'Stranger'), 20);
+  // allies can't go to war; ending the alliance leaves a day before war
+  assert.match(act('Ada', { op: 'war', nation: a.id, other: b.id }).error, /your ally/);
+  assert.ok(act('Ada', { op: 'appoint', nation: a.id, post: 'foreign', name: 'Dee' }).ok);
+  assert.ok(act('Dee', { op: 'ally-end', nation: a.id, id: s.pacts[0].id }).ok);
+  assert.match(act('Dee', { op: 'war', nation: a.id, other: b.id }).error, /truce/);
+  act.now += N.BREAK_MS;
+  assert.ok(act('Dee', { op: 'war', nation: a.id, other: b.id }).ok);
+});
+
+test('war: declared for a price, fought after an hour, allies defend, kills score on the land at war', () => {
+  const { s, a, b, c, act, purse } = threeNations();
+  // Eastholm is Southreach's ally: it joins the defence
+  assert.ok(act('Bo', { op: 'ally', nation: b.id, other: c.id }).ok);
+  assert.ok(act('Cid', { op: 'ally-answer', nation: c.id, id: s.pacts[0].id, accept: true }).ok);
+  a.open = b.open = c.open = true; purse.Dee = purse.Eve = purse.Fay = 1 * GOLD;
+  act('Dee', { op: 'apply', nation: a.id }); act('Eve', { op: 'apply', nation: b.id }); act('Fay', { op: 'apply', nation: c.id });
+  const vault = a.vault;
+  assert.ok(act('Ada', { op: 'war', nation: a.id, other: b.id }).ok);
+  assert.equal(a.vault, vault - N.WAR_COST);
+  assert.match(act('Ada', { op: 'war', nation: a.id, other: b.id }).error, /already at war/);
+  // nobody on the other side may take the enemy's passport now
+  assert.match(act('Eve', { op: 'apply', nation: a.id }).error, /at war with Northmark/);
+  // not yet: the hour's notice
+  assert.equal(N.warKill(s, 'Dee', 'Eve', b.id, act.now), null);
+  act.now += N.WAR_NOTICE_MS;
+  assert.ok(N.atWar(s, a.id, c.id, act.now));
+  // a slaying on the land of a nation in the war scores; elsewhere, or between friends, it doesn't
+  assert.match(N.warKill(s, 'Dee', 'Eve', b.id, act.now).text, /a point for Northmark .*1 to 0/);
+  assert.match(N.warKill(s, 'Fay', 'Dee', a.id, act.now).text, /a point for Southreach .*1 to 1/);
+  assert.equal(N.warKill(s, 'Dee', 'Eve', null, act.now), null);
+  assert.equal(N.warKill(s, 'Eve', 'Fay', b.id, act.now), null);
+  // trade deals between the two stop while the war lasts
+  s.deals.push({ id: 99, a: a.id, b: b.id, rate: 0, state: 'on', at: 0 });
+  assert.equal(N.dealBetween(s, a.id, b.id, act.now), null);
+  // everyone can see the war and its score
+  const v = N.view(s, 'Eve', act.now);
+  assert.deepEqual(v.wars[0].sides, [[a.id], [b.id, c.id]]);
+  assert.equal(v.wars[0].side, 1);
+  assert.deepEqual(v.nations.find((n) => n.id === a.id).wars[0].score, [1, 1]);
+  assert.ok(v.nations.find((n) => n.id === c.id).wars[0].ally);
+});
+
+test('peace: offered with coins from one vault to the other, then a truce; or the war runs out', () => {
+  const { s, a, b, act } = threeNations();
+  assert.ok(act('Ada', { op: 'war', nation: a.id, other: b.id }).ok);
+  const war = s.wars[0];
+  assert.match(act('Ada', { op: 'peace', nation: a.id, id: war.id, amount: 1000 * GOLD, payer: 'us' }).error, /free to pay/);
+  assert.ok(act('Ada', { op: 'peace', nation: a.id, id: war.id, amount: 2 * GOLD, payer: 'us' }).ok);
+  assert.ok(act('Bo', { op: 'peace-answer', nation: b.id, id: war.id, accept: false }).ok);
+  assert.equal(war.offer, null);
+  assert.ok(act('Bo', { op: 'peace', nation: b.id, id: war.id, amount: 3 * GOLD, payer: 'them' }).ok);
+  const [va, vb] = [a.vault, b.vault];
+  assert.ok(act('Ada', { op: 'peace-answer', nation: a.id, id: war.id, accept: true }).ok);
+  assert.deepEqual([a.vault, b.vault], [va - 3 * GOLD, vb + 3 * GOLD]);
+  assert.equal(s.wars.length, 0);
+  assert.match(act('Ada', { op: 'war', nation: a.id, other: b.id }).error, /truce/);
+  act.now += N.TRUCE_MS;
+  assert.match(act('Ada', { op: 'war', nation: a.id, other: b.id }).error, /costs 5 Gold/);
+  act('Ada', { op: 'give', nation: a.id, amount: 5 * GOLD });
+  assert.ok(act('Ada', { op: 'war', nation: a.id, other: b.id }).ok);
+  // left alone, it ends after the longest a war may last
+  act.now += N.WAR_NOTICE_MS + N.WAR_MAX_MS;
+  N.settle(s, act.now);
+  assert.equal(s.wars.length, 0);
+  assert.ok(a.log.some((l) => /ran its course/.test(l.text)));
+});
+
+test('the army: recruited from the people, paid each day, armed from the vault, mustered by a General', () => {
+  const { s, a, act, purse } = threeNations();
+  a.open = true; purse.Dee = 1 * GOLD;
+  act('Dee', { op: 'apply', nation: a.id });
+  assert.match(act('Dee', { op: 'recruit', nation: a.id }).error, /Only the Emperor, the Prime Minister or the Marshal/);
+  assert.ok(act('Ada', { op: 'appoint', nation: a.id, post: 'marshal', name: 'Dee' }).ok);
+  assert.ok(act('Dee', { op: 'recruit', nation: a.id, count: 2 }).ok);
+  const [x, y] = a.army.soldiers;
+  assert.equal(N.soldierLevel(x), 0); // no weapon: no soldier yet
+  const v0 = a.vault;
+  assert.ok(act('Dee', { op: 'equip', nation: a.id, id: x.id, weapon: 'copper_sword', armour: 'cloth_tunic' }).ok);
+  assert.equal(a.vault, v0 - 48);
+  assert.equal(N.soldierLevel(x), 10 + 9 + 6);
+  assert.match(act('Dee', { op: 'equip', nation: a.id, id: x.id, weapon: 'willow_staff' }).error, /Choose a weapon/);
+  // a day's wages come out of the vault; a vault that can't pay sends the newest home
+  act.now += 24 * 3600 * 1000;
+  N.settle(s, act.now);
+  assert.equal(a.vault, v0 - 48 - 2 * N.WAGE.soldier);
+  // a General musters the army up to the number set, armed with the kit
+  assert.ok(act('Dee', { op: 'general', nation: a.id, id: y.id, muster: 4, weapon: 'copper_sword' }).ok);
+  assert.equal(a.army.soldiers.length, 4);
+  assert.ok(a.army.soldiers.every((sd) => sd.weapon));
+  const pub = N.view(s, 'Stranger', act.now).nations.find((n) => n.id === a.id).army;
+  assert.deepEqual([pub.soldiers, pub.guard.length], [4, 4]);
+  a.vault = 0;
+  act.now += 24 * 3600 * 1000;
+  N.settle(s, act.now);
+  assert.equal(a.army.soldiers.length, 0);
+  assert.ok(a.log.some((l) => /went home unpaid/.test(l.text)));
+});

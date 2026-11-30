@@ -7,6 +7,7 @@ const { emptyGroups } = require('../public/js/data/groups.mjs');
 const { pieceKey } = require('../public/js/data/building.mjs');
 const { plotOf } = require('../public/js/data/world-layout.mjs');
 const characters = require('./characters');
+const { socialClass } = require('../public/js/data/standing.mjs');
 
 const username = async (id) => (await db.get('SELECT username FROM accounts WHERE id = ?', id))?.username;
 const read = async (t = db) => { const r = await t.get("SELECT data FROM world_state WHERE key = 'groups'"); return r ? JSON.parse(r.data) : emptyGroups(); };
@@ -26,10 +27,30 @@ async function builtBy(emperor) {
   return new Set(rows.flatMap((r) => JSON.parse(r.build)).map(pieceKey));
 }
 
+// is this player of the Noble class (from the houses they keep: data/standing.mjs)?
+async function noble(me, c) {
+  if (!c) return false;
+  const homes = (await db.all('SELECT house, paid_until, kept_since FROM city_homes WHERE account_id = ?', me)).map((h) => ({ house: h.house, paidUntil: Number(h.paid_until), keptSince: Number(h.kept_since) }));
+  return socialClass(c, homes).tier === 'noble';
+}
+
+// The view of the nations, with the name on the land of each nation at war (a plot carries its
+// owner's character name, which can differ from the Emperor's username), for the war-zone sign
+async function seen(name, isNoble) {
+  const v = N.view(await read(), name, Date.now(), isNoble);
+  v.lords = {};
+  for (const id of new Set(v.wars.flatMap((w) => w.sides.flat()))) {
+    const emperor = v.nations.find((n) => n.id === id)?.emperor;
+    const row = emperor && await db.get('SELECT l.owner FROM lands l JOIN accounts a ON a.id = l.account_id WHERE lower(a.username) = lower(?) LIMIT 1', emperor);
+    if (row) v.lords[id] = row.owner;
+  }
+  return v;
+}
+
 async function list(me) {
   const name = await username(me);
   if (!name) return { error: 'Please sign in again.' };
-  return { ok: true, ...N.view(await read(), name) };
+  return { ok: true, ...(await seen(name, await noble(me, await characters.load(me)))) };
 }
 
 // body: { op, nation, ... } (see data/nations.mjs)
@@ -40,19 +61,30 @@ async function act(me, body = {}) {
   const target = N.nationById(await read(), body.nation);
   if (!target) return { error: 'There is no such nation.' };
   const keys = await builtBy(target.emperor);
-  const r = await change((s) => N.act(s, name, body, { now: Date.now(), coins: c.coins, at: c.location, keys }));
+  const isNoble = await noble(me, c);
+  const r = await change((s) => N.act(s, name, body, { now: Date.now(), coins: c.coins, at: c.location, keys, noble: isNoble }));
   if (r.error) return r;
   if (r.delta) { c.coins += r.delta; await characters.store(me, c); }
-  return { ok: true, text: r.text, coins: c.coins, ...N.view(await read(), name) };
+  return { ok: true, text: r.text, coins: c.coins, ...(await seen(name, isNoble)) };
 }
 
-// The nation (one with a government) on whose land this player stands out in the world, as its id
-async function soilOf(accountId) {
-  const at = await db.get("SELECT x, z FROM presence WHERE account_id = ? AND place = 'out'", accountId);
-  if (!at) return null;
-  const { ix, iz } = plotOf(at.x, at.z);
+// The nation (one with a government) whose land this spot ({ x, z } out in the world) is, as its id
+async function nationAt(x, z) {
+  const { ix, iz } = plotOf(x, z);
   const owner = await db.get('SELECT a.username FROM lands l JOIN accounts a ON a.id = l.account_id WHERE l.ix = ? AND l.iz = ?', ix, iz);
   return (owner && N.nationOfEmperor(await read(), owner.username)?.id) || null;
+}
+// The nation on whose land this player stands out in the world
+async function soilOf(accountId) {
+  const at = await db.get("SELECT x, z FROM presence WHERE account_id = ? AND place = 'out'", accountId);
+  return at ? nationAt(at.x, at.z) : null;
+}
+// One player slew another out in the wild at (x, z): a point in a war, if they are on opposite
+// sides of one fought there. Returns the line to tell the slayer, or null.
+async function warKill(killer, victim, x, z) {
+  const soil = await nationAt(x, z);
+  if (!soil) return null;
+  return (await change((s) => N.warKill(s, killer, victim, soil)))?.text || null;
 }
 // A finished trade on nation `soil`'s land: the nation takes its tax from the coins each side
 // receives. `coins`: { username: coins they receive }. Returns { username in small letters: cut }.
@@ -62,4 +94,4 @@ async function duty(soil, coins) {
 }
 const dutyView = async (soil, name) => N.dutyView(await read(), soil, name);
 
-module.exports = { list, act, soilOf, duty, dutyView };
+module.exports = { list, act, soilOf, duty, dutyView, warKill };
