@@ -88,7 +88,8 @@ import { createWorldBosses } from './worldbosses.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
 import { createBreakMarch } from './breakmarch.js';
-import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
+import { riftCave, riftName, RIFT_RANKS, RANK as RIFT_RANK, CLEAR_EXP } from '../data/rifts.mjs';
+import { createDungeonLoad } from '../dungeonload.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
@@ -1627,10 +1628,52 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const cave = caveById(site.place.id);
     if (cave) openDepths(cave, site.built.mouth);
   }
+  // Going down shows the dungeon loading screen (dungeonload.js) first, and the depths are built
+  // behind it (building them takes a moment, and so do the first frames down there). While it is up
+  // you can't walk: `veiled`.
+  const downScreen = createDungeonLoad();
+  let veiled = false;
+  // what the loading screen says of the place: its name and kind, how strong its monsters are, and
+  // what to beware of
+  function downInfo(cave, rift) {
+    const me = game.character.level || 1;
+    const lvl = rift ? rift.level : Math.max(me, caveFloorLevel(cave));
+    const great = greatCave(cave), T = THEMES[cave.theme];
+    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave, lvl) : 0;
+    const gap = lvl - me;
+    const danger = Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (great ? 1 : 0) + (cave.dungeon && !rift ? 1 : 0));
+    const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
+    const warn = [];
+    if (gap > 20) warn.push('Its monsters are far above your level!');
+    if (!holding && !lit) warn.push(game.count('torch') ? 'Pitch dark below. Light a torch (T).' : 'Pitch dark below, and you have no torch! The shop sells them.');
+    if (cave.dungeon) warn.push('Chasms to jump, traps in the floor, and secret rooms behind cracked walls.');
+    warn.push(rift ? 'Beat its boss in the last hall to close the Gate before it breaks.' : 'Some tunnels are false routes that go deep and end in rock.');
+    if (!rift && !boss) warn.push('Its boss is beaten for now: the chest waits open.');
+    // (a Gate's name in the preview's newer Gates reads "C-Rank Gate: Deep Forest (Lv 55-100)": the world is the middle part)
+    const beyond = rift ? (cave.name.split(': ')[1] || '').replace(/ \(Lv.*\)$/, '') : '';
+    return {
+      gate: !!rift, rank: rift?.rank, colour: rift && RIFT_RANK[rift.rank].colour, world: cave.world, glow: T?.glow,
+      over: rift ? 'Stepping through the Gate into' : 'Descending into',
+      name: rift ? beyond || 'A World Beyond' : cave.name,
+      kind: rift ? `${riftName(rift)} · ${T?.name || 'Dungeon'}` : [great ? 'Great Cavern' : `${SIZES[cave.size].name} ${cave.dungeon ? 'Dungeon' : 'Cave'}`, T?.name !== cave.name && T?.name].filter(Boolean).join(' · '),
+      level: `Monsters about Lv ${lvl}${boss ? ` · Boss Lv ${boss}` : ''} · You: Lv ${me}`,
+      danger, warn: warn.slice(0, 3),
+    };
+  }
   // `rift`: a Gate's dungeon (see rifts.js): its monsters are the Gate's own level, whoever you are,
   // and its boss is always there (each Gate opens once)
-  function openDepths(cave, back, rift = null) {
-    if (!game) return;
+  async function openDepths(cave, back, rift = null) {
+    if (!game || veiled || depth) return;
+    veiled = true; keys.clear(); autoWalk = false; speedNow = 0;
+    try {
+      await downScreen.show(downInfo(cave, rift));
+      if (game && !dead && !depth) goDown(cave, back, rift);
+    } finally {
+      await downScreen.hide(); // (lifted even if building went wrong, so you are never stuck behind it)
+      veiled = false;
+    }
+  }
+  function goDown(cave, back, rift) {
     const built = buildDepths(cave);
     setUnderground(built.sample);
     scene.add(built.group);
@@ -3921,13 +3964,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (a slow frame still moves you the full distance; just after a heavy blow, time nearly stops)
     const dt = fight.slow(Math.min(clock.getDelta(), 0.1));
     const t = clock.elapsedTime;
+    if (veiled) keys.clear(); // (the dungeon loading screen is up)
     tickWind(t, weather.wind); // (the trees and grass sway, harder in a storm)
     showPrompt(t);
     // a window or the chat is open: the mouse is always free to use it, even while you keep walking
     if (locked() && windowOpen?.()) { letGo = true; document.exitPointerLock(); }
 
     // a gamepad: its buttons are pressed as keys, its left stick moves you, its right stick turns the camera
-    const sticks = pad ? pad.poll(dt) : NO_STICKS;
+    const sticks = pad && !veiled ? pad.poll(dt) : NO_STICKS;
     if (sticks.rx || sticks.ry) {
       yaw -= sticks.rx * dt * 2.8 * feel.pad;
       pitch = THREE.MathUtils.clamp(pitch + sticks.ry * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
@@ -5405,6 +5449,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       weatherSound.dispose();
       stillAir();
       floatLayer.remove();
+      downScreen.remove();
       fight.dispose();
       plots.dispose();
       oil?.dispose();
