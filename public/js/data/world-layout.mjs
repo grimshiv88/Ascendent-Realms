@@ -379,6 +379,14 @@ export function setUnderground(fn) { underground = fn; }
 const CLEARINGS = [];
 export function addClearing(c) { CLEARINGS.push(c); }
 export const inClearing = (x, z, k = 1) => CLEARINGS.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r * k) ** 2);
+// The land as the world made it, without the plots players have levelled (each game knows a
+// different set of those, and learns them at a different moment): for anything every game and the
+// server must work out the same, such as where a Gate opens (rifts.mjs)
+let plotsOn = true;
+export function naturalSample(x, z, out = {}) {
+  plotsOn = false;
+  try { return sample(x, z, out); } finally { plotsOn = true; }
+}
 export function sample(x, z, out = {}, withLakes = true) {
   if (x > DEPTHS_X) {
     if (underground) return underground(x, z, out);
@@ -566,7 +574,7 @@ export function sample(x, z, out = {}, withLakes = true) {
   }
 
   // land that players have bought and prepared is level, with a short slope around its edge
-  if (PREPARED.size) {
+  if (plotsOn && PREPARED.size) {
     let best = Infinity, flat = 0;
     for (let ix = Math.floor((x - PLOT_RAMP_MAX) / PLOT); ix <= Math.floor((x + PLOT_RAMP_MAX) / PLOT); ix++) {
       for (let iz = Math.floor((z - PLOT_RAMP_MAX) / PLOT); iz <= Math.floor((z + PLOT_RAMP_MAX) / PLOT); iz++) {
