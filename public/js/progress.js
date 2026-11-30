@@ -3,7 +3,7 @@
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
 import { startFound } from './data/discovery.mjs';
-import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
+import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
@@ -619,7 +619,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (frac <= 0) return null;
       const dmg = Math.round(s.hp * frac);
       let broke = null;
-      if (frac >= 0.25 && Math.random() < Math.min(0.9, frac * 1.5)) {
+      if (Math.random() < breakChance(frac, c.level, c.stats)) {
         if (c.injury) c.injury.left = Math.min(5, c.injury.left + 1); // landing on it again sets it back
         else {
           const r = Math.random();

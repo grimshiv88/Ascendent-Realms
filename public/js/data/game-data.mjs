@@ -204,8 +204,9 @@ export function derivedStats(s, level = 1, t = {}, extraHp = 0) {
 // soften the blow, along with size and DEF. Toughness can take off at most 80% of a fall, so a
 // very high drop still hurts badly, and a long enough one still kills. Returns the share of max HP lost.
 export const FALL_EXTRA_MAX = 16, FALL_FLOOR = 0.2;
+const fallMight = (level, s) => (level || 1) / 100 + ((s.agi || 0) + (s.sta || 0)) / 200;
 export function fallSafe(bodyH = 1.75, level = 1, s = {}) {
-  const might = (level || 1) / 100 + ((s.agi || 0) + (s.sta || 0)) / 200;
+  const might = fallMight(level, s);
   return Math.max(4, bodyH * 2.3) + Math.min(FALL_EXTRA_MAX, 4 * might ** 0.7);
 }
 export function fallShare(fell, bodyH = 1.75, level = 1, s = {}, def = 0) {
@@ -214,6 +215,14 @@ export function fallShare(fell, bodyH = 1.75, level = 1, s = {}, def = 0) {
   const raw = (fell - safe) * 0.035;
   const tough = (bodyH / 1.75) ** 1.5 * (1 + (level || 1) / 150) * (1 + def / 150) * (1 + ((s.agi || 0) + (s.sta || 0)) / 300);
   return Math.min(1.2, Math.max(raw * FALL_FLOOR, raw / tough));
+}
+// The chance a hard landing breaks a bone. Stronger bodies need a harder fall before a bone can go
+// (a share of 25% of max HP for a new player, up to 45%) and break far less often, but a terrible
+// fall can still break the strongest (never under 15% of the usual chance).
+export function breakChance(share, level = 1, s = {}) {
+  const might = fallMight(level, s);
+  if (share < 0.25 + Math.min(0.2, might * 0.03)) return 0;
+  return Math.min(0.9, share * 1.5) * Math.max(0.15, 1 / (1 + might));
 }
 
 export const restCap = (level, sleeping = false) => Math.min(sleeping ? 0.9 : 0.7, 0.35 + (level || 1) * 0.0035 + (sleeping ? 0.2 : 0));
