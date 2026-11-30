@@ -9,7 +9,7 @@
 // no Gate can be entered and no break is told of (it may have been closed already).
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
-import { riftsAround, riftOpen, riftName, openText, breakText, closedText, boughtText, mayEnter, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
+import { riftsAround, riftOpen, marchAt, riftName, openText, breakText, closedText, boughtText, mayEnter, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
 import { heightAt } from '../data/world-layout.mjs';
 
 const H = 8, W = 5; // the oval's height and width (metres)
@@ -185,6 +185,9 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
     // for the map and the guild window: the Gates open now, with the guild that bought each
     open: (now = Date.now()) => (cleared === null ? [] : riftsAround(now, 0).filter((g) => riftOpen(g, cleared, now)).map((g) => ({ ...g, owner: owners[g.id]?.name || null, ownerId: owners[g.id]?.guild ?? null }))),
     allowed: (g) => mayEnter(g, owners, guild()),
+    // the breaks on the march to their towns (breakmarch.js), and for the map, where each band is now
+    marching: (now = Date.now()) => (cleared === null ? [] : list.filter((g) => !cleared[g.id] && g.breaks <= now && marchAt(g, now))),
+    marchingNow(now = Date.now()) { return this.marching(now).map((g) => ({ ...g, at: marchAt(g, now) })); },
     markBought(id, owner) { owners = { ...owners, [id]: owner }; toldOwner.add(id); },
     debugList: () => list.map((g) => ({ ...g, open: riftOpen(g, cleared, Date.now()), by: cleared?.[g.id] || null, built: built.has(g.id) })),
     dispose() { for (const id of [...built.keys()]) clear(id); },

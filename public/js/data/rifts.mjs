@@ -8,8 +8,9 @@
 //   - Walk into the rift and you are inside its dungeon. Beat the boss in the last hall and the
 //     Gate closes for everyone in the realm (the server keeps who closed it).
 //   - If nobody closes it before its time runs out, the Gate breaks: a DUNGEON BREAK. Its monsters
-//     pour out and attack the nearest town, the same as a monster attack the keepers start (see
-//     raids.mjs). A city's guards hold its walls (its bridges stay down, so Gates breaking now and
+//     pour out and MARCH on its town for MARCH_MINUTES, and the town sends its soldiers out to meet
+//     them on the way (world/breakmarch.js). Those still standing then attack the town, the same as
+//     a monster attack the keepers start (see raids.mjs). A city's guards hold its walls (its bridges stay down, so Gates breaking now and
 //     then never shut a city for long); a village bars its doors and needs its players.
 //   - A Guild Master can BUY an open Gate for their guild (GATE_PRICE, by rank). Then only that
 //     guild's members may go in and close it; if they fail, it still breaks. Open Gates are marked
@@ -36,6 +37,8 @@ export const RANK = {
 };
 export const SLOT_MS = 30 * 60 * 1000;   // a new Gate every half hour (Mohammed, 2026-11-30: 20 minutes was too often)
 export const BREAK_MINUTES = 45;         // how long the monsters of a break attack the town
+export const MARCH_MINUTES = 30;         // how long they march from the Gate before they reach it (Mohammed, 2026-11-30)
+export const MARCH_MS = MARCH_MINUTES * 60000;
 export const RIFT_FROM = 1200, RIFT_TO = 4000; // how far out from its town a Gate opens (metres)
 export const RIFT_NEAR = 2500;           // the Gate itself is built while you are this close
 export const RIFT_ENTER = 2.2;           // walk this close to its middle and you go in
@@ -159,12 +162,28 @@ export const riftCave = (g) => ({
 export const BREAK_ID = 1e9;
 export const breakRaid = (g) => ({
   id: BREAK_ID + g.id, rift: g.id, rank: g.rank, place: g.town, placeName: g.townName, city: g.townCity,
-  raiders: g.raiders, n: RANK[g.rank].out, level: g.level, at: g.breaks, until: g.breaks + BREAK_MINUTES * 60000, by: 'Dungeon Break', bridges: false,
+  raiders: g.raiders, n: RANK[g.rank].out, level: g.level, at: g.breaks + MARCH_MS, until: g.breaks + MARCH_MS + BREAK_MINUTES * 60000, by: 'Dungeon Break', bridges: false,
 });
-// the breaks still going on or talked about (`cleared`: the Gates closed in time, by id)
+// the breaks whose monsters have reached their town, still going on or talked about (`cleared`: the
+// Gates closed in time, by id)
 export function breakRaids(cleared, now = Date.now(), newsMs = 2 * 3600 * 1000) {
-  return riftsAround(now, BREAK_MINUTES * 60000 + newsMs).filter((g) => g.breaks <= now && !cleared?.[g.id]).map(breakRaid);
+  return riftsAround(now, MARCH_MS + BREAK_MINUTES * 60000 + newsMs).filter((g) => g.breaks + MARCH_MS <= now && !cleared?.[g.id]).map(breakRaid);
 }
+
+// A break on the march: where its monsters are now, on the straight way from the Gate to the edge of
+// their town (`t`: how far along, 0 to 1), or null when it isn't marching
+export function marchAt(g, now = Date.now()) {
+  if (!g || now < g.breaks || now >= g.breaks + MARCH_MS) return null;
+  const town = towns().find((p) => p.id === g.town);
+  if (!town) return null;
+  const dx = g.x - town.x, dz = g.z - town.z, d = Math.hypot(dx, dz) || 1;
+  const edge = town.city ? CITY_R + 60 : 70; // (they stop outside a city's moat, or at a village's edge)
+  const ex = town.x + (dx / d) * edge, ez = town.z + (dz / d) * edge;
+  const t = (now - g.breaks) / MARCH_MS;
+  return { x: g.x + (ex - g.x) * t, z: g.z + (ez - g.z) * t, t, town, heading: Math.atan2(ex - g.x, ez - g.z) };
+}
+// how many soldiers a town sends out to meet a break
+export const SOLDIERS = (city) => (city ? 10 : 5);
 
 // a rough way from a town to a Gate, for the notices ("3.2 km north-east of Millcross")
 const DIRS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
@@ -177,7 +196,7 @@ export function riftWhere(g) {
 }
 export const timeLeft = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 export const openText = (g, now = Date.now()) => `🌀 A ${riftName(g)} has opened ${riftWhere(g)}! Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
-export const breakText = (g) => `💥 Dungeon Break! The ${riftName(g)} ${riftWhere(g)} has broken. Its monsters are attacking ${g.townName}!`;
+export const breakText = (g) => `💥 Dungeon Break! The ${riftName(g)} ${riftWhere(g)} has broken. Its monsters are marching on ${g.townName} and reach it in ${MARCH_MINUTES} minutes. Soldiers ride out of ${g.townName} to meet them: help them, and fewer will reach the town.`;
 export const boughtText = (g, guild) => `🏴 The guild ${guild} has bought the ${riftName(g)} ${riftWhere(g)}. Only its members may go in.`;
 export const closedText = (g, by) => `✨ The ${riftName(g)} ${riftWhere(g)} was closed${by ? ` by ${by}` : ''}.`;
 // what a clear is worth: a share of a level's EXP at the Gate's level (on top of the boss and chest)

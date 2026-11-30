@@ -38,7 +38,8 @@ test('every rank turns up, the low ones near Central City', () => {
 test('a Gate nobody closes breaks into an attack on its town; a closed one never does', () => {
   const now = Date.UTC(2026, 11, 3, 12);
   const g = G.riftsAround(now)[0];
-  const after = g.breaks + 60000;
+  const after = g.breaks + G.MARCH_MS + 60000;
+  assert.equal(G.breakRaids({}, g.breaks + 60000).filter((r) => r.rift === g.id).length, 0, 'on the march: not at the town yet');
   const breaks = G.breakRaids({}, after).filter((r) => r.rift === g.id);
   assert.equal(breaks.length, 1);
   const r = breaks[0];
@@ -48,6 +49,7 @@ test('a Gate nobody closes breaks into an attack on its town; a closed one never
   assert.ok(r.id >= G.BREAK_ID);
   assert.equal(G.breakRaids({ [g.id]: 'Someone' }, after).filter((x) => x.rift === g.id).length, 0);
   assert.equal(G.breakRaids({}, g.breaks - 1000).filter((x) => x.rift === g.id).length, 0, 'not before its time');
+  assert.equal(r.at, g.breaks + G.MARCH_MS);
   assert.equal(G.riftOpen(g, {}, after), false);
   assert.equal(G.riftOpen(g, { [g.id]: 'x' }, g.opens + 1000), false);
   assert.equal(G.riftOpen(g, {}, g.opens + 1000), true);
@@ -93,4 +95,18 @@ test('a Guild Master can buy an open Gate; then only that guild may go in', () =
   assert.equal(G.mayEnter(g, owners, null), false);
   assert.equal(G.mayEnter(g, {}, null), true);
   for (const r of G.RIFT_RANKS) assert.ok(G.GATE_PRICE[r] > 0);
+});
+
+test('a break marches from its Gate to the edge of its town in half an hour', () => {
+  const g = G.riftsAround(Date.UTC(2026, 11, 3, 12))[0];
+  assert.equal(G.marchAt(g, g.breaks - 1000), null);
+  assert.equal(G.marchAt(g, g.breaks + G.MARCH_MS), null, 'over once they reach the town');
+  const start = G.marchAt(g, g.breaks), mid = G.marchAt(g, g.breaks + G.MARCH_MS / 2), end = G.marchAt(g, g.breaks + G.MARCH_MS - 1);
+  assert.ok(Math.hypot(start.x - g.x, start.z - g.z) < 1, 'they set out from the Gate');
+  const town = start.town;
+  const dEnd = Math.hypot(end.x - town.x, end.z - town.z);
+  assert.ok(dEnd < (g.townCity ? 1000 : 100), `they end at the town's edge (${dEnd.toFixed(0)} m)`);
+  assert.ok(Math.hypot(mid.x - town.x, mid.z - town.z) < Math.hypot(g.x - town.x, g.z - town.z), 'halfway they are nearer');
+  assert.equal(G.MARCH_MINUTES, 30);
+  assert.ok(G.SOLDIERS(true) > G.SOLDIERS(false));
 });

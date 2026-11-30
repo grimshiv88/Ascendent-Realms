@@ -291,6 +291,7 @@ function startGame(character) {
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
     rifts: () => world?.openRifts?.() || [], // (the Gates open now: data/rifts.mjs)
+    marching: () => world?.marchingRifts?.() || [], // (dungeon breaks on the march to their towns)
     // what your map shows (data/discovery.mjs); an admin with the Teleport power sees it all
     know: {
       found: () => character.found, charts: () => ui.charts, beaten: (id) => !!character.caves?.[id],
@@ -2647,7 +2648,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new
