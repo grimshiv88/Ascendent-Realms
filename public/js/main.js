@@ -2044,6 +2044,7 @@ function startGame(character) {
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
+    if ((v = t('data-awaken-rings')) != null) { settings.awakenRings = v; saveSettings(); world?.setAwakenRings(v); drawPanel(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
     if ((v = t('data-coords')) != null) { settings.coords = v; saveSettings(); coordsHud?.show(v !== 'off'); drawPanel(); return; }
     // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
@@ -2191,7 +2192,7 @@ function startGame(character) {
   });
   world = startWorld($('world'), character, {
     game,
-    view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics, sound: settings.sound },
+    view: { camera: settings.camera, camFollow: settings.camFollow, awakenRings: settings.awakenRings, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics, sound: settings.sound },
     onWheel: (dy) => overlay.classList.contains('hidden') && hotbar.wheel(dy),
     onView(v) { settings.view = v; saveSettings(); showArea(v === 'first' ? 'First person view' : 'Third person view'); if (overlay.dataset.panel === 'settings' && !overlay.classList.contains('hidden')) drawPanel(); },
     onArea: (name) => showArea(name),
