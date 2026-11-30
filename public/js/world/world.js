@@ -68,7 +68,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -4453,6 +4453,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (sprinting) target *= SPRINT;
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
     // slowly, holding on with stamina, or slide back down when it runs out
+    const wasClimbing = climbing;
     climbing = false;
     // (not in a city: its terraces and banks are walked as before, and its walls are never climbed)
     const onFoot = canParkour() && !aloftNow && !feat && !depth && !builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R);
@@ -4460,7 +4461,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const gx = heightAt(pos.x + 0.5, pos.z) - heightAt(pos.x - 0.5, pos.z), gz = heightAt(pos.x, pos.z + 0.5) - heightAt(pos.x, pos.z - 0.5);
       const steep = Math.hypot(gx, gz);
       const along = target > 0 ? (gx * move.x + gz * move.z) : 0;
-      if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne) {
+      // only a face you walk at (or still face, holding on) is climbed: walking or turning away lets go
+      const into = steep > 0 ? (target > 0 ? along : gx * Math.sin(heading) + gz * Math.cos(heading)) / steep : 0;
+      if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne && (slipping || climbsOn(into, wasClimbing))) {
         // Stamina: you hold on longer; Agility and Strength: you climb faster (game-data.mjs)
         const st = (game?.character || character).stats, pace = climbSpeed(st);
         if (!slipping && fight.useStamina(climbCost(st) * dt * (target > 0 ? 1 : 0.5), t)) {
