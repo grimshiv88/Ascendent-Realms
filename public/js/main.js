@@ -1,6 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { aAn } from './data/words.mjs';
-import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
@@ -636,8 +636,12 @@ function startGame(character) {
   // the Unique Skill is used like a skill, at the strength its tier allows
   const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
     : id === 'beast' ? (game.beast() || { cd: 1, sp: 0, name: racePower(character.race)?.name || 'Monster power' }) : SKILLS[id]);
-  // Elves are gifted with skills: ready sooner and cheaper in SP
-  const skillOf = (id) => { const sk = rawSkill(id); return sk && RACES[character.race]?.skillGift ? { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) } : sk; };
+  // Elves are gifted with skills: ready sooner and cheaper in SP. In deep water every skill rests longer.
+  const skillOf = (id) => {
+    let sk = rawSkill(id);
+    if (sk && RACES[character.race]?.skillGift) sk = { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) };
+    return sk && world?.swimming ? { ...sk, cd: sk.cd * WATER_FIGHT } : sk;
+  };
   const cooling = (id) => Math.max(0, (readyAt[id] || 0) - performance.now()) / (skillOf(id).cd * 1000);
   function trySkill(id) {
     const sk = skillOf(id);
