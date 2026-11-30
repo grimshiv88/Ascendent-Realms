@@ -477,8 +477,8 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       </div>
       <h3 class="bag-sub">Sound</h3>
       <div class="setting-opts">
-        <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound === 'on'}"><b>Weather sounds on</b><span>Rain, wind, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
-        <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound !== 'on'}"><b>Silent</b><span>The game makes no sound.</span></button>
+        <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
+        <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
       </div>
       <h3 class="bag-sub">Camera, mouse and sensitivity</h3>
       <p class="bag-hint">The camera, the mouse, how fast they turn, invert and field of view are in Controls → Sensitivity.</p>
