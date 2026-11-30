@@ -25,7 +25,7 @@ import { keyName, codeFor } from '../data/controls.mjs';
 import { petOf, petStats, tintAll } from '../data/pets.mjs';
 
 const keyOf = (id) => keyName(codeFor(id));
-const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'the Ride button in your bag');
+const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'Get on / off in the Pets, mounts & ships window');
 
 const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
@@ -140,7 +140,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     mount();
     return 'on';
   }
-  // H (or Call in the bag): your mount comes to you. It never puts you on its back
+  // H (or Call it in the Pets, mounts & ships window): your mount comes to you. It never puts you on its back
   function callFor(want = null) {
     if (fallen()) return 'no';
     if (riding) { say(flying ? `You are flying on it: ${landHint()}` : `You are on it. ${onOffKey()} gets you off`, 'note'); return 'riding'; }
@@ -273,7 +273,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       if (!horse.beast && speed > 0.5) {
         horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Feed it (${onOffKey()} beside it with food in your bag, or Feed it in your bag): hay, grain, carrots or apples`, 'hurt'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Feed it (${onOffKey()} beside it with food in your bag, or Feed it in the Pets, mounts & ships window): hay, grain, carrots or apples`, 'hurt'); }
         else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Feed it hay, grain, a carrot or an apple soon`, 'note'); }
       }
       saveT -= dt;

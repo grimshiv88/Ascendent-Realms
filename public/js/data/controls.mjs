@@ -85,7 +85,7 @@ export const CONTROLS = [
   ['smith', 'Blacksmith', ['KeyN', null], 'windows'],
   ['quests', 'Quests', ['KeyQ', null], 'windows'],
   ['skills', 'Skills', ['KeyK', null], 'windows'],
-  ['pets', 'Pets', ['Digit0', null], 'windows', 'Your pets: their stats, levels, skills and orders.'],
+  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, horses, farm animals and boats: their stats, levels, skills and orders, and calling, feeding and launching them.'],
   ['groups', 'Party and guild', ['KeyY', null], 'windows'],
   ['trade', 'Trade with a player', ['Digit9', null], 'windows', 'Swap items and coins with a player standing next to you.'],
   ['map', 'World map', ['KeyM', null], 'windows'],

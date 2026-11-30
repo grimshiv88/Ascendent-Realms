@@ -24,7 +24,7 @@ import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear, isPlainGear } from './data/items.mjs';
+import { ITEMS, isGear, isPlainGear, isOwned } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -46,7 +46,7 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice, purchaseCost, setLandCharts, setLandBuyer, MAX_AT_ONCE } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, purchaseCost, insideNation, setLandCharts, setLandBuyer, setLandOwners, setLandZones, zoneAt, nationAt, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
@@ -102,7 +102,7 @@ import { renderPets } from './petsui.js';
 import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
-import { piecesCost } from './data/building.mjs';
+import { piecesCost, isRuler, largestTerritory, COUNTRY_PLOTS } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { GATE_PRICE } from './data/rifts.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
@@ -775,7 +775,17 @@ function startGame(character) {
       if (item) send(item, close);
     });
   }
-  function setLands(list) { ui.myPlots = list.filter((p) => p.mine); ui.otherPlots = list.filter((p) => !p.mine); world.setLands(list); }
+  // everyone's plots, and (from the server) what each nation's Emperor sells and rents out
+  let landSig = '';
+  function setLands(list, zones) {
+    ui.myPlots = list.filter((p) => p.mine); ui.otherPlots = list.filter((p) => !p.mine);
+    setLandOwners(list);
+    if (zones) { ui.zones = zones; setLandZones(zones); }
+    world.setLands(list);
+    // who may take which land changed: the grid's colours are worked out again
+    const sig = `${list.length}:${JSON.stringify(ui.zones || {})}`;
+    if (sig !== landSig) { landSig = sig; world.landRulesChanged(); }
+  }
   const loadHomes = () => api.homeList().then((r) => setHomes(r.homes || [])).catch(() => {});
   // everyone's houses (signs on their doors), and your own social class from the ones you keep
   // (data/standing.mjs: its perks are cheaper shops, more EXP, and for Nobles a skill of their own)
@@ -885,7 +895,7 @@ function startGame(character) {
     const on = !world.landMode;
     world.setLandMode(on);
     if (on) {
-      api.landList().then((r) => setLands(r.plots || [])).catch(() => {});
+      api.landList().then((r) => setLands(r.plots || [], r.zones)).catch(() => {});
       showArea(`Land: tap squares to choose them, then buy them all at once. Green is for sale, blue is river (buy it beside your land), gold is yours. You can buy up to ${REACH} m away; the Map ({key:map}) shows more. Press {key:land} to leave.`);
     } else {
       ui.basket = []; ui.minePick = [];
@@ -957,7 +967,21 @@ function startGame(character) {
     drawPanel();
     overlay.classList.remove('hidden');
   }
-  const basketTotal = () => purchaseCost(ui.basket).total;
+  const myKeys = () => new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
+  const basketTotal = () => purchaseCost(ui.basket, undefined, myKeys()).total;
+  // the basket as the Land window shows it: your own nation's land (free, and how you marked it),
+  // land another nation's Emperor sells or rents out, or the plot's price
+  function landBasket() {
+    const own = insideNation(myKeys());
+    return ui.basket.map((p) => {
+      const k = `${p.ix},${p.iz}`;
+      if (own?.(p.ix, p.iz) || nationAt(p.ix, p.iz) === character.name) return { ...p, price: 0, nation: true, zone: ui.zones?.[k] };
+      const z = zoneAt(p.ix, p.iz);
+      return z ? { ...p, price: z.mode === 'sale' ? z.price : 0, offer: { mode: z.mode, price: z.price, by: z.by } } : { ...p, price: plotPrice(p.ix, p.iz) };
+    });
+  }
+  // a plot of yours that you rent from a nation's Emperor
+  const leaseOf = (plot) => { const z = plot && ui.zones?.[`${plot.ix},${plot.iz}`]; return plot?.owned?.mine && z?.renter === character.name ? { by: z.by, until: z.until, price: z.price } : null; };
   function updateMapBasket() {
     const bar = overlay.querySelector('.map-basket');
     if (!bar) return;
@@ -973,8 +997,8 @@ function startGame(character) {
       await game.saveNow(); // so the server charges from your latest coins
       const r = await call();
       game.setCoins(r.coins);
-      setLands(r.plots);
-      if (r.bought) { ui.basket = []; world.choosePlots([]); }
+      setLands(r.plots, r.zones);
+      if (r.bought || r.marked || r.rented) { ui.basket = []; world.choosePlots([]); }
       if (r.done) { ui.minePick = []; world.pickMine([]); }
       ui.plot = world.selectPlot({ ix: ui.plot.ix, iz: ui.plot.iz });
       ui.landMsg = typeof okText === 'function' ? okText(r) : okText;
@@ -1032,7 +1056,10 @@ function startGame(character) {
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
     else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
-    else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null });
+    else if (name === 'pets') {
+      renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null,
+        tab: ui.petTab || 'pets', herd: world?.herd() || [], ships: { out: world?.boatOut() || null, harbour: world?.harbourHere() || null, dist: world?.distTo } });
+    }
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
@@ -1074,7 +1101,7 @@ function startGame(character) {
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
-    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
+    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), total: basketTotal(), toward: isRuler(ui.myPlots || []) ? null : { have: largestTerritory(ui.myPlots || []), need: COUNTRY_PLOTS }, lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale',
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = helpHtml();
     if (name !== 'bag') preview.unmount();
@@ -1429,7 +1456,7 @@ function startGame(character) {
     const coinsBefore = game.character.coins, r = game.buy(id, market);
     if (r !== 'ok') { ui.shopMsg = SHOP_SAYS[r]; return; }
     const it = ITEMS[id], paid = moneyWords(coinsBefore - game.character.coins);
-    ui.shopMsg = it.bagSlots ? `Bought ${it.name} for ${paid}. Your bag now has ${game.bagSlots} slots.` : `Bought ${it.unpack ? `${it.unpack[1]} ${ITEMS[it.unpack[0]].name}` : it.name} for ${paid}. It is in your bag.`;
+    ui.shopMsg = it.bagSlots ? `Bought ${it.name} for ${paid}. Your bag now has ${game.bagSlots} slots.` : `Bought ${it.unpack ? `${it.unpack[1]} ${ITEMS[it.unpack[0]].name}` : it.name} for ${paid}. ${isOwned(id) ? `It is yours: see Pets, mounts & ships (${keyName(codeFor('pets'))}).` : 'It is in your bag.'}`;
     world?.say(it.bagSlots ? `🎒 Bag upgraded: ${game.bagSlots} slots` : `Bought: ${it.name}`, 'exp');
     drawHud();
   }
@@ -1566,7 +1593,7 @@ function startGame(character) {
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
   // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
   wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
-    hot: (i, key) => { game.setHot(i, key); drawPanel(); },
+    hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
     wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
@@ -1632,6 +1659,23 @@ function startGame(character) {
         await api.saveLocation(at);
         return api.landBuy(ui.basket, ui.landChoice, at);
       }, (r) => (r.bought > 1 ? `${r.bought} plots are yours!` : 'The land is yours!'));
+      return;
+    }
+    if ((v = t('data-land-weeks')) != null) { ui.rentWeeks = Number(v); drawPanel(); return; }
+    if ((v = t('data-zone-mode')) != null) { ui.zoneMode = v; drawPanel(); return; }
+    if (t('data-land-rent') != null || t('data-land-rent-more') != null) {
+      const more = t('data-land-rent-more') != null;
+      landAction(async () => {
+        const at = world.here();
+        await api.saveLocation(at);
+        return api.landRent(more ? [{ ix: ui.plot.ix, iz: ui.plot.iz }] : ui.basket, ui.rentWeeks || 1, ui.landChoice, at);
+      }, (r) => (more ? 'Rented for longer.' : r.rented > 1 ? `${r.rented} plots are yours to use while you pay.` : 'The land is yours to use while you pay.'));
+      return;
+    }
+    if (t('data-land-zone') != null) {
+      const mode = ui.zoneMode || 'sale';
+      const silver = Number(overlay.querySelector('[data-zone-price]')?.value || 0);
+      landAction(() => api.landZone(ui.basket, mode, Math.round(silver * 100)), (r) => `${r.marked} plot${r.marked === 1 ? '' : 's'} of your nation marked ${{ closed: 'not for sale', sale: 'for sale', rent: 'for rent' }[mode]}.`);
       return;
     }
     if ((v = t('data-land-unpick')) != null) {
@@ -1885,7 +1929,7 @@ function startGame(character) {
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(true); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
-    if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }
+    if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok' && overlay.dataset.panel !== 'pets') closePanel(); else drawPanel(); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {
@@ -1972,6 +2016,9 @@ function startGame(character) {
     if (t('data-campfire') != null) { closePanel(); world?.lightCampfire(); return; }
     if ((v = t('data-plant')) != null) { closePanel(); world?.plantSeed(v); return; }
     // the Pets window (petsui.js): orders, sending home or to your land, setting free
+    if ((v = t('data-pets-tab')) != null) { ui.petTab = v; ui.petMsg = ''; ui.petFree = null; drawPanel(); return; }
+    // its Ships part: put one of your boats in the water at the harbour you stand at, or take her out
+    if ((v = t('data-ship')) != null) { const h = world?.harbourHere(); if (h) { const r = harbourAct(v, game, world, { harbour: h }); ui.petMsg = r.message; } drawPanel(); return; }
     if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
     if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
     if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
@@ -2731,7 +2778,7 @@ function startGame(character) {
     });
   }).catch(() => {});
   // Everyone's land: posts on owned plots, and levelled ground
-  api.landList().then((r) => setLands(r.plots || [])).catch(() => {});
+  api.landList().then((r) => setLands(r.plots || [], r.zones)).catch(() => {});
   loadCaves();
   setLandBuyer(character.name);
   loadCharts();
@@ -2800,15 +2847,16 @@ function startGame(character) {
   coordsHud?.stop();
   coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
   coordsHud.show(settings.coords !== 'off');
-  // reach a place you marked (within 15 m) and its mark is done: it goes (checked once a second).
-  // (only a mark you have been 40 m away from: one put down where you stand stays until you come back)
+  // reach a place you marked (within 25 m: a mark put down on the map is only as exact as a tap) and
+  // its mark is done: it goes (checked once a second). Only a mark you have been 50 m away from: one
+  // put down where you stand stays until you come back.
   clearInterval(markReachTimer);
   const markAway = new Set();
   markReachTimer = setInterval(() => {
     const p = world?.position(), list = character?.mapMarks;
     if (!p || !list?.length || $('minimap').classList.contains('hidden')) return;
-    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 40) markAway.add(m.id);
-    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 15);
+    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 50) markAway.add(m.id);
+    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 25);
     if (!here.length) return;
     mapExtra.pins.save(list.filter((m) => !here.includes(m)));
     showArea(`You reached ${here[0].name || 'your mark'}. The mark is cleared.`);

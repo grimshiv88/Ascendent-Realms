@@ -24,7 +24,7 @@
 // each act changes that state in place. Money is counted in Copper.
 import { cleanText } from './social.mjs';
 import { moneyWords, SILVER, GOLD } from './money.mjs';
-import { CELL, placeBuilding, pieceKey } from './building.mjs';
+import { CELL, BUILDINGS, placeBuilding, pieceKey, buildingSize } from './building.mjs';
 import { RACES } from './game-data.mjs';
 import { VISAS, PURPOSES } from './visas.mjs';
 
@@ -116,22 +116,31 @@ export const roleName = (role) => (role === 'emperor' ? 'Emperor' : POSTS[role]?
 const may = (n, name, post) => { const r = roleOf(n, name); return r === 'emperor' || r === 'pm' || r === post; };
 
 // ---------- the castle ----------
-// The Head Office opens in a Castle (the ruler's ready-made building) standing whole on the
-// Emperor's land. `keys` is the set of pieceKey()s of everything the Emperor has built.
-const CASTLE = [0, 1, 2, 3].map((r) => placeBuilding('castle', 0, 0, r));
-const stands = (keys, x, z, r) => CASTLE[r].every((p) => keys.has(pieceKey({ ...p, x: p.x + x, z: p.z + z })));
-export const seatStands = (keys, seat) => !!seat && stands(keys, seat.x, seat.z, seat.r);
-// the castle a player standing at `at` ({ x, z } in metres) is inside, as { x, z, r }, or null
+// The Head Office opens in a Castle or a Great castle (the ruler's ready-made buildings) standing
+// whole on the Emperor's land. `keys` is the set of pieceKey()s of everything the Emperor has built.
+// A seat is { x, z, r, t, s } (t: which castle, s: its size; seats saved before Great castles have
+// neither: a 'castle' of its usual size then).
+const SEATS = ['castle', 'great_castle'];
+const CASTLES = Object.fromEntries(SEATS.map((t) => [t, BUILDINGS[t].sizes.map((_, s) => [0, 1, 2, 3].map((r) => placeBuilding(t, 0, 0, r, s)))]));
+const seatSize = (t, s) => (Number.isInteger(s) && CASTLES[t]?.[s] ? s : BUILDINGS[t]?.def ?? 0);
+const stands = (keys, x, z, r, t = 'castle', s) => !!CASTLES[t] && CASTLES[t][seatSize(t, s)][r].every((p) => keys.has(pieceKey({ ...p, x: p.x + x, z: p.z + z })));
+export const seatStands = (keys, seat) => !!seat && stands(keys, seat.x, seat.z, seat.r, seat.t, seat.s);
+// the castle a player standing at `at` ({ x, z } in metres) is inside, as { x, z, r, t, s }, or null
 export function castleAround(keys, at) {
   if (!Number.isFinite(at?.x) || !Number.isFinite(at?.z)) return null;
   const cx = Math.floor(at.x / CELL), cz = Math.floor(at.z / CELL);
-  for (let x = cx - 9; x <= cx; x++) for (let z = cz - 9; z <= cz; z++) {
-    if (!keys.has(pieceKey({ t: 'foundation', x, z, l: 0 }))) continue;
-    for (let r = 0; r < 4; r++) if (stands(keys, x, z, r)) return { x, z, r };
+  for (const t of SEATS) {
+    for (let s = CASTLES[t].length - 1; s >= 0; s--) {
+      const n = buildingSize(t, 0, s)[0] - 1;
+      for (let x = cx - n; x <= cx; x++) for (let z = cz - n; z <= cz; z++) {
+        if (!keys.has(pieceKey({ t: 'foundation', x, z, l: 0 }))) continue;
+        for (let r = 0; r < 4; r++) if (stands(keys, x, z, r, t, s)) return { x, z, r, t, s };
+      }
+    }
   }
   return null;
 }
-export const seatCentre = (seat) => ({ x: (seat.x + 5) * CELL, z: (seat.z + 5) * CELL });
+export const seatCentre = (seat) => { const t = seat.t || 'castle', h = buildingSize(t, 0, seatSize(t, seat.s))[0] / 2; return { x: (seat.x + h) * CELL, z: (seat.z + h) * CELL }; };
 // a player whose place isn't known (never saved) is given the benefit of the doubt, as at the Bank
 const atSeat = (at, seat) => { const c = seatCentre(seat); return !Number.isFinite(at?.x) || Math.hypot(at.x - c.x, at.z - c.z) < SEAT_REACH; };
 
@@ -251,7 +260,7 @@ export function act(s, me, body, ctx) {
       if (role !== 'emperor') return { error: 'Only the Emperor can open the Head Office.' };
       if (open) return { error: 'Your Head Office is already open.' };
       const seat = castleAround(ctx.keys, ctx.at);
-      if (!seat) return { error: 'Stand inside your finished Castle to open the Head Office there. Build one first in the Builder View (Towers and forts).' };
+      if (!seat) return { error: 'Stand inside your finished Castle to open the Head Office there. Build one first in the Builder View (Castle and city).' };
       if ((stop = pay(OFFICE_FEE))) return stop;
       n.seat = seat;
       note(n, me, 'Opened the Head Office', now);

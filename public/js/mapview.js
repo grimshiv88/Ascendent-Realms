@@ -873,6 +873,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     editEl.innerHTML = `
       <input type="text" maxlength="${MARK_NAME}" value="${esc(m.name)}" aria-label="Name of this mark" data-pin-name>
       <span class="map-pin-colours" role="radiogroup" aria-label="Colour">${MARK_COLOURS.map((c) => `<button type="button" role="radio" aria-checked="${c === m.colour}" data-pin-colour="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</span>
+      ${warp ? '<button type="button" data-pin-act="go" title="Teleport onto this mark">Go there</button>' : ''}
       <button type="button" data-pin-act="remove">Remove</button>
       <button type="button" data-pin-act="done">Done</button>`;
     if (focus) { const i = editEl.querySelector('input'); i.focus(); i.select(); }
@@ -896,7 +897,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const riches = landRiches(w);
       return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
         <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] || '')}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
-        <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation: land on it is free for you, and no one else can take any' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land, and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
+        <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation (or joins the one you already rule: nobody is the royal family of two nations). Land on it is free for you, and no one else can take any unless you sell or rent it out' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land (or they join the nation you already rule), and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
         <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you by its size and what it holds, and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
     };
     return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary>Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
@@ -946,6 +947,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const c = e.target.closest('[data-pin-colour]')?.dataset.pinColour;
     if (c && picked) { change(picked, () => ({ colour: c })); drawPinEdit(); drawLists(); return; }
     const act = e.target.closest('[data-pin-act]')?.dataset.pinAct;
+    if (act === 'go' && picked) { const m = pins.list().find((q) => q.id === picked); if (m) warp(m.x, m.z); return; }
     if (act === 'remove' && picked) { pins.save(pins.list().filter((q) => q.id !== picked)); picked = null; drawPinEdit(); drawLists(); }
     if (act === 'done') { picked = null; drawPinEdit(); drawLists(); }
   });
