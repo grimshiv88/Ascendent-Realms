@@ -11,7 +11,7 @@
 // Every player in the realm hears when one rises, when its fight begins, and when it falls or flees.
 // These rules run on the server (server/worldbosses.js) and in the preview (api.js) alike.
 import { toWorld, sample, PLACES } from './world-layout.mjs';
-import { killExp } from './game-data.mjs';
+import { killExp, monsterHp } from './game-data.mjs';
 
 export const MIN_FIGHTERS = 10;
 export const MAX_FIGHTERS = 30;
@@ -27,7 +27,6 @@ const HP_PER_FIGHTER = 80;        // its health is this many of a common monster
 const HIT_RATE = 4;               // the most one fighter can take off it each second, in common monsters' health
 const OWED_MS = 7 * 24 * 3600 * 1000; // a reward not taken yet (the player was away) waits this long
 
-const commonHp = (level) => 8 + level * 3.5; // (a common monster's health at a level: see world/creatures.js)
 
 // The phases, by the share of health left. `atk` and `speed` multiply its own; `adds` are the
 // followers it calls when the phase begins; `slam` is how often (seconds) it brings its fists down
@@ -115,7 +114,7 @@ export function wake(s, near, now = Date.now(), forced = false) {
   const b = WORLD_BOSSES[s.id];
   const able = near.filter((p) => (p.level || 1) >= b.minLevel).slice(0, MAX_FIGHTERS);
   s.n = Math.max(1, forced ? able.length : Math.max(MIN_FIGHTERS, able.length));
-  s.maxHp = s.hp = Math.round(commonHp(b.level) * HP_PER_FIGHTER * s.n);
+  s.maxHp = s.hp = Math.round(monsterHp(b.level) * HP_PER_FIGHTER * s.n);
   s.state = 'awake'; s.since = s.wokeAt = now; s.phase = 0; s.shieldUntil = now + SHIELD_MS / 2;
   s.fighters = {};
   for (const p of able) s.fighters[p.id] = { name: p.name, dmg: 0, at: now, bank: 0 };
@@ -150,11 +149,11 @@ export function hit(s, who, dmg, now = Date.now()) {
     if (Object.keys(s.fighters).length >= MAX_FIGHTERS) return { error: `${MAX_FIGHTERS} fighters are already in this fight.`, full: true };
     f = s.fighters[who.id] = { name: who.name, dmg: 0, at: now, bank: 0 };
     // (more fighters than it woke for: it grows stronger by one fighter's share)
-    if (Object.keys(s.fighters).length > s.n) { const more = Math.round(commonHp(b.level) * HP_PER_FIGHTER); s.n++; s.maxHp += more; s.hp += more; }
+    if (Object.keys(s.fighters).length > s.n) { const more = Math.round(monsterHp(b.level) * HP_PER_FIGHTER); s.n++; s.maxHp += more; s.hp += more; }
   }
   f.name = who.name || f.name;
   // (no one can take off more than HIT_RATE common monsters' health a second, saved up for 10 s at most)
-  const rate = commonHp(b.level) * HIT_RATE;
+  const rate = monsterHp(b.level) * HIT_RATE;
   f.bank = Math.min(rate * 10, (f.bank || 0) + rate * Math.max(0, (now - f.at) / 1000));
   f.at = now;
   if (now < s.shieldUntil) return { took: 0, shielded: true };
