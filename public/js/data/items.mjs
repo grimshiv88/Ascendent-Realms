@@ -720,7 +720,8 @@ export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); re
 export const STONES = Object.values(ITEMS).filter((it) => it.kind === 'stone').map((it) => it.id);
 // the chance a slain monster drops a Skill Stone (a little more for stronger monsters), and which one
 export const stoneChance = (level = 1) => Math.min(0.05, 0.012 + level * 0.0001);
-export const randomStone = (rnd = Math.random) => STONES[Math.floor(rnd() * STONES.length)];
+// (only stones whose skill's element `fits` the one who finds it: see fitsElement)
+export const randomStone = (fits = () => true, rnd = Math.random) => { const ok = STONES.filter((id) => fits(SKILLS[ITEMS[id].skill].el)); return ok[Math.floor(rnd() * ok.length)]; };
 
 // Every Mythic weapon has a skill of its own, which nobody can take off it: used with the J key
 // (or the red button on the skill bar) while it is in your hand.

@@ -30,22 +30,25 @@ const JOINTS = {
   },
 };
 
+// how far a beard stands off the chest, as a share of the body's height (more than a cover's lift)
+const BEARD_OUT = 0.018;
+
 const loaded = {};
 // Fetch every sculpt; resolves when done (failures are skipped, so the game still starts)
 export function loadSculpts(base = 'models/') {
   return Promise.all(Object.keys(JOINTS).map(async (race) => {
     try {
       let res = await fetch(`${base}${race}.bin`);
-      if (res.ok) { try { loaded[race] = parse(await res.arrayBuffer()); return; } catch { /* not a sculpt file */ } }
+      if (res.ok) { try { loaded[race] = parse(await res.arrayBuffer(), race); return; } catch { /* not a sculpt file */ } }
       // the preview can only host text, so it carries the same file as base64
       res = await fetch(`${base}${race}.b64.txt`);
-      if (res.ok) loaded[race] = parse(Uint8Array.from(atob((await res.text()).trim()), (c) => c.charCodeAt(0)).buffer);
+      if (res.ok) loaded[race] = parse(Uint8Array.from(atob((await res.text()).trim()), (c) => c.charCodeAt(0)).buffer, race);
     } catch { /* stay with the built-up body */ }
   }));
 }
 export const hasSculpt = (race) => !!loaded[race];
 
-function parse(buf) {
+function parse(buf, race) {
   const dv = new DataView(buf);
   if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== 'ARM1') throw new Error('not a sculpt');
   const nv = dv.getUint32(4, true), nf = dv.getUint32(8, true);
@@ -57,7 +60,7 @@ function parse(buf) {
   const index = nv < 65536 ? new Uint16Array(buf, o, nf * 3) : new Uint32Array(buf, o, nf * 3);
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3);
   for (let i = 0; i < nv * 3; i++) { pos[i] = q[i] / 30000; nor[i] = qn[i] / 127; }
-  return refine({ nv, pos, nor, region, group, index });
+  return refine({ nv, pos, nor, region, group, index }, REGIONS[race].indexOf('hair'));
 }
 
 // Clean up a sculpt once when it loads, so it looks finished rather than rough:
@@ -66,7 +69,7 @@ function parse(buf) {
 //  - the surface is smoothed (Taubin, so it doesn't shrink) and given fresh smooth normals;
 //  - where one region meets another the colours blend over a vertex or two instead of stair-stepping;
 //  - creases (under the beard, between fingers, at the belt) are shaded a little darker.
-function refine(S) {
+function refine(S, hair) {
   const { nv, pos, index } = S;
   const R = 16;
   // neighbours of every vertex
@@ -92,6 +95,23 @@ function refine(S) {
       if (best !== region[i] && best !== eyes && count[best] >= n * 0.6) next[i] = best;
     }
     region.set(next);
+  }
+  // ...and a small patch wholly inside the hair (bits of tunic or belt showing through the beard)
+  // joins it, so armour over the tunic can't poke out through them
+  const seen = new Uint8Array(nv), patch = [], edge = new Set();
+  for (let s = 0; s < nv && hair >= 0; s++) {
+    if (seen[s]) continue;
+    const r = region[s];
+    patch.length = 0; edge.clear(); patch.push(s); seen[s] = 1;
+    for (let p = 0; p < patch.length; p++) {
+      const i = patch[p];
+      for (let k = deg[i]; k < deg[i + 1]; k++) {
+        const j = nb[k];
+        if (region[j] !== r) edge.add(region[j]);
+        else if (!seen[j]) { seen[j] = 1; patch.push(j); }
+      }
+    }
+    if (r !== eyes && patch.length < 100 && edge.size === 1 && edge.has(hair)) for (const i of patch) region[i] = hair;
   }
   // 2. smoothing that keeps the volume (shrink, then grow back), sliding only within a body part
   const tmp = new Float32Array(nv * 3);
@@ -218,11 +238,17 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   const palette = REGIONS[race].map((r) => new THREE.Color(colors[r] || '#808080'));
   const at = new THREE.Vector3(), wingAt = J.wing && new THREE.Vector3(...J.wing), tailAt = J.tail && new THREE.Vector3(...J.tail);
   const shoulderAt = new THREE.Vector3(...J.shoulder);
+  const beard = REGIONS[race].indexOf('hair'); // (a dwarf's; the dragon has none)
   const part = new Uint8Array(S.nv); // which bone mostly moves each vertex (for armour covers)
   for (let i = 0; i < S.nv; i++) {
     const x = S.pos[i * 3], y = S.pos[i * 3 + 1], z = S.pos[i * 3 + 2];
     const k = broad(y);
     pos[i * 3] = x * H * k; pos[i * 3 + 1] = y * H; pos[i * 3 + 2] = z * H * k;
+    // the beard stands a little off the chest, so a breastplate (a cover lifted off the tunic) lies under it
+    if (beard >= 0 && S.region[i] === beard) {
+      const out = H * BEARD_OUT * smooth(chinY + 0.035, chinY - 0.015, y);
+      for (let c = 0; c < 3; c++) pos[i * 3 + c] += S.nor[i * 3 + c] * out;
+    }
     let cr = 0, cg = 0, cb = 0;
     for (let r = 0; r < palette.length; r++) {
       const wt = S.soft[i * S.R + r];
@@ -368,7 +394,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
 const TORSO = 0, HEAD = 1, UPPER = 2, FORE = 3, THIGH = 4, SHIN = 5, OTHER = 6;
 const COVER = {
   dwarf: {
-    body: ({ r }) => r === 'tunic' || r === 'sleeves' || r === 'belt' || r === 'leather',
+    body: ({ r }) => r === 'tunic' || r === 'sleeves' || r === 'belt' || r === 'metal' || r === 'leather',
     legs: ({ r }) => r === 'trousers',
     feet: ({ r }) => r === 'boots',
   },

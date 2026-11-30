@@ -7,17 +7,28 @@ const { cleanBody } = require('../public/js/data/presence.mjs');
 
 const hero = (more = {}) => ({ race: 'goblin', level: 10, deeds: {}, found: { lands: ['warrens'], towns: {} }, lifeSkills: {}, ...more });
 
-test('a deed title is earned at its goal, and only the worn one gives its bonus', () => {
+test('a deed title is earned at its goal, and only worn ones give their bonus', () => {
   const c = hero({ deeds: { 'kill:slime': 99 } });
   assert.ok(!T.holdsTitle(c, 'slime_slayer'));
   T.addDeed(c, 'kill:slime');
   assert.ok(T.earnedTitles(c).includes('slime_slayer'));
   assert.equal(T.titleBonus(c, 'atk'), 0, 'not worn yet');
-  c.title = 'slime_slayer';
+  c.titlesWorn = ['slime_slayer'];
   assert.equal(T.titleBonus(c, 'atk'), 0.02);
   assert.equal(T.titleBonus(c, 'def'), 0);
-  c.title = 'goblin_hunter'; // (not held: no bonus, and not worn)
-  assert.equal(T.wornTitle(c), null);
+  c.titlesWorn = ['goblin_hunter']; // (not held: no bonus, and not worn)
+  assert.deepEqual(T.wornTitles(c), []);
+});
+
+test('up to three titles are worn at once, and their bonuses add up', () => {
+  const c = hero({ level: 500, deeds: { 'kill:slime': 1000, 'kill:goblin': 100, kill: 500 } });
+  c.titlesWorn = T.cleanWorn(['slime_slayer', 'slime_bane', 'slime_slayer', 'goblin_hunter', 'seasoned', 'made_up']);
+  assert.deepEqual(c.titlesWorn, ['slime_slayer', 'slime_bane', 'goblin_hunter'], 'no repeats, only real titles, at most 3');
+  assert.equal(T.MAX_WORN, 3);
+  assert.equal(T.titleBonus(c, 'atk'), 0.08, '+2% +4% +2% ATK');
+  assert.equal(T.titleBonus(c, 'hp'), 0, 'Seasoned is held but not worn');
+  // an older save wore a single title
+  assert.deepEqual(T.wornTitles(hero({ level: 50, title: 'seasoned' })).map((t) => t.id), ['seasoned']);
 });
 
 test('deeds only ever go up and only known counts are kept', () => {
@@ -58,7 +69,8 @@ test('hidden titles exist and given ones have no deed', () => {
   }
 });
 
-test('other players see only a real title id', () => {
-  assert.equal(cleanBody({ race: 'elf', title: 'slime_slayer' }).title, 'slime_slayer');
-  assert.equal(cleanBody({ race: 'elf', title: '<b>King</b>' }).title, undefined);
+test('other players see only real title ids, at most three', () => {
+  assert.deepEqual(cleanBody({ race: 'elf', titles: ['slime_slayer', '<b>King</b>', 'seasoned', 'huntsman', 'wanderer'] }).titles, ['slime_slayer', 'seasoned', 'huntsman']);
+  assert.deepEqual(cleanBody({ race: 'elf', title: 'slime_slayer' }).titles, ['slime_slayer'], 'an older game sends one title');
+  assert.equal(cleanBody({ race: 'elf', titles: ['<b>King</b>'] }).titles, undefined);
 });

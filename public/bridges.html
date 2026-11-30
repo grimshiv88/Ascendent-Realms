@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Bridges test</title>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<style>html,body{margin:0;height:100%}canvas{display:block;width:100%;height:100%}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// dev page: one of the old bridges in its canyon (?id=old3), drawn as another kind (?kind=rope),
+// seen from ?view=side|deck|below
+import * as THREE from 'three';
+import { buildBridge } from './js/world/bridges.js';
+import { OLD_BRIDGES, bridgeLength, deckY } from './js/data/bridges.mjs';
+import { heightAt } from './js/data/world-layout.mjs';
+const q = new URLSearchParams(location.search);
+const b = { ...OLD_BRIDGES.find((o) => o.id === (q.get('id') || 'old0')) };
+if (q.get('kind')) b.kind = q.get('kind');
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setSize(innerWidth, innerHeight, false); r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#a9c4dc');
+scene.add(new THREE.HemisphereLight('#ffffff', '#6a5a3a', 1.4));
+const sun = new THREE.DirectionalLight('#fff1d8', 2.4); sun.position.set(60, 120, 40); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, far: 400 }); sun.shadow.mapSize.set(2048, 2048);
+const len = bridgeLength(b), cx = (b.x1 + b.x2) / 2, cz = (b.z1 + b.z2) / 2, cy = deckY(b, 0.5);
+sun.position.set(cx + 60, cy + 120, cz + 40); sun.target.position.set(cx, cy - 20, cz); scene.add(sun, sun.target);
+// the land round it
+const N = 120, S = 2.5, geo = new THREE.PlaneGeometry(N * S, N * S, N, N); geo.rotateX(-Math.PI / 2);
+const pos = geo.attributes.position, col = [];
+for (let i = 0; i < pos.count; i++) { const x = cx + pos.getX(i), z = cz + pos.getZ(i), h = heightAt(x, z); pos.setY(i, h); const t = Math.max(0, Math.min(1, (h - cy + 60) / 70)); col.push(0.45 + t * 0.4, 0.38 + t * 0.32, 0.28 + t * 0.18); }
+geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+const land = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); land.position.set(cx, 0, cz); land.receiveShadow = true; scene.add(land);
+scene.add(buildBridge(b).group);
+const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 2000);
+const ux = (b.x2 - b.x1) / len, uz = (b.z2 - b.z1) / len, view = q.get('view') || 'side';
+if (view === 'deck') { cam.position.set(b.x1 - ux * 4, b.y1 + 2.2, b.z1 - uz * 4); cam.lookAt(b.x2, b.y2 + 1.2, b.z2); }
+else if (view === 'below') { cam.position.set(cx + uz * 40, heightAt(cx + uz * 40, cz - ux * 40) + 2, cz - ux * 40); cam.lookAt(cx, cy, cz); }
+else { cam.position.set(cx + uz * (len * 0.9), cy + 15, cz - ux * (len * 0.9)); cam.lookAt(cx, cy - 15, cz); }
+r.render(scene, cam);
+window.done = true;
+</script></body></html>
