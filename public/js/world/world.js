@@ -65,7 +65,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -2500,7 +2500,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let sheathed = false;
   let sheathSaidAt = -10;
   const sayPutAway = () => { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('Weapons stay put away inside the city walls', 'note'); } };
-  function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed && !swimming; }); }
+  function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed; }); }
   function checkSheathed() {
     const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onFloor(pos.x, pos.z);
     if (now === sheathed) return;
@@ -2901,13 +2901,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (rollT >= 0) return; // (mid-roll)
     if (sheathed) { sayPutAway(); return; }
     faceLock();
-    if (swimming) { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('You can\'t fight while swimming. Get out of the water first', 'note'); } return; }
     const w = game?.weapon();
     // a bow needs an arrow for every shot
     if (w?.type === 'bow' && !game.has('arrow')) { cooldown = 0.6; say('No arrows. Buy a Bundle of 10 Arrows at a shop or market', 'hurt'); return; }
     comboStep = meleeNow() && comboStep < 3 && sinceSwing < COMBO_WINDOW ? comboStep + 1 : 1;
     const c = comboNow();
-    cooldown = (w || FIST).speed * c.time;
+    cooldown = (w || FIST).speed * c.time * (swimming ? WATER_FIGHT : 1); // (slower in the water)
     attackT = 0;
     swingDone = false;
     if (comboStep > 1) floatText(`${c.name}${comboStep === 3 ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH + 0.35, 0)), 'crit');
@@ -3370,7 +3369,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       share({ k: 'self', el: look, heal: sp.kind === 'heal' });
       c.sp = Math.max(0, c.sp - cost);
       game.touch('sp');
-      spellReady[sp.id] = clock.elapsedTime + sp.cd;
+      spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor(sp.kind === 'heal' ? { type: 'heal' } : { type: 'buff', stat: 'def' }), t: 0, dur: 0.8 };
       say(spellName(sp, c), 'exp');
       return;
@@ -3405,7 +3404,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       share({ k: 'spell', el: look, f: vec(from), t: to ? vec(to) : null });
       c.sp = Math.max(0, c.sp - cost);
       game.touch('sp');
-      spellReady[sp.id] = clock.elapsedTime + sp.cd;
+      spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor({ type: 'bolt' }), t: 0, dur: 0.6 };
       say(spellName(sp, c), 'exp');
       return;
@@ -4048,7 +4047,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     breathBar.style.display = v < 0 ? 'none' : 'block';
     if (v >= 0) { breathBar.firstChild.style.width = `${v * 2}%`; breathBar.classList.toggle('low', v < 13); }
   }
-  let wasSwimming = false, weaponWet = false; // (the swim pose is showing; the weapon is hidden for it)
+  let wasSwimming = false; // (the swim pose is showing)
   const tmpS = {};
   const v3 = new THREE.Vector3();
 
@@ -4534,7 +4533,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         avatar.position.y -= bodyH * 0.12 * w;
       }
     }
-    if (swimming !== weaponWet) { weaponWet = swimming; showWeapon(); }
     // at the helm: sitting at the oars (your back to the bow, pulling with each stroke), or standing
     // with your hands on the tiller or the wheel
     const helm = sailing?.seat() || null;
@@ -4566,7 +4564,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Attacks
     cooldown = Math.max(0, cooldown - dt);
     if (attackT >= 0) {
-      const dur = Math.max(0.25, (game?.weapon() || FIST).speed * 0.8) * comboNow().time;
+      const dur = Math.max(0.25, (game?.weapon() || FIST).speed * 0.8) * comboNow().time * (swimming ? WATER_FIGHT : 1);
       attackT += dt;
       const k = attackT / dur;
       poseAttack(rig, Math.min(1, k), !!game?.weapon());
