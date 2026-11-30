@@ -803,17 +803,18 @@ export function* buildCitySteps(place, opts = {}) {
   g.add(market);
   plan.stalls.forEach((st, i) => {
     const [colors, goods] = STALL_LOOK[st.id] || STALL_LOOK.stall_greens;
-    const { group: sg, solid: parts } = marketStall(MARKETS[st.id].name, colors, goods);
+    const keeper = S.guards[(i * 5 + 2) % S.guards.length];
+    const { group: sg, solid: parts, size } = marketStall(MARKETS[st.id].name, colors, goods, bodyHeight(keeper, 'humanoid'));
     sg.position.set(st.x, 0, st.z); sg.rotation.y = st.rot;
     market.add(sg);
     const c = Math.cos(st.rot), sn = Math.sin(st.rot);
     const local = (lx, lz) => ({ x: st.x + lx * c + lz * sn, z: st.z - lx * sn + lz * c });
     for (const [lx, lz, r, height, lift] of parts) { const w = local(lx, lz); solid.push({ x: cx + w.x, z: cz + w.z, r, kind: 'wall', height, ...(lift ? { lift, camOnly: true } : {}) }); }
     // the seller behind the counter (talk to them to buy), and a shopper or two in front
-    const v = local(0, -0.45);
-    addNpc(S.guards[(i * 5 + 2) % S.guards.length], v.x, v.z, st.rot, { kind: 'stall', market: st.id, title: MARKETS[st.id].name, name: townName(side, vendorRnd), still: true });
+    const v = local(0, -0.45 * size[2]);
+    addNpc(keeper, v.x, v.z, st.rot, { kind: 'stall', market: st.id, title: MARKETS[st.id].name, name: townName(side, vendorRnd), still: true });
     for (let k = 0; k < (i % 3 === 0 ? 2 : 1); k++) {
-      const q = local((k ? 1 : -1) * 0.9, 2.1 + vendorRnd() * 0.8);
+      const q = local((k ? 1 : -1) * 0.9, 2.1 * size[2] + vendorRnd() * 0.8);
       addNpc(S.guards[(i * 3 + k + 4) % S.guards.length], q.x, q.z, st.rot + Math.PI, { kind: 'shopper', name: townName(side, vendorRnd), range: 5 });
     }
   });
