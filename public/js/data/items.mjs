@@ -8,6 +8,7 @@
 import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
+import { CORE_ITEMS } from './cores.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
@@ -41,11 +42,11 @@ const CATALOGUE = {
   strongbox: { name: 'Great Strongbox', icon: '🗄️', kind: 'furniture', chest: 80, price: 200, text: 'A great iron-plated box that takes two to lift: 80 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
   grand_wardrobe: { name: 'Grand Wardrobe', icon: '🚪', kind: 'furniture', price: 1000, text: 'Dark wood inlaid with silver.' },
 
-  berries: { name: 'Wild Berries', icon: '🫐', kind: 'food', heal: 15, price: 3, text: 'Sweet berries from a bush. Restores 15 HP.' },
+  berries: { name: 'Fuel Berries', icon: '🫐', kind: 'food', heal: 15, price: 3, text: 'Sugar-rich berries from a bush. A Construct burns them for a little charge. Restores 15 HP.' },
   clay: { name: 'Clay', icon: '🟤', kind: 'material', price: 2, text: 'Wet river clay. Shaped and fired, it makes a kiln (see Discoveries in the Builder View).' },
   sand: { name: 'Sand', icon: '⏳', kind: 'material', price: 2, text: 'Clean river sand. Melted in a kiln, it becomes glass.' },
   reed: { name: 'Reed', icon: '🌾', kind: 'material', price: 2, text: 'A tough marsh reed.' },
-  cactus_flesh: { name: 'Cactus Flesh', icon: '🌵', kind: 'food', heal: 20, price: 4, text: 'Watery and bitter. Restores 20 HP.' },
+  cactus_flesh: { name: 'Cactus Sap', icon: '🌵', kind: 'food', heal: 20, price: 4, text: 'Watery plant fuel. Restores 20 HP.' },
   // monster drops
   slime_gel: { name: 'Slime Gel', icon: '💧', kind: 'material', price: 4, text: 'Sticky gel left by a slime.' },
   monster_bone: { name: 'Monster Bone', icon: '🦴', kind: 'material', price: 5, text: 'Cut from a fallen monster\'s body. Smiths and builders buy it.' },
@@ -93,14 +94,14 @@ const CATALOGUE = {
   // food and potions
   torch: { name: 'Torch', icon: '🔥', kind: 'material', price: 12, text: 'Stand it in the ground with {key:torch}; press {key:torch} beside it to pick it back up. In the dark caves, T lights it in your hand instead. Its light keeps monsters away at night, and lets you sleep ({key:sleep}) beside it.' },
   tent: { name: 'Tent', icon: '⛺', kind: 'material', price: 60, text: 'Pitch it anywhere ({key:tent}, or from your bag) and sleep inside it ({key:sleep}) to clear your Fatigue. Monsters leave you alone near it. Pack it up again when you move on.' },
-  water_flask: { name: 'Water Flask', icon: '🫗', kind: 'food', heal: 12, price: 2, text: 'A drink of clean water. Restores 12 HP.' },
-  apple: { name: 'Apple', icon: '🍎', kind: 'food', heal: 18, feed: true, price: 3, text: 'Crisp and sweet. Restores 18 HP.' },
-  bread: { name: 'Bread', icon: '🍞', kind: 'food', heal: 25, price: 6, text: 'Restores 25 HP.' },
-  herbal_tea: { name: 'Herbal Tea', icon: '🍵', kind: 'food', sp: 15, price: 4, text: 'A warm cup that clears the head. Restores 15 SP.' },
-  honey_cake: { name: 'Honey Cake', icon: '🍯', kind: 'food', sp: 35, heal: 10, price: 12, text: 'Sweet and filling. Restores 35 SP and 10 HP.' },
-  roast_meat: { name: 'Roast Meat', icon: '🍖', kind: 'food', heal: 70, price: 20, text: 'A hearty meal. Restores 70 HP.' },
-  stew: { name: 'Hunter\'s Stew', icon: '🍲', kind: 'food', heal: 180, price: 55, text: 'Thick and filling. Restores 180 HP.' },
-  herb: { name: 'Healing Herb', icon: '🌿', kind: 'food', heal: 50, price: 15, text: 'Restores 50 HP.' },
+  water_flask: { name: 'Coolant Flask', icon: '🫗', kind: 'food', heal: 12, price: 2, text: 'Clean coolant for a warm frame. Restores 12 HP.' },
+  apple: { name: 'Button Cell', icon: '🔘', kind: 'food', heal: 18, feed: true, price: 3, text: 'A small round cell. Restores 18 HP. Mounts and animals take them too.' },
+  bread: { name: 'Energy Cell', icon: '🔋', kind: 'food', heal: 25, price: 6, text: 'A plain cell. Restores 25 HP.' },
+  herbal_tea: { name: 'Spark Can', icon: '🥫', kind: 'food', sp: 15, price: 4, text: 'A can that clears the circuits. Restores 15 SP.' },
+  honey_cake: { name: 'Amber Cell', icon: '🔋', kind: 'food', sp: 35, heal: 10, price: 12, text: 'A rich amber cell. Restores 35 SP and 10 HP.' },
+  roast_meat: { name: 'Energy Can', icon: '🥫', kind: 'food', heal: 70, price: 20, text: 'A full can of charge. Restores 70 HP.' },
+  stew: { name: 'Large Battery', icon: '🔋', kind: 'food', heal: 180, price: 55, text: 'Heavy and long-lasting. Restores 180 HP.' },
+  herb: { name: 'Repair Herb', icon: '🌿', kind: 'food', heal: 50, price: 15, text: 'Its sap seals a damaged frame. Restores 50 HP.' },
   potion: { name: 'Health Potion', icon: '🧪', kind: 'food', heal: 150, price: 45, text: 'Restores 150 HP.' },
   big_potion: { name: 'Greater Health Potion', icon: '⚗️', kind: 'food', heal: 500, price: 160, text: 'Restores 500 HP.' },
   sp_potion: { name: 'SP Potion', icon: '🔵', kind: 'food', sp: 60, price: 30, text: 'Restores 60 SP.' },
@@ -138,58 +139,58 @@ const CATALOGUE = {
   tower_shield: { name: 'Tower Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 4, def: 18, price: 1200, look: { color: '#b0b6be', metal: true }, text: 'A wall you can carry.' },
   knight_helm: { name: 'Knight\'s Helm', icon: '👑', kind: 'armour', slot: 'head', rank: 5, def: 20, mdef: 5, price: 1800, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed and plumed.' },
   knight_plate: { name: 'Knight\'s Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 5, def: 34, mdef: 8, price: 3000, look: { color: '#d9c27a', metal: true }, text: 'Armour of the realm\'s knights.' },
-  // Central City food hall and tavern: all halal. Meals heal and give a short buff.
-  lentil_soup: { name: 'Lentil Soup', icon: '🥣', kind: 'food', heal: 60, rest: 10, price: 18, text: 'Warm and filling. Restores 60 HP and eases Fatigue a little.' },
-  falafel_wrap: { name: 'Falafel Wrap', icon: '🌯', kind: 'food', heal: 90, buff: { stat: 'speed', pct: 10, minutes: 5 }, price: 30, text: 'Restores 90 HP and +10% speed for 5 minutes.' },
-  lamb_kebab: { name: 'Lamb Kebab', icon: '🍢', kind: 'food', heal: 140, buff: { stat: 'atk', pct: 10, minutes: 5 }, price: 45, text: 'Grilled halal lamb. Restores 140 HP and +10% ATK for 5 minutes.' },
-  chicken_rice: { name: 'Spiced Chicken and Rice', icon: '🍛', kind: 'food', heal: 220, buff: { stat: 'def', pct: 10, minutes: 5 }, price: 70, text: 'Halal chicken on saffron rice. Restores 220 HP and +10% DEF for 5 minutes.' },
-  date_bowl: { name: 'Dates and Honey', icon: '🍯', kind: 'food', sp: 40, heal: 20, price: 22, text: 'Sweet and quick. Restores 40 SP and 20 HP.' },
-  mint_tea: { name: 'Mint Tea', icon: '🫖', kind: 'food', sp: 25, rest: 15, price: 10, text: 'Fresh mint tea. Restores 25 SP and eases Fatigue.' },
-  fruit_juice: { name: 'Fresh Fruit Juice', icon: '🧃', kind: 'food', sp: 30, heal: 30, price: 14, text: 'Pressed this morning. Restores 30 SP and 30 HP.' },
-  ayran: { name: 'Ayran', icon: '🥛', kind: 'food', heal: 35, rest: 20, price: 9, text: 'A cool salted yogurt drink. Restores 35 HP and eases Fatigue.' },
-  // hunting and farming (see data/animals.mjs). Only halal animals give meat, and raw meat must be
-  // cooked over a fire (or prepared by a Butcher) before it can be eaten.
-  raw_rabbit: { name: 'Raw Rabbit', icon: '🥩', kind: 'material', raw: 'cooked_rabbit', price: 4, text: 'Fresh halal rabbit. Cook it over a campfire ({key:use_farm} by the fire).' },
-  raw_venison: { name: 'Raw Venison', icon: '🥩', kind: 'material', raw: 'cooked_venison', price: 8, text: 'Fresh halal deer meat. Cook it over a campfire ({key:use_farm} by the fire).' },
-  raw_mutton: { name: 'Raw Mutton', icon: '🥩', kind: 'material', raw: 'cooked_mutton', price: 8, text: 'Fresh halal mutton. Cook it over a campfire ({key:use_farm} by the fire).' },
-  raw_goat: { name: 'Raw Goat Meat', icon: '🥩', kind: 'material', raw: 'cooked_goat', price: 7, text: 'Fresh halal goat. Cook it over a campfire ({key:use_farm} by the fire).' },
-  raw_beef: { name: 'Raw Beef', icon: '🥩', kind: 'material', raw: 'cooked_beef', price: 10, text: 'Fresh halal beef. Cook it over a campfire ({key:use_farm} by the fire).' },
-  raw_camel: { name: 'Raw Camel Meat', icon: '🥩', kind: 'material', raw: 'cooked_camel', price: 9, text: 'Fresh halal camel. Cook it over a campfire ({key:use_farm} by the fire).' },
-  raw_poultry: { name: 'Raw Fowl', icon: '🍗', kind: 'material', raw: 'cooked_poultry', price: 5, text: 'Fresh halal bird meat. Cook it over a campfire ({key:use_farm} by the fire).' },
-  cooked_rabbit: { name: 'Roast Rabbit', icon: '🍖', kind: 'food', heal: 45, fill: 25, price: 12, text: 'Rabbit roasted over a fire. Restores 45 HP and fills you up a little.' },
-  cooked_venison: { name: 'Roast Venison', icon: '🍖', kind: 'food', heal: 90, fill: 40, price: 24, text: 'Deer meat roasted over a fire. Restores 90 HP.' },
-  cooked_mutton: { name: 'Roast Mutton', icon: '🍖', kind: 'food', heal: 85, fill: 40, price: 22, text: 'Mutton roasted over a fire. Restores 85 HP.' },
-  cooked_goat: { name: 'Roast Goat', icon: '🍖', kind: 'food', heal: 80, fill: 38, price: 20, text: 'Goat roasted over a fire. Restores 80 HP.' },
-  cooked_beef: { name: 'Grilled Beef', icon: '🥩', kind: 'food', heal: 110, fill: 45, price: 28, text: 'Beef grilled over a fire. Restores 110 HP.' },
-  cooked_camel: { name: 'Camel Roast', icon: '🍖', kind: 'food', heal: 100, fill: 45, price: 26, text: 'Camel meat roasted slowly. Restores 100 HP.' },
-  cooked_poultry: { name: 'Roast Fowl', icon: '🍗', kind: 'food', heal: 55, fill: 30, price: 15, text: 'A bird roasted golden. Restores 55 HP.' },
-  animal_hide: { name: 'Animal Hide', icon: '🟫', kind: 'material', price: 6, text: 'A hide from a hunted animal. Tailors and armourers buy it.' },
-  animal_fang: { name: 'Beast Fang', icon: '🦷', kind: 'material', price: 5, text: 'A fang from a wolf, fox or bear. Their meat is not eaten.' },
-  feather: { name: 'Feathers', icon: '🪶', kind: 'material', price: 1, text: 'Soft feathers from a bird.' },
+  // Central City charging hall and tavern: cells and cans that heal and give a short buff.
+  lentil_soup: { name: 'Hearth Cell', icon: '🔋', kind: 'food', heal: 60, rest: 10, price: 18, text: 'A warm, steady cell. Restores 60 HP and eases Fatigue a little.' },
+  falafel_wrap: { name: 'Swift Cell', icon: '🔋', kind: 'food', heal: 90, buff: { stat: 'speed', pct: 10, minutes: 5 }, price: 30, text: 'Restores 90 HP and +10% speed for 5 minutes.' },
+  lamb_kebab: { name: 'Power Cell', icon: '🔋', kind: 'food', heal: 140, buff: { stat: 'atk', pct: 10, minutes: 5 }, price: 45, text: 'A hard-driving cell. Restores 140 HP and +10% ATK for 5 minutes.' },
+  chicken_rice: { name: 'Guard Battery', icon: '🔋', kind: 'food', heal: 220, buff: { stat: 'def', pct: 10, minutes: 5 }, price: 70, text: 'A battery that stiffens the frame. Restores 220 HP and +10% DEF for 5 minutes.' },
+  date_bowl: { name: 'Quick-Charge Can', icon: '🥫', kind: 'food', sp: 40, heal: 20, price: 22, text: 'Small and quick. Restores 40 SP and 20 HP.' },
+  mint_tea: { name: 'Cool Can', icon: '🥫', kind: 'food', sp: 25, rest: 15, price: 10, text: 'A cooling can. Restores 25 SP and eases Fatigue.' },
+  fruit_juice: { name: 'Fruit-Fuel Can', icon: '🥫', kind: 'food', sp: 30, heal: 30, price: 14, text: 'Pressed from fuel fruit this morning. Restores 30 SP and 30 HP.' },
+  ayran: { name: 'Coolant Can', icon: '🥫', kind: 'food', heal: 35, rest: 20, price: 9, text: 'Cold coolant. Restores 35 HP and eases Fatigue.' },
+  // hunting and farming (see data/animals.mjs). A beaten animal's cells come out drained, and must be
+  // recharged over a fire (or by a Salvager) before they can be used.
+  raw_rabbit: { name: 'Drained Small Cell', icon: '🪫', kind: 'material', raw: 'cooked_rabbit', price: 4, text: 'A spent cell from a rabbit. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_venison: { name: 'Drained Swift Cell', icon: '🪫', kind: 'material', raw: 'cooked_venison', price: 8, text: 'A spent cell from a deer. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_mutton: { name: 'Drained Dense Cell', icon: '🪫', kind: 'material', raw: 'cooked_mutton', price: 8, text: 'A spent cell from a sheep. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_goat: { name: 'Drained Cell', icon: '🪫', kind: 'material', raw: 'cooked_goat', price: 7, text: 'A spent cell from a goat. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_beef: { name: 'Drained Heavy Cell', icon: '🪫', kind: 'material', raw: 'cooked_beef', price: 10, text: 'A spent cell from a cow or bison. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_camel: { name: 'Drained Long-life Cell', icon: '🪫', kind: 'material', raw: 'cooked_camel', price: 9, text: 'A spent cell from a camel. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_poultry: { name: 'Drained Light Cell', icon: '🪫', kind: 'material', raw: 'cooked_poultry', price: 5, text: 'A spent cell from a bird. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  cooked_rabbit: { name: 'Charged Small Cell', icon: '🔋', kind: 'food', heal: 45, fill: 25, price: 12, text: 'A rabbit\'s cell, recharged over a fire. Restores 45 HP and a little Energy.' },
+  cooked_venison: { name: 'Charged Swift Cell', icon: '🔋', kind: 'food', heal: 90, fill: 40, price: 24, text: 'A deer\'s cell, recharged over a fire. Restores 90 HP.' },
+  cooked_mutton: { name: 'Charged Dense Cell', icon: '🔋', kind: 'food', heal: 85, fill: 40, price: 22, text: 'A sheep\'s cell, recharged over a fire. Restores 85 HP.' },
+  cooked_goat: { name: 'Charged Cell', icon: '🔋', kind: 'food', heal: 80, fill: 38, price: 20, text: 'A goat\'s cell, recharged over a fire. Restores 80 HP.' },
+  cooked_beef: { name: 'Charged Heavy Cell', icon: '🔋', kind: 'food', heal: 110, fill: 45, price: 28, text: 'A cow\'s cell, recharged over a fire. Restores 110 HP.' },
+  cooked_camel: { name: 'Charged Long-life Cell', icon: '🔋', kind: 'food', heal: 100, fill: 45, price: 26, text: 'A camel\'s cell, recharged slowly. Restores 100 HP.' },
+  cooked_poultry: { name: 'Charged Light Cell', icon: '🔋', kind: 'food', heal: 55, fill: 30, price: 15, text: 'A bird\'s cell, recharged over a fire. Restores 55 HP.' },
+  animal_hide: { name: 'Animal Hide', icon: '🟫', kind: 'material', price: 6, text: 'The outer skin of a beaten animal Construct. Tailors and armourers buy it.' },
+  animal_fang: { name: 'Steel Fang', icon: '🦷', kind: 'material', price: 5, text: 'A steel fang from a wolf, fox or bear. They carry no cell worth taking.' },
+  feather: { name: 'Feathers', icon: '🪶', kind: 'material', price: 1, text: 'Soft feathers from a bird Construct\'s skin.' },
   // bows shoot arrows (one used up with each shot); a bundle from the shop opens into 10 arrows
   arrow: { name: 'Arrow', icon: '🏹', kind: 'material', price: 1, text: 'A straight wooden shaft with an iron head and feathers. A bow uses one with every shot.' },
   arrow_bundle: { name: 'Bundle of 10 Arrows', icon: '🏹', kind: 'material', price: 10, unpack: ['arrow', 10], text: 'Ten arrows, tied together. They go into your bag as 10 Arrows.' },
   // a trap you set with a hunted animal's body as bait (see world/husbandry.js)
-  taxidermy_kit: { name: 'Taxidermy Kit', icon: '🧰', kind: 'material', price: 12, text: 'Salt, wire, stuffing and glass eyes, to keep a hunted animal as a trophy ({key:use_body} beside the body, then Taxidermy). A head takes 1 kit, a head with paws 2, the full body 3.' },
-  bait_trap: { name: 'Hunter\'s Snare Trap', icon: '🪤', kind: 'material', price: 25, text: 'Set it under a hunted animal\'s body ({key:use_body} beside the body). The smell of the meat draws a bigger animal, and the snare holds it fast while you shoot or strike it.' },
-  hunting_knife: { name: 'Hunting Knife', icon: '🔪', kind: 'material', price: 15, text: 'For cutting up a hunted animal. Keeps about three quarters of the meat. (A sword, dagger or axe in your hand works too, but a poor blade spoils more.)' },
-  butcher_knife: { name: 'Butcher\'s Knife', icon: '🔪', kind: 'material', price: 80, text: 'A long, keen knife made for cutting up game. Almost nothing is wasted, nearly as clean as a butcher\'s own work.' },
-  firewood: { name: 'Firewood', icon: '🔥', kind: 'material', price: 4, text: 'A bundle of dry wood. Light a campfire with it to cook and keep warm (from your bag).' },
-  // from the farms: vegetables you can eat raw, or feed to the animals (E beside one)
-  carrot: { name: 'Carrot', icon: '🥕', kind: 'food', heal: 8, fill: 8, feed: true, price: 2, text: 'Crunchy and sweet. Horses and rabbits love them.' },
-  cabbage: { name: 'Cabbage', icon: '🥬', kind: 'food', heal: 10, fill: 10, feed: true, price: 3, text: 'A firm green head. Goats and sheep love it.' },
-  lettuce: { name: 'Lettuce', icon: '🥬', kind: 'food', heal: 6, fill: 6, feed: true, price: 2, text: 'Crisp leaves.' },
-  turnip: { name: 'Turnip', icon: '🧅', kind: 'food', heal: 9, fill: 9, feed: true, price: 2, text: 'A purple-topped root. Cows eat them too.' },
-  potato: { name: 'Potato', icon: '🥔', kind: 'food', heal: 6, fill: 10, feed: true, price: 2, text: 'Filling, if plain.' },
-  onion: { name: 'Onion', icon: '🧅', kind: 'food', heal: 4, fill: 4, price: 1, text: 'Better in a stew than on its own.' },
-  pumpkin: { name: 'Pumpkin', icon: '🎃', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Feeds a family, or a whole farmyard.' },
-  hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass. Feed it to horses, cows, sheep and goats.' },
-  grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Chickens, ducks and turkeys peck it up.' },
-  // feed sold in the Shop for horses, donkeys, camels and farm animals (mountFill: how much one fills a
-  // hungry mount, out of 100; feed without it fills 35. A treat counts twice when taming a wild one)
-  oats: { name: 'Oats', icon: '🌾', kind: 'material', feed: true, mountFill: 50, price: 2, text: 'A scoop of rolled oats. A horse, donkey or camel is half full on one. Chickens like them too.' },
-  sugar_cube: { name: 'Sugar Cube', icon: '🧊', kind: 'food', heal: 3, fill: 2, feed: true, treat: true, mountFill: 15, price: 4, text: 'A sweet treat. Horses go soft for it: a wild horse or camel being tamed counts one as two feeds.' },
-  feed_sack: { name: 'Feed Sack', icon: '🧺', kind: 'material', feed: true, mountFill: 100, price: 10, text: 'Oats, bran, dried apple and hay, mixed. One sack fills a hungry horse, donkey or camel right up.' },
+  taxidermy_kit: { name: 'Trophy Kit', icon: '🧰', kind: 'material', price: 12, text: 'Wire, stuffing and glass lenses, to keep a beaten animal\'s frame as a trophy ({key:use_body} beside the wreck, then Trophy). A head takes 1 kit, a head with paws 2, the full body 3.' },
+  bait_trap: { name: 'Hunter\'s Snare Trap', icon: '🪤', kind: 'material', price: 25, text: 'Set it under a beaten animal\'s wreck ({key:use_body} beside it). The hum of its cell draws a bigger animal, and the snare holds it fast while you shoot or strike it.' },
+  hunting_knife: { name: 'Salvage Knife', icon: '🔪', kind: 'material', price: 15, text: 'For stripping a beaten animal. Keeps about three quarters of its cells. (A sword, dagger or axe in your hand works too, but a poor blade spoils more.)' },
+  butcher_knife: { name: 'Salvager\'s Tools', icon: '🔧', kind: 'material', price: 80, text: 'Fine tools made for stripping a wreck. Almost nothing is wasted, nearly as clean as a Salvager\'s own work.' },
+  firewood: { name: 'Firewood', icon: '🔥', kind: 'material', price: 4, text: 'A bundle of dry wood. Light a campfire with it to recharge cells and keep warm (from your bag).' },
+  // from the farms: fuel plants you can use as they are, or give to the animals (E beside one)
+  carrot: { name: 'Carrot', icon: '🥕', kind: 'food', heal: 8, fill: 8, feed: true, price: 2, text: 'A fuel root, pressed for a little charge. Horses and rabbits run well on them.' },
+  cabbage: { name: 'Cabbage', icon: '🥬', kind: 'food', heal: 10, fill: 10, feed: true, price: 3, text: 'A firm green fuel plant. Goats and sheep run well on it.' },
+  lettuce: { name: 'Lettuce', icon: '🥬', kind: 'food', heal: 6, fill: 6, feed: true, price: 2, text: 'Crisp fuel leaves.' },
+  turnip: { name: 'Turnip', icon: '🧅', kind: 'food', heal: 9, fill: 9, feed: true, price: 2, text: 'A purple-topped fuel root. Cows take them too.' },
+  potato: { name: 'Potato', icon: '🥔', kind: 'food', heal: 6, fill: 10, feed: true, price: 2, text: 'Slow-burning plant fuel, if plain.' },
+  onion: { name: 'Onion', icon: '🧅', kind: 'food', heal: 4, fill: 4, price: 1, text: 'Weak fuel on its own.' },
+  pumpkin: { name: 'Pumpkin', icon: '🎃', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Fuel for a whole farmyard.' },
+  hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass, burnt as fuel by horses, cows, sheep and goats.' },
+  grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Chickens, ducks and turkeys run on it.' },
+  // cells sold in the Shop for horses, donkeys, camels and farm animals (mountFill: how much one charges a
+  // run-down mount, out of 100; fuel without it gives 35. A treat counts twice when taming a wild one)
+  oats: { name: 'Mount Cell', icon: '🔋', kind: 'material', feed: true, mountFill: 50, price: 2, text: 'A cell made for mounts. A horse, donkey or camel is half charged on one. Chickens take them too.' },
+  sugar_cube: { name: 'Spark Cube', icon: '🧊', kind: 'food', heal: 3, fill: 2, feed: true, treat: true, mountFill: 15, price: 4, text: 'A little cube of bright charge. Horses go soft for it: a wild horse or camel being tamed counts one as two.' },
+  feed_sack: { name: 'Mount Battery', icon: '🔋', kind: 'material', feed: true, mountFill: 100, price: 10, text: 'A big battery for mounts. One charges a run-down horse, donkey or camel right up.' },
   // growing your own (see data/crops.mjs): a packet plants one bed
   seed_carrot: { name: 'Carrot Seeds', icon: '🌱', kind: 'seed', crop: 'carrot', price: 3, text: 'Plant a bed of carrots. Ripe in about 8 minutes.' },
   seed_cabbage: { name: 'Cabbage Seeds', icon: '🌱', kind: 'seed', crop: 'cabbage', price: 4, text: 'Plant a bed of cabbages. Ripe in about 15 minutes.' },
@@ -208,15 +209,15 @@ const CATALOGUE = {
   riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
   // farm animals of your own (data/livestock.mjs): let one out on your Farm land from the bag
-  stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A milking cow of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm animals). It gives 2 Fresh Milk every 20 minutes: press the use key beside it.' },
-  stock_goat: { name: 'Goat', icon: '🐐', kind: 'livestock', price: 120, text: 'A goat of your own. Let it out on your Farm land. It gives Fresh Milk every 15 minutes.' },
-  stock_sheep: { name: 'Sheep', icon: '🐑', kind: 'livestock', price: 150, text: 'A sheep of your own. Let it out on your Farm land. Shear it for 2 Wool every 30 minutes.' },
-  stock_chicken: { name: 'Chicken', icon: '🐔', kind: 'livestock', price: 25, text: 'A laying hen of your own. Let it out on your Farm land. It lays an egg every 10 minutes.' },
-  stock_turkey: { name: 'Turkey', icon: '🦃', kind: 'livestock', price: 60, text: 'A turkey of your own. Let it out on your Farm land. It lays 2 eggs every 20 minutes.' },
-  milk: { name: 'Fresh Milk', icon: '🥛', kind: 'food', heal: 20, fill: 12, price: 4, text: 'Warm milk from your own animals. Restores 20 HP.' },
-  egg: { name: 'Egg', icon: '🥚', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A fresh egg. Cook it over a campfire ({key:use_farm} by the fire).' },
-  boiled_egg: { name: 'Boiled Egg', icon: '🥚', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A hard-boiled egg. Restores 15 HP.' },
-  wool: { name: 'Wool', icon: '🧶', kind: 'material', price: 6, text: 'Soft wool, shorn from your own sheep. Sells at any market.' },
+  stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A cow of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm animals). It makes 2 Coolant every 20 minutes: press the use key beside it.' },
+  stock_goat: { name: 'Goat', icon: '🐐', kind: 'livestock', price: 120, text: 'A goat of your own. Let it out on your Farm land. It makes Coolant every 15 minutes.' },
+  stock_sheep: { name: 'Sheep', icon: '🐑', kind: 'livestock', price: 150, text: 'A sheep of your own. Let it out on your Farm land. Shear it for 2 Wire Wool every 30 minutes.' },
+  stock_chicken: { name: 'Chicken', icon: '🐔', kind: 'livestock', price: 25, text: 'A hen of your own. Let it out on your Farm land. It makes a Spark Pod every 10 minutes.' },
+  stock_turkey: { name: 'Turkey', icon: '🦃', kind: 'livestock', price: 60, text: 'A turkey of your own. Let it out on your Farm land. It makes 2 Spark Pods every 20 minutes.' },
+  milk: { name: 'Coolant', icon: '🧴', kind: 'food', heal: 20, fill: 12, price: 4, text: 'Fresh coolant from your own animals. Restores 20 HP.' },
+  egg: { name: 'Spark Pod', icon: '🔘', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A small pod with a faint charge. Charge it over a campfire ({key:use_farm} by the fire).' },
+  boiled_egg: { name: 'Charged Spark Pod', icon: '🔆', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A fully charged pod. Restores 15 HP.' },
+  wool: { name: 'Wire Wool', icon: '🧶', kind: 'material', price: 6, text: 'Fine wire wool, shorn from your own sheep. Sells at any market.' },
   riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press {key:mount} and it comes (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
@@ -236,7 +237,7 @@ const CATALOGUE = {
   boat_galleon: { name: 'Great Galleon', icon: '⛴️', kind: 'boat', boat: 'galleon', price: 70000, text: 'Three masts and a high stern: the greatest ship on the sea. Ask any Harbour Master to launch it.' },
   sailcloth: { name: 'Sailcloth', icon: '🧵', kind: 'material', price: 80, text: 'A bolt of heavy canvas. A Shipwright needs it to build you a boat with sails (he sells it too).' },
   phoenix_feather: { name: 'Phoenix Feather', icon: '🪶', kind: 'material', price: 1500, text: 'A feather of gold fire. Used within 15 seconds of a death, it brings back your fallen pet or a fallen player beside you (press {key:use_animal} next to them), or a monster or animal that has just fallen (Use, here in your bag). It burns away as it works.' },
-  dragon_bridle: { name: 'Dragon Bridle', icon: '🪢', kind: 'material', price: 12000, text: 'Chains and dragonhide straps. Beat a dragon or wyvern until it lands, worn out, then press {key:use_animal} beside it to tame it (the bridle is used up, whether it works or not). Every offering of raw meat it has eaten from you helps the bridle hold.' },
+  dragon_bridle: { name: 'Dragon Bridle', icon: '🪢', kind: 'material', price: 12000, text: 'Chains and dragonhide straps. Beat a dragon or wyvern until it lands, worn out, then press {key:use_animal} beside it to tame it (the bridle is used up, whether it works or not). Every drained cell it has taken from you helps the bridle hold.' },
   // clothes: worn for looks, not protection (a little DEF at most)
   linen_shirt: { name: 'Linen Shirt', icon: '👕', kind: 'armour', slot: 'body', rank: 0, def: 1, fashion: true, price: 35, look: { color: '#e8e0cc' }, text: 'Light, clean linen.' },
   embroidered_tunic: { name: 'Embroidered Tunic', icon: '👘', kind: 'armour', slot: 'body', rank: 1, def: 1, fashion: true, price: 120, look: { color: '#7a2a3a' }, text: 'Gold thread at the collar and cuffs.' },
@@ -335,6 +336,8 @@ export const ITEMS = new Proxy(CATALOGUE, {
 });
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
+// Core Crystals: what every beaten Construct leaves (see data/cores.mjs)
+Object.assign(ITEMS, CORE_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever
@@ -346,13 +349,13 @@ for (const [id, sk] of Object.entries(SKILLS)) {
 // Monster gear, sold only to monster players at the Dark Market: made for claws, tusks, tails and
 // hides. It is cut to fit the monster form, and when its wearer takes humanoid form it reshapes to fit
 // (`human` is what it becomes). It merges only with other monster gear.
-// Trophies: a hunted animal kept by taxidermy (E beside the body, then Taxidermy). Three ways:
+// Trophies: a hunted animal's frame kept with a Trophy Kit (E beside the wreck, then Trophy). Three ways:
 // the head, the head with its paws (or hooves, or feet), or the full body. Each is furniture to
 // keep in a home, and sells for more the bigger, fiercer and rarer the animal was.
 export const TAXIDERMY = {
   head: { kits: 1, mult: 1, name: (a) => `Mounted ${a.name} Head`, about: 'the head, mounted on a wooden plaque' },
   paws: { kits: 2, mult: 1.7, name: (a) => `${a.name} Head and ${limbWord(a, true)}`, about: (a) => `the head and the ${limbWord(a)}, mounted together` },
-  full: { kits: 3, mult: 3.2, name: (a) => `Stuffed ${a.name}`, about: 'the whole animal, stuffed and standing on a stand' },
+  full: { kits: 3, mult: 3.2, name: (a) => `Mounted ${a.name}`, about: 'the whole frame, standing on a stand' },
 };
 // what the hands of an animal are called: paws for hunters and rabbits, feet for birds, hooves for the rest
 export function limbWord(a, cap = false) {
@@ -366,7 +369,7 @@ for (const [id, a] of Object.entries(ANIMALS)) {
   for (const [how, t] of Object.entries(TAXIDERMY)) {
     const about = typeof t.about === 'function' ? t.about(a) : t.about;
     ITEMS[trophyId(how, id)] = { name: t.name(a), icon: how === 'full' ? '🦌' : '🏆', kind: 'furniture', trophy: how, animal: id, price: Math.round(base * t.mult),
-      text: `A ${a.name} kept by taxidermy: ${about}. Something to show off in a home, or to sell.` };
+      text: `A ${a.name} Construct kept as a trophy: ${about}. Something to show off in a home, or to sell.` };
   }
 }
 
@@ -544,7 +547,7 @@ export const evolvedName = (it, plus = 0) => (it.kind === 'weapon' && evolveStag
 export const EFFECTS = {
   poison: { name: 'Poison', icon: '☠️', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
   burn: { name: 'Burn', icon: '🔥', dot: 0.2, secs: 4, text: 'set the foe burning for 4 s' },
-  bleed: { name: 'Bleed', icon: '🩸', dot: 0.1, secs: 5, text: 'make the foe bleed for 5 s' },
+  bleed: { name: 'Oil Leak', icon: '🛢️', dot: 0.1, secs: 5, text: 'make the foe leak oil for 5 s' },
   frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s (enough frost freezes it solid)' },
   shock: { name: 'Shock', icon: '⚡', stun: 0.7, text: 'stun the foe for a moment' },
   soak: { name: 'Soak', icon: '💧', slow: 0.75, secs: 5, text: 'soak the foe: slower, quicker to freeze, shocked for longer, and its burning goes out' },
@@ -721,7 +724,7 @@ export function categoryOf(it) {
   if (it.kind === 'weapon') return { cat: 'Weapon', sub: TYPE_NAMES[it.type] || 'Weapon' };
   if (it.kind === 'armour') return { cat: 'Armour', sub: SLOT_NAMES[it.slot] || 'Armour' };
   if (it.kind === 'coating') return { cat: 'Coating', sub: 'For weapons' };
-  if (it.kind === 'food') return { cat: it.heal || it.sp ? 'Food & drink' : 'Potion', sub: null };
+  if (it.kind === 'food') return { cat: it.heal || it.sp ? 'Energy' : 'Potion', sub: null };
   if (it.kind === 'seed') return { cat: 'Seeds', sub: null };
   if (it.kind === 'mount') return { cat: 'Mount', sub: null };
   if (it.kind === 'boat') return { cat: 'Boat', sub: null };
@@ -784,13 +787,13 @@ export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(i
 
 // The game's own markets, one beside each waystone (inside its safe zone). Each has a speciality:
 // more of it, and its specialities unlock 5 levels before the ordinary shop sells them. They also
-// stock things the ordinary shop doesn't (ore, wood, gems, more food).
+// stock things the ordinary shop doesn't (ore, wood, gems, more cells and cans).
 export const MARKETS = {
-  central: { name: 'Central Market', text: 'A bit of everything, and plenty of food.', kinds: ['food', 'weapon', 'armour', 'coating'], extra: ['arrow_bundle', 'bait_trap', 'taxidermy_kit', 'log', 'iron_ore', 'roast_meat', 'stew', 'apple', 'water_flask'] },
+  central: { name: 'Central Market', text: 'A bit of everything, and plenty of cells and cans.', kinds: ['food', 'weapon', 'armour', 'coating'], extra: ['arrow_bundle', 'bait_trap', 'taxidermy_kit', 'log', 'iron_ore', 'roast_meat', 'stew', 'apple', 'water_flask'] },
   crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore'] },
-  riverhold: { name: 'Riverhold Apothecary', text: 'Potions, herbs and food.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
+  riverhold: { name: 'Riverhold Apothecary', text: 'Potions, herbs and energy cells.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
   hills: { name: 'Hillfort Outfitters', text: 'Armour and shields.', kinds: ['armour'], extra: ['iron_ore', 'copper_ore', 'silver_ore', 'log'] },
-  warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and food.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
+  warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and cells.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
   slimecaves: { name: 'Gloomhollow Exchange', text: 'Ore, gel and potions.', kinds: ['food', 'coating'], extra: ['slime_gel', 'copper_ore', 'iron_ore', 'crystal_shard'] },
   glade: { name: 'Glade Bazaar', text: 'Magic: staves, robes and fae goods.', kinds: ['weapon', 'armour', 'food'], only: (it) => it.kind === 'food' || it.magic || /mage/.test(it.id || ''), extra: ['fae_dust', 'herb', 'crystal_shard'] },
   temple: { name: 'Temple Market', text: 'Potions and gems from the lake.', kinds: ['food', 'coating'], extra: ['sapphire', 'emerald', 'serpent_fang', 'herb'] },
@@ -798,7 +801,7 @@ export const MARKETS = {
   nests: { forge: true, name: 'Peak Forge', text: 'The finest weapons and armour, for those who can afford them.', kinds: ['weapon', 'armour'], extra: ['drake_horn', 'gold_ore', 'iron_ore'] }, // (rare ores and gems are never sold: only strong Dungeons hold them)
 };
 // The Central City's shops are run by the city (bots), not players: everything costs more there
-// and they buy for less. Every dish and drink is halal.
+// and they buy for less.
 export const BOT_MARKUP = 1.4, BOT_BUY_SHARE = 0.7;
 const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (ITEMS[id].rank || 0) <= RANK.COMMON && !ITEMS[id].fashion).map(([id]) => id);
 Object.assign(MARKETS, {
@@ -808,28 +811,28 @@ Object.assign(MARKETS, {
   city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
-  city_food: { bot: true, name: 'The Olive Tree', text: 'Halal meals that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },
+  city_food: { bot: true, name: 'The Olive Tree', text: 'Cells and batteries that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },
   furniture_dump: { bot: true, name: 'Junk Dealer', text: 'Second-hand furniture, cheap and a little broken.', items: ['straw_bed', 'crate_table', 'stool', 'rag_rug', 'candle_stub', 'wood_chest'] },
   furniture_common: { bot: true, name: 'Oak & Hearth Furniture', text: 'Good plain furniture for a family home.', items: ['wooden_bed', 'oak_table', 'chair', 'wardrobe', 'wool_rug', 'oil_lamp', 'bookshelf', 'potted_plant', 'wood_chest', 'iron_chest'] },
   furniture_noble: { bot: true, name: 'The Gilded Room', text: 'The finest furniture in the realm, for noble houses.', items: ['canopy_bed', 'marble_table', 'velvet_chair', 'chandelier', 'tapestry', 'gilded_mirror', 'grand_wardrobe', 'iron_chest', 'strongbox'] },
   // the market stalls in the great cities' markets (on the main roads of the Common Quarter and the Dump)
-  stall_bread: { bot: true, name: 'Baker', text: 'Fresh bread and sweet cakes, baked this morning.', items: ['bread', 'honey_cake', 'date_bowl'] },
-  stall_greens: { bot: true, name: 'Fruit & Veg', text: 'Fruit and vegetables from the farms outside the walls.', items: ['apple', 'carrot', 'cabbage', 'lettuce', 'turnip', 'onion', 'potato', 'pumpkin'] },
-  stall_grill: { bot: true, name: 'Kebab Grill', text: 'Halal grilled meat and wraps, hot off the coals.', items: ['lamb_kebab', 'falafel_wrap', 'chicken_rice'] },
-  stall_drinks: { bot: true, name: 'Drinks', text: 'Mint tea, juice and ayran. No alcohol, ever.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask'] },
+  stall_bread: { bot: true, name: 'Cell Maker', text: 'Plain cells and quick-charge cans, made this morning.', items: ['bread', 'honey_cake', 'date_bowl'] },
+  stall_greens: { bot: true, name: 'Fuel Plants', text: 'Button cells and fuel plants from the farms outside the walls.', items: ['apple', 'carrot', 'cabbage', 'lettuce', 'turnip', 'onion', 'potato', 'pumpkin'] },
+  stall_grill: { bot: true, name: 'Power Cells', text: 'Strong cells and batteries that give a short boost.', items: ['lamb_kebab', 'falafel_wrap', 'chicken_rice'] },
+  stall_drinks: { bot: true, name: 'Cans & Coolant', text: 'Cool cans, fruit-fuel and coolant.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask'] },
   stall_cloth: { bot: true, name: 'Cloth Stall', text: 'Plain clothes at market prices.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'turban'] },
-  stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent'] },
-  stall_herbs: { bot: true, name: 'Herbalist', text: 'Herbs, teas and small potions.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion'] },
-  stall_soup: { bot: true, name: 'Soup Pot', text: 'A cheap hot meal for anyone.', items: ['lentil_soup', 'stew', 'bread', 'water_flask'] },
-  stall_sweets: { bot: true, name: 'Sweets & Dates', text: 'Honey cakes, dates and fresh berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
-  stall_roast: { bot: true, name: 'Halal Roast', text: 'Halal roast meat and cooked poultry, with bread.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
+  stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent'] },
+  stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small potions.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion'] },
+  stall_soup: { bot: true, name: 'Charging Post', text: 'A cheap charge for anyone.', items: ['lentil_soup', 'stew', 'bread', 'water_flask'] },
+  stall_sweets: { bot: true, name: 'Quick Charge', text: 'Amber cells, quick-charge cans and fuel berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
+  stall_roast: { bot: true, name: 'Battery Stall', text: 'Energy cans and charged cells.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay, grain, oats, sugar cubes and feed sacks for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
-  butcher: { name: 'Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
+  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fuel plants, hay, grain, mount cells, spark cubes and mount batteries for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  butcher: { name: 'Salvager', text: 'Cells, drained and charged. Bring a beaten animal (drag its wreck here) and he will strip it for you, wasting nothing. Snare traps, arrows and trophy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   // the stalls in the Lobby of the Tower of Ascent (data/ascent.mjs LOBBY_STALLS), run by the tower
   tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Potions and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion'] },
   tower_forge: { bot: true, forge: true, name: 'Tower Forge', text: 'Weapons for the climb, and a forge to work at.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'arrow_bundle'] },
-  tower_kitchen: { bot: true, name: "Climbers' Kitchen", text: 'Halal meals and fresh drinks before you go up. No alcohol, ever.', items: ['bread', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'stew', 'date_bowl', 'mint_tea', 'fruit_juice', 'water_flask'] },
+  tower_kitchen: { bot: true, name: "Climbers' Charging Post", text: 'Cells, batteries and cans before you go up.', items: ['bread', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'stew', 'date_bowl', 'mint_tea', 'fruit_juice', 'water_flask'] },
   tower_armoury: { bot: true, name: 'Tower Armoury', text: 'Plain armour and shields.', items: basicGear('armour') },
   tower_outfitter: { bot: true, name: 'Outfitter', text: 'Torches, tents and tools for a long climb.', items: ['torch', 'tent', 'firewood', 'hunting_knife', 'shovel', 'arrow_bundle'] },
   tavern: { bot: true, name: 'Tavern', text: 'Halal food, fresh drinks and rooms to rent. No alcohol is served here.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask', 'herbal_tea', 'lentil_soup', 'bread'] },

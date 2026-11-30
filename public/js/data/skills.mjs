@@ -16,7 +16,7 @@ import { EXTRA_SKILLS } from './skills-extra.mjs';
 import { affinity, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from './elements.mjs';
 import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
 import { SECRET_SKILLS } from './mentors.mjs';
-const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it (enough frost freezes it)', drain: 'drain its life', shock: 'shock it', soak: 'soak it', quake: 'knock it down', gust: 'stagger it', dazzle: 'dazzle it', wither: 'wither it' };
+const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it leak', frost: 'slow it (enough frost freezes it)', drain: 'drain its charge', shock: 'shock it', soak: 'soak it', quake: 'knock it down', gust: 'stagger it', dazzle: 'dazzle it', wither: 'wither it' };
 const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'MATK' };
 export const SKILLS = {
   power_strike: { name: 'Power Strike', icon: '💥', type: 'strike', mult: 2, sp: 8, cd: 4, text: 'One heavy blow: double damage.', rank: 'basic', cls: ['swordsman', 'blacksmith', 'businessman', 'any'] },
@@ -36,7 +36,7 @@ export const SKILLS = {
   ground_slam: { name: 'Ground Slam', icon: '🪨', type: 'sweep', mult: 1.6, radius: 4, sp: 18, cd: 10, text: 'Pound the ground and hit everything within 4 m.', rank: 'advanced', cls: ['tank', 'blacksmith', 'builder'] },
   hammer_blow: { name: 'Hammer Blow', icon: '🔨', type: 'strike', mult: 2.3, sp: 10, cd: 5, text: 'A smith\'s crushing blow.', rank: 'basic', cls: ['blacksmith', 'builder'] },
   harvest_swing: { name: 'Harvest Swing', icon: '🌾', type: 'sweep', mult: 1.2, radius: 3, sp: 10, cd: 6, text: 'A wide scything sweep.', rank: 'basic', cls: ['farmer'] },
-  hearty_meal: { name: 'Hearty Meal', icon: '🍖', type: 'heal', pct: 30, sp: 12, cd: 30, text: 'Eat well: restore 30% of your HP.', rank: 'basic', cls: ['farmer'] },
+  hearty_meal: { name: 'Quick Charge', icon: '🔋', type: 'heal', pct: 30, sp: 12, cd: 30, text: 'Snap in a fresh cell: restore 30% of your HP.', rank: 'basic', cls: ['farmer'] },
   coin_toss: { name: 'Gold Shot', icon: '🪙', type: 'bolt', mult: 1.5, reach: 14, sp: 8, cd: 4, text: 'Fling a weighted coin at a foe up to 14 m away.', rank: 'basic', cls: ['businessman'] },
   haggle: { name: 'Bribe the Odds', icon: '💰', type: 'buff', stat: 'atk', pct: 25, secs: 20, sp: 12, cd: 30, text: '+25% ATK for 20 seconds.', rank: 'basic', cls: ['businessman'] },
   quick_wall: { name: 'Quick Wall', icon: '🏗️', type: 'buff', stat: 'def', pct: 60, secs: 10, sp: 16, cd: 30, text: 'Throw up cover: +60% DEF for 10 seconds.', rank: 'basic', cls: ['builder'] },
@@ -108,12 +108,12 @@ add('dragon_charge', 'Dragon Charge', '🐉', 'master', ['tank'], 'Fire', 'charg
 // HEALING
 add('bandage', 'Bandage', '🩹', 'basic', ['any'], 'Steel', 'mend', { type: 'heal', pct: 15, sp: 6, cd: 20 }, 'Bind your wounds.');
 add('first_aid', 'First Aid', '⛑️', 'basic', ['healer', 'tank'], 'Light', 'mend', { type: 'heal', pct: 20, sp: 8, cd: 18 }, 'Quick, careful care for your wounds.');
-add('herbal_remedy', 'Herbal Remedy', '🌿', 'basic', ['potion_maker', 'farmer', 'healer'], 'Nature', 'eat', { type: 'heal', pct: 22, sp: 10, cd: 25 }, 'Chew healing herbs.');
+add('herbal_remedy', 'Herbal Remedy', '🌿', 'basic', ['potion_maker', 'farmer', 'healer'], 'Nature', 'eat', { type: 'heal', pct: 22, sp: 10, cd: 25 }, 'Press repair herbs into the damage.');
 add('meditate', 'Meditate', '🧘', 'basic', ['mage', 'any'], 'Wind', 'breathe', { type: 'heal', pct: 18, sp: 6, cd: 22 }, 'Still your mind and mend your body.');
 add('greater_mend', 'Greater Mend', '💖', 'advanced', ['healer'], 'Light', 'pray', { type: 'heal', pct: 45, sp: 24, cd: 30 }, 'A strong healing prayer.');
 add('regrowth', 'Regrowth', '🌱', 'advanced', ['farmer', 'potion_maker'], 'Nature', 'mend', { type: 'heal', pct: 40, sp: 22, cd: 30 }, 'Your wounds close like new leaves.');
-add('feast', 'Feast', '🍲', 'advanced', ['farmer', 'businessman'], 'Gold', 'eat', { type: 'heal', pct: 38, sp: 20, cd: 30 }, 'A full, warm meal in the middle of a fight.');
-add('troll_blood', 'Troll Blood', '🩸', 'advanced', ['tank'], 'Nature', 'breathe', { type: 'heal', pct: 35, sp: 18, cd: 25 }, 'Your blood knits your flesh back together.');
+add('feast', 'Full Charge', '🔋', 'advanced', ['farmer', 'businessman'], 'Gold', 'eat', { type: 'heal', pct: 38, sp: 20, cd: 30 }, 'A full battery in the middle of a fight.');
+add('troll_blood', 'Troll Frame', '🔩', 'advanced', ['tank'], 'Nature', 'breathe', { type: 'heal', pct: 35, sp: 18, cd: 25 }, 'Your frame knits itself back together.');
 add('life_surge', 'Life Surge', '💗', 'expert', ['healer'], 'Light', 'pray', { type: 'heal', pct: 60, sp: 34, cd: 40 }, 'A flood of life fills you.');
 add('elixir_of_life', 'Elixir of Life', '⚗️', 'expert', ['potion_maker'], 'Water', 'eat', { type: 'heal', pct: 55, sp: 30, cd: 40 }, 'Drink a draught that heals almost anything.');
 add('divine_grace', 'Divine Grace', '😇', 'master', ['healer'], 'Light', 'pray', { type: 'heal', pct: 75, sp: 45, cd: 60 }, 'Heaven itself mends you.');
@@ -141,7 +141,7 @@ add('berserk', 'Berserk', '😤', 'advanced', ['swordsman', 'tank'], 'Fire', 'ro
 add('commanders_call', 'Commander\'s Call', '📣', 'advanced', ['businessman', 'any'], 'Gold', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 20, sp: 18, cd: 40 }, 'Shout orders that steel your arm.');
 add('predators_focus', 'Predator\'s Focus', '🐆', 'advanced', ['assassin'], 'Dark', 'breathe', { type: 'buff', stat: 'atk', pct: 45, secs: 12, sp: 18, cd: 40 }, 'See only the prey.');
 add('mana_surge', 'Mana Surge', '💫', 'advanced', ['mage', 'healer'], 'Lightning', 'pray', { type: 'buff', stat: 'matk', pct: 50, secs: 15, sp: 20, cd: 40 }, 'Magic floods through you.');
-add('blood_rage', 'Blood Rage', '🩸', 'expert', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 80, secs: 12, sp: 30, cd: 50 }, 'The more you bleed, the harder you hit.');
+add('blood_rage', 'Overdrive', '🔥', 'expert', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 80, secs: 12, sp: 30, cd: 50 }, 'The more damage you take, the harder you hit.');
 add('golden_hour', 'Golden Hour', '🌅', 'expert', ['businessman'], 'Gold', 'coin', { type: 'buff', stat: 'atk', pct: 70, secs: 20, sp: 30, cd: 55 }, 'Fortune favours you for a while.');
 add('archmage_focus', 'Archmage\'s Focus', '📘', 'expert', ['mage', 'healer'], 'Light', 'pray', { type: 'buff', stat: 'matk', pct: 85, secs: 15, sp: 32, cd: 55 }, 'Think as the great mages think.');
 add('avatar_of_war', 'Avatar of War', '⚔️', 'master', ['swordsman'], 'Light', 'roar', { type: 'buff', stat: 'atk', pct: 130, secs: 15, sp: 50, cd: 90 }, 'Become war itself.');
@@ -172,7 +172,7 @@ add('moonless_step', 'Moonless Step', '🌘', 'advanced', ['nightblade'], 'Dark'
 add('titan_breaker', 'Titan Breaker', '🪨', 'advanced', ['giant_slayer'], 'Earth', 'hammer', { type: 'strike', mult: 3.4, sp: 18, cd: 8, stun: 1.5, secret: 'giant_slayer' }, 'Only for a Giant Slayer: a blow aimed at the knees of something huge.');
 add('defiant_breath', 'Defiant Breath', '😤', 'advanced', ['brinkwalker'], 'Fire', 'breathe', { type: 'heal', pct: 45, sp: 20, cd: 60, secret: 'brinkwalker' }, 'Only for a Brinkwalker: refuse to fall, and get half your HP back.');
 add('pack_howl', 'Pack Howl', '🐺', 'advanced', ['beast_lord'], 'Nature', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 15, sp: 16, cd: 40, secret: 'beast_lord' }, 'Only for a Beast Lord: a howl the wild answers.');
-add('field_feast', 'Field Feast', '🍲', 'advanced', ['grand_chef'], 'Nature', 'breathe', { type: 'heal', pct: 40, sp: 14, cd: 35, secret: 'grand_chef' }, 'Only for a Grand Chef: a quick meal made from whatever is to hand.');
+add('field_feast', 'Field Charge', '🔋', 'advanced', ['grand_chef'], 'Nature', 'breathe', { type: 'heal', pct: 40, sp: 14, cd: 35, secret: 'grand_chef' }, 'Only for a Grand Charger: a quick charge made from whatever is to hand.');
 add('lucky_strike', 'Lucky Strike', '🍀', 'advanced', ['treasure_seeker'], 'Gold', 'coin', { type: 'strike', mult: 2.8, sp: 12, cd: 6, secret: 'treasure_seeker' }, 'Only for a Treasure Seeker: the blow that finds the weak spot.');
 
 // the third book (data/skills-extra.mjs): the blows in its Attack part stay Attack even when they

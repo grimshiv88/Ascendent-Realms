@@ -1,5 +1,5 @@
 // Things players drop on the ground (thrown from the hand, see world/drops.js). Anyone close by can
-// pick one up; animals eat the food they like, and monsters snatch whatever they find (a monster
+// pick one up; animals take in the cells and fuel they run on, and monsters snatch whatever they find (a monster
 // that took something lets it fall again when it dies). The server keeps every drop (server/drops.js),
 // so only one player can ever pick a thing up.
 import { ITEMS } from './items.mjs';
@@ -13,8 +13,8 @@ export const MAX_MINE = 40;              // one player can have at most this man
 export const SCENT = 22;                 // metres: animals and monsters notice a drop this close
 
 const MEAT = /^(raw|cooked)_/;
-// Will this wild animal eat the thing? Plant-eaters eat fruit, greens and bread; meat-eaters
-// (wolves, bears...) eat meat. Monsters eat any food and carry off everything else.
+// Will this wild animal take the thing in? Calm ones take fuel plants and plain cells; hunters
+// (wolves, bears...) take animal cells. Monsters take in any cell and carry off everything else.
 export function animalEats(animal, id) {
   const it = ITEMS[id];
   if (!it || !animal) return false;

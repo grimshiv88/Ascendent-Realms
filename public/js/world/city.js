@@ -768,7 +768,7 @@ export function* buildCitySteps(place, opts = {}) {
     const fam = familyOf(place.id, h.i, race);
     const out = h.d / 2 + 1.4;
     fam.parents.forEach((p, j) => {
-      if (h.i === homeAt && opts.home.dead?.includes(j)) return; // passed away of old age
+      if (h.i === homeAt && opts.home.dead?.includes(j)) return; // gone dark of old age
       const side = j ? 1.1 : -1.1;
       addNpc(race, h.x + (h.door?.x || 0) + h.fx * out - h.fz * side, h.z + (h.door?.z || 0) + h.fz * out + h.fx * side, h.rot, { kind: 'parent', name: p.name, job: p.job, mine: h.i === homeAt, house: h.i });
     });
@@ -1503,7 +1503,7 @@ function heartSign(text, sub, w, h) {
   s.renderOrder = 10;
   return s;
 }
-// over your parents' heads: "Your parent" and their name, so you can find them in a crowd
-const parentSign = (name) => heartSign('Your parent', name || '', 2.1, 0.62);
+// over your Makers' heads: "Your Maker" and their name, so you can find them in a crowd
+const parentSign = (name) => heartSign('Your Maker', name || '', 2.1, 0.62);
 // high over your family's house
 const homeSign = () => heartSign('Your home', 'Your family lives here', 6.3, 1.84);

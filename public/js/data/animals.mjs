@@ -1,11 +1,12 @@
-// The animals of the realm: wild ones that roam the land, and tame ones kept on the farms.
+// The animals of the realm: wild ones that roam the land, and tame ones kept on the farms. Like every
+// being they are Constructs: a frame under the skin, run by a Core Crystal, with power cells inside.
 // Sizes are real-world, in metres: `len` nose to rump, `tall` the height at the shoulder.
 //
 // temper: 'shy'    runs from you when you come close or run at it (rabbits, deer)
-//         'calm'   grazes and lets you near; runs only when hurt (horses, cows, sheep)
+//         'calm'   stands recharging and lets you near; runs only when hurt (horses, cows, sheep)
 //         'fierce' hunts you like a monster (wolves, bears)
-// meat:   the cut of meat a body gives (data/items.mjs raw_X / cooked_X), or null when it is not
-//         halal to eat (predators, horses and donkeys are never food). Only halal animals are eaten.
+// meat:   the kind of power cell its wreck gives (data/items.mjs raw_X drained / cooked_X charged; the
+//         code keeps the old names), or null when it carries none worth taking (predators, horses, donkeys).
 // shape:  'quad' four legs, 'hopper' a rabbit's folded hind legs, 'bird' two legs and wings
 // where:  the regions it lives in ('farm' = only kept on farms), and whether it keeps to woods
 export const ANIMALS = {

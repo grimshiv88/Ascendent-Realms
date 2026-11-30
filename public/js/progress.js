@@ -134,7 +134,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.torches ||= [];
     c.tent ??= null; // where your tent is pitched
     c.fatigue ??= 0;
-    c.hunger ??= HUNGER_MAX; // how full you are (data/hunger.mjs)
+    c.hunger ??= HUNGER_MAX; // your Energy: how charged your core is (data/hunger.mjs)
     c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
@@ -537,7 +537,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
         c.boosts.push({ stat: it.buff.stat, pct: it.buff.pct, until: Date.now() + it.buff.minutes * 60000 });
       }
       if (it.rest) c.fatigue = Math.max(0, c.fatigue - it.rest);
-      const chef = perkOf(c.cls).food || 1; // (a Grand Chef gets more from every meal)
+      const chef = perkOf(c.cls).food || 1; // (a Grand Charger gets more from every charge)
       if (it.heal) c.hp = Math.min(stats().hp, c.hp + levelHeal(it.heal, c.level) * chef);
       if (it.sp) c.sp = Math.min(stats().sp, c.sp + it.sp);
       c.hunger = Math.min(HUNGER_MAX, c.hunger + fillOf(e.id, it) * chef);
@@ -1708,7 +1708,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const due = visitDue(c);
       if (due !== null && due <= 0 && !c.neglect) { c.neglect = true; changed('soul'); onEvent?.('neglect'); }
     },
-    // talking to your parents at their door counts as a visit
+    // talking to your Makers at their door counts as a visit
     visitParents() {
       if (c.child) return 'child';
       const before = visitDue(c);

@@ -204,7 +204,7 @@ let keysTimer = 0;
 const sendKeys = (k) => { clearTimeout(keysTimer); keysTimer = setTimeout(() => api.saveKeys(k).catch(() => {}), 800); };
 function enterRealm({ account }) {
   myAccount = account;
-  setGore(account.gore); // (blood and wounds only for players 14 and over)
+  setGore(account.gore); // (torn skin and spilt oil only for players 14 and over)
   useAccountKeys(account.keys, sendKeys);
   return cloudTransition(async () => {
     if (account.character) loading.step('self', 0);
@@ -434,7 +434,7 @@ function startGame(character) {
       if (type === 'element-swaps') tellSwaps(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
-      if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
+      if (type === 'neglect') showArea('You have not visited your Makers for too long. You are now counted a sinner in this life.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
         const sp = SPELLS[data.id];
@@ -709,7 +709,7 @@ function startGame(character) {
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
-    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to feed it`, 'note');
+    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
     else world?.say(`Open your Bag to use the ${it.name}`, 'note');
     hotbar.draw();
   }
@@ -1705,7 +1705,7 @@ function startGame(character) {
     }
     if (t('data-treat') != null) {
       const r = game.treat();
-      ui.shopMsg = { treated: 'The healer sets and binds it. Come back tomorrow for the next treatment.', healed: 'The bone has mended. You are whole again.', coins: 'Not enough coins.', wait: 'Too soon: one treatment a day.', none: 'Nothing to treat.' }[r];
+      ui.shopMsg = { treated: 'The healer sets and binds it. Come back tomorrow for the next treatment.', healed: 'The strut has been mended. Your frame is whole again.', coins: 'Not enough coins.', wait: 'Too soon: one treatment a day.', none: 'Nothing to treat.' }[r];
       drawHud(); drawPanel(); return;
     }
     if ((v = t('data-room')) != null) {
@@ -2123,7 +2123,7 @@ function startGame(character) {
     if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
     if ((v = t('data-mount-pick')) != null) { game.character.chosenMount = v; game.touch('bag'); ui.petMsg = `Your ${(ITEMS[v]?.name || 'mount').toLowerCase()} is now the one that comes when you press ${keyOrName('mount')}`; drawPanel(); return; }
-    if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first ({key:mount}), then feed it beside it', 'note'); drawPanel(); return; }
+    if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first ({key:mount}), then charge it beside it', 'note'); drawPanel(); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
     if ((v = t('data-egg')) != null) { closePanel(); world?.placeEgg(v); return; }
@@ -2538,10 +2538,10 @@ function startGame(character) {
       if (type === 'npc') {
         const job = PARENT_JOBS[data.job]?.name;
         const line = data.kind === 'parent'
-          ? (data.mine ? (isChild(character) ? `${data.name}, your parent (${job}): "Off to Academy Street with you! Pick the Academy of the class you want, register, and work hard."` : `${data.name}, your parent (${job}): "We are proud of you. Come home safe."`) : `${data.name} (${job}): "Good day to you."`)
+          ? (data.mine ? (isChild(character) ? `${data.name}, your Maker (${job}): "Off to Academy Street with you! Pick the Academy of the class you want, register, and work hard."` : `${data.name}, your Maker (${job}): "We are proud of you. Come home safe."`) : `${data.name} (${job}): "Good day to you."`)
           : data.kind === 'teacher' ? `${data.name}, teacher of the ${SCHOOLS[data.school].name}: "${isChild(character) ? (character.child.school === data.school ? 'Stand here with me and practise. Every minute counts, and soon you will learn our techniques.' : 'Is this your school? Choose it at the Academy, then come and train with me.') : 'You have grown well. Come back and teach the little ones some day.'}"`
           : data.kind === 'child' ? `${data.name}: "Want to play? Catch me if you can!"`
-          : data.kind === 'shopper' ? `${data.name}: "Busy market today. The bread here is still warm."`
+          : data.kind === 'shopper' ? `${data.name}: "Busy market today. The cells here are fresh off the charger."`
           : data.kind === 'idler' ? (data.pose === 'lying' ? `${data.name} is fast asleep on an old blanket.` : `${data.name}: "Spare a coin? No? Then mind the mud, friend."`)
           : data.kind === 'businessman' ? `${data.name}, ${data.title}: "Looking for a shop of your own? Come and see me once you are grown."` : `${data.name}, ${data.title}: "The finest goods in the city, for those with coin."`;
         showArea(line);
@@ -3023,15 +3023,15 @@ function showCarcass(d) {
   const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted animal">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
-      ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'meat')} on this body. A butcher keeps it all.${d.tool ? ` Cut with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
-      <p class="bag-hint">${d.meat ? 'Halal game. Take it whole to a Butcher on a farm (he prepares and cooks it for a small fee), or cut it up here and cook the meat over a fire.' : 'Its meat is not halal and is not eaten, but its hide and fangs can be sold.'}</p>
+      ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
+      <p class="bag-hint">${d.meat ? 'Take it whole to a Salvager on a farm (he strips it and recharges the cells for a small fee), or strip it here and recharge the cells over a fire.' : 'It carries no cell worth taking, but its hide and fangs can be sold.'}</p>
       <div class="pop-actions">
         <button type="button" class="gold-button small" data-carcass="drag">Drag it${pickKey(1)}</button>
-        <button type="button" class="gold-button small" data-carcass="cut"${d.blade ? '' : ' title="You need a Hunting Knife, or a sword, dagger or axe in your hand"'}>Cut it up${pickKey(2)}${d.blade ? '' : ': needs a blade'}</button>
+        <button type="button" class="gold-button small" data-carcass="cut"${d.blade ? '' : ' title="You need a Salvage Knife, or a sword, dagger or axe in your hand"'}>Strip it${pickKey(2)}${d.blade ? '' : ': needs a blade'}</button>
         ${d.baited ? '' : `<button type="button" class="gold-button small" data-carcass="bait"${d.snare ? '' : ' title="You need a Hunter\'s Snare Trap"'}>Set it as bait${pickKey(3)}${d.snare ? '' : ': needs a Snare Trap'}</button>`}
-        ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Taxidermy${pickKey(4)}</button>` : ''}
+        ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Trophy${pickKey(4)}</button>` : ''}
       </div>
-      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger animal to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, its smell draws a bigger meat-eater (a fox, jackal, lynx, wolf or bear, by the land), and the snare holds it fast.'}</p>
+      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger animal to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (a fox, jackal, lynx, wolf or bear, by the land), and the snare holds it fast.'}</p>
     </div>`, (e, close) => {
     const act = e.target.closest('[data-carcass]')?.dataset.carcass;
     if (!act) return;
@@ -3053,18 +3053,18 @@ function showCarcass(d) {
   }
   setTimeout(() => window.addEventListener('keydown', keys, true), 50);
 }
-// Taxidermy: keep the head, the head and paws (or hooves, or feet), or the whole body (keys 1 to 3)
+// Trophies: keep the head, the head and paws (or hooves, or feet), or the whole body (keys 1 to 3)
 function showTaxidermy(d) {
   world?.releaseMouse?.();
   const L = d.limbs, opts = [
-    ['head', 'Head only', 1, 'Mounted on a plaque. The body stays, to cut up for meat and hide.'],
-    ['paws', `Head and ${L}`, 2, `Mounted together. The body stays, to cut up (a little less hide).`],
-    ['full', 'Full body', 3, 'The whole animal, stuffed and on a stand. Nothing is left to cut up.'],
+    ['head', 'Head only', 1, 'Mounted on a plaque. The wreck stays, to strip for cells and hide.'],
+    ['paws', `Head and ${L}`, 2, `Mounted together. The wreck stays, to strip (a little less hide).`],
+    ['full', 'Full body', 3, 'The whole frame, set on a stand. Nothing is left to strip.'],
   ];
-  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Taxidermy">
+  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Trophy">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <h3>Taxidermy: ${escHtml(d.name)}</h3>
-      <p class="bag-hint">You have ${d.kits} Taxidermy Kit${d.kits === 1 ? '' : 's'}. You also need a blade in hand or a Hunting Knife. The trophy goes in your bag as furniture for a home, or to sell.</p>
+      <h3>Trophy: ${escHtml(d.name)}</h3>
+      <p class="bag-hint">You have ${d.kits} Trophy Kit${d.kits === 1 ? '' : 's'}. You also need a blade in hand or a Salvage Knife. The trophy goes in your bag as furniture for a home, or to sell.</p>
       <div class="pop-actions" style="flex-direction:column;align-items:stretch">
         ${opts.map(([how, label, kits, about], i) => `<button type="button" class="gold-button small" data-stuff="${how}"${d.kits < kits ? ` title="Needs ${kits} kits"` : ''}>${label}${pickKey(i + 1)} · ${kits} kit${kits > 1 ? 's' : ''}</button><p class="bag-hint" style="margin:2px 0 8px">${about}</p>`).join('')}
       </div>

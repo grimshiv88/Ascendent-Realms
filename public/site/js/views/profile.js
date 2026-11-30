@@ -21,7 +21,7 @@ export function portrait(looks, stops, label = 'Your character') {
 }
 
 function character(c, stops) {
-  if (!c) return h('section.sheet', null, h('h2', null, 'No character yet'), h('p', null, 'Your account has no living character. ', h('a', { href: '../' }, 'Enter the realm'), ' to be born into it.'));
+  if (!c) return h('section.sheet', null, h('h2', null, 'No character yet'), h('p', null, 'Your account has no character yet. ', h('a', { href: '../' }, 'Enter the realm'), ' to be built into it.'));
   const share = c.expNext ? Math.min(1, c.exp / c.expNext) : 0;
   return h('section.sheet.with-figure', null,
     portrait(c.looks, stops),

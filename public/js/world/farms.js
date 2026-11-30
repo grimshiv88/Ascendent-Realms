@@ -354,9 +354,9 @@ function stall(g, solid, toW, S, label, colors, goods) {
 
 function butcherShed(g, solid, toW) {
   const S = LAYOUT.butcher;
-  const s = stall(g, solid, toW, S, 'Butcher', ['#f0ece4', '#2a6a3a'], ['#a83a2a', '#b8483a', '#c8a070']);
+  const s = stall(g, solid, toW, S, 'Salvager', ['#f0ece4', '#2a6a3a'], ['#8a9098', '#5a6068', '#8fe9ff']); // (cells and frame parts on the counter)
   // a shed of boards round the back and sides, up to the cloth (a bare white back wall stood out
-  // behind the stall like a loose sheet: Mohammed, 2026-11-29), a chopping block and the cooling room door
+  // behind the stall like a loose sheet: Mohammed, 2026-11-29), a workbench and the store room door
   const boards = mat('#6e4e30'), frame = mat('#4a321e');
   const backH = awningY(-1.5);
   box(3.52, backH, 0.12, boards, s, 0, backH / 2, -1.52);
@@ -371,7 +371,7 @@ function butcherShed(g, solid, toW) {
   for (let x = -1.8; x <= 1.8; x += 0.5) { const p = toW(S.x + x, S.z - 1.45); solid.push({ x: p.x, z: p.z, r: 0.3, kind: 'wall', height: 2.6 }); }
 }
 
-// a cooking fire in a ring of stones, with a spit
+// a charging fire in a ring of stones, with a rail to hang cells over it
 function fire(g, toW) {
   const F = LAYOUT.fire;
   const f = new THREE.Group(); f.position.set(F.x, 0, F.z); g.add(f);
@@ -432,7 +432,7 @@ export function buildFarm(f) {
   for (const s of solid) s.y = f.flat; // (everything stands on the farm's level ground)
   // the farmer behind the stand and the butcher behind the counter, each facing the buyers
   const npcs = [];
-  for (const [kind, S, name] of [['farmer', LAYOUT.stand, 'Farmer'], ['butcher', LAYOUT.butcher, 'Butcher']]) {
+  for (const [kind, S, name] of [['farmer', LAYOUT.stand, 'Farmer'], ['butcher', LAYOUT.butcher, 'Salvager']]) {
     const body = person(kind), face = S.face || 1;
     body.position.set(S.x, 0, S.z - 0.4 * face);
     body.rotation.y = S.turn || 0;
