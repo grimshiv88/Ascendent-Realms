@@ -3,13 +3,14 @@
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
 import { startFound } from './data/discovery.mjs';
-import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
+import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
+import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
@@ -44,6 +45,8 @@ import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifesk
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
 
+// A new level gives back only a little health and SP (a part of the full amount), not all of it
+const LEVEL_HEAL = 0.15;
 const uid = () => `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 // Hand out one waiting skill at random, ready on the first free key if the bar has room
@@ -478,7 +481,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     buy(id, market = null) {
       const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
-      if (market ? !marketStock(market, c.level).includes(id) : c.level < unlock) return 'locked';
+      if (market ? !marketStock(market, c.level, this.landOf(market)).includes(id) : c.level < unlock) return 'locked';
       if (!market && !inStock(id)) return 'gone';
       const price = this.priceOf(id, market);
       if (it.bagSlots && bagSlots() >= BAG_MAX) return 'max';
@@ -496,9 +499,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('coins');
       return 'ok';
     },
-    // what an item costs you in a shop or market: less for the higher social classes (data/standing.mjs)
+    // the land a shop stands in: a waystone market's own, or else the land you are in (data/goods.mjs)
+    landOf: (market = null) => marketLand(market) ?? landAt(c.location?.x, c.location?.z),
+    // what an item costs you in a shop or market: less where it comes from, more where it had to be
+    // carried in, and less for the higher social classes (data/standing.mjs)
     priceOf(id, market = null) {
-      const base = market ? marketPrice(market, id) : ITEMS[id].price;
+      const land = this.landOf(market);
+      const base = market ? marketPrice(market, id, land) : ITEMS[id].price * buyFactor(id, land);
       return Math.max(1, Math.round(base * (1 - (PERKS[c.social]?.shop || 0) / 100)));
     },
     // ---------- boats (data/boats.mjs; the harbour's window is harbourui.js) ----------
@@ -603,15 +610,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // A tavern room: rented for a day of the realm. Sleeping in it restores everything.
     // ---- Falls and broken bones ----
-    // A fall hurts past a safe height that grows with your size. Big, high-level and high-DEF bodies
-    // take much less from the same drop. A bad one can break a bone, which needs treating at
-    // The Green Vial once a day until it mends (a leg: 3 treatments, an arm or ribs: 2).
+    // A fall hurts past a safe height that grows with your size, level, Agility and Stamina; the same
+    // things (and DEF) soften the landing (see fallShare in data/game-data.mjs). A bad one can break
+    // a bone, which needs treating at The Green Vial once a day until it mends (a leg: 3, arm or ribs: 2).
     fall(fell, bodyH = 1.75) {
       const s = stats();
-      const safe = Math.max(4, bodyH * 2.3);
-      if (fell <= safe) return null;
-      const tough = (bodyH / 1.75) ** 1.5 * (1 + c.level / 150) * (1 + s.def / 150);
-      const frac = Math.min(1.2, ((fell - safe) * 0.035) / tough);
+      const frac = fallShare(fell, bodyH, c.level, c.stats, s.def);
+      if (frac <= 0) return null;
       const dmg = Math.round(s.hp * frac);
       let broke = null;
       if (frac >= 0.25 && Math.random() < Math.min(0.9, frac * 1.5)) {
@@ -666,8 +671,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // A drink ordered at the tavern counter: paid now, brought to you by the waiter (see serve)
     order(id, market) {
       const it = ITEMS[id];
-      if (!it || !marketStock(market, c.level).includes(id)) return 'locked';
-      const price = marketPrice(market, id);
+      if (!it || !marketStock(market, c.level, this.landOf(market)).includes(id)) return 'locked';
+      const price = marketPrice(market, id, this.landOf(market));
       if (c.coins < price) return poor(price);
       c.coins -= price;
       changed('coins');
@@ -692,8 +697,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('hp');
       return 'ok';
     },
-    // the city's own shops (bots) pay less than ordinary shops
-    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
+    // the city's own shops (bots) pay less than ordinary shops; goods from other lands fetch more
+    sellPrice(e, market = null) {
+      const land = this.landOf(market);
+      return Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1) * sellFactor(e.id, land)));
+    },
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
       const e = entry(key);
@@ -1236,8 +1244,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
           if (!key) for (const k of Object.keys(c.stats)) c.stats[k] += UPGRADE_STATS;
           onEvent?.('upgrade', { level: c.level, evolution: key, skill: got });
         }
-        c.hp = stats().hp;
-        c.sp = stats().sp;
+        const s = stats();
+        c.hp = Math.min(s.hp, c.hp + s.hp * LEVEL_HEAL);
+        c.sp = Math.min(s.sp, c.sp + s.sp * LEVEL_HEAL);
       }
       if (levels) { onEvent?.('level', c.level); checkTitles(); }
       changed('exp');
