@@ -687,6 +687,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Your character, wearing your gear
   let avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
   if (game) wearGear(avatar, game.worn());
+  // Awakening rings (model.js awakenFx) can be hidden on your own body in Settings; others still see them
+  let awakenRings = view?.awakenRings !== 'off';
+  const showRings = () => { const fx = avatar.userData.rig?.awakenFx; if (fx) fx.visible = awakenRings; };
+  showRings();
   scene.add(avatar);
   const loc = character.location || {};
   const pos = new THREE.Vector3(loc.x ?? 0, 0, loc.z ?? 6);
@@ -803,6 +807,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const was = avatar;
     avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
     if (game) { wearGear(avatar, game.worn()); showWeapon(); }
+    showRings();
     avatar.position.copy(was.position);
     avatar.rotation.copy(was.rotation);
     scene.remove(was);
@@ -5589,6 +5594,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHour(h) { timeShift += (((h - gameTime(realmNow() + timeShift).hour) % 24 + 24) % 24) / 24 * DAY_MS; applyTime(); }, // (tests: jump to an hour of the day)
     setCameraMode(mode) { cameraMode = mode === 'follow' ? 'follow' : 'free'; },
     setCameraFollow(on) { camFollow = on !== 'off' && on !== false; },
+    setAwakenRings(on) { awakenRings = on !== 'off'; showRings(); },
     setFeel,
     setView(mode) { setView(mode); },
     // order a drink in the tavern: `served` runs when the waiter brings it to you (wherever you are inside)
