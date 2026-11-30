@@ -23,6 +23,7 @@ import { BEASTS } from '../data/beasts.mjs';
 import { buildBeast, animateBeast, makeBreath } from './beasts.js';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { petOf, petStats, tintAll } from '../data/pets.mjs';
+import { sample, cityFloorAt } from '../data/world-layout.mjs';
 
 const keyOf = (id) => keyName(codeFor(id));
 const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'Get on / off in the Pets, mounts & ships window');
@@ -32,9 +33,26 @@ const COME_FROM = 22;     // a called mount appears this far behind you (out of 
 // A horse, donkey or camel gets hungry as you ride it (galloping most): full (100) lasts about 8 minutes
 // of galloping or 40 of walking. Below HUNGRY it won't gallop, only trot. Each mouthful of hay, grain,
 // a carrot, an apple or another vegetable fills it by FEED_FILL; oats, sugar cubes and feed sacks by their
-// own mountFill (data/items.mjs). (Dragons and wyverns hunt for themselves.)
+// own mountFill (data/items.mjs).
+// A dragon or wyvern gets hungry as it carries you too (flying most: full lasts about 30 minutes in the
+// air); below HUNGRY it flies at BEAST_SLOW of its speed. It eats raw meat from your hand (MEAT_FILL each).
+// Left to itself it feeds itself: a horse, donkey or camel standing still grazes (GRAZE_FILL a second,
+// on grass; a camel or donkey also browses desert scrub), and a dragon or wyvern told to stay, or
+// waiting on your land, hunts when hungry (world.js: prowl, eat).
 const HUNGER_RUN = 100 / 480, HUNGER_WALK = 100 / 2400, HUNGRY = 15, FEED_FILL = 35, FEED_REACH = 4;
+const BEAST_FLY = 100 / 1800, BEAST_WALK = 100 / 5400, BEAST_SLOW = 0.7, MEAT_FILL = 30;
+const GRAZE_AFTER = 4, GRAZE_FILL = 100 / 300, HUNT_BELOW = 70, EAT_SECS = 6;
 const MOUNT_FOOD = ['hay', 'oats', 'grain', 'carrot', 'apple']; // (picked first, cheapest first, when you hold nothing out)
+const MEAT = Object.keys(ITEMS).filter((id) => id.startsWith('raw_')); // (what a dragon or wyvern eats from your hand)
+// Is there something to graze at (x, z)? Dry ground below the snow, not ice, not a city's paved streets;
+// the Sunscar and the Ashen Wastes only for a camel or a donkey (they browse the scrub)
+const _s = {};
+function grassAt(x, z, id) {
+  if (cityFloorAt(x, z)) return false;
+  const s = sample(x, z, _s);
+  if (s.h <= s.water + 0.05 || s.ice > 0.3 || s.h > 1050 || s.look === 'frost') return false;
+  return !(s.look === 'sun' || s.look === 'warrens') || id === 'camel' || id === 'donkey';
+}
 
 export function createRiding({ scene, game, say, getPos, getHeading, groundAt, canRide, riderHeight = () => 1.8, riderLegs = () => null }) {
   let horse = null;   // { item, id, a, m, root, x, z, heading, saddle, come, pet, down, leave }
@@ -91,7 +109,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet };
+    horse = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet, fed: lastFed(item) };
     // (the camera keeps out of all the room its wings take: beating up, beating down, folded back)
     const W = B.wings;
     horse.cam = camBox(B.beast, [
@@ -108,19 +126,20 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   // the food in your bag it likes best
   // (what you hold out in your hand comes first, if it is something a horse eats)
   const MOUNT_EATS = [...new Set([...MOUNT_FOOD, ...Object.keys(ITEMS).filter((id) => ITEMS[id].feed)])];
-  const foodFor = (prefer = null) => (prefer && MOUNT_EATS.includes(prefer) && game.has(prefer) ? prefer : MOUNT_EATS.find((id) => game.has(id)) || null);
-  const hungry = () => !!horse && !horse.beast && horse.fed < 70;
-  // Feed your horse, donkey or camel: from the saddle, or standing beside it. 'ok', 'full', 'food', 'far' or 'none'
+  const eatsNow = () => (horse?.beast ? MEAT : MOUNT_EATS);
+  const foodFor = (prefer = null) => { const L = eatsNow(); return prefer && L.includes(prefer) && game.has(prefer) ? prefer : L.find((id) => game.has(id)) || null; };
+  const hungry = () => !!horse && horse.fed < 70;
+  // Feed your mount: from the saddle, or standing beside it. 'ok', 'full', 'food', 'far' or 'none'
   function feed(prefer = null) {
-    if (!horse || horse.beast) return 'none';
+    if (!horse) return 'none';
     const p = getPos();
-    if (!riding && Math.hypot(horse.x - p.x, horse.z - p.z) > FEED_REACH) return 'far';
+    if (!riding && Math.hypot(horse.x - p.x, horse.z - p.z) > (horse.beast ? horse.reach + 1 : FEED_REACH)) return 'far';
     const name = horse.a.name.toLowerCase();
-    if (horse.fed >= 95) { say(`Your ${name} is full (${Math.round(horse.fed)}%) and won't eat now. Ride it a while and it will be hungry again`, 'note'); return 'full'; }
+    if (horse.fed >= 95) { say(`Your ${name} is full (${Math.round(horse.fed)}%) and won't eat now. ${horse.beast ? 'Fly' : 'Ride'} it a while and it will be hungry again`, 'note'); return 'full'; }
     const food = foodFor(prefer);
-    if (!food) { say(`You have nothing to feed your ${name}. Hay, oats, feed sacks, carrots and apples are sold in the Shop and at any Farm Stand`, 'hurt'); return 'food'; }
+    if (!food) { say(horse.beast ? `You have nothing to feed your ${name}: it eats raw meat (hunt, or buy it at a Butcher). Or tell it to stay, and it hunts for itself` : `You have nothing to feed your ${name}. Hay, oats, feed sacks, carrots and apples are sold in the Shop and at any Farm Stand. Or leave it standing on grass, and it grazes`, 'hurt'); return 'food'; }
     game.giveAway(food);
-    horse.fed = Math.min(100, horse.fed + (ITEMS[food].mountFill || FEED_FILL));
+    horse.fed = Math.min(100, horse.fed + (horse.beast ? MEAT_FILL : ITEMS[food].mountFill || FEED_FILL));
     warned = 0;
     remember();
     say(`You feed your ${name} ${ITEMS[food].name.toLowerCase()}. ${horse.fed >= 95 ? 'It is full' : `It is ${Math.round(horse.fed)}% full`}`, 'exp');
@@ -144,7 +163,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     const why = canRide();
     if (why) { say(why, 'note'); return 'no'; }
     // a hungry mount is fed first (if you carry something it eats); press again and you get on
-    if (hungry() && foodFor()) { feed(); return 'fed'; }
+    if (!horse.beast && hungry() && foodFor()) { feed(); return 'fed'; }
     mount();
     return 'on';
   }
@@ -277,12 +296,17 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       return;
     }
     if (riding) {
-      // it gets hungry as it carries you, galloping most
-      if (!horse.beast && speed > 0.5) {
+      // it gets hungry as it carries you, galloping (or flying) most
+      if (horse.beast && (flying || speed > 0.5)) {
+        horse.fed = Math.max(0, horse.fed - (flying ? BEAST_FLY : BEAST_WALK) * dt);
+        const name = horse.a.name.toLowerCase();
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to fly fast. Feed it raw meat, or land, tell it to stay and let it hunt`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Give it raw meat, or leave it to hunt (tell it to stay)`, 'note'); }
+      } else if (!horse.beast && speed > 0.5) {
         horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Feed it (${onOffKey()} beside it with food in your bag, or Feed it in the Pets, mounts & ships window): hay, grain, carrots or apples`, 'hurt'); }
-        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Feed it hay, grain, a carrot or an apple soon`, 'note'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Get off and let it graze on grass, or feed it hay, grain, carrots or apples`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Let it graze a while, or feed it`, 'note'); }
       }
       saveT -= dt;
       if (saveT <= 0) { saveT = 15; remember(); } // (where it is and how full, in case the game is closed mid-ride)
@@ -327,25 +351,37 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     } else if (!horse.come && (horse.goal || (horse.pet.order !== 'stay' && !horse.pet.at))) s = follow(dt);
     else if (horse.beast && !horse.come) horse.air = Math.max(0, (horse.air || 0) - dt * 8); // (told to stay: it settles on the ground)
     horse.lunge = Math.max(0, (horse.lunge || 0) - dt);
+    // left to itself (standing, not called, not after anything): a horse, donkey or camel on grass grazes
+    horse.idle = s < 0.05 && !horse.come && !horse.goal ? (horse.idle || 0) + dt : 0;
+    let graze = false;
+    if (!horse.beast && horse.idle > GRAZE_AFTER && horse.fed < 100) {
+      if (!((horse.grassT -= dt) > 0)) { horse.grassT = 2; horse.grass = grassAt(horse.x, horse.z, horse.id); }
+      if (horse.grass) { graze = true; horse.fed = Math.min(100, horse.fed + GRAZE_FILL * dt); }
+    }
+    horse.grazing = graze;
+    if (horse.fed > 50) warned = 0; // (fed again, by grazing or a hunt: it may warn again later)
+    if (horse.eatT > 0) horse.eatT -= dt; // (a dragon or wyvern eating what it caught)
+    const mine = game.character.mount;
+    if ((graze || horse.eatT > 0) && mine?.item === horse.item) mine.fed = Math.round(horse.fed); // (the Pets window shows it filling)
     saveT -= dt;
-    if (saveT <= 0) { saveT = 15; if (s > 0) remember(); }
+    if (saveT <= 0) { saveT = 15; if (s > 0 || graze) remember(); }
     if (horse.beast) {
       horse.root.position.set(horse.x, groundAt(horse.x, horse.z) + (horse.air || 0), horse.z);
       horse.root.rotation.y = horse.heading;
-      animateBeast(horse.root, t, { air: horse.air || 0, speed: horse.air > 0.8 ? 0 : s, open: !!horse.fx || horse.lunge > 0, lunge: horse.lunge });
+      animateBeast(horse.root, t, { air: horse.air || 0, speed: horse.air > 0.8 ? 0 : s, open: !!horse.fx || horse.lunge > 0 || (horse.eatT > 0 && Math.sin(t * 9) > 0), lunge: horse.lunge });
       return;
     }
     horse.root.position.set(horse.x, groundAt(horse.x, horse.z), horse.z);
     horse.root.rotation.y = horse.heading;
     horse.root.rotation.x = horse.lunge > 0 ? -Math.sin((horse.lunge / 0.35) * Math.PI) * 0.22 : 0; // (it rears to kick)
-    animateAnimal(horse.root, t, s);
+    animateAnimal(horse.root, t, s, graze);
   }
 
   // Your pet off its back: it keeps near you, or goes after the foe world.js gives it (`goal`).
   // A dragon walks close by and takes to the air to catch up or to reach a foe far off; a horse runs.
   function follow(dt) {
     const p = getPos(), h = getHeading(), B = horse.beast;
-    if (Math.hypot(p.x - horse.x, p.z - horse.z) > (B ? 250 : 120)) {
+    if (!horse.goal?.hunt && Math.hypot(p.x - horse.x, p.z - horse.z) > (B ? 250 : 120)) {
       // left far behind: it catches you up (a dragon through the sky)
       const back = B ? 60 : 25;
       horse.x = p.x - Math.sin(h) * back; horse.z = p.z - Math.cos(h) * back;
@@ -458,7 +494,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   } : null);
   return {
     toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff, feed,
-    eats: (id) => MOUNT_EATS.includes(id),
+    eats: (id) => eatsNow().includes(id),
     get down() { return horse?.down || 0; },
     // its pace again, after a level or a new skill
     refresh() { if (horse) horse.m = paced(horse.id, petStats(horse.item, horse.pet).speed); },
@@ -469,7 +505,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     flyer: () => !!(riding && horse.beast),
     // how much faster than on foot: walking and running
     // (a hungry horse won't gallop: it trots, a little faster than it walks)
-    pace: (running, walk, run) => (riding ? (flying ? (running ? horse.m.fly / run : horse.m.fly / walk) : running ? (!horse.beast && horse.fed < HUNGRY ? horse.m.walk * 1.4 : horse.m.run) / run : horse.m.walk / walk) : 1),
+    pace: (running, walk, run) => (riding ? (flying ? (horse.fed < HUNGRY ? BEAST_SLOW : 1) * (running ? horse.m.fly / run : horse.m.fly / walk) : running ? (!horse.beast && horse.fed < HUNGRY ? horse.m.walk * 1.4 : horse.m.run) / run : horse.m.walk / walk) : 1),
     jump: () => (riding ? horse.m.jump : null),
     saddle: () => (riding ? horse.saddle : 0),
     animal: () => horse?.root || null, // (its body, for seatRider)
@@ -479,7 +515,12 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     radius: () => (riding ? (horse.beast ? 1.5 : 0.7) : 0),
     // your horse, donkey or camel (ridden or waiting), for players close by to see
     seen: () => (horse && !horse.beast && game.has(horse.item) ? { k: `m:${horse.id}`, x: horse.x, y: horse.root.position.y, z: horse.z, h: horse.heading, air: 0, s: horse.k } : null),
-    mount: () => (horse ? { item: horse.item, id: horse.id, x: horse.x, z: horse.z, riding, coming: horse.come, fed: horse.beast ? null : Math.round(horse.fed) } : null),
+    mount: () => (horse ? { item: horse.item, id: horse.id, x: horse.x, z: horse.z, riding, coming: horse.come, fed: Math.round(horse.fed), doing: horse.down || riding ? null : horse.eatT > 0 ? 'eating' : horse.grazing ? 'grazing' : horse.goal?.hunt ? 'hunting' : null } : null),
+    // a dragon or wyvern left to itself (told to stay, or waiting on your land) and hungry enough to hunt
+    prowl: () => (horse?.beast && !riding && !horse.down && !horse.leave && !horse.come && horse.fed < HUNT_BELOW && (horse.pet.order === 'stay' || horse.pet.at?.x != null) ? fighter() : null),
+    // it has caught something and eats it where it lies (it fills by `n`)
+    eat(n) { if (!horse) return; horse.fed = Math.min(100, horse.fed + n); horse.eatT = EAT_SECS; horse.goal = null; remember(); },
+    get eating() { return horse?.eatT > 0; },
     // your dragon or wyvern, ridden or at your side (for world.js: what it fights, and what others see)
     companion: () => (horse?.beast ? fighter() : null),
     // any pet that is out and on its feet (a horse too): where it is, how far it reaches, its record

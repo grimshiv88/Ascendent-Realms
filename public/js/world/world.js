@@ -2402,9 +2402,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const bed = ok('use_farm') && crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst(), 'use_farm'];
     if (ok('use_animal')) {
-      // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+      // food it eats in your hand, on foot beside your own hungry mount: feed it that (never while you
+      // ride it: Mohammed saw "Feed your horse" all the time in the saddle)
       const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
-      if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+      if (mine && !mine.riding && !mine.coming && mine.fed < 95 && Math.hypot(mine.x - pos.x, mine.z - pos.z) < (riding.companion() ? riding.companion().reach + 1 : 3.5)) {
         return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
       }
       const stock = livestock?.useLabel();
@@ -2683,21 +2684,74 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
     floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
+    const r = creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
+    if (foe === huntOn) { if (r) preyDown(foe, c); return; } // (its own meal: nothing for you, no EXP for it)
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
-    finishHit(foe, creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt'));
+    finishHit(foe, r);
   }
   const alive = (m) => m && !m.dead && m.hp > 0 && creatures.list.includes(m);
+  // ---------- a dragon or wyvern left to itself hunts when it is hungry (riding.js prowl) ----------
+  // Told to stay, or waiting on your land, it looks round its spot every HUNT_EVERY seconds for the
+  // weakest wild creature within HUNT_R metres (never above its own level), outside every safe zone:
+  // never a player, another player's pet, a farm animal, a town's folk, a boss, a royal or another
+  // great beast. It kills it, eats it where it lies (the body is gone after), and goes back to its spot.
+  const HUNT_R = 70, HUNT_EVERY = 3;
+  let huntOn = null, huntHome = null, huntT = 0, huntMeal = null;
+  function preyFor(c) {
+    let best = null, bestS = Infinity;
+    for (const m of creatures.list) {
+      const k = m.kind;
+      if (m.dead || m.hp <= 0 || m.level > c.pet.level || m.farm || m.pen || m.practice || m.friend || m.ghost || m.wb || m.noHit
+        || m.boss || m.chief || m.depth || m.tamed || m.fedT > 0 || m.inZone || k.royal || k.beast || k.sea) continue;
+      const d = Math.hypot(m.x - huntHome.x, m.z - huntHome.z);
+      if (d > HUNT_R) continue;
+      const score = (m.level / Math.max(1, c.pet.level)) * 40 + d; // (the weakest first, then the nearest)
+      if (score < bestS && !safeZoneAt(m.x, m.z)) { bestS = score; best = m; }
+    }
+    return best;
+  }
+  function preyDown(m, c) {
+    huntOn = null; huntMeal = m;
+    const fill = Math.round(Math.max(15, Math.min(60, 15 + (m.height || 1) * 20)));
+    riding.eat(fill);
+    floatText('Eating…', petTop(c), 'note');
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and eats it`, 'note');
+  }
+  // What it hunts now (a foe for dragonFight), 'busy' while it eats or goes back to its spot, or null
+  function huntStep(dt, c) {
+    const rec = c.pet, left = rec.order === 'stay' || rec.at?.x != null;
+    if (!c.beast || !left) { huntOn = null; huntHome = null; return null; }
+    if (riding.eating) { riding.setGoal(null); return 'busy'; }
+    if (huntMeal) { const meal = huntMeal; huntMeal = null; creatures.removeWhere((q) => q === meal); }
+    if (huntOn && (!alive(huntOn) || Math.hypot(huntOn.x - huntHome.x, huntOn.z - huntHome.z) > HUNT_R + 30)) huntOn = null; // (gone, or ran too far)
+    if (!huntOn && (huntT -= dt) <= 0) {
+      huntT = HUNT_EVERY;
+      const st = petStats(c.item, rec);
+      if (riding.prowl() && (rec.hp ?? st.maxHp) > st.maxHp * 0.6) {
+        huntHome ??= rec.at?.x != null ? { x: rec.at.x, z: rec.at.z } : { x: c.x, z: c.z };
+        huntOn = preyFor(c);
+      }
+    }
+    if (huntOn) return huntOn;
+    if (huntHome) {
+      if (Math.hypot(c.x - huntHome.x, c.z - huntHome.z) > 3) { riding.setGoal({ x: huntHome.x, z: huntHome.z, r: 2, air: 0, hunt: true }); return 'busy'; }
+      huntHome = null;
+    }
+    return null;
+  }
   const foesNear = (c, r, not) => creatures.list.filter((o) => o !== not && alive(o) && !o.farm && (!o.kind.animal || o.kind.aggressive) && Math.hypot(o.x - c.x, o.z - c.z) - o.radius < r);
   function dragonFight(dt) {
     dragonCd -= dt;
     if (petDown) { petDown.t -= dt; if (petDown.t <= 0) losePet(); return; }
     const c = riding?.fighter();
-    if (!c) return;
-    if (c.riding) { riding.setGoal(null); return; }
+    if (!c || c.riding) { huntOn = null; huntHome = null; if (c) riding.setGoal(null); return; }
     const rec = c.pet, has = (id) => rec.skills.includes(id);
     if (sicOn && (!alive(sicOn) || Math.hypot(sicOn.x - pos.x, sicOn.z - pos.z) > 120)) sicOn = null;
     if (lastFoe && (!alive(lastFoe.m) || clock.elapsedTime - lastFoe.at > 25 || Math.hypot(lastFoe.m.x - pos.x, lastFoe.m.z - pos.z) > 60)) lastFoe = null;
-    const foe = sicOn || (rec.order === 'fight' && lastFoe?.m) || null;
+    let foe = sicOn || (rec.order === 'fight' && lastFoe?.m) || null;
+    if (foe) huntOn = null;
+    else { const h = huntStep(dt, c); if (h === 'busy') return; foe = h; }
+    const hunting = !!foe && foe === huntOn;
     if (!foe || dead) {
       // (one waiting on your land keeps to its place there)
       riding.setGoal(rec.at?.x != null ? { x: rec.at.x, z: rec.at.z, r: 2, air: 0 } : null);
@@ -2711,18 +2765,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     petCalm = 0; petSweep -= dt; petRoar -= dt;
     const reach = c.breath ? Math.max(9, c.len * 0.7) : c.reach + (foe.radius || 1);
     const foeAir = foe.air || 0;
-    riding.setGoal({ x: foe.x, z: foe.z, r: reach - 1, air: foeAir > 4 ? foeAir : undefined });
+    riding.setGoal({ x: foe.x, z: foe.z, r: reach - 1, air: foeAir > 4 ? foeAir : undefined, hunt: hunting });
     const d = Math.hypot(foe.x - c.x, foe.z - c.z);
     if (d > reach + 2 || Math.abs((foe.y + foe.height * 0.5) - (c.y + 2)) > 25) return;
     if (dragonCd <= 0) {
       dragonCd = c.breath ? 2.2 : 1.4;
       riding.breathe(() => ({ x: foe.x, y: foe.y + foe.height * 0.5, z: foe.z }), 1.2);
-      const also = has('trample') ? foesNear(c, 3, foe) : [];
+      const also = has('trample') && !hunting ? foesNear(c, 3, foe) : [];
       dragonHit(foe, c);
       for (const o of also) dragonHit(o, c, 0.6);
     }
-    if (has('tail_sweep') && petSweep <= 0) { petSweep = 8; for (const o of foesNear(c, c.len * 0.6, null)) dragonHit(o, c, 0.7); }
-    if (has('roar') && petRoar <= 0) {
+    if (has('tail_sweep') && petSweep <= 0 && !hunting) { petSweep = 8; for (const o of foesNear(c, c.len * 0.6, null)) dragonHit(o, c, 0.7); }
+    if (has('roar') && petRoar <= 0 && !hunting) {
       petRoar = 20;
       floatText('ROAR!', petTop(c), 'crit');
       for (const o of foesNear(c, 15, null)) if (!o.kind.beast && !o.boss) o.stun = Math.max(o.stun || 0, 2);
@@ -2811,7 +2865,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function petList() {
     return MOUNT_ITEMS.filter((item) => game.has(item)).map((item) => {
       const rec = petOf(game.character, item), m = out(item);
-      return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
+      return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', doing: m?.doing || null, left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
   // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
