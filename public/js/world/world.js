@@ -82,7 +82,7 @@ import { money } from '../data/money.mjs';
 import { howOf, canHarvest, harvest } from './deaths.js';
 import { createHusbandry, BURN_EVERY, BURN_SHARE } from './husbandry.js';
 import { createOil } from './oil.js';
-import { createSailing } from './boats.js';
+import { createSailing, hullBlocks } from './boats.js';
 import { createHarbours } from './harbour.js';
 import { BOATS, berth, harbourNear } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
@@ -780,7 +780,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function stoneAt(x, z, y) {
     for (const q of castles) if (q.built?.blockAt(x, z, y, y + TALL)) return true;
     for (const q of holds) if (q.built?.blockAt?.(x, z, y, y + TALL)) return true;
-    return !!ascent?.built?.blockAt(x, z, y, y + TALL);
+    if (ascent?.built?.blockAt(x, z, y, y + TALL)) return true;
+    // a harbour's quay face, piers and jetty, and the hulls of boats (yours when you are not aboard
+    // her, those at a harbour's moorings, and other players')
+    if (harbours?.blockAt(x, z, y, y + TALL)) return true;
+    return hullAt(x, z, y);
+  }
+  function hullAt(x, z, y) {
+    const mine = sailing && !sailing.aboard ? sailing.hull() : null;
+    if (mine && hullBlocks(mine, x, z, y, y + TALL)) return true;
+    for (const b of harbours?.hulls() || []) if (hullBlocks(b, x, z, y, y + TALL)) return true;
+    return others.someBoat((b) => hullBlocks(b, x, z, y, y + TALL));
   }
   function ceilingOver(x, z, y) {
     let c = Infinity;
