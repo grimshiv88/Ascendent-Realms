@@ -4,7 +4,7 @@
 // Left out on purpose: what a character evolves or advances into, Unique Skills, cults and the
 // Dark Side, the Monster Kings' powers, where lairs and hidden caves lie, and anything the game
 // marks `hidden` or `dark`. Players find those out by playing.
-import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, isDesign, ORDER, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
+import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, SMELT_SCRAP, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, isDesign, ORDER, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
 import { MERGES } from '../../js/data/merges.mjs';
 import { withKeys } from '../../js/data/controls.mjs';
 import { CROPS } from '../../js/data/crops.mjs';
@@ -99,6 +99,7 @@ function waysToMake(id, it) {
   const byHand = RECIPES.find((r) => r.makes === id);
   if (byHand) ways.push({ title: 'Made by hand', needs: byHand.needs, note: 'Anyone can make it from what they carry, from the bag.' });
   if (id === SMELT.makes) ways.push({ title: 'Smelted at a forge', needs: [[SMELT.ore, SMELT.n], [SMELT.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
+  if (id === SMELT_SCRAP.makes) ways.push({ title: 'Smelted from wreck scrap', needs: [[SMELT_SCRAP.ore, SMELT_SCRAP.n], [SMELT_SCRAP.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
   if (BREWS.includes(id)) ways.push({ title: 'Brewed by a Potion Maker', needs: [['herb', brewHerbs(id)]], coins: brewCost(id), note: `Only the Potion Maker class brews. It takes ${brewSeconds(id)} seconds.` });
   if (cookedFrom[id]) ways.push({ title: 'Recharged over a campfire', needs: [[cookedFrom[id], 1]], note: 'Light a campfire with Firewood, then recharge the drained cell at it.' });
   if (grownFrom[id]) { const c = grownFrom[id]; ways.push({ title: 'Grown in a farm bed', needs: [[c.seed, 1]], note: `Ripe in about ${c.mins} minutes, sooner if it is watered. One bed gives ${c.n[0]} to ${c.n[1]}, and a Farmer picks two more.` }); }
@@ -249,8 +250,8 @@ for (const [id, g] of Object.entries(BODYGUARDS)) {
 }
 for (const [id, j] of Object.entries(PARENT_JOBS)) {
   add('people', `job-${id}`, {
-    name: j.name, icon: '🧑', kind: 'A Maker\'s trade', tags: ['makers', 'parents', 'family', className(j.cls)],
-    text: `One of the trades the Makers of a newly built character may have. A child of a ${j.name} leans towards the ${className(j.cls)} class.`,
+    name: j.name, icon: '🧑', kind: 'A parent\'s trade', tags: ['parents', 'family', className(j.cls)],
+    text: `One of the trades the parents of a newborn character may have. A child of a ${j.name} leans towards the ${className(j.cls)} class.`,
     facts: [['Leans a child towards', className(j.cls)]],
     links: [['Class', [ref('classes', j.cls)]]],
   });

@@ -1503,7 +1503,7 @@ function heartSign(text, sub, w, h) {
   s.renderOrder = 10;
   return s;
 }
-// over your Makers' heads: "Your Maker" and their name, so you can find them in a crowd
-const parentSign = (name) => heartSign('Your Maker', name || '', 2.1, 0.62);
+// over your parents' heads: "Your parent" and their name, so you can find them in a crowd
+const parentSign = (name) => heartSign('Your parent', name || '', 2.1, 0.62);
 // high over your family's house
 const homeSign = () => heartSign('Your home', 'Your family lives here', 6.3, 1.84);

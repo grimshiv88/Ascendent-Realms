@@ -49,9 +49,10 @@ const CATALOGUE = {
   cactus_flesh: { name: 'Cactus Sap', icon: '🌵', kind: 'food', heal: 20, price: 4, text: 'Watery plant fuel. Restores 20 HP.' },
   // monster drops
   slime_gel: { name: 'Slime Gel', icon: '💧', kind: 'material', price: 4, text: 'Sticky gel left by a slime.' },
-  monster_bone: { name: 'Monster Bone', icon: '🦴', kind: 'material', price: 5, text: 'Cut from a fallen monster\'s body. Smiths and builders buy it.' },
-  monster_hide: { name: 'Monster Hide', icon: '🟫', kind: 'material', price: 7, text: 'Skin taken from a fallen monster\'s body. Tailors and armourers buy it.' },
-  goblin_ear: { name: 'Goblin Ear', icon: '👂', kind: 'material', price: 6, text: 'Proof of a goblin defeated.' },
+  monster_bone: { name: 'Frame Strut', icon: '🔩', kind: 'material', price: 5, text: 'A steel strut pulled from a fallen monster\'s frame. Smiths and builders buy it.' },
+  monster_hide: { name: 'Monster Skin', icon: '🟫', kind: 'material', price: 7, text: 'The tough outer skin peeled off a fallen monster\'s frame. Tailors and armourers buy it.' },
+  scrap_metal: { name: 'Scrap Metal', icon: '⚙️', kind: 'material', price: 12, text: 'Plates, gears and wire stripped from a wreck. A Blacksmith smelts 4 of it with a bundle of Firewood into a Steel Ingot; anyone can sell it.' },
+  goblin_ear: { name: 'Goblin Tag', icon: '🏷️', kind: 'material', price: 6, text: 'The stamped tag from a goblin\'s frame. Proof of a goblin defeated.' },
   lizard_scale: { name: 'Lizard Scale', icon: '🟢', kind: 'material', price: 8, text: 'A hard green scale.' },
   serpent_fang: { name: 'Serpent Fang', icon: '🦷', kind: 'material', price: 14, text: 'Still slightly venomous.' },
   shark_tooth: { name: 'Shark Tooth', icon: '🦈', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
@@ -763,6 +764,8 @@ export const workshopLevel = (id) => FORGE_WORKSHOP.find(([f]) => f === id)?.[1]
 const oreTier = (it) => Math.min(Math.max(0, tierOf(it.rank) - 1), 4);
 // Steel is smelted at a forge: two Iron Ore and one Firewood make one Steel Ingot
 export const SMELT = { ore: 'iron_ore', n: 2, fuel: 'firewood', makes: 'steel_ingot' };
+// ...and the scrap stripped from wrecks melts down into the same ingots
+export const SMELT_SCRAP = { ore: 'scrap_metal', n: 4, fuel: 'firewood', makes: 'steel_ingot' };
 const FITTINGS = { sword: ['animal_hide', 1], dagger: ['animal_hide', 1], axe: ['log', 1], mace: ['log', 1], club: ['log', 2], spear: ['log', 2], staff: ['log', 2],
   head: ['animal_hide', 1], body: ['animal_hide', 2], legs: ['animal_hide', 2], feet: ['animal_hide', 1], shield: ['log', 1] };
 export function forgeCost(it, ore = null) {

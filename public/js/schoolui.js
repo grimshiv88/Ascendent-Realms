@@ -29,12 +29,12 @@ export function renderAcademy(el, game, { school = null, message = '' } = {}) {
     const mine = c.child.school === school;
     const other = c.child.school && !mine ? SCHOOLS[c.child.school] : null;
     body = `
-      <p class="bag-hint">${S.icon} ${esc(S.text)} This Academy trains future <b>${esc(CLASSES[school].name)}s</b>. Register here, then train inside on the red mat beside the teacher. Training raises your level (up to ${CHILD_MAX_LEVEL} before the Ceremony) and teaches you the Academy's two techniques, which you keep for life. The more you train, the likelier you are to become ${esc(aAn(CLASSES[school].name))} at your Ceremony (age ${CEREMONY_AGE}; you are ${age.toFixed(1)}). It is never certain: your Makers' work counts too, and so does luck.</p>
+      <p class="bag-hint">${S.icon} ${esc(S.text)} This Academy trains future <b>${esc(CLASSES[school].name)}s</b>. Register here, then train inside on the red mat beside the teacher. Training raises your level (up to ${CHILD_MAX_LEVEL} before the Ceremony) and teaches you the Academy's two techniques, which you keep for life. The more you train, the likelier you are to become ${esc(aAn(CLASSES[school].name))} at your Ceremony (age ${CEREMONY_AGE}; you are ${age.toFixed(1)}). It is never certain: your parents' work counts too, and so does luck.</p>
       <div class="sk-row school-row${mine ? ' on' : ''}"><span class="sk-icon">${S.icon}</span>
         <span class="sk-name"><b>${esc(S.academy)}</b><small>trained ${Math.round(done * 100)}% · chance ${pct(odds[school])}% · teaches ${SCHOOL_TECHNIQUES[school].map((id, i) => `${esc(SKILLS[id].name)}${c.techniques?.includes(id) ? ' ✓' : ` (at ${Math.round(TECHNIQUE_AT[i] * 100)}%)`}`).join(', ')}</small></span>
         ${mine ? '<span class="school-here">Registered</span>' : `<button type="button" class="gold-button small" data-school="${school}">Register here</button>`}</div>
       ${other ? `<p class="bag-hint">You are registered at the ${esc(other.academy)}. Registering here moves you; the training you did there is kept.</p>` : ''}
-      <p class="bag-hint">Your Makers: ${parents.map((p) => `${esc(p.name)} (${esc(PARENT_JOBS[p.job]?.name || p.job)})`).join(' and ')}. Your Unique Skill, <b>${esc(u.name)}</b>, suits <b>${esc(aAn(CLASSES[u.fit]?.name || 'anyone'))}</b>.</p>`;
+      <p class="bag-hint">Your parents: ${parents.map((p) => `${esc(p.name)} (${esc(PARENT_JOBS[p.job]?.name || p.job)})`).join(' and ')}. Your Unique Skill, <b>${esc(u.name)}</b>, suits <b>${esc(aAn(CLASSES[u.fit]?.name || 'anyone'))}</b>.</p>`;
   }
   el.innerHTML = `
     <div class="status-window skills-window" role="dialog" aria-label="${esc(title)}">
@@ -53,7 +53,7 @@ export function renderCeremony(el, game, { result = null, busy = false, message 
        ${classGuide(result.cls)}
        <button type="button" class="gold-button" data-close>Begin your journey</button>`
     : `<p class="blurb">You are ${CEREMONY_AGE}. The townsfolk gather round the shrine in the middle of the city for your Ceremony of Revealing, where the crystal shows what you will become. Your new card will shine in the sky over the city for all to see.</p>
-       ${c.child?.school ? `<p class="bag-hint">You trained at the ${esc(SCHOOLS[c.child.school].name)}.</p>` : '<p class="bag-hint">You never chose a school. Your Makers\' work and luck will decide.</p>'}
+       ${c.child?.school ? `<p class="bag-hint">You trained at the ${esc(SCHOOLS[c.child.school].name)}.</p>` : '<p class="bag-hint">You never chose a school. Your parents\' work and luck will decide.</p>'}
        <button type="button" class="gold-button" data-ceremony ${busy ? 'disabled' : ''}>Step forward</button>`;
   el.innerHTML = `
     <div class="status-window welcome-window" role="dialog" aria-label="The Ceremony of Revealing">

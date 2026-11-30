@@ -1,7 +1,7 @@
-// Being built (the code still says born, birth, parents and child). Every being is a Construct: a
+// Being born (made by two parents). Every being is a Construct: a
 // metal frame under its skin, run by a Core Crystal. Nobody chooses who they are: a new character is
-// built at random by a family of townsfolk (players shown as NPCs) in one of the walled birth cities,
-// with the small frame of a child of 4. Its two Makers (its parents) are of the same race (they build
+// born at random to a family of townsfolk (players shown as NPCs) in one of the walled birth cities,
+// with the small frame of a child of 4. Its two parents are of the same race (they build
 // in their own likeness) and have jobs, and the jobs tilt
 // which class the child grows into. From 4 to 7 time runs fast for a child: they see their stats and
 // their Unique Skill from the start, and choose a school to train at, which raises the odds of that
@@ -81,9 +81,9 @@ export function familyOf(city, house, race) {
 }
 
 // ---------- parents ----------
-// Your Makers are real people of the city: each has a class (from their job) and a level, and you
+// Your parents are real people of the city: each has a class (from their job) and a level, and you
 // can see their cards. Once you are grown you must visit them (talk to them at their door) at least
-// once every VISIT_EVERY_MS of play, or you are marked a sinner for the rest of this life. Makers
+// once every VISIT_EVERY_MS of play, or you are marked a sinner for the rest of this life. Parents
 // grow old: each one's core goes dark at their race's age (see LIFESPAN), the same for that family every
 // time. They were between about a third and a half of their lifespan when you were born.
 export const VISIT_EVERY_MS = 3 * 3600 * 1000;   // 3 hours of play (three days of the realm)
@@ -208,7 +208,7 @@ export function houseDoor(city, house) {
   return { x: c.x + h.x + (h.door?.x || 0) + h.fx * out, z: c.z + h.z + (h.door?.z || 0) + h.fz * out, heading: h.rot, area: place.name };
 }
 // Your family's house, for the maps and the compass bar: { x, z } (just outside its door), its
-// city's name and your Makers' names, or null if you were not born in a city
+// city's name and your parents' names, or null if you were not born in a city
 export function familyHome(c) {
   const f = familyOfChar(c);
   const door = f && houseDoor(f.city, f.house);

@@ -2360,14 +2360,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return null;
   }
-  // a fallen monster's body you can cut up for bone and hide (E beside it), before it rots away
+  // a fallen monster's wreck you can strip for Scrap Metal, struts and skin (E beside it), before it falls apart
   const corpseNear = (x, z, r) => creatures?.list.filter((m) => canHarvest(m) && !m.kind.animal && Math.hypot(m.x - x, m.z - z) < r).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] || null;
   function harvestBody(m) {
     const got = harvest(m);
     if (!got) return;
     for (const [id, n] of got) game.addItem(id, n);
     game.practise('butchery', 10);
-    say(`You cut up the body: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}`, 'exp');
+    say(`You strip the wreck: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}`, 'exp');
   }
   // Taming a worn-out dragon or wyvern with a Dragon Bridle (see creatures.js and data/mounts.mjs)
   function tameBeast(m) {
@@ -2554,7 +2554,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const soul = soulNear();
       if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s core`, () => bindSoul(soul), 'use_body'];
       const body = corpseNear(pos.x, pos.z, 2.4);
-      if (body) return [`Cut up the ${body.kind.name.toLowerCase()}`, () => harvestBody(body), 'use_body'];
+      if (body) return [`Strip the ${body.kind.name.toLowerCase()} wreck`, () => harvestBody(body), 'use_body'];
     }
     if (ok('use_talk')) {
       const well = oil?.near(pos.x, pos.z);

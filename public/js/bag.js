@@ -4,7 +4,7 @@ import { aAn } from './data/words.mjs';
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
-import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, orderCost, madeId, ORDER, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, MARKETS, marketStock, gearSkillSlots, mythicSkill, shopStock, stockOf, gearLevel, restockIn, BAG_MAX, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, orderCost, madeId, ORDER, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, SMELT_SCRAP, MARKETS, marketStock, gearSkillSlots, mythicSkill, shopStock, stockOf, gearLevel, restockIn, BAG_MAX, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { mayHold } from './data/elements.mjs';
 import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand } from './data/goods.mjs';
@@ -589,10 +589,14 @@ export function renderSmith(el, game, pick = [], message = '', { at = null } = {
   // What a piece needs, as a row of tags (green once you carry enough)
   const needTags = (needs) => needs.map(([n, k]) => `<span class="need${game.count(n) >= k ? ' ok' : ''}">${ITEMS[n].icon} ${k} ${esc(ITEMS[n].name)} <small>(you have ${game.count(n)})</small></span>`).join('');
   // Smelting: Iron Ore and Firewood into the Steel Ingots every finer piece is built on
-  const smeltN = Math.min(Math.floor(game.count(SMELT.ore) / SMELT.n), game.count(SMELT.fuel));
-  const smeltHtml = `<div class="shop-row forge-row" data-info="${SMELT.makes}"><span class="smith-pic">${pic(SMELT.makes)}</span>
-    <span class="shop-name"><b>${esc(ITEMS[SMELT.makes].name)}</b><span class="forge-needs">${needTags([[SMELT.ore, SMELT.n], [SMELT.fuel, 1]])}</span></span>
-    <span class="forge-btns"><button type="button" class="gold-button small" data-smelt ${can && at && smeltN ? '' : 'disabled'}>${at ? 'Smelt one' : 'At a forge'}</button>${smeltN > 1 && at ? `<button type="button" class="gold-button small" data-smelt="all" ${can ? '' : 'disabled'}>Smelt ${smeltN}</button>` : ''}</span></div>`;
+  const smeltRow = (S, key) => {
+    const n = Math.min(Math.floor(game.count(S.ore) / S.n), game.count(S.fuel));
+    return `<div class="shop-row forge-row" data-info="${S.makes}"><span class="smith-pic">${pic(S.makes)}</span>
+    <span class="shop-name"><b>${esc(ITEMS[S.makes].name)}</b><span class="forge-needs">${needTags([[S.ore, S.n], [S.fuel, 1]])}</span></span>
+    <span class="forge-btns"><button type="button" class="gold-button small" data-smelt="${key}" ${can && at && n ? '' : 'disabled'}>${at ? 'Smelt one' : 'At a forge'}</button>${n > 1 && at ? `<button type="button" class="gold-button small" data-smelt="${key}-all" ${can ? '' : 'disabled'}>Smelt ${n}</button>` : ''}</span></div>`;
+  };
+  // from ore, or from the Scrap Metal stripped off wrecks
+  const smeltHtml = smeltRow(SMELT, 'ore') + smeltRow(SMELT_SCRAP, 'scrap');
   // Forging: only what the smith's level allows. Each rank opens at a class advancement, and a
   // better metal than the rank needs gives a stronger piece (+1 or +2). It takes materials, not
   // coins, and the hammer work at the anvil decides how good the piece is.

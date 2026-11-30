@@ -45,7 +45,7 @@ export function renderFamily(el, game, { server = null, message = '' } = {}) {
       ${asks ? `<div class="quest-list">${asks}</div>` : ''}
       ${marry}
       <h3 class="sys-sub">Children</h3>
-      <p class="sys-hint">Constructs are built, not born: a married couple builds each child together, and the Temple can build one for you. A child takes your race or your spouse's (half and half). At their Ceremony they become your class or your spouse's (a quarter each), or anything at all (the other half).</p>
+      <p class="sys-hint">A child is born when its two parents make it together: a married couple builds each child, and the Temple can give you one. A child takes your race or your spouse's (half and half). At their Ceremony they become your class or your spouse's (a quarter each), or anything at all (the other half).</p>
       ${kidRows ? `<div class="quest-list">${kidRows}</div>` : '<p class="sys-hint">No children yet.</p>'}
       ${full ? '<p class="sys-hint">Your house is full.</p>' : `
         <p>School for the new child: ${schoolPick('data-new-school', '')}</p>
