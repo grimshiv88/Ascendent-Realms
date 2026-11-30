@@ -369,6 +369,8 @@ function buildHarbour(h) {
   g.name = `harbour-${h.id}`;
   const top = QUAY.top, uw = QUAY.u1 - QUAY.u0, vd = QUAY.v1 - QUAY.v0;
   const piles = []; // [u, v, r, top] of every pile and mooring post (solid in the water, see below)
+  const props = []; // [u, v, r, height] of the small solid things on the quay and the pier (crates, barrels, bollards, lamps)
+  const lamp = (u, y, v) => { lampPost(g, M, u, y, v); props.push([u, v, 0.15, 3.3]); };
 
   // the quay: a stone wall down into the water with paving on top
   slab(g, M.stone, uw, 6, vd, (QUAY.u0 + QUAY.u1) / 2, top - 3.06, (QUAY.v0 + QUAY.v1) / 2, 2.4);
@@ -376,7 +378,7 @@ function buildHarbour(h) {
   // bollards along its edge
   for (let u = QUAY.u0 + 4; u <= QUAY.u1 - 4; u += 9.5) {
     if (Math.abs(u) < 4 || Math.abs(u - JETTY.u) < 3 || Math.abs(u - SLIP.u) < 5) continue;
-    post(g, M.iron, u, top, top + 0.55, QUAY.v1 - 0.8, 0.2, 8); add(g, new THREE.CylinderGeometry(0.28, 0.24, 0.14, 8), M.iron, u, top + 0.6, QUAY.v1 - 0.8);
+    post(g, M.iron, u, top, top + 0.55, QUAY.v1 - 0.8, 0.2, 8); props.push([u, QUAY.v1 - 0.8, 0.28, 0.8]); add(g, new THREE.CylinderGeometry(0.28, 0.24, 0.14, 8), M.iron, u, top + 0.6, QUAY.v1 - 0.8);
   }
 
   // the long pier and the T at its end, on piles (every other pile stands up as a mooring post)
@@ -388,8 +390,8 @@ function buildHarbour(h) {
     add(g, new THREE.BoxGeometry(PIER.w + 0.3, 0.22, 0.22), M.dark, 0, top - 0.36, v);
   }
   for (let u = -PIER.head / 2 + 0.6; u <= PIER.head / 2; u += 4.1) for (const dv of [0.3, PIER.headW - 0.3]) { post(g, M.pile, u, -11, top + (dv > 1 ? 0.9 : -0.1), PIER.v1 + dv, 0.22, 7); piles.push([u, PIER.v1 + dv, 0.22, top + (dv > 1 ? 0.9 : -0.1)]); }
-  for (const v of [22, 46, 70]) lampPost(g, M, -PIER.w / 2 + 0.25, top, v);
-  lampPost(g, M, PIER.head / 2 - 0.6, top, PIER.v1 + PIER.headW / 2);
+  for (const v of [22, 46, 70]) lamp(-PIER.w / 2 + 0.25, top, v);
+  lamp(PIER.head / 2 - 0.6, top, PIER.v1 + PIER.headW / 2);
 
   // the low jetty for small boats, two steps down from the quay
   const jl = JETTY.v1 - QUAY.v1;
@@ -440,21 +442,21 @@ function buildHarbour(h) {
   for (const sd of [1, -1]) post(g, M.dark, sd * 3.2, top, top + 4.2, QUAY.v1 - 1.2, 0.14, 6);
   add(g, new THREE.BoxGeometry(6.8, 0.2, 0.2), M.dark, 0, top + 4.2, QUAY.v1 - 1.2);
   const name = twoFacedSign(`⚓ ${h.name}`, 5.6, 0.8); name.position.set(0, top + 3.65, QUAY.v1 - 1.2); g.add(name);
-  lampPost(g, M, -26, top, 1); lampPost(g, M, 20, top, 1); lampPost(g, M, -4, top, -30);
+  lamp(-26, top, 1); lamp(20, top, 1); lamp(-4, top, -30);
 
   // cargo on the quay: crates, barrels, sacks, coils of rope, and nets hung up to dry
   const cargo = (u, v, n) => {
     for (let i = 0; i < n; i++) {
       const a = i * 2.4 + u, r = 0.4 + (i % 3) * 0.75, x = u + Math.cos(a) * r, z = v + Math.sin(a) * r;
-      if (i % 3 === 0) { const s = 0.7 + (i % 4) * 0.12; const c = add(g, tiled(s, s, s, 0.7), M.timber, x, top + s / 2, z); c.rotation.y = a; }
-      else if (i % 3 === 1) { add(g, new THREE.CylinderGeometry(0.34, 0.3, 0.9, 10), M.timber, x, top + 0.45, z); add(g, new THREE.TorusGeometry(0.34, 0.025, 4, 12), M.iron, x, top + 0.62, z).rotation.x = Math.PI / 2; }
-      else { const sack = add(g, new THREE.SphereGeometry(0.38, 8, 6), M.rope, x, top + 0.24, z); sack.scale.set(1.2, 0.62, 0.9); sack.rotation.y = a; }
+      if (i % 3 === 0) { const s = 0.7 + (i % 4) * 0.12; const c = add(g, tiled(s, s, s, 0.7), M.timber, x, top + s / 2, z); c.rotation.y = a; props.push([x, z, s * 0.62, s + 0.3]); }
+      else if (i % 3 === 1) { add(g, new THREE.CylinderGeometry(0.34, 0.3, 0.9, 10), M.timber, x, top + 0.45, z); add(g, new THREE.TorusGeometry(0.34, 0.025, 4, 12), M.iron, x, top + 0.62, z).rotation.x = Math.PI / 2; props.push([x, z, 0.36, 1.2]); }
+      else { const sack = add(g, new THREE.SphereGeometry(0.38, 8, 6), M.rope, x, top + 0.24, z); sack.scale.set(1.2, 0.62, 0.9); sack.rotation.y = a; props.push([x, z, 0.4, 0.8]); }
     }
   };
   cargo(8, -3, 7); cargo(-7, -6, 5); cargo(16, -14, 6); cargo(-28, -10, 5); cargo(0, PIER.v1 + 3, 4);
   for (const [u, v] of [[5.5, 1], [-22, 2], [34, 2]]) add(g, new THREE.TorusGeometry(0.42, 0.09, 5, 14), M.rope, u, top + 0.09, v).rotation.x = Math.PI / 2;
   for (const u of [-30, -24]) {
-    for (const sd of [-1, 1]) post(g, M.dark, u + sd * 2.4, top, top + 2.3, -5, 0.06, 5);
+    for (const sd of [-1, 1]) { post(g, M.dark, u + sd * 2.4, top, top + 2.3, -5, 0.06, 5); props.push([u + sd * 2.4, -5, 0.12, 2.3]); }
     add(g, new THREE.BoxGeometry(4.9, 0.08, 0.08), M.dark, u, top + 2.3, -5);
     const net = add(g, new THREE.PlaneGeometry(4.6, 1.9, 6, 2), M.net, u, top + 1.32, -5); net.castShadow = false;
   }
@@ -487,7 +489,7 @@ function buildHarbour(h) {
   };
   walls(-14, -24.5, 8, 7, 5); walls(-42, -36, 12, 15, 7); walls(6, -38, 10, 12, 6.5);
   yardSolid.push([-18.3, -20.4, 0.6], [-11.1, -20.7, 0.4]); // the bench and the notice board
-  for (const [u, v, r, height] of yardSolid) wall(u, v, r, height);
+  for (const [u, v, r, height] of [...yardSolid, ...props]) wall(u, v, r, height);
   // the Shipwright and the Harbour Master stand their ground: you bump into them, not through them
   for (const who of ['wright', 'master']) wall(SPOT[who][0], SPOT[who][1], 0.38, 2.2);
   wall(L.u, L.v, 3.1, 19); wall(SLIP.u, -9, 2.2, 2.6); wall(SLIP.u, -5.5, 1.8, 2.6); wall(SLIP.u, -12.5, 1.8, 2.6);
