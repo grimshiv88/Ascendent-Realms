@@ -6,6 +6,7 @@
 //   - the fight: both fighters' HP across the top, the countdown, the time left, and the result
 // It hears about your fights with every "who is near" report (see main.js), quicker while a fight is on.
 import { startSpots, colosseumPlace, cupStart, roundAt, CUP, CHECKIN_MS, COUNTDOWN_MS } from './data/arena.mjs';
+import { keyOrName } from './data/controls.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const local = (t) => new Date(t).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' });
@@ -214,7 +215,7 @@ export function createArena({ root, overlay, api, world, game, me, say, showArea
         : live.length ? live.map((f) => `<div class="sk-row"><span class="sk-icon">⚔️</span><span class="sk-name"><b>${esc(f.a.name)} vs ${esc(f.b.name)}</b><small>${f.kind === 'cup' ? `Championship round ${f.round + 1}` : 'Duel'} · ${f.state === 'fighting' ? `${f.a.hp}/${f.a.max} HP against ${f.b.hp}/${f.b.max} HP` : 'waiting for the fighters'}</small></span>
           ${f.state === 'fighting' ? `<button type="button" class="gold-button small" data-arena-watch="${f.id}">${st.watch === f.id ? 'Watching' : 'Watch'}</button>` : ''}</div>`).join('')
           : '<p class="bag-hint">No fights on right now. Challenge someone!</p>';
-      body += '<p class="bag-hint">Watch from the stands: walk up the stairways on the outside of the great wall, then press E in a row to sit down.</p>';
+      body += `<p class="bag-hint">Watch from the stands: walk up the stairways on the outside of the great wall, then press ${keyOrName('use_sit')} in a row to sit down.</p>`;
     } else if (st.tab === 'challenge') {
       const open = st.duels.filter((d) => d.kind === 'friendly' && (d.state === 'asked' || d.state === 'accepted'));
       body = `<form class="arena-form" data-arena-challenge><label>Player's username <input name="name" maxlength="16" autocomplete="off" placeholder="e.g. Aria" required></label><button type="submit" class="gold-button small" ${st.busy || st.preview ? 'disabled' : ''}>Challenge</button></form>
@@ -268,7 +269,7 @@ export function createArena({ root, overlay, api, world, game, me, say, showArea
       const w = W()?.inColosseum();
       if (!w) { st.msg = 'Walk to the Colosseum to watch: it is in the Dump of the Central City, between the south and east roads.'; drawPanel(); return; }
       st.watch = Number(t.dataset.arenaWatch);
-      st.msg = 'Watching. Sit in the stands (E in a row) for the best view.';
+      st.msg = 'Watching. Sit in the stands ({key:use_sit} in a row) for the best view.';
       drawPanel();
       return;
     }
@@ -325,7 +326,7 @@ export function createArena({ root, overlay, api, world, game, me, say, showArea
         }).catch(() => {});
         return true;
       }
-      if (type === 'colosseum-seat') { showArea('You sit in the stands of the Colosseum. Open its board (outside the city gate) to pick a fight to watch. Press E or move to get up.'); return true; }
+      if (type === 'colosseum-seat') { showArea('You sit in the stands of the Colosseum. Open its board (outside the city gate) to pick a fight to watch. Press {key:use_sit} or move to get up.'); return true; }
       return false;
     },
     // (the countdown also shows in the bars; this is for tests)

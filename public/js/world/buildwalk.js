@@ -10,7 +10,7 @@ import {
 } from '../data/building.mjs';
 import { buildPieces } from './buildings.js';
 import { money } from '../data/money.mjs';
-import { actionFor, codeFor, keyName } from '../data/controls.mjs';
+import { actionFor, codeFor, keyName, closeKey } from '../data/controls.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const ghost = (color, opacity = 0.5) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, depthWrite: false });
@@ -167,7 +167,7 @@ export function startWalkBuild(scene, host, opts) {
   // PageUp/PageDown change storey
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea')) return;
-    const k = e.code === 'Escape' ? 'close' : { b_place: 'place', b_turn: 'turn', b_up: 'up', b_down: 'down' }[actionFor(e.code, { building: true })];
+    const k = closeKey(e) ? 'close' : { b_place: 'place', b_turn: 'turn', b_up: 'up', b_down: 'down' }[actionFor(e.code, { building: true })];
     if (!k) return;
     e.preventDefault(); e.stopImmediatePropagation();
     act(k);

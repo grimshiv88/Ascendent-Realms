@@ -170,7 +170,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const e = { kind: id, x, z, warm: 0, sinceTurn: 0, needTurn: false, crack: 0 };
     eggs().push(e);
     game.touch('bag');
-    say(`You set the ${EGGS[id].beast} Egg down. To hatch it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks (E beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
+    say(`You set the ${EGGS[id].beast} Egg down. To hatch it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks ({key:use_animal} beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
     return true;
   }
   const eggNear = (x, z, r = 2.5) => eggs().find((e) => Math.hypot(e.x - x, e.z - z) < r) || null;
@@ -186,7 +186,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       lastLook = null; return;
     }
     lastLook = { e, at: performance.now() };
-    say(`${E.beast} Egg: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. (E again to pick it up)`, 'note');
+    say(`${E.beast} Egg: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. ({key:use_animal} again to pick it up)`, 'note');
   }
   function hatch(e) {
     eggs().splice(eggs().indexOf(e), 1);
@@ -214,7 +214,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
         e.warm = Math.min(E.secs, e.warm + dt);
         e.sinceTurn += dt;
         if (e.warm >= E.secs) say(`The ${E.beast} Egg is cracking! It is about to hatch`, 'exp');
-        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Egg rocks: turn it (E beside it), or it won't warm any more`, 'note'); }
+        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Egg rocks: turn it ({key:use_animal} beside it), or it won't warm any more`, 'note'); }
       } else if (d < 12 && !e.needTurn && !heatOk(e) && t - sayT > 45) { sayT = t; say(`The ${E.beast} Egg is cold. It needs ${HEAT[E.heat]}`, 'note'); }
       m.userData.tick(t, { rock: e.needTurn ? 1 : 0, crack: e.warm >= E.secs ? 1 : 0 });
     }

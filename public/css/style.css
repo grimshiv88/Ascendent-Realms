@@ -1920,15 +1920,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .mentor-line { font-style: italic; color: var(--ink); margin: 8px 0 12px; }
 .forged-tag.sk-secret { color: #e8c26a; }
 /* Admins: how many players are in the world right now (under the map), and who */
-#online-now { position: absolute; top: 262px; right: max(12px, env(safe-area-inset-right)); z-index: 5; padding: 4px 10px; border-radius: 999px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.85); color: #f5e6c0; font: 600 13px Oswald, sans-serif; cursor: pointer; }
+#online-now { flex: none; height: 46px; padding: 0 12px; border-radius: 6px; border: 1px solid #c8921a; background: rgba(8, 6, 3, 0.72); color: #f5e6c0; font: 600 13px Oswald, sans-serif; white-space: nowrap; cursor: pointer; }
 #online-now .on-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #4cd964; box-shadow: 0 0 6px #4cd964; }
-#online-list { position: absolute; top: 294px; right: max(12px, env(safe-area-inset-right)); z-index: 5; width: min(300px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.94); color: #f5e6c0; font: 13px Georgia, serif; }
+#online-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; width: min(300px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 10px; border: 1px solid #c8921a; background: rgba(21, 17, 11, 0.94); color: #f5e6c0; font: 13px Georgia, serif; }
 #online-list h3 { margin: 0 0 6px; font: 600 14px Oswald, sans-serif; color: #e8c860; }
 #online-list ul { margin: 0; padding: 0; list-style: none; }
 #online-list li { padding: 5px 0; border-top: 1px solid rgba(200, 146, 26, 0.25); }
 #online-list li span { opacity: 0.8; }
 #online-list small { display: block; opacity: 0.75; }
-@media (max-width: 700px), (max-height: 500px) { #online-now { top: calc(max(12px, env(safe-area-inset-top)) + 173px); } #online-list { top: calc(max(12px, env(safe-area-inset-top)) + 205px); } }
+@media (max-width: 700px), (max-height: 500px) { #online-now { height: 42px; padding: 0 9px; } #social-top.finding #online-now { display: none; } }
 
 /* a monster attack on a town: the warning across the screen of the players close by (world/raids.js) */
 .raid-banner { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 61; max-width: min(720px, calc(100vw - 32px));
@@ -2256,7 +2256,7 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .bm-check { display: flex !important; align-items: center; gap: 8px; }
 .bm-rooms { display: flex; flex-wrap: wrap; gap: 6px; }
 /* The compass bar (compassbar.js): across the top, N/E/S/W and degrees, a dot for each map mark */
-.compass-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(440px, calc(100% - 520px)); min-width: 240px; height: 34px; overflow: hidden; pointer-events: none;
+.compass-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(440px, calc(100% - 720px)); min-width: 200px; height: 34px; overflow: hidden; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(8, 6, 3, 0.62) 12%, rgba(8, 6, 3, 0.62) 88%, transparent); border-bottom: 1px solid rgba(200, 146, 26, 0.45);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .compass-bar[hidden] { display: none; }
@@ -2274,6 +2274,8 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .cb-dot.edge.left i { clip-path: polygon(0 50%, 100% 0, 100% 100%); }
 /* what sits at the top middle moves down out of its way */
 #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 36px; }
+/* (between phones and wide screens: kept left of Find a player, Friends and the online count) */
+@media (min-width: 701px) and (max-width: 960px) and (min-height: 501px) { .compass-bar { left: 12px; transform: none; width: calc(100% - 400px); } }
 @media (max-width: 700px), (max-height: 500px) {
   .compass-bar { top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(12px, env(safe-area-inset-left)); transform: none; width: calc(100% - 175px); min-width: 0; height: 36px; }
   #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 0; }

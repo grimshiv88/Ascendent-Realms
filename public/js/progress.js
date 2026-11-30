@@ -1,7 +1,7 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
 import { isArtifact, settleBag } from './data/artifacts.mjs';
-import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
+import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS, weekFee } from './data/boats.mjs';
 import { startFound, surveyTime, mayChart } from './data/discovery.mjs';
 import { wildLand } from './data/world-layout.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
@@ -44,7 +44,7 @@ export const INJURY = {
 };
 import { BOSS_RETURNS_MS } from './data/depths.mjs';
 import { portalById, portalFee, portalOpen, portalShut } from './data/portals.mjs';
-import { actionFor, FIXED_KEYS } from './data/controls.mjs';
+import { actionFor } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
@@ -142,6 +142,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.pets ??= {}; // each pet's own record, by its item id (data/pets.mjs)
     c.boat = cleanBoatOut(c.boat); // the boat you have on the water: { id, x, z, h, hire } (data/boats.mjs)
     c.boatBuild = cleanBoatBuild(c.boatBuild); // the boat a Shipwright is building for you: { id, at, done }
+    c.berths = cleanBerths(c.berths); // your berths in the harbours' marinas: [{ h, id, until }]
+    c.skipper = cleanSkipper(c.skipper); // when the skipper you hired goes home (0: none)
     c.found = startFound(c); // what is on your map: the lands, uncharted lands and hidden places you found (data/discovery.mjs)
     c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
     c.caves ??= {}; // cave id -> when you last beat its boss
@@ -286,7 +288,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
   });
@@ -606,9 +608,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('bag');
       return 'ok';
     },
-    // Sell one back to a Shipwright, for half its price
+    // Sell one back to a Shipwright, for half its price (her berths go with her)
     boatSell(id) {
       if (!removeItem(boatItem(id), 1)) return 0;
+      c.berths = cleanBerths(c.berths).filter((b) => b.id !== id);
       const got = Math.round(BOATS[id].price * SELL_SHARE);
       c.coins += got;
       changed('coins');
@@ -632,6 +635,38 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('coins');
       return now + HIRE_MS;
     },
+    // ---------- berths in a harbour's marina, and a skipper (data/boats.mjs) ----------
+    berths(now = Date.now()) { c.berths = cleanBerths(c.berths, now); return c.berths; },
+    berthAt(harbourId, id) { return this.berths().find((b) => b.h === harbourId && b.id === id) || null; },
+    // Rent a berth for a boat you own for `days` (1 or 7), or buy it for good (days 0). Renting
+    // again adds the days on. Each answer: 'ok', 'boat' (you don't own her), 'have' or 'coins'
+    berthTake(harbourId, id, days = 0, now = Date.now()) {
+      if (!count(boatItem(id))) return 'boat';
+      const F = BERTH_FEES[id], had = this.berthAt(harbourId, id);
+      if (had && !had.until) return 'have';
+      const fee = !days ? F.buy : days >= 7 ? weekFee(F.day) : F.day * days;
+      if (c.coins < fee) return poor(fee);
+      c.coins -= fee;
+      if (had) had.until = days ? Math.max(had.until, now) + days * DAY_MS : 0;
+      else c.berths.push({ h: harbourId, id, until: days ? now + days * DAY_MS : 0 });
+      changed('coins');
+      return 'ok';
+    },
+    // Give a berth up (nothing is paid back)
+    berthLeave(harbourId, id) {
+      c.berths = this.berths().filter((b) => !(b.h === harbourId && b.id === id));
+      changed('bag');
+    },
+    // Hire a skipper for `days` (1 or 7); hiring again adds the days on. 'ok' or 'coins'
+    skipperHire(days, now = Date.now()) {
+      const fee = days >= 7 ? weekFee(SKIPPER_DAY) : SKIPPER_DAY * days;
+      if (c.coins < fee) return poor(fee);
+      c.coins -= fee;
+      c.skipper = Math.max(cleanSkipper(c.skipper, now), now) + days * DAY_MS;
+      changed('coins');
+      return 'ok';
+    },
+    skipper: (now = Date.now()) => cleanSkipper(c.skipper, now),
     // ---------- spells on a staff ----------
     // the staff in your hand: its spells and how many it can hold
     staff() {
@@ -1582,7 +1617,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // any key the game doesn't already use; a key taken by another skill moves to this one
     setSkillKey(id, code) {
-      if (FIXED_KEYS.includes(code) || actionFor(code)) return 'reserved';
+      if (actionFor(code)) return 'reserved';
       const b = c.skillBar.find((x) => x.id === id);
       if (!b) return 'none';
       for (const o of c.skillBar) if (o.key === code) o.key = null;

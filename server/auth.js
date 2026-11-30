@@ -310,13 +310,13 @@ async function setTutorialDone(row) {
 }
 
 // ---------- the player's keys (Settings → Controls) ----------
-// only the shape is checked: action names and key names, at most 100 actions
+// only the shape is checked: action names and key names, at most 200 actions
 function readKeys(text) { try { return text ? JSON.parse(text) : null; } catch { return null; } }
 async function setKeys(row, { keys }) {
   if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return { error: 'Those keys could not be saved.' };
   const out = {};
-  for (const [id, v] of Object.entries(keys).slice(0, 100)) {
-    if (!/^[a-z_]{1,24}$/.test(id) || !Array.isArray(v)) continue;
+  for (const [id, v] of Object.entries(keys).slice(0, 200)) {
+    if (!/^[a-z_0-9]{1,24}$/.test(id) || !Array.isArray(v)) continue; // (hot1, pick2 ...)
     // (main key, second key, gamepad button; a save from before gamepads has two and stays two)
     out[id] = v.slice(0, 3).map((k) => (typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k) ? k : null));
   }

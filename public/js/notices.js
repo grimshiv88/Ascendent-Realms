@@ -5,6 +5,9 @@
 // - each stays up long enough to read: longer messages stay longer (READ_MIN to READ_MAX)
 // - the same message again does not pile up: the one already showing gets "x2" and its time starts over
 // - tap or click a message to close it early
+// - {key:action} in a message shows that action's key as the player has it now (data/controls.mjs)
+import { withKeys } from './data/controls.mjs';
+
 const MAX_SHOWN = 3;
 const READ_MIN = 4000, READ_MAX = 10000, PER_CHAR = 60; // ms
 const FADE = 400;
@@ -54,7 +57,7 @@ export function createNotices(host) {
     while (shown.filter((n) => !n.closing).length < MAX_SHOWN && waiting.length) open(waiting.shift());
   }
   function say(text, kind = 'note') {
-    text = String(text ?? '').trim();
+    text = withKeys(text).trim();
     if (!text) return;
     const same = shown.find((n) => !n.closing && n.text === text);
     if (same) { same.count++; label(same); arm(same); same.el.classList.remove('bump'); void same.el.offsetWidth; same.el.classList.add('bump'); return; }

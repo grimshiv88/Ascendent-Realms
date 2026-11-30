@@ -138,7 +138,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const light = new GlowLight('#ff9a3c', 12, 13, 1.8); light.position.y = 0.8; group.add(light);
     scene.add(group);
     fires.push({ x, z, group, flames, light, left: CAMPFIRE_SECS });
-    say('You light a campfire. Press E beside it to cook raw meat, or to put it out. Don\'t step in it!', 'note');
+    say('You light a campfire. Press {key:use_farm} beside it to cook raw meat, or to put it out. Don\'t step in it!', 'note');
     return 'ok';
   }
   // Put out one of your campfires: the flames die, and the cold stones and charred logs stay a
@@ -196,7 +196,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     if (dragging && dragging !== m) drop();
     dragging = m; m.dragged = true; offered = null;
-    say(`You drag the ${m.kind.animal.name}. Take it to a Butcher (E at the counter), or E to let go`, 'note');
+    say(`You drag the ${m.kind.animal.name}. Take it to a Butcher ({key:use_body} at the counter), or {key:use_body} to let go`, 'note');
   }
   function drop() {
     if (!dragging) return;
@@ -404,20 +404,21 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (fireNear(p.x, p.z)) { say('Nothing raw to cook. Hunt an animal and cut it up first', 'note'); return true; }
     return false;
   }
-  // what E would do here, for the use key's prompt (world.js useHere); null when nothing
+  // what the use key would do here, for its prompt (world.js useHere): [what it says, which Use part
+  // it is (Controls → Use key)], or null when nothing
   function useLabel() {
     const p = getPos();
-    if (dragging) return npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the butcher' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`;
+    if (dragging) return [npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the butcher' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`, 'use_body'];
     const n = npcNear(p.x, p.z);
-    if (n) return n.kind === 'butcher' ? 'Butcher' : 'Farm Stand';
+    if (n) return [n.kind === 'butcher' ? 'Butcher' : 'Farm Stand', 'use_talk'];
     const body = carcassNear(p.x, p.z, 2.6);
-    if (body) return `The ${body.kind.animal.name.toLowerCase()}`;
+    if (body) return [`The ${body.kind.animal.name.toLowerCase()}`, 'use_body'];
     const fire = fireNear(p.x, p.z);
-    if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return 'Cook your meat';
+    if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return ['Cook your meat', 'use_farm'];
     const m = creatures().animalNear(p.x, p.z, 2.4);
-    if (m) { const h = heldFood(), name = m.kind.animal.name.toLowerCase(); return h && foodFor(m.kind.animal.shape === 'bird') === h && hungryFor(m) ? `Feed the ${name} the ${ITEMS[h].name.toLowerCase()}` : `Pet the ${name}`; }
-    if (myFireNear(p.x, p.z)) return 'Put out the campfire';
-    return fire ? 'Campfire' : null;
+    if (m) { const h = heldFood(), name = m.kind.animal.name.toLowerCase(); return [h && foodFor(m.kind.animal.shape === 'bird') === h && hungryFor(m) ? `Feed the ${name} the ${ITEMS[h].name.toLowerCase()}` : `Pet the ${name}`, 'use_animal']; }
+    if (myFireNear(p.x, p.z)) return ['Put out the campfire', 'use_farm'];
+    return fire ? ['Campfire', 'use_farm'] : null;
   }
   // Phones and tablets: the things here you can tap (see world.js tapUse)
   function tapTargets(list) {

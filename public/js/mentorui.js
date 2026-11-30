@@ -61,7 +61,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
     if (won) {
       const sk = SKILLS[m.teaches];
       game.learnSecret(m.teaches);
-      text = `${m.name} yields and bows. "You have earned it." You learned the secret technique ${sk.name}! Open Skills (K) to make it ready on a key.`;
+      text = `${m.name} yields and bows. "You have earned it." You learned the secret technique ${sk.name}! Open Skills ({key:skills}) to make it ready on a key.`;
       say(`Secret technique learned: ${sk.name}`, 'exp');
     } else if (won === false) game.lostToMentor(m.id);
     if (text) showArea(text);

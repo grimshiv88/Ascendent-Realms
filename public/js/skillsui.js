@@ -306,7 +306,7 @@ export function renderPower(el, game, power, { binding = null, message = '', mor
         <div><small class="power-kind">${esc(kind)}</small><b class="power-name">${esc(name)}</b><p>${does}</p></div></div>
       <p class="bag-hint">${where}</p>
       <div class="bag-actions">${buttons}
-        <button type="button" class="link-button" data-open="skills">All skills (K)</button>
+        <button type="button" class="link-button" data-open="skills">All skills${codeFor('skills') ? ` (${esc(keyName(codeFor('skills')))})` : ''}</button>
         <button type="button" class="gold-button small" data-power-next>${more ? `Next (${more} more)` : 'Got it'}</button></div>
     </div>`;
 }
