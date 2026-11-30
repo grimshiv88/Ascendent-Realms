@@ -4215,6 +4215,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button === 0 && riding?.flyer()) mouseHeld = true; // (held: your dragon breathes)
+    // building from your character: a click on the ground builds there (a tap does, when it lifts)
+    if (walkBuild && e.pointerType === 'mouse' && e.button === 0) { walkBuild.place(); if (locked()) return; }
     if (e.pointerType === 'mouse' && locked()) { if (e.button === 0 && !talkAt(window.innerWidth / 2, window.innerHeight / 2)) attack(); return; }
     if (e.pointerType === 'mouse' && e.button === 0 && !plots.on && !noLock && !freeMouse && !windowOpen?.() && canvas.requestPointerLock) {
       let refused = false;
@@ -4290,6 +4292,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // a quick click without dragging is an attack, or picks a plot while the land grid is showing
       const tap = !look.sweep && e.type === 'pointerup' && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 8 && performance.now() - look.t < 350;
       if (look.sweep) { if (e.type === 'pointerup' && look.sweep.length) onSweep?.(look.sweep, true); }
+      else if (tap && walkBuild) { if (!look.mouse) walkBuild.place(); }
       else if (tap && plots.on) {
         const at = plotUnder(e.clientX, e.clientY);
         if (at) onPlot?.(plots.select(at));
@@ -5734,6 +5737,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Build from your character: a see-through piece in front of you, where the camera looks
     startWalkBuild(host, opts) {
       if (walkBuild) return walkBuild;
+      plots.setMode(false); // (the land grid's clicks would open the Land window instead of building)
       walkBuild = startWalkBuild(scene, host, {
         ...opts,
         aim(d) {
