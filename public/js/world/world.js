@@ -51,7 +51,7 @@ import { buildWonder } from './wonders.js';
 import { CELL, STOREY } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear, mayChart } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
@@ -246,6 +246,40 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (!g.back) g.back = Date.now() + (5 + Math.random() * 5) * 60000;
         else if (Date.now() > g.back) { g.m = q.guard(g.gx, g.gz); g.back = 0; }
       }
+    }
+  }
+  // ---------- the armies of the nations (data/nations.mjs) ----------
+  // The armed soldiers of each nation (up to 16) stand in a ring round its castle while you are near. They
+  // leave you alone, unless your nation is at war with theirs: then they attack you on sight.
+  // `list`: [{ id, name, x, z, soldiers: [{ id, name, race, level }], hostile }]
+  let garrisons = new Map();
+  function setGarrisons(list) {
+    const next = new Map();
+    for (const g of list) {
+      const old = garrisons.get(g.id);
+      const same = old && old.x === g.x && old.z === g.z && old.ids === g.soldiers.map((sd) => `${sd.id}:${sd.level}`).join();
+      if (old && !same) dropGarrison(old);
+      const q = same ? old : { ...g, ids: g.soldiers.map((sd) => `${sd.id}:${sd.level}`).join(), men: null };
+      q.hostile = g.hostile;
+      if (q.men) for (const m of q.men) if (!m.dead) { m.post.hostile = q.hostile; m.angry = q.hostile; }
+      next.set(g.id, q);
+    }
+    for (const [id, q] of garrisons) if (!next.has(id)) dropGarrison(q);
+    garrisons = next;
+  }
+  function dropGarrison(q) { if (q.men) creatures?.removeWhere((m) => m.site === `army-${q.id}`); q.men = null; }
+  function updateGarrisons(x, z) {
+    if (!creatures) return;
+    for (const q of garrisons.values()) {
+      const d = Math.hypot(x - q.x, z - q.z);
+      if (d > 450) { if (q.men) dropGarrison(q); continue; }
+      if (q.men || d > 300) continue;
+      const shown = q.soldiers.slice(0, 16), k = shown.length; // (at most 16 on guard at once: no lag)
+      q.men = shown.map((sd, i) => {
+        const a = (i / k) * Math.PI * 2, r = 26 + (i % 2) * 4;
+        return creatures.spawnAt(`soldier_${sd.race}`, sd.level, q.x + Math.cos(a) * r, q.z + Math.sin(a) * r,
+          { keep: true, site: `army-${q.id}`, angry: q.hostile, guard: { heading: a }, title: `${sd.name}, Soldier of ${q.name}` });
+      });
     }
   }
   // The wonders of the realm (one in every land, see data/wonders.mjs), built when you come within sight
@@ -607,6 +641,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     updatePortals(x, z);
     updateCastles(x, z);
     updateWonders(x, z);
+    updateGarrisons(x, z);
     updateStrongholds(x, z);
     for (const s of sites) {
       const d = Math.hypot(x - s.place.x, z - s.place.z);
@@ -639,6 +674,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
   let hiddenPlaces = null, towns = null, lastDiscover = 0, surveyLeft = -1; // (seconds still to stay on an uncharted land, or -1)
+  // what the place line says about the island you stand on: why it can or can't be claimed, and how long is left
+  function isleHint(s) {
+    if (!s.isle || s.coast <= 0) return '';
+    const w = wildLand(s.isle), chart = charts[s.isle];
+    if (w.known) return ' · charted long ago: land here is bought, not claimed';
+    if (chart) return chart.owner ? ` · the nation of ${chart.owner}` : ` · charted by ${chart.by}`;
+    if (surveyLeft > 0) return ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it`;
+    return mayChart(game?.character?.found, w) ? ' · ready to chart: open your map to name and claim it' : '';
+  }
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
@@ -3168,6 +3212,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
     else if (m.t === 'kill') say(`You slew ${m.name}!`, 'exp');
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
+    else if (m.t === 'war' && m.text) say(m.text, 'exp');
   }
   function flushPvp() {
     const q = pvpQueue;
@@ -4870,7 +4915,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        const land = landNameAt(discover(), charts) + (surveyLeft > 0 ? ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it` : '');
+        const spot = discover();
+        const land = landNameAt(spot, charts) + isleHint(spot);
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -5800,6 +5846,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // where you are, as saved
     here: () => here(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
+    setGarrisons,
     landRulesChanged() { plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);

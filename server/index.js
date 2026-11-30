@@ -503,6 +503,11 @@ async function liveKill(killer, victim) {
   const r = await characters.startWait(victim.id, c, deathOutcome(c, 'player', await characters.deathWaitAllOff()).waitMs, killer.name, 'player');
   const k = await characters.load(killer.id);
   if (k) { k.pvpKills = (k.pvpKills || 0) + 1; await characters.store(killer.id, k); }
+  // a war between their nations, fought on this land: a point for the slayer's side
+  if (victim.place === 'out') {
+    const war = await nations.warKill(killer.name, victim.name, victim.x, victim.z).catch((e) => { console.error('war kill:', e); return null; });
+    if (war) for (const p of [killer, victim]) liveServer?.hub.tell(p.id, { t: 'war', text: war });
+  }
   return r.downUntil;
 }
 // a player whose moves keep being impossible: written in the admins' log (at most every 10 minutes each)
