@@ -1,4 +1,5 @@
 // The playable world: the whole map as streamed 3D land, your character, monsters, and a third-person camera.
+import { aAn } from '../data/words.mjs';
 import { createMarkBeams } from './markbeams.js';
 import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
@@ -73,6 +74,7 @@ import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
 import { ITEMS, weaponReach, weaponEffect, EFFECTS, MARKETS, stoneChance, randomStone } from '../data/items.mjs';
 import { ageOf, isChild, parentAlive, ceremonyDue, CEREMONY_SHOW_MS } from '../data/birth.mjs';
 import { mayEnter, cityPass, PASS_NAME } from '../data/citypass.mjs';
+import { visaFor } from '../data/visas.mjs';
 import { rampAt, RAMP_WALL, INNER_R, tierAt } from '../data/citylevels.mjs';
 const GATHER_MS = 3 * 60 * 1000; // how long the townsfolk stay round the shrine after a new card goes up
 import { money } from '../data/money.mjs';
@@ -92,7 +94,8 @@ import { createCaravans } from './caravans.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
 import { createBreakMarch } from './breakmarch.js';
-import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
+import { riftCave, riftName, RIFT_RANKS, RANK as RIFT_RANK, CLEAR_EXP } from '../data/rifts.mjs';
+import { createDungeonLoad } from '../dungeonload.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
@@ -476,7 +479,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const r of b.bedrooms || []) list.push([r.bed.x, r.bed.y + 0.3, r.bed.z, 1.9, useIndoors]);
       for (const r of b.rooms || []) list.push([r.door.x, pos.y + 1.2, r.door.z, 2, useIndoors]);
       for (const q of b.seats || []) if (Math.abs(q.y - pos.y) < 1) list.push([q.x, q.y + 0.5, q.z, 2.4, () => sitDown(q)]);
-      list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => leaveBuilding()]);
+      if (!inHall) list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => leaveBuilding()]);
     } else if (!depth) {
       for (const s of sites) for (const shop of s.built?.shops || []) {
         if (Math.abs(shop.x - pos.x) > 14 || Math.abs(shop.z - pos.z) > 14) continue;
@@ -626,12 +629,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // The map fills in as you go: a continent when you first set foot on it, an uncharted land when
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
-  let hiddenPlaces = null, towns = null;
+  let hiddenPlaces = null, towns = null, lastDiscover = 0, surveyLeft = -1; // (seconds still to stay on an uncharted land, or -1)
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    if (s.isle) { if (s.coast > -SIGHT && !wildLand(s.isle).known && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
-    else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
+    const now = performance.now(), secs = Math.min(1, (now - lastDiscover) / 1000);
+    lastDiscover = now;
+    surveyLeft = -1;
+    if (s.isle) {
+      if (!wildLand(s.isle).known) {
+        if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle);
+        // standing on it, alive: the survey a land needs before it can be charted
+        if (s.coast > 0 && s.h > s.water && !dead) surveyLeft = game.surveyIsle(s.isle, secs);
+        if (surveyLeft === 0) onEvent?.('surveyed-isle', s.isle);
+      }
+    } else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
     // a town's name goes on your map when you get there
     towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
     for (const p of towns) if (Math.abs(p.x - pos.x) < p.near && Math.abs(p.z - pos.z) < p.near && Math.hypot(p.x - pos.x, p.z - pos.z) < p.near && game.findTown(p.id)) say(`You have reached ${p.name}. Its name is on your map now.`, 'note');
@@ -1079,6 +1091,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monsters ----------
   let dead = false;
+  let inHall = false; // in the Hall of Rest, waiting out a death (see restInHall)
   // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed }
   let powers = {};
   let lastHurt = -99;
@@ -1130,7 +1143,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a beast drawn to your bait, caught in your snare (or tearing free of it)
     onSnare(m, what) {
       const name = m.kind.animal?.name || m.kind.name;
-      if (what === 'caught') { say(`Your snare has caught a ${name}! It is held fast for 30 seconds`, 'exp'); floatText('Snared!', new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'crit'); }
+      if (what === 'caught') { say(`Your snare has caught ${aAn(name)}! It is held fast for 30 seconds`, 'exp'); floatText('Snared!', new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'crit'); }
       else say(`The ${name} tears free of the snare!`, 'hurt');
     },
     isInsideCave: insideCave,
@@ -1563,6 +1576,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     saveNow();
     return best.name;
   }
+  // The Hall of Rest under the shrine (interiors.js): after a death with a wait you walk about in it
+  // until the wait is over, then step out at the shrine (see deathscreen.js). Its doors stay shut
+  // till then, and nothing can carry you out of it.
+  function restInHall() {
+    if (inHall) return;
+    if (inside) leaveBuilding();
+    if (depth) leaveDepths();
+    dead = false;
+    enterBuilding({ id: 'rest', name: 'Hall of Rest', x: pos.x, z: pos.z });
+    inHall = !!inside;
+  }
+  function leaveRest() {
+    if (!inHall) return;
+    inHall = false;
+    if (sitting) sitting = null;
+    leaveBuilding();
+  }
   // dying of old age (checked by main.js as play time passes)
   const oldAge = () => defeated({ kind: { name: 'old age' } }, 'age');
 
@@ -1631,6 +1661,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
   function applyDark() {
+    if (depth?.built.world) { applyGateWorld(depth.built.world); return; }
     sun.intensity = 0;
     hemi.intensity = 0.03;
     plainHemi();
@@ -1643,14 +1674,72 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lantern.intensity = 0.35;
     sky.setVisible(false);
   }
+  // the world beyond a Gate (data/rifts.mjs WORLDS) is lit, never pitch dark: an even light from
+  // its sky (or its glowing rock), a sun over an open world, and a haze of its own colour
+  function applyGateWorld(W) {
+    sun.intensity = W.sun || 0;
+    hemi.intensity = W.hemi;
+    hemi.color.set(W.light);
+    hemi.groundColor.set(W.ground);
+    renderer.toneMappingExposure = 1;
+    scene.fog.color.set(W.fog);
+    scene.fog.density = W.fogD;
+    scene.environment = null;
+    stillAir();
+    scene.background = new THREE.Color(W.sky);
+    lantern.intensity = 0.35;
+    sky.setVisible(false);
+  }
   function enterDepths(site) {
     const cave = caveById(site.place.id);
     if (cave) openDepths(cave, site.built.mouth);
   }
+  // Going down shows the dungeon loading screen (dungeonload.js) first, and the depths are built
+  // behind it (building them takes a moment, and so do the first frames down there). While it is up
+  // you can't walk: `veiled`.
+  const downScreen = createDungeonLoad();
+  let veiled = false;
+  // what the loading screen says of the place: its name and kind, how strong its monsters are, and
+  // what to beware of
+  function downInfo(cave, rift) {
+    const me = game.character.level || 1;
+    const lvl = rift ? rift.level : Math.max(me, caveFloorLevel(cave));
+    const great = greatCave(cave), T = THEMES[cave.theme];
+    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave, lvl) : 0;
+    const gap = lvl - me;
+    const danger = Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (great ? 1 : 0) + (cave.dungeon && !rift ? 1 : 0));
+    const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
+    const warn = [];
+    if (gap > 20) warn.push('Its monsters are far above your level!');
+    if (!holding && !lit) warn.push(game.count('torch') ? 'Pitch dark below. Light a torch (T).' : 'Pitch dark below, and you have no torch! The shop sells them.');
+    if (cave.dungeon) warn.push('Chasms to jump, traps in the floor, and secret rooms behind cracked walls.');
+    warn.push(rift ? 'Beat its boss in the last hall to close the Gate before it breaks.' : 'Some tunnels are false routes that go deep and end in rock.');
+    if (!rift && !boss) warn.push('Its boss is beaten for now: the chest waits open.');
+    // (a Gate's name in the preview's newer Gates reads "C-Rank Gate: Deep Forest (Lv 55-100)": the world is the middle part)
+    const beyond = rift ? (cave.name.split(': ')[1] || '').replace(/ \(Lv.*\)$/, '') : '';
+    return {
+      gate: !!rift, rank: rift?.rank, colour: rift && RIFT_RANK[rift.rank].colour, world: cave.world, glow: T?.glow,
+      over: rift ? 'Stepping through the Gate into' : 'Descending into',
+      name: rift ? beyond || 'A World Beyond' : cave.name,
+      kind: rift ? `${riftName(rift)} · ${T?.name || 'Dungeon'}` : [great ? 'Great Cavern' : `${SIZES[cave.size].name} ${cave.dungeon ? 'Dungeon' : 'Cave'}`, T?.name !== cave.name && T?.name].filter(Boolean).join(' · '),
+      level: `Monsters about Lv ${lvl}${boss ? ` · Boss Lv ${boss}` : ''} · You: Lv ${me}`,
+      danger, warn: warn.slice(0, 3),
+    };
+  }
   // `rift`: a Gate's dungeon (see rifts.js): its monsters are the Gate's own level, whoever you are,
   // and its boss is always there (each Gate opens once)
-  function openDepths(cave, back, rift = null) {
-    if (!game) return;
+  async function openDepths(cave, back, rift = null) {
+    if (!game || veiled || depth) return;
+    veiled = true; keys.clear(); autoWalk = false; speedNow = 0;
+    try {
+      await downScreen.show(downInfo(cave, rift));
+      if (game && !dead && !depth) goDown(cave, back, rift);
+    } finally {
+      await downScreen.hide(); // (lifted even if building went wrong, so you are never stuck behind it)
+      veiled = false;
+    }
+  }
+  function goDown(cave, back, rift) {
     const built = buildDepths(cave);
     setUnderground(built.sample);
     scene.add(built.group);
@@ -1663,6 +1752,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
     const T = built.theme;
+    // (a Gate's world adds monsters of its own: frost slimes on the ice, sand lizards in the desert...)
+    const kinds = rift && built.world?.also.length ? [...T.kinds, ...built.world.also] : T.kinds;
     for (const n of built.nests) { n.hp = n.maxHp = Math.round(30 + lvl * 8); }
     built.layout.chambers.forEach((c, i) => {
       if (i === 0) return;
@@ -1676,7 +1767,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           onEvent?.('rift-boss', { id: rift.id });
           onEvent?.('cleared', { what: 'den' });
         };
-        for (let k = 0; k < 2 + RIFT_RANKS.indexOf(rift.rank) / 3; k++) creatures.spawnAt(T.kinds[k % T.kinds.length], lvl, ...spots(k), { keep: true, depth: true });
+        for (let k = 0; k < 2 + RIFT_RANKS.indexOf(rift.rank) / 3; k++) creatures.spawnAt(kinds[k % kinds.length], lvl, ...spots(k), { keep: true, depth: true });
         return;
       }
       if (c.boss) {
@@ -1696,16 +1787,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         return;
       }
       const n = Math.round((1 + Math.floor(Math.random() * 3)) * (greatCave(cave) ? GREAT.monsters : 1));
-      for (let k = 0; k < n; k++) creatures.spawnAt(T.kinds[Math.floor(Math.random() * T.kinds.length)], lvl + Math.round(Math.random() * 3 - 2), ...spots(k), { keep: true, depth: true });
+      for (let k = 0; k < n; k++) creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 3 - 2), ...spots(k), { keep: true, depth: true });
     });
     // the false routes have a few monsters too, so they look like the way on
     for (const c of built.layout.branches) {
       if (Math.random() < 0.5) continue;
       const a = Math.random() * Math.PI * 2, r = c.r * 0.4;
-      creatures.spawnAt(T.kinds[Math.floor(Math.random() * T.kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
+      creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
     }
     applyDark();
-    say(holding ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding ? 'note' : 'hurt');
+    say(holding || built.world ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding || built.world ? 'note' : 'hurt');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
@@ -3259,7 +3350,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- the city line: the guards check your ID going in and out ----------
   // Everyone carries an ID, so the guards glance at it and wave you through, in and out, with no
   // ID screen. Only those they turn away are stopped: a monster at the Central City (or a player at
-  // a Monster City), and children leaving before their Ceremony. The line is the outer wall and,
+  // a Monster City) without a visa for it (data/visas.mjs), and children leaving before their
+  // Ceremony. The line is the outer wall and,
   // above it, an unseen wall in the sky all the way up: flying in or out (on a dragon, say) the
   // guards on the wall check you just as at the gate, and those turned away can't fly past it.
   // Arriving by waystone or portal crosses no line, so needs no check. An admin with any of their
@@ -3282,12 +3374,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if ((d0 < CITY_R) === (d1 < CITY_R)) return;
     const city = lineCity.place, leaving = d1 >= CITY_R;
     const monster = RACES[character.race].side === 'monster';
-    const ok = Object.values(powers).some(Boolean) || (leaving ? !isChild(character) : monster === !!city.monster);
+    const visa = !leaving && monster !== !!city.monster && visaFor(game?.character || character, city.id);
+    const ok = Object.values(powers).some(Boolean) || (leaving ? !isChild(character) : monster === !!city.monster || !!visa);
     const aloft = pos.y > groundAt(pos.x, pos.z, pos.y) + 4; // (over the wall, not through the gate)
     if (ok) {
       if (t - gate.asked > 4) {
         gate.asked = t;
         if (leaving) say(aloft ? 'A guard on the wall checks your ID: "Safe travels."' : 'Guard: "ID checked. Safe travels."', 'exp');
+        else if (visa) say(`${aloft ? 'A guard on the wall' : 'The guard'} reads your visa: "In order. Welcome to ${city.name}, traveller."`, 'exp');
         else say(aloft ? `A guard on the wall checks your ID: "Welcome to ${city.name}."` : `Guard: "ID checked. Welcome to ${city.name}."`, 'exp');
       }
       return;
@@ -3300,8 +3394,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       gate.asked = t;
       gate.city = city;
       if (leaving) { say(aloft ? 'A guard shouts from the wall: "Children stay inside the walls until their Ceremony!"' : 'Guard: "Children stay inside the walls until their Ceremony."', 'hurt'); return; }
-      say(monster ? 'Guard: "Halt, monster! You may not enter."' : 'Guard: "Halt, outsider! This city is for monsters."', 'hurt');
-      onEvent?.('gate', { barred: true, monster, city: city.name });
+      say(monster ? 'Guard: "Halt, monster! Not without a visa."' : 'Guard: "Halt, outsider! Not without a visa."', 'hurt');
+      onEvent?.('gate', { barred: true, monster, city: city.name, cityId: city.id });
     }
   }
   // ---------- the gates between a city's rings: the guards read your City Pass going in ----------
@@ -3374,10 +3468,37 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     ring.last = null;
     if (t - ring.warned > 4) { ring.warned = t; say(`Guards found you in the ${name} without a pass and walked you down to the gate checkpoint`, 'hurt'); }
   }
+  // A visitor from the other side whose visa runs out (or who got in with none: a portal, a load)
+  // is walked out through the nearest gate by the watch, and may not have a new visa there for a
+  // while. A nation's land closed to you (no visa, or banned: data/nations.mjs) turns you back to
+  // where you last stood outside it. Checked twice a second.
+  let visaAt = 0, borders = new Map(), lastOpen = null, borderSaid = -99;
+  function keepVisa(t) {
+    if (t - visaAt < 0.5) return;
+    visaAt = t;
+    if (dead || Object.values(powers).some(Boolean)) return;
+    const owner = borders.size ? plots.ownerAt(pos.x, pos.z) : null;
+    const shut = owner && borders.get(owner.toLowerCase());
+    if (!shut) lastOpen = { x: pos.x, z: pos.z };
+    else if (lastOpen && Math.hypot(lastOpen.x - pos.x, lastOpen.z - pos.z) < 60) {
+      pos.set(lastOpen.x, groundAt(lastOpen.x, lastOpen.z, pos.y + 2), lastOpen.z); speedNow = 0; autoWalk = false;
+      if (t - borderSaid > 4) { borderSaid = t; say(shut.banned ? `Border guards of ${shut.name}: "You are banned from our land."` : `Border guards of ${shut.name}: "No entry without a visa. Ask for one in Nations and passports."`, 'hurt'); }
+      return;
+    }
+    const me = game?.character || character, monster = RACES[me.race].side === 'monster';
+    const city = sites.find((s) => s.place.city && s.built?.gates && !!s.place.monster !== monster && Math.hypot(pos.x - s.built.centre.x, pos.z - s.built.centre.z) < CITY_R);
+    if (!city || visaFor(me, city.place.id)) return;
+    const g = city.built.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a));
+    const x = g.x + Math.sin(g.a) * 8, z = g.z + Math.cos(g.a) * 8;
+    pos.set(x, groundAt(x, z, Infinity), z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
+    const had = (me.visas || []).some((v) => v.city === city.place.id);
+    if (had) game?.overstayed(city.place.id);
+    say(had ? `Your visa for ${city.place.name} has run out. The watch walked you out of the gate.` : `The watch found you in ${city.place.name} without a visa and walked you out of the gate.`, 'hurt');
+  }
   // the ID card shown at the gate: the guards only stop those they turn away, so it never opens the way
   function passGate() {
     const monster = RACES[character.race].side === 'monster';
-    if (monster !== !!gate.city?.monster) return false;
+    if (monster !== !!gate.city?.monster && !visaFor(game?.character || character, gate.city?.id)) return false;
     say(`Guard: "All in order. Welcome to ${gate.city?.name || 'Central City'}."`, 'exp');
     return true;
   }
@@ -3958,13 +4079,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (a slow frame still moves you the full distance; just after a heavy blow, time nearly stops)
     const dt = fight.slow(Math.min(clock.getDelta(), 0.1));
     const t = clock.elapsedTime;
+    if (veiled) keys.clear(); // (the dungeon loading screen is up)
     tickWind(t, weather.wind); // (the trees and grass sway, harder in a storm)
     showPrompt(t);
     // a window or the chat is open: the mouse is always free to use it, even while you keep walking
     if (locked() && windowOpen?.()) { letGo = true; document.exitPointerLock(); }
 
     // a gamepad: its buttons are pressed as keys, its left stick moves you, its right stick turns the camera
-    const sticks = pad ? pad.poll(dt) : NO_STICKS;
+    const sticks = pad && !veiled ? pad.poll(dt) : NO_STICKS;
     if (sticks.rx || sticks.ry) {
       yaw -= sticks.rx * dt * 2.8 * feel.pad;
       pitch = THREE.MathUtils.clamp(pitch + sticks.ry * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
@@ -4190,13 +4312,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (d > max) { pos.x = c.x + (dx / d) * max; pos.z = c.z + (dz / d) * max; }
     }
     // The city moats are deep: those who live in the city are hauled out by the watch, and anyone
-    // who doesn't belong there (a monster in a players' city, a player in a Monster City) drowns
+    // who doesn't belong there (a monster in a players' city, a player in a Monster City, with no
+    // visa for it) drowns
     if (!inside && !depth && !dead && !airborne && t - moatAt > 1) {
       const city = sites.find((s) => s.place.city && s.built?.inMoat?.(pos.x, pos.z));
       if (city) {
         moatAt = t;
         const monster = RACES[character.race].side === 'monster';
-        if (monster !== !!city.place.monster) { say('You sink into the moat and drown…', 'hurt'); defeated({ kind: { name: 'the moat' } }, 'drown'); }
+        if (monster !== !!city.place.monster && !visaFor(game?.character || character, city.place.id)) { say('You sink into the moat and drown…', 'hurt'); defeated({ kind: { name: 'the moat' } }, 'drown'); }
         else {
           const back = city.built.rescue(pos.x, pos.z);
           pos.set(back.x, pos.y, back.z); pos.y = groundAt(pos.x, pos.z); speedNow = 0; autoWalk = false;
@@ -4502,6 +4625,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!depth && !inside) {
       checkInnerGates(t);
       keepToPass(t);
+      keepVisa(t);
       // walk into a townsperson and they talk to you
       const n = npcNear(pos.x, pos.z, bodyR + 0.55);
       if (n && n !== touched) { touched = n; talkTo(n); }
@@ -4517,7 +4641,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       checkInn();
       const d = Math.hypot(pos.x - inside.built.exit.x, pos.z - inside.built.exit.z);
       if (d > 3) inside.leftExit = true;
-      else if (inside.leftExit && d < 1.2 && !dead) leaveBuilding();
+      else if (inside.leftExit && d < 1.2 && !dead && !inHall) leaveBuilding();
     }
     for (const q of portals) q.built?.update(t);
     if (!depth && !inside) oil?.animate(t);
@@ -4538,7 +4662,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        const land = landNameAt(discover(), charts);
+        const land = landNameAt(discover(), charts) + (surveyLeft > 0 ? ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it` : '');
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -4825,7 +4949,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // Step out of a portal somewhere else (a few metres in front of its stones)
   function teleport(x, z) {
-    if (depth || dead) return false;
+    if (depth || dead || inHall) return false;
     if (sleeping) toggleSleep();
     pos.set(x, 0, z + 5);
     updateSites(pos.x, pos.z);
@@ -4840,7 +4964,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // The game's owner moved you (the admin board): out of any building or cave, then onto the spot
   function moveTo(x, z) {
-    if (dead) return false;
+    if (dead || inHall) return false;
     if (inside) leaveBuilding();
     if (depth) leaveDepths();
     return teleport(x, z - 5); // (teleport steps you out in front of a portal's stones)
@@ -4973,7 +5097,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     get swimming() { return swimming; },
     get flying() { return !!riding?.flying; },
     get flyer() { return !!riding?.flyer(); },
-    position: () => ({ x: pos.x, z: pos.z, heading }),
+    position: () => ({ x: pos.x, y: pos.y, z: pos.z, heading }),
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
       const place = placeNow();
@@ -5023,7 +5147,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     // summoned: straight onto the sand at this spot, facing this way
     goTo(x, z, h) {
-      if (dead) return false;
+      if (dead || inHall) return false;
       if (depth) leaveDepths();
       if (inside) leaveBuilding();
       if (sleeping) toggleSleep();
@@ -5242,6 +5366,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { calls, tris: Math.round(tris), shadowCalls, top: Object.entries(out).sort((a, b) => b[1].n - a[1].n).slice(0, 25).map(([k, v]) => `${k}: ${v.n} draws ${Math.round(v.tris / 1000)}k tris ${v.shadow} shadow`) };
     },
     debugScene: () => scene,
+    // go into the first open Gate, seeing it as world `w` (data/rifts.mjs WORLDS), for tests
+    debugGate(w) { const g0 = rifts.open()[0]; if (!g0) return false; if (depth) leaveDepths(); const g = { ...g0, world: w || g0.world }; openDepths(riftCave(g), { x: pos.x, z: pos.z, heading }, g); return g.world; },
     debugDepths() { const q = sites.find((c) => c.place.cave && c.built); if (q) enterDepths(q); return !!q; },
     debugTorch(v) { holding = !v; setHolding(v); },
     debugDangers() {
@@ -5345,13 +5471,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     stand() { dead = false; },
     // back in the game while a death's wait is still running: lying still at the shrine
     lieDown() { dead = true; },
+    restInHall,
+    leaveRest,
+    get inHall() { return inHall; },
     oldAge,
     trainingAt,
     // Redraw your gear after equipping or taking something off
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
     // hold a food out to feed animals (null puts it away); heldFood() is what you hold
-    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out ${aAn(ITEMS[heldFood].name.toLowerCase())}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
     heldFood: () => heldNow(),
     // the hotbar took food in hand (or put it down): no message, no toggling
     setHeldFood(id) { if ((id || null) !== heldFood) holdFood(id); },
@@ -5396,6 +5525,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say,
     // Land: show or hide the buying grid, and take everyone's plots from the server
     setLandMode(v) { plots.setMode(v); },
+    // the nations whose land is closed to you: [{ emperor, name, banned }] (see data/nations.mjs entryOf)
+    setBorders(list) { borders = new Map(list.map((b) => [b.emperor.toLowerCase(), b])); },
     get landMode() { return plots.on; },
     selectPlot(p) { return plots.select(p); },
     plotInfo(p) { return plots.info(p); },
@@ -5467,6 +5598,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       weatherSound.dispose();
       stillAir();
       floatLayer.remove();
+      downScreen.remove();
       fight.dispose();
       plots.dispose();
       oil?.dispose();

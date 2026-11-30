@@ -4,6 +4,7 @@ import { COUNTRY_PLOTS } from './data/building.mjs';
 import { CLASSES, RACES } from './data/game-data.mjs';
 import { noGuildHtml, guildExtrasHtml, guildTitle } from './guildhallui.js';
 import { money } from './data/money.mjs';
+import { CHANGE_FEE } from './data/nations.mjs';
 import { GATE_PRICE, BUY_BEFORE_MS, RANK, riftName, riftWhere, timeLeft } from './data/rifts.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,10 +58,10 @@ export function renderGroups(el, game, v, { message = '', busy = false, gates = 
          ${guildExtrasHtml(v, c)}`
       : noGuildHtml(v, c, G);
     const nation = v.nation
-      ? `<p class="bag-hint">You are <b>Emperor of ${esc(v.nation.name)}</b>. It shows on your ID card at the city gates. Build a Castle, open its Head Office and appoint your ministers under Nations and passports below.</p>
-         <div class="room-form"><label>Rename your nation <input type="text" data-nation-name maxlength="24" value="${esc(v.nation.name)}" autocomplete="off"></label>
+      ? `<p class="bag-hint">You are <b>Emperor of ${esc(v.nation.name)}</b>. It shows on your ID card at the city gates. Design its flag and passport, build a Castle, open its Head Office and appoint your ministers under Nations and passports below.</p>
+         <div class="room-form"><label>Rename your nation (costs ${money(CHANGE_FEE)}) <input type="text" data-nation-name maxlength="24" value="${esc(v.nation.name)}" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="rename-nation">Rename</button></div>`
-      : `<p class="bag-hint">Own ${COUNTRY_PLOTS} plots of land, all joined up, and you can found a nation, name it, and become its Emperor. Your biggest joined-up land: <b>${v.territory ?? 0} of ${COUNTRY_PLOTS}</b> plots.</p>
+      : `<p class="bag-hint">Own ${COUNTRY_PLOTS} plots of land, all joined up, and you can found a nation, name it, and become its Emperor. You give up every passport you hold, to carry only your own nation's. Your biggest joined-up land: <b>${v.territory ?? 0} of ${COUNTRY_PLOTS}</b> plots.</p>
          ${(v.territory ?? 0) >= COUNTRY_PLOTS ? `<div class="room-form"><label>Nation name <input type="text" data-nation-name maxlength="24" placeholder="3 to 24 letters" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="nation">Found the nation</button></div>` : ''}`;
     body = `${invites}<h3 class="bag-sub">Party</h3>${party}<h3 class="bag-sub">${G}</h3>${guild}${v.guild ? gatesFor(v.guild, gates) : ''}<h3 class="bag-sub">Nation</h3>${nation}

@@ -1,4 +1,5 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
+import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
@@ -14,8 +15,9 @@ import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
 import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
+import { createCoords } from './coords.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
-import { wildLand, landWord } from './data/discovery.mjs';
+import { wildLand, landWord, surveyTime, chartReward } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
@@ -55,6 +57,7 @@ import { renderGroups } from './groupsui.js';
 import { guildHall } from './guildhallui.js';
 import { maker, makerClick, startDraft } from './badgemaker.js';
 import { renderNations, nationRequest } from './nationui.js';
+import { CHANGE_FEE } from './data/nations.mjs';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
@@ -90,7 +93,7 @@ import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
-import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor } from './data/life.mjs';
+import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor, deathWaitOff } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
 import { renderFamily } from './familyui.js';
@@ -102,6 +105,7 @@ import { piecesCost } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { GATE_PRICE } from './data/rifts.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
+import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
@@ -255,6 +259,7 @@ let gifts = null; // gifts and pet orders from the realm's keepers (gifts.js)
 const settings = (() => {
   try { return { camera: 'free', ...JSON.parse(localStorage.getItem('ar-settings') || '{}') }; } catch { return { camera: 'free' }; }
 })();
+let coordsHud = null; // the coordinates under the minimap (coords.js)
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
 setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -455,6 +460,7 @@ function startGame(character) {
       game.replace(fresh, keep);
       if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();
       if (moved) world.moveTo(fresh.location.x, fresh.location.z);
+      if (deathScreen.showing && !(downFor(fresh, realmNow()) > 0)) deathScreen.end(); // (the wait was ended or switched off)
       ui.uniqueTier = uniqueTier(character.level);
       drawSkillBar();
       // (a change with no note was made by the player themselves on the website: no beam for that)
@@ -526,7 +532,9 @@ function startGame(character) {
   }
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
   // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
-  function loadNations() { api.nationsList().then((v) => { ui.nations = v; if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
+  // the nations whose land is closed to you go to the world's border guards
+  const takeNations = (v) => { ui.nations = v; world?.setBorders(v.nations.filter((n) => n.entry && ['need', 'banned'].includes(n.entry.mine)).map((n) => ({ emperor: n.emperor, name: n.name, banned: n.entry.mine === 'banned' }))); };
+  function loadNations() { api.nationsList().then((v) => { takeNations(v); if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
   const passports = () => (ui.nations?.nations || []).filter((n) => n.role).map((n) => n.name);
   // ---------- cults and the Order of the Dawn ----------
   // Missions are counted here (kills near towns, kills by night, a night visit to a village waystone)
@@ -602,6 +610,7 @@ function startGame(character) {
   loadNations();
   loadRooms();
   setInterval(loadGroups, 20000);
+  setInterval(loadNations, 60000); // (a visa approved, run out or a ban: the borders change)
   guildHall.here = () => world?.indoors()?.kind === 'guild';
   function loadRooms() { api.roomsList().then((r) => takeRentals(r.rentals)).catch(() => {}); }
   // while you're in the Guild Hall, keep up with who has which room (and when time runs out)
@@ -1009,7 +1018,7 @@ function startGame(character) {
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
     else if (name === 'academy') renderAcademy(overlay, game, { school: ui.academySchool, message: ui.academyMsg || '' });
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
-    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
+    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city without a visa."' : null, visa: ui.gate?.barred && !ui.gate?.leaving ? ui.gate.cityId : null, message: ui.gateMsg || '', courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
     else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks(), message: ui.cityGateMsg || '' });
     else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
@@ -1138,15 +1147,17 @@ function startGame(character) {
     if (!overlay.classList.contains('hidden')) closePanel();
     world?.releaseMouse();
     const what = deathWords(by, cause);
-    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
-      + (!out.waitMs ? (character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`)
-        : `<b class="death-lives">You must rest ${Math.round(out.waitMs / 60000)} minutes before you play again.</b>`);
     // the server starts the wait (a player's killing blow has already started it there)
     let until = out.waitMs ? realmNow() + out.waitMs : 0;
     try {
       const r = await api.died({ cause, by: String(by || '').slice(0, 40) });
       if (Number.isFinite(r?.downUntil)) until = r.downUntil;
     } catch { /* offline: the wait is kept here until the next save */ }
+    const waits = until > realmNow();
+    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
+      + (waits ? `<b class="death-lives">You must rest ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Hall of Rest before you play again.</b>`
+        : deathWaitOff(character) || out.waitMs ? 'The death wait is switched off. <b>You rise at once.</b>'
+        : character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`);
     character.downUntil = until || null;
     deathScreen.died(what, note, until, realmNow);
   }
@@ -1155,7 +1166,7 @@ function startGame(character) {
     : cause === 'drown' ? 'You drowned.'
     : cause === 'fire' ? 'You burned to death in a campfire.'
     : cause === 'player' ? `You were slain by <b>${esc(by)}</b>.`
-    : `You were killed by ${cause === 'monster' && !/^the /i.test(by) ? 'a ' : ''}${esc(by)}.`);
+    : `You were killed by ${esc(cause === 'monster' && !/^the /i.test(by) ? aAn(by) : by)}.`);
   const deathScreen = createDeathScreen({ world: () => world, onStood: () => { character.downUntil = null; drawHud(); } });
   const closePanel = () => {
     const was = overlay.classList.contains('hidden') ? '' : overlay.dataset.panel;
@@ -1655,7 +1666,7 @@ function startGame(character) {
     if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
     if ((v = t('data-nation-op')) != null) {
       const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
-      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?' }[v];
+      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
       if (sure && !confirm(sure)) return;
       ui.nationBusy = true; drawPanel();
       (async () => {
@@ -1665,7 +1676,7 @@ function startGame(character) {
           if (world) await api.saveLocation(world.here()).catch(() => {});
           const r = await api.nationsAct(body);
           game.setCoins(r.coins);
-          ui.nations = r;
+          takeNations(r);
           ui.nationMsg = r.text;
         } catch (err) { ui.nationMsg = err.message; }
         ui.nationBusy = false; drawPanel();
@@ -1698,16 +1709,17 @@ function startGame(character) {
       if (v === 'invite') body.name = overlay.querySelector(`[data-group-name="${kind}"]`)?.value.trim();
       if (v === 'found') { body.name = overlay.querySelector('[data-guild-name]')?.value.trim(); body.badge = maker.draft; }
       if (v === 'nation' || v === 'rename-nation') body.name = overlay.querySelector('[data-nation-name]')?.value.trim();
+      if (v === 'rename-nation' && !confirm(`Renaming your nation costs ${money(CHANGE_FEE)}. Rename it to ${body.name}?`)) return;
       if ((v === 'disband' || (v === 'leave' && kind === 'guild')) && !confirm(v === 'disband' ? `Really ${kind === 'party' ? 'break up the party' : 'disband the guild'}?` : 'Really leave the guild?')) return;
       ui.groupBusy = true; drawPanel();
       (async () => {
         try {
-          if (v === 'found') await game.saveNow(); // so the server sees your latest coins
+          if (v === 'found' || v === 'rename-nation') await game.saveNow(); // so the server sees your latest coins
           const r = await api.groupsAct(body);
           if (r.coins !== undefined) game.setCoins(r.coins);
           ui.groups = r;
           if (v === 'found') maker.draft = null;
-          ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor!`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
+          ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor! Now design its flag and passport (Nations and passports).`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
           social?.refresh();
         } catch (err) { ui.groupMsg = err.message; }
         ui.groupBusy = false; drawPanel();
@@ -1842,6 +1854,15 @@ function startGame(character) {
       return;
     }
     if (t('data-show-id') != null) { if (world?.passGate()) closePanel(); return; }
+    // a visa at the Visa Office by the gate of a city of the other side (see data/visas.mjs)
+    if (t('data-visa-apply') != null && ui.gate?.cityId) {
+      const kind = overlay.querySelector('input[name="visa-kind"]:checked')?.value, why = overlay.querySelector('select[name="visa-why"]')?.value;
+      const r = game.applyVisa(ui.gate.cityId, kind, why);
+      if (r.error) { ui.gateMsg = r.error; drawPanel(); return; }
+      drawHud(); closePanel();
+      showArea(`Visa stamped: ${VISAS[r.visa.kind].name} for ${ui.gate.city}. Walk on in.`);
+      return;
+    }
     // a day pass at a gate between a city's rings
     if ((v = t('data-day-pass')) != null) {
       const r = game.buyDayPass(v, ui.cityGate?.cityId);
@@ -2024,6 +2045,7 @@ function startGame(character) {
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-coords')) != null) { settings.coords = v; saveSettings(); coordsHud?.show(v !== 'off'); drawPanel(); return; }
     // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
     if ((v = t('data-skillbar')) != null) { settings.skillBar = v; saveSettings(); skillBar.classList.toggle('bar-off', v === 'off'); ui.skillMsg = v === 'off' ? 'Skill bar hidden. Every skill still works with its key.' : 'Skill bar shown.'; drawPanel(); return; }
     if ((v = t('data-sound')) != null) { settings.sound = v; saveSettings(); world?.setSound(v); drawPanel(); return; }
@@ -2132,7 +2154,7 @@ function startGame(character) {
     }
     if ((v = t('data-commission')) != null) {
       const r = game.commission(v, ui.market);
-      ui.shopMsg = r === 'ok' ? `The smith forges you a ${ITEMS[v].name}. It is in your bag.` : FORGE_SAYS[r];
+      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(ITEMS[v].name)}. It is in your bag.` : FORGE_SAYS[r];
       drawPanel(); return;
     }
     if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
@@ -2325,6 +2347,7 @@ function startGame(character) {
       if (type === 'indoors') {
         $('minimap').classList.add('hidden');
         if (data.kind === 'castle') { showArea("The Emperors' Castle: meetings at the council table are free. The steward's desk by the door (E) opens the chambers for private business."); loadRooms(); }
+        else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench (E), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter (E), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);
@@ -2383,7 +2406,7 @@ function startGame(character) {
         }).catch(() => {});
       }
       if (type === 'citygate') { ui.cityGate = data; ui.cityGateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'citygate') openPanel('citygate'); }
-      if (type === 'gate') { ui.gate = data; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
+      if (type === 'gate') { ui.gate = data; ui.gateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
       if (type === 'guild') { game.fillQuests(here(), 'guild'); openPanel('guild'); loadBounties(); }
       if (type === 'recruit') { ui.groupMsg = ''; openPanel('groups'); } // the recruiters' desk: founding, joining, recruiting
       if (type === 'caravan') { ui.caravan = data; ui.caravanMsg = ''; openPanel('caravan'); }
@@ -2400,9 +2423,10 @@ function startGame(character) {
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
         showArea(chart ? `Land ahead: ${chart.name}, charted by ${chart.by}${chart.owner ? `, the nation of ${chart.owner}` : ''}.`
-          : `You found an uncharted ${landWord(w)}! No map shows it. Open your map (M) to name it, then claim it or sell its chart to the Guild. Do neither and it stays your secret.`);
+          : `You sighted an uncharted ${landWord(w)}! No map shows it. Set foot on it and stay alive there for ${Math.ceil(surveyTime(w) / 60)} minutes, and you may chart it.`);
         loadCharts();
       }
+      if (type === 'surveyed-isle') showArea(`You know this ${landWord(wildLand(data))} now. Open your map (M) to name it, then claim it or sell its chart to the Guild (${money(chartReward(wildLand(data)))}). Do neither and it stays your secret.`);
       if (type === 'ambush') showArea(`Ambush! ${data.n} goblins leap out of hiding!`);
       if (type === 'tired') showArea('You are getting very tired. Sleep (Z) by a fire or a torch before you collapse.');
       if (type === 'collapsed') showArea('You collapsed from exhaustion! Monsters may find you…');
@@ -2441,6 +2465,7 @@ function startGame(character) {
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   if (ui.groups) { world.setParty(ui.groups.party?.members.map((m) => m.name) || []); world.setRiftGuild(ui.groups.guild?.id); }
+  if (ui.nations) takeNations(ui.nations);
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
@@ -2764,6 +2789,10 @@ function startGame(character) {
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
   createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
+  // your coordinates and the way you face, under the minimap (Settings → Coordinates)
+  coordsHud?.stop();
+  coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
+  coordsHud.show(settings.coords !== 'off');
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

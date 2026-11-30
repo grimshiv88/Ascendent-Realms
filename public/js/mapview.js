@@ -4,7 +4,7 @@ import { allSeaCities } from './data/seacities.mjs';
 import { drawWorldMap, warmWorldMap, LAND_NAMES, sectionNames } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
 import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
-import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
+import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, landArea, landRiches, surveyed, surveyTime, mayChart, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
@@ -18,6 +18,7 @@ import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
+import { where, xz } from './coords.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -279,6 +280,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
           <button type="button" data-zoom="me" aria-label="Follow me">◎</button>
           <button type="button" data-zoom="0" aria-label="Show the whole map">⤢</button>
         </div>
+        <div class="map-coords" aria-live="off"><b></b><span></span><i></i></div>
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
           ${pins ? '<button type="button" data-map-tool="mark" aria-pressed="false" title="Tap this, then tap the map to mark a place">📍 Mark a place</button>' : ''}
@@ -287,6 +289,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
+      ${warp && !pick && !travel ? '<form class="map-goto"><label>Go to <input name="to" placeholder="X 1200 · Z −340" autocomplete="off" aria-label="Coordinates to teleport to"></label><button type="submit" class="gold-button">Go</button></form>' : ''}
       <div class="map-help">
         ${warp && !pick && !travel ? '<p class="map-tip"><b>Teleport is on:</b> tap anywhere to go there.</p>' : ''}
         ${pick ? '<p class="map-tip"><b>Buying land:</b> tap squares, then Buy. Hold still, then drag for a box. The dashed square is how far you can buy.</p>' : ''}
@@ -709,6 +712,9 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     ctx.fillText(distText(metres), 32, H - 38);
     ctx.restore();
 
+    // where you are (and the spot under the pointer), as text: 4 times a second is plenty
+    if (p && t - coordsAt > 250) { coordsAt = t; const w = where(p); cYou.textContent = `You: ${w.line}`; cMore.textContent = w.more; }
+
     // stop once the window is closed
     if (cv.isConnected && cv.offsetParent) requestAnimationFrame(frame);
     else saveView();
@@ -723,6 +729,21 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     view.cy = my - (py - H / 2) / view.zoom;
     saveView();
   };
+  // an admin's Teleport power: type or paste coordinates ("X 1200 · Z −340", or just two numbers)
+  el.querySelector('.map-goto')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = e.target.to.value.replace(/[−–]/g, '-');
+    const nums = v.match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
+    const x = Number(v.match(/x\s*(-?[\d.]+)/i)?.[1] ?? nums[0]), z = Number(v.match(/z\s*(-?[\d.]+)/i)?.[1] ?? nums[nums.length - 1]);
+    if (nums.length < 2 || !isFinite(x) || !isFinite(z)) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
+    e.target.to.setCustomValidity('');
+    warp(x, z);
+  });
+  // the coordinates readout in the corner: you, and the spot under the mouse
+  const [cYou, cMore, cHover] = el.querySelector('.map-coords').children;
+  let coordsAt = 0;
+  cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') cHover.textContent = `Pointer: ${xz(worldAt(...pointer(e)))}`; });
+  cv.addEventListener('pointerleave', () => { cHover.textContent = ''; });
   const pointer = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, ...pointer(e)); }, { passive: false });
   const touches = new Map();
@@ -869,12 +890,15 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (!mine.length) return '';
     const fresh = mine.filter((w) => !charts[w.id]);
     const row = (w) => {
-      const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across`;
+      const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across (${landArea(w)} km²)`;
       if (c) return `<li><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${esc(c.name)}</button><small>${size} · charted by ${esc(c.by)}${c.owner ? ` · the nation of ${esc(c.owner)}` : c.founder ? ` · founded by ${esc(c.founder)}` : ' · on everyone\'s map'}</small></li>`;
-      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it</small>
+      // (it can be charted only once you have stayed alive on it long enough: see surveyTime)
+      if (!mayChart(found, w)) return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it · set foot on it and stay alive there to chart it: ${Math.floor(surveyed(found, w) / 60)} of ${Math.ceil(surveyTime(w) / 60)} min${surveyed(found, w) > 1 ? '' : ' (dying starts it over)'}</small></li>`;
+      const riches = landRiches(w);
+      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
         <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] || '')}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
         <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation: land on it is free for you, and no one else can take any' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land, and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
-        <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
+        <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you by its size and what it holds, and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
     };
     return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary>Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
       <ul>${mine.map(row).join('')}</ul>

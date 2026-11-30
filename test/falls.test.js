@@ -25,3 +25,11 @@ test('very high falls still hurt the strongest, and the highest still kill', () 
   assert.ok(G.fallShare(100, 1.75, 1000, strong, 500) > 0.3);
   assert.ok(G.fallShare(250, 1.75, 1000, strong, 500) >= 1);
 });
+
+test('stronger players break bones less often, but a terrible fall still can', () => {
+  assert.equal(G.breakChance(0.2, 1, starter), 0);
+  assert.ok(G.breakChance(0.5, 1, starter) > 0.6);
+  assert.equal(G.breakChance(0.3, 100, mid), 0);
+  assert.ok(G.breakChance(0.6, 100, mid) < G.breakChance(0.6, 1, starter) / 2);
+  assert.ok(G.breakChance(1, 1000, strong) > 0.1);
+});

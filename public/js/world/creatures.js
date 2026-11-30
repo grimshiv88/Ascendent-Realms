@@ -1028,7 +1028,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast && !m.kind.sea);
     // night brings more monsters, and every one of them hunts
     const night = isNight();
-    if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead) {
+    // (never underground or indoors: a cave or a Gate brings its own monsters, and the wilds' level
+    // there, far past the map's edge, is the top one, 499)
+    if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead && !p.underground) {
       spawnTimer = night ? 1 : 1.5;
       spawn(p);
     }
@@ -1052,7 +1054,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const g of lavaLakes.values()) g.userData.tick(t);
     if (falls.length) stepFalls(dt, t, p);
     // ambushes only catch you while you're on the move and away from shelter
-    if (p.moving && !p.safe && !p.dead) {
+    if (p.moving && !p.safe && !p.dead && !p.underground) {
       ambushTimer -= dt;
       if (ambushTimer <= 0) { ambushTimer = rand(...AMBUSH_EVERY); ambush(p); }
     }

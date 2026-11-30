@@ -8,7 +8,7 @@
 // { parties, guilds, invites, next } and changes it in place.
 import { cleanText } from './social.mjs';
 import { COUNTRY_PLOTS } from './building.mjs';
-import { passportsOf, MAX_PASSPORTS } from './nations.mjs';
+import { giveUpPassports, CHANGE_FEE } from './nations.mjs';
 import { cleanBadge, defaultBadge } from './badges.mjs';
 import { GUILD_ROOMS } from './interiors.mjs';
 import { moneyWords } from './money.mjs';
@@ -76,27 +76,32 @@ export function found(s, me, rawName, level, now = Date.now(), { dark = false, b
 
 // ---------- nations ----------
 // A player whose land holds 100 or more plots, all joined up, can found a nation and name it,
-// becoming its Emperor. `territory` is the size of their biggest joined-up piece of land.
+// becoming its Emperor. `territory` is the size of their biggest joined-up piece of land. Every
+// passport they held is given up: they then design their nation's own flag and passport.
 export const nationOf = (s, name) => (s.nations || []).find((n) => same(n.emperor, name)) || null;
 export function foundNation(s, me, rawName, territory, now = Date.now()) {
   s.nations ||= [];
   if (nationOf(s, me)) return { error: 'You already rule a nation.' };
-  if (passportsOf(s, me).length >= MAX_PASSPORTS) return { error: `You hold ${MAX_PASSPORTS} passports already, and an Emperor holds their own nation's. Give one up first.` };
   if (territory < COUNTRY_PLOTS) return { error: `A nation needs ${COUNTRY_PLOTS} plots of land, all joined up. Your biggest joined-up land is ${territory} plots.` };
   const check = checkGuildName(s, rawName, s.nations, 'nation');
   if (check.error) return check;
+  // an Emperor carries only their own nation's passport, which they design next (nations.mjs)
+  const gaveUp = giveUpPassports(s, me, now);
   const n = { id: s.next++, name: check.name, emperor: me, created: now };
   s.nations.push(n);
-  return { ok: true, nation: n };
+  return { ok: true, nation: n, gaveUp };
 }
-// rename your nation
-export function renameNation(s, me, rawName) {
+// rename your nation: it costs a great deal (CHANGE_FEE), so a name is chosen with care.
+// `coins`: the Emperor's purse. Returns { ok, cost } (the caller takes the coins).
+export function renameNation(s, me, rawName, coins = 0) {
   const n = nationOf(s, me);
   if (!n) return { error: 'You do not rule a nation.' };
   const check = checkGuildName(s, rawName, s.nations.filter((x) => x !== n), 'nation');
   if (check.error) return check;
+  if (check.name === n.name) return { error: 'That is already its name.' };
+  if (coins < CHANGE_FEE) return { error: `Renaming a nation costs ${CHANGE_FEE / 10000} Gold.`, need: CHANGE_FEE };
   n.name = check.name;
-  return { ok: true };
+  return { ok: true, cost: CHANGE_FEE };
 }
 
 // Invite a player (`to` is their exact username, already looked up) to your party or guild
