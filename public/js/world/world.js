@@ -10,6 +10,7 @@ import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
+import { CAM_GAP, fitCam, roomAlong } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -838,7 +839,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pitch = view?.pitch ?? 0.32;
   let dist = view?.dist ?? THREE.MathUtils.clamp(bodyH * 2.6 + 2, 3, 16);
   let camDist = dist;
-  const CAM_GAP = 0.35; // (how far the camera keeps off a wall, so the corners of the view don't go in)
   // 'free': you turn the camera yourself and move relative to it. 'follow': it stays behind your body.
   let cameraMode = view?.camera === 'follow' ? 'follow' : 'free';
   // Free camera while the mouse isn't captured (Free Move mouse, or a touch screen): as you walk,
@@ -4800,11 +4800,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
     if (snapCam) camDist = want;
-    // a building's wall, roof, floor or tower in the way: the camera comes in to just in front of
-    // it at once (outdoors; indoors the room keeps it in, below)
-    if (!inside && !eyes) { const t = castCam(focus, dir, camDist + CAM_GAP); if (t < camDist + CAM_GAP) camDist = Math.max(0.3, t - CAM_GAP); }
+    // a building's wall, roof, floor or tower really in the way of the line to the camera: the
+    // camera comes in to just in front of it at once, never into it (outdoors; indoors the room
+    // keeps it in, below). With your back to a wall and little room left, it rises up the wall and
+    // looks over your head instead of squeezing into your head (see camfit.mjs)
+    let rise = 0, tight = 0;
+    if (!inside && !eyes) ({ dist: camDist, rise, tight } = fitCam(focus, dir, camDist, castCam));
     const cam = focus.clone().addScaledVector(dir, camDist);
-    if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45);
+    // (looking up, it sinks towards the ground behind you: not when it is rising up a wall)
+    if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45) * (1 - tight);
+    cam.y += rise;
     // (above the waves, or right under them with you once you dive: never cut in half by the surface)
     const camUnder = swimming && dive > 1.2 && !depth && !inside;
     cam.y = camUnder ? Math.max(Math.min(cam.y, water - 0.5), heightAt(cam.x, cam.z) + 0.5) : Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5, water + 0.3);
@@ -4819,7 +4824,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
       if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
       cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z) - 0.2); }
-    const near = eyes ? 0.08 : 0.2;
+    const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (eyes) {
       // First person: at the eyes, a little in front of the face, looking the way the camera faces
@@ -4836,19 +4841,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!inside) {
         v3.subVectors(camera.position, focus);
         const len = v3.length();
-        if (len > 0.3) { v3.divideScalar(len); const t = castCam(focus, v3, len + CAM_GAP); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0.3, t - CAM_GAP)); }
+        if (len > 0.05) { v3.divideScalar(len); const t = roomAlong(focus, v3, len + CAM_GAP, castCam); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0, t - CAM_GAP)); }
       }
+      // so close that your own head would fill the view: it is hidden, as in first person
+      if (rig.head) rig.head.visible = camera.position.distanceTo(v3.set(pos.x, pos.y + bodyH * 0.92, pos.z)) > 0.7;
+      // (risen up a wall, it looks out ahead of you, over your head: straight down at you would spin the view)
+      const aim = tight > 0 ? v3.set(pos.x - Math.sin(yaw) * 2.5 * tight, focus.y, pos.z - Math.cos(yaw) * 2.5 * tight) : focus;
       // looking up, the view aims above your head, so you sink to the bottom of the screen and the
       // sky fills the rest
       if (up > 0) {
         // tilt up by as much as you asked (all the way up, you sink out of the bottom of the screen and
         // see only sky, like a person looking straight up)
-        const flat = Math.max(0.5, Math.hypot(focus.x - camera.position.x, focus.z - camera.position.z));
+        const flat = Math.max(0.5, Math.hypot(aim.x - camera.position.x, aim.z - camera.position.z));
         const toHead = Math.atan2(focus.y + bodyH * 0.25 - camera.position.y, flat);
         const a = Math.max(up * 1.45, toHead);
-        camera.lookAt(focus.x, camera.position.y + Math.tan(a) * flat, focus.z);
+        camera.lookAt(aim.x, camera.position.y + Math.tan(a) * flat, aim.z);
       } else if (lockView > 0.01) camera.lookAt(v3.copy(lockPt).lerp(focus, 1 - 0.5 * lockView));
-      else camera.lookAt(focus);
+      else camera.lookAt(aim);
     }
     snapCam = false;
 
