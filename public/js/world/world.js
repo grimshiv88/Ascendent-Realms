@@ -4455,7 +4455,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (a solid that starts overhead, like the stone over a doorway or a spire above a hall, is not in the way down here)
     if (e.y != null && !e.camOnly && py < base - 0.5) return false;
     if (e.camOnly) return py > base - 0.2 && Math.hypot(px - e.x, pz - e.z) < e.r;
-    return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1.2 : 4), 3.5);
+    // (a wall only when the line is really in it: counted a fifth wider, walking along a wall an
+    // arm's length off pulled the camera right in behind your head, and a step sideways let it out again)
+    return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1 : 4), 3.5);
   };
   let swimming = false;
   // Diving: while you swim, the Dive key (Run, until you choose one) takes you under and Jump brings
