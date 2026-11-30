@@ -60,7 +60,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -352,7 +352,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     q.guard = guard;
     // a boss on each floor of the keep, keeping the stair up sealed until it falls
     S.bosses.forEach((b, i) => {
-      const hp = Math.round((8 + b.level * 3.5) * (7 + i));
+      const hp = Math.round(monsterHp(b.level) * (7 + i));
       const boss = creatures.spawnAt(`floorboss_${race}`, b.level, x + b.x, z + b.z, extra({ y: q.c.flat + b.y, angry: true, boss: true, stage: i < 2 ? 4 : 5, leash: { x: x + b.x, z: z + b.z, r: 24 }, title: b.title, maxHp: hp, hp }));
       boss.onDeath = () => {
         const solid = q.built?.unseal(b.floor);
