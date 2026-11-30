@@ -1,9 +1,10 @@
-// The gates between the rings of a great city, and the City Pass on everyone's ID that says how far
+// The gate of Castle Hill in a great city, and the City Pass on everyone's ID that says how far
 // in they may go. Shared by the game and the server.
 //
-// Every walled city rises in rings (see citylevels.mjs): the Dump by the walls, the Common Quarter,
-// the Noble Quarter and Castle Hill on top. Where a main road climbs a ramp from one ring to the
-// next there is a gate with two guards. Going in (up) they read your ID; going out (down) anyone
+// A walled city stands on two levels (see citylevels.mjs): the city itself, where the Noble Quarter,
+// the Common Quarter and the Dump are joined by open streets and anyone may walk, and Castle Hill
+// above it. At the top of the hill's ramp there is a gate with two guards: going up they read your
+// ID, and only a Castle Hill pass gets you in; going down anyone
 // may pass. Your pass is the highest of:
 //   - where you were born (a family in the Dump, the Common Quarter or the Noble Quarter),
 //   - your level (PASS_LEVEL),
@@ -11,9 +12,8 @@
 //   - a house you own in the city (a house on a ring lets you in to that ring),
 //   - a crown or an empire (Kings and Emperors may go anywhere),
 //   - a pass granted by the realm's admins (c.cityAccess: 'common', 'noble' or 'castle').
-// Children may always go up to the Common Quarter (that is where the Academies are), and when their
-// Ceremony is due they are let up to the shrine on Castle Hill.
-// Anyone stopped at a gate can buy a day pass for that ring (DAY_PASS, for one day of the realm).
+// (The lower passes still say where your family stands; no gate asks for them any more.)
+// Anyone stopped at the gate can buy a day pass (DAY_PASS, for one day of the realm).
 import { cityHouses } from './birth.mjs';
 import { DAY_MS } from './clock.mjs';
 import { jobOf } from './jobs.mjs';

@@ -232,7 +232,8 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
   const look = { veil, cloud: 0, murk: 0, haze: 0, dim: 0, flash: 0 };
 
   // call every frame. `outdoors` false hides everything (in a building, a cave, under water)
-  function tick(dt, t, pos, ms, outdoors, daylight) {
+  // (gloom: 0..1, how deep you are in a city's Dump, where the air is thick and the light poor)
+  function tick(dt, t, pos, ms, outdoors, daylight, gloom = 0) {
     // the weather over you, asked for twice a second (and what the land is like, when you have moved)
     if (t - sampled > 0.5) {
       sampled = t;
@@ -252,10 +253,10 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
     for (const [c, w] of parts) { veil.r += c[0] * w; veil.g += c[1] * w; veil.b += c[2] * w; sum += w; }
     if (sum > 0) veil.multiplyScalar(1 / sum); else veil.setRGB(...VEIL.rain);
     veil.multiplyScalar(0.2 + 0.8 * daylight);
-    look.haze = hazeIn(now);
+    look.haze = hazeIn(now) + 0.0022 * gloom;
     look.cloud = now.overcast;
     look.murk = Math.min(1, look.haze / 0.012);
-    look.dim = Math.min(0.85, 0.45 * now.overcast + 0.2 * now.rain + 0.2 * storm);
+    look.dim = Math.min(0.85, 0.45 * now.overcast + 0.2 * now.rain + 0.2 * storm + 0.3 * gloom);
     flash = Math.max(0, flash - dt * 4);
     look.flash = flash * (0.6 + 0.4 * Math.sin(t * 90)); // (it flickers)
 

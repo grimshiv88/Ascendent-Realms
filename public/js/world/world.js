@@ -82,7 +82,7 @@ import { ITEMS, weaponReach, weaponEffect, EFFECTS, MARKETS, stoneChance, random
 import { ageOf, isChild, parentAlive, ceremonyDue, CEREMONY_SHOW_MS } from '../data/birth.mjs';
 import { mayEnter, cityPass, PASS_NAME } from '../data/citypass.mjs';
 import { visaFor } from '../data/visas.mjs';
-import { rampAt, RAMP_WALL, INNER_R, tierAt } from '../data/citylevels.mjs';
+import { rampAt, RAMP_WALL, INNER_R, HILL, TIERS, tierAt } from '../data/citylevels.mjs';
 const GATHER_MS = 3 * 60 * 1000; // how long the townsfolk stay round the shrine after a new card goes up
 import { money } from '../data/money.mjs';
 import { howOf, canHarvest, harvest } from './deaths.js';
@@ -3707,7 +3707,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!city) { inner.prev = null; return; }
     const { x: cx, z: cz } = city.built.centre;
     const on = rampAt(pos.x - cx, pos.z - cz, RAMP_WALL);
-    const G = on && city.built.innerGates.find((q) => q.k === on.ramp.k && q.a === on.ramp.a);
+    const G = on && city.built.innerGates[0];
     if (!G) { inner.prev = null; return; }
     const prev = inner.prev?.G === G ? inner.prev.along : null;
     inner.prev = { G, along: on.along };
@@ -3724,8 +3724,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     // stopped: back a step, and the guard asks for your ID
     const back = G.line + 0.6;
-    pos.x = cx + Math.sin(G.a) * back + Math.cos(G.a) * on.lat;
-    pos.z = cz + Math.cos(G.a) * back - Math.sin(G.a) * on.lat;
+    pos.x = cx + HILL.x + Math.sin(G.a) * back + Math.cos(G.a) * on.lat;
+    pos.z = cz + HILL.z + Math.cos(G.a) * back - Math.sin(G.a) * on.lat;
     inner.prev = { G, along: back };
     autoWalk = false;
     speedNow = 0;
@@ -3741,12 +3741,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // yourself inside one, the guards walk you down to the checkpoint by the south gate. An admin
   // with any of their powers switched on may go anywhere.
   const ring = { ok: null, okAt: 0, last: null, warned: -99 };
+  // The Dump's gloom (0..1): the air thickens and the light dims as you walk out of the Common
+  // Quarter into a city's Dump, and clears again at the gates
+  const DUMP_R = TIERS[TIERS.length - 1].r0;
+  function dumpGloom() {
+    for (const c of builtCities()) {
+      const d = Math.hypot(pos.x - c.place.x, pos.z - c.place.z);
+      if (d < CITY_R) return THREE.MathUtils.smoothstep(d, DUMP_R - 15, DUMP_R + 25) * (1 - THREE.MathUtils.smoothstep(d, INNER_R - 6, CITY_R));
+    }
+    return 0;
+  }
   function keepToPass(t) {
     const city = builtCities().find((s) => s.built.innerGates && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < INNER_R);
     if (!city || dead) { ring.last = null; return; }
     const { x: cx, z: cz } = city.built.centre;
-    const T = tierAt(Math.hypot(pos.x - cx, pos.z - cz)).id;
-    if (Object.values(powers).some(Boolean) || T === 'dump') { ring.last = { x: pos.x, z: pos.z, city }; return; }
+    const T = tierAt(pos.x - cx, pos.z - cz).id;
+    if (Object.values(powers).some(Boolean) || T !== 'castle') { ring.last = { x: pos.x, z: pos.z, city }; return; }
     if (ring.ok?.T !== T || ring.ok.city !== city || t - ring.okAt > 2) {
       const homes = passPerks.homes.filter((h) => h.city === city.place.id).map((h) => h.tier);
       ring.ok = { T, city, may: mayEnter(character, T, { perks: { homes, crowned: passPerks.crowned }, city: city.place.id, ceremony: ceremonyDue(character) }).ok };
@@ -4459,7 +4469,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const aloftNow = !!riding?.flying, onBoat = !!sailing?.aboard, atHelm = onBoat && sailing.steering;
     // the weather here, and what it does to you this frame (see weatherfx.js, hazards.js)
     const outside = !depth && !inside;
-    const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight);
+    const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight, dumpGloom());
     HERE.kind = weather.kind;
     if (t - safeChecked > 1) { safeChecked = t; safeHere = outside && !!safeZoneAt(pos.x, pos.z); }
     if (t - builtChecked > 0.3) { builtChecked = t; builtHere = outside && !!onBuiltGround(); }

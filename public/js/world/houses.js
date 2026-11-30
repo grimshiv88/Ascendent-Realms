@@ -271,7 +271,8 @@ const DOORS = ['#6a4026', '#4a2e1c', '#3a4a5a', '#5a2a22', '#3f5a3a'];
 // awning in the shop's colour, `accent`), 'guild' (built all of stone, with long banners in `accent`
 // down its front), 'academy' (a pale stone porch of columns under a pediment, in front of the door)
 // or 'manor' (a noble's house: stone below and the same columned porch)
-export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e', seed = 1, label = null, labelTex = null, doorX = null, over = 0.3, pitch = null, style = 'house', accent = '#8a2a24', size = 1 }) {
+// doorW: a great double door this wide (as tall as the ground floor allows), up broad steps
+export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e', seed = 1, label = null, labelTex = null, doorX = null, over = 0.3, pitch = null, style = 'house', accent = '#8a2a24', size = 1, doorW = 0 }) {
   const R = rng(seed);
   const g = new THREE.Group();
   const timberM = mat('plain', '#3b281a');
@@ -288,6 +289,7 @@ export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e
   const FH = 3.1 * size, PL = 0.5; // size: how big the folk who live here are (see RACE_HOME)
   const stoneGround = allStone || style === 'academy' || style === 'manor' || (style === 'house' && floors > 1 && R() < 0.45);
   const jetty = floors > 1 ? 0.4 : 0;
+  const dw = doorW || 1.3 * Math.min(1.25, size), dh = doorW ? FH - 0.3 : 2.3 * size, stepW = dw + 0.6;
   const pitchA = pitch ?? 0.82 + R() * 0.22;
 
   // the stone footing, and the ground floor
@@ -327,7 +329,7 @@ export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e
       const bays = side ? Math.max(1, Math.round(fw / 3.2)) : Math.max(1, Math.round(fw / 2.2));
       const bw = fw / bays;
       // the doorway (with its frame) on the ground floor at the front: nothing is built across it
-      const doorWall = f === 0 && front, dHalf = (1.3 * Math.min(1.25, size)) / 2 + 0.3;
+      const doorWall = f === 0 && front, dHalf = dw / 2 + 0.3;
       const inDoor = (x, half = 0) => doorWall && Math.abs(x - doorAt) < dHalf + half;
       if (timbered) {
         box(F, fw, 0.16, 0.08, timberM, 0, y0 + h - 0.08, 0.03);
@@ -371,37 +373,43 @@ export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e
 
   // the front door: a frame, a lintel, two stone steps and a little tiled roof on brackets
   const F = faceOf(g, 0, d / 2, 0);
-  const dw = 1.3 * Math.min(1.25, size), dh = 2.3 * size;
   box(F, dw + 0.3, 0.22, 0.16, timberM, doorAt, PL + dh + 0.11, 0.07);
   for (const s of [-1, 1]) box(F, 0.15, dh, 0.16, timberM, doorAt + s * (dw / 2 + 0.075), PL + dh / 2, 0.07);
   box(F, dw, dh, 0.02, mat('plain', '#140e08'), doorAt, PL + dh / 2, 0.005);
-  box(F, 1.9, 0.25, 0.5, footM, doorAt, 0.125, 0.25 + 0.12 + 0.5);
-  box(F, 1.9, 0.5, 0.5, footM, doorAt, 0.25, 0.25 + 0.12);
+  box(F, stepW, 0.25, 0.5, footM, doorAt, 0.125, 0.25 + 0.12 + 0.5);
+  box(F, stepW, 0.5, 0.5, footM, doorAt, 0.25, 0.25 + 0.12);
   // what you can stand on (the steps up to the door) and what you can't walk through (a porch's
   // columns), in the building's own space; the town turns them into the world's (see city.js)
-  const pads = [{ x: doorAt, z: d / 2 + 0.31, w: 1.9, d: 0.62, top: 0.5 }, { x: doorAt, z: d / 2 + 0.87, w: 1.9, d: 0.5, top: 0.25 }];
+  const pads = [{ x: doorAt, z: d / 2 + 0.31, w: stepW, d: 0.62, top: 0.5 }, { x: doorAt, z: d / 2 + 0.87, w: stepW, d: 0.5, top: 0.25 }];
   const posts = [];
   g.userData.pads = pads;
   g.userData.posts = posts;
   // (a one-floor shop has its name board there instead, so nothing hangs in front of the name)
-  if (!(floors === 1 && (label || labelTex)) && style !== 'shop' && style !== 'academy' && style !== 'manor') {
+  if (!(floors === 1 && (label || labelTex)) && style !== 'shop' && style !== 'academy' && style !== 'manor' && !doorW) {
     const canopy = new THREE.Group();
     canopy.position.set(doorAt, PL + dh + 0.55, 0);
     F.add(canopy);
     box(canopy, dw + 1, 0.12, 1.15, roofM, 0, 0, 0.55, [0.42]);
     for (const s of [-1, 1]) box(canopy, 0.1, 0.9, 0.1, timberM, s * (dw / 2 + 0.3), -0.35, 0.35, [0.75]);
   }
-  const hinge = new THREE.Group();
-  hinge.position.set(doorAt - dw / 2, PL, d / 2 + 0.05);
-  const leaf = new THREE.Mesh(project(new THREE.BoxGeometry(dw, dh, 0.1), 1.2), mat('wood', DOORS[Math.floor(R() * DOORS.length)]));
-  leaf.position.set(dw / 2, dh / 2, 0);
-  leaf.userData.moves = true;
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), mat('plain', '#c8a040'));
-  knob.position.set(dw / 2 - 0.15, 0, 0.07);
-  leaf.add(knob);
-  hinge.add(leaf);
-  g.add(hinge);
+  // (a great door has two leaves: the second, `twin`, swings the other way with the first)
+  const lw = doorW ? dw / 2 : dw, doorM = mat('wood', DOORS[Math.floor(R() * DOORS.length)]);
+  const leafOn = (side) => {
+    const hinge = new THREE.Group();
+    hinge.position.set(doorAt - side * dw / 2, PL, d / 2 + 0.05);
+    const leaf = new THREE.Mesh(project(new THREE.BoxGeometry(lw, dh, 0.1), 1.2), doorM);
+    leaf.position.set(side * lw / 2, dh / 2, 0);
+    leaf.userData.moves = true;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), mat('plain', '#c8a040'));
+    knob.position.set(side * (lw / 2 - 0.15), 0, 0.07);
+    leaf.add(knob);
+    hinge.add(leaf);
+    g.add(hinge);
+    return hinge;
+  };
+  const hinge = leafOn(1);
   hinge.userData.w = dw;
+  if (doorW) hinge.userData.twin = leafOn(-1);
   g.userData.door = hinge;
 
   // the look of each kind of building, at its front
@@ -419,7 +427,7 @@ export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e
     for (const sx of [-1, 1]) box(awn, 0.05, 0.05, 1.3, mat('plain', '#2a2622'), sx * (aw / 2 - 0.1), -0.1, 0.62, [0.38]);
   } else if (style === 'guild') {
     // long banners down the front, either side of the door, each with a gold stripe and point
-    for (const bx of [-1, 1].map((k) => k * Math.min(w / 2 - 1.2, 3.4))) {
+    for (const bx of [-1, 1].map((k) => k * Math.min(w / 2 - 1.2, doorW ? dw / 2 + 1.7 : 3.4))) {
       const bh = Math.max(3, FH * floors - 2.2), by = PL + FH * floors - 0.7 - bh / 2;
       box(FF, 1.1, bh, 0.05, mat('plain', accent), bx, by, 0.12);
       box(FF, 0.16, bh, 0.06, mat('plain', '#d8b040'), bx, by, 0.13);
