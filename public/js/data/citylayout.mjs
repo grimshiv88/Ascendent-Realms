@@ -41,6 +41,12 @@ export const PORTAL_CLEAR = { x: 62, z: HILL.z + 16, r: 12 }; // the city's port
 // from the first ring road up to it, either side of the ramp
 export const HILL_ROAD = { r: HILL.r + TERRACE + 9, w: 10 };
 export const SIDE_LANE = { lat: ROAD_HALF + RAMP_WALL + 5.5, w: 10 };
+// Where the castle's knights stand guard (data/mentors.mjs), from the city's middle: in the
+// forecourt with their backs to the base wall, either side of the great stairs, the highest rank
+// nearest the stairs (KNIGHT_X: how far out, between and beside the yard's clipped trees at 11 and
+// 19). Each needs open ground in front for a sparring bout. Up to ten: [{ x, z, face }]
+const KNIGHT_X = [8.5, 13.5, 16.5, 21.5, 24.5];
+export const knightPosts = (n) => Array.from({ length: n }, (_, i) => ({ x: CASTLE_SPOT.x + (i % 2 ? 1 : -1) * KNIGHT_X[Math.floor(i / 2)], z: CASTLE_SPOT.z + CASTLE_PLAN.base.z1 + 2.4, face: 0 }));
 
 // ---------- the ring roads ----------
 // [radius of the middle, width]; the Dump's are dirt tracks. (Where one meets Castle Hill it stops

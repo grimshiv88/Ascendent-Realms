@@ -12,11 +12,13 @@
 //   - a house you own in the city (a house on a ring lets you in to that ring),
 //   - a crown or an empire (Kings and Emperors may go anywhere),
 //   - a pass granted by the realm's admins (c.cityAccess: 'common', 'noble' or 'castle').
+// A knight's summons (data/mentors.mjs) opens the gate of that knight's city until their bout is won.
 // (The lower passes still say where your family stands; no gate asks for them any more.)
 // Anyone stopped at the gate can buy a day pass (DAY_PASS, for one day of the realm).
 import { cityHouses } from './birth.mjs';
 import { DAY_MS } from './clock.mjs';
 import { jobOf } from './jobs.mjs';
+import { summonedTo } from './mentors.mjs';
 
 export const PASS_ORDER = ['dump', 'common', 'noble', 'castle'];
 export const PASS_NAME = { dump: 'The Dump', common: 'Common Quarter', noble: 'Noble Quarter', castle: 'Castle Hill' };
@@ -61,12 +63,13 @@ export function cityPass(c, perks = {}) {
 }
 
 // May `c` go up into ring `tier` of `city`? { ok, how } where how is 'pass', 'day', 'school',
-// 'ceremony' or, when not, 'no'
+// 'ceremony', 'summons' or, when not, 'no'
 export function mayEnter(c, tier, { perks = {}, city = null, ceremony = false, now = Date.now() } = {}) {
   if (rankOf(cityPass(c, perks).tier) >= rankOf(tier)) return { ok: true, how: 'pass' };
   const d = c?.dayPass;
   if (d && d.until > now && rankOf(d.tier) >= rankOf(tier) && (!city || !d.city || d.city === city)) return { ok: true, how: 'day' };
   if (c?.child && tier === 'common') return { ok: true, how: 'school' };
   if (c?.child && ceremony) return { ok: true, how: 'ceremony' };
+  if (city && summonedTo(c, city)) return { ok: true, how: 'summons' };
   return { ok: false, how: 'no' };
 }

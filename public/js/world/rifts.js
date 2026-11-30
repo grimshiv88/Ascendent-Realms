@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { now as clockNow } from '../data/clock.mjs';
 import { GlowLight } from './lightpool.js';
-import { riftsAround, riftOpen, marchAt, riftName, openText, breakText, closedText, boughtText, mayEnter, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
+import { riftsAround, riftOpen, marchAt, riftName, fromYou, openText, breakText, closedText, boughtText, mayEnter, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
 import { heightAt } from '../data/world-layout.mjs';
 
 const H = 8, W = 5; // the oval's height and width (metres)
@@ -110,17 +110,18 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
   }
   // the news, once for each Gate (the first time your game hears, only the fresh ones)
   function news(now) {
+    const me = getPos();
     for (const g of list) {
       const was = told.get(g.id);
       if (cleared[g.id]) {
         if (was !== 'closed') { if (was) say(closedText(g, cleared[g.id]), 'exp'); told.set(g.id, 'closed'); }
       } else if (g.breaks <= now) {
-        if (was !== 'broke') { if (was || now - g.breaks < NEWS_MS) say(breakText(g), 'hurt'); told.set(g.id, 'broke'); }
+        if (was !== 'broke') { if (was || now - g.breaks < NEWS_MS) say(breakText(g, me), 'hurt'); told.set(g.id, 'broke'); }
       } else if (!was) {
-        if (now - g.opens < NEWS_MS) say(`${openText(g, now)} It is marked on your map.`, 'note');
+        if (now - g.opens < NEWS_MS) say(`${openText(g, now, me)} It is marked on your map.`, 'note');
         told.set(g.id, 'open');
       }
-      if (owners[g.id] && !toldOwner.has(g.id)) { toldOwner.add(g.id); if (riftOpen(g, cleared, now)) say(boughtText(g, owners[g.id].name), 'note'); }
+      if (owners[g.id] && !toldOwner.has(g.id)) { toldOwner.add(g.id); if (riftOpen(g, cleared, now)) say(boughtText(g, owners[g.id].name, me), 'note'); }
     }
     for (const id of [...told.keys()]) if (!list.some((g) => g.id === id)) { told.delete(id); toldOwner.delete(id); }
   }
@@ -140,7 +141,12 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
         else if (now - g.opens > NEWS_MS) told.set(g.id, 'open');
         if (owners[g.id]) toldOwner.add(g.id);
       }
-      if (open.length) say(`🌀 ${open.length} Gate${open.length === 1 ? ' is' : 's are'} open in the realm. They are marked on your map.`, 'note');
+      if (open.length) {
+        // (and the nearest one, from where you stand)
+        const me = getPos(), near = open.reduce((a, g) => (Math.hypot(g.x - me.x, g.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? g : a));
+        const y = fromYou(near, me);
+        say(`🌀 ${open.length} Gate${open.length === 1 ? ' is' : 's are'} open in the realm.${y ? ` The nearest is ${y}.` : ''} They are marked on your map.`, 'note');
+      }
     }
   }
 
