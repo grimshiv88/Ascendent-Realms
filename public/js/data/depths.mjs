@@ -194,6 +194,8 @@ export const TRAPS = {
   // (only in the Tower of Ascent's mazes, from its higher floors: see ascent.mjs floorTraps)
   flame: { name: 'a flame trap', hurt: 0.17, say: 'Fire bursts from the floor!' },
   blades: { name: 'a blade trap', hurt: 0.22, say: 'Blades sweep out of the walls!' },
+  arrows: { name: 'an arrow trap', hurt: 0.15, say: 'Arrows fly from slits in the wall!' },
+  collapse: { name: 'a collapsing floor', hurt: 0.2, say: 'The floor gives way under you! You drop into the dark and climb back out.' },
 };
 const CAVE_TRAPS = ['spikes', 'darts', 'rocks']; // what a hard cave's floor can hide
 // A secret room: a small chamber with a treasure chest, through a short tunnel walled off by

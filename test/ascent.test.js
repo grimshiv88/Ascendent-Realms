@@ -54,6 +54,17 @@ test('every floor is a maze: one way from any room to any other, the Rising Gate
 test('the floors change their look every 5 floors, and none is open to the sky', () => {
   const { WORLDS } = require('../public/js/data/rifts.mjs');
   for (let n = 1; n < 60; n++) assert.equal(WORLDS[A.floorWorld(n)].open, false);
+  // eight designs of the tower's own, each with a ceiling and paving, and no Gate opens onto one
+  const designs = new Set();
+  for (let n = 1; n <= 40; n += 5) { const w = A.floorWorld(n); designs.add(w); assert.ok(w.startsWith('tower_') && WORLDS[w].roof && WORLDS[w].tile); assert.equal(A.floorWorld(n + 4), w); }
+  assert.equal(designs.size, 8);
+  const { riftsAround } = require('../public/js/data/rifts.mjs');
+  for (const g of riftsAround(Date.UTC(2026, 11, 1), 6 * 3600 * 1000)) assert.ok(!g.world.startsWith('tower_'));
+  // arrow shooters and collapsing floors are among the tower's traps, wide passages for a party
+  const { TRAPS } = require('../public/js/data/depths.mjs');
+  for (const k of A.floorTraps(50)) assert.ok(TRAPS[k], k);
+  assert.ok(A.floorTraps(2).includes('arrows') && A.floorTraps(2).includes('collapse'));
+  assert.ok(A.floorLayout(3).tunnels.every((t) => t.w >= 9));
   assert.notEqual(A.floorWorld(5), A.floorWorld(6));
 });
 
