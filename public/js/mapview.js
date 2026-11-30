@@ -94,8 +94,8 @@ function siteMarks() {
 }
 
 // ---------- what your map shows (data/discovery.mjs) ----------
-// `know` is { found(), charts(), beaten(cave id), dens() (the monster villages), all (an admin sees
-// everything) }; without one, everything is shown.
+// `know` is { found(), charts(), beaten(cave id), dens() (the monster villages), all (an admin with
+// See hidden places on sees everything, the dens and the villages marked where they truly are) }; without one, everything is shown.
 const landCache = new WeakMap(); // a thing on the map -> the land it stands on
 const tmpS = {};
 function landOf(o) {
@@ -104,6 +104,8 @@ function landOf(o) {
   return v;
 }
 const seesAll = (know) => !know || know.all;
+// a monster village's level, for the colour of its mark (its strongest)
+const villageLevel = (v) => Math.max(...v.folk.map((f) => f[1]));
 // is the land under this thing on your map?
 // has this player been to this town? (its name and its streets are on their map)
 const named = (know, pl) => seesAll(know) || knowsTown(know.found(), pl.id);
@@ -112,7 +114,7 @@ const sees = (know, o) => { if (seesAll(know)) return true; const l = landOf(o);
 function knownLands(know) {
   if (seesAll(know)) return null;
   const found = know.found(), charts = know.charts();
-  return { lands: found.lands, isles: WILD_LANDS.filter((w) => found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || '' })) };
+  return { lands: found.lands, isles: WILD_LANDS.filter((w) => w.known || found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || w.name || '' })) };
 }
 // paint the map this player knows ahead of time (while the game is idle), so it opens at once
 export const warmMap = (know) => warmWorldMap(knownLands(know), false); // (bare: the names are written on top, by zoom)
@@ -334,7 +336,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   function drawNames(detail) {
     const z = view.zoom, onGround = detail > 0.5; // (over the real ground the letters are pale, on the painted map dark)
     const ink = onGround ? '#f5ebd0' : '#2a1c0c', halo = onGround ? 'rgba(0, 0, 0, 0.75)' : 'rgba(245, 235, 205, 0.9)';
-    const found = seesAll(know) ? null : know.found(), charts = seesAll(know) ? null : know.charts();
+    const found = seesAll(know) ? null : know.found();
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const write = (text, x, y, font, color = ink) => { ctx.font = font; ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
@@ -342,7 +344,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (z < ZOOM_LANDS_END) {
       ctx.globalAlpha = Math.min(1, (ZOOM_LANDS_END - z) / 1.5);
       for (const [id, mx, my, text, size] of lands) if (!found || found.lands.includes(id)) write(text.toUpperCase(), ...toCanvas(mx, my), `700 ${size}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14');
-      for (const w of WILD_LANDS) { const name = charts ? charts[w.id]?.name : ''; if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), `700 ${w.kind === 'continent' ? 16 : 12}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14'); }
+      const isleNames = know?.charts() || {}; // (an admin seeing all sees the names too)
+      for (const w of WILD_LANDS) { const name = isleNames[w.id]?.name || w.name; if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), `700 ${w.kind === 'continent' ? 16 : 12}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14'); }
       ctx.globalAlpha = 1;
     }
     if (z < ZOOM_CITIES) { // (from far away: the great cities are dots, with no names)
@@ -645,7 +648,10 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.fillStyle = '#f5ebd0'; ctx.fillText(label, x, y - 21);
     }
     // the monster villages are dens too: a ring with the village somewhere inside
-    if (view.zoom >= 4) for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx); }
+    if (view.zoom >= 4) for (const v of know?.dens() || []) {
+      if (seesAll(know)) { const q = toMap(v.x, v.z); siteMark(ctx, ...toCanvas(q.x, q.y), 'camp', villageLevel(v), myLevel(), 1.3); continue; }
+      const r = denRing(v.x, v.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx);
+    }
     ctx.restore();
     // the Gates open now (anywhere in the realm: everyone hears when one opens)
     for (const g of extra.rifts?.() || []) { const q = toMap(g.x, g.z); riftMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
@@ -822,7 +828,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   function discoveriesHtml() {
     if (!know?.chart) return '';
     const found = know.found(), charts = know.charts();
-    const mine = WILD_LANDS.filter((w) => found.isles[w.id]);
+    const mine = WILD_LANDS.filter((w) => found.isles[w.id] && !w.known);
     if (!mine.length) return '';
     const fresh = mine.filter((w) => !charts[w.id]);
     const row = (w) => {
@@ -988,7 +994,10 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(m.name, x, y - 12);
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(m.name, x, y - 12);
       }
-      for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), [x, y] = at(r.x, r.z); if (x > -40 && y > -40 && x < SIZE + 40 && y < SIZE + 40) denMark(ctx, x, y, r.r * k); }
+      for (const v of know?.dens() || []) {
+        if (seesAll(know)) { const [x, y] = at(v.x, v.z); siteMark(ctx, x, y, 'camp', villageLevel(v), extra.level?.(), 0.8); continue; }
+        const r = denRing(v.x, v.z), [x, y] = at(r.x, r.z); if (x > -40 && y > -40 && x < SIZE + 40 && y < SIZE + 40) denMark(ctx, x, y, r.r * k);
+      }
       // your marks and your friends; ones beyond the edge sit on the rim, pointing the way
       const rim = (x, z) => {
         let [cx, cy] = at(x, z);
