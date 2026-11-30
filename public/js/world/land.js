@@ -621,11 +621,16 @@ export function createLand(scene) {
     return jobs.length + mending;
   }
 
+  // A tree that has come down (felling.js): it stops blocking and won't grow back when the land is
+  // rebuilt, but it is still drawn (lying where it fell) until it is broken up
+  function fellThing(entry) {
+    colliders.remove([entry, ...(entry.roots || [])]);
+    broken.add(entry.key);
+  }
   // Break a bush or small tree: hide it, stop it blocking, and remember it
   function breakThing(entry) {
     hideInstance(entry.mesh, entry.index);
-    colliders.remove([entry, ...(entry.roots || [])]);
-    broken.add(entry.key);
+    fellThing(entry);
     return BREAKABLE[entry.kind];
   }
 
@@ -668,6 +673,7 @@ export function createLand(scene) {
     setQuality,
     colliders,
     breakThing,
+    fellThing,
     animate(t) {
       // the ripples drift and swell, so the water looks like it moves (each repeat is 14 m)
       normals.offset.set(t * 0.03, t * 0.019);

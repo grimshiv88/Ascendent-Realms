@@ -180,7 +180,7 @@ export const hazeIn = (w) => 0.002 * w.rain + 0.002 * w.thunder + 0.003 * w.snow
 export const RAIN_OUT = 0.3;      // rain this hard puts out fires and waters the crops
 export const CHILL = { from: 0.75, every: 6, share: 0.03, fire: 9 }; // a blizzard: 3% of your health every 6 s, unless a fire is within 9 m
 export const LIGHTNING = { warn: 1.8, hit: 3, near: 8, share: 0.35, nearShare: 0.12, every: 75, tree: 9 };
-export const WINDFALL = { from: 0.7, every: 30, reach: 16, share: 0.22, warn: 2.2 }; // trees brought down by a gale
+export const WINDFALL = { from: 0.7, every: 30, reach: 16, share: 0.22 }; // trees brought down by a gale
 export const ROCKSLIDE = { every: 150, reach: 60, warn: 3, share: 0.25, rocks: 12 };
 export const FLOOD = { from: 0.6, after: 50, rise: 1.7, flow: 3.5 };
 export const QUICKSAND = { sink: 0.22, out: 0.5, deep: 1, share: 0.06 };

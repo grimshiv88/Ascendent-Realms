@@ -16,6 +16,7 @@ import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
 import { createHazards } from './hazards.js';
+import { createFelling, FALLS } from './felling.js';
 import { createWeatherSound } from '../weathersound.js';
 import { HERE, hungerIn, tiringIn, sightIn, makeOrder } from '../data/weather.mjs';
 import { knockSpeed, knockLift } from '../data/knockback.mjs';
@@ -50,7 +51,7 @@ import { buildWonder } from './wonders.js';
 import { CELL, STOREY } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear, mayChart } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
@@ -68,7 +69,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -169,7 +170,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
   const weatherSound = createWeatherSound(view?.sound !== 'off');
   const weather = weatherFx.now;
-  let hazards = null, hemiBase = 0.8;
+  let hazards = null, felling = null, hemiBase = 0.8;
   const hemi = new THREE.HemisphereLight('#dfeaff', '#4a5a30', 0.8);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d0', 2.8);
@@ -673,6 +674,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
   let hiddenPlaces = null, towns = null, lastDiscover = 0, surveyLeft = -1; // (seconds still to stay on an uncharted land, or -1)
+  // what the place line says about the island you stand on: why it can or can't be claimed, and how long is left
+  function isleHint(s) {
+    if (!s.isle || s.coast <= 0) return '';
+    const w = wildLand(s.isle), chart = charts[s.isle];
+    if (w.known) return ' · charted long ago: land here is bought, not claimed';
+    if (chart) return chart.owner ? ` · the nation of ${chart.owner}` : ` · charted by ${chart.by}`;
+    if (surveyLeft > 0) return ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it`;
+    return mayChart(game?.character?.found, w) ? ' · ready to chart: open your map to name and claim it' : '';
+  }
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
@@ -1423,9 +1433,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sailing.restore();
     // trees set alight by your dragon's fire (see wildfire.js)
     wildfire = createWildfire({ scene, colliders, land });
+    // trees that come down, the trunks they leave to chop up, their stumps and wood (see felling.js)
+    felling = createFelling({ scene, land, sound: weatherSound, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
     // lightning, tornadoes, the cold, falling trees, rockslides, quicksand and floods (see hazards.js)
     hazards = createHazards({
-      scene, fx: weatherFx, sound: weatherSound, colliders, land, wildfire, heightAt, say, share: (a) => share(a),
+      scene, fx: weatherFx, sound: weatherSound, colliders, land, felling, wildfire, heightAt, say, share: (a) => share(a),
       hurt: hazardHurt, toss: hazardToss, fireNear: (x, z, r) => husbandry.fireNear(x, z, r) || nearTorch(x, z, r),
     });
     // dragon eggs: the nests at the lairs, hatching, and the hatchling that follows you (see hatchery.js)
@@ -2369,6 +2381,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       const drop = drops.nearest(pos.x, pos.z, PICK_NEAR);
       if (drop) return [`Pick up the ${dropName(drop.item)}`, pickUp, 'use_pickup'];
+      const wood = felling?.woodNear(pos.x, pos.z);
+      if (wood?.length) return [`Pick up the wood (${wood.reduce((a, [, n]) => a + n, 0)})`, pickUpWood, 'use_pickup'];
       if (nearTent(pos.x, pos.z, TENT_IN + 1)) return ['Pack up your tent', pitchTent, 'use_pickup'];
     }
     if (ok('use_talk')) {
@@ -3762,11 +3776,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // monsters first: a long or wide weapon can catch more than one
     const foes = foesAt(pos.x, pos.z, heading, reach, r.arc).slice(0, r.hits);
     if (foes.length) { foes.forEach((m, i) => damageMonster(m, r.sharp * c.mult * (i ? 0.7 : 1))); return; }
-    // then bushes and small trees in front of you
+    const chop = w ? w.chop : FIST.chop, str = game?.character.stats.str || 0, power = chop * (1 + str / 100); // (stronger arms chop faster)
     const fx = pos.x + Math.sin(heading) * reach * 0.6, fz = pos.z + Math.cos(heading) * reach * 0.6;
+    // a trunk lying on the ground in front of you: each blow splits off pieces of wood
+    const cut = felling?.chop(fx, fz, reach * 0.8, power);
+    if (cut) {
+      if (cut.pieces) game.practise('woodcutting', 3 * cut.pieces);
+      floatText(cut.done ? 'It breaks up!' : 'Chop!', cut.at, 'dmg');
+      return;
+    }
+    // then bushes and small trees in front of you
     let best = null, bestD = Infinity;
     for (const e of colliders.near(fx, fz, reach * 0.8)) {
-      if (e.camOnly) continue;
+      if (e.camOnly || e.kind === 'stump') continue;
       const d = Math.hypot(e.x - pos.x, e.z - pos.z) - e.r;
       if (d < bestD && d < reach) { best = e; bestD = d; }
     }
@@ -3783,21 +3805,27 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     // big trees need an axe and strength (or huge strength); tell the player what it takes
     const need = info.needs;
-    const str = game.character.stats.str;
-    const chop = w ? w.chop : FIST.chop;
     if (need && !((chop >= need.chop && str >= need.str) || str >= need.bare)) {
       say(`${info.label}: ${breakNeeds(best.kind)}`, 'hurt');
       return;
     }
-    best.hp -= chop * (1 + str / 100); // stronger arms chop faster
-    floatText(best.hp > 0 ? 'Crack!' : '', new THREE.Vector3(best.x, best.y + Math.min(best.height * 0.6, 2), best.z), 'dmg');
-    if (best.hp <= 0) {
-      land.breakThing(best);
-      for (const [id, min, max] of info.drops) {
-        const n = min + Math.floor(Math.random() * (max - min + 1));
-        if (game.addItem(id, n)) { onEvent?.('pickup', { id, n }); if (id === 'log') game.practise('woodcutting', 3 * n); }
-      }
+    best.hp -= power;
+    const tree = FALLS.has(best.kind) && felling;
+    if (best.hp > 0) weatherSound.chop();
+    floatText(best.hp > 0 ? 'Crack!' : tree ? 'Timber!' : '', new THREE.Vector3(best.x, best.y + Math.min(best.height * 0.6, 2), best.z), 'dmg');
+    if (best.hp > 0) return;
+    // a tree goes over, away from you, and lies there to be chopped up; anything else breaks at once
+    if (tree) { felling.fell(best, best.x - pos.x, best.z - pos.z); return; }
+    land.breakThing(best);
+    for (const [id, min, max] of info.drops) {
+      const n = min + Math.floor(Math.random() * (max - min + 1));
+      game.addItem(id, n);
     }
+  }
+  // the wood lying at your feet (felling.js): all of it into your bag
+  function pickUpWood() {
+    const took = felling.takeWood(pos.x, pos.z, (id, n) => game.addItem(id, n));
+    if (took.length) say(`Picked up ${took.map(([id, n]) => `${ITEMS[id]?.name || id} ×${n}`).join(', ')}`, 'note');
   }
 
   // ---------- input ----------
@@ -4344,6 +4372,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
       pos, outdoors: outside, safe: safeHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
     }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
+    felling?.update(dt); // (trees coming down, and the wood they leave)
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
     if (fz > -0.1) aboutFace = false;
@@ -4444,6 +4473,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (sprinting) target *= SPRINT;
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
     // slowly, holding on with stamina, or slide back down when it runs out
+    const wasClimbing = climbing;
     climbing = false;
     // (not in a city: its terraces and banks are walked as before, and its walls are never climbed)
     const onFoot = canParkour() && !aloftNow && !feat && !depth && !builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R);
@@ -4451,7 +4481,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const gx = heightAt(pos.x + 0.5, pos.z) - heightAt(pos.x - 0.5, pos.z), gz = heightAt(pos.x, pos.z + 0.5) - heightAt(pos.x, pos.z - 0.5);
       const steep = Math.hypot(gx, gz);
       const along = target > 0 ? (gx * move.x + gz * move.z) : 0;
-      if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne) {
+      // only a face you walk at (or still face, holding on) is climbed: walking or turning away lets go
+      const into = steep > 0 ? (target > 0 ? along : gx * Math.sin(heading) + gz * Math.cos(heading)) / steep : 0;
+      if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne && (slipping || climbsOn(into, wasClimbing))) {
         // Stamina: you hold on longer; Agility and Strength: you climb faster (game-data.mjs)
         const st = (game?.character || character).stats, pace = climbSpeed(st);
         if (!slipping && fight.useStamina(climbCost(st) * dt * (target > 0 ? 1 : 0.5), t)) {
@@ -4886,7 +4918,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        const land = landNameAt(discover(), charts) + (surveyLeft > 0 ? ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it` : '');
+        const spot = discover();
+        const land = landNameAt(spot, charts) + isleHint(spot);
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -5844,7 +5877,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setMouseMode(mode) { freeMouse = mode === 'free'; if (freeMouse && locked()) { letGo = true; document.exitPointerLock(); } },
     setGraphics(choice) { applyQuality(pickQuality(choice)); return quality.key; },
     get graphics() { return quality.key; },
-    debug: { scene, renderer, camera, weatherFx, get hazards() { return hazards; } }, // (tests: what is drawn, and how much)
+    debug: { scene, renderer, camera, weatherFx, colliders, get hazards() { return hazards; }, get felling() { return felling; } }, // (tests: what is drawn, and how much)
     get weather() { return weather; },
     setSound(on) { weatherSound.turn(on === 'on' || on === true); },
     // an admin calls the weather where they stand (a tornado sets off ahead of you, to cross your path)
@@ -5877,6 +5910,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       sunRays.dispose();
       weatherFx.dispose();
       hazards?.dispose();
+      felling?.dispose();
       weatherSound.dispose();
       stillAir();
       floatLayer.remove();
