@@ -7,6 +7,9 @@
 //     Master (hire one by the hour, launch your own, or have it brought round from where you left it).
 //   - A boat you own is an item in your bag (like a mount); one boat is out on the water at a time,
 //     and it stays where you leave it.
+//   - Each harbour has a marina beside its quay: rent or buy a berth there for a boat, and she lies
+//     tied up at it, ready to step aboard, whenever you are not out in her.
+//   - A skipper you hire sails your boat for you: pick a harbour and he takes you there.
 // What lives in the sea (monsters, islands to discover) comes later: see `seaAt` at the end.
 import { REGIONS, toWorld, sample, addFixedFlats, addSafeZone, PLOT } from './world-layout.mjs';
 
@@ -65,10 +68,22 @@ const SPOTS = [
 
 // The harbour's own ground plan, in metres from the point where its pier meets the shore:
 // `u` runs along the shore, `v` out to sea (so the quay is at v < 0).
-export const QUAY = { u0: -62, u1: 62, v0: -48, v1: 5, top: 1.9 };   // the paved quay, and its height above the sea
+export const QUAY = { u0: -62, u1: 152, v0: -48, v1: 5, top: 1.9 };     // the paved quay, and its height above the sea
 export const PIER = { u: 0, w: 4.6, v1: 74, head: 26, headW: 5.5 };   // the long pier and the T at its end
 export const JETTY = { u: -36, w: 2.6, v1: 30, top: 1.25 };           // the low jetty for small boats
-export const HARBOUR_R = 110;        // the whole harbour (a safe zone: no monsters, no land for sale)
+export const HARBOUR_R = 175;        // the whole harbour (a safe zone: no monsters, no land for sale)
+// The marina, east of the slipway along the quay: low finger piers running out to sea, two short
+// ones for small boats and two long ones out to deeper water for ships
+export const FINGERS = [{ u: 72, v1: 33 }, { u: 84, v1: 33 }, { u: 104, v1: 71 }, { u: 140, v1: 71 }];
+export const FINGER = { w: 2.4, top: 1.4 };   // (a step down from the quay)
+// each boat's berth in the marina: beside which finger, which side of it, and how far out
+const SLOTS = { rowboat: [84, 1, 12], sailboat: [72, 1, 12], cog: [104, 1, 40], galleon: [140, -1, 52] };
+// Berth fees by the day, and to buy one for good (Copper)
+export const BERTH_FEES = { rowboat: { day: 5, buy: 400 }, sailboat: { day: 25, buy: 2500 }, cog: { day: 90, buy: 12000 }, galleon: { day: 250, buy: 40000 } };
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export const RENT_DAYS = [1, 7];              // you rent a berth (or a skipper) for a day or a week
+export const weekFee = (day) => day * 6;      // (a week costs six days)
+export const SKIPPER_DAY = 60;                // a skipper's wages for a day (Copper)
 // where each boat is tied up: [u, v, which way its bow points (0 = out to sea, 1 = along the shore)]
 const BERTHS = {
   rowboat: [JETTY.u - JETTY.w / 2 - 1.1, 22, 0],
@@ -119,16 +134,23 @@ export function berth(h, id) {
   const [u, v, along] = BERTHS[id];
   return { ...harbourPoint(h, u, v), heading: h.heading + (along ? Math.PI / 2 : 0) };
 }
+// where a boat of this kind lies at its berth in the marina: { x, z, heading } (bow out to sea)
+export function berthSlot(h, id) {
+  const [fu, side, v] = SLOTS[id], u = fu + side * (FINGER.w / 2 + 0.4 + BOATS[id].beam / 2);
+  return { ...harbourPoint(h, u, v), heading: h.heading, u, v };
+}
 export const harbourLand = (h) => REGIONS.find((r) => r.id === h.region)?.name || '';
 
-// The ground under each quay is levelled for good, and each harbour is a safe zone
+// The ground under each quay is levelled for good (and the marina dredged), and each harbour is a safe zone
 for (const h of HARBOURS) {
   const flats = [];
-  const n = Math.ceil(90 / PLOT);
+  const n = Math.ceil(170 / PLOT);
   for (let ix = Math.floor(h.x / PLOT) - n; ix <= Math.floor(h.x / PLOT) + n; ix++) {
     for (let iz = Math.floor(h.z / PLOT) - n; iz <= Math.floor(h.z / PLOT) + n; iz++) {
       const { u, v } = harbourPlan(h, (ix + 0.5) * PLOT, (iz + 0.5) * PLOT);
       if (u > QUAY.u0 - 6 && u < QUAY.u1 + 6 && v > QUAY.v0 - 22 && v < -6) flats.push({ ix, iz, flat: QUAY.top - 0.25 });
+      // the marina's basin is dredged deep enough for a Great Galleon to lie at her berth
+      else if (u > 62 && u < QUAY.u1 + 10 && v > 6 && v < 90) flats.push({ ix, iz, flat: -4 });
     }
   }
   addFixedFlats(flats);
@@ -142,6 +164,20 @@ export function cleanBoatOut(b) {
   const r = (v) => Math.round(v * 10) / 10;
   return { id: b.id, x: r(b.x), z: r(b.z), h: Number.isFinite(b.h) ? Math.round(b.h * 100) / 100 : 0, hire: Number.isFinite(b.hire) && b.hire > 0 ? Math.round(b.hire) : 0 };
 }
+// Your berths in the harbours' marinas, tidied: [{ h (harbour id), id (boat), until (paid up to; 0
+// when bought for good) }], one for each boat at each harbour, rented ones that ran out dropped
+export function cleanBerths(list, now = Date.now()) {
+  const out = [];
+  for (const b of Array.isArray(list) ? list.slice(0, 48) : []) {
+    if (!b || !BOATS[b.id] || !harbourById(b.h) || out.some((q) => q.h === b.h && q.id === b.id)) continue;
+    const until = Number.isFinite(b.until) && b.until > 0 ? Math.round(b.until) : 0;
+    if (until && until < now) continue;
+    out.push({ h: b.h, id: b.id, until });
+  }
+  return out;
+}
+// When your skipper's hire runs out (0: you have none)
+export const cleanSkipper = (v, now = Date.now()) => (Number.isFinite(v) && v > now ? Math.round(v) : 0);
 // The boat the Shipwright is building for you, tidied: { id, at (harbour id), done (when) } or null
 export function cleanBoatBuild(b) {
   if (!b || !BOATS[b.id] || !harbourById(b.at) || !Number.isFinite(b.done)) return null;

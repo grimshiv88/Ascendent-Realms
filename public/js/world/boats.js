@@ -15,6 +15,7 @@ import { WORLD_BOUNDS } from '../data/world-layout.mjs';
 import { mergeStill } from './merge.js';
 import { WIND } from './trees.js';
 import { keyName, codeFor } from '../data/controls.mjs';
+import { planCourse, markBlocked } from '../data/seaways.mjs';
 
 // ---------- timber, canvas and rope ----------
 let MATS = null;
@@ -593,7 +594,7 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
   // Step off: onto the nearest dry ground or pier beside her, or over the side into the water
   function leave(quiet = false) {
     if (!aboard) return null;
-    aboard = false;
+    aboard = false; course = null;
     boat.v = 0; boat.yaw = 0;
     remember();
     const B = boat.spec, s = Math.sin(boat.h), c = Math.cos(boat.h);
@@ -665,6 +666,44 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     if (foam.visible) drawFoam();
   }
 
+  // ---------- a skipper at the helm (the course: data/seaways.mjs) ----------
+  let course = null; // { to (harbour), slot ({ x, z } of her berth there), plan, pts, i, stuck, tries }
+  function sailTo(h, slot, leaving) {
+    course = boat ? { to: h, slot, plan: planCourse(boat.id, boat.x, boat.z, h, { leaving, berth: slot }), pts: null, i: 0, stuck: 0, tries: 0 } : null;
+  }
+  // Every frame while he has the helm: what he does with it, { fx, fz, run } as steer takes them, or
+  // { end: 'here' | 'none' | 'stuck' } when the voyage is over (null: no voyage)
+  const HOLD = { fx: 0, fz: 0, run: false };
+  function pilot(dt) {
+    const c = course;
+    if (!c || !aboard) return null;
+    if (!c.pts) {
+      const r = c.plan.step(4000);
+      if (r === 'none') { course = null; return { end: 'none' }; }
+      if (r !== 'done') return HOLD; // (still plotting it)
+      c.pts = c.plan.points; c.i = 0;
+    }
+    const B = boat.spec, n = c.pts.length, inHarbour = c.i >= n - 3 || c.i < 2;
+    let p = c.pts[c.i], d = Math.hypot(p.x - boat.x, p.z - boat.z);
+    while (c.i < n - 1 && d < (inHarbour ? Math.max(10, B.len * 0.6) : 90)) { p = c.pts[++c.i]; d = Math.hypot(p.x - boat.x, p.z - boat.z); }
+    if (c.i === n - 1 && d < Math.max(4, B.len * 0.3)) {
+      if (Math.abs(boat.v) < 0.3) { course = null; return { end: 'here' }; }
+      return { fx: 0, fz: -1, run: false };
+    }
+    const dh = Math.atan2(Math.sin(Math.atan2(p.x - boat.x, p.z - boat.z) - boat.h), Math.cos(Math.atan2(p.x - boat.x, p.z - boat.z) - boat.h));
+    // aground on something the chart missed: mark it, and plot a new course from here
+    if (Math.abs(boat.v) < 0.2 && Math.abs(dh) < 0.8) c.stuck += dt; else c.stuck = 0;
+    if (c.stuck > 4) {
+      if (++c.tries > 3) { course = null; return { end: 'stuck' }; }
+      if (!inHarbour) markBlocked(boat.id, boat.x + Math.sin(boat.h) * 600, boat.z + Math.cos(boat.h) * 600);
+      c.plan = planCourse(boat.id, boat.x - Math.sin(boat.h) * 30, boat.z - Math.cos(boat.h) * 30, c.to, { berth: c.slot });
+      c.pts = null; c.stuck = 0;
+      return { fx: 0, fz: -1, run: false }; // (backing her off)
+    }
+    const slow = inHarbour || Math.abs(dh) > 1;
+    return { fx: THREE.MathUtils.clamp(-dh * 2, -1, 1), fz: Math.abs(dh) > 1.4 ? 0.3 : slow ? 0.45 : 1, run: !slow };
+  }
+
   // every frame while she is not being sailed: lying to her mooring, rocking; a hire running out
   function tick(dt, t) {
     if (!boat) return;
@@ -710,7 +749,11 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
       if (b && (b.hire ? b.hire > Date.now() : game.has(boatItem(b.id)))) launch(b.id, b.x, b.z, b.h, b.hire);
       else if (game.character.boat) { game.character.boat = null; game.touch('bag'); }
     },
-    remove() { drop(); remember(); },
+    remove() { course = null; drop(); remember(); },
+    // the skipper: sail her to harbour `h` (to `slot`, her berth there), the helm each frame, the voyage now
+    sailTo, pilot,
+    stopCourse() { course = null; },
+    voyage: () => (course ? { to: course.to, plotting: !course.pts } : null),
     hull: () => boat?.root || null, // (her model, to bump into: see hullBlocks)
     out: () => (boat ? { id: boat.id, hire: boat.hire, x: boat.x, z: boat.z, h: boat.h, aboard, speed: boat.v } : null),
     near: () => nearBoat(),
