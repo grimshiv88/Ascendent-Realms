@@ -42,14 +42,29 @@ function picture(pieces) {
   return renderer.domElement.toDataURL('image/png');
 }
 
+// A picture already drawn is given at once; one not drawn yet comes back as '' and is drawn a frame
+// or so later (one a frame, so opening a section never stalls), then put into every
+// <img data-pic="key"> on the page.
+const waiting = new Map();
+function drawNext() {
+  const [key, pieces] = waiting.entries().next().value;
+  waiting.delete(key);
+  pics.set(key, picture(pieces()));
+  for (const img of document.querySelectorAll(`img[data-pic="${key}"]`)) img.src = pics.get(key);
+  if (waiting.size) requestAnimationFrame(drawNext);
+}
 const once = (key, pieces) => {
-  if (!pics.has(key)) pics.set(key, picture(pieces()));
-  return pics.get(key);
+  if (pics.has(key)) return pics.get(key);
+  if (!waiting.size) requestAnimationFrame(drawNext);
+  waiting.set(key, pieces);
+  return '';
 };
+// the picture's <img>, filled in once it is drawn
+export const picImg = (key, src) => `<img data-pic="${key}" alt=""${src ? ` src="${src}"` : ''}>`;
 
-// a ready building at its usual size, in its first material
-export const buildingPic = (type) => once(`b:${type}`, () => placeBuilding(type, 0, 0, 0, BUILDINGS[type].def, BUILDINGS[type].mats[0]));
+// a ready building at its usual size, in its first material: [key, picture or '']
+export const buildingPic = (type) => [`b:${type}`, once(`b:${type}`, () => placeBuilding(type, 0, 0, 0, BUILDINGS[type].def, BUILDINGS[type].mats[0]))];
 // a little square of a wall style; with `round`, a hexagon of castle wall (the walls round a city)
-export const wallPic = (style, round = false) => once(`w:${style}:${round}`, () => shapedWall(round
+export const wallPic = (style, round = false) => [`w:${style}:${round}`, once(`w:${style}:${round}`, () => shapedWall(round
   ? { kind: 'hexagon', style, a: { u: 8, v: 8 }, b: { u: 8, v: 1 } }
-  : { kind: 'square', style, a: { u: 0, v: 0 }, b: { u: 4, v: 4 } }).flatMap((c) => c.pieces));
+  : { kind: 'square', style, a: { u: 0, v: 0 }, b: { u: 4, v: 4 } }).flatMap((c) => c.pieces))];

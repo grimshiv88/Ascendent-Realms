@@ -12,7 +12,7 @@ import {
 import { DISCOVERIES, DISCOVERY_IDS, inSight } from './data/discoveries.mjs';
 import { ITEMS } from './data/items.mjs';
 import { buildPieces, storeyY } from './world/buildings.js';
-import { buildingPic, wallPic } from './world/buildthumbs.js';
+import { buildingPic, wallPic, picImg } from './world/buildthumbs.js';
 import { money } from './data/money.mjs';
 import { SHAPES, MAX_SHAPE, outline, shapeSpots } from './data/shapes.mjs';
 import { planDig, digLine, MAX_DEPTH, MAX_DIG_PATH, DIG_EDGES, DIG_PRICE } from './data/dig.mjs';
@@ -127,7 +127,7 @@ export function openBuilder(host, opts) {
     return Math.max(s0.h, s0.water);
   };
   const ground = (() => {
-    const seg = Math.min(200, Math.round(Math.max(W, D) / 2));
+    const seg = Math.min(200, Math.round(Math.max(W, D) / 4)); // a point every 4 m, the grid digging uses
     const geo = new THREE.PlaneGeometry(W, D, seg, seg);
     geo.rotateX(-Math.PI / 2);
     geo.translate(x0 * PLOT + W / 2, 0, z0 * PLOT + D / 2);
@@ -352,19 +352,19 @@ export function openBuilder(host, opts) {
       return;
     }
     // a card with a picture and the name: the rest shows once it is tapped
-    const picCard = (name, src, attr, on, locked) => `<button type="button" class="bv-card bv-pic${on ? ' on' : ''}${locked ? ' locked' : ''}" ${attr}>${src ? `<img src="${src}" alt="">` : ''}<b>${locked ? '🔒 ' : ''}${esc(name)}</b></button>`;
+    const picCard = (name, pic, attr, on, locked) => `<button type="button" class="bv-card bv-pic${on ? ' on' : ''}${locked ? ' locked' : ''}" ${attr}>${picImg(...pic)}<b>${locked ? '🔒 ' : ''}${esc(name)}</b></button>`;
     // all about a ready design, shown once you tap it
     const designInfo = (id) => {
       const b = BUILDINGS[id], lacks = buildingNeeds(id, 0).filter((k) => !known.includes(k));
       const first = b.sizes[0].size, last = b.sizes.at(-1).size;
       const sizes = b.sizes.length > 1 ? `${b.sizes.length} sizes, ${first[0] * CELL} × ${first[1] * CELL} to ${last[0] * CELL} × ${last[1] * CELL} m` : `${first[0] * CELL} × ${first[1] * CELL} m`;
-      return `<div class="bv-card bv-info on"><img src="${buildingPic(id)}" alt=""><b>${esc(b.name)}</b><small>${esc(b.text)}</small><small>${sizes}</small>
+      return `<div class="bv-card bv-info on">${picImg(...buildingPic(id))}<b>${esc(b.name)}</b><small>${esc(b.text)}</small><small>${sizes}</small>
         <span>Hire: from ${money(buildingCost(id, opts.cls, 'hire', 0, b.mats[0]))}</span>${b.mats.length > 1 ? `<small>${b.mats.map((m) => MATERIALS[m].name).join(', ')}</small>` : ''}
         ${lacks.length ? `<small class="bv-lock">🔒 ${lockText(lacks, known)}</small>` : b.ruler && !ruler() ? `<small class="bv-lock">🔒 ${RULER_TEXT}</small>` : ''}</div>`;
     };
     const wallInfo = (id) => {
       const w = WALL_STYLES[id], lacks = wallLacks(id);
-      return `<div class="bv-card bv-info on"><img src="${wallPic(id)}" alt=""><b>${esc(w.name)}</b><small>${esc(w.text)}</small>
+      return `<div class="bv-card bv-info on">${picImg(...wallPic(id))}<b>${esc(w.name)}</b><small>${esc(w.text)}</small>
         <span>Hire: from ${money(wallCost(w.rows.map((t) => ({ t })), opts.cls, 'hire'))} per 4 m</span>${w.mats.length > 1 ? `<small>${w.mats.map((m) => MATERIALS[m].name).join(', ')}</small>` : ''}
         ${lacks.length ? `<small class="bv-lock">🔒 ${lockText(lacks, known)}</small>` : ''}</div>`;
     };
@@ -377,7 +377,7 @@ export function openBuilder(host, opts) {
       const st = WALL_STYLES[wallStyle];
       const per = (m) => `Hire: ${money(wallCost(st.rows.map((t) => ({ t, ...(m && m !== 'stone' && t !== 'palisade' ? { m } : {}) })), opts.cls, 'hire'))} per 4 m`;
       if (!ruler()) {
-        $('.bv-cards').innerHTML = back('data-walls="off"', 'To the walls and fences') + `<div class="bv-card bv-info on"><img src="${wallPic('castle', true)}" alt=""><b>Walls round your city</b><small>Pick the wall and its material, then pull out a ready shape (square, circle, hexagon, star...) or draw it by hand along any path. The price grows with its size.</small><small class="bv-lock">🔒 ${RULER_TEXT}</small></div>`;
+        $('.bv-cards').innerHTML = back('data-walls="off"', 'To the walls and fences') + `<div class="bv-card bv-info on">${picImg(...wallPic('castle', true))}<b>Walls round your city</b><small>Pick the wall and its material, then pull out a ready shape (square, circle, hexagon, star...) or draw it by hand along any path. The price grows with its size.</small><small class="bv-lock">🔒 ${RULER_TEXT}</small></div>`;
       } else if (wallStep === 'info') {
         $('.bv-cards').innerHTML = back('data-wstep="style"', 'Other kinds of wall') + wallInfo(wallStyle);
       } else if (wallStep === 'material') {
