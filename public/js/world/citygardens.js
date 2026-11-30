@@ -10,6 +10,7 @@
 // Everything here stands still, so it is all added to the city's `fixed` group before that is
 // merged. Positions are metres from the city's middle; (cx, cz) is that middle in the world.
 import * as THREE from 'three';
+import { onLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { HILL, ROAD_ANGLES, ROAD_HALF, RAMP_IN, RAMP_WALL, TIERS, alongRoad, hillDist } from '../data/citylevels.mjs';
 import { PLAZA_R, GARDEN_R, CASTLE_SPOT, CASTLE_PLAN, CASTLE_GARDEN, PORTAL_CLEAR, RING_ROADS, HILL_ROAD, cityPlan } from '../data/citylayout.mjs';
 import { underColosseum } from '../data/arena.mjs';
@@ -58,17 +59,17 @@ function kit(group, solid, cx, cz, y, matOf, S) {
   const along = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
   return {
     add, post, wood, dark, stone, blooms,
-    // a flat piece of ground: a ring's arc from angle a0 to a1 (the city's angles), or a rectangle
-    arc(r0, r1, a0, a1, m, yy) {
-      const geo = new THREE.RingGeometry(r0, r1, Math.max(6, Math.ceil(((a1 - a0) * r1) / 3)), 1, a0 - Math.PI / 2, a1 - a0);
+    // a flat piece of ground: a ring's arc from angle a0 to a1 (the city's angles), or a rectangle.
+    // `layer`: drawn over the ground and every lower layer it crosses (depthlayer.js), so a path
+    // crossing a path, or gravel on the castle's stone, never flickers
+    arc(r0, r1, a0, a1, m, yy, layer = 1) {
+      const geo = new THREE.RingGeometry(r0, r1, Math.max(6, Math.ceil(((a1 - a0) * r1) / 3)), Math.ceil((r1 - r0) / 4), a0 - Math.PI / 2, a1 - a0);
       geo.rotateX(-Math.PI / 2);
-      const o = add(geo, m, 0, yy, 0); o.castShadow = false;
+      const o = add(geo, onLayer(m, layer), 0, yy, 0); o.castShadow = false;
       return o;
     },
-    flat(x, z, w, d, m, yy, ry = 0) {
-      const geo = new THREE.PlaneGeometry(w, d);
-      geo.rotateX(-Math.PI / 2);
-      const o = add(geo, m, x, yy, z, ry); o.castShadow = false;
+    flat(x, z, w, d, m, yy, ry = 0, layer = 1) {
+      const o = add(flatPlane(w, d), onLayer(m, layer), x, yy, z, ry); o.castShadow = false;
       return o;
     },
     // a round tree (or, `trim`, a clipped cone); where the land's trees are bare, a bare one
@@ -143,13 +144,13 @@ export function plazaGardens({ fixed, solid, cx, cz, matOf, S }) {
     // (each piece keeps clear of the roads either side: `half` is how far round it may reach at radius r)
     const half = (r, pad) => Math.PI / 4 - Math.asin((ROAD_HALF + pad) / r);
     // the gravel walk, with benches on its inner side facing the shrine
-    K.arc(WALK - 1.6, WALK + 1.6, mid - half(WALK, 0.2), mid + half(WALK, 0.2), gravel, 0.02);
+    K.arc(WALK - 1.6, WALK + 1.6, mid - half(WALK, 0.2), mid + half(WALK, 0.2), gravel, 0.02, 2);
     for (const k of south ? [-0.85, 0.85] : [-0.85, -0.42, 0.42, 0.85]) { const a = mid + k * half(WALK, 3), [x, z] = at(a, WALK - 2.6); K.bench(x, z, a + Math.PI); }
     // flower beds: two curved beds by the plaza's edge and a long one along the outside
     for (const [r, parts] of [[r0 + 2.4, south ? [] : [[-0.9, -0.2], [0.2, 0.9]]], [GARDEN_R - 5.5, [[-0.92, -0.36], [-0.28, 0.28], [0.36, 0.92]]]]) {
       for (const [k0, k1] of parts) {
         const a0 = mid + k0 * half(r, 2), a1 = mid + k1 * half(r, 2);
-        K.arc(r - 1.3, r + 1.3, a0, a1, soil, 0.035);
+        K.arc(r - 1.3, r + 1.3, a0, a1, soil, 0.035, 4);
         for (const [dr, sd] of [[-0.7, 0], [0, 2], [0.7, 4]]) {
           const n = Math.ceil(((a1 - a0) * r) / 0.95);
           for (let i = 0; i <= n; i++) { const [x, z] = at(a0 + (a1 - a0) * (i / n), r + dr); K.bloom(x, z, i + sd + q); }
@@ -161,7 +162,7 @@ export function plazaGardens({ fixed, solid, cx, cz, matOf, S }) {
     if (south) {
       // a paved terrace by the plaza with tables to sit out at, each under its parasol
       const span = half(r0 + 5, 3) * 0.86;
-      K.arc(r0, r0 + 10.5, mid - span, mid + span, paving, 0.03);
+      K.arc(r0, r0 + 10.5, mid - span, mid + span, paving, 0.03, 3);
       let n = 0;
       for (const r of [r0 + 2.8, r0 + 7.4]) {
         const count = Math.floor((2 * span * r) / 5.2);
@@ -170,7 +171,7 @@ export function plazaGardens({ fixed, solid, cx, cz, matOf, S }) {
     } else {
       // a fountain on the walk, in a little paved round, with flowers about it
       const [x, z] = at(mid, WALK);
-      const round = K.add(new THREE.CircleGeometry(6.2, 28), paving, x, 0.03, z); round.rotation.x = -Math.PI / 2; round.castShadow = false;
+      const round = K.add(flatDisc(6.2, 28), onLayer(paving, 4), x, 0.03, z); round.castShadow = false;
       K.fountain(x, z, 3.1, water);
     }
   }
@@ -230,9 +231,9 @@ export function castleGardens({ fixed, solid, pads, lamps, cx, cz, matOf, S, sto
     hedgeRun(s * xo, zFront, s * xo, zBack);                       // the side
     // ---- the front garden: a walk from its gate, a bed of flowers, clipped trees and a bench
     const xm = s * (way + xo) / 2, zm = (zGate + zFront) / 2;
-    K.flat(xm, zGate + 7, xo - way - 2, 2.4, gravel, 0.02);
-    K.flat(s * (C.x + G / 2), (zGate + 7 + zBase - 6) / 2, 2.6, zGate + 13 - zBase, gravel, 0.022); // and on down the side of the castle, to the great garden
-    K.flat(xm, zm + 5, xo - way - 9, 3, soil, 0.035);
+    K.flat(xm, zGate + 7, xo - way - 2, 2.4, gravel, 0.02, 0, 2);
+    K.flat(s * (C.x + G / 2), (zGate + 7 + zBase - 6) / 2, 2.6, zGate + 13 - zBase, gravel, 0.022, 0, 3); // and on down the side of the castle, to the great garden
+    K.flat(xm, zm + 5, xo - way - 9, 3, soil, 0.035, 0, 4);
     for (const dz of [-0.9, 0, 0.9]) K.flowers(xm - (xo - way - 10) / 2, zm + 5 + dz, xm + (xo - way - 10) / 2, zm + 5 + dz, 0.85, dz * 10 + 9);
     for (const k of [0.25, 0.75]) K.tree(s * (way + (xo - way) * k), zGate + 2.6, 0.9, true, k * 4);
     K.bench(xm, zGate + 4.6, 0);
@@ -247,13 +248,13 @@ export function castleGardens({ fixed, solid, pads, lamps, cx, cz, matOf, S, sto
   // ---- the great garden behind the castle: a fountain where two walks cross, a ring walk round
   // it, a bed of flowers in each quarter, trees along the back, and a summer house
   const zm = (zBase + zBack) / 2 - 1.5, hw = xo - 4, hd = (zBase - zBack) / 2 - 7;
-  K.flat(sx, zm, hw * 2, 2.8, gravel, 0.02);
-  K.flat(sx, zm, 2.8, hd * 2, gravel, 0.022);
-  K.arc(8, 10.6, 0, Math.PI * 2, gravel, 0.024).position.set(sx, HILL.y + 0.024, zm);
+  K.flat(sx, zm, hw * 2, 2.8, gravel, 0.02, 0, 2);
+  K.flat(sx, zm, 2.8, hd * 2, gravel, 0.022, 0, 3);
+  K.arc(8, 10.6, 0, Math.PI * 2, gravel, 0.024, 4).position.set(sx, HILL.y + 0.024, zm);
   K.fountain(sx, zm, 4.2, water);
   for (const qx of [-1, 1]) for (const qz of [-1, 1]) {
     const bx = sx + qx * (hw / 2 + 5), bz = zm + qz * (hd / 2 + 4), bw = hw - 16, bd = hd - 12;
-    K.flat(bx, bz, bw, bd, soil, 0.035);
+    K.flat(bx, bz, bw, bd, soil, 0.035, 0, 5);
     for (let r = -bd / 2 + 0.7; r <= bd / 2 - 0.6; r += 1.4) K.flowers(bx - bw / 2 + 0.6, bz + r, bx + bw / 2 - 0.6, bz + r, 1.25, Math.round(r * 3) + 20);
     // a low box hedge round the bed (to step over)
     for (const [w, d, ox, oz] of [[bw + 1, 0.5, 0, -bd / 2 - 0.3], [bw + 1, 0.5, 0, bd / 2 + 0.3], [0.5, bd + 1, -bw / 2 - 0.3, 0], [0.5, bd + 1, bw / 2 + 0.3, 0]]) K.add(new THREE.BoxGeometry(w, 0.45, d), hedge, bx + ox, 0.225, bz + oz).castShadow = false;
@@ -282,7 +283,7 @@ export function guildTerrace({ fixed, solid, lamps, cx, cz, matOf, S, spot }) {
   const c = Math.cos(spot.rot), s = Math.sin(spot.rot), front = spot.d / 2, deep = 8;
   const at = (lx, lz) => [spot.x + lx * c + (front + lz) * s, spot.z - lx * s + (front + lz) * c];
   const [tx, tz] = at(0, 1.2 + deep / 2);
-  K.flat(tx, tz, spot.w + 4, deep, matOf(S.paving, 0.95), 0.03, spot.rot);
+  K.flat(tx, tz, spot.w + 4, deep, matOf(S.paving, 0.95), 0.03, spot.rot, 3);
   const folk = [];
   [5.6, 9.6, 13.6].forEach((lx, i) => {
     for (const side of [-1, 1]) {
@@ -323,8 +324,8 @@ export function hillCircle({ fixed, solid, lamps, cx, cz, matOf, S }) {
   const K = kit(fixed, solid, cx, cz, HILL.y, matOf, S);
   const paving = matOf(S.paving, 0.95), rock = matOf(S.tones[0][0], 0.95), ember = new THREE.MeshStandardMaterial({ color: '#ff7a2a', emissive: '#ff5a1a', emissiveIntensity: 1.6, roughness: 0.6 });
   const R = 24, hx = HILL.x, hz = HILL.z, top = HILL.r - RAMP_IN;
-  K.flat(hx, hz + (top + R) / 2 + 1, ROAD_HALF * 2, top - R + 4, paving, 0.03);
-  const court = K.add(new THREE.CircleGeometry(R, 40), paving, hx, 0.04, hz); court.rotation.x = -Math.PI / 2; court.castShadow = false;
+  K.flat(hx, hz + (top + R) / 2 + 1, ROAD_HALF * 2, top - R + 4, paving, 0.03, 0, 3);
+  const court = K.add(flatDisc(R, 40), onLayer(paving, 4), hx, 0.04, hz); court.castShadow = false;
   for (let k = 0; k < 12; k++) {
     const a = ((k + 0.5) / 12) * Math.PI * 2, x = hx + Math.sin(a) * (R - 3), z = hz + Math.cos(a) * (R - 3), h = 4.6 + (k % 3) * 0.7;
     K.add(new THREE.BoxGeometry(1.5, h, 0.9), rock, x, h / 2, z, a + (k % 2 ? 0.12 : -0.1));
@@ -380,7 +381,7 @@ export function dumpBleak({ fixed, solid, cx, cz, matOf, S, placeId }) {
     const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0), x = Math.sin(a) * r, z = Math.cos(a) * r, kind = i % 5;
     if (!clear(x, z, kind === 4 ? 0.6 : 2)) continue;
     if (kind < 2) K.tree(x, z, 0.9 + rnd() * 0.5, false, i);
-    else if (kind < 4) { const p = K.add(new THREE.CircleGeometry(1.2 + rnd() * 1.8, 12), mud, x, 0.028, z); p.rotation.x = -Math.PI / 2; p.scale.set(1, 0.6 + rnd() * 0.5, 1); p.rotation.z = rnd() * 3; p.castShadow = false; }
+    else if (kind < 4) { const p = K.add(flatDisc(1.2 + rnd() * 1.8, 12), onLayer(mud, 2), x, 0.028, z); p.scale.set(1, 1, 0.6 + rnd() * 0.5); p.rotation.y = rnd() * 3; p.castShadow = false; }
     else if (fires.length < 14) {
       K.add(GEO.barrel, rust, x, 0.45, z);
       const glow = K.add(new THREE.CircleGeometry(0.3, 10), ember, x, 0.91, z); glow.rotation.x = -Math.PI / 2; glow.castShadow = false;

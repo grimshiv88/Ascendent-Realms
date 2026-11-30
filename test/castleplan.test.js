@@ -42,8 +42,8 @@ test('the zones: ward, hall, court, throne, and the Crown Room on the third floo
   assert.equal(P.zoneAt(0, 5, 0), 'hall');
   assert.equal(P.zoneAt(0, 45, 0), 'court');
   assert.equal(P.zoneAt(0, 70, 0), 'throne');
-  assert.equal(P.zoneAt(98, 17, P.TOP_Y), 'crown');
-  assert.ok(near(P.standAt(98, 17, P.TOP_Y + 0.5), P.TOP_Y));
+  assert.equal(P.zoneAt(105, 17, P.TOP_Y), 'crown');
+  assert.ok(near(P.standAt(105, 17, P.TOP_Y + 0.5), P.TOP_Y));
   assert.equal(P.zoneAt(P.TRAIN_RING.x, P.TRAIN_RING.z, 0), 'training');
 });
 
@@ -61,4 +61,30 @@ test('the Training Hall takes any level from 1 to the top', () => {
   assert.equal(P.trainLevel(99999), P.TRAIN_MAX_LEVEL);
   assert.equal(P.trainLevel('abc'), 1);
   assert.ok(P.TRAIN_KINDS.length >= 3);
+});
+
+test('the Long Halls join the wings round the back of the castle, on both floors', () => {
+  const [east, west, cross] = P.LONG_HALLS;
+  // the loop, a step at a time: out of the east hallway, up the East Long Hall, along the Cross
+  // Hall behind the Throne Hall, down the West Long Hall and into the west hallway
+  const xe = (east.x0 + east.x1) / 2, xw = (west.x0 + west.x1) / 2, zc = (cross.z0 + cross.z1) / 2;
+  const path = [];
+  for (let x = P.HALL.x1 + 2; x < xe; x += 0.5) path.push([x, 17]);
+  for (let z = 17; z < zc; z += 0.5) path.push([xe, z]);
+  for (let x = xe; x > xw; x -= 0.5) path.push([x, zc]);
+  for (let z = zc; z > 17; z -= 0.5) path.push([xw, z]);
+  for (let x = xw; x < -P.HALL.x1 - 2; x += 0.5) path.push([x, 17]);
+  for (const y of [0, P.UP_Y]) for (const [x, z] of path) {
+    assert.ok(P.walkable(x, z), `(${x}, ${z}) can be walked`);
+    assert.ok(near(P.standAt(x, z, y + 0.2), y), `(${x}, ${z}) holds you on floor ${y}`);
+  }
+  assert.equal(P.zoneAt(xe, 50, 0), 'long0');
+  assert.equal(P.zoneAt(0, zc, P.UP_Y), 'long1');
+  assert.ok(P.seesArea('east0', 'long0') && P.seesArea('long1', 'west1'));
+  assert.ok(near(P.roofAt(xe, 50, P.UP_Y), P.UP_Y + P.WING.h[1]));
+  // the stairs to the third floor go up from the far side of the upper East Long Hall
+  assert.ok(P.TOP_STAIR.x0 >= east.x1);
+  assert.ok(P.standAt(P.TOP_STAIR.x0 + 3, 17, P.UP_Y + 0.4) > P.UP_Y);
+  // the camera has the whole hallway behind you where it meets the Long Hall
+  assert.ok(P.camBox(xe, 17, 0).x0 < P.HALL.x1 + 2 && P.camBox(xe, 50, 0).z1 > 80);
 });

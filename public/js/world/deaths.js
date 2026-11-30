@@ -7,6 +7,7 @@
 // A wreck that is left lies where it fell till someone strips it for materials (E) or it falls apart.
 // Lighter blows can take a hand or a forearm off without ending it (maim).
 import * as THREE from 'three';
+import { setLayer } from './depthlayer.js';
 
 // Torn skin, spilt oil and cut-off hands are for players 14 and over (data/birthdate.mjs GORE_AGE):
 // for younger ones none of them is ever made, and wrecks just fall.
@@ -255,7 +256,7 @@ function decal(mesh, point, n, down, size, tex, turn = 0) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, setLayer(new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.6, side: THREE.DoubleSide }), 3));
   m.userData.wound = true;
   m.renderOrder = 2;
   mesh.add(m);

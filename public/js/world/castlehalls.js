@@ -4,6 +4,7 @@
 // wing, the Inner Court where the royal family trains, the Throne Hall, and up on the third floor
 // the Crown Room. Everything still is joined into a few meshes afterwards (see interiors.js).
 import * as THREE from 'three';
+import { onLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { ITEMS } from '../data/items.mjs';
 import { CASTLE_ROOMS } from '../data/interiors.mjs';
 import * as P from '../data/castleplan.mjs';
@@ -92,10 +93,9 @@ export function buildCastleHalls(k) {
   // ---------- small pieces ----------
   // a flat floor (tiles `tile` metres across, if it is the marble)
   function flat(x0, x1, z0, z1, y, m) {
-    const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+    const geo = flatPlane(x1 - x0, z1 - z0);
     if (m === marble) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * (x1 - x0)) / 3, (uv.getY(i) * (z1 - z0)) / 3); }
-    const f = new THREE.Mesh(geo, m);
-    f.rotation.x = -Math.PI / 2;
+    const f = new THREE.Mesh(geo, onLayer(m, 1)); // (over the hall's stone floor: depthlayer.js)
     f.position.set((x0 + x1) / 2, y + 0.012, (z0 + z1) / 2);
     add(f);
   }
@@ -176,7 +176,7 @@ export function buildCastleHalls(k) {
     lamp(x + Math.sin(ry) * 1.2, y + 1, z + Math.cos(ry) * 1.2, 12, 10, true);
     block(x - Math.cos(ry) * 0.8, z + Math.sin(ry) * 0.8, 0.7, y, 2); block(x + Math.cos(ry) * 0.8, z - Math.sin(ry) * 0.8, 0.7, y, 2);
   }
-  const rug = (x, y, z, w, d, m = red) => { box(w + 0.3, 0.02, d + 0.3, gold, x, y, z); box(w, 0.035, d, m, x, y, z); };
+  const rug = (x, y, z, w, d, m = red) => { box(w + 0.3, 0.02, d + 0.3, onLayer(gold, 2), x, y, z); box(w, 0.035, d, onLayer(m, 3), x, y, z); }; // (over the floor, layer 1)
   // the castle's people (built when you can see where they stand)
   const GUARD = { weapon: ITEMS.iron_spear, head: ITEMS.knight_helm, body: ITEMS.knight_plate };
   const KNIGHT = { weapon: ITEMS.knight_blade, body: ITEMS.knight_plate };
@@ -339,7 +339,7 @@ export function buildCastleHalls(k) {
       box(0.6, 0.45, 3, white, s * 15.2, 0, mid - 6); block(s * 15.2, mid - 6.8, 0.45, 0, 0.6); block(s * 15.2, mid - 5.2, 0.45, 0, 0.6);
       for (const dz of [-0.7, 0.7]) k.seats.push({ x: OX + s * 15.2, z: OZ + mid - 6 + dz, y: 0, heading: -s * Math.PI / 2 });
     }
-    const ring = new THREE.Mesh(new THREE.CircleGeometry(6, 40), sand); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.03, mid); add(ring);
+    const ring = new THREE.Mesh(flatDisc(6, 40), onLayer(sand, 2)); ring.position.set(0, 0.03, mid); add(ring);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(6, 0.1, 6, 40), white); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.06, mid); add(rim);
     plaque('Royal Training Ring', 0, 5.2, C.z0 + 0.2, 0, 4.6);
     chandelier(0, 11.5, mid, 2.4, 90, 50);
@@ -395,7 +395,7 @@ export function buildCastleHalls(k) {
     servants(r, y, cx, cz) { table(cx - 2.5, cz, y, 0.9, 4); for (const dx of [2.2, 4.4]) bed(cx + dx, y, r.z0 + 2.1, navy); hearth(cx - 3, y, r.z0 + 0.5, 0); },
     training(r, y) {
       const R = P.TRAIN_RING;
-      const ring = new THREE.Mesh(new THREE.CircleGeometry(R.r, 36), sand); ring.rotation.x = -Math.PI / 2; ring.position.set(R.x, y + 0.03, R.z); add(ring);
+      const ring = new THREE.Mesh(flatDisc(R.r, 36), onLayer(sand, 2)); ring.position.set(R.x, y + 0.03, R.z); add(ring);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(R.r, 0.09, 6, 36), red); rim.rotation.x = Math.PI / 2; rim.position.set(R.x, y + 0.06, R.z); add(rim);
       for (const dx of [-10.5, -8.6]) dummy(r.x0 + 13.33 + dx + 0.6, y, r.z1 - 1.4);
       weaponRack(r.x0 + 4, y, r.z1 - 0.4, Math.PI); weaponRack(r.x0 + 0.4, y, (r.z0 + r.z1) / 2, Math.PI / 2);
@@ -432,9 +432,8 @@ export function buildCastleHalls(k) {
     flat(xa, xb, WING.z0, WING.z1, y, f ? parquet : marble);
     box(WING.len - 1, 0.03, 2.6, s > 0 ? red : navy, (xa + xb) / 2, y, (WING.z0 + WING.z1) / 2);
     ceiling(xa, xb, WING.z0, WING.z1, y + ch);
-    // the hallway's end (upstairs in the east it runs on to the stairs to the third floor)
-    const end = s > 0 ? xb : xa;
-    if (!(s > 0 && f)) { wall(end, WING.z0, end, WING.z1, y, ch); windowAt(2, 3, end, y + 3.4, 17, -s * Math.PI / 2); }
+    // (the hallway's end is open: it runs on into the Long Hall)
+    for (const z of [WING.z0 + 0.2, WING.z1 - 0.2]) box(0.5, ch, 0.36, gold, s > 0 ? xb : xa, y, z);
     for (const row of ['n', 's']) {
       const z = row === 'n' ? WING.z1 : WING.z0, mine = here.filter((r) => r.row === row);
       wall(xa, z, xb, z, y, ch, mine.map((r) => [r.door.x - 0.8 - xa, r.door.x + 0.8 - xa]));
@@ -461,6 +460,50 @@ export function buildCastleHalls(k) {
     portrait(s + f + 2, 1.5, xa + WING.len / 2 - 3.3, y + 3.2, WING.z0 + 0.2, 0); portrait(s + f + 4, 1.5, xa + WING.len / 2 + 3.3, y + 3.2, WING.z1 - 0.2, Math.PI);
   }
 
+  // ================= the Long Halls: round the back of the castle, joining the two wings =================
+  {
+    const [E, , X] = P.LONG_HALLS, xi = E.x0, xo = E.x1, zs = E.z0, zb = X.z0, zn = X.z1, zc = (zb + zn) / 2, rooms = WING.z1 + WING.depth;
+    for (const f of [0, 1]) {
+      const y = f ? UP_Y : 0, ch = WING.h[f], floor = f ? parquet : marble, area = `long${f}`;
+      // the Cross Hall, behind the Throne Hall
+      flat(-xo, xo, zb, zn, y, floor); ceiling(-xo, xo, zb, zn, y + ch);
+      box(2 * xo - 1, 0.03, 2.6, red, 0, y, zc);
+      wall(-xo, zn, xo, zn, y, ch);
+      for (const x of [-56, -40, -24, -8, 8, 24, 40, 56]) windowAt(2, 3, x, y + 3.4, zn, Math.PI);
+      for (const x of [-67.5, -45, -22.5, 0, 22.5, 45, 67.5]) lamp(x, y + ch - 0.9, zc, 26, 20);
+      plaque('Cross Hall', 0, y + 4.7, zn - 0.18, Math.PI, 3);
+      portrait(f, 2.4, 0, y + 3.5, zb + 0.2, 0);
+      for (const dx of [-3, 3]) (f ? armourStand : guard)(dx, y, zb + 0.9, 0, f ? gold : area);
+      for (const s of [1, -1]) {
+        // a Long Hall from the end of the wing's hallway to the Cross Hall (upstairs in the east
+        // the stairs to the third floor go up from its end)
+        const a = s > 0 ? xi : -xo, b = a + xo - xi, xm = (a + b) / 2, stairs = s > 0 && f;
+        flat(a, b, zs, zb, y, floor); ceiling(a, b, zs, zb, y + ch);
+        box(2.6, 0.03, zc - 1.3 - zs - 0.5, s > 0 ? red : navy, xm, y, (zs + 0.5 + zc - 1.3) / 2);
+        wall(s * xo, stairs ? WING.z1 : zs, s * xo, zn, y, ch);
+        wall(a, zs, b, zs, y, ch);
+        // its inner wall: over the end wall of the wing's last room, then on to the Cross Hall,
+        // and the Cross Hall's own as far as the Throne Hall's back wall
+        box(0.3, ch - WING.roomH, WING.depth, ivory, s * xi, y + WING.roomH, WING.z1 + WING.depth / 2);
+        wall(s * xi, rooms, s * xi, zb, y, ch);
+        wall(s * xi, zb, s * THRONE.x1, zb, y, ch);
+        if (!stairs) plaque(s > 0 ? 'East Long Hall' : 'West Long Hall', s * (xo - 0.18), y + 4.5, 17, -s * Math.PI / 2, 3.6);
+        for (const z of [30, 42, 54, 66, 78]) windowAt(2, 3, s * xo, y + 3.4, z, -s * Math.PI / 2);
+        for (const z of [17, 34, 50, 66, 80]) lamp(xm, y + ch - 0.9, z, 26, 20);
+        for (const [i, z] of [44, 60, 76].entries()) portrait(i + f + (s > 0 ? 1 : 3), 1.5, s * (xi + 0.2), y + 3.2, z, s * Math.PI / 2);
+        for (const z of [38, 52, 68]) {
+          if (!f) { armourStand(s * (xi + 0.8), y, z, s * Math.PI / 2); continue; }
+          box(0.6, 0.45, 3, white, s * (xi + 0.7), y, z); block(s * (xi + 0.7), z - 0.8, 0.45, y, 0.6); block(s * (xi + 0.7), z + 0.8, 0.45, y, 0.6);
+          for (const dz of [-0.7, 0.7]) k.seats.push({ x: OX + s * (xi + 0.7), z: OZ + z + dz, y, heading: s * Math.PI / 2 });
+        }
+        for (const x of [24, 40, 56]) banner(s * x, y + 1.4, zb + 0.2, 0, 3.4, x === 40 ? navy : red);
+      }
+    }
+    // over the stairs' mouth: the stairwell is taller than the hall it opens from
+    box(0.3, TOP_Y + TOP_HALL.h - UP_Y - WING.h[1], WING.z1 - WING.z0, ivory, xo, UP_Y + WING.h[1], (WING.z0 + WING.z1) / 2);
+    maid(-30, UP_Y, zc + 1.6, Math.PI, 'long1');
+  }
+
   // ================= the third floor: the stairs, a hall, and the Crown Room =================
   {
     const S = TOP_STAIR, sd = (S.x1 - S.x0) / S.steps, zc = (S.z0 + S.z1) / 2, wide = S.z1 - S.z0;
@@ -475,8 +518,8 @@ export function buildCastleHalls(k) {
     wall(H.x0, H.z0, H.x1, H.z0, UP_Y, tall); wall(H.x0, H.z1, H.x1, H.z1, UP_Y, tall);
     ceiling(H.x0, H.x1, H.z0, H.z1, TOP_Y + H.h);
     plaque('To the Crown Room', H.x0 + 0.4, UP_Y + 4.6, H.z1 - 0.18, Math.PI, 3.6);
-    portrait(4, 1.5, 80, TOP_Y + 3.2, H.z0 + 0.2, 0); portrait(2, 1.5, 84, TOP_Y + 3.2, H.z1 - 0.2, Math.PI);
-    lamp(70, TOP_Y + 3.4, zc, 26, 22); lamp(84, TOP_Y + 4.8, zc, 26, 20);
+    portrait(4, 1.5, H.x0 + 16, TOP_Y + 3.2, H.z0 + 0.2, 0); portrait(2, 1.5, H.x0 + 20, TOP_Y + 3.2, H.z1 - 0.2, Math.PI);
+    lamp(H.x0 + 6, TOP_Y + 3.4, zc, 26, 22); lamp(H.x0 + 20, TOP_Y + 4.8, zc, 26, 20);
     // the Crown Room: the Emperor's seat on its dais behind a great desk, where the realm is ruled
     flat(C.x0, C.x1, C.z0, C.z1, TOP_Y, marble);
     ceiling(C.x0, C.x1, C.z0, C.z1, TOP_Y + C.h);
@@ -485,16 +528,16 @@ export function buildCastleHalls(k) {
     for (const z of [C.door.z - 1.3, C.door.z + 1.3]) box(0.5, 3.4, 0.3, gold, C.x0, TOP_Y, z);
     box(0.5, 0.3, 3.2, gold, C.x0, TOP_Y + 3.4, C.door.z);
     plaque('Crown Room', C.x0 - 0.18, TOP_Y + 4.4, C.door.z, -Math.PI / 2, 3.2);
-    rug(98, TOP_Y + 0.005, 17, 12, 4);
-    box(4, 0.3, 6, white, 103.4, TOP_Y, 17); box(1.6, 0.7, 1.6, gold, 103.8, TOP_Y + 0.3, 17); box(0.3, 3.6, 1.8, gold, 104.7, TOP_Y + 0.3, 17); box(0.1, 2.4, 1.2, red, 104.52, TOP_Y + 1, 17);
-    for (const dz of [-2, 0, 2]) block(104, 17 + dz, 1.2, TOP_Y, 2);
-    box(1.3, 0.95, 3.6, darkWood, 100.6, TOP_Y, 17); box(1.5, 0.08, 3.8, gold, 100.6, TOP_Y + 0.95, 17); box(0.6, 0.04, 0.8, linen, 100.6, TOP_Y + 1.03, 16.4);
-    for (const dz of [-1.2, 0, 1.2]) block(100.6, 17 + dz, 0.8, TOP_Y, 1.1);
-    k.spots.push({ x: OX + 99, z: OZ + 17, y: TOP_Y, event: 'crown', r: 2.2 });
+    rug(C.x0 + 8, TOP_Y + 0.005, 17, 12, 4);
+    box(4, 0.3, 6, white, C.x0 + 13.4, TOP_Y, 17); box(1.6, 0.7, 1.6, gold, C.x0 + 13.8, TOP_Y + 0.3, 17); box(0.3, 3.6, 1.8, gold, C.x0 + 14.7, TOP_Y + 0.3, 17); box(0.1, 2.4, 1.2, red, C.x0 + 14.52, TOP_Y + 1, 17);
+    for (const dz of [-2, 0, 2]) block(C.x0 + 14, 17 + dz, 1.2, TOP_Y, 2);
+    box(1.3, 0.95, 3.6, darkWood, C.x0 + 10.6, TOP_Y, 17); box(1.5, 0.08, 3.8, gold, C.x0 + 10.6, TOP_Y + 0.95, 17); box(0.6, 0.04, 0.8, linen, C.x0 + 10.6, TOP_Y + 1.03, 16.4);
+    for (const dz of [-1.2, 0, 1.2]) block(C.x0 + 10.6, 17 + dz, 0.8, TOP_Y, 1.1);
+    k.spots.push({ x: OX + C.x0 + 9, z: OZ + 17, y: TOP_Y, event: 'crown', r: 2.2 });
     for (const z of [12, 22]) windowAt(2, 3.6, C.x1, TOP_Y + 3.6, z, -Math.PI / 2);
     portrait(0, 2, C.x1 - 0.2, TOP_Y + 4.6, 17, -Math.PI / 2);
-    bookcase(94, TOP_Y, C.z0 + 0.45, 0); bookcase(98, TOP_Y, C.z0 + 0.45, 0); banner(94, TOP_Y + 1.6, C.z1 - 0.2, Math.PI, 4); banner(99, TOP_Y + 1.6, C.z1 - 0.2, Math.PI, 4, navy);
-    chandelier(97, TOP_Y + 5.2, 17, 1.4, 60, 30);
+    bookcase(C.x0 + 4, TOP_Y, C.z0 + 0.45, 0); bookcase(C.x0 + 8, TOP_Y, C.z0 + 0.45, 0); banner(C.x0 + 4, TOP_Y + 1.6, C.z1 - 0.2, Math.PI, 4); banner(C.x0 + 9, TOP_Y + 1.6, C.z1 - 0.2, Math.PI, 4, navy);
+    chandelier(C.x0 + 7, TOP_Y + 5.2, 17, 1.4, 60, 30);
     for (const dz of [-2.4, 2.4]) guard(C.x0 - 1, TOP_Y, C.door.z + dz, -Math.PI / 2, 'crown', 'Crown Guard');
   }
 }

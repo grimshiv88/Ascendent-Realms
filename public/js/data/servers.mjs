@@ -2,8 +2,8 @@
 // and Kings. Only the game's owner makes servers (Admin Board → Servers); players never do.
 // A new player picks one (from the list, by its code, or "Join any server") when signing up, and stays
 // on it: the account can't move to another server afterwards.
-// The list is ordered Continent → Region → Server, so players find one close to them (a close server
-// answers faster). Shared by the game and the server.
+// Servers are kept by Continent → Region → Server, so "Join any server" can find one close to the
+// player (a close server answers faster). Shared by the game and the server.
 
 export const CONTINENTS = [
   ['asia', 'Asia'],
@@ -78,23 +78,6 @@ export function continentOfZone(zone) {
   if (area === 'Australia' || area === 'Pacific') return 'oceania';
   if (area === 'America') return SOUTH.some((s) => place.startsWith(s)) ? 'south-america' : 'north-america';
   return null;
-}
-
-// The list as the picker shows it: [{ continent, name, regions: [{ region, servers: [...] }] }]
-export function grouped(list) {
-  const out = [];
-  for (const [id, name] of CONTINENTS) {
-    const mine = list.filter((s) => s.continent === id);
-    if (!mine.length) continue;
-    const regions = [];
-    for (const s of mine.sort((a, b) => a.sort - b.sort || a.code.localeCompare(b.code))) {
-      let r = regions.find((x) => x.region === s.region);
-      if (!r) regions.push(r = { region: s.region, servers: [] });
-      r.servers.push(s);
-    }
-    out.push({ continent: id, name, regions });
-  }
-  return out;
 }
 
 // "Gulf 1 · GULF-1 · Middle East, Asia"

@@ -766,23 +766,42 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let airborne = false;
   let fallFrom = 0; // the height a fall started from
   let depth = null; // { cave, built, back, leftExit } while you're underground
-  // Underground a monster's tag shows only when it is close and in plain sight: never through rock,
-  // round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
-  // (Checked a few times a second per monster, not every frame.)
+  // A monster's tag shows only when it is in plain sight. Underground: close, and never through
+  // rock, round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
+  // Above ground: no hill and no wall, roof or tower between the camera and it. (Tags are drawn over
+  // everything, so without this they showed through walls.) Checked a few times a second per
+  // monster, not every frame.
   const CAVE_TAG_RANGE = 28;
-  const caveSight = new WeakMap(); // sprite -> { at, ok }
-  function caveTags(list, t) {
+  const tagSight = new WeakMap(); // sprite -> { at, ok }
+  const sightDir = new THREE.Vector3(), sightTo = new THREE.Vector3();
+  // nothing solid on the line from the camera to `at` (hills, and the big pieces of buildings)
+  function inSight(at) {
+    const c = camera.position, len = c.distanceTo(at);
+    if (len < 1) return true;
+    for (let i = 1; i < 8; i++) {
+      sightTo.lerpVectors(c, at, i / 8);
+      if (surfaceAt(sightTo.x, sightTo.z) > sightTo.y + 0.3) return false;
+    }
+    sightDir.subVectors(at, c).divideScalar(len);
+    return castCam(c, sightDir, len) >= len - 0.6;
+  }
+  function seenTags(list, t) {
     const out = [];
     for (const g of list) {
       const p = g.sprite.position;
-      if (Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
-      let c = caveSight.get(g.sprite);
-      if (!c) caveSight.set(g.sprite, (c = { at: -1, ok: false }));
-      if (t - c.at > 0.25) { c.at = t; c.ok = depth.built.sees(pos.x, pos.z, p.x, p.z); }
+      if (depth && Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
+      let c = tagSight.get(g.sprite);
+      if (!c) tagSight.set(g.sprite, (c = { at: t - Math.random() * 0.25, ok: false, first: true })); // (spread out over the frames)
+      if (c.first || t - c.at > 0.25) {
+        c.at = t; c.first = false;
+        c.ok = depth ? depth.built.sees(pos.x, pos.z, p.x, p.z) : inside ? true : inSight(p);
+      }
       if (c.ok) out.push(g);
+      else g.sprite.visible = false, hiddenTags.push(g.sprite); // (back on after the frame: the game owns `visible`)
     }
     return out;
   }
+  const hiddenTags = [];
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
@@ -948,10 +967,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   floatLayer.className = 'floaters';
   canvas.parentElement.appendChild(floatLayer);
   const floaters = [];
+  // The words are drawn over the picture, so the land can't hide them: a blow far off, or behind a
+  // hill, would print a number over empty grass. Only what you could see happen gets its words.
+  const FLOAT_FAR = 90;
+  function seenFrom(at) {
+    const c = camera.position, d = c.distanceTo(at);
+    if (d > FLOAT_FAR) return false;
+    if (d < 4 || inside) return true;
+    return depth ? depth.built.sees(pos.x, pos.z, at.x, at.z) : inSight(at); // (no hill, wall or rock in the way)
+  }
+  // big numbers short and readable: 2201970 is 2.2M, 48250 is 48.3K
+  const shortNum = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : `${+(n / 1e3).toFixed(1)}K`);
   function floatText(text, at, kind = '') {
+    if (!seenFrom(at)) return;
     const el = document.createElement('div');
     el.className = `floater ${kind}`;
-    el.textContent = text;
+    el.textContent = String(text).replace(/\d{5,}/g, (d) => shortNum(+d));
     floatLayer.appendChild(el);
     // (numbers pop in and drift a little to one side, so several blows don't print over each other)
     const num = kind === 'dmg' || kind === 'crit' || kind === 'hurt';
@@ -2597,9 +2628,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return null;
   }
-  // The use key: whatever is in front of you; with nothing there it swings your weapon instead
-  // (on a dragon's back, holding it breathes fire, see the loop). code: the key pressed (null: the
-  // on-screen prompt was tapped, which does whatever it shows)
+  // The use key: whatever is in front of you; with nothing there it does nothing (only the Attack
+  // key, a click or the fist button swing your weapon). code: the key pressed (null: the on-screen
+  // prompt was tapped, which does whatever it shows)
   function interact(code = null) {
     if (!game || dead || riding?.flyer()) return;
     const pad = isPad(code), main = !code || keyIs(code, 'interact');
@@ -2609,8 +2640,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const use = useHere(ok);
     if (use) use[1]();
     else if (inside) { if (main) useIndoors(); } // (says where to go)
-    else if (!depth && ok('use_animal') && offerMeat()) return;
-    else if (main && !sitting && !resting()) attack();
+    else if (!depth && ok('use_animal')) offerMeat();
   }
 
   // ---------- the Potion-Maker a Businessman hires: walks a few steps behind you ----------
@@ -4156,7 +4186,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'tent') pitchTent();
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
-    else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
+    else if (!e.repeat && (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part)))) interact(e.code); // (holding it down uses once)
     // the Mount key, the same for every mount: call the chosen one, get on beside it, get off (in the air, land)
     if (act === 'mount' && !e.repeat && game && riding && !windowOpen?.()) {
       if (sailing.aboard) stepOff();
@@ -4433,7 +4463,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (a solid that starts overhead, like the stone over a doorway or a spire above a hall, is not in the way down here)
     if (e.y != null && !e.camOnly && py < base - 0.5) return false;
     if (e.camOnly) return py > base - 0.2 && Math.hypot(px - e.x, pz - e.z) < e.r;
-    return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1.2 : 4), 3.5);
+    // (a wall only when the line is really in it: counted a fifth wider, walking along a wall an
+    // arm's length off pulled the camera right in behind your head, and a step sideways let it out again)
+    return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1 : 4), 3.5);
   };
   let swimming = false;
   // Diving: while you swim, the Dive key (Run, until you choose one) takes you under and Jump brings
@@ -5038,7 +5070,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // on a dragon's back: it breathes at the dot while you hold the button, and stops when you let go
     if (riding?.flyer() && !dead && game) {
       breathTap = Math.max(0, breathTap - dt);
-      const want = (mouseHeld || held('attack') || held('interact') || breathTap > 0) && !windowOpen?.();
+      const want = (mouseHeld || held('attack') || breathTap > 0) && !windowOpen?.();
       if (want && sheathed) { sayPutAway(); stopDragonBreath(); }
       else if (want) dragonBreath(dt);
       else if (breathing) stopDragonBreath();
@@ -5338,7 +5370,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, canvas.clientWidth, canvas.clientHeight, depth ? caveTags(creatures.tags(), t) : creatures.tags());
+    placeTags(camera, canvas.clientWidth, canvas.clientHeight, seenTags(creatures.tags(), t));
     const outdoors = !depth && !inside;
     if (outdoors) {
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
@@ -5353,6 +5385,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
     restoreTags();
+    for (const sp of hiddenTags) sp.visible = true;
+    hiddenTags.length = 0;
 
     // floating text rises and fades
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -5991,6 +6025,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hold(why, on) {
       if (on === stoppedFor.has(why)) return;
       if (on) stoppedFor.add(why); else stoppedFor.delete(why);
+      if (on) { for (const f of floaters) f.el.remove(); floaters.length = 0; } // (no numbers left hanging over a stopped world)
       if (why === 'prayer' && on) prayerSafeNow(true); // (and it stays on after, until you move)
       keys.clear();
     },

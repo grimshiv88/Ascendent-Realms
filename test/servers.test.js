@@ -44,12 +44,6 @@ test('"Join any server" picks the emptiest open server, in the player\'s contine
   assert.equal(S.continentOfZone('America/New_York'), 'north-america');
 });
 
-test('the list is grouped by continent, then region', () => {
-  const g = S.grouped([{ ...base, code: 'EU-1', continent: 'europe', region: 'West' }, base, { ...base, code: 'GULF-2' }]);
-  assert.deepEqual(g.map((c) => c.continent), ['asia', 'europe']);
-  assert.deepEqual(g[0].regions[0].servers.map((s) => s.code), ['GULF-1', 'GULF-2']);
-});
-
 test('the link reaches a hub in the same process', async () => {
   const link = require('../server/live/link');
   assert.equal(link.on, false);

@@ -4,6 +4,7 @@
 // the door. Each house is built from a seed, so the houses in a row all differ a little but a
 // house always looks the same. The front faces +z; the middle of the ground floor is (0, 0, 0).
 import * as THREE from 'three';
+import { onLayer, flatPlane, flatDisc } from './depthlayer.js';
 
 // ---------- textures, drawn in code ----------
 
@@ -429,10 +430,13 @@ export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e
     // long banners down the front, either side of the door, each with a gold stripe and point
     for (const bx of [-1, 1].map((k) => k * Math.min(w / 2 - 1.2, doorW ? dw / 2 + 1.7 : 3.4))) {
       const bh = Math.max(3, FH * floors - 2.2), by = PL + FH * floors - 0.7 - bh / 2;
-      box(FF, 1.1, bh, 0.05, mat('plain', accent), bx, by, 0.12);
-      box(FF, 0.16, bh, 0.06, mat('plain', '#d8b040'), bx, by, 0.13);
-      box(FF, 0.78, 0.78, 0.05, mat('plain', accent), bx, by - bh / 2, 0.12, [0, 0, Math.PI / 4]);
-      box(FF, 1.4, 0.08, 0.08, mat('plain', '#2a2622'), bx, by + bh / 2 + 0.05, 0.16);
+      // (they hang clear of the upper floors, which jut out over the ground floor on a thick beam:
+      // hung flat on the ground floor's wall, the beam and its brackets came through the cloth)
+      const bz = (floors > 1 ? jetty + 0.06 : 0) + 0.12;
+      box(FF, 1.1, bh, 0.05, mat('plain', accent), bx, by, bz);
+      box(FF, 0.16, bh, 0.06, mat('plain', '#d8b040'), bx, by, bz + 0.01);
+      box(FF, 0.78, 0.78, 0.05, mat('plain', accent), bx, by - bh / 2, bz, [0, 0, Math.PI / 4]);
+      box(FF, 1.4, 0.08, 0.08, mat('plain', '#2a2622'), bx, by + bh / 2 + 0.05, bz + 0.04);
     }
   } else if (style === 'academy' || style === 'manor') {
     // a porch of pale columns under a triangular pediment, in front of the door (a manor's too)
@@ -611,10 +615,11 @@ export function buildShack({ w, d, seed = 1, doorX = 0, size = 1 }) {
 }
 
 // any flat geometry (a strip of road, a ring) paved in cobbles of this colour, layered like paved()
+// (drawn on its layer too, so it never flickers with the ground or a lower layer: depthlayer.js)
 export function pavedGeometry(geo, color, layer = 0) {
   project(geo, TEX_SIZE.cobble);
   geo.translate(0, layer * LAYER_LIFT, 0);
-  const m = new THREE.Mesh(geo, mat('cobble', color));
+  const m = new THREE.Mesh(geo, onLayer(mat('cobble', color), Math.max(1, layer)));
   m.receiveShadow = true;
   return m;
 }
@@ -633,9 +638,7 @@ export const LAYER_LIFT = 0.006;
 
 // a flat paved street or square of w × d (x, z), lying on y = 0 (lifted by its layer), in cobbles of this colour.
 export function paved(w, d, color, round = false, layer = 0) {
-  const geo = round ? new THREE.CircleGeometry(w, 64) : new THREE.PlaneGeometry(w, d);
-  geo.rotateX(-Math.PI / 2);
-  return pavedGeometry(geo, color, layer);
+  return pavedGeometry(round ? flatDisc(w, 64) : flatPlane(w, d), color, layer);
 }
 
 // A square stone tower with an open belfry and a steep pointed roof, its foot at (0, 0, 0)
