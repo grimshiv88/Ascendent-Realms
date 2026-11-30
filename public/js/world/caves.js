@@ -41,7 +41,7 @@ export function buildCave(place) {
 
   // boulders piled around the outside so it reads as a rocky hill, and an arch over the entrance
   const boulder = new THREE.IcosahedronGeometry(1, 1);
-  const lumps = []; // [x, z, r] of everything solid besides the walls (local)
+  const lumps = []; // [x, z, r, top] of everything solid besides the walls (local), as high as drawn
   for (let i = 0; i < 14; i++) {
     const a = OPENING / 2 + 0.25 + (i / 14) * (Math.PI * 2 - OPENING - 0.5);
     const b = new THREE.Mesh(boulder, rockMat);
@@ -51,7 +51,7 @@ export function buildCave(place) {
     b.rotation.set(i, i * 2, i * 3);
     b.castShadow = true;
     g.add(b);
-    lumps.push([-Math.cos(a) * (R + 1 + s * 0.4), Math.sin(a) * (R + 1 + s * 0.4), s * 0.6]); // (kept out of the dome inside)
+    lumps.push([-Math.cos(a) * (R + 1 + s * 0.4), Math.sin(a) * (R + 1 + s * 0.4), s * 0.6, s * 1.1]); // (kept out of the dome inside)
   }
   // a short rock tunnel through the doorway, with an arch round its outer end
   const DOOR_IN = -Math.sqrt(R * R - (DOOR_H / 0.62) ** 2) + 0.8, DOOR_OUT = -R - 1.5;
@@ -68,7 +68,7 @@ export function buildCave(place) {
   arch.castShadow = true;
   g.add(arch);
   // the arch's feet, each side of the way in
-  for (const side of [-1, 1]) lumps.push([arch.position.x, side * (DOOR_W + 0.6), 1.5]);
+  for (const side of [-1, 1]) lumps.push([arch.position.x, side * (DOOR_W + 0.6), 1.5, DOOR_H + 1.3]);
   // a Ruined Dungeon: an old stone gate stands before the way in, its pillars cracked, braziers
   // still burning either side, and fallen blocks lying about
   if (place.ruin) {
@@ -87,7 +87,7 @@ export function buildCave(place) {
       flame.position.set(gx - 1.6, 2.4, side * (half + 0.4)); g.add(flame);
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.3, 6), stone);
       leg.position.set(gx - 1.6, 0.65, side * (half + 0.4)); g.add(leg);
-      lumps.push([gx, side * half, 1.1], [gx - 1.6, side * (half + 0.4), 0.7]);
+      lumps.push([gx, side * half, 1.1, 8.6], [gx - 1.6, side * (half + 0.4), 0.7, 2.9]);
     }
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(2, 1.4, half * 2 + 2.4), stone);
     lintel.position.set(gx, 9.2, 0); lintel.rotation.x = 0.04; lintel.castShadow = true;
@@ -112,7 +112,7 @@ export function buildCave(place) {
     c.position.set(-Math.cos(a) * (R - 2.5), 0.6, Math.sin(a) * (R - 2.5));
     c.rotation.z = (i % 2 ? 1 : -1) * 0.3;
     g.add(c);
-    lumps.push([c.position.x, c.position.z, 0.55]);
+    lumps.push([c.position.x, c.position.z, 0.55, 0.6 + 0.5 * c.scale.y]);
   }
   const glow = new GlowLight('#6ac0ff', 30, 26, 1.5);
   glow.position.set(3, 4, 0);
@@ -144,9 +144,9 @@ export function buildCave(place) {
     solid.push({ x: v.x, z: v.z, r: 1.4, kind: 'wall', height: 9 });
   }
   // the boulders outside, the arch's feet and the crystals are solid too
-  for (const [x, z, r] of lumps) {
+  for (const [x, z, r, top] of lumps) {
     v.set(x, 0, z).applyMatrix4(g.matrixWorld);
-    solid.push({ x: v.x, z: v.z, r, kind: 'wall', height: 9 });
+    solid.push({ x: v.x, z: v.z, r, kind: 'wall', height: top });
   }
   const hole = new THREE.Vector3(R * 0.5, 0, 0).applyMatrix4(g.matrixWorld);
   // guards stand just outside the opening, facing out

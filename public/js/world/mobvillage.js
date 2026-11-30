@@ -115,7 +115,7 @@ export function buildMobVillage(v, now = Date.now()) {
     fireLight.position.y = fy + 1.5;
     g.add(fireLight);
   }
-  solid.push({ x: v.x, z: v.z, r: 1, kind: 'fire' });
+  solid.push({ x: v.x, z: v.z, r: 1, kind: 'fire', height: 1.6 }); // (as high as the flame)
   put(fixed, new THREE.CylinderGeometry(0.08, 0.08, 5, 6), wood, -3, at(-3, -2) + 2.5, -2);
   const flag = put(g, new THREE.PlaneGeometry(1.6, 1), mat(L.banner, { side: THREE.DoubleSide }), -2.2, at(-3, -2) + 4.4, -2);
   flag.userData.moves = true;
