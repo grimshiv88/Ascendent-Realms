@@ -1,11 +1,12 @@
 // Land you can buy: square plots of every continent, and of the uncharted lands once they are
 // charted (an island's Emperor takes land there free; see discovery.mjs).
 // Shared by the game and the server, so both agree on what can be bought and what it costs.
-import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlot, CITY_R, setPreparedPlots, UNCHARTED } from './world-layout.mjs';
+import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlot, CITY_R, setPreparedPlots, UNCHARTED, wildLand } from './world-layout.mjs';
 import { harbourNear, HARBOUR_R } from './boats.mjs';
 import { isleLandWhyNot, freePlots } from './discovery.mjs';
 import { nearAscent, GROUNDS_R } from './ascent.mjs';
 import { COUNTRY_PLOTS, largestTerritory } from './building.mjs';
+import { GOLD } from './money.mjs';
 
 // The charts of the uncharted lands (who named and owns each), kept in step by the game and the server
 let charts = {};
@@ -52,7 +53,11 @@ const RIVER_ALONE = 'River land can only be bought beside land you own (or land 
 export function whyNot(ix, iz, besideMine = null, me = buyer) {
   const hs = plotHeights(ix, iz);
   if (hs.some((p) => p.region !== hs[0].region || p.isle !== hs[0].isle)) return 'This plot is under water.';
-  if (hs[0].region === UNCHARTED) { const why = isleLandWhyNot(hs[0].isle, charts, me); if (why) return why; }
+  // land inside someone else's nation: only what its Emperor put up for sale or for rent
+  const nation = nationAt(ix, iz);
+  const offered = nation && nation !== me ? zoneAt(ix, iz) : null;
+  if (nation && nation !== me && !offered) return `This is ${nation}'s nation. Its Emperor has not put this land up for sale or for rent.`;
+  if (hs[0].region === UNCHARTED && !offered) { const why = isleLandWhyNot(hs[0].isle, charts, me); if (why) return why; }
   if (hs.some((p) => p.h < p.water + 0.5)) {
     if (!isRiver(ix, iz)) return 'This plot is under water.';
     return besideMine?.(ix, iz) ? null : RIVER_ALONE;
@@ -94,9 +99,10 @@ export function checkPurchase(list, { owned, mine, at, me = buyer }) {
     if (!at || !inReach(p.ix, p.iz, at.x, at.z)) return { error: `Plot ${key(p)} is too far away. You can buy land up to ${REACH} m from where you stand.` };
     const why = whyNot(p.ix, p.iz, () => true, me);
     if (why) return { error: `Plot ${key(p)}: ${why}` };
+    if (offerFor(p.ix, p.iz, me)?.mode === 'rent') return { error: `Plot ${key(p)} is for rent only. Choose Rent instead of Buy.` };
     if (isRiver(p.ix, p.iz) && plotHeights(p.ix, p.iz).some((h) => h.h < h.water + 0.5)) rivers.push(p); else anchored.add(key(p));
   }
-  const { total, grants } = purchaseCost(list, me, new Set(mine));
+  const { total, grants, pay } = purchaseCost(list, me, new Set(mine));
   // river plots join on, one after another, while they touch something already anchored
   let left = rivers;
   for (let grew = true; grew && left.length;) {
@@ -107,7 +113,7 @@ export function checkPurchase(list, { owned, mine, at, me = buyer }) {
     });
   }
   if (left.length) return { error: `Plot ${key(left[0])}: ${RIVER_ALONE}` };
-  return { total, grants };
+  return { total, grants, pay };
 }
 
 // Land near a town costs more
@@ -130,12 +136,15 @@ export function insideNation(mine) {
 // What `me` pays for these plots: the price of each, less the ones that are free on an uncharted
 // land (all of them for an island's Emperor; a mini-continent founder's grant, counted in `grants`)
 // and those inside their own nation's borders (`mine`: their plots' keys; `home` counts them)
+// Land a nation's Emperor put up for sale costs what they asked, and the coins go to them (`pay`).
 export function purchaseCost(list, me = buyer, mine = null) {
   let total = 0, home = 0;
-  const onIsle = {}, grants = {};
+  const onIsle = {}, grants = {}, pay = {};
   const inside = insideNation(mine);
   for (const p of list) {
     if (inside?.(p.ix, p.iz)) { home++; continue; }
+    const z = offerFor(p.ix, p.iz, me);
+    if (z?.mode === 'sale') { total += z.price; pay[z.by] = (pay[z.by] || 0) + z.price; continue; }
     total += plotPrice(p.ix, p.iz);
     sample((p.ix + 0.5) * PLOT, (p.iz + 0.5) * PLOT, tmp);
     if (tmp.isle) (onIsle[tmp.isle] ||= []).push(plotPrice(p.ix, p.iz));
@@ -146,7 +155,7 @@ export function purchaseCost(list, me = buyer, mine = null) {
     grants[isle] = free;
     total -= prices.sort((a, b) => b - a).slice(0, free).reduce((a, b) => a + b, 0);
   }
-  return { total, grants, home };
+  return { total, grants, home, pay };
 }
 
 // Clearing and levelling costs more on steep ground; Builders pay half
@@ -204,4 +213,101 @@ export function planPrepare(wanted, how, all, mine, cls) {
     }
   } finally { setPreparedPlots(all); }
   return { cost, done };
+}
+
+// ---------- a nation's land: what its Emperor keeps, sells and rents out ----------
+// The land of a nation is its Emperor's: the empty land inside their borders (insideNation) and the
+// whole of an island they claimed. Nobody else can take any of it unless the Emperor marks it, plot
+// by plot, for sale at their price or for rent at their rate a week. The coins go to the Emperor.
+// zones: { "ix,iz": { by (the Emperor), mode: 'sale' | 'rent' | 'closed', price, renter?, until? } }
+// ('closed' is only kept while a renter's time runs out.)
+export const ZONE_MODES = ['closed', 'sale', 'rent'];
+export const MAX_SALE = 1000 * GOLD;   // the most an Emperor can ask for one plot
+export const MAX_RENT = 100 * GOLD;    // the most a week
+export const RENT_WEEK = 7 * 24 * 3600 * 1000;
+export const MAX_RENT_WEEKS = 4;
+let zones = {};
+let nations = []; // [{ name, inside(ix, iz) }] for every owner who rules a nation
+export function setLandZones(z) { zones = cleanZones(z); }
+// Everyone's plots ({ ix, iz, owner }): who rules a nation, and where its borders are
+export function setLandOwners(plots) {
+  const byOwner = new Map();
+  for (const p of plots || []) { if (!byOwner.has(p.owner)) byOwner.set(p.owner, new Set()); byOwner.get(p.owner).add(`${p.ix},${p.iz}`); }
+  nations = [];
+  for (const [name, keys] of byOwner) { const inside = insideNation(keys); if (inside) nations.push({ name, inside }); }
+}
+export function cleanZones(z) {
+  const out = {};
+  for (const [k, v] of Object.entries(z && typeof z === 'object' ? z : {})) {
+    if (!/^-?\d+,-?\d+$/.test(k) || !v || !ZONE_MODES.includes(v.mode) || typeof v.by !== 'string') continue;
+    const q = { by: v.by, mode: v.mode, price: Math.max(0, Math.floor(Number(v.price)) || 0) };
+    if (typeof v.renter === 'string' && Number.isFinite(v.until)) { q.renter = v.renter; q.until = v.until; }
+    out[k] = q;
+  }
+  return out;
+}
+// The Emperor whose nation this plot lies in, or null
+export function nationAt(ix, iz) {
+  sample((ix + 0.5) * PLOT, (iz + 0.5) * PLOT, tmp);
+  if (tmp.isle && wildLand(tmp.isle)?.kind === 'island') return charts[tmp.isle]?.owner || null;
+  return nations.find((n) => n.inside(ix, iz))?.name || null;
+}
+// What the nation's Emperor offers this plot for ({ by, mode, price, ... }), or null
+export function zoneAt(ix, iz) {
+  const z = zones[`${ix},${iz}`];
+  return z && z.mode !== 'closed' && z.by === nationAt(ix, iz) ? z : null;
+}
+// the offer, for someone who isn't the Emperor
+const offerFor = (ix, iz, me) => { const z = zoneAt(ix, iz); return z && z.by !== me ? z : null; };
+// The Emperor marks plots of their nation's empty land: mode 'closed' (nobody may take it), 'sale'
+// or 'rent', at `price` (for the plot, or a week). Changes `zones`; returns { ok, n } or { error }.
+// `owned`: the keys of every plot anyone holds (a rented plot keeps its renter until their time is up).
+export function zoneLand(z, list, { me, mode, price, owned, rented = () => false }) {
+  if (!Array.isArray(list) || !list.length) return { error: 'Choose some of your nation\'s land first.' };
+  if (list.length > MAX_AT_ONCE * 4) return { error: `You can mark up to ${MAX_AT_ONCE * 4} plots at once.` };
+  if (!ZONE_MODES.includes(mode)) return { error: 'Choose: not for sale, for sale or for rent.' };
+  const most = mode === 'rent' ? MAX_RENT : MAX_SALE;
+  if (mode !== 'closed' && (!Number.isInteger(price) || price < 1 || price > most)) return { error: `Set a price from 1 Copper up to ${most / GOLD} Gold${mode === 'rent' ? ' a week' : ''}.` };
+  for (const p of list) {
+    if (!Number.isInteger(p?.ix) || !Number.isInteger(p?.iz)) return { error: 'Choose some of your nation\'s land first.' };
+    if (nationAt(p.ix, p.iz) !== me) return { error: `Plot ${p.ix},${p.iz} is not in your nation.` };
+    const k = `${p.ix},${p.iz}`;
+    if (owned.has(k) && !rented(k)) return { error: `Plot ${k} already belongs to someone.` };
+  }
+  for (const p of list) {
+    const k = `${p.ix},${p.iz}`, old = z[k];
+    const lease = old?.renter && old.by === me ? { renter: old.renter, until: old.until } : {};
+    if (mode === 'closed' && !lease.renter) delete z[k];
+    else z[k] = { by: me, mode, price: mode === 'closed' ? 0 : price, ...lease };
+  }
+  return { ok: true, n: list.length };
+}
+// Rent plots for `weeks` (1-4): plots the Emperor put up for rent, or ones you already rent (more
+// time). Returns { total, pay: { Emperor: coins }, until: { key: time } } or { error }.
+export function checkRent(list, { owned, at, me = buyer, weeks, now = Date.now() }) {
+  if (!Array.isArray(list) || !list.length) return { error: 'Choose some land first.' };
+  if (list.length > MAX_AT_ONCE) return { error: `You can rent up to ${MAX_AT_ONCE} plots at once.` };
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_RENT_WEEKS) return { error: `Rent for 1 to ${MAX_RENT_WEEKS} weeks.` };
+  let total = 0;
+  const pay = {}, until = {}, seen = new Set();
+  for (const p of list) {
+    const k = `${p.ix},${p.iz}`;
+    if (seen.has(k)) return { error: 'The same plot is chosen twice.' };
+    seen.add(k);
+    const z = zoneAt(p.ix, p.iz);
+    const mineNow = z?.renter === me && owned.has(k);
+    if (!z || z.mode !== 'rent' || z.by === me) return { error: `Plot ${k} is not for rent.` };
+    if (owned.has(k) && !mineNow) return { error: `Plot ${k} already belongs to someone.` };
+    if (!mineNow && (!at || !inReach(p.ix, p.iz, at.x, at.z))) return { error: `Plot ${k} is too far away. You can rent land up to ${REACH} m from where you stand.` };
+    const from = mineNow ? Math.max(now, z.until) : now;
+    if (from + weeks * RENT_WEEK - now > MAX_RENT_WEEKS * RENT_WEEK) return { error: `You can rent at most ${MAX_RENT_WEEKS} weeks ahead.` };
+    total += z.price * weeks;
+    pay[z.by] = (pay[z.by] || 0) + z.price * weeks;
+    until[k] = from + weeks * RENT_WEEK;
+  }
+  return { total, pay, until };
+}
+// Rented plots whose time is up: [{ key, ix, iz, renter }] (their renter loses them, and what stands on them)
+export function endedLeases(z, now = Date.now()) {
+  return Object.entries(z).filter(([, v]) => v.renter && v.until <= now).map(([key, v]) => { const [ix, iz] = key.split(',').map(Number); return { key, ix, iz, renter: v.renter }; });
 }

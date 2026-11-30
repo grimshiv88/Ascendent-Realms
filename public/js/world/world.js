@@ -5296,6 +5296,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the menu's Save checkpoint: where you stand now is where you come back after a refresh
     saveSpot: () => saveNow(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
+    landRulesChanged() { plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
       // a plot redraws when it is cleared or flattened

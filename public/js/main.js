@@ -42,7 +42,7 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice, purchaseCost, insideNation, setLandCharts, setLandBuyer, MAX_AT_ONCE } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, purchaseCost, insideNation, setLandCharts, setLandBuyer, setLandOwners, setLandZones, zoneAt, nationAt, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
@@ -733,7 +733,17 @@ function startGame(character) {
       if (item) send(item, close);
     });
   }
-  function setLands(list) { ui.myPlots = list.filter((p) => p.mine); ui.otherPlots = list.filter((p) => !p.mine); world.setLands(list); }
+  // everyone's plots, and (from the server) what each nation's Emperor sells and rents out
+  let landSig = '';
+  function setLands(list, zones) {
+    ui.myPlots = list.filter((p) => p.mine); ui.otherPlots = list.filter((p) => !p.mine);
+    setLandOwners(list);
+    if (zones) { ui.zones = zones; setLandZones(zones); }
+    world.setLands(list);
+    // who may take which land changed: the grid's colours are worked out again
+    const sig = `${list.length}:${JSON.stringify(ui.zones || {})}`;
+    if (sig !== landSig) { landSig = sig; world.landRulesChanged(); }
+  }
   const loadHomes = () => api.homeList().then((r) => setHomes(r.homes || [])).catch(() => {});
   // everyone's houses (signs on their doors), and your own social class from the ones you keep
   // (data/standing.mjs: its perks are cheaper shops, more EXP, and for Nobles a skill of their own)
@@ -843,7 +853,7 @@ function startGame(character) {
     const on = !world.landMode;
     world.setLandMode(on);
     if (on) {
-      api.landList().then((r) => setLands(r.plots || [])).catch(() => {});
+      api.landList().then((r) => setLands(r.plots || [], r.zones)).catch(() => {});
       showArea(`Land: tap squares to choose them, then buy them all at once. Green is for sale, blue is river (buy it beside your land), gold is yours. You can buy up to ${REACH} m away; the Map (M) shows more. Press L to leave.`);
     } else {
       ui.basket = []; ui.minePick = [];
@@ -917,6 +927,19 @@ function startGame(character) {
   }
   const myKeys = () => new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
   const basketTotal = () => purchaseCost(ui.basket, undefined, myKeys()).total;
+  // the basket as the Land window shows it: your own nation's land (free, and how you marked it),
+  // land another nation's Emperor sells or rents out, or the plot's price
+  function landBasket() {
+    const own = insideNation(myKeys());
+    return ui.basket.map((p) => {
+      const k = `${p.ix},${p.iz}`;
+      if (own?.(p.ix, p.iz) || nationAt(p.ix, p.iz) === character.name) return { ...p, price: 0, nation: true, zone: ui.zones?.[k] };
+      const z = zoneAt(p.ix, p.iz);
+      return z ? { ...p, price: z.mode === 'sale' ? z.price : 0, offer: { mode: z.mode, price: z.price, by: z.by } } : { ...p, price: plotPrice(p.ix, p.iz) };
+    });
+  }
+  // a plot of yours that you rent from a nation's Emperor
+  const leaseOf = (plot) => { const z = plot && ui.zones?.[`${plot.ix},${plot.iz}`]; return plot?.owned?.mine && z?.renter === character.name ? { by: z.by, until: z.until, price: z.price } : null; };
   function updateMapBasket() {
     const bar = overlay.querySelector('.map-basket');
     if (!bar) return;
@@ -932,8 +955,8 @@ function startGame(character) {
       await game.saveNow(); // so the server charges from your latest coins
       const r = await call();
       game.setCoins(r.coins);
-      setLands(r.plots);
-      if (r.bought) { ui.basket = []; world.choosePlots([]); }
+      setLands(r.plots, r.zones);
+      if (r.bought || r.marked || r.rented) { ui.basket = []; world.choosePlots([]); }
       if (r.done) { ui.minePick = []; world.pickMine([]); }
       ui.plot = world.selectPlot({ ix: ui.plot.ix, iz: ui.plot.iz });
       ui.landMsg = typeof okText === 'function' ? okText(r) : okText;
@@ -1032,7 +1055,7 @@ function startGame(character) {
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
-    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: (() => { const own = insideNation(myKeys()); return ui.basket.map((p) => (own?.(p.ix, p.iz) ? { ...p, price: 0, nation: true } : { ...p, price: plotPrice(p.ix, p.iz) })); })(), total: basketTotal(),
+    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), total: basketTotal(), lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale',
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
     if (name !== 'bag') preview.unmount();
@@ -1556,6 +1579,23 @@ function startGame(character) {
         await api.saveLocation(at);
         return api.landBuy(ui.basket, ui.landChoice, at);
       }, (r) => (r.bought > 1 ? `${r.bought} plots are yours!` : 'The land is yours!'));
+      return;
+    }
+    if ((v = t('data-land-weeks')) != null) { ui.rentWeeks = Number(v); drawPanel(); return; }
+    if ((v = t('data-zone-mode')) != null) { ui.zoneMode = v; drawPanel(); return; }
+    if (t('data-land-rent') != null || t('data-land-rent-more') != null) {
+      const more = t('data-land-rent-more') != null;
+      landAction(async () => {
+        const at = world.here();
+        await api.saveLocation(at);
+        return api.landRent(more ? [{ ix: ui.plot.ix, iz: ui.plot.iz }] : ui.basket, ui.rentWeeks || 1, ui.landChoice, at);
+      }, (r) => (more ? 'Rented for longer.' : r.rented > 1 ? `${r.rented} plots are yours to use while you pay.` : 'The land is yours to use while you pay.'));
+      return;
+    }
+    if (t('data-land-zone') != null) {
+      const mode = ui.zoneMode || 'sale';
+      const silver = Number(overlay.querySelector('[data-zone-price]')?.value || 0);
+      landAction(() => api.landZone(ui.basket, mode, Math.round(silver * 100)), (r) => `${r.marked} plot${r.marked === 1 ? '' : 's'} of your nation marked ${{ closed: 'not for sale', sale: 'for sale', rent: 'for rent' }[mode]}.`);
       return;
     }
     if ((v = t('data-land-unpick')) != null) {
@@ -2567,7 +2607,7 @@ function startGame(character) {
     });
   }).catch(() => {});
   // Everyone's land: posts on owned plots, and levelled ground
-  api.landList().then((r) => setLands(r.plots || [])).catch(() => {});
+  api.landList().then((r) => setLands(r.plots || [], r.zones)).catch(() => {});
   loadCaves();
   setLandBuyer(character.name);
   loadCharts();

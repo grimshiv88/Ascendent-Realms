@@ -708,6 +708,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sys-button:hover:not(:disabled) { background: rgba(61, 155, 255, 0.4); }
 .sys-button:disabled { color: #ff8a94; border-color: rgba(255, 74, 90, 0.5); box-shadow: none; background: none; cursor: not-allowed; text-shadow: none; }
 .sys-button.ghost { box-shadow: none; }
+.sys-button[aria-pressed="true"] { background: rgba(61, 155, 255, 0.55); box-shadow: 0 0 10px rgba(61, 155, 255, 0.8); }
 .sys-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; margin-bottom: 5px; border: 1px solid rgba(61, 155, 255, 0.25); background: rgba(10, 20, 40, 0.5); }
 .sys-mini { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; font-size: 1.5rem; }
 .sys-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }

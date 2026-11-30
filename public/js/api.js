@@ -297,7 +297,7 @@ function updatePreviewAccount(change) {
   const list = preview.accounts();
   const acc = list.find((a) => a.email === email);
   if (!acc) throw new Error('Please sign in again.');
-  const result = change(acc);
+  const result = change(acc, list);
   preview.save(list, acc);
   return result;
 }
@@ -950,14 +950,31 @@ export async function claimFirst(id) {
 const previewLand = {
   all() { try { return JSON.parse(storage.get('ar.preview.lands')) || []; } catch { return []; } },
   save(list) { storage.set('ar.preview.lands', JSON.stringify(list)); cloudPush('world/lands', { plots: list }); },
+  // what each nation's Emperor sells and rents out (data/land.mjs)
+  zones() { try { return JSON.parse(storage.get('ar.preview.zones')) || {}; } catch { return {}; } },
+  saveZones(z) { storage.set('ar.preview.zones', JSON.stringify(z)); },
   async run(fn) {
     const rules = await import('./data/land.mjs');
-    return updatePreviewAccount((acc) => {
-      const plots = this.all();
+    return updatePreviewAccount((acc, accounts) => {
+      let plots = this.all();
+      const zones = rules.cleanZones(this.zones());
+      // a renter whose time ran out gives the plot back
+      for (const e of rules.endedLeases(zones)) {
+        plots = plots.filter((p) => !(p.ix === e.ix && p.iz === e.iz && p.owner === e.renter));
+        delete zones[e.key].renter; delete zones[e.key].until;
+        if (zones[e.key].mode === 'closed') delete zones[e.key];
+      }
+      rules.setLandOwners(plots);
+      rules.setLandZones(zones);
       const spend = (cost) => { if (acc.character.coins < cost) throw poor(`You need ${moneyWords(cost)}.`, cost); acc.character.coins -= cost; };
-      fn(plots, acc, spend, rules);
+      // coins for the Emperors whose land was bought or rented
+      const payTo = (pay) => { for (const [name, n] of Object.entries(pay || {})) { const to = accounts.find((a) => a.character?.name === name); if (to && to !== acc) to.character.coins += n; } };
+      fn(plots, acc, spend, rules, { zones, payTo });
       this.save(plots);
-      return { ok: true, coins: acc.character.coins, plots: plots.map((p) => ({ ...p, mine: p.owner === acc.character.name })) };
+      this.saveZones(zones);
+      rules.setLandOwners(plots);
+      rules.setLandZones(zones);
+      return { ok: true, coins: acc.character.coins, zones, plots: plots.map((p) => ({ ...p, mine: p.owner === acc.character.name })) };
     });
   },
 };
@@ -1140,7 +1157,7 @@ export async function landList() {
 // Buy several plots at once ([{ix, iz}]); `at` is where you stand (the server checks its own copy)
 export async function landBuy(list, purpose, at) {
   if (await isPreviewMode()) {
-    return previewLand.run((plots, acc, spend, R) => {
+    return previewLand.run((plots, acc, spend, R, { zones, payTo }) => {
       const check = R.checkPurchase(list, {
         owned: new Set(plots.map((p) => `${p.ix},${p.iz}`)),
         mine: new Set(plots.filter((p) => p.owner === acc.character.name).map((p) => `${p.ix},${p.iz}`)),
@@ -1148,7 +1165,8 @@ export async function landBuy(list, purpose, at) {
       });
       if (check.error) throw new Error(check.error);
       spend(check.total);
-      for (const p of list) plots.push({ ix: p.ix, iz: p.iz, owner: acc.character.name, purpose, flat: null });
+      payTo(check.pay);
+      for (const p of list) { plots.push({ ix: p.ix, iz: p.iz, owner: acc.character.name, purpose, flat: null }); if (zones[`${p.ix},${p.iz}`]?.mode === 'sale') delete zones[`${p.ix},${p.iz}`]; }
       // a mini-continent's founder used some of their free plots
       if (Object.keys(check.grants).length) {
         const charts = previewCharts.all();
@@ -1159,6 +1177,35 @@ export async function landBuy(list, purpose, at) {
     });
   }
   return request('api/land/buy', { method: 'POST', body: { plots: list, purpose } });
+}
+
+// An Emperor marks their nation's empty land ([{ix, iz}]): mode 'closed', 'sale' or 'rent', at `price`
+export async function landZone(list, mode, price) {
+  if (await isPreviewMode()) {
+    return previewLand.run((plots, acc, spend, R, { zones }) => {
+      const r = R.zoneLand(zones, list, { me: acc.character.name, mode, price, owned: new Set(plots.map((p) => `${p.ix},${p.iz}`)), rented: (k) => !!zones[k]?.renter });
+      if (r.error) throw new Error(r.error);
+    });
+  }
+  return request('api/land/zone', { method: 'POST', body: { plots: list, mode, price } });
+}
+// Rent land an Emperor put up for rent (or rent yours for longer), for `weeks`
+export async function landRent(list, weeks, purpose, at) {
+  if (await isPreviewMode()) {
+    return previewLand.run((plots, acc, spend, R, { zones, payTo }) => {
+      const owned = new Set(plots.map((p) => `${p.ix},${p.iz}`));
+      const check = R.checkRent(list, { owned, at, me: acc.character.name, weeks });
+      if (check.error) throw new Error(check.error);
+      spend(check.total);
+      payTo(check.pay);
+      for (const [k, until] of Object.entries(check.until)) {
+        zones[k].renter = acc.character.name; zones[k].until = until;
+        const [ix, iz] = k.split(',').map(Number);
+        if (!owned.has(k)) plots.push({ ix, iz, owner: acc.character.name, purpose: purpose || 'property', flat: null });
+      }
+    });
+  }
+  return request('api/land/rent', { method: 'POST', body: { plots: list, weeks, purpose } });
 }
 
 export async function landPurpose(ix, iz, purpose) {
