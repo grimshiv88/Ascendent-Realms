@@ -56,6 +56,7 @@ import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './ski
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
+import { racePower } from './data/beastpower.mjs';
 import { awakenLook, awakened, trialState, awakeningsPassed, AWAKEN_NAMES } from './data/awakening.mjs';
 import { challengeBar } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
@@ -590,14 +591,15 @@ function startGame(character) {
   const skillBar = $('skill-bar');
   let barSig = '';
   function drawSkillBar() {
-    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name]);
+    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name, codeFor('beast'), game.beast()?.sp]);
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
   }
   const readyAt = {}; // skill id -> time (ms) it can be used again
   // the Unique Skill is used like a skill, at the strength its tier allows
-  const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' }) : SKILLS[id]);
+  const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
+    : id === 'beast' ? (game.beast() || { cd: 1, sp: 0, name: racePower(character.race)?.name || 'Monster power' }) : SKILLS[id]);
   // Elves are gifted with skills: ready sooner and cheaper in SP
   const skillOf = (id) => { const sk = rawSkill(id); return sk && RACES[character.race]?.skillGift ? { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) } : sk; };
   const cooling = (id) => Math.max(0, (readyAt[id] || 0) - performance.now()) / (skillOf(id).cd * 1000);
@@ -605,6 +607,8 @@ function startGame(character) {
     const sk = skillOf(id);
     if (!sk || !world) return;
     if (id === 'mythic' && !game.mythic()) { world.say('Hold a Mythic weapon to use its skill', 'hurt'); return; }
+    // a monster race's own power lives in its monster body: humanoid form can't use it
+    if (id === 'beast' && !game.beast()) { if (racePower(character.race)) world.say(`${sk.name} works only in your monster form`, 'hurt'); return; }
     if (SKILLS[id] && !game.knownSkills().includes(id)) { world.say(`${sk.name}: put on the gear that holds it`, 'hurt'); return; }
     if (cooling(id) > 0) { world.say(`${sk.name}: ready in ${(cooling(id) * sk.cd).toFixed(1)}s`, 'hurt'); return; }
     const r = world.useSkill(sk);
@@ -1964,7 +1968,10 @@ function startGame(character) {
       drawPanel(); return;
     }
     if (t('data-form') != null) {
-      if (game.changeForm() === 'ok') showArea(`You take your ${character.form} form.`);
+      if (game.changeForm() === 'ok') {
+        const pw = racePower(character.race);
+        showArea(`You take your ${character.form} form.${pw ? ` ${pw.name} ${character.form === 'humanoid' ? 'sleeps until you take monster form again' : 'is yours again'}.` : ''}`);
+      }
       drawPanel(); return;
     }
     if ((v = t('data-pick')) != null) {
@@ -2293,7 +2300,7 @@ function startGame(character) {
         if (act === 'hotnext' || act === 'hotprev') { game.pickHot(character.hotPick + (act === 'hotnext' ? 1 : -1)); hotbar.draw(); }
         if (act === 'useitem' && !e.repeat) useHeld();
       }
-      if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); }
+      if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
       if (act === 'land') toggleLand();
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
       if (act === 'view') { e.preventDefault(); if (!e.repeat) world?.toggleView(); }
@@ -2527,6 +2534,7 @@ function startGame(character) {
       const u = uniqueAbility(character);
       if (u?.name) out.push({ id: 'unique', name: u.name });
       if (game.mythic()?.name) out.push({ id: 'mythic', name: game.mythic().name });
+      if (game.beast()) out.push({ id: 'beast', name: game.beast().name });
       return out;
     },
     spells: () => (game.character.spells || []).filter((id) => SPELLS[id]).map((id) => ({ id, name: SPELLS[id].name })),

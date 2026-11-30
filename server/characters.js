@@ -422,8 +422,8 @@ async function saveProgress(accountId, p) {
   const skillBar = (Array.isArray(p.skillBar) ? p.skillBar.slice(0, 6) : [])
     .filter((b) => SKILLS[b?.id] && (b.key === null || (typeof b.key === 'string' && /^[A-Za-z0-9]{1,20}$/.test(b.key))))
     .map((b) => ({ id: b.id, key: b.key }));
-  // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique' or 'mythic')
-  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || !!SKILLS[id]);
+  // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique', 'mythic' or 'beast')
+  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || id === 'beast' || !!SKILLS[id]);
   const barLook = { order: [...new Set(Array.isArray(p.barLook?.order) ? p.barLook.order.slice(0, 40).filter(barId) : [])], hide: [...new Set(Array.isArray(p.barLook?.hide) ? p.barLook.hide.slice(0, 40).filter(barId) : [])] };
   // the item hotbar's quick slots and the one in hand (data/hotbar.mjs)
   const hotbar = H.cleanHotbar(p.hotbar), hotPick = H.cleanHotPick(p.hotPick);
