@@ -4819,9 +4819,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   // where you are, for saving: underground counts as the cave's mouth
-  const here = () => (depth ? { x: depth.back.x, y: heightAt(depth.back.x, depth.back.z), z: depth.back.z, heading: depth.back.heading }
-    : inside ? { x: inside.back.x, y: heightAt(inside.back.x, inside.back.z), z: inside.back.z, heading: inside.back.heading }
-      : { x: pos.x, y: pos.y, z: pos.z, heading });
+  // (in a cave or a Gate: just outside its mouth; in a building: by its door; climbing the Tower of
+  // Ascent: at the tower's door, as a climb ends when you leave; anywhere else: right where you stand)
+  const outAt = (b, h = 0) => ({ x: b.x, y: heightAt(b.x, b.z), z: b.z, heading: b.heading ?? h });
+  const here = () => (depth ? outAt(depth.back)
+    : inside ? outAt(inside.back)
+      : ascent?.climbing() && ascent.built ? outAt(ascent.built.door)
+        : { x: pos.x, y: pos.y, z: pos.z, heading });
   const saveNow = () => onSaveLocation?.(here());
   // Leaving the game (closing the tab, refreshing, going back): where you stand is saved at once,
   // and the browser asks first ("Leave site?": browsers only allow their own plain question there).
@@ -5524,8 +5528,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
     here: () => here(),
-    // the menu's Save checkpoint: where you stand now is where you come back after a refresh
-    saveSpot: () => saveNow(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
