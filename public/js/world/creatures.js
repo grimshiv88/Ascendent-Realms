@@ -18,6 +18,8 @@ import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
 import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
+import { mobWeapon, armedAtk, weaponDropChance } from '../data/mobweapons.mjs';
+import { holdSharedWeapon } from '../characters/gear.js';
 import { BLOW_TIME, BLOW_LANDS, blowStyle, blowShove, poseBlow } from './mobstrike.js';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
@@ -291,6 +293,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     return { id: kindId, stage: want, title: names?.[want] ? `Wild ${names[want]}` : kind.name };
   }
 
+  // Who may carry a weapon: two-legged bodies with hands, but not a wisp, the practice fighters,
+  // the Masters or the soldiers (they fight as they are)
+  const armable = (kind, kindId, kb, body) => !kind.mentor && !kindId.startsWith('soldier_') && kindId !== 'gladiator' && kindId !== 'warden'
+    && kb.race !== 'fairy' && !!body.userData.rig?.arms?.length && !!body.userData.rig.legs?.length;
+
   function make(kindId, level, x, y, z, extra = {}) {
     const kind = KINDS[kindId];
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
@@ -303,6 +310,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kb.race].skin[0], nature);
     const body = buildCharacter({ race: kb.race, form: kb.form, stage, look });
     joinCrowd(bakeCharacter(body));
+    // a monster with hands and two legs carries a weapon as good as its level allows (mobweapons.mjs)
+    const weapon = armable(kind, kindId, kb, body) ? mobWeapon(kindId, level, nature.seed || extra.seed || 0, !!(extra.boss || kind.royal || stage >= 2)) : null;
+    if (weapon) holdSharedWeapon(body, weapon);
     body.position.set(x, y, z);
     const h = body.userData.height;
     const tag = plate(extra.title || kind.name, level);
@@ -313,9 +323,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // a boss has far more HP and hits twice as hard
     // (a Great Cavern's boss: `bossHp` times the HP and `bossHit` times the blows of other bosses)
     const maxHp = Math.round(monsterHp(level) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
-    const atk = Math.round(monsterAtk(level) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
+    const bare = Math.round(monsterAtk(level) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
+    const atk = weapon ? armedAtk(bare, weapon) : bare;
     const m = {
-      kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
+      kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed, weapon,
       atk, def: 1 + level, speed: kind.speed * nature.spd, radius: Math.max(0.4, h * 0.3), height: h,
       state: 'wander', timer: 0, attackCd: 0, angry: kind.aggressive, hurt: 0, dead: 0, ...extra,
     };
@@ -1476,6 +1487,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const [id, chance, min, max] of m.kind.drops) {
       if (Math.random() < chance) drops.push([id, min + Math.floor(Math.random() * (max - min + 1))]);
     }
+    // now and then the weapon it carried (rarer weapons less often)
+    if (m.weapon && Math.random() < weaponDropChance(m.weapon, m.boss)) drops.push([m.weapon, 1]);
     return { exp: monsterExp(m.level, m.stage), coins: 1 + m.level + Math.floor(Math.random() * (m.level / 2 + 2)), drops, name: m.title || m.kind.name, kind: m.kindId, level: m.level };
   }
 
