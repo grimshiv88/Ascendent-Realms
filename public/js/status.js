@@ -95,7 +95,6 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
         <button type="button" data-open="pets">Pets${codeFor('pets') ? ` <kbd>${esc(keyName(codeFor('pets')))}</kbd>` : ''}</button>
         ${c.secretMenu ? `<button type="button" data-open="cult">${c.secretMenu}</button>` : ''}
         <button type="button" data-open="controls">Controls${codeFor('controls') ? ` <kbd>${esc(keyName(codeFor('controls')))}</kbd>` : ''}</button>
-        <button type="button" data-act="checkpoint" title="Saves where you stand: after a refresh you come back right here">Save checkpoint</button>
         <button type="button" data-signout>Log out</button>
       </div>
     </div>
@@ -599,9 +598,9 @@ export function renderLeave(el) {
   el.innerHTML = `
     <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
       <h2>Leave the game?</h2>
-      <p>Your spot is saved: next time you come back right here.</p>
+      <p>Everything is saved on its own. Next time you come back where you left off (outside, if you were in a cave, a Gate or a building).</p>
       <div class="leave-buttons">
-        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-leave>Leave</button>
         <button type="button" class="gold-button" data-close>Keep playing</button>
       </div>
       <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>

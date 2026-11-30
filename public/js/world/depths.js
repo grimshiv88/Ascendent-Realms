@@ -126,12 +126,13 @@ export function buildDepths(cave) {
       const a = rnd() * Math.PI * 2, r = c.r - 0.6;
       const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
       const m = new THREE.Mesh(crystal, crystalMat);
-      m.position.set(x, sampleAt(x, z, tmp).h + 0.3, z);
+      m.position.set(x - minX, sampleAt(x, z, tmp).h + 0.3, z - minZ); // (near the group's corner: see the sheets above)
       m.scale.set(1, 2 + rnd() * 2, 1);
       m.rotation.set((rnd() - 0.5) * 0.8, rnd() * 3, (rnd() - 0.5) * 0.8);
       crystals.add(m);
     }
   }
+  crystals.position.set(minX, 0, minZ);
   mergeStill(crystals);
   g.add(crystals);
 
