@@ -5645,8 +5645,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     landRulesChanged() { plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
-      // a plot redraws when it is cleared or flattened
-      prepared = new Set(list.filter((p) => Number.isFinite(p.flat) || p.cleared).map((p) => `${p.ix},${p.iz}${Number.isFinite(p.flat) ? `,${p.flat}` : ''}`));
+      // a plot redraws when it is cleared, flattened, or dug
+      prepared = new Set(list.filter((p) => Number.isFinite(p.flat) || p.cleared || p.dig).map((p) => `${p.ix},${p.iz}${Number.isFinite(p.flat) ? `,${p.flat}` : ''}${p.dig ? `,${JSON.stringify(p.dig)}` : ''}`));
       setPreparedPlots(list);
       // (only the ground on and around those plots is mended, a little each frame: see land.js)
       const mend = new Set([...prepared].filter((k) => !before.has(k)).concat([...before].filter((k) => !prepared.has(k))).map((k) => k.split(',').slice(0, 2).join(',')));

@@ -1466,6 +1466,10 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .gs-pip { display: grid; place-items: center; width: 24px; height: 24px; border: 1px dashed rgba(242, 181, 30, 0.35); border-radius: 4px; color: #6f6550; font-size: 0.8rem; }
 .gs-empty > span:last-child { margin-left: 4px; font: italic 0.85rem Georgia, serif; color: #8a7f68; }
 .gear-skill-text { display: block; margin-top: 2px; font-size: 0.85rem; color: #b9ab8a; line-height: 1.35; }
+.gs-fold > summary { cursor: pointer; list-style: none; }
+.gs-fold > summary::-webkit-details-marker { display: none; }
+.gs-fold > summary::after { content: " \25B8"; color: #b9ab8a; font-size: 0.8rem; }
+.gs-fold[open] > summary::after { content: " \25BE"; }
 .gear-skill:has([data-desc]) { cursor: pointer; }
 .gear-skill .sk-desc { font-size: 0.9rem; }
 .gear-myth { margin-top: 8px; color: #ffb0a0; }

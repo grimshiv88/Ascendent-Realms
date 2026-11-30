@@ -202,12 +202,13 @@ function gearSkillsHtml(game, e, it) {
   // each skill shows what it does, with its longer description a tap away (like the Skills window)
   const about = (sk) => `<span class="gear-skill-text">${esc(sk.text)}</span>${descHtml(sk.desc)}`;
   // one row per slot: the skill set in it (with Take out), or an empty slot waiting for a stone
-  const row = (sk, button, cls = '') => `<li class="gear-skill gs-row${cls}"><span class="gs-icon">${sk.icon}</span><div class="gs-body"><b>${esc(sk.name)}</b>${about(sk)}</div>${button}</li>`;
+  // (your stones show just their names: a tap on one opens what it does)
+  const row = (sk, button, fold = false) => `<li class="gear-skill gs-row"><span class="gs-icon">${sk.icon}</span><div class="gs-body">${fold ? `<details class="gs-fold"><summary><b>${esc(sk.name)}</b></summary><span class="gear-skill-text">${esc(sk.text)}</span>${sk.desc ? `<span class="sk-desc">${esc(sk.desc)}</span>` : ''}</details>` : `<b>${esc(sk.name)}</b>${about(sk)}`}</div>${button}</li>`;
   const rows = set.map((id) => row(SKILLS[id], `<button type="button" class="gold-button small ghost" data-take-stone="${e.uid}|${id}">Take out</button>`)).join('')
     + (slots > set.length ? `<li class="gs-empty">${'<span class="gs-pip">◇</span>'.repeat(slots - set.length)}<span>${slots - set.length} empty slot${slots - set.length > 1 ? 's' : ''}</span></li>` : '');
   // (only stones of your element, or of none: the others can be sold or traded)
   const stones = set.length >= slots ? [] : game.character.inventory.filter((x) => ITEMS[x.id]?.kind === 'stone' && !set.includes(ITEMS[x.id].skill) && mayHold(game.character, ITEMS[x.id].skill, SKILLS[ITEMS[x.id].skill].el));
-  const add = stones.map((x) => row(SKILLS[ITEMS[x.id].skill], `<button type="button" class="gold-button small" data-set-stone="${e.uid}|${x.id}">Set in</button>`)).join('');
+  const add = stones.map((x) => row(SKILLS[ITEMS[x.id].skill], `<button type="button" class="gold-button small" data-set-stone="${e.uid}|${x.id}">Set in</button>`, true)).join('');
   return `${own}<div class="gear-skills"><h4>Skills <span>${set.length} of ${slots}</span></h4><ul class="gs-list">${rows}</ul>
     ${add ? `<h5>Your Skill Stones</h5><ul class="gs-list">${add}</ul>` : set.length ? '' : '<p class="bag-hint">Skill Stones drop from monsters now and then.</p>'}
     <p class="bag-hint">Use these skills while you wear it: put them on a key in the Skills window.</p></div>`;
@@ -228,8 +229,10 @@ export function renderBag(el, game, selected, held = null) {
   wearerForm = game.character.form;
   const c = game.character;
   // worn gear sits in its slot under your character, not in the bag; the same things share one space
+  // and what is on the hotbar shows only there (taken off it, it comes back into the bag)
+  const onHot = game.hotStacks();
   // (horses, dragons, farm animals and boats are not kept here: see the Pets, mounts & ships window)
-  const loose = c.inventory.filter((e) => !game.isEquipped(e) && !isOwned(e.id));
+  const loose = c.inventory.filter((e) => !game.isEquipped(e) && !onHot.has(stackKey(e)) && !isOwned(e.id));
   const owned = c.inventory.filter((e) => isOwned(e.id)).reduce((n, e) => n + (e.n || 1), 0);
   const stacks = stacksOf(loose);
   const picked = selected && game.entry(selected);
@@ -287,7 +290,7 @@ export function renderBag(el, game, selected, held = null) {
           ${loose.length > 1 ? itemFilterHtml('bag', loose.map((x) => x.id)) : ''}
           <div class="bag-grid">${slots.join('')}</div>
           ${owned ? `<p class="bag-hint">Your animals and boats are not in the bag: <button type="button" class="link-button" data-open="pets">Pets, mounts &amp; ships${codeFor('pets') ? ` (${esc(keyName(codeFor('pets')))})` : ''}</button></p>` : ''}
-          <p class="bag-hint bag-hot-hint">Hotbar: drag things here to have them at hand on screen</p>
+          <p class="bag-hint bag-hot-hint">Hotbar: drag things here to have them at hand on screen (drag them back into the bag to put them away)</p>
           <div class="bag-hotrow">${Array.from({ length: HOT_SLOTS }, (_, i) => hotSlotHtml(game, i, true)).join('')}</div>
           ${details}
         </div>

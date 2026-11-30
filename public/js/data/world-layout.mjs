@@ -593,6 +593,13 @@ export function sample(x, z, out = {}, withLakes = true) {
       if (best === 0) forest = 0;
     }
   }
+  // ground its owner has dug out (data/dig.mjs): the depth at the 4 m grid points around, blended between them
+  if (plotsOn && DUG.size) {
+    const fi = x / DIG_GRID, fj = z / DIG_GRID, i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+    const d = (DUG.get(`${i},${j}`) || 0) * (1 - a) * (1 - b) + (DUG.get(`${i + 1},${j}`) || 0) * a * (1 - b)
+      + (DUG.get(`${i},${j + 1}`) || 0) * (1 - a) * b + (DUG.get(`${i + 1},${j + 1}`) || 0) * a * b;
+    if (d > 0) { h -= d; forest = 0; }
+  }
 
   // the walled cities rise in rings to the castle on top (see citylevels.mjs)
   for (const c of CITY_FLATS) {
@@ -698,22 +705,33 @@ const PLOT_RAMP_MAX = 20; // the longest (for a plot set far above or below its 
 const PREPARED = new Map(); // "ix,iz" -> level height
 export const plotOf = (x, z) => ({ ix: Math.floor(x / PLOT), iz: Math.floor(z / PLOT) });
 const CLEARED = new Set(); // plots cleared of trees, rocks and grass but keeping their shape
+const DIG_GRID = 4;        // metres between the points ground is dug at (the Builder's cells)
+const DUG = new Map();     // "i,j" (a grid point) -> metres dug out there
 const FIXED = new Map(); // ground levelled for good (under the Monster Kings' castles)
 // Returns the plots whose ground changed (levelled, or no longer levelled): [{ ix, iz }]
 export function setPreparedPlots(plots) {
-  const before = new Map(PREPARED);
+  const before = new Map(PREPARED), dugBefore = new Map(DUG);
   PREPARED.clear();
   CLEARED.clear();
+  DUG.clear();
   for (const [k, f] of FIXED) PREPARED.set(k, f);
   for (const p of plots) {
     if (Number.isFinite(p.flat)) PREPARED.set(`${p.ix},${p.iz}`, p.flat);
     if (p.cleared) CLEARED.add(`${p.ix},${p.iz}`);
+    if (p.dig) for (const [k, d] of Object.entries(p.dig)) DUG.set(k, d);
   }
   // only the remembered heights on and around the plots that changed are out of date (forgetting
   // every one of them made the whole land around you be worked out again from the noise)
   const changed = [];
   for (const [k, f] of PREPARED) if (before.get(k) !== f) changed.push(k);
   for (const k of before.keys()) if (!PREPARED.has(k)) changed.push(k);
+  // and where ground was dug or filled in
+  const per = PLOT / DIG_GRID;
+  for (const k of new Set([...DUG.keys(), ...dugBefore.keys()])) {
+    if (DUG.get(k) === dugBefore.get(k)) continue;
+    const [i, j] = k.split(',').map(Number), pk = `${Math.floor(i / per)},${Math.floor(j / per)}`;
+    if (!changed.includes(pk)) changed.push(pk);
+  }
   if (changed.length > 400) hCache.clear();
   else for (const k of changed) { const [ix, iz] = k.split(',').map(Number); forgetPlotHeights(ix, iz); }
   return changed.map((k) => { const [ix, iz] = k.split(',').map(Number); return { ix, iz }; });

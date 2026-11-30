@@ -3,7 +3,8 @@
 // - onto a gear slot or onto your character: it is put on (food dragged onto you is eaten)
 // - worn gear dragged into the bag: it is taken off
 // - onto the hotbar row: it goes on that quick slot; a hotbar slot dragged onto another swaps them,
-//   and dragged off the row it comes off the hotbar (it stays in the bag)
+//   and dragged off the row it comes off the hotbar and back into the bag (things on the hotbar
+//   are kept there, not in the bag grid)
 // - out of the Bag window: one of it is dropped on the ground
 // A mouse starts a drag by moving a few pixels; a finger by holding still for a moment first, so a
 // quick swipe still scrolls the bag on a phone.
