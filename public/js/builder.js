@@ -96,15 +96,24 @@ export function openBuilder(host, opts) {
   sun.shadow.mapSize.set(2048, 2048);
   scene.add(sun, sun.target);
 
-  // the area to show: your land, with a plot of room around it (on even plots, so the map around fits)
-  const mine = mineOf();
+  // the area to show: one piece of your land (the one you stand on or nearest you), with a plot of
+  // room around it, on even plots so the map around fits. Land in several places is shown a piece
+  // at a time, and "Your other land" moves to the next piece.
+  const lands = landGroups(mineOf(), opts.near);
+  const gi = Math.min(lands.length - 1, opts.group || 0);
+  const mine = lands[gi];
+  if (lands.length > 1) root.querySelector('.bv-close').insertAdjacentHTML('beforebegin', `<button type="button" class="bv-walk" data-bv="other" title="Your land lies in ${lands.length} places: go to the next one">Your other land (${gi + 1} of ${lands.length})</button>`);
   const even = (v, up) => (up ? Math.ceil(v / 2) : Math.floor(v / 2)) * 2;
   let x0 = Math.min(...mine.map((p) => p.ix)) - 1, x1 = Math.max(...mine.map((p) => p.ix)) + 2;
   let z0 = Math.min(...mine.map((p) => p.iz)) - 1, z1 = Math.max(...mine.map((p) => p.iz)) + 2;
-  // very wide lands show the part around the middle (you can still pan)
+  // where the camera looks first: the middle of this land, or for a very big land the plot nearest you
+  const near = opts.near && gi === 0 ? mine.reduce((a, p) => (Math.hypot((p.ix + 0.5) * PLOT - opts.near.x, (p.iz + 0.5) * PLOT - opts.near.z) < Math.hypot((a.ix + 0.5) * PLOT - opts.near.x, (a.iz + 0.5) * PLOT - opts.near.z) ? p : a)) : null;
+  const span = Math.max(x1 - x0, z1 - z0) * PLOT;
+  const look = span > 300 && near ? { x: (near.ix + 0.5) * PLOT, z: (near.iz + 0.5) * PLOT } : { x: (x0 + x1 - 1) / 2 * PLOT, z: (z0 + z1 - 1) / 2 * PLOT };
+  // very wide lands show the part round where you look first (you can still pan)
   const MAXP = 40;
-  if (x1 - x0 > MAXP) { const c = Math.round((x0 + x1) / 2); x0 = c - MAXP / 2; x1 = c + MAXP / 2; }
-  if (z1 - z0 > MAXP) { const c = Math.round((z0 + z1) / 2); z0 = c - MAXP / 2; z1 = c + MAXP / 2; }
+  if (x1 - x0 > MAXP) { const c = Math.round(look.x / PLOT); x0 = c - MAXP / 2; x1 = c + MAXP / 2; }
+  if (z1 - z0 > MAXP) { const c = Math.round(look.z / PLOT); z0 = c - MAXP / 2; z1 = c + MAXP / 2; }
   x0 = even(x0); z0 = even(z0); x1 = even(x1, true); z1 = even(z1, true);
   const W = (x1 - x0) * PLOT, D = (z1 - z0) * PLOT;
   // land that isn't yours is drawn in the world map's own colours, sea at the water's level
@@ -144,7 +153,7 @@ export function openBuilder(host, opts) {
     const sp = [], sc = [];
     for (let k = 1; k < edge.length; k++) {
       for (const [i, down] of [[edge[k - 1], 0], [edge[k - 1], 1], [edge[k], 0], [edge[k], 0], [edge[k - 1], 1], [edge[k], 1]]) {
-        sp.push(pos.getX(i), pos.getY(i) - down * 8, pos.getZ(i));
+        sp.push(pos.getX(i), pos.getY(i) - down * 60, pos.getZ(i));
         sc.push(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]);
       }
     }
@@ -653,10 +662,15 @@ export function openBuilder(host, opts) {
   }
 
   // ---------- camera: drag to turn, scroll or pinch to zoom, right-drag or two fingers to move ----------
-  const target = new THREE.Vector3(mine.reduce((a, p) => a + (p.ix + 0.5) * PLOT, 0) / mine.length, avgFlat, mine.reduce((a, p) => a + (p.iz + 0.5) * PLOT, 0) / mine.length);
-  let yaw = 0.7, pitch = 0.9, dist = Math.min(500, Math.max(45, Math.max(W, D) * 0.45));
+  // the camera starts close over your land, near enough to see what you build
+  const target = new THREE.Vector3(look.x, avgFlat, look.z);
+  let yaw = 0.7, pitch = 0.9, dist = Math.min(240, Math.max(45, span * 0.8));
+  const sc = {};
   function place() {
     camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+    // never down inside a hill (the ground can't be seen from underneath)
+    sample(camera.position.x, camera.position.z, sc);
+    camera.position.y = Math.max(camera.position.y, Math.max(sc.h, sc.water) + 4);
     camera.lookAt(target);
     sun.position.set(target.x + 60, target.y + 120, target.z + 40);
     sun.target.position.copy(target);
@@ -744,6 +758,7 @@ export function openBuilder(host, opts) {
     if ((v = t('data-piece'))) { piece = v; hover = null; if (v === 'foundation') { level = 0; drawGrid(); } drawPanel(); return; }
     switch (t('data-bv')) {
       case 'close': close(); break;
+      case 'other': close(true); opts.onOther?.(plots, (gi + 1) % lands.length); break;
       case 'walk': close(); opts.onWalk?.(); break;
       case 'bridge': close(); opts.onBridge?.(); break;
       case 'up': level = Math.min(MAX_LEVEL, level + 1); hover = null; drawGrid(); drawPanel(); break;
@@ -788,14 +803,36 @@ export function openBuilder(host, opts) {
   say(mine.some((p) => p.flat != null) ? 'Pick a design, then its material and size, then tap your land to place it. Drag to turn, scroll to zoom, right-drag to move.' : 'Clear and level a plot first (Land window, L): buildings need a proper base.');
   renderer.setAnimationLoop(() => { surround(); renderer.render(scene, camera); });
 
-  function close() {
+  function close(staying) {
     renderer.setAnimationLoop(null);
     for (const m of mapMeshes) { m.geometry.dispose(); m.material.dispose(); }
     renderer.dispose();
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', resize);
     host.innerHTML = '';
-    opts.onClose?.();
+    if (!staying) opts.onClose?.();
   }
   return { close };
+}
+
+// Your plots in pieces of land that lie together (plots up to 3 apart count as one piece), the
+// piece you stand on or nearest you (`near`: { x, z }) first, then the biggest
+export function landGroups(mine, near) {
+  const left = new Map(mine.map((p) => [`${p.ix},${p.iz}`, p]));
+  const out = [];
+  while (left.size) {
+    const [k0, p0] = left.entries().next().value;
+    left.delete(k0);
+    const group = [p0], todo = [p0];
+    while (todo.length) {
+      const p = todo.pop();
+      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+        const k = `${p.ix + dx},${p.iz + dz}`, q = left.get(k);
+        if (q) { left.delete(k); group.push(q); todo.push(q); }
+      }
+    }
+    out.push(group);
+  }
+  const far = (g) => (near ? Math.min(...g.map((p) => Math.hypot((p.ix + 0.5) * PLOT - near.x, (p.iz + 0.5) * PLOT - near.z))) : 0);
+  return out.map((g) => ({ g, d: far(g) })).sort((a, b) => a.d - b.d || b.g.length - a.g.length).map((o) => o.g);
 }
