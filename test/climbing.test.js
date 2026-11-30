@@ -30,15 +30,31 @@ test('sensible caps: at most 4x as long and 2.5x as fast', () => {
   assert.ok(Math.abs(G.climbSpeed(huge) - G.CLIMB_PACE * 2.5) < 1e-9);
 });
 
+const on = (into, wasClimbing, moving, faceAbove = true, faceBelow = true, steep = 2, fighting = false) => G.climbsOn({ into, wasClimbing, moving, fighting, steep, faceAbove, faceBelow });
+
 test('you only take hold of a cliff you walk at, never with your back to it', () => {
-  assert.equal(G.climbsOn(1, false), true); // walking straight at it
-  assert.equal(G.climbsOn(0.6, false), true); // at it, a little to one side
-  assert.equal(G.climbsOn(0, false), false); // walking along its foot
-  assert.equal(G.climbsOn(-1, false), false); // walking or facing away from it
+  assert.equal(on(1, false, true), true); // walking straight at it
+  assert.equal(on(0.6, false, true), true); // at it, a little to one side
+  assert.equal(on(0, false, true), false); // walking along its foot
+  assert.equal(on(-1, false, true), false); // walking or facing away from it
 });
 
 test('once on a cliff you can edge along it, and walking or turning away lets go', () => {
-  assert.equal(G.climbsOn(0, true), true); // edging sideways
-  assert.equal(G.climbsOn(-0.5, true), false); // turning or walking away
-  assert.equal(G.climbsOn(-1, true), false);
+  assert.equal(on(0, true, true), true); // edging sideways
+  assert.equal(on(-0.5, true, true), false); // turning or walking away
+  assert.equal(on(-1, true, false), false);
+});
+
+test('standing on an edge, at a cliff foot or on a steep bank never climbs, even facing it', () => {
+  assert.equal(on(1, false, false), false); // standing, never took hold
+  assert.equal(on(1, true, true, false), false); // at the top edge: flat ground just above
+  assert.equal(on(1, true, false, true, false), false); // stopped at the foot: flat ground below
+  assert.equal(on(1, false, true, false), false); // walking onto the top from the brink just steps up
+  assert.equal(on(1, true, false, true, true, 1.1), false); // stopped on a bank just over 45°
+  assert.equal(on(1, true, false, true, true, 2), true); // stopped in the middle of a steep face: you hang on
+});
+
+test('fighting, you never climb', () => {
+  assert.equal(on(1, false, true, true, true, 2, true), false);
+  assert.equal(on(1, true, false, true, true, 2, true), false);
 });

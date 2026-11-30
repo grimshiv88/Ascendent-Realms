@@ -341,6 +341,8 @@ export function createCaravans({ scene, creatures, getPos, inWorld, say, game, o
 
   return {
     tick, hurt,
+    // keep a body at p out of the caravans' guards (`off(x, z, r)`: world.js pushOffFolk's push)
+    solid(p, off) { for (const v of views.values()) for (const g of v.guards) if (!g.down && Math.abs(g.x - p.x) < 2 && Math.abs(g.z - p.z) < 2) off(g.x, g.z, 0.36); },
     // the merchant you are close enough to trade with: { label, key, name, to, cargo } or null
     traderNear(x, z) {
       for (const v of views.values()) {

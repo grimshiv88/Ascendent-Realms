@@ -167,7 +167,7 @@ export function createCombatFeel({ scene, layer, feel }) {
   return {
     sparks, shake, hitStop, slow, shakeOn, shakeOff,
     useStamina, get stamina() { return stamina; }, setWet(v) { wet = v; },
-    placeMark, fought, wake,
+    placeMark, fought, wake, foughtAt: () => fightAt,
     tick(dt, t, c, locked, hpMax) { tickSparks(dt); tickStamina(dt, t); tickHud(t, c, locked); tickHurt(dt, t, c, hpMax); },
     dispose() {
       document.removeEventListener('pointerdown', poke, true);
