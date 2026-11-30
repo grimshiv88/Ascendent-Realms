@@ -4,7 +4,7 @@
 // Left out on purpose: what a character evolves or advances into, Unique Skills, cults and the
 // Dark Side, the Monster Kings' powers, where lairs and hidden caves lie, and anything the game
 // marks `hidden` or `dark`. Players find those out by playing.
-import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, commissionCost, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
+import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, isDesign, ORDER, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
 import { MERGES } from '../../js/data/merges.mjs';
 import { withKeys } from '../../js/data/controls.mjs';
 import { CROPS } from '../../js/data/crops.mjs';
@@ -92,12 +92,9 @@ function waysToMake(id, it) {
       title: 'Forged by a Blacksmith', needs: forgeCost(it).needs,
       note: `A Blacksmith of level ${atAnvil} or higher forges it${own ? ' at an anvil of their own, built on their land' : ' at any forge'}. ${it.ore ? '' : 'A better metal than the one listed makes the piece stronger. '}How well the hammer work goes decides its quality.`,
     });
-    // (the same rule as the game's own list of what a city smith takes on: progress.js, commissions)
-    if (it.forged && (it.rank || 0) <= 3 && !own) {
-      const c = commissionCost(it);
-      ways.push({ title: 'Made to order by a city smith', needs: c.needs, coins: c.coins, note: `Any class can order it at a market with a forge, from level ${atForge}. You bring the materials and pay for the work.` });
-    }
   }
+  // (the same rule as the game's own made-to-order form: progress.js, order)
+  if (isDesign(it)) ways.push({ title: 'Made to order by a city smith', note: `Any class can ask a smith at a market with a forge for this design, at any rank up to ${RANKS[ORDER.maxRank].name} and any level of that rank up to ${ORDER.ahead} above their own. The price is fair for the level asked: all coins, or fewer coins with the materials brought.` });
   if (mergedFrom[id]) ways.push({ title: 'Merged at a smithy', pairs: mergedFrom[id], note: 'A Blacksmith melts two pieces of the same kind into this one. Any one of these pairs makes it. Merging costs coins, and monster parts for the higher ranks.' });
   const byHand = RECIPES.find((r) => r.makes === id);
   if (byHand) ways.push({ title: 'Made by hand', needs: byHand.needs, note: 'Anyone can make it from what they carry, from the bag.' });
@@ -125,6 +122,7 @@ for (const [id, it] of Object.entries(ITEMS)) {
     level: info.level, price: it.price || null, makes,
     facets: { 'How you get it': [info.shop != null && 'Sold in shops', makes.length && 'Can be made', !makes.length && info.shop == null && 'Found only'].filter(Boolean) },
     facts: [
+      ['Needs level', info.need],
       ['Attack power', it.power],
       ['Reach', reach && `${Math.round(reach.reach * 10) / 10} m`],
       ['Defence', it.def],

@@ -602,7 +602,7 @@ function itemListHtml() {
   const all = (itemInfos ||= catalogue.items.filter((x) => x.kind !== 'gift').map((x) => IF.itemInfo(x.id)).filter(Boolean)); // (worked out once)
   const list = IF.sortItems(all.filter((x) => IF.itemMatches(x, f)), f.sort);
   const group = (id) => IF.ITEM_GROUPS.find((g) => g.id === id);
-  const lvl = (x) => [x.shop != null && `shop from Lv ${x.shop}`, x.forge != null && `forged from Lv ${x.forge}`].filter(Boolean).join(', ') || 'found only';
+  const lvl = (x) => [x.need != null && `needs Lv ${x.need}`, x.shop != null && `shop from Lv ${x.shop}`, x.forge != null && `forged from Lv ${x.forge}`].filter(Boolean).join(', ') || 'found only';
   const rows = list.slice(0, ITEM_SHOW).map((x) => `<div class="pick"><span class="ic">${esc(x.icon)}</span>
     <span><b>${esc(x.name)}</b>${itemRankTag(x)}${x.skillRank ? `<span class="rk rk-${esc(x.skillRank)}">${esc(x.skillRank)}</span>` : ''} <span class="tag">${esc(group(x.group)?.icon || '')} ${esc(x.sub || group(x.group)?.name || '')}</span>
       <small>${esc(x.text)}</small><small>${esc(lvl(x))} · ${esc(IF.moneyWords ? IF.moneyWords(x.price) : x.price)}</small></span>

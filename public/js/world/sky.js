@@ -95,7 +95,7 @@ function skyMaterial() {
 }
 
 const DAY = { top: new THREE.Color('#3f74b8'), mid: new THREE.Color('#8fb4da'), horizon: HORIZON.clone(), ground: new THREE.Color('#8a9688') };
-const NIGHT = { top: new THREE.Color('#03060f'), mid: new THREE.Color('#0b1428'), horizon: new THREE.Color('#1a2438'), ground: new THREE.Color('#0a0d12') };
+const NIGHT = { top: new THREE.Color('#050a18'), mid: new THREE.Color('#16244a'), horizon: new THREE.Color('#33466e'), ground: new THREE.Color('#1a2130') }; // (light enough to see the land by)
 // (dawn and dusk: a deep blue overhead, rose above the horizon, orange along it)
 const WARM = { top: new THREE.Color('#2f4f8f'), mid: new THREE.Color('#c58f96'), horizon: new THREE.Color('#f0a060'), ground: new THREE.Color('#5a5048') };
 const SUN_HIGH = new THREE.Color('#ffd999'), SUN_LOW = new THREE.Color('#ff7a30');

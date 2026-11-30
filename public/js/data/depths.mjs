@@ -1,10 +1,11 @@
 // The depths: every cave on the map leads down into its own underground warren of chambers.
 // Shared by the game and the server, so both agree on what each cave holds and what it costs to buy.
 import { placesWithPositions, sample, heightAt, DEPTHS_X } from './world-layout.mjs';
-import { ITEMS } from './items.mjs';
+import { ITEMS, RANK } from './items.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { dangerAt } from './sites.mjs';
 import { landOres } from './goods.mjs';
+import { floorLayout } from './ascent.mjs';
 const oreRank = (id) => ITEMS[id]?.rank || 0;
 
 // What lives in each kind of cave, what can be mined there (with how often each ore turns up),
@@ -80,16 +81,16 @@ export const VEIN_SIZES = [
 ];
 // `deep` (0-1) is how far down the chamber is: deeper chambers hold bigger veins
 export function pickVein(ore, rnd = Math.random, deep = 0) {
-  const top = oreRank(ore) >= 5 ? 1 : oreRank(ore) >= 3 ? 2 : 3; // gems and rare metals: small or medium (or large)
+  const top = oreRank(ore) >= RANK.LEGENDARY ? 1 : oreRank(ore) >= RANK.RARE ? 2 : 3; // gems and rare metals: small or medium (or large)
   const w = VEIN_SIZES.slice(0, top + 1).map((v, i) => v.weight * (1 + deep * i));
   let r = rnd() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return VEIN_SIZES[i]; }
   return VEIN_SIZES[0];
 }
-// Rare ores and gems (ruby, moonstone, diamond, dragonite: rank 4 and up) are hard to find: only
+// Rare ores and gems (ruby, moonstone, diamond, dragonite: Epic and up) are hard to find: only
 // strong caves hold them (Dungeons deep in high-level wilds, level 60 and up, with strong bosses),
 // only in their deeper half, and even there not often. Other caves never have them.
-export const RARE_RANK = 4;
+export const RARE_RANK = RANK.EPIC;
 export const STRONG_LEVEL = 60;
 const caveStrength = (cave) => Math.max(cave.level || 0, cave.danger || 0);
 export const strongCave = (cave) => !!cave && (greatCave(cave) || (cave.dungeon && caveStrength(cave) >= STRONG_LEVEL));
@@ -101,10 +102,9 @@ export function caveOres(cave, deep = 1) {
   if (!strongCave(cave) || deep < 0.5) return common;
   return [...common, ...all.filter(([id]) => oreRank(id) >= RARE_RANK).map(([id, n]) => [id, n * 0.5])];
 }
-// a cave's boss level, for you at `level`: a little above you; a Dungeon's well above; a strong
-// cave's boss at least as strong as the wilds around it
-// (a Great Cavern's boss is well above even that)
-export const bossLevel = (cave, level) => Math.max(level + (greatCave(cave) ? GREAT.bossLevel : cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) + (greatCave(cave) ? 10 : 0) : 0);
+// a cave's boss level: a little above the cave's own level; a Dungeon's well above; a strong
+// cave's boss at least as strong as the wilds around it (a Great Cavern's boss well above even that)
+export const bossLevel = (cave) => Math.max(caveLevel(cave) + (greatCave(cave) ? GREAT.bossLevel : cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) + (greatCave(cave) ? 10 : 0) : 0);
 // Orichalcum turns up only in strong caves, in their deepest chambers
 export const ORICHALCUM_CHANCE = 0.06;
 
@@ -140,9 +140,10 @@ export function allCaves() {
 export const caveById = (id) => allCaves().find((c) => c.id === id) || null;
 export const cavePrice = (cave) => SIZES[cave.size].price;
 export const caveWord = (cave) => (cave.dungeon ? 'dungeon' : 'cave');
-// The weakest the monsters inside can be: the further from Central City a cave is, the stronger
-// they are (a cave near the middle is still sized to you). Dungeons are harder than caves.
-export const caveFloorLevel = (cave) => Math.round((cave.danger || 0) * (cave.dungeon ? 0.9 : 0.7));
+// The level of a cave's monsters: the cave's own level, the one written by it on the map, whoever
+// goes in (Mohammed, 2026-11-30: a Lv 26 den held Lv 50 goblins because they used to rise to your
+// level). The further from Central City a cave is, the higher its level.
+export const caveLevel = (cave) => Math.max(1, Math.round(cave.danger || cave.level || 1));
 
 // The chambers underground, each lower than the last, joined by winding tunnels.
 // Laid out far beyond the edge of the map so nothing up top gets in the way.
@@ -153,6 +154,7 @@ export const caveFloorLevel = (cave) => Math.round((cave.danger || 0) * (cave.du
 export const GATE_WAY = { tunnel: 10, room: 1.35, turn: 0.6, drop: 0 };
 const wayOf = (cave) => (cave.rift ? GATE_WAY : null);
 export function caveLayout(cave) {
+  if (cave.tower) return floorLayout(cave.tower); // (a floor of the Tower of Ascent: a maze, see ascent.mjs)
   const GW = wayOf(cave);
   const rnd = seeded(cave.index * 31 + 3);
   const n = SIZES[cave.size].chambers;
@@ -189,7 +191,11 @@ export const TRAPS = {
   spikes: { name: 'a spike trap', hurt: 0.14, say: 'Spikes shoot up from the floor!' },
   darts: { name: 'a dart trap', hurt: 0.1, say: 'Darts fly out of the wall!' },
   rocks: { name: 'falling rocks', hurt: 0.2, say: 'Rocks fall from the roof!' },
+  // (only in the Tower of Ascent's mazes, from its higher floors: see ascent.mjs floorTraps)
+  flame: { name: 'a flame trap', hurt: 0.17, say: 'Fire bursts from the floor!' },
+  blades: { name: 'a blade trap', hurt: 0.22, say: 'Blades sweep out of the walls!' },
 };
+const CAVE_TRAPS = ['spikes', 'darts', 'rocks']; // what a hard cave's floor can hide
 // A secret room: a small chamber with a treasure chest, through a short tunnel walled off by
 // cracked rock (break it to get in). Some sit at the dead end of a false route, so the long way to
 // nowhere now and then pays. Every cave but the small ones can have one; hard caves have two.
@@ -225,7 +231,7 @@ function dangers(cave, tunnels, branches) {
   if (!hardCave(cave)) return { traps: [] };
   const rnd = seeded(cave.index * 131 + 17);
   const traps = [];
-  const kinds = Object.keys(TRAPS);
+  const kinds = CAVE_TRAPS;
   for (const t of tunnels) {
     if (t.secret) continue;
     const walk = Math.hypot(t.b.x - t.a.x, t.b.z - t.a.z) - t.a.r - t.b.r;

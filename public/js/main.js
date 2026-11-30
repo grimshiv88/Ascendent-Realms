@@ -24,8 +24,8 @@ import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRa
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
-import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
+import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml, orderAsk } from './bag.js';
+import { ITEMS, RANKS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -33,7 +33,7 @@ import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
-import { setCityHomes } from './world/cityplan.js';
+import { setCityHomes, setFamilyHome } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderAscent } from './ascentui.js';
@@ -94,7 +94,7 @@ import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PA
 import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
-import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
+import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome } from './data/birth.mjs';
 import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor, deathWaitOff } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
@@ -271,7 +271,18 @@ const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9
 
 function startGame(character) {
   // your map marks out in the world (pillars of light, compass bar, minimap), or only on the world map (Settings)
-  const marksAbroad = () => (settings.marks === 'map' ? [] : character?.mapMarks || []);
+  const NO_MARKS = [];
+  const marksAbroad = () => (settings.marks === 'map' ? NO_MARKS : character?.mapMarks || NO_MARKS);
+  // your family's house: "Home" on the world map, the minimap and the compass bar
+  const home = familyHome(character);
+  setFamilyHome(home);
+  const homeDot = home && { id: 'home', x: home.x, z: home.z, colour: '#ff7a8a', name: 'Home', home: true };
+  let compassFrom = null, compassList = [];
+  const compassMarks = () => { // (your marks, and Home unless one of them already stands on it; worked out only when the marks change)
+    const list = marksAbroad();
+    if (list !== compassFrom) { compassFrom = list; compassList = homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [...list, homeDot] : list; }
+    return compassList;
+  };
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
   const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {}, lockLetGo: 0 };
@@ -408,7 +419,7 @@ function startGame(character) {
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
-      if (type === 'weapon-level') world?.say(`The ${data.name} needs level ${data.need} to wield`, 'hurt');
+      if (type === 'gear-level') world?.say(`The ${data.name} needs level ${data.need} to ${data.weapon ? 'wield' : 'wear'}`, 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
       if (type === 'rank-due') climbRank();
@@ -1991,9 +2002,9 @@ function startGame(character) {
     }
     if ((v = t('data-ascent')) != null && world) {
       const from = Number(v.split(':')[1]);
-      ui.ascentMsg = 'The stone wakes…'; ui.ascentBad = false; drawPanel();
+      ui.ascentMsg = 'The Teleporter wakes…'; ui.ascentBad = false; drawPanel();
       api.ascentAct({ do: 'start', from }).then((r) => {
-        if (!world.ascentStart(from, r.best ?? 0)) { api.ascentAct({ do: 'end' }).catch(() => {}); throw new Error('Stand beside the Climbing Stone to begin.'); }
+        if (!world.ascentStart(from)) { api.ascentAct({ do: 'end' }).catch(() => {}); throw new Error('Stand in the Teleporter, in the middle of the Lobby, to go up.'); }
         closePanel();
       }).catch((e) => { ui.ascentMsg = e.message; ui.ascentBad = true; if (overlay.dataset.panel === 'ascent') drawPanel(); });
       return;
@@ -2255,9 +2266,9 @@ function startGame(character) {
       ui.smithMsg = n ? `Smelted ${n} Steel Ingot${n > 1 ? 's' : ''}.` : 'You need 2 Iron Ore and a bundle of Firewood for each ingot.';
       drawPanel(); return;
     }
-    if ((v = t('data-commission')) != null) {
-      const r = game.commission(v, ui.market);
-      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(ITEMS[v].name)}. It is in your bag.` : FORGE_SAYS[r];
+    if (t('data-order-place') != null) {
+      const a = orderAsk(), r = game.order(a.design, a.rank, a.level, a.parts, ui.market);
+      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(`${RANKS[a.rank].name} ${ITEMS[a.design].name}`)} for level ${a.level}. It is in your bag.` : FORGE_SAYS[r];
       drawPanel(); return;
     }
     if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
@@ -2376,6 +2387,7 @@ function startGame(character) {
         if (realmTime().night) missionStep('night');
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
+      if (type === 'depths' && data.cave.tower) { showArea(`${data.cave.name}: a maze. Find the Rising Gate to go up${data.cave.tower % 5 === 0 ? ' (sealed until the Floor Boss is beaten)' : ''}. Watch for trap plates, chasms and chests that bite. The shaft of light where you arrived takes you back to the Lobby.`); return; }
       if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
@@ -2761,7 +2773,7 @@ function startGame(character) {
   mentors = createMentors({ root: $('game'), overlay, world: () => world, game, say: (text, kind) => world?.say(text, kind), showArea, openPanel, closePanel, drawPanel });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
   ui.voiceChat = voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
-  // The prayer pause: from 10 minutes after each Athan, for 20 minutes, the game stops for
+  // The prayer pause: from 10 minutes before each Iqama to 10 after (Maghrib: from 5 minutes before its Athan), the game stops for
   // everyone (no setting turns it off), the mic goes quiet, and then it carries on (see prayer.js)
   playerCountry = () => game.character.country || null;
   prayer ||= createPrayer($('game'), {
@@ -2924,7 +2936,7 @@ function startGame(character) {
   }, 1000);
   // the compass bar across the top, with a dot for each of your map marks (Settings → Your map marks)
   compassBar?.stop();
-  compassBar = createCompassBar($('game'), () => world?.position(), marksAbroad, () => settings.marks !== 'map' && !$('minimap').classList.contains('hidden'));
+  compassBar = createCompassBar($('game'), () => world?.position(), compassMarks, () => settings.marks !== 'map' && !$('minimap').classList.contains('hidden'));
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

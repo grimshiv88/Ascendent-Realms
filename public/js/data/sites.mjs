@@ -49,6 +49,11 @@ export const FLOOR_H = 14; // metres from one floor to the next (room for the bi
 // the Warden's level, and the level of the monsters on floor `f` (0 = the ground floor)
 export const wardenLevel = (site) => Math.min(800, Math.round(site.level * 1.3 + 15));
 export const floorLevel = (site, f) => Math.round(site.level + (wardenLevel(site) - 10 - site.level) * (f / site.floors));
+// a Monster Camp's chief: a little above its warband (which is about the camp's own level)
+export const campChiefLevel = (site) => site.level + 6;
+// the levels in a stronghold, for its label on the map: a camp's warband up to its chief, a tower's
+// ground floor up to its Warden on the roof
+export const siteLevels = (site) => [site.level, site.kind === 'tower' ? wardenLevel(site) : campChiefLevel(site)];
 // how long a beaten Warden or chief takes to come back
 export const SITE_RETURNS_MS = 24 * 3600 * 1000;
 

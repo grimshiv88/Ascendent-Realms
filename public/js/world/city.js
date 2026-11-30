@@ -538,8 +538,10 @@ export function* buildCitySteps(place, opts = {}) {
     const w = h.w * k, d = h.d * k, doorX = h.doorX * k;
     const hb = h.style === 'shack' ? buildShack({ w, d, seed: `${place.id}:${key}${h.i}`, doorX, size })
       : buildHouse({ w, d, floors: h.floors, wall: h.style === 'manor' && !monster ? '#ece4d4' : wall, roof, seed: `${place.id}:${key}${h.i}`, doorX, over: 0.1, style: h.style === 'manor' ? 'manor' : 'house', size });
-    raise(hb, h.x, h.z, h.fx, h.fz, w, d, ringRel(h.tier));
+    const at = raise(hb, h.x, h.z, h.fx, h.fz, w, d, ringRel(h.tier));
     if (h.tilt) hb.rotation.y += h.tilt;
+    // your family's house carries a sign high over its roof, seen across the city
+    if (!key && h.i === homeAt) { const sign = homeSign(); sign.position.set(at.bx, hb.position.y + (hb.userData.height || 6) + 2.4, at.bz); g.add(sign); }
     if (h.style === 'manor') garden(fixed, h, ringRel(h.tier), solid, cx, cz);
   };
   // (the Dump's shacks where the Colosseum stands in the Central City were cleared away for it)
@@ -650,7 +652,7 @@ export function* buildCitySteps(place, opts = {}) {
     body.rotation.y = faceA;
     g.add(body);
     // your own parents carry a sign over their heads, so you can find them in a crowd
-    if (info.mine) { const sign = parentSign(); sign.position.y = (body.userData.height || 1.8) + 0.55; body.add(sign); }
+    if (info.mine) { const sign = parentSign(info.name); sign.position.y = (body.userData.height || 1.8) + 0.55; body.add(sign); }
     const npc = { ...info, x: cx + x, z: cz + z };
     npcs.push(npc);
     // townsfolk stroll about near their spot: parents in front of their house, traders round the plaza
@@ -1472,23 +1474,33 @@ export function buildVillage(place) {
   return { group: g, update: (t, you) => { centre.update(t); doors.update(you, t); for (const b of guards) if (isShown(b)) animateCharacter(b, t, 0); }, shops, solid, market: centre.market, deckAt, doors };
 }
 
-// The sign over your parents' heads: a heart and "Your parent", always facing you
-let signTex = null;
-function parentSign() {
-  if (!signTex) {
+// A sign that always faces you and shows through walls: a heart, a line of words and a smaller
+// line under it (made once for each text)
+const signTexes = new Map();
+function heartSign(text, sub, w, h) {
+  const key = `${text}|${sub}`;
+  let tex = signTexes.get(key);
+  if (!tex) {
     const c = document.createElement('canvas');
-    c.width = 256; c.height = 64;
+    c.width = 384; c.height = sub ? 112 : 64;
     const x = c.getContext('2d');
     x.fillStyle = 'rgba(30, 20, 14, 0.72)';
-    x.beginPath(); x.roundRect(4, 8, 248, 48, 22); x.fill();
-    x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#ff7a8a'; x.fillText('\u2665', 44, 33);
-    x.fillStyle = '#ffe9c8'; x.fillText('Your parent', 142, 33);
-    signTex = new THREE.CanvasTexture(c);
-    signTex.colorSpace = THREE.SRGBColorSpace;
+    x.beginPath(); x.roundRect(4, 6, 376, c.height - 12, 24); x.fill();
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    const y = sub ? 40 : 33;
+    x.font = 'bold 30px sans-serif'; x.fillStyle = '#ff7a8a'; x.fillText('\u2665', 44, y);
+    x.fillStyle = '#ffe9c8'; x.fillText(text, 206, y, 300);
+    if (sub) { x.font = '24px sans-serif'; x.fillStyle = '#ffd0d6'; x.fillText(sub, 192, 80, 340); }
+    tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    signTexes.set(key, tex);
   }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, depthTest: false, transparent: true }));
-  s.scale.set(1.6, 0.4, 1);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  s.scale.set(w, h, 1);
   s.renderOrder = 10;
   return s;
 }
+// over your parents' heads: "Your parent" and their name, so you can find them in a crowd
+const parentSign = (name) => heartSign('Your parent', name || '', 2.1, 0.62);
+// high over your family's house
+const homeSign = () => heartSign('Your home', 'Your family lives here', 6.3, 1.84);

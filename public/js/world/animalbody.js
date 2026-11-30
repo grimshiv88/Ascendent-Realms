@@ -278,7 +278,8 @@ export function buildAnimal(a) {
 }
 
 // Walk, trot, gallop or hop at `speed` m/s; graze, look about and swish the tail when still.
-export function animateAnimal(root, t, speed = 0) {
+// `grazing`: head down in the grass, cropping it (a pet feeding itself, see riding.js)
+export function animateAnimal(root, t, speed = 0, grazing = false) {
   const p = root.userData.beast;
   if (!p || p.dying) return;
   const dt = p.last === null ? 0 : Math.min(0.1, t - p.last);
@@ -309,7 +310,7 @@ export function animateAnimal(root, t, speed = 0) {
   }
   // grazing (head down to the grass) now and then while standing; a bird pecks
   const still = speed < 0.05;
-  const g = still ? Math.min(1, Math.max(0, Math.sin(t * 0.35 + p.seed) * 2.2 - 0.9)) : 0;
+  const g = still ? (grazing ? 0.88 + Math.sin(t * 3.1 + p.seed) * 0.1 : Math.min(1, Math.max(0, Math.sin(t * 0.35 + p.seed) * 2.2 - 0.9))) : 0;
   p.graze = (p.graze || 0) + (g - (p.graze || 0)) * Math.min(1, dt * 3);
   const peck = p.bird && still ? Math.max(0, Math.sin(t * 5 + p.seed)) * 0.6 * p.graze : 0;
   p.neck.rotation.x = p.tilt + p.graze * (p.bird ? 0.9 : 1.25) + peck + (p.bird && !still ? Math.sin(ph * 2) * 0.15 : 0);

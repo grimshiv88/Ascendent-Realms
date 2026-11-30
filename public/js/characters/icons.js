@@ -293,7 +293,7 @@ export function itemModel(id, plus = 0) {
 export function itemIcon(id, plus = 0) {
   const it = ITEMS[id];
   if (!it) return null;
-  const key = `${id}|${plus >= 5 ? 5 : 0}`;
+  const key = `${it.base || id}|${plus >= 5 ? 5 : 0}`; // (a piece made to order looks like its design)
   if (cache.has(key)) return cache.get(key);
   let url = null;
   try {

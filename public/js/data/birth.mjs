@@ -205,6 +205,13 @@ export function houseDoor(city, house) {
   const out = h.d / 2 + 2; // just in front of the door, on the street
   return { x: c.x + h.x + (h.door?.x || 0) + h.fx * out, z: c.z + h.z + (h.door?.z || 0) + h.fz * out, heading: h.rot, area: place.name };
 }
+// Your family's house, for the maps and the compass bar: { x, z } (just outside its door), its
+// city's name and your parents' names, or null if you were not born in a city
+export function familyHome(c) {
+  const f = familyOfChar(c);
+  const door = f && houseDoor(f.city, f.house);
+  return door && { x: door.x, z: door.z, city: f.city, area: door.area, house: f.house, parents: (f.parents || []).map((p) => p.name) };
+}
 // The money a newborn's family sends them out with, by the ring of the city they are born on (in
 // Copper): a child of the Dump starts with 100 Copper, and each ring further up with more.
 export const STARTING_MONEY = { dump: 100, common: 500, noble: 3000, castle: 10000 };

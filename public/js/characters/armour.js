@@ -509,7 +509,7 @@ const SHIELDS = {
   tower_shield: { shape: 'tower', w: 0.56, h: 1.02, curve: 0.42, bars: [0.3, -0.3] },
   runic_aegis: { shape: 'heater', w: 0.56, h: 0.76, curve: 0.55, runes: '#7ad0ff' },
 };
-const shieldSpec = (it) => SHIELDS[it.id] || (it.def >= 25 ? SHIELDS.runic_aegis : it.def >= 15 ? SHIELDS.tower_shield : it.look?.metal ? SHIELDS.iron_shield : SHIELDS.wooden_shield);
+const shieldSpec = (it) => SHIELDS[it.base || it.id] || (it.def >= 25 ? SHIELDS.runic_aegis : it.def >= 15 ? SHIELDS.tower_shield : it.look?.metal ? SHIELDS.iron_shield : SHIELDS.wooden_shield);
 
 function buildShield(it, plus) {
   const S = shieldSpec(it), P = palette(it, plus), out = [];
