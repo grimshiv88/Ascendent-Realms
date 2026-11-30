@@ -47,7 +47,7 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
   // ---------- lightning ----------
   const due = [];        // bolts on their way: { x, z, at (ms), mine }
   let aimed = null;      // the bolt gathering over you: { x, z, left }
-  let exposed = 0, strikeAt = waitFor(LIGHTNING.every);
+  let exposed = 0, strikeAt = waitFor(LIGHTNING.every), rollIn = 4;
   function land_bolt(b, s) {
     const y = heightAt(b.x, b.z), d = Math.hypot(b.x - s.pos.x, b.z - s.pos.z);
     fx.strike(b.x, y, b.z);
@@ -62,6 +62,8 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
     // the storm's own bolts, the same for everyone under it
     if (now.thunder > 0.05 && lastMs) for (const b of strikesIn(s.pos.x, s.pos.z, lastMs, ms)) due.push(b);
     for (let i = due.length - 1; i >= 0; i--) if (ms >= due[i].at) { land_bolt(due[i], s); due.splice(i, 1); }
+    // thunder rolling round the sky from bolts too far off to see (only heard: each player's own)
+    if (now.thunder > 0.15 && (rollIn -= dt * (0.5 + now.thunder)) <= 0) { rollIn = 5 + Math.random() * 8; sound.thunder(700 + Math.random() * 1600); }
     // the bolt that picks you out: the longer you stand in the open under the storm, the surer it
     // comes (sooner in the air, in the water or in the saddle). Your hair stands on end first:
     // move away from the sparks and it misses.
@@ -145,7 +147,7 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
           e.falling = true;
           e.mesh.getMatrixAt(e.index, m4);
           falling.push({ e, base: m4.clone(), t: 0, dirX: now.wx, dirZ: now.wz, done: false });
-          sound.creak();
+          sound.creak(WINDFALL.warn);
           if (along(e) > -2 && along(e) < e.height + 2 && off(e) < 4) say('Crack! The wind is bringing a tree down. Get out from under it!', 'hurt');
         }
       }
@@ -364,7 +366,7 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
     quicksand(dt, s);
     floods(dt, t, s);
     wet(dt, s, fields, campfires);
-    sound.set({ rain: now.rain, wind: now.wind, dust: now.dust + now.snow * now.severe * 0.6, twister: roar, muffled: !s.outdoors });
+    sound.set({ rain: now.rain, wind: now.wind, dust: now.dust + now.snow * now.severe * 0.6, hail: now.snow * now.severe, twister: roar, muffled: !s.outdoors });
     lastMs = ms;
     return out;
   }

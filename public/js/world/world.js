@@ -152,7 +152,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sunRays = createSunRays(renderer);
   // the weather over you: how it looks (weatherfx.js) and sounds; what it does to you is `hazards`, made further down
   const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
-  const weatherSound = createWeatherSound(view?.sound === 'on');
+  const weatherSound = createWeatherSound(view?.sound !== 'off');
   const weather = weatherFx.now;
   let hazards = null, hemiBase = 0.8;
   const hemi = new THREE.HemisphereLight('#dfeaff', '#4a5a30', 0.8);
