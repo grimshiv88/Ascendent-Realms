@@ -2,7 +2,7 @@
 // Used both in the world and in the Builder View.
 import * as THREE from 'three';
 import { CELL, STOREY, SLAB, PIECES } from '../data/building.mjs';
-import { itemModel } from '../characters/icons.js';
+import { itemModel, chestModel } from '../characters/icons.js';
 import { GlowLight } from './lightpool.js';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -23,9 +23,6 @@ export const MATS = {
   coals: new THREE.MeshStandardMaterial({ color: '#ff6a18', emissive: '#ff4a08', emissiveIntensity: 2 }),
   flame: new THREE.MeshStandardMaterial({ color: '#ffb040', emissive: '#ff8a18', emissiveIntensity: 2.2, transparent: true, opacity: 0.85 }),
   bulb: new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#fff0b0', emissiveIntensity: 3 }),
-  pine: mat('#a47a48'),
-  oak: mat('#5a3c22'),
-  brass: mat('#b8913a', { metalness: 0.7, roughness: 0.35 }),
   crystal: new THREE.MeshStandardMaterial({ color: '#7fd8ff', emissive: '#3fb0ff', emissiveIntensity: 1.2, roughness: 0.2, transparent: true, opacity: 0.9 }),
 };
 const STONE = { plaster: MATS.keep, timber: MATS.keepTrim, roof: MATS.slate, floor: MATS.keepTrim, stone: MATS.keep };
@@ -200,15 +197,17 @@ function drawPiece(g, p, y0, look, stone) {
       break;
     }
     case 'wood_chest': case 'iron_chest': case 'strongbox': {
-      // a storage chest: its box, a lid a little wider, bands across it and a lock at the front
+      // a storage chest, the same model as its picture in the Shop; a plain box while it is only a ghost
       const cx = X + CELL / 2, cz = Z + CELL / 2;
-      const [w, h, d] = p.t === 'strongbox' ? [1.5, 0.85, 0.9] : p.t === 'iron_chest' ? [1.2, 0.7, 0.7] : [1.0, 0.6, 0.6];
-      const wood = look || (p.t === 'wood_chest' ? MATS.pine : MATS.oak), metal = look || MATS.iron;
-      block(g, p.t === 'strongbox' ? metal : wood, cx, y0 + h * 0.4, cz, w, h * 0.8, d);
-      block(g, p.t === 'strongbox' ? metal : wood, cx, y0 + h * 0.9, cz, w + 0.06, h * 0.2, d + 0.06);
-      const bands = p.t === 'wood_chest' ? [] : p.t === 'iron_chest' ? [-w * 0.32, w * 0.32] : [-w * 0.4, 0, w * 0.4];
-      for (const dx of bands) block(g, p.t === 'strongbox' ? look || MATS.keepTrim : metal, cx + dx, y0 + h / 2, cz, 0.07, h + 0.02, d + 0.08);
-      block(g, look || MATS.brass, cx, y0 + h * 0.72, cz + d / 2 + 0.03, 0.16, 0.2, 0.04);
+      if (look) {
+        const [w, h, d] = p.t === 'strongbox' ? [1.5, 0.95, 0.9] : p.t === 'iron_chest' ? [1.2, 0.75, 0.7] : [1.0, 0.65, 0.6];
+        block(g, look, cx, y0 + h / 2, cz, w, h, d);
+        break;
+      }
+      const chest = chestModel(p.t);
+      chest.position.set(cx, y0, cz);
+      chest.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.add(chest);
       break;
     }
     default:

@@ -164,6 +164,103 @@ function foodModel(it) {
   return g;
 }
 
+// A storage chest at its real size, standing on y = 0 with its front to +z: planked wood with a
+// rounded lid, an oak chest bound in iron, or a riveted iron strongbox. Used for its picture and
+// for the chest set down in the world, so both look the same.
+const chestMats = new Map();
+let grain = null;
+// wood grain drawn once: long darker streaks along the plank, tinted by each wood's colour
+function woodGrain() {
+  if (grain || typeof document === 'undefined') return grain;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#e6e6e6';
+  x.fillRect(0, 0, 256, 64);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 70; i++) {
+    const y = rnd() * 64, shade = 150 + rnd() * 70;
+    x.strokeStyle = `rgba(${shade | 0},${(shade * 0.92) | 0},${(shade * 0.85) | 0},${0.35 + rnd() * 0.4})`;
+    x.lineWidth = 0.5 + rnd() * 1.6;
+    x.beginPath();
+    x.moveTo(0, y);
+    for (let u = 0; u <= 256; u += 32) x.lineTo(u, y + Math.sin(u / 40 + i) * 1.5 + (rnd() - 0.5));
+    x.stroke();
+  }
+  // a knot or two
+  for (const [kx, ky] of [[70, 22], [190, 44]]) {
+    x.strokeStyle = 'rgba(120,100,80,0.6)';
+    for (let r = 2; r < 9; r += 2) { x.beginPath(); x.ellipse(kx, ky, r * 1.8, r * 0.7, 0, 0, Math.PI * 2); x.stroke(); }
+  }
+  grain = new THREE.CanvasTexture(c);
+  grain.colorSpace = THREE.SRGBColorSpace;
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  return grain;
+}
+export function chestModel(id) {
+  const g = new THREE.Group();
+  // one material of each look, shared by every chest in the world; wood gets its grain
+  const std = (color, metalness, roughness, wood = false) => {
+    const k = `${color}|${metalness}|${roughness}|${wood}`;
+    if (!chestMats.has(k)) chestMats.set(k, new THREE.MeshStandardMaterial({ color, metalness, roughness, map: wood ? woodGrain() : null }));
+    return chestMats.get(k);
+  };
+  const box = (mat, x, y, z, w, h, d) => g.add(m(new THREE.BoxGeometry(w, h, d), mat, (o) => o.position.set(x, y, z)));
+  // a half-round lid along x, its flat side on y
+  const dome = (mat, r, len, y, squash = 0.6) => g.add(m(new THREE.CylinderGeometry(r, r, len, 28, 1, false, 0, Math.PI), mat, (o) => { o.rotation.z = Math.PI / 2; o.scale.set(squash, 1, 1); o.position.y = y; }));
+  const iron = std('#45474d', 0.6, 0.45), dark = std('#141210', 0, 0.9);
+  const brass = std('#c9a24a', 1, 0.3);
+  const lock = (x, y, z, s = 1) => {
+    box(brass, x, y, z, 0.16 * s, 0.2 * s, 0.03);
+    box(dark, x, y - 0.02 * s, z + 0.017, 0.025 * s, 0.06 * s, 0.01);
+    g.add(m(new THREE.CylinderGeometry(0.014 * s, 0.014 * s, 0.01, 12), dark, (o) => { o.rotation.x = Math.PI / 2; o.position.set(x, y + 0.02 * s, z + 0.017); }));
+  };
+  if (id === 'strongbox') {
+    const [w, h, d] = [1.5, 0.72, 0.9];
+    const plate = std('#5f666f', 0.55, 0.45), rivet = std('#b4b9c0', 1, 0.25);
+    for (const [fx, fz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(iron, fx * (w / 2 - 0.08), 0.04, fz * (d / 2 - 0.08), 0.12, 0.08, 0.12);
+    box(plate, 0, 0.08 + h / 2, 0, w, h, d);
+    box(plate, 0, 0.08 + h + 0.07, 0, w + 0.05, 0.14, d + 0.05);
+    for (const x of [-w * 0.4, 0, w * 0.4]) {
+      box(iron, x, 0.08 + h / 2 + 0.07, d / 2 + 0.03, 0.09, h + 0.16, 0.02);
+      box(iron, x, 0.08 + h + 0.15, 0, 0.09, 0.02, d + 0.08);
+      for (let i = 0; i < 5; i++) g.add(m(new THREE.SphereGeometry(0.018, 8, 6), rivet, (o) => o.position.set(x, 0.14 + i * (h / 4.2), d / 2 + 0.045)));
+    }
+    for (const sx of [-1, 1]) for (const sy of [0.12, 0.08 + h + 0.1]) box(brass, sx * (w / 2 - 0.02), sy, d / 2 - 0.02, 0.1, 0.1, 0.1);
+    for (const sx of [-1, 1]) g.add(m(new THREE.TorusGeometry(0.08, 0.016, 8, 20, Math.PI), iron, (o) => { o.rotation.set(0, Math.PI / 2, Math.PI); o.position.set(sx * (w / 2 + 0.02), 0.08 + h * 0.7, 0); }));
+    lock(w * 0.2, 0.08 + h * 0.78, d / 2 + 0.03, 1.5);
+    return g;
+  }
+  const big = id === 'iron_chest';
+  const [w, h, d] = big ? [1.2, 0.46, 0.7] : [1.0, 0.4, 0.6];
+  const wood = big ? std('#7a4e2c', 0, 0.7, true) : std('#b98450', 0, 0.78, true);
+  const groove = big ? std('#2e1c10', 0, 0.9) : std('#5e3d1f', 0, 0.9);
+  // the body: a dark core with planks laid across it, a little gap between each
+  box(groove, 0, h / 2, 0, w - 0.02, h, d - 0.02);
+  const planks = 3, ph = h / planks;
+  for (let i = 0; i < planks; i++) box(wood, 0, ph * (i + 0.5), 0, w, ph - 0.015, d);
+  // the lid: a flat rim and a rounded top
+  box(wood, 0, h + 0.03, 0, w + 0.04, 0.06, d + 0.04);
+  dome(wood, d / 2 + 0.02, w + 0.04, h + 0.06, big ? 0.62 : 0.55);
+  const metal = big ? iron : std('#4a3a2a', 0.6, 0.5);
+  const bandsAt = big ? [-w * 0.38, -w * 0.13, w * 0.13, w * 0.38] : [-w * 0.36, w * 0.36];
+  for (const x of bandsAt) {
+    box(metal, x, h / 2 + 0.03, d / 2 + 0.03, 0.06, h + 0.06, 0.012);
+    box(metal, x, h / 2 + 0.03, -d / 2 - 0.03, 0.06, h + 0.06, 0.012);
+    g.add(m(new THREE.CylinderGeometry(d / 2 + 0.035, d / 2 + 0.035, 0.06, 28, 1, true, 0, Math.PI), metal, (o) => { o.rotation.z = Math.PI / 2; o.scale.set(big ? 0.62 : 0.55, 1, 1); o.position.set(x, h + 0.06, 0); }));
+  }
+  if (big) {
+    // iron caps on every corner and a ring handle at each end
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(iron, sx * (w / 2 - 0.03), 0.06, sz * (d / 2 - 0.03), 0.1, 0.12, 0.1);
+    for (const sx of [-1, 1]) g.add(m(new THREE.TorusGeometry(0.07, 0.014, 8, 20), iron, (o) => { o.rotation.y = Math.PI / 2; o.position.set(sx * (w / 2 + 0.03), h * 0.6, 0); }));
+  }
+  // the hasp hanging from the lid onto the lock
+  box(metal, 0, h + 0.02, d / 2 + 0.035, 0.07, 0.14, 0.015);
+  lock(0, h * 0.72, d / 2 + 0.02, big ? 1.1 : 0.9);
+  return g;
+}
+
 function modelFor(it, plus) {
   if (it.kind === 'weapon') {
     const pivot = new THREE.Group();
@@ -176,6 +273,13 @@ function modelFor(it, plus) {
   }
   if (it.kind === 'armour') return armourModel(it);
   if (it.kind === 'food' || it.id === 'torch') return foodModel(it);
+  if (it.chest) {
+    // seen from a little above and to one side, so the lid and the front both show
+    const pivot = new THREE.Group();
+    pivot.add(chestModel(it.id));
+    pivot.rotation.set(0.42, -0.55, 0);
+    return pivot;
+  }
   return null;
 }
 
