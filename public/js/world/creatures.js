@@ -143,10 +143,17 @@ function plate(name, level, showLevel = true) {
 // How much a monster's blow takes off you. Defence takes off a share of the hit (never all of it),
 // measured against the monster's level, so armour stays useful at every level without making
 // strong monsters harmless.
-export function monsterHit(atk, level, def) {
+// `you`: the level of whoever it hits (you, your pet, a soldier); a foe far above them hits harder
+export function monsterHit(atk, level, def, you = level) {
   const k = 50 + 5 * level;
-  return Math.max(1, Math.round(atk * (0.85 + Math.random() * 0.3) * k / (k + Math.max(0, def))));
+  return Math.max(1, Math.round(atk * (0.85 + Math.random() * 0.3) * k / (k + Math.max(0, def)) * gapBoost(you, level)));
 }
+// The level gap: a foe far above whoever fights it barely feels their blows and hits them much
+// harder, so a level 150 can't bring down a level 500 alone. How big a gap counts grows with level
+// (10 levels above is a lot at level 10, little at level 300). A foe at or below you: no change.
+const gapOver = (you, foe) => Math.max(0, (foe || 1) - (you || 1)) / (8 + (you || 1) * 0.15);
+export const gapShrink = (you, foe) => { const g = gapOver(you, foe); return 1 / (1 + g * g); };
+export const gapBoost = (you, foe) => Math.min(20, 1 + gapOver(you, foe));
 // EXP for a kill: a small fraction of a level, more for higher levels and for evolved monsters
 // (a Hobgoblin is worth more than a goblin of the same level)
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
