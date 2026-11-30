@@ -736,7 +736,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       speed = d.speed * (dist > 9 ? 1 : 0.8);
       if (m.leap < 0 && Math.random() < dt * 0.25) m.leap = 0;
     }
-    if (m.slow > 0) { m.slow -= dt; speed *= 0.5; }
+    if (m.slow > 0) { m.slow -= dt; speed *= m.slowBy ?? 0.5; }
     // (the folk of a city turn back when they stray from it)
     if (m.leash && !hunting && !(m.fleeT > 0) && Math.hypot(m.x - m.leash.x, m.z - m.leash.z) > m.leash.r) want = Math.atan2(m.leash.x - m.x, m.leash.z - m.z);
     // wandering: a new way to go now and then
@@ -1274,8 +1274,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         speed = roam(m, dt);
         want = m.roam.want;
       }
-      // frost slows a monster to half speed for a while
-      if (m.slow > 0) { m.slow -= dt; speed *= 0.5; }
+      // frost slows a monster to half speed for a while (soaked: three quarters; data/ailments.mjs)
+      if (m.slow > 0) { m.slow -= dt; speed *= m.slowBy ?? 0.5; }
       // a pinned monster (a skill or spell that holds it) can't move or strike until it breaks free
       if (m.stun > 0) { m.stun -= dt; speed = 0; }
       if (speed > 0) speed = walk(m, want, speed, dt);
@@ -1496,7 +1496,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   const tagList = [];
   function tags() {
     tagList.length = 0;
-    for (const m of list) if (m.tag?.sprite.visible) tagList.push({ sprite: m.tag.sprite, foot: m.body?.position.y ?? m.y, far: m.kind.beast ? 400 : m.boss ? 150 : 90 });
+    for (const m of list) if (m.tag?.sprite.visible) tagList.push({ sprite: m.tag.sprite, icons: m.ailIcon || null, foot: m.body?.position.y ?? m.y, far: m.kind.beast ? 400 : m.boss ? 150 : 90 });
     return tagList;
   }
 
