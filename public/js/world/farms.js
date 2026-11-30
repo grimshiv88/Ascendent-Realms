@@ -305,8 +305,10 @@ const STALL = { front: 1.0, back: -1.4, yFront: 2.5, yBack: 2.9, half: 1.7 };
 const awningY = (z) => STALL.yFront + ((STALL.front - z) * (STALL.yBack - STALL.yFront)) / (STALL.front - STALL.back);
 // A market stall, built facing +z (its front, where you stand to buy) in its own group: returns
 // { group, solid: [[x, z, r, height]] } in the stall's own space. Used at the farms and in the
-// cities' markets (city.js).
-export function marketStall(label, colors, goods) {
+// cities' markets (city.js). `keeperH` is its keeper's height: for one too tall to stand under the
+// cloth (a Giant) the whole stall is built bigger, mostly taller; `size` in what it returns is how
+// much, [across, up, deep], so the caller can put the keeper and shoppers in the right spots.
+export function marketStall(label, colors, goods, keeperH = 0) {
   const s = new THREE.Group();
   const out = [];
   const wood = mat('#7a5a3a'), dark = mat('#5a3e26');
@@ -340,7 +342,12 @@ export function marketStall(label, colors, goods) {
   // the awning, for the camera only (you walk under it, but the camera stops short of it instead
   // of cutting through it): [x, z, r, height, lift above the ground]
   for (const x of [-1.2, 0, 1.2]) for (const z of [front, (front + back) / 2, back]) out.push([x, z, 0.95, 0.9, STALL.yFront - 0.25]);
-  return { group: s, solid: out };
+  if (keeperH + 0.35 <= awningY(-0.45)) return { group: s, solid: out, size: [1, 1, 1] };
+  // the cloth clears the keeper's head; the words on the sign keep their shape
+  const size = [1.2, (keeperH + 0.35) / awningY(-0.45), 1.3];
+  s.scale.set(...size);
+  sign.scale.y = size[0] / size[1];
+  return { group: s, solid: out.map(([x, z, r, height, lift]) => [x * size[0], z * size[2], r * size[2], height * size[1], lift && lift * size[1]]), size };
 }
 // (S.turn: how far the stall is turned from facing the farm's front; the Farm Stand is turned
 // right round, so its counter faces into the farmyard where you walk up to it)
@@ -354,9 +361,9 @@ function stall(g, solid, toW, S, label, colors, goods) {
 
 function butcherShed(g, solid, toW) {
   const S = LAYOUT.butcher;
-  const s = stall(g, solid, toW, S, 'Butcher', ['#f0ece4', '#2a6a3a'], ['#a83a2a', '#b8483a', '#c8a070']);
+  const s = stall(g, solid, toW, S, 'Salvager', ['#f0ece4', '#2a6a3a'], ['#8a9098', '#5a6068', '#8fe9ff']); // (cells and frame parts on the counter)
   // a shed of boards round the back and sides, up to the cloth (a bare white back wall stood out
-  // behind the stall like a loose sheet: Mohammed, 2026-11-29), a chopping block and the cooling room door
+  // behind the stall like a loose sheet: Mohammed, 2026-11-29), a workbench and the store room door
   const boards = mat('#6e4e30'), frame = mat('#4a321e');
   const backH = awningY(-1.5);
   box(3.52, backH, 0.12, boards, s, 0, backH / 2, -1.52);
@@ -371,7 +378,7 @@ function butcherShed(g, solid, toW) {
   for (let x = -1.8; x <= 1.8; x += 0.5) { const p = toW(S.x + x, S.z - 1.45); solid.push({ x: p.x, z: p.z, r: 0.3, kind: 'wall', height: 2.6 }); }
 }
 
-// a cooking fire in a ring of stones, with a spit
+// a charging fire in a ring of stones, with a rail to hang cells over it
 function fire(g, toW) {
   const F = LAYOUT.fire;
   const f = new THREE.Group(); f.position.set(F.x, 0, F.z); g.add(f);
@@ -432,7 +439,7 @@ export function buildFarm(f) {
   for (const s of solid) s.y = f.flat; // (everything stands on the farm's level ground)
   // the farmer behind the stand and the butcher behind the counter, each facing the buyers
   const npcs = [];
-  for (const [kind, S, name] of [['farmer', LAYOUT.stand, 'Farmer'], ['butcher', LAYOUT.butcher, 'Butcher']]) {
+  for (const [kind, S, name] of [['farmer', LAYOUT.stand, 'Farmer'], ['butcher', LAYOUT.butcher, 'Salvager']]) {
     const body = person(kind), face = S.face || 1;
     body.position.set(S.x, 0, S.z - 0.4 * face);
     body.rotation.y = S.turn || 0;

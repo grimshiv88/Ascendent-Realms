@@ -37,7 +37,7 @@ const FIGHT = {
   potion_maker: () => `Strike (${key('attack')}) and drink a potion from your Bag (${key('bag')}) when your HP runs low.`,
   businessman: () => `Strike quickly (${key('attack')}) and step back. Buy a better weapon from the Shop (${key('shop')}) when you can.`,
 };
-const fightTip = (cls) => (FIGHT[cls] || (() => `Attack with ${key('attack')} or a click, and eat or drink from your Bag when HP runs low.`))();
+const fightTip = (cls) => (FIGHT[cls] || (() => `Attack with ${key('attack')} or a click, and use a cell or a potion from your Bag when HP runs low.`))();
 
 // Where the journey's places are in a great city (in the world)
 export function placesOf(cityId) {
@@ -97,7 +97,7 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'practice', child: true, goal: 'Beat the practice monster at your Academy, the way it teaches', skip: () => !isChild(c) || !school(), event: 'practice-win',
       after: () => ({ title: 'Well fought!', text: 'You beat the practice monster the way your Academy teaches. Come back and fight it again whenever you like: every win is good training. Now go and see the rest of the city.' }) },
     { id: 'market', goal: 'See the market street', target: P.market, near: 14,
-      reach: { title: 'The market street', text: `The city's own shops: food, potions, a tailor, a smith, an armoury and the tavern. Walk up to a counter and press ${key('interact')} to buy. All food and drink here is halal. Sell for less than you paid.` } },
+      reach: { title: 'The market street', text: `The city's own shops: energy cells, potions, a tailor, a smith, an armoury and the tavern. Walk up to a counter and press ${key('interact')} to buy. Sell for less than you paid.` } },
     { id: 'estate', goal: 'Visit the Real Estate office', target: P.estate, near: 14,
       reach: { title: 'The Real Estate office', text: 'Houses for sale in every quarter of the city are bought here, once you have the coins. A house of your own lets you into its quarter of the city.' } },
     { id: 'bank', goal: 'Find the city Bank', target: P.bank, near: 14,
@@ -113,14 +113,14 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'wilds', goal: 'Leave the city by the south gate', target: P.wilds, near: 30, skip: () => isChild(c),
       reach: { title: 'The wilds', text: `Beyond the walls monsters roam, and nights are dangerous away from the light. <b>Hunt your first monster: a goblin or a slime.</b> ${fightTip(c.cls)}` } },
     { id: 'hunt', goal: 'Defeat a goblin or a slime', skip: () => isChild(c), event: 'kill',
-      after: () => ({ title: 'Your first kill!', text: `Your journey has begun. Take on Quests (${key('quests')}) for EXP and coins, train your skills, and come back to the city to rest, eat and trade. Next, get yourself a horse: the world is big.` }) },
+      after: () => ({ title: 'Your first kill!', text: `Your journey has begun. Take on Quests (${key('quests')}) for EXP and coins, train your skills, and come back to the city to rest, charge up and trade. Next, get yourself a horse: the world is big.` }) },
     // the Butcher on the same farm: where meat comes from
-    { id: 'butcher', goal: 'Find the Butcher on the farm outside the city', target: P.butcher, near: 6, skip: () => isChild(c) || !P.butcher,
-      reach: { title: 'The Butcher', text: `Meat comes from here. Press ${key('interact')} at the counter to buy it. Drag a hunted animal here and he cuts it up for you. Every town and village has a farm with a Butcher: look for the 🥩 on your map.` } },
+    { id: 'butcher', goal: 'Find the Salvager on the farm outside the city', target: P.butcher, near: 6, skip: () => isChild(c) || !P.butcher,
+      reach: { title: 'The Salvager', text: `Charged cells come from here. Press ${key('interact')} at the counter to buy them. Drag a beaten animal here and he strips it for you. Every town and village has a farm with a Salvager: look for the 🔋 on your map.` } },
     // a horse: the Farm Stand on the city's farm, buying one, and the first ride
     { id: 'stand', goal: 'Get a horse: go to the Farm Stand on the farm outside the city', target: P.stand, near: 6,
       skip: () => isChild(c) || !P.stand, done: () => ownsMount(),
-      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with vegetables, hay, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Camel</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)}. No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or an apple in your bag, and when one walks up, feed it (${key('interact')}) 3 times.` } },
+      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with fuel plants, hay, mount cells, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Camel</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)}. No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or a button cell in your bag, and when one walks up, give it one (${key('interact')}) 3 times.` } },
     { id: 'ride', goal: `Buy a horse or a donkey (or tame one), then press ${keyName(codeFor('mount'))} to ride`,
       get target() { return ownsMount() ? null : P.stand; },
       skip: () => isChild(c) || !P.stand, done: () => !!getWorld()?.riding?.(),

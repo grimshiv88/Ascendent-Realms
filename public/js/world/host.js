@@ -112,7 +112,7 @@ export function createHost(scene, { groundAt, step, player, onBlow, onFell, floa
     for (const s of [...out.values()]) {
       s.body.visible = !hidden;
       if (s.fade) {
-        // a beaten soldier's soul goes back into the lantern: it sinks and shrinks away
+        // a beaten soldier's core goes back into the lantern: it sinks and shrinks away
         s.fade += dt;
         s.body.scale.setScalar(Math.max(0.01, 1 - s.fade / 0.8));
         s.body.position.y = s.y - s.fade * 0.6;

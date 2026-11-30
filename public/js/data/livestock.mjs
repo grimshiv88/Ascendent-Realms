@@ -1,18 +1,18 @@
 // Farm animals of your own: bought at any Farm Stand and let out on your own land set to Farm.
 // The animal's item is kept with you while it is yours (like a mount): how many you own is how
 // many you have (shown in the Pets, mounts & ships window, not the bag), and `character.livestock` says where each one you let out lives. Sell the
-// item and one of them leaves your land. Each gives something every so often (milk, wool, eggs):
+// item and one of them leaves your land. Each makes something every so often (coolant, wire wool, spark pods):
 // press the use key beside it to collect it.
 // (Each kind names the animal in data/animals.mjs it looks like, so a kind can be reskinned later
 //  by pointing it at another animal.)
 import { PLOT } from './world-layout.mjs';
 
 export const LIVESTOCK = {
-  cow: { item: 'stock_cow', animal: 'cow', gives: 'milk', n: 2, mins: 20, verb: 'Milk' },
-  goat: { item: 'stock_goat', animal: 'goat', gives: 'milk', n: 1, mins: 15, verb: 'Milk' },
+  cow: { item: 'stock_cow', animal: 'cow', gives: 'milk', n: 2, mins: 20, verb: 'Draw coolant from' },
+  goat: { item: 'stock_goat', animal: 'goat', gives: 'milk', n: 1, mins: 15, verb: 'Draw coolant from' },
   sheep: { item: 'stock_sheep', animal: 'sheep', gives: 'wool', n: 2, mins: 30, verb: 'Shear' },
-  chicken: { item: 'stock_chicken', animal: 'chicken', gives: 'egg', n: 1, mins: 10, verb: 'Collect the eggs from' },
-  turkey: { item: 'stock_turkey', animal: 'turkey', gives: 'egg', n: 2, mins: 20, verb: 'Collect the eggs from' },
+  chicken: { item: 'stock_chicken', animal: 'chicken', gives: 'egg', n: 1, mins: 10, verb: 'Collect the spark pods from' },
+  turkey: { item: 'stock_turkey', animal: 'turkey', gives: 'egg', n: 2, mins: 20, verb: 'Collect the spark pods from' },
 };
 export const STOCK_ITEMS = Object.fromEntries(Object.entries(LIVESTOCK).map(([id, k]) => [k.item, id]));
 export const PER_PLOT = 6;     // animals one plot of Farm land can keep

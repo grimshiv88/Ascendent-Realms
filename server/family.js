@@ -27,7 +27,7 @@ async function act(me, body) {
     const to = await byName(body.to);
     if (!to || to.id === me) return { error: 'There is no other player with that name.' };
     const them = await characters.load(to.id);
-    if (!them) return { error: 'They have no living character.' };
+    if (!them) return { error: 'They have no character.' };
     if (them.spouse) return { error: 'They are already married.' };
     if (!canMarry(them)) return { error: 'They are not yet 25.' };
     const all = (await load()).filter((p) => Date.now() - p.at < WEEK && !(p.from === me && p.to === to.id));

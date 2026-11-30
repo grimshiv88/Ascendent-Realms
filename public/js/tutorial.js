@@ -103,7 +103,7 @@ function drawStepMap(canvas, T, what) {
     }
     const [x, y] = at(target.x, target.z);
     butcherMark(ctx, x, y, 9 * scale);
-    tag('Butcher', x, y + (y > base.height / 2 ? -18 : 18) * scale);
+    tag('Salvager', x, y + (y > base.height / 2 ? -18 : 18) * scale);
   }
   const out = canvas.getContext('2d');
   // (yaw: the camera looks along (-sin yaw, -cos yaw), so the arrow turns by -yaw from north)
@@ -132,7 +132,7 @@ function buildSteps(character, T) {
     ? 'Drag on the <b>right half</b> of the screen to turn. Pinch to zoom.'
     : 'Click the game once, then move the mouse to look around. Scroll to zoom.';
   const steps = [
-    { id: 'hello', title: 'Welcome', text: `${child ? 'You were just born into a family in this city. You are 4 years old.' : 'Welcome to the realm.'} This guide shows you the basics and where the important places are.`, when: 'next', button: 'Start' },
+    { id: 'hello', title: 'Welcome', text: `${child ? 'You were just born to a family in this city, made by your two parents. Your frame is 4 years old.' : 'Welcome to the realm.'} This guide shows you the basics and where the important places are.`, when: 'next', button: 'Start' },
     { id: 'move', title: 'Walking', text: `${move} Take a few steps now.`, when: 'moved' },
     { id: 'look', title: 'Looking around', text: look, when: 'next' },
   ];
@@ -141,12 +141,12 @@ function buildSteps(character, T) {
     text: `On <b>Academy Street</b> there are <b>${ACADEMIES.length} Academies side by side</b> (in gold on the map below; you are the red arrow), one for each way of life: ${ACADEMIES.map((a) => `${SCHOOLS[a.school].icon} ${esc(SCHOOLS[a.school].academy.replace(/^Academy of (the )?/, '').replace(/'? Academy$/, ''))}`).join(', ')}. Pick one, go in and register at the counter (${key('interact')}).` });
   steps.push(
     { id: 'status', title: 'Your Status', text: `Press ${key('status')} (or ☰ then Status) to see your level, HP, SP and stats.`, point: '.menu-btn', when: { panel: 'status' } },
-    { id: 'bars', title: 'Your bars', text: '<b>HP</b> is health, <b>SP</b> is for skills, <b>Fatigue</b> means sleep soon, <b>Hunger</b> means eat soon, and <b>EXP</b> fills up to level you up.', point: '.hud-card', when: 'next' },
-    { id: 'bag', title: 'Your Bag', text: `Press ${key('bag')} to open your Bag. ${child ? 'Your family packed you food: tap it to eat when you get hungry.' : 'Tap an item to use it or wear it.'}`, point: '.menu-btn', when: { panel: 'bag' } },
+    { id: 'bars', title: 'Your bars', text: '<b>HP</b> is health, <b>SP</b> is for skills, <b>Fatigue</b> means sleep soon, <b>Energy</b> means charge up soon, and <b>EXP</b> fills up to level you up.', point: '.hud-card', when: 'next' },
+    { id: 'bag', title: 'Your Bag', text: `Press ${key('bag')} to open your Bag. ${child ? 'Your parents packed you energy cells: tap one to use it when your Energy runs low.' : 'Tap an item to use it or wear it.'}`, point: '.menu-btn', when: { panel: 'bag' } },
     { id: 'map', title: 'The map', text: `Tap the little map, or press ${key('map')}, for the world map. Zoom in on a city to see every building by name.`, point: '#minimap', when: { panel: 'map' } },
   );
-  if (T?.butcher) steps.push({ id: 'butcher', title: 'The Butcher', map: 'butcher', target: T.butcher, label: 'Butcher', button: 'Got it', when: { near: 8 },
-    text: `Meat comes from the <b>Butcher</b>. He is on the <b>farm just outside the city walls</b> (every town and village has a farm with a Butcher). Buy meat there, or drag a hunted animal to him and he cuts it up for you. The 🥩 on the map below, and on your own map, shows where he is.` });
+  if (T?.butcher) steps.push({ id: 'butcher', title: 'The Salvager', map: 'butcher', target: T.butcher, label: 'Salvager', button: 'Got it', when: { near: 8 },
+    text: `Charged cells come from the <b>Salvager</b>. He is on the <b>farm just outside the city walls</b> (every town and village has a farm with a Salvager). Buy cells there, or drag a beaten animal to him and he strips it for you. The 🔋 on the map below, and on your own map, shows where he is.` });
   steps.push(
     { id: 'buy', title: 'The Shop', text: `Press ${key('shop')} anywhere for the Shop. Better gear unlocks as you level up.`, when: { panel: 'shop' }, button: 'Next' },
     { id: 'quests', title: 'Quests', text: `Press ${key('quests')} for Quests. Do what one asks, then claim EXP and coins.`, point: '.menu-btn', when: { panel: 'quests' } },

@@ -10,7 +10,7 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
-import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -134,7 +134,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.torches ||= [];
     c.tent ??= null; // where your tent is pitched
     c.fatigue ??= 0;
-    c.hunger ??= HUNGER_MAX; // how full you are (data/hunger.mjs)
+    c.hunger ??= HUNGER_MAX; // your Energy: how charged your core is (data/hunger.mjs)
     c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
@@ -537,7 +537,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
         c.boosts.push({ stat: it.buff.stat, pct: it.buff.pct, until: Date.now() + it.buff.minutes * 60000 });
       }
       if (it.rest) c.fatigue = Math.max(0, c.fatigue - it.rest);
-      const chef = perkOf(c.cls).food || 1; // (a Grand Chef gets more from every meal)
+      const chef = perkOf(c.cls).food || 1; // (a Grand Charger gets more from every charge)
       if (it.heal) c.hp = Math.min(stats().hp, c.hp + levelHeal(it.heal, c.level) * chef);
       if (it.sp) c.sp = Math.min(stats().sp, c.sp + it.sp);
       c.hunger = Math.min(HUNGER_MAX, c.hunger + fillOf(e.id, it) * chef);
@@ -1041,13 +1041,15 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return 'ok';
     },
     // Smelting at a forge: Iron Ore and Firewood into Steel Ingots. Returns how many were made.
-    smelt(at = null, all = false) {
+    // (`scrap`: melt down Scrap Metal from wrecks instead of ore)
+    smelt(at = null, all = false, scrap = false) {
       if (c.cls !== 'blacksmith' || !at) return 0;
-      const n = Math.min(Math.floor(count(SMELT.ore) / SMELT.n), count(SMELT.fuel), all ? Infinity : 1);
+      const S = scrap ? SMELT_SCRAP : SMELT;
+      const n = Math.min(Math.floor(count(S.ore) / S.n), count(S.fuel), all ? Infinity : 1);
       if (n < 1) return 0;
-      removeItem(SMELT.ore, n * SMELT.n);
-      removeItem(SMELT.fuel, n);
-      if (!addItem(SMELT.makes, n)) { addItem(SMELT.ore, n * SMELT.n); addItem(SMELT.fuel, n); return 0; }
+      removeItem(S.ore, n * S.n);
+      removeItem(S.fuel, n);
+      if (!addItem(S.makes, n)) { addItem(S.ore, n * S.n); addItem(S.fuel, n); return 0; }
       work(5 * n);
       changed('bag');
       return n;

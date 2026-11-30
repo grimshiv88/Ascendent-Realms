@@ -94,7 +94,7 @@ const MADE = [
   ['Predator', 'devour', 'Dark', 'Devour your prey and take its life for your own.'],
   ['Shadow Legion', 'sweep', 'Dark', 'Shadows rise around you and tear at every foe.'],
   ['Midas Touch', 'bolt', 'Light', 'A shard of living gold, thrown with a king\'s weight.'],
-  ['Dragon Heart', 'fury', 'Fire', 'A dragon\'s heart beats in you and your strength soars.'],
+  ['Dragon Heart', 'fury', 'Fire', 'A dragon\'s core burns in you and your strength soars.'],
   ['Time Step', 'freeze', 'Lightning', 'Time stutters for everyone but you.'],
   ['Iron Will', 'ward', 'Earth', 'You refuse to break.'],
   ['Storm Caller', 'sweep', 'Lightning', 'Call down a storm on everything around you.'],

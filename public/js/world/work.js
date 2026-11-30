@@ -311,7 +311,7 @@ function counterStation(kind, K, group, opts) {
     };
     steps = [
       { d: 0.8, walk: -0.9, pose: (w) => poseArms(w, -0.15) },
-      { d: 1.0, text: 'Picks fresh fruit', pose: (w, k) => poseArms(w, -1.2 * Math.sin(k * Math.PI), -0.15), act: (k) => { if (k > 0.5 && !fruit.visible) { holdIn(fruit); fruit.visible = true; } } },
+      { d: 1.0, text: 'Picks fuel fruit', pose: (w, k) => poseArms(w, -1.2 * Math.sin(k * Math.PI), -0.15), act: (k) => { if (k > 0.5 && !fruit.visible) { holdIn(fruit); fruit.visible = true; } } },
       { d: 0.8, walk: 0, pose: (w) => poseArms(w, -0.6, -0.15) },
       { d: 0.8, text: () => `Into the press: ${f[2]}`, pose: (w, k) => poseArms(w, -0.6 - 0.6 * Math.sin(k * Math.PI), -0.15),
         act: (k) => { if (k > 0.5) { putOn(fruit, 0, -0.1, top + 0.32); fruit.scale.setScalar(Math.max(0.01, 1 - (k - 0.5) * 2)); } } },
@@ -319,18 +319,18 @@ function counterStation(kind, K, group, opts) {
         act: (k) => { fruit.visible = false; crank.rotation.y = -k * Math.PI * 6; liquid.set(spout, new THREE.Vector3(0, top + 0.03, 0.12), f[1]); jug.userData.fill(ease(k) * 0.8); } },
       { d: 0.5, pose: (w, k) => poseArms(w, -1.1 * Math.sin(k * Math.PI)), act: (k) => { liquid.hide(); if (k > 0.5 && jug.parent === group) holdIn(jug, 0, -0.3); } },
       { d: 0.8, walk: 0.85, pose: (w) => poseArms(w, -0.7, -0.15) },
-      { d: 1.6, text: () => `Pours a ${f[2]} juice`, pose: (w, k) => poseArms(w, -1.15, -0.15),
+      { d: 1.6, text: () => `Fills a ${f[2]} fuel can`, pose: (w, k) => poseArms(w, -1.15, -0.15),
         act: (k) => {
           jug.rotation.z = ease(clamp01(k * 3)) * 1.4;
           if (k > 0.25 && k < 0.9) { jug.getWorldPosition(wp); group.worldToLocal(wp); liquid.set(wp.add(new THREE.Vector3(0, 0.08, 0)), new THREE.Vector3(0.85, top + 0.05, 0.05)); } else liquid.hide();
           glass.userData.fill(ease(clamp01((k - 0.25) / 0.65)) * 0.9); jug.userData.fill(0.8 * (1 - ease(clamp01((k - 0.25) / 0.65))));
         } },
-      { d: 1.2, text: 'Fresh juice, served', pose: (w, k) => poseArms(w, -0.8 * Math.sin(k * Math.PI)),
+      { d: 1.2, text: 'A fresh can, served', pose: (w, k) => poseArms(w, -0.8 * Math.sin(k * Math.PI)),
         act: (k) => { liquid.hide(); if (jug.parent !== group) putOn(jug, 0, 0.12); glass.position.z = 0.05 - ease(k) * 0.3; } },
       { d: 0.8, walk: 0, pose: (w) => poseArms(w, -0.15) },
     ];
   } else if (kind === 'brew' || kind === 'cook') {
-    // a cauldron (or cooking pot) with bubbles; a herb (or vegetables) goes in, then it's stirred and poured
+    // a cauldron (or a fuel vat) with bubbles; a herb (or fuel plants) goes in, then it's stirred and poured
     const brew = kind === 'brew';
     const COLORS = brew ? ['#e0262a', '#2a7aff', '#5ad04a', '#c84ae0'] : ['#c87a2a', '#e0b040', '#a8501a'];
     const pot = new THREE.Group(); putOn(pot, 0, -0.1);
@@ -366,11 +366,11 @@ function counterStation(kind, K, group, opts) {
     let lastBubble = -1;
     steps = [
       { d: 0.8, walk: -0.75, pose: (w) => poseArms(w, -0.15) },
-      { d: 0.9, text: brew ? 'Picks a herb' : 'Takes the vegetables', pose: (w, k) => poseArms(w, -1.1 * Math.sin(k * Math.PI), -0.15), act: (k) => { if (k > 0.5 && !bit.visible) { holdIn(bit); bit.visible = true; } } },
+      { d: 0.9, text: brew ? 'Picks a herb' : 'Takes the fuel plants', pose: (w, k) => poseArms(w, -1.1 * Math.sin(k * Math.PI), -0.15), act: (k) => { if (k > 0.5 && !bit.visible) { holdIn(bit); bit.visible = true; } } },
       { d: 0.8, walk: 0, pose: (w) => poseArms(w, -0.7, -0.15) },
-      { d: 0.7, text: brew ? 'Drops it in the cauldron' : 'Into the pot', pose: (w, k) => poseArms(w, -0.7 - 0.5 * Math.sin(k * Math.PI), -0.15),
+      { d: 0.7, text: brew ? 'Drops it in the cauldron' : 'Into the fuel vat', pose: (w, k) => poseArms(w, -0.7 - 0.5 * Math.sin(k * Math.PI), -0.15),
         act: (k) => { if (k > 0.5) { putOn(bit, 0, -0.1, top + 0.3 - (k - 0.5) * 0.2); bit.scale.setScalar(Math.max(0.01, 1 - (k - 0.5) * 2)); } } },
-      { d: 2.4, text: brew ? 'Stirs the brew' : 'Stirs the pot', pose: (w, k) => { const a = k * Math.PI * 8; poseArms(w, -1.0 + Math.sin(a) * 0.15, -0.2); },
+      { d: 2.4, text: brew ? 'Stirs the brew' : 'Stirs the fuel', pose: (w, k) => { const a = k * Math.PI * 8; poseArms(w, -1.0 + Math.sin(a) * 0.15, -0.2); },
         act: (k, t) => {
           bit.visible = false;
           if (spoon.parent === group) holdIn(spoon, 0, -1.2);
@@ -381,12 +381,12 @@ function counterStation(kind, K, group, opts) {
       { d: 0.6, walk: 0.75, pose: (w) => poseArms(w, -0.2) },
       { d: 0.6, pose: (w, k) => poseArms(w, -1.1 * Math.sin(k * Math.PI)), act: (k) => { if (k > 0.5 && vessel.parent === group) holdIn(vessel, 0, -0.2); } },
       { d: 0.6, walk: 0.1, pose: (w) => poseArms(w, -0.8) },
-      { d: 1.8, text: brew ? 'Fills a bottle' : 'Ladles a bowl', pose: (w, k) => poseArms(w, -1.15, -0.15),
+      { d: 1.8, text: brew ? 'Fills a bottle' : 'Fills a cell', pose: (w, k) => poseArms(w, -1.15, -0.15),
         act: (k) => {
           if (k < 0.8) liquid.set(potTop.clone().add(new THREE.Vector3(0.05, 0.12, 0.1)), (vessel.getWorldPosition(wp), group.worldToLocal(wp)).add(new THREE.Vector3(0, 0.08, 0)), c); else liquid.hide();
           vessel.userData.fill(ease(clamp01(k / 0.8)) * 0.95);
         } },
-      { d: 1.4, text: brew ? 'Corks it, done!' : 'Served hot!', pose: (w, k) => poseArms(w, -0.6 - ease(clamp01(k * 2)) * 1.3),
+      { d: 1.4, text: brew ? 'Corks it, done!' : 'Sealed and charged!', pose: (w, k) => poseArms(w, -0.6 - ease(clamp01(k * 2)) * 1.3),
         act: (k) => { liquid.hide(); if (vessel.userData.cork && k > 0.2) vessel.userData.cork.visible = true; if (k > 0.6 && sparkleAt < 0) { sparkleAt = 1; } } },
       { d: 0.8, walk: 0, pose: (w) => poseArms(w, -0.6), act: (k) => { if (k > 0.9) putOn(vessel, 0.75, 0.05); sparkleAt = -1; } },
     ];

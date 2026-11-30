@@ -62,7 +62,7 @@ async function appraise(me, name) {
   if (!isAppraisal(mine)) return { error: 'Only the holder of Appraisal can do that.' };
   const row = await byName(name);
   const c = row && await characters.load(row.id);
-  if (!c) return { error: 'There is no living player with that username.' };
+  if (!c) return { error: 'There is no player with that username.' };
   return { player: appraisalOf(c, await cults.allegiance(row.username)) };
 }
 

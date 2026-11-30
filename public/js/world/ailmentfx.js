@@ -12,7 +12,7 @@ const MAX_PTS = 600, MAX_ICE = 24, ICON_POOL = 16, FX_FAR = 70;
 // colour, particles for a man-sized foe, how they move
 const LOOK = {
   burn: [0xff6a10, 14, 'rise'], frost: [0xcff0ff, 9, 'drift'], shock: [0xfff27a, 10, 'jitter'],
-  soak: [0x4aa8ff, 8, 'drip'], poison: [0x7dde3c, 8, 'bubble'], bleed: [0xc0101a, 5, 'drip'],
+  soak: [0x4aa8ff, 8, 'drip'], poison: [0x7dde3c, 8, 'bubble'], bleed: [0x9a7a30, 5, 'drip'],
   wither: [0x9a4ce0, 9, 'bubble'], quake: [0xffe066, 5, 'halo'], gust: [0xe0f4ff, 6, 'halo'],
   dazzle: [0xfff6c0, 6, 'halo'], frozen: [0xe8f8ff, 4, 'drift'],
 };
