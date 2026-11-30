@@ -808,11 +808,41 @@ export const SAFE_R = 60;
 export { CITY_R };
 export const safeRadius = (p) => (p.city ? CITY_R + 8 : p.home ? HOME_TOWN_R + 6 : SAFE_R);
 const SAFE_EXTRA = []; // safe ground that is not a named place: the harbours ({ id, name, x, z, r }, see boats.mjs)
-export function addSafeZone(zone) { SAFE_EXTRA.push(zone); }
+export function addSafeZone(zone) { SAFE_EXTRA.push(zone); zoneGrid = null; }
+// how far a safe zone reaches from its middle
+export const safeZoneR = (zone) => zone.r ?? safeRadius(zone);
+// The zones are looked up on a coarse grid (every monster asks every step it takes, so going
+// through all the places each time was a waste): each square keeps the zones that reach into it
+const ZONE_CELL = 512;
+let zoneGrid = null;
+const zoneKey = (ix, iz) => ix * 100003 + iz;
+function zonesNear(x, z) {
+  if (!zoneGrid) {
+    zoneGrid = new Map();
+    const all = [...placesWithPositions().filter((p) => !p.cave), ...SAFE_EXTRA];
+    for (const p of all) {
+      const r = safeZoneR(p);
+      for (let ix = Math.floor((p.x - r) / ZONE_CELL); ix <= Math.floor((p.x + r) / ZONE_CELL); ix++) {
+        for (let iz = Math.floor((p.z - r) / ZONE_CELL); iz <= Math.floor((p.z + r) / ZONE_CELL); iz++) {
+          const k = zoneKey(ix, iz);
+          if (!zoneGrid.has(k)) zoneGrid.set(k, []);
+          zoneGrid.get(k).push(p);
+        }
+      }
+    }
+  }
+  return zoneGrid.get(zoneKey(Math.floor(x / ZONE_CELL), Math.floor(z / ZONE_CELL)));
+}
 export function safeZoneAt(x, z) {
-  for (const p of placesWithPositions()) if (!p.cave && (p.x - x) ** 2 + (p.z - z) ** 2 < safeRadius(p) ** 2) return p;
-  for (const p of SAFE_EXTRA) if ((p.x - x) ** 2 + (p.z - z) ** 2 < p.r * p.r) return p;
+  const near = zonesNear(x, z);
+  if (near) for (const p of near) { const r = safeZoneR(p); if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return p; }
   return null;
+}
+// the nearest ground just outside `zone` from (x, z): `pad` metres past its edge, straight out
+// from its middle
+export function outsideZone(zone, x, z, pad = 4) {
+  const dx = x - zone.x, dz = z - zone.z, d = Math.hypot(dx, dz) || 1, r = safeZoneR(zone) + pad;
+  return { x: zone.x + (d > 0.01 ? dx / d : 1) * r, z: zone.z + (d > 0.01 ? dz / d : 0) * r };
 }
 
 export function lakesWithLevels() {

@@ -15,7 +15,7 @@
 //   - A Guild Master can BUY an open Gate for their guild (GATE_PRICE, by rank). Then only that
 //     guild's members may go in and close it; if they fail, it still breaks. Open Gates are marked
 //     on the map and minimap, with their rank and who holds them.
-import { placesWithPositions, sample, safeZoneAt, WORLD_BOUNDS, CITY_R } from './world-layout.mjs';
+import { placesWithPositions, sample, safeZoneAt, safeRadius, WORLD_BOUNDS, CITY_R } from './world-layout.mjs';
 import { raidable } from './raids.mjs';
 import { startDistance } from './sites.mjs';
 import { seeded } from './birth.mjs';
@@ -202,7 +202,7 @@ export function marchAt(g, now = Date.now()) {
   const town = towns().find((p) => p.id === g.town);
   if (!town) return null;
   const dx = g.x - town.x, dz = g.z - town.z, d = Math.hypot(dx, dz) || 1;
-  const edge = town.city ? CITY_R + 60 : 70; // (they stop outside a city's moat, or at a village's edge)
+  const edge = safeRadius(town) + (town.city ? 52 : 30); // (they stop outside a city's moat, or a village's safe ground: the band spreads 22 m round this, breakmarch.js BAND_R)
   const ex = town.x + (dx / d) * edge, ez = town.z + (dz / d) * edge;
   const t = (now - g.breaks) / MARCH_MS;
   return { x: g.x + (ex - g.x) * t, z: g.z + (ez - g.z) * t, t, town, heading: Math.atan2(ex - g.x, ez - g.z) };
