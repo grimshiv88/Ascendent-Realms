@@ -1552,10 +1552,6 @@ function startGame(character) {
     if (act === 'land') toggleLand();
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
-    if (act === 'checkpoint') {
-      world?.saveSpot();
-      Promise.resolve(game.saveNow()).then(() => showArea('Checkpoint saved: you will come back right here.')).catch(() => showArea('Could not save just now. Try again in a moment.'));
-    }
   }
   // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
