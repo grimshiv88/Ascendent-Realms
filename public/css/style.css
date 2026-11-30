@@ -1661,6 +1661,9 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 #death-screen p { margin: 8px 0; font-size: 18px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
 #death-screen .death-lives { font-size: 22px; color: #fff; }
 #death-screen .death-wait { margin-top: 18px; font-size: 15px; color: #bdbdbd; }
+/* the clock while you wait out a death in the Hall of Rest (deathscreen.js) */
+#rest-clock { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 6px 16px; border-radius: 999px; background: rgba(20, 28, 40, 0.78); border: 1px solid rgba(168, 216, 255, 0.45); color: #e4f0ff; font-size: 15px; pointer-events: none; white-space: nowrap; }
+#rest-clock b { font-variant-numeric: tabular-nums; color: #fff; }
 @keyframes death-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Skills window: the filter (kind, rank, element, name) and rank tags ---------- */

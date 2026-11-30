@@ -1,5 +1,6 @@
 // The ID card a player shows the guards at the city gates: a photo of the character with their
 // name, race, level, title and class. Emperors are shown as "Emperor of" their nation.
+import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, ADVANCEMENTS, rankFor } from './data/game-data.mjs';
 import { CASTLES } from './data/kings.mjs';
 import { characterPortrait } from './characters/icons.js';
@@ -74,7 +75,7 @@ export function renderIdCard(el, game, { city = 'Central City', leaving = false,
     <div class="status-window id-window" role="dialog" aria-label="City gate">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>${inner ? `${esc(inner.name)} Gate` : `${esc(city || 'Central City')} Gate`}</h2>
-      <p class="bag-hint">${inner ? `The guard reads your City Pass and shakes their head. "Only folk with a ${esc(inner.name)} pass go up. You can buy a day pass, good for one day."` : monster ? esc(barredText || 'The guards cross their spears. "No monsters in the city without a visa."') : leaving ? 'A guard holds out a hand. "Your ID before you leave, please."' : 'A guard holds out a hand. "Your ID, please."'}</p>
+      <p class="bag-hint">${inner ? `The guard reads your City Pass and shakes their head. "Only folk with ${esc(aAn(inner.name))} pass go up. You can buy a day pass, good for one day."` : monster ? esc(barredText || 'The guards cross their spears. "No monsters in the city without a visa."') : leaving ? 'A guard holds out a hand. "Your ID before you leave, please."' : 'A guard holds out a hand. "Your ID, please."'}</p>
       <div class="id-card">
         ${photo.url ? `<img class="id-photo" src="${photo.url}" alt="Photo of ${esc(c.name)}">` : '<div class="id-photo"></div>'}
         <dl>

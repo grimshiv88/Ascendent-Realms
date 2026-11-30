@@ -1,9 +1,10 @@
 // The screen after a death you rise from (see data/life.mjs).
 // It turns grey at once with how you died. A moment later it goes dark and you are carried to the
 // nearest shrine: the heavy work (building the shrine's town and land) happens behind the dark
-// screen, so the moment of death never freezes the game. Then, if there is a wait (30 minutes,
-// kept by the server), a countdown shows until you may play again; you stand up by yourself when
-// it ends. Coming back to the game before the wait is over shows the countdown again.
+// screen, so the moment of death never freezes the game. Then, if there is a wait (10 minutes,
+// kept by the server), you wake in the Hall of Rest under the shrine: you can walk about and sit
+// while a clock at the top of the screen counts down, and when it ends you step out at the shrine.
+// Coming back to the game before the wait is over puts you in the Hall again.
 const GREY_MS = 3000; // how long the grey screen shows before you are carried to the shrine
 const LOAD_MS = 2500; // the most time spent building the shrine's land before you stand up
 
@@ -34,12 +35,26 @@ export function createDeathScreen({ world, onStood = () => {} }) {
     document.body.classList.add('player-dead');
     return el;
   }
-  // count down to `until` (a server time in ms; 0 or past: stand up now), then stand up
+  // the clock at the top of the screen while you wait in the Hall of Rest
+  let bar = null;
+  function clock(until, now) {
+    bar?.remove();
+    bar = document.createElement('div');
+    bar.id = 'rest-clock';
+    bar.setAttribute('role', 'status');
+    document.body.append(bar);
+    const show = () => { bar.innerHTML = `Hall of Rest · you may leave in <b>${clockText(until - now())}</b>`; };
+    show();
+    return show;
+  }
+  // wait until `until` (a server time in ms; 0 or past: stand up now) in the Hall of Rest, then stand up
   function waitThenStand(box, until, now) {
-    const wait = box.querySelector('.death-wait');
     const left = () => until - now();
+    let show = null;
     const done = () => {
       clearInterval(timer);
+      bar?.remove(); bar = null;
+      world()?.leaveRest();
       world()?.stand();
       document.body.classList.remove('player-dead');
       box.classList.add('gone');
@@ -47,14 +62,16 @@ export function createDeathScreen({ world, onStood = () => {} }) {
       onStood();
     };
     if (left() <= 0) { done(); return; }
-    box.classList.add('waiting');
-    const show = () => {
+    // into the Hall: the dark screen lifts and you can move again
+    world()?.restInHall();
+    document.body.classList.remove('player-dead');
+    box.classList.add('gone');
+    show = clock(until, now);
+    timer = setInterval(() => {
       if (el !== box) { clearInterval(timer); return; }
       if (left() <= 0) { done(); return; }
-      wait.innerHTML = `You may play again in <b class="death-clock">${clockText(left())}</b><br><small>The wait goes on even if you leave the game.</small>`;
-    };
-    show();
-    timer = setInterval(show, 500);
+      show();
+    }, 500);
   }
   // land under the shrine, a little each frame behind the dark screen, then the wait
   function carry(box, until, now) {
@@ -86,9 +103,8 @@ export function createDeathScreen({ world, onStood = () => {} }) {
       timer = setInterval(tick, 250);
       setTimeout(() => { clearInterval(timer); if (el === box) carry(box, until, now); }, GREY_MS);
     },
-    // back in the game before the wait is over: you are already at the shrine, lying still
+    // back in the game before the wait is over: you are already at the shrine; into the Hall again
     resume(what, until, now) {
-      world()?.lieDown();
       const box = build(what, '');
       box.classList.add('dark');
       waitThenStand(box, until, now);

@@ -45,11 +45,11 @@ export function cleanStaff(v) {
 export const ROUTE_PERMS = {
   // looking
   'GET stats': 'any', 'GET accounts': 'any', 'GET online': 'any', 'GET player': 'any', 'GET catalogue': 'any', 'GET me': 'any',
-  'GET chat': 'chat', 'GET reports': 'reports', 'GET monitor': 'reports', 'POST monitor/seen': 'reports', 'POST monitor/pardon': 'ban', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET sects': 'world', 'GET skills': 'edit',
+  'GET chat': 'chat', 'GET reports': 'reports', 'GET monitor': 'reports', 'POST monitor/seen': 'reports', 'POST monitor/pardon': 'ban', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET deathwait': 'world', 'GET sects': 'world', 'GET skills': 'edit',
   // doing
   'POST mute': 'mute', 'POST ban': 'ban', 'POST signout': 'kick', 'POST chat/delete': 'chat', 'POST reports/close': 'reports',
   'POST announce': 'announce', 'POST move': 'move', 'POST edit': 'edit', 'POST skip/childhood': 'edit',
-  'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST sects': 'world',
+  'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST deathwait': 'world', 'POST sects': 'world',
   // gifts and pets (Change characters), monster attacks and bringing back the great beasts (Run the world)
   'GET gifts': 'edit', 'POST gift': 'edit', 'POST gift/unsend': 'edit', 'POST pet': 'edit',
   'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world', 'GET worldbosses': 'world', 'POST worldboss': 'world',
