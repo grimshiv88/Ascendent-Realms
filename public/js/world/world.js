@@ -10,7 +10,7 @@ import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
-import { CAM_GAP, fitCam, roomAlong } from '../data/camfit.mjs';
+import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -4235,6 +4235,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let wasSwimming = false; // (the swim pose is showing)
   const tmpS = {};
   const v3 = new THREE.Vector3();
+  // Riding a dragon, a wyvern or a horse: the camera's place `p` is never inside its body or wings. If
+  // it is, it goes back along the line from `focus` (or along `dir`, right at `focus`) to just outside.
+  const mInv = new THREE.Matrix4(), mFrom = new THREE.Vector3(), mDir = new THREE.Vector3(), mTip = new THREE.Vector3();
+  function offMount(p, focus, dir) {
+    const f = riding?.camFrame();
+    if (!f) return;
+    mDir.subVectors(p, focus);
+    let len = mDir.length();
+    if (len > 1e-3) mDir.divideScalar(len); else { mDir.copy(dir); len = 0; }
+    f.obj.updateWorldMatrix(true, false); // (where it is this frame, not where it was last drawn)
+    mInv.copy(f.obj.matrixWorld).invert();
+    mFrom.copy(focus).applyMatrix4(mInv);
+    mTip.copy(focus).add(mDir).applyMatrix4(mInv).sub(mFrom); // (not unit length: the answer stays in metres)
+    const t = outOfMount(mFrom, mTip, len, f.lo, f.hi);
+    if (t !== len) p.copy(focus).addScaledVector(mDir, t);
+  }
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -5004,6 +5020,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
       if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
       cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z) - 0.2); }
+    if (!eyes && !inside) { offMount(cam, focus, dir); cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5); }
     const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (eyes) {
@@ -5026,6 +5043,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const len = v3.length();
         if (len > 0.05) { v3.divideScalar(len); const t = roomAlong(focus, v3, len + CAM_GAP, castCam); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0, t - CAM_GAP)); }
       }
+      offMount(camera.position, focus, dir); // (nor through your own mount on the way)
       // so close that your own head would fill the view: it is hidden, as in first person
       if (rig.head) rig.head.visible = camera.position.distanceTo(v3.set(pos.x, pos.y + bodyH * 0.92, pos.z)) > 0.7;
       // (risen up a wall, it looks out ahead of you, over your head: straight down at you would spin the view)
