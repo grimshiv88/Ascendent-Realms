@@ -293,7 +293,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
           <button type="button" data-zoom="me" aria-label="Follow me">◎</button>
           <button type="button" data-zoom="0" aria-label="Show the whole map">⤢</button>
         </div>
-        <div class="map-coords" aria-live="off"><b></b><span></span><i></i></div>
+        <div class="map-coords" aria-live="off"><b></b><span></span><i></i></div><button type="button" class="map-coords-toggle" aria-pressed="true" title="Show or hide your coordinates">X·Z</button>
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
           ${pins ? '<button type="button" data-map-tool="mark" aria-pressed="false" title="Tap this, then tap the map to mark a place">📍 Mark a place</button>' : ''}
@@ -769,7 +769,14 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     warp(at.x, at.z);
   });
   // the coordinates readout in the corner: you, and the spot under the mouse
-  const [cYou, cMore, cHover] = el.querySelector('.map-coords').children;
+  const coordsBox = el.querySelector('.map-coords'), coordsBtn = el.querySelector('.map-coords-toggle');
+  const [cYou, cMore, cHover] = coordsBox.children;
+  // the X·Z button hides or shows that box (remembered in this browser)
+  const showCoords = (on) => { coordsBox.hidden = !on; coordsBtn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('ar.map-coords', on ? 'on' : 'off'); } catch {} };
+  let coordsOn = true;
+  try { coordsOn = localStorage.getItem('ar.map-coords') !== 'off'; } catch {}
+  showCoords(coordsOn);
+  coordsBtn.addEventListener('click', () => showCoords(coordsBox.hidden));
   let coordsAt = 0;
   cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') cHover.textContent = `Pointer: ${xz(worldAt(...pointer(e)))}`; });
   cv.addEventListener('pointerleave', () => { cHover.textContent = ''; });
