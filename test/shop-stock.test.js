@@ -4,28 +4,45 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const I = require('../public/js/data/items.mjs');
 
-const weapons = Object.values(I.ITEMS).filter((it) => it.kind === 'weapon' && !it.artifact);
+const gear = Object.values(I.ITEMS).filter((it) => I.isGear(it) && !it.artifact && !it.fashion);
+const weapons = gear.filter((it) => it.kind === 'weapon');
 
-test('a weapon needs more level the rarer it is, and Legendary ones need a lot', () => {
-  for (const it of weapons) {
-    const [lo, hi] = I.WEAPON_LEVELS[it.rank || 0], need = I.weaponLevel(it);
+test('gear needs more level the rarer it is, and Legendary pieces need a lot', () => {
+  for (const it of gear) {
+    const [lo, hi] = I.RANKS[it.rank || 0].levels, need = I.gearLevel(it);
     assert.ok(need >= lo && need <= hi, `${it.id} needs ${need}`);
   }
-  const top = (r) => Math.max(...weapons.filter((it) => (it.rank || 0) === r).map((it) => I.weaponLevel(it)));
-  const bottom = (r) => Math.min(...weapons.filter((it) => (it.rank || 0) === r).map((it) => I.weaponLevel(it)));
-  for (let r = 1; r <= 5; r++) assert.ok(bottom(r) >= top(r - 1), `rank ${r} starts at or above rank ${r - 1}`);
-  assert.ok(bottom(5) >= 150);
-  // an evolved weapon needs what its new rank needs
-  assert.ok(I.weaponLevel(I.ITEMS.iron_sword, 9) >= I.WEAPON_LEVELS[5][0]);
-  // every class can hold the weapon it starts with
-  for (const kit of Object.values(I.STARTER_ITEMS)) for (const [id] of kit) if (I.ITEMS[id].kind === 'weapon') assert.equal(I.weaponLevel(I.ITEMS[id]), 1, id);
+  const top = (r) => Math.max(...weapons.filter((it) => (it.rank || 0) === r).map((it) => I.gearLevel(it)));
+  const bottom = (r) => Math.min(...weapons.filter((it) => (it.rank || 0) === r).map((it) => I.gearLevel(it)));
+  for (let r = 1; r < I.RANK.MYTHIC; r++) assert.ok(bottom(r) > top(r - 1), `rank ${r} starts above rank ${r - 1}`);
+  assert.ok(bottom(I.RANK.LEGENDARY) >= 180);
+  // an evolved weapon climbs two ranks a stage, and needs what its new rank needs
+  assert.equal(I.rankOf(I.ITEMS.iron_sword, 9), I.RANK.LEGENDARY);
+  assert.ok(I.gearLevel(I.ITEMS.iron_sword, 9) >= I.RANKS[I.RANK.LEGENDARY].levels[0]);
+  // every class can hold the weapon it starts with; clothes need no level
+  for (const kit of Object.values(I.STARTER_ITEMS)) for (const [id] of kit) if (I.ITEMS[id].kind === 'weapon') assert.equal(I.gearLevel(I.ITEMS[id]), 1, id);
+  assert.equal(I.gearLevel(I.ITEMS.silk_robe), 1);
 });
 
-test('the Shop sells a weapon only from the level it needs', () => {
-  for (const shop of [I.SHOP, I.MONSTER_SHOP]) for (const [id, lvl] of shop) if (I.ITEMS[id].kind === 'weapon') assert.equal(lvl, I.weaponLevel(I.ITEMS[id]), id);
-  // (markets unlock their specialities early, but never a weapon)
-  const need = I.weaponLevel(I.ITEMS.war_axe);
+test('each piece has its own level: the pieces of a rank are spread over its band', () => {
+  for (const kind of ['weapon', 'armour']) for (let r = 1; r < I.RANK.MYTHIC; r++) {
+    const group = gear.filter((it) => it.kind === kind && it.rank === r);
+    const prices = new Set(group.map((it) => it.price)), levels = new Set(group.map((it) => I.gearLevel(it)));
+    // as many different levels as there are different prices (or as the band has room for)
+    const [lo, hi] = I.RANKS[r].levels;
+    assert.ok(levels.size >= Math.min(prices.size, hi - lo), `${kind} rank ${r}: ${levels.size} levels for ${prices.size} prices`);
+    for (const a of group) for (const b of group) if (a.price < b.price) assert.ok(I.gearLevel(a) <= I.gearLevel(b), `${a.id} before ${b.id}`);
+  }
+  assert.notEqual(I.gearLevel(I.ITEMS.runeblade), I.gearLevel(I.ITEMS.titan_axe)); // two Epic weapons
+  assert.notEqual(I.gearLevel(I.ITEMS.steel_helm), I.gearLevel(I.ITEMS.steel_greaves)); // two Refined armour pieces
+});
+
+test('the Shop sells gear only from the level it needs', () => {
+  for (const shop of [I.SHOP, I.MONSTER_SHOP]) for (const [id, lvl] of shop) if (I.isGear(I.ITEMS[id])) assert.equal(lvl, I.gearLevel(I.ITEMS[id]), id);
+  // (markets unlock their specialities early, but never gear)
+  const need = I.gearLevel(I.ITEMS.war_axe);
   assert.ok(!I.marketStock('crossroads', need - 1).includes('war_axe'));
+  assert.ok(!I.marketStock('hills', I.gearLevel(I.ITEMS.steel_plate) - 1).includes('steel_plate'));
 });
 
 test('stock changes every 30 minutes and is different for each player and level', () => {

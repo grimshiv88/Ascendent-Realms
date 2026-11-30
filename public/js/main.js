@@ -24,8 +24,8 @@ import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRa
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
-import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
+import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml, orderAsk } from './bag.js';
+import { ITEMS, RANKS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -408,7 +408,7 @@ function startGame(character) {
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
-      if (type === 'weapon-level') world?.say(`The ${data.name} needs level ${data.need} to wield`, 'hurt');
+      if (type === 'gear-level') world?.say(`The ${data.name} needs level ${data.need} to ${data.weapon ? 'wield' : 'wear'}`, 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
       if (type === 'rank-due') climbRank();
@@ -2255,9 +2255,9 @@ function startGame(character) {
       ui.smithMsg = n ? `Smelted ${n} Steel Ingot${n > 1 ? 's' : ''}.` : 'You need 2 Iron Ore and a bundle of Firewood for each ingot.';
       drawPanel(); return;
     }
-    if ((v = t('data-commission')) != null) {
-      const r = game.commission(v, ui.market);
-      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(ITEMS[v].name)}. It is in your bag.` : FORGE_SAYS[r];
+    if (t('data-order-place') != null) {
+      const a = orderAsk(), r = game.order(a.design, a.rank, a.level, a.parts, ui.market);
+      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(`${RANKS[a.rank].name} ${ITEMS[a.design].name}`)} for level ${a.level}. It is in your bag.` : FORGE_SAYS[r];
       drawPanel(); return;
     }
     if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
