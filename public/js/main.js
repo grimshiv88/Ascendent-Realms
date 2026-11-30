@@ -96,6 +96,7 @@ import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
 import { piecesCost } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
+import { GATE_PRICE } from './data/rifts.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
@@ -291,6 +292,7 @@ function startGame(character) {
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
     rifts: () => world?.openRifts?.() || [], // (the Gates open now: data/rifts.mjs)
+    marching: () => world?.marchingRifts?.() || [], // (dungeon breaks on the march to their towns)
     // what your map shows (data/discovery.mjs); an admin with the Teleport power sees it all
     know: {
       found: () => character.found, charts: () => ui.charts, beaten: (id) => !!character.caves?.[id],
@@ -491,6 +493,7 @@ function startGame(character) {
   function takeGroups(v) {
     ui.groups = v;
     world?.setParty(v.party?.members.map((m) => m.name) || []); // (the others in your party glow for you)
+    world?.setRiftGuild(v.guild?.id); // (a Gate your guild bought lets you in)
     const ids = new Set(v.invites.map((i) => i.id));
     if (!seenInvites && v.invites.length) showArea(`You have ${v.invites.length === 1 ? 'an invite' : `${v.invites.length} invites`} waiting. Press ${keyName(codeFor('groups'))} to answer.`);
     if (seenInvites) for (const i of v.invites) if (!seenInvites.has(i.id)) showArea(`${i.from} invites you to ${i.kind === 'party' ? 'their party' : `the guild ${i.label}`}. Press ${keyName(codeFor('groups'))} to answer.`);
@@ -975,7 +978,7 @@ function startGame(character) {
     else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
-    else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy });
+    else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy, gates: world?.openRifts?.() || [] });
     else if (name === 'nations') renderNations(overlay, ui.nations, { pick: ui.nationPick, message: ui.nationMsg, busy: ui.nationBusy, here: world?.here() });
     else if (name === 'rooms') renderRooms(overlay, game, { rentals: ui.rentals, pick: ui.roomPick, message: ui.roomMsg, busy: ui.roomBusy, castle: !!ui.roomsCastle, emperor: !!ui.groups?.nation });
     else if (name === 'appraise') renderAppraise(overlay, game, ui.appraise || {});
@@ -1618,6 +1621,24 @@ function startGame(character) {
       return;
     }
     if (t('data-open-groups') != null) { ui.groupMsg = ''; loadGroups(); openPanel('groups'); return; }
+    // a Guild Master buys a Gate for the guild (data/rifts.mjs)
+    if ((v = t('data-buy-gate')) != null) {
+      const id = Number(v);
+      const g = (world?.openRifts?.() || []).find((x) => x.id === id);
+      if (!g || !confirm(`Buy the ${g.rank}-Rank Gate for your guild for ${moneyWords(GATE_PRICE[g.rank])}? Only your guild's members will be able to go in. If nobody closes it in time, it still breaks.`)) return;
+      ui.groupBusy = true; drawPanel();
+      (async () => {
+        try {
+          await game.saveNow(); // so the server sees your latest coins
+          const r = await api.riftBuy(id);
+          if (r.coins !== undefined) game.setCoins(r.coins);
+          world?.riftBought(id, r.owner);
+          ui.groupMsg = `Your guild now holds the ${g.rank}-Rank Gate. Only your members may go in. Close it before it breaks!`;
+        } catch (err) { ui.groupMsg = err.message; }
+        ui.groupBusy = false; drawPanel();
+      })();
+      return;
+    }
     if ((v = t('data-group')) != null) {
       const btn = e.target.closest('[data-group]');
       const kind = btn.dataset.kind;
@@ -2317,7 +2338,7 @@ function startGame(character) {
   });
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
-  if (ui.groups) world.setParty(ui.groups.party?.members.map((m) => m.name) || []);
+  if (ui.groups) { world.setParty(ui.groups.party?.members.map((m) => m.name) || []); world.setRiftGuild(ui.groups.guild?.id); }
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
@@ -2347,7 +2368,7 @@ function startGame(character) {
     if (r.monitor) monitorNotice(r.monitor);
     if (r.raids) world?.setRaids(r.raids);
     if (r.worldBosses) world?.setWorldBosses(r.worldBosses);
-    if (r.rifts) world?.setRifts(r.rifts);
+    if (r.rifts) world?.setRifts(r.rifts, r.riftOwners);
     if (r.revive !== undefined) {
       const at = r.revive?.at || 0;
       if (reviveSeen !== null && at > reviveSeen) world?.reviveBeasts(r.revive.kind);
@@ -2635,7 +2656,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

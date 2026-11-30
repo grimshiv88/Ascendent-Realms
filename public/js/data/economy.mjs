@@ -17,6 +17,7 @@ import { sample, safeZoneAt, plotOf, CITY_R, placesWithPositions, PLOT } from '.
 import { moneyWords, SILVER, GOLD } from './money.mjs';
 import { plotPrice } from './land.mjs';
 import { cityPlan } from './citylayout.mjs';
+import { OIL_RICH, OIL_SELL } from './goods.mjs';
 
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 
@@ -298,6 +299,7 @@ export function bankAct(c, body, now = Date.now()) {
 // waystone). Some show at the surface as a black, tarry seep; the rest are found only by digging.
 export const OIL_CELL = 400;             // the land is split into squares this big; some hold a pool
 const OIL_CHANCE = 0.12;
+const OIL_MOST = Math.max(...Object.values(OIL_RICH));
 export const SEEP_SHARE = 0.3;           // pools that show at the surface
 export const DIG_COOLDOWN = 12 * 1000;   // one test pit every 12 seconds
 export const COMPANY_FEE = 5000;         // founding an Oil Company (50 Silver)
@@ -317,9 +319,11 @@ export function depositIn(cx, cz) {
   const key = `${cx}_${cz}`;
   if (cache.has(key)) return cache.get(key);
   let d = null;
-  if (hashCell(cx, cz, 1) < OIL_CHANCE) {
+  // (the oil-rich lands have more pools: the dice are the same, so every pool elsewhere stays where it was)
+  const roll = hashCell(cx, cz, 1);
+  if (roll < OIL_CHANCE * OIL_MOST) {
     const x = (cx + 0.15 + 0.7 * hashCell(cx, cz, 2)) * OIL_CELL, z = (cz + 0.15 + 0.7 * hashCell(cx, cz, 3)) * OIL_CELL;
-    if (!dry(x, z) && !safeZoneAt(x, z) && !cityNear(x, z)) {
+    if (roll < OIL_CHANCE * (OIL_RICH[sample(x, z, _s).region] || 1) && !dry(x, z) && !safeZoneAt(x, z) && !cityNear(x, z)) {
       const r = 18 + Math.round(hashCell(cx, cz, 4) * 24);
       const s = sample(x, z, _s);
       d = { id: key, x: Math.round(x), z: Math.round(z), r, barrels: 300 + Math.round(hashCell(cx, cz, 5) ** 2 * 2700),
@@ -345,7 +349,7 @@ export const depositAt = (x, z) => depositsNear(x, z, 0).find((d) => Math.hypot(
 
 // The price of a barrel at a city's Bank, in that city's own coin
 export function oilPrice(cur, now = Date.now()) {
-  const copper = OIL_PRICE * (1 + 0.2 * wobble(now, 12 * HOUR, 77));
+  const copper = OIL_PRICE * (OIL_SELL[CURRENCIES[cur]?.region] || 1) * (1 + 0.2 * wobble(now, 12 * HOUR, 77));
   return Math.max(QUARTER, toQuarter(copper / rate(cur, now)));
 }
 
