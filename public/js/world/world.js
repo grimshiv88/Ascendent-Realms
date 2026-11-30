@@ -1573,6 +1573,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
   function applyDark() {
+    if (depth?.built.world) { applyGateWorld(depth.built.world); return; }
     sun.intensity = 0;
     hemi.intensity = 0.03;
     plainHemi();
@@ -1582,6 +1583,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     scene.environment = null;
     stillAir();
     scene.background = new THREE.Color('#000000');
+    lantern.intensity = 0.35;
+    sky.setVisible(false);
+  }
+  // the world beyond a Gate (data/rifts.mjs WORLDS) is lit, never pitch dark: an even light from
+  // its sky (or its glowing rock), a sun over an open world, and a haze of its own colour
+  function applyGateWorld(W) {
+    sun.intensity = W.sun || 0;
+    hemi.intensity = W.hemi;
+    hemi.color.set(W.light);
+    hemi.groundColor.set(W.ground);
+    renderer.toneMappingExposure = 1;
+    scene.fog.color.set(W.fog);
+    scene.fog.density = W.fogD;
+    scene.environment = null;
+    stillAir();
+    scene.background = new THREE.Color(W.sky);
     lantern.intensity = 0.35;
     sky.setVisible(false);
   }
@@ -1605,6 +1622,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
     const T = built.theme;
+    // (a Gate's world adds monsters of its own: frost slimes on the ice, sand lizards in the desert...)
+    const kinds = rift && built.world?.also.length ? [...T.kinds, ...built.world.also] : T.kinds;
     for (const n of built.nests) { n.hp = n.maxHp = Math.round(30 + lvl * 8); }
     built.layout.chambers.forEach((c, i) => {
       if (i === 0) return;
@@ -1618,7 +1637,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           onEvent?.('rift-boss', { id: rift.id });
           onEvent?.('cleared', { what: 'den' });
         };
-        for (let k = 0; k < 2 + RIFT_RANKS.indexOf(rift.rank) / 3; k++) creatures.spawnAt(T.kinds[k % T.kinds.length], lvl, ...spots(k), { keep: true, depth: true });
+        for (let k = 0; k < 2 + RIFT_RANKS.indexOf(rift.rank) / 3; k++) creatures.spawnAt(kinds[k % kinds.length], lvl, ...spots(k), { keep: true, depth: true });
         return;
       }
       if (c.boss) {
@@ -1638,16 +1657,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         return;
       }
       const n = Math.round((1 + Math.floor(Math.random() * 3)) * (greatCave(cave) ? GREAT.monsters : 1));
-      for (let k = 0; k < n; k++) creatures.spawnAt(T.kinds[Math.floor(Math.random() * T.kinds.length)], lvl + Math.round(Math.random() * 3 - 2), ...spots(k), { keep: true, depth: true });
+      for (let k = 0; k < n; k++) creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 3 - 2), ...spots(k), { keep: true, depth: true });
     });
     // the false routes have a few monsters too, so they look like the way on
     for (const c of built.layout.branches) {
       if (Math.random() < 0.5) continue;
       const a = Math.random() * Math.PI * 2, r = c.r * 0.4;
-      creatures.spawnAt(T.kinds[Math.floor(Math.random() * T.kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
+      creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
     }
     applyDark();
-    say(holding ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding ? 'note' : 'hurt');
+    say(holding || built.world ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding || built.world ? 'note' : 'hurt');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
@@ -5141,6 +5160,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { calls, tris: Math.round(tris), shadowCalls, top: Object.entries(out).sort((a, b) => b[1].n - a[1].n).slice(0, 25).map(([k, v]) => `${k}: ${v.n} draws ${Math.round(v.tris / 1000)}k tris ${v.shadow} shadow`) };
     },
     debugScene: () => scene,
+    // go into the first open Gate, seeing it as world `w` (data/rifts.mjs WORLDS), for tests
+    debugGate(w) { const g0 = rifts.open()[0]; if (!g0) return false; if (depth) leaveDepths(); const g = { ...g0, world: w || g0.world }; openDepths(riftCave(g), { x: pos.x, z: pos.z, heading }, g); return g.world; },
     debugDepths() { const q = sites.find((c) => c.place.cave && c.built); if (q) enterDepths(q); return !!q; },
     debugTorch(v) { holding = !v; setHolding(v); },
     debugDangers() {

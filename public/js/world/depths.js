@@ -7,6 +7,8 @@ import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
 import { caveLayout, THEMES, pickOre, pickVein, caveOres, strongCave, greatCave, GREAT, ORICHALCUM_CHANCE, CHASM_DEPTH, TRAPS } from '../data/depths.mjs';
 import { ITEMS } from '../data/items.mjs';
+import { WORLDS } from '../data/rifts.mjs';
+import { dressWorld } from './riftworlds.js';
 
 const STEP = 0.9;         // metres between points of the cave mesh
 const CEILING = 6.5;      // how high the roof is above the floor
@@ -22,6 +24,10 @@ const wobble = (x, z) => (Math.sin(x * 0.5 + z * 0.2) + Math.cos(z * 0.45 - x * 
 export function buildDepths(cave) {
   const L = caveLayout(cave);
   const T = THEMES[cave.theme];
+  // a Gate opens onto a world of its own (data/rifts.mjs WORLDS): its own colours and things standing
+  // about, and an open world has a sky over it, with high cliffs round it instead of a roof
+  const W = cave.world ? WORLDS[cave.world] : null;
+  const cliff = W?.open ? 18 : 9;
   // a Great Cavern's halls are high and domed (and its bigger mesh a little coarser, to build as fast)
   const great = greatCave(cave);
   const step = great ? 1.4 : STEP, ceiling = great ? 8.5 : CEILING;
@@ -55,7 +61,7 @@ export function buildDepths(cave) {
   function sampleAt(x, z, out = {}) {
     const s = shape(x, z);
     const inside = s.d < 0;
-    out.h = inside ? s.floor + bump(x, z) - (s.pit ? CHASM_DEPTH : 0) : s.floor + Math.min(9, 0.5 + s.d * 2.5);
+    out.h = inside ? s.floor + bump(x, z) - (s.pit ? CHASM_DEPTH : 0) : s.floor + Math.min(cliff, 0.5 + s.d * 2.5);
     out.water = inside ? -1e6 : out.h + 1; // walls count as deep water, so monsters turn back
     out.region = 'depths'; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
     return out;
@@ -69,7 +75,7 @@ export function buildDepths(cave) {
   const nx = Math.ceil((maxX - minX) / step) + 1, nz = Math.ceil((maxZ - minZ) / step) + 1;
   const floorPos = new Float32Array(nx * nz * 3), roofPos = new Float32Array(nx * nz * 3), cols = new Float32Array(nx * nz * 3);
   const near = new Uint8Array(nx * nz);
-  const base = new THREE.Color(T.rock), dark = new THREE.Color(T.rock).multiplyScalar(0.55), col = new THREE.Color();
+  const base = new THREE.Color(W?.floor || T.rock), dark = new THREE.Color(W?.wall || T.rock).multiplyScalar(W ? 0.8 : 0.55), col = new THREE.Color();
   const tmp = {};
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -107,14 +113,15 @@ export function buildDepths(cave) {
     m.position.set(minX, 0, minZ);
     return m;
   };
-  g.add(sheet(floorPos, THREE.FrontSide), sheet(roofPos, THREE.BackSide));
+  g.add(sheet(floorPos, THREE.FrontSide));
+  if (!W?.open) g.add(sheet(roofPos, THREE.BackSide));
 
   // ---------- glowing crystals here and there, so the dark has shape ----------
   const crystalMat = new THREE.MeshStandardMaterial({ color: T.glow, emissive: T.glow, emissiveIntensity: 1.4, roughness: 0.3 });
   const crystal = new THREE.OctahedronGeometry(0.35, 0);
   const rnd = L.rnd;
   const crystals = new THREE.Group(); // (merged into one mesh below: they never move)
-  for (const c of L.all) {
+  for (const c of W?.open ? [] : L.all) { // (none under an open sky)
     for (let i = 0; i < 3 + Math.floor(rnd() * 3); i++) {
       const a = rnd() * Math.PI * 2, r = c.r - 0.6;
       const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
@@ -312,8 +319,15 @@ export function buildDepths(cave) {
     traps.push({ x, z, r: 0.85, kind: tr.kind, ...TRAPS[tr.kind], moving, fired: -99, y });
   }
 
+  if (W) {
+    const avoid = [...solid, { x: exit.x, z: exit.z, r: 3 }, { x: start.x, z: start.z, r: 2 }, ...traps.map((t) => ({ x: t.x, z: t.z, r: 1.2 }))];
+    const dressed = dressWorld(W, cave, L, shape, (x, z) => sampleAt(x, z, tmp).h, avoid);
+    g.add(dressed.group);
+    solid.push(...dressed.solid);
+  }
+
   return {
-    cave, layout: L, theme: T, group: g, solid, veins, nests, chest, exit, start,
+    cave, layout: L, theme: T, world: W, group: g, solid, veins, nests, chest, exit, start,
     shape, sample: sampleAt,
     bossChamber: last,
     floorAt: (x, z) => sampleAt(x, z, tmp).h,
