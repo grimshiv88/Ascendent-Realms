@@ -35,6 +35,7 @@ export function buildDepths(cave) {
   // (a tower floor's passages are wide and high, so the camera has room behind you)
   const step = great ? 1.4 : cave.tower ? 1.2 : STEP, ceiling = cave.tower ? 9 : great ? 8.5 : CEILING;
   const wavy = cave.tower ? 0.15 : 0.6; // (how far the walls wander in and out: a tower's are built, nearly straight)
+  const lumpy = cave.tower ? 0.2 : 1, steep = cave.tower ? 8 : 2.5; // (and its floors are laid nearly level, its walls stand nearly upright)
   const roofAt = (s) => s.floor + ceiling + (great ? Math.max(0, -s.d - 4) * 0.35 : -Math.max(0, -s.d - 6) * 0.15);
 
   // How far (x, z) is from open floor (negative inside), and the floor height there.
@@ -65,7 +66,7 @@ export function buildDepths(cave) {
   function sampleAt(x, z, out = {}) {
     const s = shape(x, z);
     const inside = s.d < 0;
-    out.h = inside ? s.floor + bump(x, z) - (s.pit ? CHASM_DEPTH : 0) : s.floor + Math.min(cliff, 0.5 + s.d * 2.5);
+    out.h = inside ? s.floor + bump(x, z) * lumpy - (s.pit ? CHASM_DEPTH : 0) : s.floor + Math.min(cliff, 0.5 + s.d * steep);
     out.water = inside ? -1e6 : out.h + 1; // walls count as deep water, so monsters turn back
     out.region = 'depths'; out.look = null; out.isle = null; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
     return out;
@@ -78,6 +79,8 @@ export function buildDepths(cave) {
   minX -= 8; maxX += 8; minZ -= 8; maxZ += 8;
   const nx = Math.ceil((maxX - minX) / step) + 1, nz = Math.ceil((maxZ - minZ) / step) + 1;
   const floorPos = new Float32Array(nx * nz * 3), roofPos = new Float32Array(nx * nz * 3), cols = new Float32Array(nx * nz * 3);
+  // a tower floor's ceiling has colours of its own: its design's stone, coffered with darker beams
+  const roofCols = cave.tower ? new Float32Array(nx * nz * 3) : cols, roofCol = new THREE.Color(W?.roof || W?.wall || T.rock);
   const near = new Uint8Array(nx * nz);
   const base = new THREE.Color(W?.floor || T.rock), dark = new THREE.Color(W?.wall || T.rock).multiplyScalar(W ? 0.8 : 0.55), col = new THREE.Color();
   const tmp = {};
@@ -87,9 +90,18 @@ export function buildDepths(cave) {
       const s = shape(x, z);
       sampleAt(x, z, tmp);
       floorPos.set([x - minX, tmp.h, z - minZ], v * 3); // (kept close to the corner: see sheet below)
-      roofPos.set([x - minX, roofAt(s) + wobble(x * 1.7, z * 1.3) * 0.8, z - minZ], v * 3);
+      roofPos.set([x - minX, roofAt(s) + wobble(x * 1.7, z * 1.3) * 0.8 * lumpy, z - minZ], v * 3);
       col.copy(dark).lerp(base, Math.min(1, Math.max(0, s.d + 1.5) / 3) * 0.7 + (bump(x * 3, z * 3) + 0.4) * 0.3);
       if (s.pit && s.d < 0) col.multiplyScalar(0.35); // (a chasm's depths are dark)
+      else if (cave.tower) {
+        // the design's paving on the floor, courses of stone up the walls, beams across the ceiling
+        const tx = Math.floor(x / 3.6), tz = Math.floor(z / 3.6);
+        if (s.d < -0.3) col.multiplyScalar(W.tile === 'stripes' ? (tx & 1 ? 0.55 : 1) : W.tile === 'slabs' ? ((tx >> 1) + (tz >> 1) & 1 ? 0.6 : 1) : (tx + tz & 1 ? 0.55 : 1));
+        else if (s.d > 0.3) col.multiplyScalar(Math.floor((tmp.h - s.floor) / 1.3) & 1 ? 0.62 : 1);
+        const beam = Math.abs(x / 4.8 - Math.round(x / 4.8)) < 0.13 || Math.abs(z / 4.8 - Math.round(z / 4.8)) < 0.13;
+        const rc = beam ? 0.5 : 0.8;
+        roofCols.set([roofCol.r * rc, roofCol.g * rc, roofCol.b * rc], v * 3);
+      }
       cols.set([col.r, col.g, col.b], v * 3);
       near[v] = s.d < 5 ? 1 : 0;
     }
@@ -106,22 +118,24 @@ export function buildDepths(cave) {
   // numbers only hold a position to the nearest 12 cm or so: points stored that far out make the
   // whole cave jump a little every time the camera moves (it shook as you walked). So the sheets
   // keep their points close to their own corner, and the mesh is moved out there instead.
-  const sheet = (positions, side) => {
+  const sheet = (positions, side, colours = cols, lit = true) => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side }));
+    // (a tower's ceiling is drawn in its own colours whatever the light: light from below hardly reached it, and it looked black)
+    const m = new THREE.Mesh(geo, lit ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side }) : new THREE.MeshBasicMaterial({ vertexColors: true, side }));
     m.receiveShadow = true;
     m.position.set(minX, 0, minZ);
     return m;
   };
   g.add(sheet(floorPos, THREE.FrontSide));
-  if (!W?.open) g.add(sheet(roofPos, THREE.BackSide));
+  if (!W?.open) g.add(sheet(roofPos, THREE.BackSide, roofCols, !cave.tower));
 
   // ---------- glowing crystals here and there, so the dark has shape ----------
-  const crystalMat = new THREE.MeshStandardMaterial({ color: T.glow, emissive: T.glow, emissiveIntensity: 1.4, roughness: 0.3 });
+  const glow = cave.tower ? W.light : T.glow; // (a tower floor's crystals shine in its design's own light)
+  const crystalMat = new THREE.MeshStandardMaterial({ color: glow, emissive: glow, emissiveIntensity: 1.4, roughness: 0.3 });
   const crystal = new THREE.OctahedronGeometry(0.35, 0);
   const rnd = L.rnd;
   const crystals = new THREE.Group(); // (merged into one mesh below: they never move)
@@ -325,6 +339,8 @@ export function buildDepths(cave) {
   const traps = [];
   const plateMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(T.rock).multiplyScalar(1.25), roughness: 0.9, flatShading: true });
   const steel = new THREE.MeshStandardMaterial({ color: '#9aa0a8', metalness: 0.7, roughness: 0.4 });
+  const plateSeamMat = new THREE.LineBasicMaterial({ color: new THREE.Color(W?.floor || T.rock).multiplyScalar(0.62), transparent: true, opacity: 0.55 });
+  const holeMat = new THREE.MeshBasicMaterial({ color: '#050404' }), arrowGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 5), headGeo = new THREE.ConeGeometry(0.07, 0.2, 5);
   const boulderGeo = new THREE.DodecahedronGeometry(0.7, 0);
   const flameGeo = new THREE.ConeGeometry(0.22, 1.8, 6), bladeGeo = new THREE.BoxGeometry(3.4, 0.06, 0.22);
   const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9a3a', transparent: true, opacity: 0.85 });
@@ -341,9 +357,24 @@ export function buildDepths(cave) {
     const trap = new THREE.Group();
     trap.position.set(x, y, z);
     trap.rotation.y = across;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.6), plateMat);
-    plate.position.y = 0.02;
-    trap.add(plate);
+    if (cave.tower) {
+      // in the tower nothing stands out of the floor: only a faint seam round the plate, lying to
+      // the lie of the ground, for a careful eye to catch
+      const pts = [];
+      for (let k = 0; k < 16; k++) {
+        const e = k >> 2, u = (k & 3) / 4 * 1.5 - 0.75;
+        const lx = e === 0 ? u : e === 1 ? 0.75 : e === 2 ? -u : -0.75, lz = e === 0 ? -0.75 : e === 1 ? u : e === 2 ? 0.75 : -u;
+        const wx = lx * Math.cos(across) + lz * Math.sin(across), wz = -lx * Math.sin(across) + lz * Math.cos(across);
+        pts.push(new THREE.Vector3(wx, sampleAt(x + wx, z + wz, tmp).h - y + 0.04, wz));
+      }
+      const seam = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), plateSeamMat);
+      seam.position.set(x, y, z);
+      g.add(seam);
+    } else {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.6), plateMat);
+      plate.position.y = 0.02;
+      trap.add(plate);
+    }
     const moving = new THREE.Group();
     trap.add(moving);
     if (tr.kind === 'spikes') {
@@ -359,6 +390,25 @@ export function buildDepths(cave) {
     } else if (tr.kind === 'blades') {
       // two long blades that swing out across the passage and round
       for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(bladeGeo, steel); b.position.y = 0.7 + i * 0.6; b.rotation.y = i * Math.PI / 2; moving.add(b); }
+      moving.visible = false;
+    } else if (tr.kind === 'arrows') {
+      // a volley of arrows from slits in the wall, across the passage
+      for (let i = 0; i < 6; i++) {
+        const a = new THREE.Group(), shaftM = new THREE.Mesh(arrowGeo, crackMat), head = new THREE.Mesh(headGeo, steel);
+        head.position.y = 0.6;
+        a.add(shaftM, head);
+        a.rotation.z = -Math.PI / 2;
+        a.position.set(-(i % 3) * 0.5, 0.6 + (i % 2) * 0.55 + (i > 2 ? 0.25 : 0), (i - 2.5) * 0.3);
+        moving.add(a);
+      }
+      moving.visible = false;
+    } else if (tr.kind === 'collapse') {
+      // the slabs drop away: a black hole in the floor, and broken stone falling into it
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(0.95, 10), holeMat);
+      hole.rotation.x = -Math.PI / 2;
+      hole.position.y = 0.06;
+      moving.add(hole);
+      for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(boulderGeo, crackMat); b.scale.setScalar(0.22 + (i % 3) * 0.06); b.position.set(Math.cos(i * 1.26) * 0.75, 0.2, Math.sin(i * 1.26) * 0.75); b.userData.bit = i; moving.add(b); }
       moving.visible = false;
     } else {
       for (let i = 0; i < 4; i++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 4), steel); d.rotation.z = Math.PI / 2; d.position.set(0, 0.8 + (i % 2) * 0.5, (i - 1.5) * 0.35); moving.add(d); }
@@ -432,6 +482,11 @@ export function buildDepths(cave) {
         if (tr.kind === 'spikes') tr.moving.position.y = k < 0.15 ? -1.2 + k / 0.15 * 1.2 : k < 1.5 ? 0 : k < 2.5 ? -(k - 1.5) * 1.2 : -1.2;
         else if (tr.kind === 'flame') { tr.moving.visible = k < 1.2; tr.moving.scale.y = 0.6 + Math.abs(Math.sin(k * 14)) * 0.5; }
         else if (tr.kind === 'blades') { tr.moving.visible = k < 1.2; tr.moving.rotation.y = k * 12; }
+        else if (tr.kind === 'arrows') { tr.moving.visible = k < 0.6; tr.moving.position.x = -5 + k * 18; }
+        else if (tr.kind === 'collapse') {
+          tr.moving.visible = k < 4.5;
+          if (k < 4.5) for (const b of tr.moving.children) if (b.userData.bit != null) { b.visible = k < 0.9; b.position.y = 0.2 + k * 3 - k * k * 9; }
+        }
         else if (tr.kind === 'rocks') { tr.moving.visible = k < 2.5; tr.moving.position.y = Math.max(0.5, ceiling - 0.8 - k * k * 30); }
         else { tr.moving.visible = k < 0.5; tr.moving.position.x = -2 + k * 8; }
       }

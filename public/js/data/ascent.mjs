@@ -88,9 +88,10 @@ export function startFloors(best) {
 }
 export const canStartAt = (from, best) => Number.isInteger(from) && from >= 1 && (from - 1) % BOSS_EVERY === 0 && from - 1 <= checkpointOf(best);
 
-// The look of the floors changes every 5 floors (a world of data/rifts.mjs WORLDS, all of them
-// closed halls: no sky, so no floor is ever seen from another)
-const FLOOR_WORLDS = ['halls', 'crystal', 'lava', 'cave'];
+// The design of the floors changes every 5 floors (data/rifts.mjs WORLDS, the tower_ ones): each has
+// its own stone, paving, ceiling and things standing about. All are closed halls: no sky, so no
+// floor is ever seen from another.
+const FLOOR_WORLDS = ['tower_stone', 'tower_moss', 'tower_crystal', 'tower_sand', 'tower_frost', 'tower_lava', 'tower_shadow', 'tower_gold'];
 export const floorWorld = (n) => FLOOR_WORLDS[Math.floor((Math.max(1, n) - 1) / BOSS_EVERY) % FLOOR_WORLDS.length];
 // A floor as the dungeon builder knows it (world/depths.js builds it, like a cave's depths)
 export const floorCave = (n) => ({
@@ -100,12 +101,12 @@ export const floorCave = (n) => ({
 
 // ---------- the maze of a floor ----------
 // The traps a floor's maze can hold (data/depths.mjs TRAPS): more kinds the higher you climb
-const FLOOR_TRAPS = [['spikes', 1], ['darts', 1], ['rocks', 3], ['flame', 6], ['blades', 10]];
+const FLOOR_TRAPS = [['spikes', 1], ['arrows', 1], ['collapse', 2], ['darts', 3], ['rocks', 4], ['flame', 6], ['blades', 10]];
 export const floorTraps = (n) => FLOOR_TRAPS.filter(([, from]) => n >= from).map(([kind]) => kind);
-const CELL = 16;  // metres from one crossing of the maze to the next
-const WAY = 6;    // how wide its passages are (wide enough to walk and fight side by side)
+const CELL = 22;  // metres from one crossing of the maze to the next
+const WAY = 9;    // how wide its passages are (room for a party to walk and fight side by side)
 const seeded = (n) => { let s = (n * 2654435761) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
-// how many crossings wide and long floor n's maze is: 6 by 6 (about 100 m across) on the first
+// how many crossings wide and long floor n's maze is: 6 by 6 (about 130 m across) on the first
 // floors, bigger every 10 floors, up to 9 by 9 (a boss floor's is one smaller, as its boss hall is
 // added at the end)
 export const mazeSize = (n) => Math.min(9, 6 + Math.floor((n - 1) / 10)) - (isBossFloor(n) ? 1 : 0);
@@ -120,7 +121,7 @@ export function floorLayout(n) {
   const rnd = seeded(n * 7919 + 13), N = mazeSize(n);
   const ox = DEPTHS_X + 190000, oz = 0, y = -40; // (far out with the caves' depths, on a stretch of its own)
   const cells = [];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) cells.push({ x: ox + i * CELL, z: oz + j * CELL, y, r: rnd() < 0.33 ? 6.5 : 3.6, i, j, links: [] });
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) cells.push({ x: ox + i * CELL, z: oz + j * CELL, y, r: rnd() < 0.33 ? 9 : 5.5, i, j, links: [] });
   const at = (i, j) => (i >= 0 && j >= 0 && i < N && j < N ? cells[j * N + i] : null);
   // carve the passages: from a room already reached (the newest, or now and then any other, which
   // makes side branches) on to a neighbour not yet reached, until every room is
@@ -136,15 +137,15 @@ export function floorLayout(n) {
   }
   // how many passages each room is from the entry: the Rising Gate goes in the furthest
   const entry = cells[0];
-  entry.steps = 0; entry.r = 7;
+  entry.steps = 0; entry.r = 9;
   for (const queue = [entry]; queue.length;) { const c = queue.shift(); for (const q of c.links) if (q.steps == null) { q.steps = c.steps + 1; queue.push(q); } }
   let gate = cells.reduce((a, b) => (b.steps > a.steps ? b : a));
-  gate.r = 6.5;
+  gate.r = 9;
   const chambers = [...cells];
   if (isBossFloor(n)) {
     // the boss hall: out past the maze's edge, straight on from its furthest room
     const dx = gate.i === N - 1 ? 1 : gate.i === 0 ? -1 : 0, dz = dx ? 0 : gate.j === N - 1 ? 1 : -1;
-    const hall = { x: gate.x + dx * (CELL + 16), z: gate.z + dz * (CELL + 16), y, r: 16, boss: true, steps: gate.steps + 1, links: [gate] };
+    const hall = { x: gate.x + dx * (CELL + 18), z: gate.z + dz * (CELL + 18), y, r: 18, boss: true, steps: gate.steps + 1, links: [gate] };
     tunnels.push({ a: gate, b: hall, w: WAY + 2 });
     chambers.push(hall);
     gate = hall;
@@ -171,7 +172,7 @@ export function floorLayout(n) {
     else if (roll < 0.8) traps.push({ x: c.x, z: c.z, kind: pick() });
   }
   // the halls along the way hide a plate now and then too
-  for (const c of cells) if (c !== entry && c !== gate && c.r > 5 && c.links.length > 1 && rnd() < 0.35 + danger * 0.3) { const a = rnd() * Math.PI * 2; traps.push({ x: c.x + Math.cos(a) * 3, z: c.z + Math.sin(a) * 3, kind: pick() }); }
+  for (const c of cells) if (c !== entry && c !== gate && c.r > 7 && c.links.length > 1 && rnd() < 0.35 + danger * 0.3) { const a = rnd() * Math.PI * 2; traps.push({ x: c.x + Math.cos(a) * 4.5, z: c.z + Math.sin(a) * 4.5, kind: pick() }); }
   return { chambers, branches: [], secrets: [], all: chambers, tunnels, entry, gate, traps, chests, rnd };
 }
 // What a floor's chest does when it is opened. Some are traps: they bite (this share of your HP).
