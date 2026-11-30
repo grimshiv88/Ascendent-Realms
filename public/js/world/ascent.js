@@ -217,9 +217,10 @@ function buildAscent(at) {
   B.g.add(board);
   B.solidLine(BOARD.x - 1.2, BOARD.z, BOARD.x + 1.2, BOARD.z, 0, 2.6, 0.45);
   // the stalls round the wall, each facing the middle; the forge has its anvil and fire beside it
-  const stalls = LOBBY_STALLS.map(({ id, a: deg }) => {
+  const keeperOf = (i) => RACES[(i * 2 + 1) % RACES.length];
+  const stalls = LOBBY_STALLS.map(({ id, a: deg }, i) => {
     const a = (deg * Math.PI) / 180, sx = Math.sin(a), sz = Math.cos(a), rot = a + Math.PI;
-    const { group, solid } = marketStall(MARKETS[id].name, ...STALL_LOOK[id]);
+    const { group, solid, size } = marketStall(MARKETS[id].name, ...STALL_LOOK[id], bodyHeight(keeperOf(i), 'humanoid'));
     group.position.set(sx * STALL_R, 0, sz * STALL_R);
     group.rotation.y = rot;
     B.g.add(group);
@@ -233,7 +234,7 @@ function buildAscent(at) {
       B.solid(an.x, an.z, 0.6, 0, 1); B.solid(fire.x, fire.z, 1, 0, 1.4);
       B.light(fire.x, 2.2, fire.z, '#ff8a3a', 20, 12);
     }
-    return { id, name: MARKETS[id].name, keeper: local(0, -0.45), front: local(0, 2), rot };
+    return { id, name: MARKETS[id].name, keeper: local(0, -0.45 * size[2]), front: local(0, 2 * size[2]), rot };
   });
   B.light(0, HALL_H - 2, 0, '#ffd890', 70, 60);
 
@@ -258,7 +259,7 @@ function buildAscent(at) {
     person(RACES[sx > 0 ? 1 : 4], sx * (DOOR + 1.2), HALL_R - 2, Math.PI, guardGear);
     person(RACES[sx > 0 ? 2 : 0], sx * (STAIR_R + 3.4), 3.4, 0, guardGear);
   }
-  stalls.forEach((st, i) => person(RACES[(i * 2 + 1) % RACES.length], st.keeper.x, st.keeper.z, st.rot));
+  stalls.forEach((st, i) => person(keeperOf(i), st.keeper.x, st.keeper.z, st.rot));
   // climbers in twos and threes between the pillars and the Teleporter, turned to one another
   [[36, 11, 3], [144, 12, 2], [216, 11.5, 3], [324, 12, 2], [180, 9, 2]].forEach(([deg, r, n], gi) => {
     const a = (deg * Math.PI) / 180, gx = Math.sin(a) * r, gz = Math.cos(a) * r;
