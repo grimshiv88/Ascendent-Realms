@@ -714,6 +714,13 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sys-name b { font-weight: 500; }
 .sys-name small { font: 0.78rem Georgia, serif; color: var(--sys-dim); letter-spacing: 0; }
 .sys-hint { font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.sys-card small.sys-from { min-height: 0; font-size: 0.72rem; }
+.sys-from.home { color: #8fe0a0; }
+.sys-from.import, .sys-from.rare { color: #ffc27a; }
+.sys-goods { margin: 6px 0 10px; font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.sys-goods summary { cursor: pointer; color: #cfe4ff; }
+.sys-goods p { margin: 4px 0; }
+.sys-goods b { color: #fff; font-weight: 500; }
 @media (max-width: 520px) { .sys-grid { grid-template-columns: repeat(2, 1fr); } .sys-pic { height: 100px; } .sys-title h2 { font-size: 1.5rem; padding: 4px 18px; } }
 
 /* The ☰ menu in the top right */

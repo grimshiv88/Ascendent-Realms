@@ -57,7 +57,7 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
+import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp } from '../data/game-data.mjs';
@@ -87,6 +87,7 @@ import { createRaids } from './raids.js';
 import { createWorldBosses } from './worldbosses.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
+import { createBreakMarch } from './breakmarch.js';
 import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
@@ -625,7 +626,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
+    if (s.isle) { if (s.coast > -SIGHT && !wildLand(s.isle).known && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
     // a town's name goes on your map when you get there
     towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
@@ -1090,7 +1091,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
-    onHitAlly: (m, s) => host.hurt(s, m),
+    onHitAlly: (m, s) => (s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)),
     onNet: (k, a) => share({ k, ...a }),
     getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
@@ -1190,7 +1191,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
-  raids = createRaids({ creatures, say, getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
+  raids = createRaids({ creatures, say, beatenBefore: (id) => breakMarch.beatenBefore(id), getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
   // ---------- world bosses (see worldbosses.js): sealed at their lairs until 10 to 30 players come ----------
   const worldBosses = createWorldBosses({
     scene, creatures, say,
@@ -1217,18 +1218,26 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
   });
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
+  let riftGuild = null; // (your guild's id: a Gate a guild bought lets in only its members)
   const rifts = createRifts({
-    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1,
+    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
     onEnter(g) {
       // (you come back out a few steps in front of it, facing away)
       const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
       openDepths(riftCave(g), { x: g.x + (dx / d) * 6, z: g.z + (dz / d) * 6, heading: Math.atan2(dx, dz) }, g);
     },
   });
+  // a broken Gate's monsters on the march to their town, and the town's soldiers out to meet them
+  const breakMarch = createBreakMarch(scene, {
+    creatures, say, floatText, groundAt: (x, z) => groundAt(x, z, pos.y + 1.5),
+    getPos: () => ({ x: pos.x, z: pos.z }), inWorld: () => !inside && !depth && !dead,
+  });
   // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
   function checkRift() {
     const g = depth?.rift;
-    if (!g || depth.closed || rifts.stillOpen(g.id)) return;
+    if (!g || depth.closed) return;
+    if (!rifts.allowed(g)) { leaveDepths(); const who = rifts.open().find((x) => x.id === g.id)?.owner; say(`${who ? `The guild ${who}` : 'A guild'} has bought this Gate. You are sent back out.`, 'hurt'); return; }
+    if (rifts.stillOpen(g.id)) return;
     const by = rifts.closedBy(g.id);
     leaveDepths();
     say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
@@ -4395,6 +4404,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     tickArrows(dt);
     skillFx.update(dt);
     rifts.tick(dt);
+    breakMarch.tick(dt, t, rifts.marching());
     checkRift();
     if (depth) {
       tickNests(dt);
@@ -4835,9 +4845,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     flyDown(on) { flyDown = !!on; },
     // monster attacks on the towns (the list from the server, every few seconds)
     setRaids(list) { raids.set(list); setCityGates(); },
-    setRifts(cleared) { rifts.set(cleared); },
+    setRifts(cleared, owners) { rifts.set(cleared, owners); },
+    setRiftGuild(id) { riftGuild = id ?? null; },
+    riftBought: (id, owner) => rifts.markBought(id, owner),
     riftClosed,
     openRifts: () => rifts.open(),
+    marchingRifts: () => rifts.marchingNow(),
     debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
@@ -5341,6 +5354,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       raids?.dispose();
       worldBosses.dispose();
       rifts.dispose();
+      breakMarch.dispose();
       creatures.clear();
       others.clear();
       skillFx.clear();
