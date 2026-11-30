@@ -257,6 +257,10 @@ export function pointsForLevels(from, to) {
 // level of monster gives more than the one below it, so that about 15 monsters of your own level take
 // you up a level at the start, rising slowly to about 40 by level 500. A level 1 monster gives 2, a
 // level 10 one about 12. An evolved one gives a tenth more for each evolution.
+// A common monster's health and attack at a level (bosses, beasts and animals multiply these).
+// Health is set so a monster about your level takes 3 or 4 good blows.
+export const monsterHp = (level) => 50 + level * 14;
+export const monsterAtk = (level) => 7 + level * 1.5;
 export function killExp(level, stage = 0) {
   return Math.max(2, normalExp(level) / (15 + level / 20)) * (1 + 0.1 * (stage || 0));
 }

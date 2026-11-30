@@ -45,7 +45,7 @@ export const DARK_GUILD_NAME = 'Dark Guild Hall';
 
 // Each city is built in its land's own style: the Central City of the Heartland in pale stone, and
 // the Monster Cities in the stone, colours and trimmings of their continents
-const STYLES = {
+export const CITY_STYLES = {
   heart: { paving: '#a39a88', street: '#8e8676', wall: '#8f8676', lamp: ['#ffe2a0', '#ffb84a'],
     tones: [['#d2c4a4', '#7a3a24'], ['#c4b494', '#4a5a6a'], ['#dccfb2', '#6a4a2a'], ['#b8a888', '#3a4a3a']],
     guards: ['dwarf', 'elf', 'giant', 'beastkin', 'hobbit', 'elf', 'dwarf', 'beastkin'], gear: { weapon: 'iron_spear', head: 'knight_helm', body: 'knight_plate' } },
@@ -313,7 +313,7 @@ function roadGeometry(pos, idx) {
 // Central City took several seconds, and froze the game as you walked or flew towards it). Run it to
 // the end with finish() (merge.js) to have it at once.
 export function* buildCitySteps(place, opts = {}) {
-  const S = STYLES[place.style] || STYLES.heart;
+  const S = CITY_STYLES[place.style] || CITY_STYLES.heart;
   const monster = !!place.monster;
   const centre = buildSpawn(place, { market: false, lanterns: false });
   const g = centre.group;
