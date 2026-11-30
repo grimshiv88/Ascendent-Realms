@@ -272,6 +272,8 @@ export function createOthers(scene, hooks = {}) {
     },
     // they attacked or cast: show the move on their body (a newer one replaces it)
     act(id, a) { const o = seen.get(id); if (o) o.act = { t: 0, dur: 0.6, ...a }; },
+    // the boats other players are sailing close by (solid: see hullBlocks in boats.js)
+    someBoat(test) { for (const o of seen.values()) if (o.pet?.boat && test(o.pet.root)) return true; return false; },
     entry: (id) => seen.get(id), // (their whole record: body, pose, act)
     // where the players standing within r metres of (x, z) are, to bump into (not ones lying down or riding)
     near(x, z, r) {
