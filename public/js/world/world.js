@@ -37,7 +37,7 @@ import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLA
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
 import { tickWind } from './trees.js';
-import { codeFor, actionFor, keyName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
+import { codeFor, actionFor, keyName, keyOrName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
 const ANY_PART = () => true; // (every Use part: the on-screen prompt, and taps)
 import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
@@ -533,7 +533,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
-    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
+    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.press(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
     for (const e of colliders.near(pos.x, pos.z, 12)) if (e.kind === 'chest') list.push([e.x, (e.y ?? g(e.x, e.z)) + 0.6, e.z, e.r + 1.6, () => openChest(e)]);
     if (!inside && !depth) { const box = storeNear(pos.x, pos.z, 3); if (box) { const p = lastLands.find((q) => (q.pieces || []).includes(box.piece)); list.push([(box.piece.x + 0.5) * CELL, storeyY(p.flat, box.piece.l) + 0.5, (box.piece.z + 0.5) * CELL, 2.4, () => onEvent?.('storechest', box)]); } }
     const r = canvas.getBoundingClientRect();
@@ -2267,7 +2267,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const ok = Math.random() < Math.min(0.95, BEAST_TAME[id] + (m.trust || 0) * OFFER_BRIDLE);
     if (creatures.tame(m, ok)) {
       beastIsYours(m);
-      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
+      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
     } else say(`The ${name} throws off the bridle and tears it apart! It takes to the sky again…`, 'hurt');
   }
   // a thing lying at your feet goes into your bag (the server says whether you got there first)
@@ -2361,7 +2361,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.trust < need) { say(`The ${name} eats, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it meat again ({key:use_animal}), or strike it and lose its trust`, 'exp'); return; }
     creatures.tame(m, true);
     beastIsYours(m);
-    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
+    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
   }
   // What the use key (F) does where you stand: [what the prompt on screen says, do it, which Use part
   // it is], or null. The first that fits wins, in this order (the prompt and the key always agree).
@@ -2432,8 +2432,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (farm && ok(farm[1])) return [farm[0], () => husbandry.interact(), farm[1]];
     const nest = ok('use_animal') && !riding?.riding && hatchery?.useLabel();
     if (nest) return [nest, () => hatchery.interact(), 'use_animal'];
-    const mt = ok('use_board') && !riding?.riding && riding?.mount();
-    if (mt && !mt.riding && !mt.coming && Math.hypot(mt.x - pos.x, mt.z - pos.z) < 3) return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, () => riding.ride(), 'use_board'];
     const worn = ok('use_animal') && !riding?.riding && creatures.downedNear(pos.x, pos.z, 4);
     if (worn) return [`Tame the ${worn.kind.name.toLowerCase()}`, () => tameBeast(worn), 'use_animal'];
     const dig = ok('use_farm') && crops?.useLabel();
@@ -3954,12 +3952,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
     else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
-    if (act === 'mount' && !e.repeat && game && riding?.callFor() === 'none') guideToStand();
-    // Get on / off and Land share a key at first (both can be changed in Controls): in the air it lands
-    if (!e.repeat && game && riding && !windowOpen?.()) {
-      if (sailing.aboard) { if (keyIs(e.code, 'ride')) stepOff(); }
-      else if (keyIs(e.code, 'flyland') && riding.flying) riding.startLanding();
-      else if (keyIs(e.code, 'ride') && riding.ride() === 'none') guideToStand();
+    // the Mount key, the same for every mount: call the chosen one, get on beside it, get off (in the air, land)
+    if (act === 'mount' && !e.repeat && game && riding && !windowOpen?.()) {
+      if (sailing.aboard) stepOff();
+      else if (riding.press() === 'none') guideToStand();
     }
     if (act === 'dragon' && !e.repeat) commandDragon();
     if (act === 'spell' && !e.repeat) nextSpell();
@@ -4012,14 +4008,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   promptEl.className = 'use-prompt hidden';
   promptEl.innerHTML = '<kbd></kbd><span></span>';
   canvas.parentElement.appendChild(promptEl);
-  promptEl.addEventListener('click', (e) => { e.preventDefault(); promptEl.blur(); interact(); });
+  promptEl.addEventListener('click', (e) => { e.preventDefault(); promptEl.blur(); if (promptWas.endsWith('|mount')) riding?.press(); else interact(); });
   let promptAt = -1, promptWas = '';
+  // beside the mount the Mount key would get you on: that key's prompt (the Use key never mounts)
+  function mountPrompt() {
+    const mt = riding && !riding.riding && riding.mount();
+    if (!mt || mt.coming || mt.item !== riding.chosen() || Math.hypot(mt.x - pos.x, mt.z - pos.z) > 3) return null;
+    return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, null, 'mount'];
+  }
   function showPrompt(t) {
     if (t - promptAt < 0.2) return;
     promptAt = t;
-    const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere();
-    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : keyName(useCodeFor(use?.[2]));
-    const text = use ? `${key}|${use[0]}` : '';
+    const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere() || mountPrompt();
+    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : use?.[2] === 'mount' ? keyOrName('mount') : keyName(useCodeFor(use?.[2]));
+    const text = use ? `${key}|${use[0]}|${use[2]}` : '';
     if (text === promptWas) return;
     promptWas = text;
     promptEl.classList.toggle('hidden', !use);
@@ -5631,6 +5633,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the skipper: sail to a harbour, give you the helm back, the voyage now; and stepping off
     sailTo, takeHelm: () => { sailing?.stopCourse(); sailing?.takeHelm(); }, voyage: () => sailing?.voyage() || null,
     stepOffBoat: () => { if (sailing?.aboard) stepOff(); },
+    chosenMount: () => riding?.chosen() || null,
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),

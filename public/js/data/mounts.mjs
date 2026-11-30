@@ -1,7 +1,7 @@
 // Animals you can ride. Buy a horse, a donkey or a camel at any Farm Stand (or the Shop), or tame a wild horse or a camel
 // by feeding it three times (it has to trust you). The mount's item is kept with you (shown in the Pets, mounts & ships window, not the bag): while you
-// have it the animal is yours. Press H (or "Call it" in that window) and it trots to you; the Get on / off
-// key (` at first) beside it gets you on, and again gets you off (H and E never do). It stays where you leave it.
+// have it the animal is yours. Press the Mount key (H at first) and the mount you chose in
+// that window trots to you; the same key beside it gets you on, and again gets you off (F and E never do). It stays where you leave it.
 // Speeds are in metres per second (you walk 3.4 and run 8 on foot).
 export const MOUNTS = {
   horse: { name: 'Horse', walk: 5.5, run: 15, jump: 5.2, about: 'walks 5.5 m/s, gallops 15 m/s' },

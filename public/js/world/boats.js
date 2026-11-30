@@ -8,7 +8,7 @@
 //     or the quarter, slow straight into it. The yards and booms swing to it.
 //   - She rides on the swell, heels in a turn, leaves a wake, and goes aground where the water is
 //     shallower than her hull is deep.
-//   - Open again (or Get on / off) puts you ashore, onto a pier, or over the side to swim.
+//   - Open again (or the Mount key) puts you ashore, onto a pier, or over the side to swim.
 import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { BOATS, HIRE_MS, seaAt, windShare, seaShare, boatItem, cleanBoatOut } from '../data/boats.mjs';
