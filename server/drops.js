@@ -120,4 +120,4 @@ async function act(acc, body = {}, now = Date.now()) {
   }
 }
 
-module.exports = { around, act };
+module.exports = { around, act, near };

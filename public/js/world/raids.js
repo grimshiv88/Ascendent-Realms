@@ -10,7 +10,7 @@ import { placesWithPositions, sample, CITY_R } from '../data/world-layout.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
+export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBefore = () => 0 }) {
   let list = [];             // the attacks going on now and the ones still talked about
   const seen = new Map();    // raid id -> what this game has done about it { warned, ended, beaten }
   const bands = new Map();   // raid id -> the monsters of it here
@@ -77,7 +77,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
     for (const r of list) {
       const p = where(r);
       if (!p) continue;
-      const st = seen.get(r.id) || { warned: false, ended: false, beaten: 0 };
+      const st = seen.get(r.id) || { warned: false, ended: false, beaten: Math.min(r.n, beatenBefore(r.id)) }; // (a dungeon break's monsters beaten on the march never reach the town)
       seen.set(r.id, st);
       const d = Math.hypot(me.x - p.x, me.z - p.z);
       if (raidActive(r, now)) {

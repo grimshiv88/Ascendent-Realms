@@ -14,7 +14,7 @@ import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
-import { riftById, breakRaids } from './data/rifts.mjs';
+import { riftById, breakRaids, canBuy as canBuyRift } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -52,7 +52,7 @@ async function request(path, { method = 'GET', body } = {}) {
   const text = body && JSON.stringify(body);
   // while the page is closing or hidden, a save is sent so that it still arrives after the tab is
   // gone (browsers only let small ones, under 64 KB, go that way)
-  const keepalive = document.visibilityState === 'hidden' && (!text || text.length < 60000);
+  const keepalive = (closing || document.visibilityState === 'hidden') && (!text || text.length < 60000);
   const res = await fetch(path, { method, headers, body: text, keepalive });
   const data = await res.json().catch(() => ({}));
   // emails were just switched on and this account hasn't confirmed one: back to the title screen to do it
@@ -80,6 +80,11 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 let adminRev = 0;
+// the page is being closed or refreshed (set before the game's own leaving saves run, as this file
+// is loaded first; a refresh can still count as a visible page at that moment)
+let closing = false;
+addEventListener('pagehide', () => { closing = true; });
+addEventListener('pageshow', () => { closing = false; }); // (come back with the browser's Back button)
 // which of the owner's changes this game has taken in (the server says when there is a newer one)
 export const adminRevision = () => adminRev;
 
@@ -751,28 +756,32 @@ export async function saveProgress(progress) {
 }
 
 // ---------- the Gates (see data/rifts.mjs) ----------
-// Preview: who closed each Gate is a small document of its own in the page's database (read again
-// before a close is written, so the first to beat the boss is the one named). Read now and then
-// with the chat's check, not every time.
+// Preview: who closed each Gate, and which guild bought which, is a small document of its own in the
+// page's database (read again before a close or a sale is written, so the first is the one named).
+// Read now and then with the chat's check, not every time.
 const previewRifts = {
-  load() { try { return JSON.parse(storage.get('ar.preview.rifts')) || {}; } catch { return {}; } },
+  // { cleared: { id: { by, at } }, owners: { id: { guild, name, at } } }
+  load() { try { const d = JSON.parse(storage.get('ar.preview.rifts2')) || {}; return { cleared: d.cleared || {}, owners: d.owners || {} }; } catch { return { cleared: {}, owners: {} }; } },
   readAt: 0,
   async sync(force = false) {
     if (!cloud || (!force && Date.now() - this.readAt < 15000)) return;
     this.readAt = Date.now();
-    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts', JSON.stringify(snap.data().cleared || {})); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
+    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts2', JSON.stringify({ cleared: snap.data().cleared || {}, owners: snap.data().owners || {} })); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
   },
-  async save(cleared) {
+  async save(d) {
     // (only the ones still worth knowing about)
-    const keep = Object.fromEntries(Object.entries(cleared).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
-    storage.set('ar.preview.rifts', JSON.stringify(keep));
-    if (cloud) await cloud.doc('world/rifts').set({ cleared: keep }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+    const fresh = (m) => Object.fromEntries(Object.entries(m).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
+    const keep = { cleared: fresh(d.cleared), owners: fresh(d.owners) };
+    storage.set('ar.preview.rifts2', JSON.stringify(keep));
+    if (cloud) await cloud.doc('world/rifts').set(keep).catch((e) => console.warn('Cloud save failed', e?.code || e));
   },
   // what the chat's check carries, the same as the server's (server/rifts.js forGame)
   async forGame() {
     await this.sync();
-    const done = Object.fromEntries(Object.entries(this.load()).map(([id, c]) => [id, c.by]));
-    return { rifts: done, raids: breakRaids(done) };
+    const d = this.load();
+    const done = Object.fromEntries(Object.entries(d.cleared).map(([id, c]) => [id, c.by]));
+    const owners = Object.fromEntries(Object.entries(d.owners).map(([id, o]) => [id, { guild: o.guild, name: o.name }]));
+    return { rifts: done, riftOwners: owners, raids: breakRaids(done) };
   },
 };
 // The boss of a Gate's dungeon is beaten: close it for the whole realm. { ok, first, by }
@@ -782,14 +791,40 @@ export async function riftClear(id) {
     if (!g) throw new Error('There is no such Gate.');
     if (g.breaks <= Date.now()) throw new Error('Too late: the Gate has already broken.');
     await previewRifts.sync(true);
-    const cleared = previewRifts.load();
-    if (cleared[g.id]) return { ok: true, first: false, by: cleared[g.id].by };
+    const d = previewRifts.load();
+    if (d.cleared[g.id]) return { ok: true, first: false, by: d.cleared[g.id].by };
     const by = previewMe().username;
-    cleared[g.id] = { by, at: Date.now() };
-    await previewRifts.save(cleared);
+    const owner = d.owners[g.id];
+    if (owner && owner.guild !== (await previewGuildOf(by))?.id) throw new Error(`That Gate belongs to the guild ${owner.name}.`);
+    d.cleared[g.id] = { by, at: Date.now() };
+    await previewRifts.save(d);
     return { ok: true, first: true, by };
   }
   return request('api/rift/clear', { method: 'POST', body: { id } });
+}
+async function previewGuildOf(name) {
+  const G = await import('./data/groups.mjs');
+  await previewSocial.sync();
+  const g = G.guildOf(previewSocial.load().groups || G.emptyGroups(), name);
+  return g ? { id: g.id, name: g.name, mine: g.master.toLowerCase() === name.toLowerCase() } : null;
+}
+// A Guild Master buys an open Gate for their guild (data/rifts.mjs canBuy). { ok, coins, owner }
+export async function riftBuy(id) {
+  if (await isPreviewMode()) {
+    const g = riftById(id), me = previewMe();
+    await previewRifts.sync(true);
+    const d = previewRifts.load();
+    const done = Object.fromEntries(Object.entries(d.cleared).map(([k, c]) => [k, c.by]));
+    const guild = await previewGuildOf(me.username);
+    const ok = canBuyRift(g, done, d.owners, guild);
+    if (ok.error) throw new Error(ok.error);
+    if ((me.character?.coins || 0) < ok.price) throw poor(`You need ${moneyWords(ok.price)} to buy this Gate.`, ok.price);
+    d.owners[g.id] = { guild: guild.id, name: guild.name, by: me.username, at: Date.now() };
+    await previewRifts.save(d);
+    const coins = updatePreviewAccount((acc) => { acc.character.coins -= ok.price; return acc.character.coins; });
+    return { ok: true, coins, owner: { guild: guild.id, name: guild.name } };
+  }
+  return request('api/rift/buy', { method: 'POST', body: { id } });
 }
 
 // ---------- the Artifacts (see data/artifacts.mjs) ----------
@@ -1566,7 +1601,9 @@ async function previewTerritory(name) {
 async function previewGroupsView(d, name) {
   const G = await import('./data/groups.mjs');
   const info = (n) => { const c = previewSocial.find(n)?.character; return c ? { level: c.level, cls: c.cls } : null; };
-  return { ...G.view(d.groups || G.emptyGroups(), name, info), territory: await previewTerritory(name) };
+  d.groups ||= G.emptyGroups();
+  if (G.npcWork(d.groups)) { d.groups.t = Date.now(); previewSocial.save(d); } // (the Hall's hired recruiters at work)
+  return { ...G.view(d.groups, name, info), territory: await previewTerritory(name) };
 }
 export async function groupsList() {
   if (await isPreviewMode()) {
@@ -1601,8 +1638,15 @@ export async function groupsAct(body) {
       const c = me.character;
       if (!c || c.coins < G.GUILD_FEE) throw poor(`You need ${moneyWords(G.GUILD_FEE)} to found a guild.`, G.GUILD_FEE);
       const { RACES } = await import('./data/game-data.mjs');
-      r = G.found(d.groups, me.username, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster' });
+      r = G.found(d.groups, me.username, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster', badge: body.badge });
       if (r.ok) coins = updatePreviewAccount((acc) => { acc.character.coins -= G.GUILD_FEE; return acc.character.coins; });
+    } else if (G.GUILD_ACTIONS.includes(body.action)) {
+      // badges, recruiters, join requests and guild rooms
+      const c = me.character || {};
+      const { RACES } = await import('./data/game-data.mjs');
+      r = G.guildAct(d.groups, me.username, body, { coins: c.coins || 0, level: c.level || 1, cls: c.cls, monster: RACES[c.race]?.side === 'monster' });
+      if (r.need) throw poor(r.error, r.need);
+      if (r.ok && r.cost) coins = updatePreviewAccount((acc) => { acc.character.coins -= r.cost; return acc.character.coins; });
     } else r = { error: 'Do what?' };
     if (r.error) throw new Error(r.error);
     d.groups.t = Date.now();
@@ -1911,6 +1955,44 @@ export async function dropAct(body) {
   else throw new Error('Do what?');
   previewDrops.save(list);
   return out;
+}
+
+// ---------- bridges across the canyons (see data/bridges.mjs, server/bridges.js) ----------
+// The preview page keeps everyone's bridges in this browser and the shared cloud document
+const previewBridges = {
+  all() { try { return JSON.parse(storage.get('ar.preview.bridges')) || []; } catch { return []; } },
+  save(list) { storage.set('ar.preview.bridges', JSON.stringify(list)); cloudPush('world/bridges', { bridges: list }); },
+};
+const bridgeView = (list, name) => list.map((b) => ({ ...b, mine: b.by === name || undefined }));
+export async function bridgeList() {
+  if (!(await isPreviewMode())) return request('api/bridges');
+  if (cloud) { const snap = await cloud.doc('world/bridges').get().catch(() => null); if (snap?.exists) storage.set('ar.preview.bridges', JSON.stringify(snap.data().bridges || [])); }
+  return updatePreviewAccount((acc) => ({ ok: true, bridges: bridgeView(previewBridges.all(), acc.character.name) }));
+}
+// body: { action: 'build', kind, x1, z1, x2, z2, at } or { action: 'remove', id } -> { bridges, coins? }
+export async function bridgeAct(body) {
+  if (!(await isPreviewMode())) return request('api/bridges', { method: 'POST', body });
+  const B = await import('./data/bridges.mjs');
+  const { knownOf } = await import('./data/discoveries.mjs');
+  return updatePreviewAccount((acc) => {
+    const c = acc.character;
+    let list = previewBridges.all();
+    if (body.action === 'remove') {
+      if (!list.some((b) => b.id === body.id && b.by === c.name)) throw new Error('That is not your bridge.');
+      list = list.filter((b) => b.id !== body.id);
+    } else {
+      const plan = B.planBridge(body, { cls: c.cls, known: knownOf(c) });
+      if (plan.error) throw new Error(plan.error);
+      if (list.filter((b) => b.by === c.name).length >= B.MAX_MINE) throw new Error(`You already have ${B.MAX_MINE} bridges. Take one down first.`);
+      const owner = (ix, iz) => previewLand.all().find((p) => p.ix === ix && p.iz === iz)?.owner ?? null;
+      if (!B.endsFree(plan.bridge, c.name, owner)) throw new Error('One end is on someone else\'s land.');
+      if (c.coins < plan.cost) throw poor(`You need ${moneyWords(plan.cost)}.`, plan.cost);
+      c.coins -= plan.cost;
+      list.push({ id: `p${Date.now().toString(36)}`, ...plan.bridge, by: c.name });
+    }
+    previewBridges.save(list);
+    return { ok: true, coins: c.coins, bridges: bridgeView(list, c.name) };
+  });
 }
 
 // Prayer times where you are, from the server's live source (null in the preview page, which has no
