@@ -2216,6 +2216,6 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 /* what sits at the top middle moves down out of its way */
 #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 36px; }
 @media (max-width: 700px), (max-height: 500px) {
-  .compass-bar { top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(12px, env(safe-area-inset-left)); transform: none; width: calc(100% - 175px); min-width: 0; height: 30px; }
+  .compass-bar { top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(12px, env(safe-area-inset-left)); transform: none; width: calc(100% - 175px); min-width: 0; height: 36px; }
   #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 0; }
 }
