@@ -144,6 +144,12 @@ export function dressWorld(W, cave, L, shape, floorAt, avoid) {
       }
     }
   }
+  // (the Gates lie more than two million metres out, where a graphics card holds a point only to the
+  // nearest quarter metre: merged with their points stored that far out, everything shook as you
+  // walked. So the pieces are kept close to the group's own corner, and the group is moved out there.)
+  const ox = L.entry.x, oz = L.entry.z;
+  for (const o of [...g.children, ...lights]) { o.position.x -= ox; o.position.z -= oz; }
+  g.position.set(ox, 0, oz);
   mergeStill(g);
   for (const l of lights) g.add(l);
   return { group: g, solid };

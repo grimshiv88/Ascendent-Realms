@@ -118,6 +118,7 @@ function giveSpell(c) {
 
 export function createProgress(c, { save, onChange, onEvent }) {
   let noDeath = false; // an admin's Can't die power is on
+  let shielded = false; // nothing can hurt you (prayer time, until you move again)
   const swapped = []; // skills and spells swapped by matchElements, until the game tells you
   // The character as loaded is put in order (older saves, things still due). Done again when the game's
   // owner changes it while you play (see replace).
@@ -1122,6 +1123,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // Returns true if this hit defeated you
     damage(n) {
+      if (shielded) return false; // (prayer time: see world.js prayerSafe)
       // an admin who can't die (data/staff.mjs) is never brought below 1 HP
       if (noDeath) { c.hp = Math.max(Math.min(c.hp, 1), c.hp - n); changed('hp'); return false; }
       c.hp = Math.max(0, c.hp - n);
@@ -1129,6 +1131,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return c.hp <= 0;
     },
     setNoDeath(v) { noDeath = !!v; },
+    setShield(v) { shielded = !!v; },
     respawn() {
       c.hp = stats().hp;
       c.sp = stats().sp;
