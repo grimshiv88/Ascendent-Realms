@@ -4207,7 +4207,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (velY > 0 && rise < pos.y + velY * dt) velY = 0; // (bumped your head)
       pos.y = rise;
       if (pos.y <= ground) {
-        // landing hard hurts: past a 4 m drop, more the further you fell (water breaks the fall)
+        // landing hard hurts: past a safe height that grows with level, Agility and Stamina (water breaks the fall)
         const fell = fallFrom - ground;
         pos.y = ground; velY = 0; airborne = false;
         // (how much a fall hurts, and whether a bone breaks: see game.fall)
