@@ -311,7 +311,7 @@ export function renderShop(el, game, message = '', market = null) {
         <div class="sys-side"><b>${esc(formName(it, c.form))}</b><span class="sys-price">${money(price)}</span>${fromTag(id, land, true)}
         <button type="button" class="sys-button" data-buy="${id}">${maxed ? 'Bag is as big as it gets' : poor ? 'Not enough' : 'Buy'}</button></div></div>`;
     }).join('');
-    return cards ? `<div class="sys-group"><h3 class="sys-sub">${title}</h3><div class="sys-grid">${cards}</div></div>` : '';
+    return cards ? foldHtml(title, `<div class="sys-grid">${cards}</div>`) : '';
   };
   const sellable = c.inventory.filter((e) => !game.isEquipped(e) && !ITEMS[e.id]?.bound);
   // pieces of gear that are all the same (no upgrades or skills in them) share one row, as in the bag,
@@ -360,10 +360,25 @@ export function renderShop(el, game, message = '', market = null) {
       ${group('Seeds', 'seed')}
       ${group('Tools', 'material')}
       ${group('Bag upgrades', 'upgrade')}
-      <h3 class="sys-sub">Sell <small>for less than the shop price</small></h3>
-      ${sell}
+      ${foldHtml('Sell', sell, '<small>for less than the shop price</small>', false)}
     </div>`;  wireItemFilter(el, 'shop', c.coins);
 }
+
+// Each Shop section folds open and shut with the arrow beside its name; what you shut stays shut
+// (kept in this browser) until you open it again
+const SHOP_FOLDS = 'ar-shop-folds';
+const shutFolds = (() => { try { return new Set(JSON.parse(localStorage.getItem(SHOP_FOLDS) || '[]')); } catch { return new Set(); } })();
+function foldHtml(title, body, note = '', group = true) {
+  return `<details class="${group ? 'sys-group ' : ''}sys-fold" data-fold="${esc(title)}"${shutFolds.has(title) ? '' : ' open'}>
+    <summary class="sys-sub"><span class="sys-fold-arrow" aria-hidden="true"></span>${title}${note ? ` ${note}` : ''}</summary>${body}</details>`;
+}
+// ('toggle' doesn't bubble, so one capturing listener serves every Shop window)
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d?.matches?.('details.sys-fold')) return;
+  if (d.open) shutFolds.delete(d.dataset.fold); else shutFolds.add(d.dataset.fold);
+  try { localStorage.setItem(SHOP_FOLDS, JSON.stringify([...shutFolds])); } catch { /* private window: kept only while the game is open */ }
+}, true);
 
 // Broken bones from a bad fall are set and treated here, once a day until they mend
 function treatHtml(game) {
