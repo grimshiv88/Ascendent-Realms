@@ -1388,17 +1388,30 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say(`You closed the ${riftName(g)}! +${exp} EXP. The whole realm hears of it.`, 'exp');
   }
   let chatterT = 6;
+  const CHATTER_NEAR = 14, CHATTER_AGAIN_MS = 4 * 60 * 1000;
+  const chatterSaid = new Map(); // line -> when you last heard it
   // while the news is fresh the townsfolk crowd the plaza, and you hear what they say as you pass
   function townChatter(dt) {
     chatterT -= dt;
     if (chatterT > 0 || inside || depth) return;
     chatterT = 9;
+    const now = performance.now();
+    for (const [k, t] of chatterSaid) if (now - t > CHATTER_AGAIN_MS) chatterSaid.delete(k);
     for (const s of builtCities()) {
       if (!raids.gatherAt(s.place) || Math.hypot(pos.x - s.place.x, pos.z - s.place.z) > 45) continue;
-      const folk = s.built.npcs.filter((n) => n.kind !== 'teacher' && n.kind !== 'stall' && n.kind !== 'child' && n.kind !== 'mentor');
+      // (only someone standing near you: you overhear them, you don't hear the far side of the plaza)
+      const folk = s.built.npcs.filter((n) => n.kind !== 'teacher' && n.kind !== 'stall' && n.kind !== 'child' && n.kind !== 'mentor' && Math.hypot(pos.x - n.x, pos.z - n.z) < CHATTER_NEAR);
       const n = folk[Math.floor(Math.random() * folk.length)];
-      const line = n && raids.talk(s.place.x, s.place.z, Math.floor(Math.random() * 5));
-      if (line) say(`${n.name}: "${line}"`, 'note');
+      if (!n) return;
+      // (the same news is not told again by the next one along: a line you just heard waits a while)
+      const start = Math.floor(Math.random() * 5);
+      for (let k = 0; k < 5; k++) {
+        const line = raids.talk(s.place.x, s.place.z, (start + k) % 5);
+        if (!line || chatterSaid.has(line)) continue;
+        chatterSaid.set(line, now);
+        say(`${n.name}: "${line}"`, 'chat');
+        break;
+      }
       return;
     }
   }
