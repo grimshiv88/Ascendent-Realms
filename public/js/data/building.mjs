@@ -237,6 +237,22 @@ function rowHouses(n = 3) {
   for (let i = 0; i < n; i++) for (const p of box(3, 4, 2, { doors: [[1, 4]], stairsAt: [0, 0] })) seen.set(pieceKey({ ...p, x: p.x + i * 3 }), { ...p, x: p.x + i * 3 });
   return [...seen.values()];
 }
+// A Dragon Roost: an open hall `h` storeys high, `w` × `d` cells, roofed, with a solid back wall
+// and pillars along the other three sides, so a dragon or wyvern can walk or fly straight in
+function roost(w, d, h) {
+  const out = [];
+  for (let x = 0; x < w; x++) for (let z = 0; z < d; z++) out.push({ t: 'foundation', x, z, l: 0 });
+  for (let l = 0; l < h; l++) {
+    for (let x = 0; x < w; x++) out.push({ t: 'wall', x, z: 0, l, e: 'n' });
+    for (let x = 0; x <= w; x += 2) out.push({ t: 'pillar', x, z: d, l });
+    for (let z = 2; z < d; z += 2) for (const x of [0, w]) out.push({ t: 'pillar', x, z, l });
+    if (w % 2) out.push({ t: 'pillar', x: w, z: d, l });
+  }
+  for (let x = 0; x < w; x++) for (let z = 0; z < d; z++) out.push({ t: 'roof', x, z, l: h - 1, r: 0 });
+  const seen = new Map();
+  for (const q of out) seen.set(pieceKey(q), q);
+  return [...seen.values()];
+}
 // A straight run of wall `n` cells long along the north edge: `rows` is the piece for each storey
 // from the ground up; `turrets` puts a Wall turret at each end, as tall as the wall
 function wallRun(n, rows, { turrets = false, middle = null } = {}) {
@@ -274,7 +290,12 @@ export const BUILDINGS = {
   row_houses: { name: 'Row of houses', def: 1, sizes: [2, 3, 4, 5].map((n) => ({ size: [3 * n, 4], pieces: () => rowHouses(n) })), text: 'Two-storey houses side by side, each with its own door. Quick streets for a new city.' },
   shop: { name: 'Shop', def: 0, sizes: boxes([[4, 3, 1], [5, 4, 1], [6, 4, 2]], halfDoors), text: 'A wide front with two doors.' },
   smithy: { name: 'Smithy', size: [3, 3], pieces: () => [...box(3, 3, 1, { doors: [[0, 3], [1, 3], [2, 3]], windows: false }), { t: 'anvil', x: 1, z: 1, l: 0 }, { t: 'stand', x: 0, z: 2, l: 0 }, { t: 'stand', x: 2, z: 2, l: 0 }], text: 'Open to the street, with an anvil and forge inside, and two display stands at the front to show off your work.' },
-  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: true, text: 'Tall and wide, for animals and crops. Your pets and mounts can rest in it.' },
+  // places for your creatures: `rest` is which of them rest there ('steed': horses, camels and
+  // donkeys; 'beast': dragons and wyverns; 'small': small pets), and the Pets window names it
+  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: ['steed'], text: 'Tall and wide, for animals and crops. Your horses, camels and donkeys can rest in it.' },
+  stable: { name: 'Stable', def: 1, sizes: boxes([[4, 3, 1], [6, 3, 1], [8, 4, 1]], (w, d) => ({ doors: Array.from({ length: w }, (_, x) => [x, d]), windows: false })), rest: ['steed'], text: 'A row of stalls, each open to the yard. Your horses, camels and donkeys rest here.' },
+  kennel: { name: 'Kennel', def: 0, sizes: boxes([[2, 2, 1], [3, 2, 1]], () => ({ windows: false })), rest: ['small'], text: 'A snug shelter for small pets, ready for when you have one.' },
+  dragon_roost: { name: 'Dragon Roost', def: 1, sizes: [[4, 3, 3], [6, 5, 4], [8, 6, 5]].map(([w, d, h]) => ({ size: [w, d], pieces: () => roost(w, d, h) })), rest: ['beast'], text: 'A great open hall, roofed and walled at the back, tall enough for a dragon to fly straight in. Your dragons and wyverns rest here (small size: wyverns only).' },
   market_hall: { name: 'Market hall', def: 1, sizes: [4, 6, 8, 10].map((w) => ({ size: [w, 4], pieces: () => box(w, 4, 1, { doors: Array.from({ length: w }, (_, x) => [x, 4]), windows: false }) })), text: 'A long hall open to the street all along its front, for stalls.' },
   inn: { name: 'Inn', def: 1, sizes: boxes([[4, 4, 2], [5, 4, 3], [6, 5, 3], [7, 6, 4]], (w, d) => ({ doors: [[Math.floor(w / 2), d]] })), text: 'A hall for food and drink below, rooms to rent above.' },
   town_hall: { name: 'Town hall', ruler: true, def: 1, sizes: boxes([[5, 4, 2], [6, 5, 3], [8, 6, 3], [10, 8, 4]], halfDoors), text: 'Where your city is run, over the main square. Only for a nation\'s founder.' },
@@ -299,8 +320,38 @@ export const BUILDINGS = {
   ].map((o) => ({ size: [o.W, o.W], pieces: () => castle(o) })), text: 'Towering walls, tall corner towers and a great keep. Only for a nation\'s founder.' },
   shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
 };
-// The resting place for pets and mounts on a plot of yours (the name of the building it holds), or null
-export const restPlaceOn = (plot) => { const t = plot.pieces?.find((p) => BUILDINGS[p.b]?.rest)?.b; return t ? BUILDINGS[t].name : null; };
+// The resting places for creatures built on your plots: [{ name, rest, x, z, plots }], `rest` being
+// which creatures rest there, x, z the middle of the building (world metres) and `plots` the keys
+// ("ix,iz") of the plots it stands on (a building can stand across two or more)
+export function restPlaces(plots) {
+  const found = new Map();
+  for (const pl of plots) for (const p of pl.pieces || []) if (p.t === 'foundation' && BUILDINGS[p.b]?.rest) found.set(`${p.x},${p.z}`, p);
+  const out = [], used = new Set();
+  for (const [k0, p0] of found) {
+    if (used.has(k0)) continue;
+    // its foundations: the joined-up ones of the same building
+    const todo = [p0], cells = [];
+    used.add(k0);
+    while (todo.length) {
+      const p = todo.pop();
+      cells.push(p);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${p.x + dx},${p.z + dz}`, q = found.get(k);
+        if (q && q.b === p0.b && !used.has(k)) { used.add(k); todo.push(q); }
+      }
+    }
+    const mid = (f) => (cells.reduce((a, c) => a + f(c), 0) / cells.length + 0.5) * CELL;
+    const b = BUILDINGS[p0.b];
+    out.push({ name: b.name, rest: b.rest, x: mid((c) => c.x), z: mid((c) => c.z), plots: new Set(cells.map((c) => { const h = pieceCell(c); return `${h.ix},${h.iz}`; })) });
+  }
+  return out;
+}
+// Of those, the ones on one plot, by kind of creature: { steed: { name, x, z }, beast: ... } (the first of each)
+export function restsOn(places, ix, iz) {
+  const out = {};
+  for (const r of places) if (r.plots.has(`${ix},${iz}`)) for (const kind of r.rest) out[kind] ||= { name: r.name, x: r.x, z: r.z };
+  return out;
+}
 // What it can be built of (the first is what it starts on). A building's walls, floors and roof all
 // take the material; fences, railings and stakes are what they are.
 const HOUSE_MATS = ['wood', 'brick', 'stone', 'marble'], STONE_MATS = ['stone', 'brick', 'marble'];
@@ -327,7 +378,8 @@ export const matOrDef = (type, m) => (BUILDINGS[type].mats.includes(m) ? m : BUI
 // The ready buildings in sections, as the Builder shows them
 export const BUILDING_GROUPS = [
   ['Houses', ['hut', 'cottage', 'house', 'manor', 'row_houses']],
-  ['Shops and work', ['shop', 'smithy', 'barn', 'market_hall', 'inn']],
+  ['Shops and work', ['shop', 'smithy', 'market_hall', 'inn']],
+  ['For your animals', ['barn', 'stable', 'kennel', 'dragon_roost']],
   ['Walls and fences', ['fence_run', 'railings', 'palisade_run', 'fortress_wall', 'castle_wall', 'gatehouse']],
   ['Towers and forts', ['tower', 'turret', 'fort', 'stone_keep']],
   ['Castles', ['castle', 'great_castle', 'town_hall']],

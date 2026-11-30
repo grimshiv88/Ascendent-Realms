@@ -60,7 +60,7 @@ const skyWindows = () => cached('skyw', () => {
   const rows = fading(512, 0.3).map((g, i) => (i % 10 === 4 ? g * 0.85 : 0));
   const t = fadeTex(rows);
   t.magFilter = THREE.NearestFilter;
-  return new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, alphaMap: t, depthWrite: false });
+  return new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, alphaMap: t, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); // (drawn just in front of the stone, so the two never flicker from far off)
 });
 // a soft white bank of cloud (one picture for all of them)
 const cloudMat = (flat = false) => cached('cloud' + flat, () => {
@@ -91,7 +91,7 @@ function buildAscent(at) {
   // the plinth (down into the slope) and broad steps up to the door if the ground falls away
   const P = TOWER_R + 5, plinthLow = Math.min(-1.5, ground.low - F - 1.5);
   B.box(wall2M, 0, plinthLow, 0, 2 * P, -plinthLow, 2 * P);
-  B.box(trimM, 0, -0.5, 0, 2 * P + 0.6, 0.5, 2 * P + 0.6);
+  B.box(trimM, 0, -0.56, 0, 2 * P + 0.6, 0.5, 2 * P + 0.6); // (its top a little under the plinth's: two tops at one height flickered from the air)
   B.floor(-P, P, -P, P, 0, -plinthLow);
   let steps = 0;
   let outside = heightAt(cx, cz + P + 6) - F;
@@ -217,9 +217,10 @@ function buildAscent(at) {
   B.g.add(board);
   B.solidLine(BOARD.x - 1.2, BOARD.z, BOARD.x + 1.2, BOARD.z, 0, 2.6, 0.45);
   // the stalls round the wall, each facing the middle; the forge has its anvil and fire beside it
-  const stalls = LOBBY_STALLS.map(({ id, a: deg }) => {
+  const keeperOf = (i) => RACES[(i * 2 + 1) % RACES.length];
+  const stalls = LOBBY_STALLS.map(({ id, a: deg }, i) => {
     const a = (deg * Math.PI) / 180, sx = Math.sin(a), sz = Math.cos(a), rot = a + Math.PI;
-    const { group, solid } = marketStall(MARKETS[id].name, ...STALL_LOOK[id]);
+    const { group, solid, size } = marketStall(MARKETS[id].name, ...STALL_LOOK[id], bodyHeight(keeperOf(i), 'humanoid'));
     group.position.set(sx * STALL_R, 0, sz * STALL_R);
     group.rotation.y = rot;
     B.g.add(group);
@@ -233,7 +234,7 @@ function buildAscent(at) {
       B.solid(an.x, an.z, 0.6, 0, 1); B.solid(fire.x, fire.z, 1, 0, 1.4);
       B.light(fire.x, 2.2, fire.z, '#ff8a3a', 20, 12);
     }
-    return { id, name: MARKETS[id].name, keeper: local(0, -0.45), front: local(0, 2), rot };
+    return { id, name: MARKETS[id].name, keeper: local(0, -0.45 * size[2]), front: local(0, 2 * size[2]), rot };
   });
   B.light(0, HALL_H - 2, 0, '#ffd890', 70, 60);
 
@@ -258,7 +259,7 @@ function buildAscent(at) {
     person(RACES[sx > 0 ? 1 : 4], sx * (DOOR + 1.2), HALL_R - 2, Math.PI, guardGear);
     person(RACES[sx > 0 ? 2 : 0], sx * (STAIR_R + 3.4), 3.4, 0, guardGear);
   }
-  stalls.forEach((st, i) => person(RACES[(i * 2 + 1) % RACES.length], st.keeper.x, st.keeper.z, st.rot));
+  stalls.forEach((st, i) => person(keeperOf(i), st.keeper.x, st.keeper.z, st.rot));
   // climbers in twos and threes between the pillars and the Teleporter, turned to one another
   [[36, 11, 3], [144, 12, 2], [216, 11.5, 3], [324, 12, 2], [180, 9, 2]].forEach(([deg, r, n], gi) => {
     const a = (deg * Math.PI) / 180, gx = Math.sin(a) * r, gz = Math.cos(a) * r;

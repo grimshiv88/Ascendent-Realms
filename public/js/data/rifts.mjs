@@ -75,7 +75,16 @@ export const WORLDS = {
   swamp: { name: 'Mist Swamp', open: true, sky: '#8a9a7a', fog: '#7a8a6a', fogD: 0.014, light: '#e8f2d4', ground: '#4a5434', hemi: 1.9, sun: 1.4, floor: '#5e6640', wall: '#3e4630', props: 'swamp', also: ['lizard'] },
   lava: { name: 'Lava Depths', open: false, sky: '#2a0e08', fog: '#3a140a', fogD: 0.009, light: '#ffc49a', ground: '#ff6a2a', hemi: 2.4, floor: '#5a4038', wall: '#4a3430', props: 'lava', also: ['drake'] },
   // (the Tower of Ascent's own floors, see ascent.mjs floorWorld: never a Gate's world)
-  halls: { name: 'Stone Halls', open: false, sky: '#191b22', fog: '#22252e', fogD: 0.009, light: '#f2ead8', ground: '#5a5648', hemi: 2.5, floor: '#7c7a74', wall: '#5c5a58', props: 'torches', also: [] },
+  // The Tower of Ascent's floors (data/ascent.mjs FLOOR_WORLDS): built halls, each with its own stone,
+  // paving (`tile`) and ceiling (`roof`, coffered to match). No Gate opens onto these.
+  tower_stone: { name: 'Stone Halls', open: false, sky: '#191b22', fog: '#22252e', fogD: 0.008, light: '#f2ead8', ground: '#6a6458', hemi: 2.6, floor: '#7c8490', wall: '#5c6470', roof: '#6c7480', tile: 'checker', props: 'torches', also: [] },
+  tower_moss: { name: 'Overgrown Halls', open: false, sky: '#101a12', fog: '#1c2a1e', fogD: 0.009, light: '#e2f4d4', ground: '#4a5a3a', hemi: 2.5, floor: '#5e7a48', wall: '#4e5e42', roof: '#3e5236', tile: 'slabs', props: 'swamp', also: [] },
+  tower_crystal: { name: 'Crystal Halls', open: false, sky: '#1a1630', fog: '#2a2448', fogD: 0.008, light: '#e8e0ff', ground: '#6a5aaa', hemi: 2.4, floor: '#6a6290', wall: '#544e7a', roof: '#7a6cb8', tile: 'stripes', props: 'crystals', also: [] },
+  tower_sand: { name: 'Sandstone Tomb', open: false, sky: '#2a2010', fog: '#3a2c18', fogD: 0.008, light: '#fff0cc', ground: '#8a6a42', hemi: 2.5, floor: '#d2b06e', wall: '#b08a56', roof: '#c49a5c', tile: 'stripes', props: 'columns', also: [] },
+  tower_frost: { name: 'Frost Vault', open: false, sky: '#14202c', fog: '#22323e', fogD: 0.008, light: '#eef6ff', ground: '#8aa0b8', hemi: 2.4, floor: '#dfeaf2', wall: '#a8c4dc', roof: '#bcd8ec', tile: 'slabs', props: 'ice', also: [] },
+  tower_lava: { name: 'Ember Forge', open: false, sky: '#2a0e08', fog: '#3a140a', fogD: 0.009, light: '#ffc49a', ground: '#ff6a2a', hemi: 2.4, floor: '#5a4038', wall: '#4a3430', roof: '#6a3a28', tile: 'checker', props: 'lava', also: [] },
+  tower_shadow: { name: 'Shadow Keep', open: false, sky: '#0c0a16', fog: '#161226', fogD: 0.01, light: '#d8ccff', ground: '#4a3e7a', hemi: 2.8, floor: '#4a4666', wall: '#34304e', roof: '#2e2a48', tile: 'checker', props: 'torches', also: [] },
+  tower_gold: { name: 'Golden Sanctum', open: false, sky: '#2a2412', fog: '#3a321c', fogD: 0.007, light: '#fff6dc', ground: '#a88a4a', hemi: 2.5, floor: '#e8dcc0', wall: '#c8a860', roof: '#d8b860', tile: 'checker', props: 'columns', also: [] },
   crystal: { name: 'Crystal Halls', open: false, sky: '#1a1630', fog: '#2a2448', fogD: 0.008, light: '#e8e0ff', ground: '#6a5aaa', hemi: 2.4, floor: '#6a6290', wall: '#544e7a', props: 'crystals', also: [] },
 };
 // the worlds that suit each theme's monsters (a goblin Gate never opens onto a frozen waste)

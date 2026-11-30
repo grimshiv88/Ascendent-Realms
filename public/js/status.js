@@ -334,6 +334,8 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
 // `st` is what is going on: { msg, app: { secret, uri } while an authenticator app is being set up, code }
 function accountSettings(a, st) {
   const pw = '<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required>';
+  // the official server this account plays on (chosen at sign-up; it can't change)
+  const server = a.server ? `<p class="bag-hint">Server: <b>${esc(a.server.name)}</b> · ${esc(a.server.code)} · ${esc(a.server.region)}. You stay on this server; friends can join it with the code <b>${esc(a.server.code)}</b>.</p>` : '';
   const email = a.email
     ? `<p class="bag-hint">Email: <b>${esc(a.email)}</b> · ${a.emailVerified ? 'confirmed' : '<b>not confirmed yet</b>'}</p>
        ${a.emailVerified ? '' : `<form class="pw-change" data-acct="verify"><label>Code from the email <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
@@ -360,7 +362,7 @@ function accountSettings(a, st) {
       ${emailOk ? '' : `<p class="bag-hint">${a.mail ? 'Codes by email need a confirmed email.' : 'Codes by email can be used once the game can send emails.'}</p>`}</form>`;
   }
   const born = a.birthdate ? `<p class="bag-hint">Birth date: <b>${esc(birthdateWords(a.birthdate))}</b> (age ${a.age}). Only you can see it. If it is wrong, ask the game's owner.</p>` : '';
-  return `${born}<h4 class="ctl-group">Email</h4>${email}${change}
+  return `${server}${born}<h4 class="ctl-group">Email</h4>${email}${change}
     <h4 class="ctl-group">2-step sign-in</h4>${twofa}
     ${st.code ? `<p class="preview-code">Preview only, no real email is sent here. Your code is <b>${esc(st.code)}</b></p>` : ''}
     <p class="shop-msg" role="status">${esc(st.msg || '')}</p>`;
@@ -706,7 +708,7 @@ export function helpHtml() {
       <div class="sw-row"><dt>Run</dt><dd>Hold ${k('run')}</dd></div>
       <div class="sw-row"><dt>Jump</dt><dd>${k('jump')}</dd></div>
       <div class="sw-row"><dt>Camera</dt><dd>Click the game once, then move the mouse to look around and steer; scroll to zoom</dd></div>
-      <div class="sw-row"><dt>Attack / punch</dt><dd>Click, or ${use} with nothing in front of you (touch: the fist button)</dd></div>
+      <div class="sw-row"><dt>Attack / punch</dt><dd>Click${codeFor('attack') ? `, or ${k('attack')}` : ''} (touch: the fist button)</dd></div>
       <div class="sw-row"><dt>Lock on</dt><dd>${k('lockon')} holds the camera on the foe in front of you (touch: the target button). You face it and side-step round it. Press again to let go</dd></div>
       <div class="sw-row"><dt>Dodge roll</dt><dd>${k('dodge')}, or tap left, back or right twice quickly (touch: the roll button). Nothing can hit you in the middle of a roll. It uses stamina, the small green bar under you</dd></div>
       <div class="sw-row"><dt>Use</dt><dd>${use} uses what is in front of you: a prompt on screen says what. Each thing it does can have its own key (Controls → Use key)</dd></div>

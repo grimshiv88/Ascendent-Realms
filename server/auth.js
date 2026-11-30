@@ -9,6 +9,7 @@ const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } = require('../public/js/data/birthdate.mjs');
 const { checkText } = require('../public/js/data/social.mjs');
 const { TERMS_VERSION } = require('../public/js/data/terms.mjs');
+const servers = require('./servers');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -73,6 +74,8 @@ async function publicAccount(row) {
     termsVersion: Number(row.terms_version) || 0,
     needsTerms: (Number(row.terms_version) || 0) < TERMS_VERSION,
     tutorialDone: !!row.tutorial_done,
+    // the official server this account plays on (it can't change)
+    server: await servers.find(row.server_code || await servers.mine()).then((s) => (s ? { code: s.code, name: s.name, continent: s.continent, region: s.region } : null)),
     keys: readKeys(row.keybinds),
     mail: mail.ready(),
     // admin access: the powers in the game this account has (fly, can't die, ...), and whether it can open the Admin Board
@@ -117,7 +120,7 @@ async function useCode(row, code, check = null) {
 const ticketRow = (ticket, kind) => db.get('SELECT * FROM auth_codes WHERE ticket = ? AND kind = ?', String(ticket || ''), kind);
 
 // ---------- sign up and sign in ----------
-async function signUp({ email, password, username, country, birthdate, terms }) {
+async function signUp({ email, password, username, country, birthdate, terms, server, continent }) {
   email = String(email || '').trim();
   username = String(username || '').trim();
   password = String(password || '');
@@ -137,11 +140,17 @@ async function signUp({ email, password, username, country, birthdate, terms }) 
   if (await db.get('SELECT 1 FROM accounts WHERE lower(username) = lower(?)', username)) {
     return { error: 'That username is taken. Please choose another.' };
   }
+  // the server they chose (its code, or any): the account is made on it and stays on it
+  const chosen = await servers.choose(server, continent);
+  if (chosen.error) return chosen;
+  const place = await servers.take(email);
+  if (place.error) return place;
 
   let row;
   try {
-    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now()));
+    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at, server_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now(), chosen.server.code));
   } catch (e) {
+    await servers.release(email);
     // someone else took the name in the same moment
     if (e.code === '23505') return { error: 'That username or email was just taken. Please choose another.' };
     throw e;
@@ -157,6 +166,9 @@ async function signIn({ login, email, password }) {
   login = String(login || email || '').trim();
   const row = login && await db.get('SELECT * FROM accounts WHERE lower(email) = lower(?) OR lower(username) = lower(?)', login, login);
   if (!row || !checkPassword(password, row.password_hash)) {
+    // an email that plays on another of the game's servers: they are shown the way there
+    const other = !row && EMAIL_RE.test(login) ? await servers.elsewhere(login) : null;
+    if (other) return { error: `Your account is on the server ${other.name} (${other.code}).`, goTo: other.url || null };
     return { error: 'That username or email and password don\'t match an account.' };
   }
   if (banned(row)) return { error: banned(row), banned: true };
@@ -266,13 +278,18 @@ async function setEmail(row, { email, password }) {
   if (email.toLowerCase() === row.email.toLowerCase()) return { error: 'That is already your email.' };
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?) AND id != ?', email, row.id)) return { error: 'Another account already uses this email.' };
   const old = row.email, wasReal = hasEmail(old) && row.email_verified;
+  // the new email takes this account's place on the server (refused if it already plays on another)
+  const place = await servers.take(email);
+  if (place.error) return { error: place.error };
   let acc;
   try {
     ({ rows: [acc] } = await db.run('UPDATE accounts SET email = ?, email_verified = false WHERE id = ? RETURNING *', email, row.id));
   } catch (e) {
+    await servers.release(email);
     if (e.code === '23505') return { error: 'Another account already uses this email.' };
     throw e;
   }
+  if (hasEmail(old)) await servers.release(old);
   // 2-step sign-in by email can't go to an address that isn't confirmed yet
   if (acc.twofa === 'email') ({ rows: [acc] } = await db.run('UPDATE accounts SET twofa = NULL WHERE id = ? RETURNING *', acc.id));
   await db.run("DELETE FROM auth_codes WHERE account_id = ? AND kind = 'verify'", acc.id);

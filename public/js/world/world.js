@@ -48,7 +48,7 @@ import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
-import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
+import { CELL, STOREY, restPlaces, restsOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
@@ -108,7 +108,7 @@ import { createDungeonLoad } from '../dungeonload.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
-import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet } from '../data/pets.mjs';
+import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet, petPlace } from '../data/pets.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
@@ -759,23 +759,42 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let airborne = false;
   let fallFrom = 0; // the height a fall started from
   let depth = null; // { cave, built, back, leftExit } while you're underground
-  // Underground a monster's tag shows only when it is close and in plain sight: never through rock,
-  // round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
-  // (Checked a few times a second per monster, not every frame.)
+  // A monster's tag shows only when it is in plain sight. Underground: close, and never through
+  // rock, round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
+  // Above ground: no hill and no wall, roof or tower between the camera and it. (Tags are drawn over
+  // everything, so without this they showed through walls.) Checked a few times a second per
+  // monster, not every frame.
   const CAVE_TAG_RANGE = 28;
-  const caveSight = new WeakMap(); // sprite -> { at, ok }
-  function caveTags(list, t) {
+  const tagSight = new WeakMap(); // sprite -> { at, ok }
+  const sightDir = new THREE.Vector3(), sightTo = new THREE.Vector3();
+  // nothing solid on the line from the camera to `at` (hills, and the big pieces of buildings)
+  function inSight(at) {
+    const c = camera.position, len = c.distanceTo(at);
+    if (len < 1) return true;
+    for (let i = 1; i < 8; i++) {
+      sightTo.lerpVectors(c, at, i / 8);
+      if (surfaceAt(sightTo.x, sightTo.z) > sightTo.y + 0.3) return false;
+    }
+    sightDir.subVectors(at, c).divideScalar(len);
+    return castCam(c, sightDir, len) >= len - 0.6;
+  }
+  function seenTags(list, t) {
     const out = [];
     for (const g of list) {
       const p = g.sprite.position;
-      if (Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
-      let c = caveSight.get(g.sprite);
-      if (!c) caveSight.set(g.sprite, (c = { at: -1, ok: false }));
-      if (t - c.at > 0.25) { c.at = t; c.ok = depth.built.sees(pos.x, pos.z, p.x, p.z); }
+      if (depth && Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
+      let c = tagSight.get(g.sprite);
+      if (!c) tagSight.set(g.sprite, (c = { at: t - Math.random() * 0.25, ok: false, first: true })); // (spread out over the frames)
+      if (c.first || t - c.at > 0.25) {
+        c.at = t; c.first = false;
+        c.ok = depth ? depth.built.sees(pos.x, pos.z, p.x, p.z) : inside ? true : inSight(p);
+      }
       if (c.ok) out.push(g);
+      else g.sprite.visible = false, hiddenTags.push(g.sprite); // (back on after the frame: the game owns `visible`)
     }
     return out;
   }
+  const hiddenTags = [];
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
@@ -941,10 +960,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   floatLayer.className = 'floaters';
   canvas.parentElement.appendChild(floatLayer);
   const floaters = [];
+  // The words are drawn over the picture, so the land can't hide them: a blow far off, or behind a
+  // hill, would print a number over empty grass. Only what you could see happen gets its words.
+  const FLOAT_FAR = 90;
+  function seenFrom(at) {
+    const c = camera.position, d = c.distanceTo(at);
+    if (d > FLOAT_FAR) return false;
+    if (d < 4 || inside) return true;
+    return depth ? depth.built.sees(pos.x, pos.z, at.x, at.z) : inSight(at); // (no hill, wall or rock in the way)
+  }
+  // big numbers short and readable: 2201970 is 2.2M, 48250 is 48.3K
+  const shortNum = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : `${+(n / 1e3).toFixed(1)}K`);
   function floatText(text, at, kind = '') {
+    if (!seenFrom(at)) return;
     const el = document.createElement('div');
     el.className = `floater ${kind}`;
-    el.textContent = text;
+    el.textContent = String(text).replace(/\d{5,}/g, (d) => shortNum(+d));
     floatLayer.appendChild(el);
     // (numbers pop in and drift a little to one side, so several blows don't print over each other)
     const num = kind === 'dmg' || kind === 'crit' || kind === 'hurt';
@@ -1186,7 +1217,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let lastHurt = -99;
   let rollSafe = -1; // nothing can hit you until then (the middle of a dodge roll)
   let lastFoe = null, sicOn = null, dragonCd = 0; // (your pet: what attacked you, what you set it on)
-  let myPlots = [], revivable = false; // (your land, for a pet to wait on; a player near you may still revive you)
+  let myPlots = [], myRests = [], revivable = false; // (your land, for a pet to wait on; a player near you may still revive you)
   let wildfire = null;
   const SMALL_TREES = new Set(['young', 'bush', 'dead', 'cactus', 'reeds']); // (a low-flying dragon snaps these)
   // the dot while you ride a dragon or wyvern: where it breathes. It sits a little above the middle
@@ -1389,17 +1420,30 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say(`You closed the ${riftName(g)}! +${exp} EXP. The whole realm hears of it.`, 'exp');
   }
   let chatterT = 6;
+  const CHATTER_NEAR = 14, CHATTER_AGAIN_MS = 4 * 60 * 1000;
+  const chatterSaid = new Map(); // line -> when you last heard it
   // while the news is fresh the townsfolk crowd the plaza, and you hear what they say as you pass
   function townChatter(dt) {
     chatterT -= dt;
     if (chatterT > 0 || inside || depth) return;
     chatterT = 9;
+    const now = performance.now();
+    for (const [k, t] of chatterSaid) if (now - t > CHATTER_AGAIN_MS) chatterSaid.delete(k);
     for (const s of builtCities()) {
       if (!raids.gatherAt(s.place) || Math.hypot(pos.x - s.place.x, pos.z - s.place.z) > 45) continue;
-      const folk = s.built.npcs.filter((n) => n.kind !== 'teacher' && n.kind !== 'stall' && n.kind !== 'child' && n.kind !== 'mentor');
+      // (only someone standing near you: you overhear them, you don't hear the far side of the plaza)
+      const folk = s.built.npcs.filter((n) => n.kind !== 'teacher' && n.kind !== 'stall' && n.kind !== 'child' && n.kind !== 'mentor' && Math.hypot(pos.x - n.x, pos.z - n.z) < CHATTER_NEAR);
       const n = folk[Math.floor(Math.random() * folk.length)];
-      const line = n && raids.talk(s.place.x, s.place.z, Math.floor(Math.random() * 5));
-      if (line) say(`${n.name}: "${line}"`, 'note');
+      if (!n) return;
+      // (the same news is not told again by the next one along: a line you just heard waits a while)
+      const start = Math.floor(Math.random() * 5);
+      for (let k = 0; k < 5; k++) {
+        const line = raids.talk(s.place.x, s.place.z, (start + k) % 5);
+        if (!line || chatterSaid.has(line)) continue;
+        chatterSaid.set(line, now);
+        say(`${n.name}: "${line}"`, 'chat');
+        break;
+      }
       return;
     }
   }
@@ -2577,9 +2621,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return null;
   }
-  // The use key: whatever is in front of you; with nothing there it swings your weapon instead
-  // (on a dragon's back, holding it breathes fire, see the loop). code: the key pressed (null: the
-  // on-screen prompt was tapped, which does whatever it shows)
+  // The use key: whatever is in front of you; with nothing there it does nothing (only the Attack
+  // key, a click or the fist button swing your weapon). code: the key pressed (null: the on-screen
+  // prompt was tapped, which does whatever it shows)
   function interact(code = null) {
     if (!game || dead || riding?.flyer()) return;
     const pad = isPad(code), main = !code || keyIs(code, 'interact');
@@ -2589,8 +2633,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const use = useHere(ok);
     if (use) use[1]();
     else if (inside) { if (main) useIndoors(); } // (says where to go)
-    else if (!depth && ok('use_animal') && offerMeat()) return;
-    else if (main && !sitting && !resting()) attack();
+    else if (!depth && ok('use_animal')) offerMeat();
   }
 
   // ---------- the Potion-Maker a Businessman hires: walks a few steps behind you ----------
@@ -3001,15 +3044,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', doing: m?.doing || null, left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
-  // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
-  // other resting place) you built there, else the island it is on, else just "Property"
+  // your plots of land nearest you, for a pet to wait on: the resting places built on each (see
+  // restPlaces) and the island it is on, if any; petPlace() picks the name and spot for each pet
   function petPlaces() {
     return myPlots.map((p) => ({ p, x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT }))
       .map((q) => ({ ...q, d: Math.hypot(q.x - pos.x, q.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4)
       .map(({ p, x, z, d }) => {
-        const isle = sample(x, z, tmpS).isle, rest = restPlaceOn(p);
-        const label = rest || (wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : 'Property');
-        return { x, z, d, label, to: rest ? `your ${rest.toLowerCase()}` : label === 'Property' ? 'your property' : label };
+        const isle = sample(x, z, tmpS).isle;
+        return { x, z, d, rests: restsOn(myRests, p.ix, p.iz), isle: wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : null };
       });
   }
   // Home (it rests there until you call it) or one of your plots (it waits there, and you find it
@@ -3019,8 +3061,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (riding.flyingOn(item)) return 'Land first';
     if (petDown?.item === item) return 'It has fallen';
     const rec = petOf(game.character, item), name = ITEMS[item].name.toLowerCase();
-    const place = where === 'home' ? null : petPlaces()[Number(where)];
-    if (where !== 'home' && !place) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
+    const plot = where === 'home' ? null : petPlaces()[Number(where)];
+    if (where !== 'home' && !plot) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
+    const place = plot && { ...petPlace(plot, item), d: plot.d };
     rec.at = place ? { x: place.x, z: place.z, label: place.to } : 'home';
     game.touch('bag');
     // (already near that plot: it walks over and waits there; otherwise it goes off that way)
@@ -4136,7 +4179,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'tent') pitchTent();
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
-    else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
+    else if (!e.repeat && (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part)))) interact(e.code); // (holding it down uses once)
     // the Mount key, the same for every mount: call the chosen one, get on beside it, get off (in the air, land)
     if (act === 'mount' && !e.repeat && game && riding && !windowOpen?.()) {
       if (sailing.aboard) stepOff();
@@ -5020,7 +5063,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // on a dragon's back: it breathes at the dot while you hold the button, and stops when you let go
     if (riding?.flyer() && !dead && game) {
       breathTap = Math.max(0, breathTap - dt);
-      const want = (mouseHeld || held('attack') || held('interact') || breathTap > 0) && !windowOpen?.();
+      const want = (mouseHeld || held('attack') || breathTap > 0) && !windowOpen?.();
       if (want && sheathed) { sayPutAway(); stopDragonBreath(); }
       else if (want) dragonBreath(dt);
       else if (breathing) stopDragonBreath();
@@ -5320,7 +5363,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, canvas.clientWidth, canvas.clientHeight, depth ? caveTags(creatures.tags(), t) : creatures.tags());
+    placeTags(camera, canvas.clientWidth, canvas.clientHeight, seenTags(creatures.tags(), t));
     const outdoors = !depth && !inside;
     if (outdoors) {
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
@@ -5335,6 +5378,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
     restoreTags();
+    for (const sp of hiddenTags) sp.visible = true;
+    hiddenTags.length = 0;
 
     // floating text rises and fades
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -5973,6 +6018,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hold(why, on) {
       if (on === stoppedFor.has(why)) return;
       if (on) stoppedFor.add(why); else stoppedFor.delete(why);
+      if (on) { for (const f of floaters) f.el.remove(); floaters.length = 0; } // (no numbers left hanging over a stopped world)
       if (why === 'prayer' && on) prayerSafeNow(true); // (and it stays on after, until you move)
       keys.clear();
     },
@@ -6144,6 +6190,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       plots.setLands(list);
       myPlots = list.filter((p) => p.mine);
+      myRests = restPlaces(myPlots);
       myFarmPlots = myPlots.filter((p) => p.purpose === 'farm');
       crops?.redraw();
       setSettledLand(list); // settled land tames the wilds around it
