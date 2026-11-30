@@ -7,7 +7,7 @@
 // (They are still kept in character.inventory, so trades and saves are as before: see OWNED_KINDS.)
 import { ITEMS } from './data/items.mjs';
 import { MOUNTS } from './data/mounts.mjs';
-import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf } from './data/pets.mjs';
+import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf, petPlace } from './data/pets.mjs';
 import { keyName, keyOrName, codeFor } from './data/controls.mjs';
 import { HOST_ORDERS, REST_SECS, KILLS_PER_LEVEL } from './data/host.mjs';
 import { LIVESTOCK, PER_PLOT, MAX_STOCK, readyAt } from './data/livestock.mjs';
@@ -115,7 +115,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     const near = where === 'out' || where === 'riding';
     const order = (id) => `<button type="button" class="pet-order" data-pet-order="${item}:${id}" aria-pressed="${rec.order === id}" title="${esc(ORDERS[id].text)}">${esc(ORDERS[id].name)}</button>`;
     const send = places.length
-      ? places.map((p, i) => `<button type="button" class="gold-button small" data-pet-send="${item}:${i}">Send to ${esc(p.label)} <small>(${p.d < 1000 ? `${Math.round(p.d)} m` : `${(p.d / 1000).toFixed(1)} km`})</small></button>`).join('')
+      ? places.map((p, i) => `<button type="button" class="gold-button small" data-pet-send="${item}:${i}">Send to ${esc(petPlace(p, item).label)} <small>(${p.d < 1000 ? `${Math.round(p.d)} m` : `${(p.d / 1000).toFixed(1)} km`})</small></button>`).join('')
       : '<span class="sys-hint">Buy a plot of land and it can wait there for you.</span>';
     return `<section class="pet-card${fallen ? ' fallen' : ''}">
       <header><span class="pet-icon" aria-hidden="true">${it.icon}</span>

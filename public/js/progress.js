@@ -2,7 +2,7 @@
 // Every change is saved to the server a moment later.
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS as BOAT_DAY, weekFee } from './data/boats.mjs';
-import { startFound, surveyTime, mayChart } from './data/discovery.mjs';
+import { startFound, surveyTime, mayChart, checkLandName } from './data/discovery.mjs';
 import { wildLand } from './data/world-layout.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
@@ -1112,6 +1112,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
       c.found.isles[id] = now;
       if (Math.floor(now / 15) !== Math.floor(had / 15) || now >= surveyTime(w)) changed('found');
       return surveyTime(w) - now;
+    },
+    // Name a land you found (any time, before it is charted): yours alone until you chart it, and
+    // the name it is charted under. Returns { name } or { error }.
+    nameIsle(id, name) {
+      if (!c.found.isles[id]) return { error: 'You have not found that land yet.' };
+      const n = checkLandName(name);
+      if (n.error) return n;
+      c.found.names ||= {};
+      c.found.names[id] = n.name;
+      changed('found');
+      return n;
     },
     findTown(id) { if (c.found.towns[id]) return false; c.found.towns[id] = 1; changed('found'); return true; },
     findSite(id) { if (c.found.sites[id]) return false; c.found.sites[id] = 1; changed('found'); return true; },

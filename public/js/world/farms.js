@@ -305,8 +305,10 @@ const STALL = { front: 1.0, back: -1.4, yFront: 2.5, yBack: 2.9, half: 1.7 };
 const awningY = (z) => STALL.yFront + ((STALL.front - z) * (STALL.yBack - STALL.yFront)) / (STALL.front - STALL.back);
 // A market stall, built facing +z (its front, where you stand to buy) in its own group: returns
 // { group, solid: [[x, z, r, height]] } in the stall's own space. Used at the farms and in the
-// cities' markets (city.js).
-export function marketStall(label, colors, goods) {
+// cities' markets (city.js). `keeperH` is its keeper's height: for one too tall to stand under the
+// cloth (a Giant) the whole stall is built bigger, mostly taller; `size` in what it returns is how
+// much, [across, up, deep], so the caller can put the keeper and shoppers in the right spots.
+export function marketStall(label, colors, goods, keeperH = 0) {
   const s = new THREE.Group();
   const out = [];
   const wood = mat('#7a5a3a'), dark = mat('#5a3e26');
@@ -340,7 +342,12 @@ export function marketStall(label, colors, goods) {
   // the awning, for the camera only (you walk under it, but the camera stops short of it instead
   // of cutting through it): [x, z, r, height, lift above the ground]
   for (const x of [-1.2, 0, 1.2]) for (const z of [front, (front + back) / 2, back]) out.push([x, z, 0.95, 0.9, STALL.yFront - 0.25]);
-  return { group: s, solid: out };
+  if (keeperH + 0.35 <= awningY(-0.45)) return { group: s, solid: out, size: [1, 1, 1] };
+  // the cloth clears the keeper's head; the words on the sign keep their shape
+  const size = [1.2, (keeperH + 0.35) / awningY(-0.45), 1.3];
+  s.scale.set(...size);
+  sign.scale.y = size[0] / size[1];
+  return { group: s, solid: out.map(([x, z, r, height, lift]) => [x * size[0], z * size[2], r * size[2], height * size[1], lift && lift * size[1]]), size };
 }
 // (S.turn: how far the stall is turned from facing the farm's front; the Farm Stand is turned
 // right round, so its counter faces into the farmyard where you walk up to it)
