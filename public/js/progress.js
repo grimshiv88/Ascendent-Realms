@@ -8,6 +8,7 @@ import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
+import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
 import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -95,7 +96,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.found = startFound(c); // what is on your map: the lands, uncharted lands and hidden places you found (data/discovery.mjs)
     c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
     c.caves ??= {}; // cave id -> when you last beat its boss
-    c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
+    c.villages ??= { list: [] }; // monster villages out in the wilds
     c.potionMaker ??= null; // { until, queue: [{ id, ready }] } while a Businessman has one hired
     // titles (data/titles.mjs): the counts of deeds, the title worn, and the ones given (firsts, the owner's)
     c.deeds = cleanDeeds(c.deeds);
@@ -976,19 +977,25 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
     // Monster villages (see data/mobvillages.mjs)
     villages: () => c.villages.list,
-    villagesDue: () => c.villages.due,
-    addVillage(v) { c.villages.list.push(v); c.villages.due = c.villages.due.filter((t) => t > Date.now()); changed('villages'); },
+    addVillage(v) { c.villages.list.push(v); changed('villages'); },
     villageKill(id, i) {
       const v = c.villages.list.find((q) => q.id === id);
-      if (v && !v.dead.includes(i)) { v.dead.push(i); changed('villages'); }
+      if (v && folkFell(v, i)) changed('villages');
       return v;
     },
-    // looting the chest ends the village; another comes later
-    lootVillage(id, returnsMs) {
-      c.villages.list = c.villages.list.filter((q) => q.id !== id);
-      c.villages.due.push(Date.now() + returnsMs);
+    // looting the chest leaves the village in ruins, rebuilt in a while
+    lootVillage(id) {
+      const v = c.villages.list.find((q) => q.id === id);
+      if (!v) return;
+      ruinVillage(v);
       practise('exploring', 40);
       changed('villages');
+    },
+    // the fallen replaced and the ruins rebuilt, as time has passed (true when anything changed)
+    tendVillage(v) {
+      const n = regrowFolk(v) + (rebuildVillage(v) ? 1 : 0);
+      if (n) changed('villages');
+      return n > 0;
     },
 
     // Brewing: only a Potion Maker brews (no more hiring one)

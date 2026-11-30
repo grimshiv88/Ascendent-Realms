@@ -26,7 +26,7 @@ import { buildCave } from './caves.js';
 import { createCreatures, KINDS, monsterHit, GOBLIN_LINE } from './creatures.js';
 import { buildMobVillage } from './mobvillage.js';
 import { startWalkBuild } from './buildwalk.js';
-import { VILLAGES_AT_ONCE, VILLAGE_RETURNS_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLAGE_SIZES, pickSize, newVillage, villageName, villageCleared, villageLoot } from '../data/mobvillages.mjs';
+import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLAGE_SIZES, SPOT, pickSize, newVillage, villageName, villageCleared, villageLoot, folkRole, hutsStanding } from '../data/mobvillages.mjs';
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
 import { tickWind } from './trees.js';
@@ -1329,7 +1329,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   husbandry.updateFarms(pos.x, pos.z);
 
   // ---------- monster villages out in the wilds (see data/mobvillages.mjs) ----------
-  const mobVillages = new Map(); // village id -> { v, built, out: whether its folk are about }
+  const mobVillages = new Map(); // village id -> { v, built, out: whether its folk are about, alarm: roused }
   const tmpV = {};
   // somewhere a few kilometres out from a town (mostly the one nearest you), on dry land
   function planVillage() {
@@ -1359,15 +1359,35 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return null;
   }
+  // one of the folk, at its place for its part in the village (folkRole): the gate guards at their
+  // posts, the lookout up the tower, the chief and captain round the fire, the workers at their work
   function spawnFolk(q, i, stage, level) {
-    const { v } = q;
+    const { v, built: B } = q;
     let id = VILLAGE_KIND[v.race];
-    const extra = { keep: true, site: v.id, village: v.id, folk: i, angry: true };
+    const role = folkRole(v, i);
+    const extra = { keep: true, site: v.id, village: v.id, folk: i, role, angry: false, spared: true }; // (calm until the village is roused)
     if (v.race === 'goblin') id = GOBLIN_LINE[stage];
     else if (stage) { extra.stage = stage; extra.title = EVOLUTIONS[v.race][stage]; }
-    if (i === v.folk.length - 1) { extra.title = `${EVOLUTIONS[v.race][stage]} (Chief)`; extra.chief = true; }
-    const at = q.built.homes[i];
-    creatures.spawnAt(id, level, at.x, at.z, extra);
+    if (role === 'chief') { extra.title = `${EVOLUTIONS[v.race][stage]} (Chief)`; extra.chief = true; }
+    else if (role === 'captain') extra.title = `${EVOLUTIONS[v.race][stage]} (Captain)`;
+    const post = role === 'guard' ? B.posts[i % B.posts.length] : null;
+    const tower = role === 'lookout' ? B.tower : null;
+    const lead = role === 'chief' || role === 'captain';
+    const spots = lead ? B.chiefSpots : tower ? [0, 1, 2, 3].map((k) => ({ x: tower.x, z: tower.z, face: k * Math.PI / 2 })) : B.work;
+    if (post) extra.guard = { heading: post.heading };
+    else extra.life = { spots, bed: role === 'worker' && B.beds.length ? B.beds[i % B.beds.length] : null };
+    if (tower) extra.y = tower.y;
+    const at = post || tower || spots[i % spots.length];
+    creatures.spawnAt(id, level, at.x + (post || tower ? 0 : Math.random() - 0.5), at.z + (post || tower ? 0 : Math.random() - 0.5), extra);
+  }
+  // build (or build again, as its huts go back up) a village near you
+  function raiseVillage(v) {
+    const q = { v, built: buildMobVillage(v), out: false, alarm: false };
+    scene.add(q.built.group);
+    colliders.add(q.built.solid);
+    if (villageCleared(v) && !v.ruined) q.built.unlock();
+    mobVillages.set(v.id, q);
+    return q;
   }
   function dropVillage(q) {
     scene.remove(q.built.group);
@@ -1379,29 +1399,47 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // keep enough villages in the world, build the ones near you and bring out their folk when you come close
   function tendVillages() {
     if (!game || depth || inside) return;
-    const now = Date.now();
-    let want = VILLAGES_AT_ONCE - game.villages().length - game.villagesDue().filter((t) => t > now).length;
+    let want = VILLAGES_AT_ONCE - game.villages().length;
     while (want-- > 0) { const v = planVillage(); if (!v) break; game.addVillage(v); }
     for (const v of game.villages()) {
       const d = Math.hypot(pos.x - v.x, pos.z - v.z);
       let q = mobVillages.get(v.id);
-      if (d < 700 && !q) {
-        q = { v, built: buildMobVillage(v), out: false };
-        addCamBlocks(q.built.group);
-        scene.add(q.built.group);
-        colliders.add(q.built.solid);
-        if (villageCleared(v)) q.built.unlock();
-        mobVillages.set(v.id, q);
-      } else if (d > 900 && q) { dropVillage(q); continue; }
-      if (!q) continue;
+      if (d > 900) { if (q) dropVillage(q); continue; }
+      if (d > 700 && !q) continue;
+      if (q?.lootedAt > Date.now() - 2500) continue;
+      // time has passed: fallen folk replaced, ruins rebuilt (only while you are away from it)
+      if (!q?.out && game.tendVillage(v) && q) { dropVillage(q); q = null; }
+      if (!q || (v.ruined && q.built.standing !== hutsStanding(v))) { if (q) dropVillage(q); q = raiseVillage(v); }
+      if (v.ruined) continue; // (nobody lives in the ruins yet)
       if (d < 170 && !q.out) {
-        q.out = true;
+        q.out = true; q.alarm = false;
         v.folk.forEach(([stage, level], i) => { if (!v.dead.includes(i)) spawnFolk(q, i, stage, level); });
       } else if (d > 260 && q.out) {
         q.out = false;
         creatures.removeWhere((m) => m.site === v.id);
-      }
+      } else if (q.out && !q.alarm) watchVillage(q);
     }
+  }
+  // Has the village seen you? A guard, the lookout or any of them awake spots you within its reach
+  // (SPOT, shorter at night); a blow on any of them rouses them all. A monster of the village's own
+  // race walks among them unnoticed until it strikes.
+  function watchVillage(q) {
+    const kin = (game.character.race) === q.v.race;
+    for (const m of creatures.list) {
+      if (m.site !== q.v.id || m.dead) continue;
+      const reach = kin || dead || m.life?.asleep ? 0 : (SPOT[m.role] || SPOT.worker)[night ? 1 : 0];
+      if (m.hurtBy || Math.hypot(m.x - pos.x, m.z - pos.z) < reach) { villageAlarm(q, m); return; }
+    }
+  }
+  function villageAlarm(q, by) {
+    q.alarm = true;
+    for (const m of creatures.list) {
+      if (m.site !== q.v.id || m.dead) continue;
+      creatures.wakeFolk(m);
+      m.angry = true; m.spared = false; m.hunting = true;
+      if (m.post) m.post.hostile = true;
+    }
+    say(`${villageName(q.v)}: ${by.role === 'lookout' ? 'the lookout has' : by.role === 'guard' ? 'a guard has' : 'they have'} spotted you! The whole village is coming`, 'hurt');
   }
   function villageFallen(m) {
     const v = game.villageKill(m.village, m.folk);
@@ -1418,11 +1456,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const [id, n] of loot.items) game.addItem(id, n);
     game.gainCoins(loot.coins);
     q.built.openChest();
-    say(`+${money(loot.coins)} and treasure! The village is abandoned`, 'exp');
+    say(`+${money(loot.coins)} and treasure! The village burns; its folk will build it again in about ${Math.round(VILLAGE_REBUILD_MS / 60000)} minutes`, 'exp');
     onEvent?.('chest', { village: true, coins: loot.coins, items: loot.items.map(([id, n]) => `${n > 1 ? `${n} ` : ''}${ITEMS[id].name}`) });
-    // the village is gone; another springs up somewhere else later
-    game.lootVillage(q.v.id, VILLAGE_RETURNS_MS);
-    setTimeout(() => dropVillage(q), 2500);
+    // it lies in ruins, and goes up again hut by hut
+    game.lootVillage(q.v.id);
+    q.lootedAt = Date.now(); // (the lid is seen to open before the ruins take its place)
   }
 
   // A death: main.js decides whether you rise at a shrine or it is the end (see data/life.mjs)
@@ -5006,7 +5044,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return walkBuild;
     },
     get walkBuilding() { return !!walkBuild; },
-    debugSlayVillage(id) { for (const m of creatures.list.filter((q) => q.village === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
+    debugSlayVillage(id) { for (const m of creatures.list.filter((q) => q.village === id && !q.dead)) { creatures.wakeFolk(m); finishHit(m, creatures.hit(m, m.hp)); } },
     debugUse: () => interact(),
     // hunting (the choice shown for a body, a campfire from Firewood)
     dragCarcass: () => husbandry.drag(),
@@ -5136,7 +5174,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugMonsters: () => creatures.list.filter((m) => !m.dead).map((m) => ({ n: m.title || m.kind.name, x: m.x, y: m.y, z: m.z, g: surfaceAt(m.x, m.z), by: m.body.position.y })),
     debugCamBlocks: () => camBlockStats(),
     debugRoofs: (r = 80) => colliders.near(pos.x, pos.z, r).filter((e) => e.camOnly).map((e) => [e.x, e.z]),
-    debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, built: mobVillages.has(v.id) })) }),
+    debugState: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, yaw, cam: camera.position.toArray(), inside: !!inside, sitting: !!sitting, monsters: creatures.list.filter((m) => !m.dead).map((m) => `${m.title || m.kind.name} ${m.level}`), villages: game?.villages().map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, folk: v.folk.length, dead: v.dead.length, ruined: v.ruined || null, built: mobVillages.has(v.id), alarm: !!mobVillages.get(v.id)?.alarm })) }),
     teleport,
     moveTo,
     // ---------- the Tower of Ascent (see ascent.js and data/ascent.mjs) ----------
