@@ -796,10 +796,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function groundAt(x, z, fromY = pos?.y ?? -Infinity) {
     // underground, the cave floor is exact; up top, the ground as drawn (see surfaceAt)
     let g = inside?.built.standAt ? inside.built.standAt(x, z, fromY) : depth || inside ? heightAt(x, z) : surfaceAt(x, z);
+    // (the dais stands on the ground under the waystone as it is drawn: in a great city that is the
+    // plaza on Castle Hill, about 18 m above the place's average height, so place.y left you in it)
     for (const s of sites) {
       if (!s.built || s.place.cave) continue;
-      if (Math.hypot(x - s.place.x, z - s.place.z) < 7.4) g = Math.max(g, s.place.y + 0.45);
+      const d = Math.hypot(x - s.place.x, z - s.place.z);
+      if (d < 8.3) g = Math.max(g, (s.baseY ??= heightAt(s.place.x, s.place.z)) + (d < 7.3 ? 0.45 : 0.2));
     }
+    // a portal stone's round dais, 15 cm above the hall's floor
+    for (const q of portals) if (q.built && Math.hypot(x - q.p.x, z - q.p.z) < 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
     // built foundations and floors are solid: you stand on the highest one you can step up to
     if (!depth && !inside) {
       const tops = solidTops.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
@@ -5857,7 +5862,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
-    debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
