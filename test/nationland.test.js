@@ -73,3 +73,17 @@ test('a second island joins the nation its Emperor already rules', () => {
   assert.equal(charts.i1.owner, 'Ada');
   assert.equal(charts.i2.owner, 'Ada');
 });
+
+test('the charter renames their land; others cannot; a name can be kept before charting', () => {
+  const D = require('../public/js/data/discovery.mjs');
+  const charts = {};
+  const ada = { name: 'Ada', found: { isles: { i1: 9999 } } };
+  assert.ok(D.chartLand(charts, ada, { isle: 'i1', how: 'claim', name: 'Greenhold' }).ok);
+  assert.match(D.chartLand(charts, ada, { isle: 'i1', how: 'claim', name: 'Greenhold' }).error, /You charted it already/);
+  assert.match(D.chartLand(charts, { name: 'Bo', found: { isles: { i1: 9999 } } }, { isle: 'i1', how: 'claim', name: 'X' }).error, /Ada charted it first/);
+  assert.ok(D.chartLand(charts, ada, { isle: 'i1', how: 'rename', name: 'Orion' }).ok);
+  assert.equal(charts.i1.name, 'Orion');
+  assert.match(D.chartLand(charts, { name: 'Bo' }, { isle: 'i1', how: 'rename', name: 'Mine' }).error, /Only Ada/);
+  const f = D.cleanFound({ isles: { i1: 3 }, names: { i1: 'Cee Land', i2: 'Nowhere' } });
+  assert.deepEqual(f.names, { i1: 'Cee Land' });
+});
