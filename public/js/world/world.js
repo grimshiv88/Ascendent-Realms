@@ -48,10 +48,10 @@ import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
-import { CELL, STOREY } from '../data/building.mjs';
+import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear, mayChart } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
@@ -2814,10 +2814,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
-  // your plots of land nearest you, for a pet to wait on
+  // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
+  // other resting place) you built there, else the island it is on, else just "Property"
   function petPlaces() {
-    return myPlots.map((p) => ({ x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT, label: `your ${p.purpose && p.purpose !== 'none' ? `${p.purpose} ` : ''}land` }))
-      .map((p) => ({ ...p, d: Math.hypot(p.x - pos.x, p.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4);
+    return myPlots.map((p) => ({ p, x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT }))
+      .map((q) => ({ ...q, d: Math.hypot(q.x - pos.x, q.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4)
+      .map(({ p, x, z, d }) => {
+        const isle = sample(x, z, tmpS).isle, rest = restPlaceOn(p);
+        const label = rest || (wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : 'Property');
+        return { x, z, d, label, to: rest ? `your ${rest.toLowerCase()}` : label === 'Property' ? 'your property' : label };
+      });
   }
   // Home (it rests there until you call it) or one of your plots (it waits there, and you find it
   // there when you visit). Returns a line to show.
@@ -2828,11 +2834,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const rec = petOf(game.character, item), name = ITEMS[item].name.toLowerCase();
     const place = where === 'home' ? null : petPlaces()[Number(where)];
     if (where !== 'home' && !place) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
-    rec.at = place ? { x: place.x, z: place.z, label: place.label } : 'home';
+    rec.at = place ? { x: place.x, z: place.z, label: place.to } : 'home';
     game.touch('bag');
     // (already near that plot: it walks over and waits there; otherwise it goes off that way)
     if (out(item) && !(place && place.d < 150)) riding.sendOff(place);
-    return place ? `Your ${name} goes to ${place.label} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
+    return place ? `Your ${name} goes to ${place.to} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
   }
   function petSetOrder(item, order) {
     if (!game?.has(item) || !ORDERS[order]) return null;
