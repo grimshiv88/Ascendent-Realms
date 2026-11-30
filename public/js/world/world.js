@@ -3823,7 +3823,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (may.ok) {
       if (inner.nodded !== G || t - inner.asked > 20) {
         inner.nodded = G; inner.asked = t;
-        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the shrine, young one."' }[may.how], 'exp');
+        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', summons: 'Guard: "A summons from the guard. Go on up, you are expected."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the shrine, young one."' }[may.how], 'exp');
       }
       return;
     }
@@ -5707,9 +5707,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = heading + Math.PI;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), away: () => Math.hypot(m.x - pos.x, m.z - pos.z) };
     },
-    // a master's sparring bout (data/mentors.mjs): the master steps off their mat and their bout self
+    // a master's sparring bout (data/mentors.mjs): the master steps off their post and their bout self
     // fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it
-    // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the mat
+    // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the post
     spar(npc, level, { hp = 1, hit = 1, race, onStrike, onYield }) {
       const city = builtCities().find((q) => q.built.npcs.includes(npc));
       if (!city || inside || depth) return null;

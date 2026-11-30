@@ -1,8 +1,9 @@
-// The masters who teach secret techniques, on screen (rules in data/mentors.mjs):
-//   - talking to a master: who they are, the technique they teach, and whether they will spar
+// The knights who teach secret techniques, on screen (rules in data/mentors.mjs):
+//   - talking to one: a soldier on duty who gives nothing away, until their secret quest is yours;
+//     then the tasks they set, the technique they teach, and whether they will spar
 //   - the sparring bout: your bout HP and theirs across the top, the time left, and Give up
 //   - the end: their technique is yours (won), or they send you off to train (lost)
-import { MENTOR, BOUT, BOUT_MS, BOUT_REACH, boutLevel, mentorAnswer, mentorLevel } from './data/mentors.mjs';
+import { MENTOR, BOUT, BOUT_MS, BOUT_REACH, KNIGHT_QUESTS, boutLevel, mentorAnswer, knightTitle, masterTitle, questTrials } from './data/mentors.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { fitsElement } from './data/elements.mjs';
 import { what, rankTag } from './skillsui.js';
@@ -25,7 +26,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
   const bar = (name, hp, max, side) => `<div class="arena-side ${side}"><b>${esc(name)}</b><span class="arena-bar"><i style="width:${Math.max(0, Math.min(100, (100 * hp) / Math.max(1, max)))}%"></i></span><small>${Math.max(0, Math.round(hp))} / ${Math.round(max)}</small></div>`;
   function tick() {
     if (!bout) return;
-    if (bout.handle.dist() > BOUT_REACH) { end(null, `You walked away from the bout. ${bout.m.name} steps back onto the mat.`); return; }
+    if (bout.handle.dist() > BOUT_REACH) { end(null, `You walked away from the bout. ${bout.m.name} goes back to their post.`); return; }
     if (Date.now() > bout.ends) { end(false, `Time is up. ${bout.m.name}: "Not bad, but not enough. Train, then come back."`); return; }
     const g = bout.handle.hp();
     const html = `${bar('You', bout.hp, bout.max, 'me')}<div class="arena-mid"><b>Sparring</b><small>${mmss(bout.ends - Date.now())}</small><button type="button" class="link-button" data-mentor-quit>Give up</button></div>${bar(bout.m.name, g.hp, g.max, 'foe')}`;
@@ -49,7 +50,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
     closePanel();
     hud.classList.remove('hidden');
     tick();
-    say(`${m.name} steps off the mat: the bout begins!`, 'note');
+    say(`${m.name} steps forward: the bout begins!`, 'note');
   }
   // won: true, lost: false, called off: null
   function end(won, text) {
@@ -71,22 +72,26 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
   function render(el) {
     const m = talk && MENTOR[talk.mentor];
     if (!m) { el.innerHTML = ''; return; }
-    const sk = SKILLS[m.teaches], a = answer(m);
+    const sk = SKILLS[m.teaches], a = answer(m), c = game.character;
+    // (until their quest is yours they are only a soldier on duty: nothing of the technique shows)
+    const quest = a.secret ? '' : `
+        ${a.done ? '' : `<h3 class="bag-sub">Secret quest: ${esc(KNIGHT_QUESTS[m.teaches].name)}</h3>
+        <ul class="knight-tasks">${questTrials(c, m.teaches).map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.text)} <b>${t.have} / ${t.need}</b></li>`).join('')}</ul>`}
+        <h3 class="bag-sub">The secret technique</h3>
+        <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)} <em class="forged-tag sk-secret">🥋 secret</em>${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span></div>
+        ${a.done ? '' : `<p class="bag-hint">The bout: ${esc(m.name)} fights at level ${boutLevel(m, c.level)}, far tougher than a monster of that level. Their blows only come off your bout HP, never your own HP. Beat them within ${BOUT_MS / 60000} minutes and stay within ${BOUT_REACH} m of their post.</p>`}
+        ${a.ok ? '<button type="button" class="gold-button" data-mentor-spar>Ask for a sparring bout</button>' : ''}`;
     el.innerHTML = `
       <div class="status-window mentor-window" role="dialog" aria-label="${esc(m.name)}">
         <button type="button" class="sw-close" data-close aria-label="Close">×</button>
         <h2>${esc(m.name)}</h2>
-        <p class="bag-hint">${esc(m.title)}</p>
-        <p class="mentor-line">"${esc(a.line)}"</p>
-        <h3 class="bag-sub">The secret technique</h3>
-        <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)} <em class="forged-tag sk-secret">🥋 secret</em>${rankTag(sk.rank)}</b><small>${what(sk, game.character)}</small></span></div>
-        ${a.done ? '' : `<p class="bag-hint">The bout: ${esc(m.name)} fights at level ${boutLevel(m, game.character.level)}, far tougher than a monster of that level. Their blows only come off your bout HP, never your own HP. Beat them within ${BOUT_MS / 60000} minutes and stay near the mat. You must be level ${mentorLevel(m)} to ask.</p>`}
-        ${a.ok ? '<button type="button" class="gold-button" data-mentor-spar>Ask for a sparring bout</button>' : ''}
+        <p class="bag-hint">${esc(knightTitle(m))}${a.secret ? '' : ` · ${esc(masterTitle(m))}`}</p>
+        <p class="mentor-line">"${esc(a.line)}"</p>${quest}
       </div>`;
   }
   const onClick = (e) => {
     if (e.target.closest('[data-mentor-spar]')) spar();
-    else if (e.target.closest('[data-mentor-quit]')) end(null, `You bow out of the bout. ${bout?.m.name || 'The master'} nods and steps back onto the mat.`);
+    else if (e.target.closest('[data-mentor-quit]')) end(null, `You bow out of the bout. ${bout?.m.name || 'The master'} nods and goes back to their post.`);
   };
   overlay.addEventListener('click', onClick);
   hud.addEventListener('click', onClick);
