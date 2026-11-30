@@ -144,6 +144,9 @@ export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
   return { ok: true, reward: how === 'sell' ? chartReward(w) : 0, chart };
 }
 
+// The islands `me` claimed, as [{ id, name }]: each has its own name, and all of them are one nation
+export const islesOf = (charts, me) => Object.entries(charts || {}).filter(([id, c]) => c.owner && c.owner.toLowerCase() === String(me).toLowerCase() && wildLand(id)?.kind === 'island').map(([id, c]) => ({ id, name: c.name }));
+
 // ---------- land on the uncharted lands ----------
 // Why a plot on an uncharted land can't be taken by `me`, or null if it can
 export function isleLandWhyNot(isle, charts, me) {

@@ -58,7 +58,7 @@ import { renderGroups } from './groupsui.js';
 import { guildHall } from './guildhallui.js';
 import { maker, makerClick, startDraft } from './badgemaker.js';
 import { renderNations, nationRequest } from './nationui.js';
-import { CHANGE_FEE } from './data/nations.mjs';
+import { CHANGE_FEE, CAPITAL_FEE } from './data/nations.mjs';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
@@ -320,7 +320,7 @@ function startGame(character) {
         game.setCoins(r.coins);
         const w = wildLand(isle), called = r.charts[isle].name;
         return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
-          : w.kind === 'island' ? `${called} is your nation. Land on it is free for you: stand on it, open the land grid and take what you need.`
+          : w.kind === 'island' ? `${called} is yours, part of the nation you rule (found one in the Party, Guild and Nation window if you have none yet). Land on it is free for you: stand on it, open the land grid and take what you need.`
           : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
       },
     },
@@ -1713,7 +1713,7 @@ function startGame(character) {
     if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
     if ((v = t('data-nation-op')) != null) {
       const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
-      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
+      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.office ? `Moving the capital to this castle costs ${money(CAPITAL_FEE)}. Go ahead?` : 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
       if (sure && !confirm(sure)) return;
       ui.nationBusy = true; drawPanel();
       (async () => {
