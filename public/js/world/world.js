@@ -3593,11 +3593,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- input ----------
   const NO_STICKS = { lx: 0, ly: 0, rx: 0, ry: 0 };
   const keys = new Set();
-  // Auto-walk: tap forward (W or ↑) twice quickly and you keep walking on your own; tap forward
-  // or back again to stop
+  // Auto-walk: tap forward twice quickly (W, ↑, or the touch / pad stick pushed forward twice) and
+  // you keep walking on your own; tap forward or back again to stop. In Controls → Sensitivity the
+  // double tap can roll forward instead, or do nothing.
   let autoWalk = false, lastForward = 0;
-  // forward tapped (a key, or the touch / pad stick pushed forward): stops auto-walk; twice quickly
-  // starts auto-walk or rolls forward, as chosen in Controls → Sensitivity
   function forwardTap() {
     const now = performance.now();
     if (autoWalk) { autoWalk = false; lastForward = 0; say('Auto-walk off', 'note'); return; }
