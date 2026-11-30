@@ -8,6 +8,7 @@
 // Like a monster attack, each game has its own band and soldiers; a player who never goes near sees
 // only the news.
 import * as THREE from 'three';
+import { now as clockNow } from '../data/clock.mjs';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
@@ -82,7 +83,7 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
 
   // `marching`: the Gates whose breaks are on the march now (world/rifts.js marching())
   function tick(dt, t, marching) {
-    const now = Date.now(), me = getPos(), here = inWorld();
+    const now = clockNow(), me = getPos(), here = inWorld();
     if ((checkT -= dt) <= 0) {
       checkT = 1;
       for (const g of marching) {

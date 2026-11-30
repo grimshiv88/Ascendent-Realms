@@ -1,7 +1,7 @@
 // A pillar of light up to the sky over each place you marked on the world map (mapview.js), in the
 // mark's colour, so you can see from far away where to go. It grows wider with distance so it never
-// thins to nothing, and over it floats the mark's name and how far you are from it, the same size on
-// screen near or far. Only you see your own marks.
+// thins to nothing, and at its top (as far up as you can see it) floats the mark's name and how far
+// you are from it, small and the same size on screen near or far. Only you see your own marks.
 import * as THREE from 'three';
 import { surfaceAt } from '../data/world-layout.mjs';
 
@@ -35,6 +35,25 @@ function labelSprite(name, colour) {
   return s;
 }
 
+// The top of a beam as you see it: the beam's real top, or, if that is off the top of the screen,
+// the highest point of it still a little inside the screen (Mohammed, 2026-11-30: the label sat
+// big in the middle of the beam; it goes small, at the top). Found by halving, a few steps a frame.
+const _v = new THREE.Vector3();
+const VIEW_TOP = 0.78; // (as high up the screen as the label goes: 1 is the very top edge)
+function inViewAt(cam, x, y, z) {
+  _v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+  if (_v.z >= -0.1) return false; // (behind you)
+  _v.applyMatrix4(cam.projectionMatrix);
+  return _v.y <= VIEW_TOP;
+}
+function topInView(cam, x, z, base) {
+  let lo = base + 3, hi = base + HEIGHT;
+  if (inViewAt(cam, x, hi, z)) return hi;
+  if (!inViewAt(cam, x, lo, z)) return lo;
+  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (inViewAt(cam, x, mid, z)) lo = mid; else hi = mid; }
+  return lo;
+}
+
 // `hidden()`: true while you are indoors or underground, where the sky can't be seen
 // `me()`: where you are ({ x, z }), to measure how far each mark is
 export function createMarkBeams(scene, hidden = () => false, me = () => null) {
@@ -51,9 +70,12 @@ export function createMarkBeams(scene, hidden = () => false, me = () => null) {
     const at = surfaceAt(m.x, m.z);
     group.position.set(m.x, (Number.isFinite(at) ? at : 0) - 2, m.z);
     const glow = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-    const core = new THREE.MeshBasicMaterial({ color: colour.clone().lerp(new THREE.Color('#ffffff'), 0.2), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    // (the core is laid on, not added to the light behind it: added light vanishes against pale fog,
+    // mist or snow, and the mark could not be found in bad weather)
+    const core = new THREE.MeshBasicMaterial({ color: colour.clone().lerp(new THREE.Color('#ffffff'), 0.2), transparent: true, opacity: 0.55, depthWrite: false, fog: false, side: THREE.DoubleSide });
     const outer = new THREE.Mesh(geo, glow), inner = new THREE.Mesh(geo, core);
     outer.frustumCulled = inner.frustumCulled = false;
+    outer.renderOrder = inner.renderOrder = 8; // (after the weather's rain, snow and fog sheets)
     const sprite = labelSprite(m.name || 'Marked place', `#${colour.getHexString()}`);
     group.add(outer, inner, sprite);
     // every frame: wider the further you are (so it stays a few pixels wide), softly pulsing
@@ -66,15 +88,15 @@ export function createMarkBeams(scene, hidden = () => false, me = () => null) {
       inner.scale.set(w * 0.35, HEIGHT, w * 0.35);
       // (faded out rather than hidden, so this keeps running and brings it back)
       glow.opacity = far ? 0 : 0.3 + Math.sin(t * 2) * 0.06;
-      core.opacity = far ? 0 : 0.4 + Math.sin(t * 2 + 1) * 0.1;
+      core.opacity = far ? 0 : 0.6 + Math.sin(t * 2 + 1) * 0.1;
       // the label: a steady size on screen, a little way up the beam
       sprite.visible = !far;
       if (far) return;
       const p = me();
       sprite.userData.distance(markDistance(p ? Math.hypot(p.x - m.x, p.z - m.z) : d));
-      const k = Math.max(5, d * 0.4);
+      const k = Math.max(2.5, d * 0.16);
       sprite.scale.set(k, k * 0.3125, 1);
-      sprite.position.y = Math.min(HEIGHT * 0.8, 9 + d * 0.06) + Math.sin(t * 1.6) * 0.4;
+      sprite.position.y = topInView(cam, m.x, m.z, group.position.y) - group.position.y - k * 0.2;
     };
     return {
       group,
