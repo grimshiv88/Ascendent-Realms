@@ -44,13 +44,20 @@ test('the Head Office opens only inside the Emperor\'s whole castle, for a fee',
   const broken = castle(10, 10); broken.delete([...broken][40]);
   assert.match(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ keys: broken })).error, /Stand inside/);
   assert.equal(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ coins: 5 })).need, N.OFFICE_FEE);
-  for (const r of [0, 1, 2, 3]) assert.deepEqual(N.castleAround(castle(-30, 7, r), inside(-30, 7)), { x: -30, z: 7, r: N.castleAround(castle(-30, 7, r), inside(-30, 7)).r });
+  for (const r of [0, 1, 2, 3]) assert.deepEqual(N.castleAround(castle(-30, 7, r), inside(-30, 7)), { x: -30, z: 7, t: 'castle', s: 1, r: N.castleAround(castle(-30, 7, r), inside(-30, 7)).r });
   const r = N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx());
   assert.equal(r.delta, -N.OFFICE_FEE);
-  assert.deepEqual(n.seat, { x: 10, z: 10, r: 0 });
+  assert.deepEqual(n.seat, { x: 10, z: 10, r: 0, t: 'castle', s: 1 });
   // government work is done there in person, and stops if the castle comes down
   assert.match(N.act(s, 'Ada', { op: 'borders', nation: n.id, open: true }, ctx({ at: { x: 5000, z: 0 } })).error, /Go to the Head Office/);
   assert.match(N.act(s, 'Ada', { op: 'borders', nation: n.id, open: true }, ctx({ keys: broken })).error, /no longer stands/);
+  // a Great castle is a seat too, and seats saved before Great castles (no t) still stand
+  const great = new Set(placeBuilding('great_castle', 40, 40, 2).map(pieceKey));
+  const seat = N.castleAround(great, { x: 48 * CELL, z: 48 * CELL });
+  assert.equal(seat.t, 'great_castle');
+  assert.ok(N.seatStands(great, seat));
+  assert.deepEqual(N.seatCentre(seat), { x: 48 * CELL, z: 48 * CELL });
+  assert.ok(N.seatStands(castle(10, 10), { x: 10, z: 10, r: 0 }));
 });
 
 test('passports: asked for at the castle, approved by the Interior, never more than two', () => {

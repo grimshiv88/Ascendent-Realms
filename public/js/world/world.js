@@ -8,7 +8,7 @@ import { sharedNotices } from '../notices.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
-import { setLeanDetail } from './merge.js';
+import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
@@ -65,7 +65,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -82,7 +82,7 @@ import { money } from '../data/money.mjs';
 import { howOf, canHarvest, harvest } from './deaths.js';
 import { createHusbandry, BURN_EVERY, BURN_SHARE } from './husbandry.js';
 import { createOil } from './oil.js';
-import { createSailing } from './boats.js';
+import { createSailing, hullBlocks } from './boats.js';
 import { createHarbours } from './harbour.js';
 import { BOATS, berth, harbourNear } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
@@ -119,6 +119,9 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
 const SWIM = 0.45;  // share of walking speed while swimming
+const SWIM_BOB = 0.35; // how far above the floating height holding Jump lifts a swimmer
+const WADE_JUMP = 0.5; // how much lower a jump is from water up to the chest
+const SWIM_TIRE = 2.5, SWIM_TIRED = 0.65; // stamina a second while swimming along; your pace once it runs out
 const TURN = 9;     // how quickly you turn to face where you're going
 const STEER = 1.2;  // radians a second you curve while walking forward and pressing left or right
 const STEER_RUN = 0.9;
@@ -777,7 +780,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function stoneAt(x, z, y) {
     for (const q of castles) if (q.built?.blockAt(x, z, y, y + TALL)) return true;
     for (const q of holds) if (q.built?.blockAt?.(x, z, y, y + TALL)) return true;
-    return !!ascent?.built?.blockAt(x, z, y, y + TALL);
+    if (ascent?.built?.blockAt(x, z, y, y + TALL)) return true;
+    // a harbour's quay face, piers and jetty, and the hulls of boats (yours when you are not aboard
+    // her, those at a harbour's moorings, and other players')
+    if (harbours?.blockAt(x, z, y, y + TALL)) return true;
+    return hullAt(x, z, y);
+  }
+  function hullAt(x, z, y) {
+    const mine = sailing && !sailing.aboard ? sailing.hull() : null;
+    if (mine && hullBlocks(mine, x, z, y, y + TALL)) return true;
+    for (const b of harbours?.hulls() || []) if (hullBlocks(b, x, z, y, y + TALL)) return true;
+    return others.someBoat((b) => hullBlocks(b, x, z, y, y + TALL));
   }
   function ceilingOver(x, z, y) {
     let c = Infinity;
@@ -2510,7 +2523,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let sheathed = false;
   let sheathSaidAt = -10;
   const sayPutAway = () => { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('Weapons stay put away inside the city walls', 'note'); } };
-  function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed && !swimming; }); }
+  function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed; }); }
   function checkSheathed() {
     const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onFloor(pos.x, pos.z);
     if (now === sheathed) return;
@@ -2911,13 +2924,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (rollT >= 0) return; // (mid-roll)
     if (sheathed) { sayPutAway(); return; }
     faceLock();
-    if (swimming) { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('You can\'t fight while swimming. Get out of the water first', 'note'); } return; }
     const w = game?.weapon();
     // a bow needs an arrow for every shot
     if (w?.type === 'bow' && !game.has('arrow')) { cooldown = 0.6; say('No arrows. Buy a Bundle of 10 Arrows at a shop or market', 'hurt'); return; }
     comboStep = meleeNow() && comboStep < 3 && sinceSwing < COMBO_WINDOW ? comboStep + 1 : 1;
     const c = comboNow();
-    cooldown = (w || FIST).speed * c.time;
+    cooldown = (w || FIST).speed * c.time * (swimming ? WATER_FIGHT : 1); // (slower in the water)
     attackT = 0;
     swingDone = false;
     if (comboStep > 1) floatText(`${c.name}${comboStep === 3 ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH + 0.35, 0)), 'crit');
@@ -3380,7 +3392,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       share({ k: 'self', el: look, heal: sp.kind === 'heal' });
       c.sp = Math.max(0, c.sp - cost);
       game.touch('sp');
-      spellReady[sp.id] = clock.elapsedTime + sp.cd;
+      spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor(sp.kind === 'heal' ? { type: 'heal' } : { type: 'buff', stat: 'def' }), t: 0, dur: 0.8 };
       say(spellName(sp, c), 'exp');
       return;
@@ -3415,7 +3427,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       share({ k: 'spell', el: look, f: vec(from), t: to ? vec(to) : null });
       c.sp = Math.max(0, c.sp - cost);
       game.touch('sp');
-      spellReady[sp.id] = clock.elapsedTime + sp.cd;
+      spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor({ type: 'bolt' }), t: 0, dur: 0.6 };
       say(spellName(sp, c), 'exp');
       return;
@@ -4049,7 +4061,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you up. You hold your breath for BREATH seconds; after that the sea takes your health. Near an
   // underwater city's Pearl Lantern the water is full of air and you breathe freely.
   const BREATH = 60, DIVE_SPEED = 4, DEEP_BLUE = new THREE.Color('#0f4a66');
-  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0;
+  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0, bob = 0;
   const breathBar = document.createElement('div');
   breathBar.id = 'breath';
   breathBar.setAttribute('aria-hidden', 'true');
@@ -4063,7 +4075,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     breathBar.style.display = v < 0 ? 'none' : 'block';
     if (v >= 0) { breathBar.firstChild.style.width = `${v * 2}%`; breathBar.classList.toggle('low', v < 13); }
   }
-  let wasSwimming = false, weaponWet = false; // (the swim pose is showing; the weapon is hidden for it)
+  let wasSwimming = false; // (the swim pose is showing)
   const tmpS = {};
   const v3 = new THREE.Vector3();
 
@@ -4231,6 +4243,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // sprinting uses stamina; when it runs out you drop back to a run (tap Run twice again to sprint)
     sprinting = sprintOn && fz > 0.3 && !aloftNow && !riding?.riding && !swimming && !climbing && !slide && !feat;
     if (sprinting && !fight.useStamina(COST.sprint * dt, t)) { sprinting = sprintOn = false; }
+    // swimming tires you: moving through the water uses a little stamina, and with none left you swim slower
+    fight.setWet(swimming);
+    const swimPace = !swimming ? 1 : speedNow > 0.5 && !dead && !riding?.riding && !fight.useStamina(SWIM_TIRE * dt, t) ? SWIM_TIRED : 1;
     const amount = Math.min(1, Math.hypot(fx, fz));
     let target = 0;
     flyLift = 0;
@@ -4264,7 +4279,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (Math.abs(fz) > 0.05) {
         const h = aboutFace ? backHeading : heading; // turning round: walk the new way straight away
         move.set(Math.sin(h) * Math.sign(fz), 0, Math.cos(h) * Math.sign(fz));
-        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
       }
       if (!look) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
@@ -4292,7 +4307,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
     }
     if (sprinting) target *= SPRINT;
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
@@ -4406,7 +4421,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!dead && !riding?.riding) dive += ((flyDownHeld() || flyDown ? 1 : 0) - (held('jump') || riseFor > 0 ? 1 : 0)) * DIVE_SPEED * dt;
       dive = Math.max(0, Math.min(dive, floatAt - ground - 0.4)); // (no deeper than the sea bed)
       ground = floatAt - dive;
-    } else dive = 0;
+      // at the top, holding Jump bobs you up out of the water, chest high, as you kick (and climbs a bank)
+      const bobTo = dive === 0 && !dead && !riding?.riding && (held('jump') || riseFor > 0) ? SWIM_BOB + Math.sin(t * 9) * 0.08 : 0;
+      bob += (bobTo - bob) * Math.min(1, dt * 6);
+      ground += bob;
+    } else { dive = 0; bob = 0; }
     // holding your breath
     const under = dive > 1 && !dead;
     if (under && !seaCities.airAt(pos.x, pos.z) && !(game?.boostPct('breath') > 0)) {
@@ -4462,7 +4481,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
     else if ((jumpPress || jumpQueued) && !airborne && !atHelm && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
-    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
+    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) {
+      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9));
+      // standing in water you can still jump, only lower the deeper it is (half as high when it is nearly deep enough to swim)
+      if (water > ground + 0.15) velY *= 1 - WADE_JUMP * Math.min(1, (water - ground) / (bodyH * 0.7));
+      airborne = true; fallFrom = pos.y;
+    }
     jumpQueued = false; jumpPress = false;
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
@@ -4551,7 +4575,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         avatar.position.y -= bodyH * 0.12 * w;
       }
     }
-    if (swimming !== weaponWet) { weaponWet = swimming; showWeapon(); }
     // at the helm: sitting at the oars (your back to the bow, pulling with each stroke), or standing
     // with your hands on the tiller or the wheel
     const helm = sailing?.seat() || null;
@@ -4583,7 +4606,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Attacks
     cooldown = Math.max(0, cooldown - dt);
     if (attackT >= 0) {
-      const dur = Math.max(0.25, (game?.weapon() || FIST).speed * 0.8) * comboNow().time;
+      const dur = Math.max(0.25, (game?.weapon() || FIST).speed * 0.8) * comboNow().time * (swimming ? WATER_FIGHT : 1);
       attackT += dt;
       const k = attackT / dur;
       poseAttack(rig, Math.min(1, k), !!game?.weapon());
@@ -4959,13 +4982,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const sig = JSON.stringify(p.pieces) + p.pieces.filter((q) => q.u && q.u > now).length;
       const old = structures.get(k);
       if (old?.sig === sig) continue;
-      if (old) { scene.remove(old.group); colliders.remove(old.solid); }
+      if (old) { scene.remove(old.group); colliders.remove(old.solid); for (const g of old.own) g.dispose(); }
       const group = buildPieces(p.pieces, () => p.flat, { now });
       const solid = pieceColliders(p.pieces, () => p.flat);
-      addCamBlocks(group); scene.add(group); colliders.add(solid);
-      structures.set(k, { group, solid, sig });
+      // joined into one mesh per material (a city wall is thousands of pieces), with its corners
+      // kept near the plot so they stay sharp far from the middle of the world
+      for (const c of group.children) { c.position.x -= p.ix * PLOT; c.position.z -= p.iz * PLOT; }
+      group.position.set(p.ix * PLOT, 0, p.iz * PLOT);
+      const shared = new Set();
+      group.traverse((o) => { if (o.isMesh) shared.add(o.geometry); });
+      mergeStill(group); scene.add(group); colliders.add(solid);
+      const own = [];
+      group.traverse((o) => { if (o.isMesh && !shared.has(o.geometry)) own.push(o.geometry); });
+      structures.set(k, { group, solid, sig, own });
     }
-    for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); structures.delete(k); }
+    for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); for (const g of old.own) g.dispose(); structures.delete(k); }
     // the tops of foundations and floors, cell by cell, to walk on
     solidTops.clear();
     for (const p of list) {
@@ -5606,10 +5637,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // where you are, as saved
     here: () => here(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
+    landRulesChanged() { plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
-      // a plot redraws when it is cleared or flattened
-      prepared = new Set(list.filter((p) => Number.isFinite(p.flat) || p.cleared).map((p) => `${p.ix},${p.iz}${Number.isFinite(p.flat) ? `,${p.flat}` : ''}`));
+      // a plot redraws when it is cleared, flattened, or dug
+      prepared = new Set(list.filter((p) => Number.isFinite(p.flat) || p.cleared || p.dig).map((p) => `${p.ix},${p.iz}${Number.isFinite(p.flat) ? `,${p.flat}` : ''}${p.dig ? `,${JSON.stringify(p.dig)}` : ''}`));
       setPreparedPlots(list);
       // (only the ground on and around those plots is mended, a little each frame: see land.js)
       const mend = new Set([...prepared].filter((k) => !before.has(k)).concat([...before].filter((k) => !prepared.has(k))).map((k) => k.split(',').slice(0, 2).join(',')));

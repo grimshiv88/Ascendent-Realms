@@ -724,7 +724,21 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .bag-detail p { margin: 0 0 6px; font: 0.85rem Georgia, serif; color: #e8dcc0; letter-spacing: 0; }
 .bag-detail .bag-stat { font-family: 'Oswald', sans-serif; color: #8fd8ff; }
 .bag-big { font-size: 2.6rem; line-height: 1; }
-.bag-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+.bag-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+/* a quieter gold button: outlined, for the second choice beside a gold one */
+.gold-button.ghost { background: transparent; color: #f2c95e; border-color: rgba(242, 181, 30, 0.6); box-shadow: none; }
+.gold-button.ghost:hover { background: rgba(242, 181, 30, 0.12); box-shadow: none; }
+/* gear in the Bag and the pop-up: tags, then its numbers as rows, then notes */
+.bag-detail { --rank: #4a3608; }
+.bag-detail > .bag-big { border: 1px solid var(--rank); border-radius: 6px; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rank) 25%, transparent), transparent 70%); }
+.bag-detail-main { flex: 1; min-width: 0; }
+.gear-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.gear-tags .rank-tag, .gear-tags .cat-tag { margin: 0; font: 600 0.74rem/1.5 'Oswald', sans-serif; }
+.gear-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin: 0 0 8px; }
+.gear-stats div { padding: 5px 8px; border: 1px solid rgba(143, 216, 255, 0.22); border-radius: 4px; background: rgba(143, 216, 255, 0.05); }
+.gear-stats dt { font: 600 0.68rem 'Oswald', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #7fa8c4; }
+.gear-stats dd { margin: 1px 0 0; font: 500 0.92rem/1.25 'Oswald', sans-serif; color: #cfeeff; }
+.gear-notes { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; font: 0.84rem/1.35 'Oswald', sans-serif; color: #8fd8ff; letter-spacing: 0.02em; }
 .bag-sub { margin: 18px 0 8px; padding-top: 10px; border-top: 1px solid #4a3608; font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; color: #f2b51e; }
 @media (max-width: 720px) {
   .bag-layout { grid-template-columns: 1fr; }
@@ -873,6 +887,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sys-button:hover:not(:disabled) { background: rgba(61, 155, 255, 0.4); }
 .sys-button:disabled { color: #ff8a94; border-color: rgba(255, 74, 90, 0.5); box-shadow: none; background: none; cursor: not-allowed; text-shadow: none; }
 .sys-button.ghost { box-shadow: none; }
+.sys-button[aria-pressed="true"] { background: rgba(61, 155, 255, 0.55); box-shadow: 0 0 10px rgba(61, 155, 255, 0.8); }
 .sys-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; margin-bottom: 5px; border: 1px solid rgba(61, 155, 255, 0.25); background: rgba(10, 20, 40, 0.5); }
 .sys-mini { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; font-size: 1.5rem; }
 .sys-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -1031,7 +1046,23 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260p
 .rk-name, .rk-level { display: grid; color: #fff3cf; }
 .rk-level { text-align: right; font-weight: 600; }
 .rankings small { font: 0.8rem Georgia, serif; color: #b9ab8a; }
-.sys-sell-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+/* the Shop's Sell list: cards like the buy cards, a rank-coloured frame round the picture, buttons lined up below */
+.sell-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; color: var(--sys-dim); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.sell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.sys-card.sell-card { --rank: rgba(61, 155, 255, 0.5); display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 8px 12px; cursor: pointer; }
+.sell-pic { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--rank); background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rank) 30%, transparent), transparent 70%); box-shadow: inset 0 0 10px color-mix(in srgb, var(--rank) 35%, transparent); }
+.sell-pic .item-pic { position: absolute; inset: 4px; }
+.sell-pic .sys-emoji { font-size: 1.9rem; }
+.sell-n { position: absolute; right: -7px; bottom: -7px; padding: 1px 5px; border: 1px solid var(--sys-hi); background: #050b16; font: 600 0.72rem/1.2 'Oswald', sans-serif; color: #fff; letter-spacing: 0.04em; }
+.sell-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sys-card.sell-card b { font-size: 1rem; line-height: 1.2; overflow-wrap: anywhere; }
+.sys-card.sell-card small { min-height: 0; font-size: 0.76rem; line-height: 1.3; }
+.sell-rank { color: var(--rank); }
+.sell-each { margin-top: 2px; }
+.sell-btns { grid-column: 1 / -1; display: grid; gap: 6px; }
+.sell-btns .sys-button { padding: 5px 8px; }
+.sell-sort .sk-chip { border-color: rgba(61, 155, 255, 0.5); background: #050b16; color: #cfe4ff; font-family: 'Oswald', sans-serif; letter-spacing: 0.06em; }
+.sell-sort .sk-chip.on { background: linear-gradient(180deg, #7fc1ff, #2f7fd6); color: #04101f; border-color: #7fc1ff; }
 
 /* Skill bar: bottom middle, on desktop and on touch screens */
 #skill-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; z-index: 2; }
@@ -1413,11 +1444,27 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .sk-btn.sk-beast { border-color: #5fd08a; background: radial-gradient(circle at 40% 35%, #143a22, #051208); box-shadow: 0 0 10px rgba(95, 208, 138, 0.45); }
 .sk-btn.sk-off { filter: grayscale(1) brightness(0.5); }
 .sk-row.sk-off { opacity: 0.55; }
-.gear-skills { margin-top: 10px; padding: 8px 10px; border: 1px solid rgba(242, 181, 30, 0.35); border-radius: 8px; }
-.gear-skills ul { margin: 6px 0; padding-left: 18px; }
-.gear-skills li { margin: 3px 0; }
-.gear-skills .gear-stones { list-style: none; padding-left: 0; }
-.gear-skills .gear-stones li { margin: 8px 0; }
+/* the skills set into a piece of gear: one row per slot (icon, name and what it does, a button on the right) */
+.gear-skills { margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(242, 181, 30, 0.3); border-radius: 6px; background: rgba(242, 181, 30, 0.03); }
+.gear-skills h4, .gear-skills h5 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 600 0.95rem 'Oswald', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #f2c95e; }
+.gear-skills h4 span { font-size: 0.8rem; color: #b9ab8a; letter-spacing: 0.04em; }
+.gear-skills h5 { margin-top: 12px; font-size: 0.82rem; color: #d8c48a; }
+.gs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gs-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 8px; border: 1px solid rgba(242, 181, 30, 0.2); border-radius: 4px; background: rgba(0, 0, 0, 0.3); }
+.gs-icon { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid rgba(242, 181, 30, 0.35); border-radius: 4px; font-size: 1.1rem; }
+.gs-body { min-width: 0; }
+.gs-body b { font: 600 0.95rem 'Oswald', sans-serif; color: #f2b51e; letter-spacing: 0.03em; }
+.gs-row .gold-button.small { align-self: center; padding: 5px 12px; font-size: 0.75rem; }
+@media (max-width: 520px) {
+  .bag-detail { flex-direction: column; }
+  .bag-detail > .bag-big { width: 72px; height: 72px; }
+  .gear-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gs-row { grid-template-columns: 34px minmax(0, 1fr); }
+  .gs-row .gold-button.small { grid-column: 2; justify-self: start; }
+}
+.gs-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px dashed rgba(242, 181, 30, 0.25); border-radius: 4px; }
+.gs-pip { display: grid; place-items: center; width: 24px; height: 24px; border: 1px dashed rgba(242, 181, 30, 0.35); border-radius: 4px; color: #6f6550; font-size: 0.8rem; }
+.gs-empty > span:last-child { margin-left: 4px; font: italic 0.85rem Georgia, serif; color: #8a7f68; }
 .gear-skill-text { display: block; margin-top: 2px; font-size: 0.85rem; color: #b9ab8a; line-height: 1.35; }
 .gear-skill:has([data-desc]) { cursor: pointer; }
 .gear-skill .sk-desc { font-size: 0.9rem; }
@@ -2219,3 +2266,9 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
   .compass-bar { top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(12px, env(safe-area-inset-left)); transform: none; width: calc(100% - 175px); min-width: 0; height: 36px; }
   #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 0; }
 }
+
+/* how far a player is toward founding a nation (Party, Guild and Nation window) */
+.nation-needs { margin: 4px 0 8px 18px; padding: 0; }
+.nation-needs li { margin-bottom: 6px; }
+.nation-meter { display: block; height: 8px; margin-top: 4px; max-width: 320px; background: rgba(255, 255, 255, 0.12); border-radius: 4px; overflow: hidden; }
+.nation-meter i { display: block; height: 100%; background: linear-gradient(90deg, #c9a13b, #ffd76a); }

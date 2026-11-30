@@ -229,6 +229,8 @@ export function breakChance(share, level = 1, s = {}) {
 // stamina pool, so you hold on longer (up to 4x as long). More Agility and Strength: you climb faster
 // (up to 2.5x the starting pace). New ~8 s and 0.9 m/s; Lv100 ~13 s and 1.2 m/s; capped from ~Lv400.
 export const CLIMB_COST = 14, CLIMB_PACE = 0.9;
+// Fighting in deep water works, only slower: blows, skills and spells take this much longer
+export const WATER_FIGHT = 1.4;
 export const climbCost = (s = {}) => CLIMB_COST / Math.min(4, 1 + (s.sta || 0) / 100);
 export const climbSpeed = (s = {}) => CLIMB_PACE * (1 + Math.min(1.5, (s.agi || 0) * 0.002 + (s.str || 0) * 0.0015));
 

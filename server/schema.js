@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS lands (
   bought_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (ix, iz)
 );
+-- ground dug out on a plot (data/dig.mjs): { "i,j": metres }
+ALTER TABLE lands ADD COLUMN IF NOT EXISTS dig TEXT;
 CREATE TABLE IF NOT EXISTS cave_owners (
   cave       TEXT PRIMARY KEY,
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
