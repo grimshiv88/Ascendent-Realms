@@ -35,6 +35,10 @@ export const ITEMS = {
   chandelier: { name: 'Chandelier', icon: '💡', kind: 'furniture', price: 800, text: 'Crystal and candles, hung high.' },
   tapestry: { name: 'Tapestry', icon: '🖼️', kind: 'furniture', price: 500, text: 'A woven scene of the realm\'s old wars.' },
   gilded_mirror: { name: 'Gilded Mirror', icon: '🪞', kind: 'furniture', price: 600, text: 'A tall mirror in a gold frame.' },
+  // storage chests (data/chests.mjs): set one down on your own land and keep things in it
+  wood_chest: { name: 'Wooden Chest', icon: '📦', kind: 'furniture', chest: 20, price: 60, text: 'A plain pine chest with a lid and a latch: 20 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
+  iron_chest: { name: 'Iron-bound Chest', icon: '🧰', kind: 'furniture', chest: 40, price: 120, text: 'Oak bound with iron bands and a stout lock: 40 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
+  strongbox: { name: 'Great Strongbox', icon: '🗄️', kind: 'furniture', chest: 80, price: 200, text: 'A great iron-plated box that takes two to lift: 80 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
   grand_wardrobe: { name: 'Grand Wardrobe', icon: '🚪', kind: 'furniture', price: 1000, text: 'Dark wood inlaid with silver.' },
 
   berries: { name: 'Wild Berries', icon: '🫐', kind: 'food', heal: 15, price: 3, text: 'Sweet berries from a bush. Restores 15 HP.' },
@@ -494,6 +498,8 @@ export const SHOP = [
   ['hay', 1], ['grain', 1], ['oats', 1], ['carrot', 1], ['apple', 1], ['sugar_cube', 1], ['feed_sack', 1],
   // bag upgrades (the Traveller's Pack only turns up now and then: see shopStock)
   ['bag_pouch', 1], ['bag_pack', 1],
+  // storage chests to set down on your own land (data/chests.mjs)
+  ['wood_chest', 1], ['iron_chest', 5], ['strongbox', 15],
 ];
 
 // The Dark Market: the monster players' shop (food and potions as in the Shop, all halal; the gear is monster gear)
@@ -670,9 +676,9 @@ Object.assign(MARKETS, {
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
   city_food: { bot: true, name: 'The Olive Tree', text: 'Halal meals that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },
-  furniture_dump: { bot: true, name: 'Junk Dealer', text: 'Second-hand furniture, cheap and a little broken.', items: ['straw_bed', 'crate_table', 'stool', 'rag_rug', 'candle_stub'] },
-  furniture_common: { bot: true, name: 'Oak & Hearth Furniture', text: 'Good plain furniture for a family home.', items: ['wooden_bed', 'oak_table', 'chair', 'wardrobe', 'wool_rug', 'oil_lamp', 'bookshelf', 'potted_plant'] },
-  furniture_noble: { bot: true, name: 'The Gilded Room', text: 'The finest furniture in the realm, for noble houses.', items: ['canopy_bed', 'marble_table', 'velvet_chair', 'chandelier', 'tapestry', 'gilded_mirror', 'grand_wardrobe'] },
+  furniture_dump: { bot: true, name: 'Junk Dealer', text: 'Second-hand furniture, cheap and a little broken.', items: ['straw_bed', 'crate_table', 'stool', 'rag_rug', 'candle_stub', 'wood_chest'] },
+  furniture_common: { bot: true, name: 'Oak & Hearth Furniture', text: 'Good plain furniture for a family home.', items: ['wooden_bed', 'oak_table', 'chair', 'wardrobe', 'wool_rug', 'oil_lamp', 'bookshelf', 'potted_plant', 'wood_chest', 'iron_chest'] },
+  furniture_noble: { bot: true, name: 'The Gilded Room', text: 'The finest furniture in the realm, for noble houses.', items: ['canopy_bed', 'marble_table', 'velvet_chair', 'chandelier', 'tapestry', 'gilded_mirror', 'grand_wardrobe', 'iron_chest', 'strongbox'] },
   // the market stalls in the great cities' markets (on the main roads of the Common Quarter and the Dump)
   stall_bread: { bot: true, name: 'Baker', text: 'Fresh bread and sweet cakes, baked this morning.', items: ['bread', 'honey_cake', 'date_bowl'] },
   stall_greens: { bot: true, name: 'Fruit & Veg', text: 'Fruit and vegetables from the farms outside the walls.', items: ['apple', 'carrot', 'cabbage', 'lettuce', 'turnip', 'onion', 'potato', 'pumpkin'] },

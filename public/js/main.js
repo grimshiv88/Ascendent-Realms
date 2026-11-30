@@ -11,6 +11,7 @@ import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
 import * as api from './api.js';
+import { chestWindow } from './chestui.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
@@ -733,6 +734,8 @@ function startGame(character) {
 
   // Land: L shows the grid of plots around you; tap one to see it in the Land window
   // everyone's plots go to the world; yours are kept for the map
+  // storage chests on your own land (chestui.js)
+  const chestsUi = () => chestWindow({ game, popup: showItemPop, say: showArea, setLands });
   // A display stand (anyone's): see what's on it; at your own, a Blacksmith puts their work on it
   // or takes it back
   function showStand(st, message = '') {
@@ -1927,6 +1930,7 @@ function startGame(character) {
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(true); return; }
+    if ((v = t('data-chest-place')) != null) { closePanel(); if (world) chestsUi().place(v, world.cellHere()); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok' && overlay.dataset.panel !== 'pets') closePanel(); else drawPanel(); return; }
@@ -2411,6 +2415,7 @@ function startGame(character) {
       if (type === 'outdoors') $('minimap').classList.remove('hidden');
       if (type === 'castle') { ui.roomsCastle = true; ui.roomPick = null; ui.roomMsg = ''; loadRooms(); openPanel('rooms'); }
       if (type === 'stand') showStand(data);
+      if (type === 'storechest') chestsUi().open(data);
       if (type === 'anvil') {
         // your own anvil: the Blacksmith window, with the workshop pieces to forge too (Blacksmiths only)
         openPanel('smith');

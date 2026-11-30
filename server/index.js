@@ -5,6 +5,7 @@ const express = require('express');
 const auth = require('./auth');
 const characters = require('./characters');
 const land = require('./land');
+const chests = require('./chests');
 const charts = require('./charts');
 const kings = require('./kings');
 const cults = require('./cults');
@@ -184,6 +185,12 @@ for (const [route, fn] of [['buy', land.buy], ['zone', land.zone], ['rent', land
     res.status(result.error ? 400 : 200).json(result);
   });
 }
+
+// storage chests on your own land (server/chests.js)
+app.post('/api/chest', requireAccount, async (req, res) => {
+  const result = await chests.act(req.account.id, req.body || {});
+  res.status(result.error ? 400 : 200).json(result);
+});
 
 app.get('/api/kings', requireAccount, async (req, res) => res.json(await kings.list()));
 app.post('/api/kings/slain', requireAccount, async (req, res) => {

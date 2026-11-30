@@ -23,6 +23,9 @@ export const MATS = {
   coals: new THREE.MeshStandardMaterial({ color: '#ff6a18', emissive: '#ff4a08', emissiveIntensity: 2 }),
   flame: new THREE.MeshStandardMaterial({ color: '#ffb040', emissive: '#ff8a18', emissiveIntensity: 2.2, transparent: true, opacity: 0.85 }),
   bulb: new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#fff0b0', emissiveIntensity: 3 }),
+  pine: mat('#a47a48'),
+  oak: mat('#5a3c22'),
+  brass: mat('#b8913a', { metalness: 0.7, roughness: 0.35 }),
   crystal: new THREE.MeshStandardMaterial({ color: '#7fd8ff', emissive: '#3fb0ff', emissiveIntensity: 1.2, roughness: 0.2, transparent: true, opacity: 0.9 }),
 };
 const STONE = { plaster: MATS.keep, timber: MATS.keepTrim, roof: MATS.slate, floor: MATS.keepTrim, stone: MATS.keep };
@@ -196,6 +199,18 @@ function drawPiece(g, p, y0, look, stone) {
       }
       break;
     }
+    case 'wood_chest': case 'iron_chest': case 'strongbox': {
+      // a storage chest: its box, a lid a little wider, bands across it and a lock at the front
+      const cx = X + CELL / 2, cz = Z + CELL / 2;
+      const [w, h, d] = p.t === 'strongbox' ? [1.5, 0.85, 0.9] : p.t === 'iron_chest' ? [1.2, 0.7, 0.7] : [1.0, 0.6, 0.6];
+      const wood = look || (p.t === 'wood_chest' ? MATS.pine : MATS.oak), metal = look || MATS.iron;
+      block(g, p.t === 'strongbox' ? metal : wood, cx, y0 + h * 0.4, cz, w, h * 0.8, d);
+      block(g, p.t === 'strongbox' ? metal : wood, cx, y0 + h * 0.9, cz, w + 0.06, h * 0.2, d + 0.06);
+      const bands = p.t === 'wood_chest' ? [] : p.t === 'iron_chest' ? [-w * 0.32, w * 0.32] : [-w * 0.4, 0, w * 0.4];
+      for (const dx of bands) block(g, p.t === 'strongbox' ? look || MATS.keepTrim : metal, cx + dx, y0 + h / 2, cz, 0.07, h + 0.02, d + 0.08);
+      block(g, look || MATS.brass, cx, y0 + h * 0.72, cz + d / 2 + 0.03, 0.16, 0.2, 0.04);
+      break;
+    }
     default:
   }
 }
@@ -231,6 +246,7 @@ export function pieceColliders(pieces, flatOf) {
     } else if (p.t === 'lantern' || p.t === 'electric_lamp') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.2, kind: 'wall', built: true, height: STOREY, y });
     else if (p.t === 'pillar') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.4, kind: 'wall', built: true, height: STOREY, y });
     else if (p.t === 'wall_tower') out.push({ x: p.x * CELL, z: p.z * CELL, r: 1.2, kind: 'wall', built: true, height: STOREY, y });
+    else if (PIECES[p.t].chest) out.push({ x: (p.x + 0.5) * CELL, z: (p.z + 0.5) * CELL, r: p.t === 'strongbox' ? 0.75 : 0.55, kind: 'wall', built: true, height: 0.9, y });
     else if (p.t === 'anvil' || p.t === 'stand' || p.t === 'spawn') out.push({ x: (p.x + 0.5) * CELL, z: (p.z + 0.5) * CELL, r: p.t === 'stand' ? 0.6 : 0.9, kind: 'wall', built: true, height: 1.2, y });
   }
   return out;
