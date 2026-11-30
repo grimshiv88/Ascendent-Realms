@@ -4,7 +4,7 @@ import { h, fill, act, number, ago, dayAndClock } from '../dom.js';
 import { api, session } from '../api.js';
 import { accountPage } from './gate.js';
 import { address } from '../app.js';
-import { ITEMS, evolvedName, stacksOf, bagSpaces } from '../../../js/data/items.mjs';
+import { ITEMS, evolvedName, stacksOf, bagSpaces, categoryOf, rankOf, RANKS } from '../../../js/data/items.mjs';
 import { qualityName } from '../../../js/data/forging.mjs';
 import { moneyWords, GOLD, SILVER } from '../../../js/data/money.mjs';
 import { MAX_ITEMS } from '../../../js/data/trade.mjs';
@@ -22,6 +22,21 @@ export function outcome(o) {
   if (o.state === 'cancelled') return o.mine ? `You took back your offer to ${o.with}` : `${o.with} took back an offer`;
   return o.mine ? `Your offer to ${o.with} fell through` : `${o.with}'s offer fell through`;
 }
+
+// How the bag is laid out: A to Z (the default), in groups by type, or dearest first. Kept in this browser.
+const SORTS = [['name', 'A to Z'], ['type', 'By type'], ['value', 'Most valuable']];
+const SORT_KEY = 'codex-bag-sort';
+let sortBy = (() => { try { const v = localStorage.getItem(SORT_KEY); return SORTS.some(([k]) => k === v) ? v : 'name'; } catch { return 'name'; } })();
+// the order the type groups come in
+const CAT_ORDER = ['Weapon', 'Armour', 'Potion', 'Food & drink', 'Coating', 'Skill Stone', 'Mount', 'Boat', 'Seeds', 'Material'];
+const CAT_LABEL = { Weapon: 'Weapons', Potion: 'Potions', Coating: 'Coatings', 'Skill Stone': 'Skill Stones', Mount: 'Mounts', Boat: 'Boats', Material: 'Materials' };
+const catOf = (e) => (ITEMS[e.id] ? categoryOf(ITEMS[e.id]) : { cat: 'Material', sub: null });
+const byName = (a, b) => nameOf(a.e).localeCompare(nameOf(b.e));
+const SORTERS = {
+  name: byName,
+  type: (a, b) => CAT_ORDER.indexOf(catOf(a.e).cat) - CAT_ORDER.indexOf(catOf(b.e).cat) || byName(a, b),
+  value: (a, b) => (b.e.price || 0) * b.n - (a.e.price || 0) * a.n || byName(a, b),
+};
 
 const plain = (label, click, disabled) => h('button.button.small.quiet', { type: 'button', disabled, on: { click } }, label);
 
@@ -76,19 +91,42 @@ export default function bag() {
     }
     const step = ({ key, n }, by) => () => { draft.set(key, Math.max(1, Math.min(n, draft.get(key) + by))); draw(); };
 
-    function itemRow(row) {
+    // one thing in the bag as a card: its picture framed in its rank's colour, name, type, what a shop pays, and Sell / Offer
+    function itemCard(row) {
       const { key, e, n } = row;
-      const fixed = e.worn ? 'You are wearing it' : e.bound ? 'It can\'t be sold or given away' : null;
-      return h('li.item', null,
-        h('span.item-icon', { 'aria-hidden': 'true' }, ITEMS[e.id].icon || '◆'),
-        h('div.item-main', null,
-          h('p.item-name', null, nameOf(e), n > 1 ? h('span.item-n', null, ` ×${number(n)}`) : null),
-          h('p.quiet', null, fixed || `A shop pays ${moneyWords(e.price)}${n > 1 ? ' each' : ''}`)),
+      const it = ITEMS[e.id] || {};
+      const rank = RANKS[it ? rankOf(it, e.plus || 0) : 0];
+      const { cat, sub } = catOf(e);
+      const fixed = e.worn ? 'Worn now' : e.bound ? 'Bound to you: it can\'t be sold or given away' : null;
+      return h('li.bag-card', { style: { '--rank': rank.color }, 'aria-label': nameOf(e) },
+        h('span.bag-pic', { 'aria-hidden': 'true' }, it.icon || '◆', n > 1 ? h('span.bag-n', null, `×${number(n)}`) : null),
+        h('div.bag-info', null,
+          h('p.bag-name', null, nameOf(e)),
+          h('p.bag-kind', null, h('span.bag-rank', null, rank.name), ` · ${sub || cat}`),
+          h('p.bag-pays', null, fixed || h('span', null, 'Sells for ', h('strong', null, moneyWords(e.price)), n > 1 ? ' each' : ''))),
         fixed ? null : selling === key
-          ? h('div.item-acts', null, act(`Sell one for ${moneyWords(e.price)}`, () => sell(row, 1)),
-            n > 1 ? act(`Sell all ${number(n)} for ${moneyWords(e.price * n)}`, () => sell(row, n)) : null,
+          ? h('div.bag-acts', null, act(`Sell one · ${moneyWords(e.price)}`, () => sell(row, 1)),
+            n > 1 ? act(`Sell all ${number(n)} · ${moneyWords(e.price * n)}`, () => sell(row, n)) : null,
             plain('Keep it', () => { selling = null; draw(); }))
-          : h('div.item-acts', null, plain('Sell', () => { selling = key; draw(); }, data.inWorld), plain(draft.has(key) ? 'In the offer' : 'Offer', () => offer(row))));
+          : h('div.bag-acts', null, plain('Sell', () => { selling = key; draw(); }, data.inWorld), plain(draft.has(key) ? 'In the offer' : 'Offer', () => offer(row))));
+    }
+    const grid = (rows) => h('ul.bag-grid', null, rows.map(itemCard));
+    // the bag, sorted as chosen: worn gear first on its own, then the rest (in type groups when sorting by type)
+    function bagList(rows) {
+      if (!rows.length) return h('p.quiet', null, 'Your bag is empty.');
+      const worn = rows.filter((r) => r.e.worn).sort(byName), rest = rows.filter((r) => !r.e.worn).sort(SORTERS[sortBy]);
+      const groups = sortBy === 'type'
+        ? CAT_ORDER.map((c) => [c, rest.filter((r) => catOf(r.e).cat === c)]).filter(([, rs]) => rs.length)
+        : [[null, rest]];
+      return [
+        h('div.bag-sort', { role: 'group', 'aria-label': 'Sort your bag' }, h('span.quiet', null, 'Sort'),
+          SORTS.map(([k, label]) => h('button.tab', { type: 'button', 'aria-pressed': String(sortBy === k), on: { click() {
+            sortBy = k; try { localStorage.setItem(SORT_KEY, k); } catch { /* kept only on this page */ }
+            draw();
+          } } }, label))),
+        worn.length ? [h('h3.bag-group', null, 'Worn now'), grid(worn)] : null,
+        groups.map(([c, rs]) => [c || worn.length ? h('h3.bag-group', null, c ? CAT_LABEL[c] || c : 'In your bag', h('span.quiet', null, ` ${rs.length}`)) : null, grid(rs)]),
+      ];
     }
     const chosenRow = (row) => h('li.item', null,
       h('span.item-icon', { 'aria-hidden': 'true' }, ITEMS[row.e.id].icon || '◆'),
@@ -112,7 +150,7 @@ export default function bag() {
           `${o.with} offers you ${wordsOf(o)}`, `${price(o)}. Open until ${dayAndClock(o.until)}.`,
           act(o.ask ? `Accept and pay ${moneyWords(o.ask)}` : 'Accept', answer(o, 'accept')), act('Decline', answer(o, 'decline'), 'button.small.quiet'))))) : null,
         h('section', null, h('h2', null, 'Your bag'),
-          rows.length ? h('ul.items', null, rows.map(itemRow)) : h('p.quiet', null, 'Your bag is empty.')),
+          bagList(rows)),
         h('section', null, h('h2', null, 'Offer to a friend'),
           friends.length ? [
             chosen.length ? h('ul.items', null, chosen.map(chosenRow)) : h('p.quiet', null, 'Tap Offer on anything in your bag to put it here. You can also send coins alone.'),

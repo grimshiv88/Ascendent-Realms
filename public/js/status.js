@@ -95,7 +95,6 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
         <button type="button" data-open="pets">Pets${codeFor('pets') ? ` <kbd>${esc(keyName(codeFor('pets')))}</kbd>` : ''}</button>
         ${c.secretMenu ? `<button type="button" data-open="cult">${c.secretMenu}</button>` : ''}
         <button type="button" data-open="controls">Controls${codeFor('controls') ? ` <kbd>${esc(keyName(codeFor('controls')))}</kbd>` : ''}</button>
-        <button type="button" data-act="checkpoint" title="Saves where you stand: after a refresh you come back right here">Save checkpoint</button>
         <button type="button" data-signout>Log out</button>
       </div>
     </div>
@@ -475,10 +474,20 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-view="first" aria-pressed="${settings.view === 'first'}"><b>First person</b><span>You see through your character's eyes, with your arms and weapon in front of you. Look down to see your body.</span></button>
       </div>
       <p class="bag-hint">Switch any time with ${esc(keyName(codeFor('view')))}, or scroll all the way in for first person and back out for third.</p>
+      <h3 class="bag-sub">Your map marks</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-marks="world" aria-pressed="${settings.marks !== 'map'}"><b>Show while moving</b><span>Each place you mark (📍) has a pillar of light in the world with its name and distance, a dot on the compass bar at the top of the screen, and shows on the minimap.</span></button>
+        <button type="button" class="setting-opt" data-marks="map" aria-pressed="${settings.marks === 'map'}"><b>Only on the map</b><span>Your marks show only when you open the world map (M). No pillars of light, no compass bar, nothing on the minimap.</span></button>
+      </div>
       <h3 class="bag-sub">Coordinates</h3>
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-coords="on" aria-pressed="${settings.coords !== 'off'}"><b>Show coordinates</b><span>Under the minimap: X (east), Z (south), Y (height above the sea) and the way you face. The world map shows them too.</span></button>
         <button type="button" class="setting-opt" data-coords="off" aria-pressed="${settings.coords === 'off'}"><b>Hide coordinates</b><span>A cleaner screen. The world map still shows where you are.</span></button>
+      </div>
+      <h3 class="bag-sub">Awakening rings</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-awaken-rings="on" aria-pressed="${settings.awakenRings !== 'off'}"><b>Show my rings</b><span>Each Awakening Trial you pass puts one ring of light round your body, in your Unique Skill's element colour. Other players always see them.</span></button>
+        <button type="button" class="setting-opt" data-awaken-rings="off" aria-pressed="${settings.awakenRings === 'off'}"><b>Hide my rings</b><span>Your own screen only: other players still see your rings, and your Awakenings keep all their power.</span></button>
       </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
@@ -520,7 +529,7 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <p class="bag-hint">Put any action on any key, give it a second key, or leave it with no key. Every window can be opened from there too.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="move">Change keys</button>
       ${keys.prayer ? `<h3 class="bag-sub">Prayer times</h3>
-      <p class="bag-hint">The game pauses for every prayer, from 10 minutes before the Iqama until 10 minutes after it. Times for: <b>${esc(keys.prayer)}</b></p>
+      <p class="bag-hint">The game pauses for every prayer, for 20 minutes, starting 10 minutes after the Athan. Times for: <b>${esc(keys.prayer)}</b></p>
       <button type="button" class="gold-button small" data-prayer-setup>Change where I am</button>` : ''}
       <h3 class="bag-sub">Account</h3>
       ${keys.country !== undefined ? `<label class="country-setting">Where you are from <small>(its flag is on your ID)</small><span class="country-field"><select data-country>${countryOptions(keys.country || '')}</select><span data-country-flag>${flagHtml(keys.country)}</span></span></label>` : ''}
@@ -607,9 +616,9 @@ export function renderLeave(el) {
   el.innerHTML = `
     <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
       <h2>Leave the game?</h2>
-      <p>Your spot is saved: next time you come back right here.</p>
+      <p>Everything is saved on its own. Next time you come back where you left off (outside, if you were in a cave, a Gate or a building).</p>
       <div class="leave-buttons">
-        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-leave>Leave</button>
         <button type="button" class="gold-button" data-close>Keep playing</button>
       </div>
       <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>

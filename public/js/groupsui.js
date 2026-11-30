@@ -1,5 +1,6 @@
 // The Party and Guild window (Y): your party, your guild, and invites waiting for you.
 import { PARTY_MAX, GUILD_MAX } from './data/groups.mjs';
+import { now as clockNow } from './data/clock.mjs';
 import { COUNTRY_PLOTS } from './data/building.mjs';
 import { CLASSES, RACES } from './data/game-data.mjs';
 import { noGuildHtml, guildExtrasHtml, guildTitle } from './guildhallui.js';
@@ -23,7 +24,7 @@ const inviteRow = (kind) => `<div class="room-form"><label>Invite a player <inpu
 
 // The Gates open now, for a guild: its Guild Master can buy one, so only the guild may go in
 function gatesFor(guild, gates) {
-  const now = Date.now();
+  const now = clockNow();
   const rows = gates.map((g) => {
     const R = RANK[g.rank];
     const ours = g.ownerId === guild.id;
