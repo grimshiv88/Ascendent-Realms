@@ -1875,7 +1875,7 @@ function startGame(character) {
     if ((v = t('data-store')) != null) { game.storeSkill(v); ui.skillMsg = `${SKILLS[v].name} stored.`; drawPanel(); return; }
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
-    if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
+    if (t('data-torch') != null) { closePanel(); world?.placeTorch(true); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }

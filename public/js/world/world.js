@@ -1037,14 +1037,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inTent) { const tn = game.character.tent; pos.x = tn.x; pos.z = tn.z; }
     say(inTent ? 'You crawl into your tent to sleep… (move to wake)' : 'You lie down to sleep… (move to wake)', 'note');
   }
-  function placeTorch() {
+  // `stand`: always stand one in the ground (the Bag's button), never take it in hand
+  function placeTorch(stand = false) {
     if (!game || dead) return;
-    // underground, T lights a torch in your hand (or puts it out)
-    if (depth) { setHolding(!holding); return; }
+    // underground, T lights a torch in your hand (or puts it out); a lit one is put out anywhere
+    if (depth || (holding && !stand)) { setHolding(!holding); return; }
     if (inside) { say('The lamps are lit in here', 'note'); return; }
     // standing by one of your torches, T picks it back up
     const took = game.takeTorch(pos.x, pos.z);
     if (took !== 'none') { say(took === 'ok' ? 'Torch picked up' : 'Your bag is full', took === 'ok' ? 'note' : 'hurt'); drawTorches(); return; }
+    // at night T lights one in your hand to carry (Mohammed, 2026-11-30); by day it stands one in the
+    // ground (the Bag's "Place here" still does that at night)
+    if (!stand && (night || daylight < 0.35)) { setHolding(true); return; }
     const r = game.placeTorch(pos.x + Math.sin(heading) * 1.2, pos.z + Math.cos(heading) * 1.2);
     say(r === 'ok' ? 'Torch placed' : r === 'none' ? 'You have no torches. The shop sells them.' : 'You can only keep 10 torches lit', r === 'ok' ? 'note' : 'hurt');
     if (r === 'ok') drawTorches();
