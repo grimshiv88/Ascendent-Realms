@@ -3,7 +3,7 @@
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
 import { startFound } from './data/discovery.mjs';
-import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
+import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
@@ -602,15 +602,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // A tavern room: rented for a day of the realm. Sleeping in it restores everything.
     // ---- Falls and broken bones ----
-    // A fall hurts past a safe height that grows with your size. Big, high-level and high-DEF bodies
-    // take much less from the same drop. A bad one can break a bone, which needs treating at
-    // The Green Vial once a day until it mends (a leg: 3 treatments, an arm or ribs: 2).
+    // A fall hurts past a safe height that grows with your size, level, Agility and Stamina; the same
+    // things (and DEF) soften the landing (see fallShare in data/game-data.mjs). A bad one can break
+    // a bone, which needs treating at The Green Vial once a day until it mends (a leg: 3, arm or ribs: 2).
     fall(fell, bodyH = 1.75) {
       const s = stats();
-      const safe = Math.max(4, bodyH * 2.3);
-      if (fell <= safe) return null;
-      const tough = (bodyH / 1.75) ** 1.5 * (1 + c.level / 150) * (1 + s.def / 150);
-      const frac = Math.min(1.2, ((fell - safe) * 0.035) / tough);
+      const frac = fallShare(fell, bodyH, c.level, c.stats, s.def);
+      if (frac <= 0) return null;
       const dmg = Math.round(s.hp * frac);
       let broke = null;
       if (frac >= 0.25 && Math.random() < Math.min(0.9, frac * 1.5)) {
