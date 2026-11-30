@@ -38,6 +38,16 @@ function gatesFor(guild, gates) {
     ${rows || '<p class="bag-hint">No Gate is open right now. One opens about every half hour.</p>'}`;
 }
 
+// What it takes to found a nation of your own, and how far along you are
+const nationNeeds = (have) => {
+  const left = Math.max(0, COUNTRY_PLOTS - have);
+  return `<p class="bag-hint">Found a nation of your own and become its Emperor, with the whole royal family's rights over its land. You give up every passport you hold, to carry only your own nation's. You need one of these (and nothing else to pay):</p>
+    <ul class="bag-hint nation-needs">
+      <li><b>${COUNTRY_PLOTS} plots of land, all joined up</b> (buy them in the Land grid, L). Your biggest joined-up land: <b>${have} of ${COUNTRY_PLOTS}</b>${left ? `, ${left} more to go` : ', enough!'}
+        <span class="nation-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${COUNTRY_PLOTS}" aria-valuenow="${Math.min(have, COUNTRY_PLOTS)}"><i style="width:${Math.min(100, (have / COUNTRY_PLOTS) * 100)}%"></i></span></li>
+      <li><b>Or an uncharted island</b> you find at sea and claim on the Map: it is your nation at once, free. A second island joins the nation you already rule: nobody is the royal family of two nations.</li>
+    </ul>`;
+};
 // `v` is the view from the server (null while loading); `gates`: the Gates open now (world openRifts)
 export function renderGroups(el, game, v, { message = '', busy = false, gates = [] } = {}) {
   const c = game.character;
@@ -62,7 +72,7 @@ export function renderGroups(el, game, v, { message = '', busy = false, gates = 
       ? `<p class="bag-hint">You are <b>Emperor of ${esc(v.nation.name)}</b>. It shows on your ID card at the city gates. Design its flag and passport, build a Castle, open its Head Office and appoint your ministers under Nations and passports below.</p>
          <div class="room-form"><label>Rename your nation (costs ${money(CHANGE_FEE)}) <input type="text" data-nation-name maxlength="24" value="${esc(v.nation.name)}" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="rename-nation">Rename</button></div>`
-      : `<p class="bag-hint">Own ${COUNTRY_PLOTS} plots of land, all joined up, and you can found a nation, name it, and become its Emperor. You give up every passport you hold, to carry only your own nation's. Your biggest joined-up land: <b>${v.territory ?? 0} of ${COUNTRY_PLOTS}</b> plots.</p>
+      : `${nationNeeds(v.territory ?? 0)}
          ${(v.territory ?? 0) >= COUNTRY_PLOTS ? `<div class="room-form"><label>Nation name <input type="text" data-nation-name maxlength="24" placeholder="3 to 24 letters" autocomplete="off"></label>
          <button type="button" class="gold-button small" data-group="nation">Found the nation</button></div>` : ''}`;
     body = `${invites}<h3 class="bag-sub">Party</h3>${party}<h3 class="bag-sub">${G}</h3>${guild}${v.guild ? gatesFor(v.guild, gates) : ''}<h3 class="bag-sub">Nation</h3>${nation}

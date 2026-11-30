@@ -4,7 +4,7 @@ const { underColosseum } = require('../public/js/data/arena.mjs');
 const { moneyWords } = require('../public/js/data/money.mjs');
 const characters = require('./characters');
 const charts = require('./charts');
-const { PURPOSES, PURPOSE_FEE, checkPurchase, prepareCost, levelHeight, clearCost, planPrepare } = require('../public/js/data/land.mjs');
+const { PURPOSES, PURPOSE_FEE, checkPurchase, prepareCost, levelHeight, clearCost, planPrepare, setLandOwners, setLandZones, cleanZones, zoneLand, checkRent, endedLeases } = require('../public/js/data/land.mjs');
 const { setPreparedPlots } = require('../public/js/data/world-layout.mjs');
 const { caveById, cavePrice } = require('../public/js/data/depths.mjs');
 const B = require('../public/js/data/building.mjs');
@@ -20,12 +20,68 @@ async function all() {
   const plots = (await db.all('SELECT ix, iz, owner, purpose, flat, cleared, account_id, build FROM lands'))
     .map((r) => ({ ix: r.ix, iz: r.iz, owner: r.owner, purpose: r.purpose, flat: r.flat, cleared: !!r.cleared || r.flat !== null, accountId: r.account_id, pieces: r.build ? JSON.parse(r.build) : [] }));
   setPreparedPlots(plots);
+  setLandOwners(plots);
   return plots;
 }
 const sync = all;
 
+// ---------- a nation's land: what its Emperor sells and rents out (rules in data/land.mjs) ----------
+const ZONES = 'zones';
+async function readZones() {
+  const r = await db.get('SELECT data FROM world_state WHERE key = ?', ZONES);
+  const zones = cleanZones(r ? JSON.parse(r.data) : {});
+  setLandZones(zones);
+  return { text: r?.data ?? null, zones };
+}
+// save, unless someone else changed them since they were read
+async function writeZones(old, zones) {
+  const text = JSON.stringify(zones);
+  const r = old === null
+    ? await db.run('INSERT INTO world_state (key, data) VALUES (?, ?) ON CONFLICT (key) DO NOTHING RETURNING key', ZONES, text)
+    : await db.run('UPDATE world_state SET data = ? WHERE key = ? AND data = ? RETURNING key', text, ZONES, old);
+  if (r.rows?.length) setLandZones(zones);
+  return !!r.rows?.length;
+}
+// change the zones with `fn(zones)` (returns a result; { error } leaves them as they were)
+async function changeZones(fn) {
+  for (let tries = 0; tries < 3; tries++) {
+    const { text, zones } = await readZones();
+    const r = await fn(zones);
+    if (r?.error || r?.same) return r;
+    if (await writeZones(text, zones)) return r;
+  }
+  return { error: 'The land office is busy. Try again in a moment.' };
+}
+// a renter whose time ran out gives the plot back, with whatever stands on it
+async function endLeases() {
+  const { zones } = await readZones();
+  if (!endedLeases(zones).length) return;
+  await changeZones(async (z) => {
+    const ended = endedLeases(z);
+    if (!ended.length) return { same: true };
+    for (const e of ended) {
+      await db.run('DELETE FROM lands WHERE ix = ? AND iz = ? AND owner = ?', e.ix, e.iz, e.renter);
+      delete z[e.key].renter; delete z[e.key].until;
+      if (z[e.key].mode === 'closed') delete z[e.key];
+    }
+    return { ok: true };
+  });
+}
+// coins for the Emperors whose land was bought or rented: { name: coins }
+async function payEmperors(pay, everyone) {
+  for (const [name, coins] of Object.entries(pay || {})) {
+    const id = everyone.find((p) => p.owner === name)?.accountId ?? (await db.get('SELECT account_id FROM lands WHERE owner = ? LIMIT 1', name))?.account_id;
+    const c = id && await characters.load(id);
+    if (!c) continue;
+    c.coins += coins;
+    await characters.store(id, c);
+  }
+}
+
 async function list(accountId) {
-  return { plots: (await all()).map(({ accountId: a, ...p }) => ({ ...p, mine: a === accountId })) };
+  await endLeases();
+  const { zones } = await readZones();
+  return { zones, plots: (await all()).map(({ accountId: a, ...p }) => ({ ...p, mine: a === accountId })) };
 }
 
 const plotArgs = (body) => {
@@ -50,8 +106,10 @@ async function buy(accountId, body) {
   if (!PURPOSES[body.purpose]) return { error: 'Choose what the land is for.' };
   const c = await characters.load(accountId);
   if (!c) return { error: 'No character yet.' };
+  await endLeases();
   const everyone = await all();
   await charts.load(); // (who owns each charted island: its Emperor takes land there free)
+  await readZones();   // (what each nation's Emperor sells)
   const check = checkPurchase(wanted, {
     me: c.name,
     owned: new Set(everyone.map((p) => `${p.ix},${p.iz}`)),
@@ -73,7 +131,56 @@ async function buy(accountId, body) {
     return { error: 'Someone else just bought one of those plots.' };
   }
   if (Object.keys(check.grants).length) await charts.useGrants(check.grants);
+  await payEmperors(check.pay, everyone);
+  // sold: the plot is no longer on offer
+  if (Object.keys(check.pay || {}).length) await changeZones((z) => { for (const p of wanted) if (z[`${p.ix},${p.iz}`]?.mode === 'sale') delete z[`${p.ix},${p.iz}`]; return { ok: true }; });
   return { ok: true, coins: paid.coins, bought: wanted.length, ...(await list(accountId)) };
+}
+
+// An Emperor marks their nation's empty land: { plots: [{ix, iz}], mode: 'closed' | 'sale' | 'rent', price }
+async function zone(accountId, body) {
+  const wanted = (Array.isArray(body.plots) ? body.plots : []).map(plotArgs);
+  if (!wanted.length || wanted.some((p) => !p)) return { error: 'Choose some of your nation\'s land first.' };
+  const c = await characters.load(accountId);
+  if (!c) return { error: 'No character yet.' };
+  const everyone = await all();
+  await charts.load();
+  const owned = new Set(everyone.map((p) => `${p.ix},${p.iz}`));
+  const r = await changeZones((z) => zoneLand(z, wanted, { me: c.name, mode: body.mode, price: Number(body.price), owned, rented: (k) => !!z[k]?.renter }));
+  if (r.error) return r;
+  return { ok: true, marked: r.n, ...(await list(accountId)) };
+}
+
+// Rent land an Emperor put up for rent, or rent your rented plots for longer: { plots, weeks, purpose }
+async function rent(accountId, body) {
+  const wanted = (Array.isArray(body.plots) ? body.plots : []).map(plotArgs);
+  if (!wanted.length || wanted.some((p) => !p)) return { error: 'Choose a plot.' };
+  const c = await characters.load(accountId);
+  if (!c) return { error: 'No character yet.' };
+  await endLeases();
+  const everyone = await all();
+  await charts.load();
+  const owned = new Set(everyone.map((p) => `${p.ix},${p.iz}`));
+  const weeks = Number(body.weeks);
+  let check;
+  const r = await changeZones(async (z) => {
+    setLandZones(z);
+    check = checkRent(wanted, { owned, at: Number.isFinite(c.location?.x) ? c.location : null, me: c.name, weeks });
+    if (check.error) return check;
+    for (const [k, until] of Object.entries(check.until)) { z[k].renter = c.name; z[k].until = until; }
+    return { ok: true };
+  });
+  if (r.error) return r;
+  const paid = await spend(accountId, check.total);
+  if (paid.error) {
+    // could not pay: the plots are not theirs after all
+    await changeZones((z) => { for (const k of Object.keys(check.until)) if (z[k]?.renter === c.name && !owned.has(k)) { delete z[k].renter; delete z[k].until; } return { ok: true }; });
+    return paid;
+  }
+  const purpose = PURPOSES[body.purpose] ? body.purpose : 'property';
+  for (const p of wanted) if (!owned.has(`${p.ix},${p.iz}`)) await db.run('INSERT INTO lands (ix, iz, account_id, owner, purpose) VALUES (?, ?, ?, ?, ?) ON CONFLICT (ix, iz) DO NOTHING', p.ix, p.iz, accountId, c.name, purpose);
+  await payEmperors(check.pay, everyone);
+  return { ok: true, coins: paid.coins, rented: wanted.length, ...(await list(accountId)) };
 }
 
 async function setPurpose(accountId, body) {
@@ -212,4 +319,4 @@ async function show(accountId, body) {
   return { ok: true, old: r.old, ...(await list(accountId)) };
 }
 
-module.exports = { list, buy, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };
+module.exports = { list, buy, zone, rent, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };

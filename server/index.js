@@ -178,7 +178,7 @@ app.post('/api/character/progress', requireAccount, async (req, res) => {
 app.get('/api/top', async (req, res) => res.json({ players: await characters.top() }));
 
 app.get('/api/land', requireAccount, async (req, res) => res.json(await land.list(req.account.id)));
-for (const [route, fn] of [['buy', land.buy], ['purpose', land.setPurpose], ['prepare', land.prepare], ['build', land.build], ['show', land.show]]) {
+for (const [route, fn] of [['buy', land.buy], ['zone', land.zone], ['rent', land.rent], ['purpose', land.setPurpose], ['prepare', land.prepare], ['build', land.build], ['show', land.show]]) {
   app.post(`/api/land/${route}`, requireAccount, async (req, res) => {
     const result = await fn(req.account.id, req.body || {});
     res.status(result.error ? 400 : 200).json(result);

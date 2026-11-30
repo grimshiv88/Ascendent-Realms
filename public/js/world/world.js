@@ -8,7 +8,7 @@ import { sharedNotices } from '../notices.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
-import { setLeanDetail } from './merge.js';
+import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
@@ -4982,13 +4982,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const sig = JSON.stringify(p.pieces) + p.pieces.filter((q) => q.u && q.u > now).length;
       const old = structures.get(k);
       if (old?.sig === sig) continue;
-      if (old) { scene.remove(old.group); colliders.remove(old.solid); }
+      if (old) { scene.remove(old.group); colliders.remove(old.solid); for (const g of old.own) g.dispose(); }
       const group = buildPieces(p.pieces, () => p.flat, { now });
       const solid = pieceColliders(p.pieces, () => p.flat);
-      addCamBlocks(group); scene.add(group); colliders.add(solid);
-      structures.set(k, { group, solid, sig });
+      // joined into one mesh per material (a city wall is thousands of pieces), with its corners
+      // kept near the plot so they stay sharp far from the middle of the world
+      for (const c of group.children) { c.position.x -= p.ix * PLOT; c.position.z -= p.iz * PLOT; }
+      group.position.set(p.ix * PLOT, 0, p.iz * PLOT);
+      const shared = new Set();
+      group.traverse((o) => { if (o.isMesh) shared.add(o.geometry); });
+      mergeStill(group); scene.add(group); colliders.add(solid);
+      const own = [];
+      group.traverse((o) => { if (o.isMesh && !shared.has(o.geometry)) own.push(o.geometry); });
+      structures.set(k, { group, solid, sig, own });
     }
-    for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); structures.delete(k); }
+    for (const [k, old] of structures) if (!seen.has(k)) { scene.remove(old.group); colliders.remove(old.solid); for (const g of old.own) g.dispose(); structures.delete(k); }
     // the tops of foundations and floors, cell by cell, to walk on
     solidTops.clear();
     for (const p of list) {
@@ -5629,6 +5637,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // where you are, as saved
     here: () => here(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
+    landRulesChanged() { plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
       // a plot redraws when it is cleared or flattened
