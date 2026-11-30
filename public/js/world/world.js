@@ -247,6 +247,40 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
   }
+  // ---------- the armies of the nations (data/nations.mjs) ----------
+  // The armed soldiers of each nation (up to 16) stand in a ring round its castle while you are near. They
+  // leave you alone, unless your nation is at war with theirs: then they attack you on sight.
+  // `list`: [{ id, name, x, z, soldiers: [{ id, name, race, level }], hostile }]
+  let garrisons = new Map();
+  function setGarrisons(list) {
+    const next = new Map();
+    for (const g of list) {
+      const old = garrisons.get(g.id);
+      const same = old && old.x === g.x && old.z === g.z && old.ids === g.soldiers.map((sd) => `${sd.id}:${sd.level}`).join();
+      if (old && !same) dropGarrison(old);
+      const q = same ? old : { ...g, ids: g.soldiers.map((sd) => `${sd.id}:${sd.level}`).join(), men: null };
+      q.hostile = g.hostile;
+      if (q.men) for (const m of q.men) if (!m.dead) { m.post.hostile = q.hostile; m.angry = q.hostile; }
+      next.set(g.id, q);
+    }
+    for (const [id, q] of garrisons) if (!next.has(id)) dropGarrison(q);
+    garrisons = next;
+  }
+  function dropGarrison(q) { if (q.men) creatures?.removeWhere((m) => m.site === `army-${q.id}`); q.men = null; }
+  function updateGarrisons(x, z) {
+    if (!creatures) return;
+    for (const q of garrisons.values()) {
+      const d = Math.hypot(x - q.x, z - q.z);
+      if (d > 450) { if (q.men) dropGarrison(q); continue; }
+      if (q.men || d > 300) continue;
+      const shown = q.soldiers.slice(0, 16), k = shown.length; // (at most 16 on guard at once: no lag)
+      q.men = shown.map((sd, i) => {
+        const a = (i / k) * Math.PI * 2, r = 26 + (i % 2) * 4;
+        return creatures.spawnAt(`soldier_${sd.race}`, sd.level, q.x + Math.cos(a) * r, q.z + Math.sin(a) * r,
+          { keep: true, site: `army-${q.id}`, angry: q.hostile, guard: { heading: a }, title: `${sd.name}, Soldier of ${q.name}` });
+      });
+    }
+  }
   // The wonders of the realm (one in every land, see data/wonders.mjs), built when you come within sight
   const wonders = allWonders().map((w) => ({ w, built: null, seen: false }));
   function updateWonders(x, z) {
@@ -606,6 +640,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     updatePortals(x, z);
     updateCastles(x, z);
     updateWonders(x, z);
+    updateGarrisons(x, z);
     updateStrongholds(x, z);
     for (const s of sites) {
       const d = Math.hypot(x - s.place.x, z - s.place.z);
@@ -3163,6 +3198,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
     else if (m.t === 'kill') say(`You slew ${m.name}!`, 'exp');
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
+    else if (m.t === 'war' && m.text) say(m.text, 'exp');
   }
   function flushPvp() {
     const q = pvpQueue;
@@ -5780,6 +5816,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // where you are, as saved
     here: () => here(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
+    setGarrisons,
     landRulesChanged() { plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
