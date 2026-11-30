@@ -881,12 +881,15 @@ function drawCard(p) {
     <form class="card" data-form="move" data-need="move">
       <h3>Move them</h3>
       <div class="row">
-        <select name="place" aria-label="Place"><option value="">Choose a place...</option>${catalogue.places.map((pl) => `<option value="${esc(pl.id)}">${esc(pl.name)}${pl.city ? ' (city)' : ''}</option>`).join('')}</select>
+        <select name="place" aria-label="To a place"><option value="">To a place...</option>${catalogue.places.map((pl) => `<option value="${esc(pl.id)}">${esc(pl.name)}${pl.city ? ' (city)' : ''}</option>`).join('')}</select>
         <span class="quiet">or</span>
-        <input name="x" type="number" step="any" placeholder="X" style="flex:0 0 110px">
-        <input name="z" type="number" step="any" placeholder="Z" style="flex:0 0 110px">
+        <input name="xz" placeholder="X 1200 · Z −340" autocomplete="off" aria-label="To coordinates" style="flex:0 1 160px">
+        <span class="quiet">or</span>
+        <input name="toPlayer" list="usernames" placeholder="To a player (username)" autocomplete="off" aria-label="To another player" style="flex:0 1 190px">
         <button class="primary" type="submit">Move</button>
+        ${p.username !== me.username ? '<button type="button" data-act="goto-them">Take me to them</button>' : ''}
       </div>
+      <p class="quiet">Fill one. Coordinates are the ones under the minimap (or copy one from Portals and Gates on the World tab). To a player: beside them where they stand now, or, if they are in a cave, a Gate or a building, at its mouth or door (never inside walls). The game's server moves them at once and their game follows, with a beam of light; no reload. Take me to them: moves your own character to this player the same way.</p>
     </form>` : '<div class="card empty">This account has no character yet.</div>'}
 
     <div class="card" data-need="owner">
@@ -968,6 +971,14 @@ async function change(path, body, done) {
     return true;
   } catch (err) { say(err.message); return false; }
 }
+// Move a character (`id`) to a place, coordinates or another player (server/admin.js move)
+async function moveTo(id, body, who) {
+  try {
+    const r = await call('api/admin/move', { id, ...body });
+    if (id === open && r.player) drawCard(r.player);
+    say(`${who === 'You' ? 'You were' : `${who} was`} moved ${r.said || ''}. ${who === 'You' ? 'Your' : 'Their'} game follows at once if it is open, or starts there next time.`, true);
+  } catch (err) { say(err.message); }
+}
 $('pcard').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-give-skill], button[data-give-spell], button[data-give-unique], button[data-untitle], button[data-give-title]');
   if (!b) return;
@@ -1003,6 +1014,10 @@ $('pcard').addEventListener('click', async (e) => {
   if (a === 'unstaff') {
     if (!confirm(`Take away all of ${name}'s admin access?`)) return;
     return change('api/admin/staff', { perms: [] }, `${name} is not an admin any more.`);
+  }
+  if (a === 'goto-them') {
+    if (!me.id) return say('Sign in again to use this.');
+    return moveTo(me.id, { toPlayer: open }, 'You');
   }
   if (a === 'heal') return change('api/admin/edit', { heal: true }, `${name} is healed.`);
   if (a === 'waitoff') return change('api/admin/edit', { deathWaitOff: true }, `${name} now rises at once after a death (no wait).`);
@@ -1056,9 +1071,15 @@ $('pcard').addEventListener('submit', async (e) => {
     return;
   }
   if (kind === 'move') {
-    const body = v('place') ? { place: v('place') } : { x: Number(v('x')), z: Number(v('z')) };
-    if (!v('place') && (!v('x') || !v('z'))) return say('Choose a place, or type both X and Z.');
-    change('api/admin/move', body, `${name} was moved. If they are playing, their game loads again there.`);
+    const filled = ['place', 'xz', 'toPlayer'].filter((k) => v(k));
+    if (filled.length !== 1) return say(filled.length ? 'Fill only one: a place, coordinates or a player.' : 'Choose a place, type coordinates (X then Z), or a player\'s username.');
+    let body = { [filled[0]]: v(filled[0]) };
+    if (filled[0] === 'xz') {
+      const at = (await import('./js/coords.js')).readXZ(v('xz'));
+      if (!at) return say('Type two numbers for the coordinates: X then Z.');
+      body = at;
+    }
+    moveTo(open, body, name);
   }
   if (kind === 'ban') {
     if (!confirm(`Ban ${name}? They are signed out at once.`)) return;
