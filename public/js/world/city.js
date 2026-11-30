@@ -973,6 +973,22 @@ function* ringFloors(S, monster, ringRel) {
       const a = j * (n + 1) + i, b2 = a + 1, c = a + n + 1, d = c + 1;
       idx.push(a, b2, c, b2, d, c);
     }
+    // The cells are cut a little short of where each ramp begins (the road dips there), which left a
+    // hole in the grass beside the end of each ramp wall, the sunk land showing through it as a
+    // patch of brighter grass. A strip of floor fills it each side of the road, out under the wall.
+    for (const R of RAMPS) {
+      if (R.k !== k) continue;
+      const lo = T.r1 - RAMP_IN;
+      for (const side of [-1, 1]) {
+        const v = pos.length / 3;
+        for (const along of [lo - 2, lo + 0.5]) for (const lat of [ROAD_HALF, ROAD_HALF + RAMP_WALL]) {
+          const x = Math.sin(R.a) * along + Math.cos(R.a) * lat * side, z = Math.cos(R.a) * along - Math.sin(R.a) * lat * side;
+          pos.push(x, y, z); uv.push(x / 6, z / 6);
+        }
+        // (wound like the rows: the angle grows with the lateral offset, the radius with along)
+        if (side > 0) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); else idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+      }
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
