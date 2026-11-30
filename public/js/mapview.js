@@ -18,6 +18,7 @@ import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
+import { where, xz } from './coords.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -279,6 +280,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
           <button type="button" data-zoom="me" aria-label="Follow me">◎</button>
           <button type="button" data-zoom="0" aria-label="Show the whole map">⤢</button>
         </div>
+        <div class="map-coords" aria-live="off"><b></b><span></span><i></i></div>
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
           ${pins ? '<button type="button" data-map-tool="mark" aria-pressed="false" title="Tap this, then tap the map to mark a place">📍 Mark a place</button>' : ''}
@@ -287,6 +289,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
+      ${warp && !pick && !travel ? '<form class="map-goto"><label>Go to <input name="to" placeholder="X 1200 · Z −340" autocomplete="off" aria-label="Coordinates to teleport to"></label><button type="submit" class="gold-button">Go</button></form>' : ''}
       <div class="map-help">
         ${warp && !pick && !travel ? '<p class="map-tip"><b>Teleport is on:</b> tap anywhere to go there.</p>' : ''}
         ${pick ? '<p class="map-tip"><b>Buying land:</b> tap squares, then Buy. Hold still, then drag for a box. The dashed square is how far you can buy.</p>' : ''}
@@ -709,6 +712,9 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     ctx.fillText(distText(metres), 32, H - 38);
     ctx.restore();
 
+    // where you are (and the spot under the pointer), as text: 4 times a second is plenty
+    if (p && t - coordsAt > 250) { coordsAt = t; const w = where(p); cYou.textContent = `You: ${w.line}`; cMore.textContent = w.more; }
+
     // stop once the window is closed
     if (cv.isConnected && cv.offsetParent) requestAnimationFrame(frame);
     else saveView();
@@ -723,6 +729,21 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     view.cy = my - (py - H / 2) / view.zoom;
     saveView();
   };
+  // an admin's Teleport power: type or paste coordinates ("X 1200 · Z −340", or just two numbers)
+  el.querySelector('.map-goto')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = e.target.to.value.replace(/[−–]/g, '-');
+    const nums = v.match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
+    const x = Number(v.match(/x\s*(-?[\d.]+)/i)?.[1] ?? nums[0]), z = Number(v.match(/z\s*(-?[\d.]+)/i)?.[1] ?? nums[nums.length - 1]);
+    if (nums.length < 2 || !isFinite(x) || !isFinite(z)) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
+    e.target.to.setCustomValidity('');
+    warp(x, z);
+  });
+  // the coordinates readout in the corner: you, and the spot under the mouse
+  const [cYou, cMore, cHover] = el.querySelector('.map-coords').children;
+  let coordsAt = 0;
+  cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') cHover.textContent = `Pointer: ${xz(worldAt(...pointer(e)))}`; });
+  cv.addEventListener('pointerleave', () => { cHover.textContent = ''; });
   const pointer = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, ...pointer(e)); }, { passive: false });
   const touches = new Map();

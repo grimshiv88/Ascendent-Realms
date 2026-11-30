@@ -9,6 +9,7 @@ const { GOLD, SILVER } = require('../public/js/data/money.mjs');
 
 const castle = (x, z, r = 0) => new Set(placeBuilding('castle', x, z, r).map(pieceKey));
 const inside = (x, z) => ({ x: (x + 5) * CELL, z: (z + 5) * CELL });
+const design = { pattern: 'bands', c1: 'navy', c2: 'gold', c3: 'crimson', emblem: 'lion', cover: 'navy', motto: 'Steady hands' };
 // a world with two nations, each with a Head Office open in a castle
 function world() {
   const s = G.emptyGroups();
@@ -28,6 +29,8 @@ function world() {
   purse.Ada = purse.Bo = 20 * GOLD;
   assert.ok(act('Ada', { op: 'office', nation: a.id }).ok);
   assert.ok(act('Bo', { op: 'office', nation: b.id }).ok);
+  assert.ok(act('Ada', { op: 'design', nation: a.id, ...design }).ok);
+  assert.ok(act('Bo', { op: 'design', nation: b.id, ...design, emblem: 'wolf' }).ok);
   return { s, a, b, act, purse, keys, at };
 }
 
@@ -67,13 +70,13 @@ test('passports: asked for at the castle, approved by the Interior, never more t
   assert.ok(act('Bo', { op: 'borders', nation: b.id, open: true }).ok);
   assert.ok(act('Cy', { op: 'apply', nation: b.id }).ok);
   assert.equal(N.passportsOf(s, 'Cy').length, 2);
-  // a third is refused, an Emperor's own counts, and founding a nation needs a free place
+  // a third is refused, and an Emperor's own counts
   G.foundNation(s, 'Di', 'Eastfold', 100);
+  s.nations[2].flag = { pattern: 'plain', colours: ['sky', 'white', 'white'], emblem: 'sun' }; s.nations[2].cover = 'sky';
   const c = s.nations[2];
   assert.match(N.act(s, 'Cy', { op: 'apply', nation: c.id }, { now: 1, coins: GOLD, at: null, keys: new Set() }).error, /no Head Office/);
   c.seat = { x: 0, z: 0, r: 0 };
   assert.match(N.act(s, 'Cy', { op: 'apply', nation: c.id }, { now: 1, coins: GOLD, at: null, keys: castle(0, 0) }).error, /more than 2/);
-  assert.match(G.foundNation(s, 'Cy', 'Westhold', 100).error, /2 passports/);
   assert.match(act('Ada', { op: 'renounce', nation: a.id }).error, /Emperor/);
   assert.ok(act('Cy', { op: 'renounce', nation: b.id }).ok);
   assert.equal(N.passportsOf(s, 'Cy').length, 1);
@@ -210,4 +213,80 @@ test('the view shows the books to citizens only', () => {
   const mine = N.view(s, 'Ada').nations.find((n) => n.id === a.id);
   assert.deepEqual(mine.gov.asks, ['Zed']);
   assert.equal(mine.gov.can.emperor, true);
+});
+
+test('a new nation designs its own flag and passport before it gives any', () => {
+  const s = G.emptyGroups();
+  const n0 = G.foundNation(s, 'Ada', 'Northmark', 100).nation;
+  const ctx = { now: 1, coins: 20 * GOLD, at: inside(10, 10), keys: castle(10, 10) };
+  assert.ok(N.act(s, 'Ada', { op: 'office', nation: n0.id }, ctx).ok);
+  assert.match(N.act(s, 'Cy', { op: 'apply', nation: n0.id }, { ...ctx, coins: GOLD }).error, /no passport of its own/);
+  assert.match(N.act(s, 'Cy', { op: 'design', nation: n0.id, ...design }, ctx).error, /Only the Emperor/);
+  assert.match(N.act(s, 'Ada', { op: 'design', nation: n0.id, ...design, c2: 'navy' }, ctx).error, /two different colours/);
+  assert.match(N.act(s, 'Ada', { op: 'design', nation: n0.id, ...design, emblem: 'cross' }, ctx).error, /emblem/);
+  assert.ok(N.act(s, 'Ada', { op: 'design', nation: n0.id, ...design }, { ...ctx, at: { x: 9e4, z: 0 } }).ok); // from anywhere
+  assert.deepEqual(n0.flag, { pattern: 'bands', colours: ['navy', 'gold', 'crimson'], emblem: 'lion' });
+  assert.equal(N.view(s, 'Cy').nations[0].motto, 'Steady hands');
+  // another nation may not copy the flag
+  const n1 = G.foundNation(s, 'Bo', 'Southreach', 100).nation;
+  assert.match(N.act(s, 'Bo', { op: 'design', nation: n1.id, ...design }, ctx).error, /flag of Northmark/);
+  // passports open once designed
+  n0.open = true;
+  assert.ok(N.act(s, 'Cy', { op: 'apply', nation: n0.id }, { ...ctx, coins: GOLD }).ok);
+  assert.ok(N.isCitizen(n0, 'Cy'));
+});
+
+test('founding a nation gives up every passport held, and any posts with them', () => {
+  const { s, a, b, act, purse } = world();
+  a.open = b.open = true;
+  purse.Cy = GOLD;
+  assert.ok(act('Cy', { op: 'apply', nation: a.id }).ok);
+  assert.ok(act('Cy', { op: 'apply', nation: b.id }).ok);
+  assert.ok(act('Ada', { op: 'appoint', nation: a.id, post: 'finance', name: 'Cy' }).ok);
+  const r = G.foundNation(s, 'Cy', 'Eastholm', 100);
+  assert.ok(r.ok);
+  assert.deepEqual(r.gaveUp.sort(), ['Northmark', 'Southreach']);
+  assert.equal(a.posts.finance, undefined);
+  assert.deepEqual(N.passportsOf(s, 'Cy').map((n) => n.name), ['Eastholm']);
+});
+
+test('a nation can close its land: visas asked for, approved or declined, and bans', () => {
+  const { s, a, b, act, purse } = world();
+  purse.Cy = GOLD; purse.Di = GOLD;
+  // no visa needed until the Interior says so
+  assert.equal(N.entryOf(s, a, 'Cy', 'elf'), 'free');
+  assert.match(act('Cy', { op: 'entry', nation: a.id, need: true, fee: 10 }).error, /Only the Emperor/);
+  assert.ok(act('Ada', { op: 'entry', nation: a.id, need: true, fee: 10, auto: false }).ok);
+  assert.equal(N.entryOf(s, a, 'Cy', 'elf'), 'need');
+  assert.equal(N.entryOf(s, a, 'Ada', 'elf'), 'citizen');
+  // asked for from anywhere; the fee is paid at once and comes back if declined
+  assert.ok(act('Cy', { op: 'visa-apply', nation: a.id, kind: 'stay', purpose: 'trade' }, { x: 9e4, z: 0 }).ok);
+  assert.equal(purse.Cy, GOLD - 70);
+  assert.ok(act('Di', { op: 'visa-apply', nation: a.id, kind: 'visit' }, { x: 9e4, z: 0 }).ok);
+  assert.ok(act('Ada', { op: 'visa-decide', nation: a.id, name: 'Cy', accept: true }).ok);
+  assert.ok(act('Ada', { op: 'visa-decide', nation: a.id, name: 'Di' }).ok);
+  assert.equal(N.entryOf(s, a, 'Cy', 'elf', act.now), 'visa');
+  assert.equal(N.entryOf(s, a, 'Di', 'elf', act.now), 'need');
+  assert.ok(act('Di', { op: 'collect', nation: a.id }).ok);
+  assert.equal(purse.Di, GOLD);
+  // stamped at once when the minister lets them through
+  assert.ok(act('Ada', { op: 'entry', nation: a.id, need: true, fee: 0, auto: true }).ok);
+  assert.ok(act('Di', { op: 'visa-apply', nation: a.id, kind: 'visit' }).ok);
+  assert.equal(N.entryOf(s, a, 'Di', 'elf', act.now), 'visa');
+  // bans: a player, a race, the holders of a passport; a ban beats a visa
+  assert.ok(act('Ada', { op: 'ban', nation: a.id, kind: 'player', value: 'cy' }).ok);
+  assert.equal(N.entryOf(s, a, 'Cy', 'elf', act.now), 'banned');
+  assert.match(act('Cy', { op: 'visa-apply', nation: a.id, kind: 'visit' }).error, /banned you/);
+  assert.ok(act('Ada', { op: 'ban', nation: a.id, kind: 'player', value: 'Cy', on: false }).ok);
+  assert.ok(act('Ada', { op: 'ban', nation: a.id, kind: 'race', value: 'elf' }).ok);
+  assert.equal(N.entryOf(s, a, 'Di', 'elf', act.now), 'banned');
+  assert.equal(N.entryOf(s, a, 'Di', 'dwarf', act.now), 'visa');
+  b.open = true; purse.Ed = GOLD;
+  assert.ok(act('Ed', { op: 'apply', nation: b.id }).ok);
+  assert.ok(act('Ada', { op: 'ban', nation: a.id, kind: 'nation', value: b.id }).ok);
+  assert.equal(N.entryOf(s, a, 'Ed', 'dwarf', act.now), 'banned');
+  assert.match(act('Ada', { op: 'ban', nation: a.id, kind: 'race', value: 'nope' }).error, /race/);
+  // the visa can be taken back
+  assert.ok(act('Ada', { op: 'visa-revoke', nation: a.id, name: 'Di' }).ok);
+  assert.equal(N.entryOf(s, a, 'Di', 'dwarf', act.now), 'need');
 });

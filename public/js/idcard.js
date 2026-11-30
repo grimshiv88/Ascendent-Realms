@@ -11,6 +11,7 @@ import { familyOfChar, parentInfo, parentAlive, visitDue, VISIT_EVERY_MS } from 
 import { cityPass, DAY_PASS, PASS_NAME } from './data/citypass.mjs';
 import { countryName } from './data/countries.mjs';
 import { moneyWords } from './data/money.mjs';
+import { VISAS, PURPOSES, VISA_LEVEL, visasHeld } from './data/visas.mjs';
 import { flagHtml, fillFlags } from './flag.js';
 // the city or village a player was born in, as written on their ID
 const birthplace = (c) => { const id = (c.child?.family || c.family)?.city; return id ? PLACES.find((p) => p.id === id)?.name.replace(/ \(.*\)/, '') || null : null; };
@@ -42,13 +43,30 @@ let photo = { key: '', url: null };
 export function passRows(c, perks = {}) {
   const pass = cityPass(c, perks);
   const day = c.dayPass && c.dayPass.until > Date.now() ? c.dayPass : null;
+  const visas = visasHeld(c);
+  const left = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 120 ? `${Math.round(m / 60)} h` : `${m} min`; };
+  const place = (id) => PLACES.find((p) => p.id === id)?.name || id;
   return `<div><dt>City pass</dt><dd><span class="pass-badge pass-${pass.tier}">${esc(pass.name)}</span> <small>${esc(pass.why)}</small>${day ? `<br><small>Day pass: ${esc(PASS_NAME[day.tier])}, ${Math.max(1, Math.ceil((day.until - Date.now()) / 60000))} min left</small>` : ''}</dd></div>
+    ${visas.length ? `<div><dt>Visa${visas.length > 1 ? 's' : ''}</dt><dd>${visas.map((v) => `<span class="visa-stamp">${esc(place(v.city))}</span> <small>${esc(VISAS[v.kind].name)}, ${esc(PURPOSES[v.purpose] || 'Visit')}, ${left(v.until - Date.now())} left</small>`).join('<br>')}</dd></div>` : ''}
     <div><dt>From</dt><dd>${c.country ? `${flagHtml(c.country)} ${esc(countryName(c.country) || '')}` : '<small>Not given</small>'}</dd></div>`;
 }
 
+// The Visa Office by the gate of a city of the other side: pick a visa and why you come, and the
+// clerk stamps it on your ID if you pass (see data/visas.mjs)
+function visaOffice(c) {
+  const kinds = Object.entries(VISAS).map(([k, v], i) => `<label class="visa-kind"><input type="radio" name="visa-kind" value="${k}"${i === 0 ? ' checked' : ''}> ${esc(v.name)} <small>${v.days} day${v.days > 1 ? 's' : ''} of the realm · ${esc(moneyWords(v.fee))}</small></label>`).join('');
+  const why = Object.entries(PURPOSES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  return `<div class="visa-office">
+      <h3>Visa Office</h3>
+      <p class="bag-hint">A clerk at the window by the gate reads your ID. Visitors from the other side need a visa (level ${VISA_LEVEL} and up, no children). Overstay and the watch walks you out.</p>
+      ${c.level < VISA_LEVEL || c.child ? '' : `${kinds}<label class="visa-why">Reason for the visit <select name="visa-why">${why}</select></label>`}
+    </div>`;
+}
+
 // `inner`: stopped at a gate between a city's rings ({ tier, name, city }): the guard reads the
-// City Pass and offers a day pass instead
-export function renderIdCard(el, game, { city = 'Central City', leaving = false, monster = false, barredText = null, courts = [], nation = null, passports = [], message = '', perks = {}, inner = null } = {}) {
+// City Pass and offers a day pass instead. `visa`: the id of the city of the other side whose
+// guards turned you away: its Visa Office is shown.
+export function renderIdCard(el, game, { city = 'Central City', leaving = false, monster = false, barredText = null, courts = [], nation = null, passports = [], message = '', perks = {}, inner = null, visa = null } = {}) {
   const c = game.character;
   const key = JSON.stringify([c.race, c.form, c.stage, c.look, c.equipped]);
   if (photo.key !== key) photo = { key, url: characterPortrait(c, game.worn()) };
@@ -57,7 +75,7 @@ export function renderIdCard(el, game, { city = 'Central City', leaving = false,
     <div class="status-window id-window" role="dialog" aria-label="City gate">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>${inner ? `${esc(inner.name)} Gate` : `${esc(city || 'Central City')} Gate`}</h2>
-      <p class="bag-hint">${inner ? `The guard reads your City Pass and shakes their head. "Only folk with ${esc(aAn(inner.name))} pass go up. You can buy a day pass, good for one day."` : monster ? esc(barredText || 'The guards cross their spears. "No monsters in the city."') : leaving ? 'A guard holds out a hand. "Your ID before you leave, please."' : 'A guard holds out a hand. "Your ID, please."'}</p>
+      <p class="bag-hint">${inner ? `The guard reads your City Pass and shakes their head. "Only folk with ${esc(aAn(inner.name))} pass go up. You can buy a day pass, good for one day."` : monster ? esc(barredText || 'The guards cross their spears. "No monsters in the city without a visa."') : leaving ? 'A guard holds out a hand. "Your ID before you leave, please."' : 'A guard holds out a hand. "Your ID, please."'}</p>
       <div class="id-card">
         ${photo.url ? `<img class="id-photo" src="${photo.url}" alt="Photo of ${esc(c.name)}">` : '<div class="id-photo"></div>'}
         <dl>
@@ -72,8 +90,9 @@ export function renderIdCard(el, game, { city = 'Central City', leaving = false,
           ${lifeRows(c)}
         </dl>
       </div>
+      ${visa ? visaOffice(c) : ''}
       <p class="shop-msg" role="status">${esc(message)}</p>
-      ${inner ? `<button type="button" class="gold-button" data-day-pass="${esc(inner.tier)}">Buy a day pass (${esc(moneyWords(DAY_PASS[inner.tier]))})</button><button type="button" class="link-button" data-close>Turn back</button>` : monster ? '<button type="button" class="link-button" data-close>Turn back</button>' : '<button type="button" class="gold-button" data-show-id>Show your ID</button>'}
+      ${visa ? `${c.level < VISA_LEVEL || c.child ? '' : '<button type="button" class="gold-button" data-visa-apply>Apply for the visa</button>'}<button type="button" class="link-button" data-close>Turn back</button>` : inner ? `<button type="button" class="gold-button" data-day-pass="${esc(inner.tier)}">Buy a day pass (${esc(moneyWords(DAY_PASS[inner.tier]))})</button><button type="button" class="link-button" data-close>Turn back</button>` : monster ? '<button type="button" class="link-button" data-close>Turn back</button>' : '<button type="button" class="gold-button" data-show-id>Show your ID</button>'}
     </div>`;
   fillFlags(el);
 }
