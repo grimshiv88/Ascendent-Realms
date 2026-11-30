@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests', 'game_servers', 'server_claims'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -37,6 +37,20 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS keybinds TEXT;
 -- the game's terms and privacy policy: the version this account accepted, and when
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS terms_version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS terms_at BIGINT NOT NULL DEFAULT 0;
+-- the official server this account joined when it signed up; it never changes (see server/servers.js)
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS server_code TEXT;
+-- the official servers players choose from (data: JSON, see public/js/data/servers.mjs), kept by the
+-- main server, and which email plays on which (a hash of the email, never the email itself)
+CREATE TABLE IF NOT EXISTS game_servers (
+  code TEXT PRIMARY KEY,
+  data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS server_claims (
+  email_hash TEXT PRIMARY KEY,
+  code       TEXT NOT NULL,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS server_claims_code ON server_claims (code);
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts (lower(email));
 CREATE UNIQUE INDEX IF NOT EXISTS accounts_username ON accounts (lower(username));
 

@@ -496,7 +496,7 @@ async function saveProgress(accountId, p) {
   // what you have discovered (data/discovery.mjs): a land once found is never lost again (the hidden
   // places are as the game last had them: a beaten camp moves away and must be found anew)
   const seen = cleanFound(p.found), had = cleanFound(character.found);
-  const found = p.found ? { lands: [...new Set([...had.lands, ...seen.lands])], isles: { ...had.isles, ...seen.isles }, towns: { ...had.towns, ...seen.towns }, sites: seen.sites } : had;
+  const found = p.found ? { lands: [...new Set([...had.lands, ...seen.lands])], isles: { ...had.isles, ...seen.isles }, names: { ...had.names, ...seen.names }, towns: { ...had.towns, ...seen.towns }, sites: seen.sites } : had;
   // trades whose goods this game has already taken in (so a trade never lands twice)
   const tradesTaken = (Array.isArray(p.tradesTaken) ? p.tradesTaken : []).filter((id) => typeof id === 'string' && /^t[a-z0-9]{1,24}$/.test(id)).slice(-50);
   // the names you gave your dragons and mounts (for voice commands), by their item id

@@ -23,8 +23,17 @@ If a player's connection drops, their game reconnects on its own.
 
 | Players online at once | Server | Monthly traffic |
 | --- | --- | --- |
-| up to about 1,000 (start here) | 4 vCPU (dedicated), 8 GB RAM, 80 GB NVMe, 1 Gbit/s | 5 TB |
-| 1,000 to 3,000 | 8 vCPU (dedicated), 16 GB RAM, 160 GB NVMe, 1 Gbit/s | 20 TB |
+| up to about 3,000 (start here) | 4 vCPU (dedicated), 8 GB RAM, 80 GB NVMe, 1 Gbit/s | 10 TB |
+
+That is for ONE server (one world). It is not a limit on the game: more players means more
+servers, each its own world (see "More than one server" below).
+
+The server uses all of the machine's cores: one process runs the live world, and one worker
+process for each other core answers saves, sign-ins and everything else (`API_WORKERS=auto` in
+docker-compose.yml). Measured on a 4-core machine that also ran the database and the 3,000 fake
+players themselves: 3,000 players walking, reporting in and saving, with the live world at 80% of
+its core and saves answered in 10 ms (33 ms for the slowest 5%). Without the split, one process
+is full at about 1,000 to 1,200.
 
 - **System:** Ubuntu 24.04 LTS.
 - **Where:** close to most of your players (for the UAE and the Gulf: a data centre in the UAE,
@@ -79,6 +88,34 @@ Players are told "The server is restarting" and their game reconnects by itself 
 - `https://your-domain/api/health` shows `players`: how many are connected right now.
 - `docker compose restart game` restarts just the game.
 
+## More than one server
+
+Each official server is its own world: its own machine, its own database, its own players, land
+and Kings. Players choose one when they sign up (from the list, by its code, or "Join any
+server") and stay on it. Only you add servers, on the Admin Board's **Servers** tab.
+
+The first server is the **main** one: it keeps the list and remembers which email plays where.
+To add another server:
+
+1. On the main server's Admin Board, open **Servers** and add it: a code (like `EU-WEST-1`), a
+   name, its continent and region, and the address it will have. Mark it "Opening soon" for now.
+2. Make a new database for it (a new Supabase project in that part of the world).
+3. Set up the new machine exactly as above, with its own domain and its own `DATABASE_URL`, and
+   in its `.env` also set:
+   ```sh
+   SERVER_CODE=EU-WEST-1                       # the code you gave it
+   SERVER_DIRECTORY=https://play.example.com   # the main server's address
+   SERVER_SECRET=the-same-long-random-text     # also add this line to the main server's .env
+   ```
+   Make the secret once (`openssl rand -hex 32`) and use the same one on every server. After
+   adding it to the main server's `.env`, restart the main server (`docker compose up -d`).
+4. Open `https://new-domain/api/health`: it should show `"serverCode":"EU-WEST-1"`. Then set the
+   server to "Open" on the Servers tab. It appears in every player's list within 15 seconds.
+
+A player who signs in at the wrong server is shown a link to their own. An email can only ever
+be on one server. To stop a full server taking new players, mark it "Closed to new players"
+(it also closes by itself when "Accounts at most" is reached).
+
 ## Vercel
 
 Vercel can keep running at the same time (it uses the same database), so nobody is cut off while
@@ -94,6 +131,9 @@ npm test                                  # the live world's checks
 node tools/loadtest.js 1000 20 3000       # 1,000 fake players for 20 s over 3 km of land
 ```
 
-Settings only for this server: `LIVE_OFF=1` turns the live world off; `TRUST_PROXY=1` (set by
+Settings only for this server: `API_WORKERS` (a number, or `auto`) splits the work over the CPU
+cores, with the live world listening on `LIVE_PORT` (the port after `PORT` unless set), where the
+web server in front must send `/live` (deploy/Caddyfile does); leave it unset to run everything
+in one process on one port, as on a test computer. `LIVE_OFF=1` turns the live world off; `TRUST_PROXY=1` (set by
 docker-compose) reads players' addresses from Caddy; `LIVE_MAX_PER_IP` (default 8) is how many
 connections one address may open; `LIVE_ORIGINS` lists other web addresses allowed to connect.

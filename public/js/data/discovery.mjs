@@ -61,16 +61,18 @@ export const mayChart = (found, w) => surveyed(found, w) >= surveyTime(w);
 export const landSize = (w) => Math.round(w.r * 2 * METRES_PER_PX * Math.max(...w.stretch) / 100) / 10;
 
 // ---------- what one character knows ----------
-// found: { lands: [region id], isles: { id: seconds stayed alive on it }, towns: { place id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
+// found: { lands: [region id], isles: { id: seconds stayed alive on it }, names: { isle id: the name you gave it
+// (yours alone until you chart it) }, towns: { place id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
 const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id)]));
 let siteIds = null;
 const LAND_IDS = new Set(PLACES.map((p) => p.region));
 const TOWN_IDS = new Set(PLACES.map((p) => p.id));
 export function cleanFound(f) {
-  const out = { lands: [], isles: {}, towns: {}, sites: {} };
+  const out = { lands: [], isles: {}, names: {}, towns: {}, sites: {} };
   for (const id of Array.isArray(f?.lands) ? f.lands : []) if (LAND_IDS.has(id) && !out.lands.includes(id)) out.lands.push(id);
   // (an island's value is how many seconds its finder has stayed alive on it: see surveyTime)
   for (const [id, v] of Object.entries(f?.isles && typeof f.isles === 'object' ? f.isles : {})) { const w = wildLand(id); if (w) out.isles[id] = Math.max(1, Math.min(surveyTime(w), Math.round(Number(v)) || 1)); }
+  for (const [id, v] of Object.entries(f?.names && typeof f.names === 'object' ? f.names : {})) { const n = out.isles[id] && checkLandName(v).name; if (n) out.names[id] = n; }
   for (const id of Object.keys(f?.towns && typeof f.towns === 'object' ? f.towns : {})) if (TOWN_IDS.has(id)) out.towns[id] = 1;
   const ids = SITE_IDS();
   for (const [id, v] of Object.entries(f?.sites && typeof f.sites === 'object' ? f.sites : {})) if (ids.has(id)) out.sites[id] = v === 2 ? 2 : 1;
@@ -126,10 +128,11 @@ export function checkLandName(name) {
 export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
   const w = wildLand(isle);
   if (!w) return { error: 'There is no such land.' };
+  if (how === 'rename') { const r = renameLand(charts, c?.name, isle, name); return r.error ? r : { ok: true, reward: 0, chart: r.chart }; }
   if (w.known) return { error: `${w.name} is on every map already.` };
   if (!c?.found?.isles?.[isle]) return { error: 'You have not found that land yet.' };
   if (!mayChart(c.found, w)) return { error: `Set foot on it and stay alive there for ${Math.ceil(surveyTime(w) / 60)} minutes before you chart it.` };
-  if (charts[isle]) return { error: `${charts[isle].name} is on the map already: ${charts[isle].by} charted it first.` };
+  if (charts[isle]) return { error: mayRename(charts[isle], c.name) ? `You charted it already, as ${charts[isle].name}. Rename it from your map if you like.` : `${charts[isle].name} is on the map already: ${charts[isle].by} charted it first.` };
   if (how !== 'claim' && how !== 'sell') return { error: 'Choose what to do with it.' };
   const n = checkLandName(name);
   if (n.error) return n;
@@ -146,6 +149,22 @@ export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
 
 // The islands `me` claimed, as [{ id, name }]: each has its own name, and all of them are one nation
 export const islesOf = (charts, me) => Object.entries(charts || {}).filter(([id, c]) => c.owner && c.owner.toLowerCase() === String(me).toLowerCase() && wildLand(id)?.kind === 'island').map(([id, c]) => ({ id, name: c.name }));
+
+// Who may rename a charted land: whoever owns it (an island's Emperor, a mini-continent's founder),
+// or whoever charted it if it was sold to the Guild
+export const mayRename = (chart, me) => !!chart && !!me && String(chart.owner || chart.founder || chart.by).toLowerCase() === String(me).toLowerCase();
+// Rename a charted land. Changes `charts`; returns { ok, chart } or { error }.
+export function renameLand(charts, me, isle, name) {
+  const chart = charts[isle];
+  if (!chart) return { error: 'That land is on no map yet.' };
+  if (!mayRename(chart, me)) return { error: `Only ${chart.owner || chart.founder || chart.by} can rename ${chart.name}.` };
+  const n = checkLandName(name);
+  if (n.error) return n;
+  if (n.name === chart.name) return { error: `It is already called ${chart.name}.` };
+  if (Object.entries(charts).some(([id, q]) => id !== isle && q.name.toLowerCase() === n.name.toLowerCase())) return { error: 'Another land has that name already.' };
+  chart.name = n.name;
+  return { ok: true, chart };
+}
 
 // ---------- land on the uncharted lands ----------
 // Why a plot on an uncharted land can't be taken by `me`, or null if it can
