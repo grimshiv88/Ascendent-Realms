@@ -67,7 +67,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH, fed: lastFed(item) };
+    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH, fed: lastFed(item), cam: camBox(root) };
     return horse;
   }
 
@@ -92,6 +92,14 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.rotation.y = heading;
     scene.add(root);
     horse = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet };
+    // (the camera keeps out of all the room its wings take: beating up, beating down, folded back)
+    const W = B.wings;
+    horse.cam = camBox(B.beast, [
+      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * 0.74)),
+      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * -0.5)),
+      () => W.forEach((w) => w.g.rotation.set(0, w.side * 1.25, w.side * 0.35)),
+    ]);
+    W.forEach((w) => w.g.rotation.set(0, 0, 0));
     return horse;
   }
 
@@ -469,6 +477,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     jump: () => (riding ? horse.m.jump : null),
     saddle: () => (riding ? horse.saddle : 0),
     animal: () => horse?.root || null, // (its body, for seatRider)
+    camFrame: () => (riding ? horse.cam : null), // (the room its body takes, which the camera keeps out of)
     seatZ: () => (riding ? horse.seatZ : 0),
     // the mount's legs reach out further than yours
     radius: () => (riding ? (horse.beast ? 1.5 : 0.7) : 0),
@@ -486,6 +495,25 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     lunge() { if (horse?.beast) horse.lunge = 0.35; },
     clear() { if (horse) { endBreath(); scene.remove(horse.root); } horse = null; riding = false; flying = false; landing = false; },
   };
+}
+
+// The room a mount's body takes, in the space of `obj` (its body, which turns, tilts and is scaled
+// with it), over each of its `poses`, a little padded: the camera is kept out of it while you ride
+// (world.js, camfit.mjs outOfMount). Measured once, when the mount is made.
+export function camBox(obj, poses = [null]) {
+  const box = new THREE.Box3(), bb = new THREE.Box3(), inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
+  for (const pose of poses) {
+    pose?.();
+    obj.updateMatrixWorld(true);
+    inv.copy(obj.matrixWorld).invert();
+    obj.traverse((m) => {
+      if (!m.isMesh || !m.geometry?.attributes.position) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(bb.copy(m.geometry.boundingBox).applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld)));
+    });
+  }
+  box.expandByVector(box.getSize(new THREE.Vector3()).multiplyScalar(0.03));
+  return { obj, lo: box.min.toArray(), hi: box.max.toArray() };
 }
 
 // A horse, donkey or camel with a saddle and a blanket on its back (on the moving body, so they rise
