@@ -187,6 +187,16 @@ function rng(seed) {
 }
 
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// (trees with wide roots look all the way round: a root may run straight downhill)
+const ALL_ROUND = [...AROUND, ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => [x * Math.SQRT1_2, z * Math.SQRT1_2])];
+// a great tree's buttress roots reach ~6 m (more as it grows): it never grows where the ground falls
+// further than this across them, or they would hang in the air on the downhill side
+const GREAT_REACH = 7, GREAT_DROP = 3.5;
+// does the ground around (x, z) rise or fall more than `drop` metres within `r` of it?
+function steep(x, z, r, drop) {
+  const y = surfaceAt(x, z);
+  return ALL_ROUND.some(([dx, dz]) => Math.abs(surfaceAt(x + dx * r, z + dz * r) - y) > drop);
+}
 // how far out from its middle a tree stands on the ground: its roots, or a little past its trunk
 function footSpread(geo) {
   const f = geo.userData.solid;
@@ -284,7 +294,7 @@ export function scenery() {
           if (kind === 'reeds') { if (s.h < -0.6 || s.h > 1.6) break; } else if (s.h < 0.6) break;
           if (kind !== 'rock' && s.look === 'peaks' && s.h > 900) break;
           if (s.h < s.water + 0.6 && kind !== 'reeds') break;
-          if (kind === 'great' && s.forest < 0.5) break;
+          if (kind === 'great' && (s.forest < 0.5 || steep(x, z, GREAT_REACH, GREAT_DROP))) break;
           if (BREAKABLE[kind] && isBroken(spotKey(kind, x, z))) break;
           const big = TREES.has(kind) && kind !== 'young' && kind !== 'bush' ? wildGrowth(x, z) : 0;
           const shape = TREES.has(kind) ? `#${((Math.floor(x * 7.3) * 31 + Math.floor(z * 5.1) * 17) % SHAPES + SHAPES) % SHAPES}${big > TALL_FROM && TALLS.has(kind) ? 't' : ''}` : ''; // (from its place, so the rest of the forest stays where it was)
@@ -310,7 +320,7 @@ export function scenery() {
         // it floats (the uphill side runs on into the slope)
         const spread = TREES.has(kind) ? footSpread(mesh.geometry) * sc : 0;
         let low = p.y;
-        if (spread) for (const [dx, dz] of AROUND) low = Math.min(low, surfaceAt(p.x + dx * spread, p.z + dz * spread));
+        if (spread) for (const [dx, dz] of (spread > 2 ? ALL_ROUND : AROUND)) low = Math.min(low, surfaceAt(p.x + dx * spread, p.z + dz * spread));
         dummy.position.set(p.x, low - (kind === 'rock' ? sc * 0.3 : 0.1), p.z);
         dummy.rotation.set(kind === 'rock' ? rand() * 3 : 0, rand() * Math.PI * 2, kind === 'rock' ? rand() * 3 : 0);
         dummy.scale.set(sc * (kind === 'rock' ? 0.8 + rand() * 0.6 : 1), sc * (kind === 'rock' ? 0.6 : 0.85 + rand() * 0.3), sc);
