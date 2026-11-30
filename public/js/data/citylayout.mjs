@@ -35,11 +35,10 @@ export const CASTLE_PLAN = {
 };
 // Where the castle's knights stand guard (data/mentors.mjs), from the city's middle: in the
 // forecourt with their backs to the base wall, either side of the great stairs, the highest rank
-// nearest the stairs. Each needs open ground in front for a sparring bout. { x, z, face }
-export function knightPosts(n) {
-  const { base, stair } = CASTLE_PLAN;
-  return Array.from({ length: n }, (_, i) => ({ x: CASTLE_SPOT.x + (i % 2 ? 1 : -1) * (stair.half + 2.5 + Math.floor(i / 2) * 4), z: CASTLE_SPOT.z + base.z1 + 2.4, face: 0 }));
-}
+// nearest the stairs (KNIGHT_X: how far out, between and beside the yard's clipped trees at 11 and
+// 19). Each needs open ground in front for a sparring bout. Up to ten: [{ x, z, face }]
+const KNIGHT_X = [8.5, 13.5, 16.5, 21.5, 24.5];
+export const knightPosts = (n) => Array.from({ length: n }, (_, i) => ({ x: CASTLE_SPOT.x + (i % 2 ? 1 : -1) * KNIGHT_X[Math.floor(i / 2)], z: CASTLE_SPOT.z + CASTLE_PLAN.base.z1 + 2.4, face: 0 }));
 export const GUILD_SPOT = { x: -50, z: -40, w: 28, d: 18, h: 12 }; // (made bigger 2026-11-30)
 export const PORTAL_CLEAR = { x: 56, z: -52, r: 14 }; // the city's portal stands here (data/portals.mjs)
 

@@ -55,6 +55,7 @@ import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } fro
 import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
+import { ASCENT_NAME, HALL_H, inTower, floorCave, floorPlan, floorCoins, floorLevel as towerLevel, isBossFloor, FAKE_CHEST, chestCoins } from '../data/ascent.mjs';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
@@ -776,6 +777,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
+  // in the tower's doorway or its Lobby (not over its roofs)
+  const inLobby = () => !!ascent?.built && !depth && !inside && pos.y < ascent.built.F + HALL_H && inTower(pos.x, pos.z);
   let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
@@ -793,10 +796,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function groundAt(x, z, fromY = pos?.y ?? -Infinity) {
     // underground, the cave floor is exact; up top, the ground as drawn (see surfaceAt)
     let g = inside?.built.standAt ? inside.built.standAt(x, z, fromY) : depth || inside ? heightAt(x, z) : surfaceAt(x, z);
+    // (the dais stands on the ground under the waystone as it is drawn: in a great city that is the
+    // plaza on Castle Hill, about 18 m above the place's average height, so place.y left you in it)
     for (const s of sites) {
       if (!s.built || s.place.cave) continue;
-      if (Math.hypot(x - s.place.x, z - s.place.z) < 7.4) g = Math.max(g, s.place.y + 0.45);
+      const d = Math.hypot(x - s.place.x, z - s.place.z);
+      if (d < 8.3) g = Math.max(g, (s.baseY ??= heightAt(s.place.x, s.place.z)) + (d < 7.3 ? 0.45 : 0.2));
     }
+    // a portal stone's round dais, 15 cm above the hall's floor
+    for (const q of portals) if (q.built && Math.hypot(x - q.p.x, z - q.p.z) < 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
     // built foundations and floors are solid: you stand on the highest one you can step up to
     if (!depth && !inside) {
       const tops = solidTops.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
@@ -1299,8 +1307,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   for (const s of sites) if (s.built && s.place.cave) postGuards(s); // caves built before the monsters existed
   // the Tower of Ascent and its endless climb (see ascent.js)
   ascent = createAscent({
-    scene, colliders, hud: canvas.parentElement, creatures: () => creatures, game: () => game, say, onEvent: (type, data) => onEvent?.(type, data),
-    place(x, z, h) { pos.set(x, groundAt(x, z), z); velY = 0; heading = h; yaw = h + Math.PI; snapCam = true; },
+    scene, colliders, hud: canvas.parentElement, say, onEvent: (type, data) => onEvent?.(type, data),
   });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
@@ -1345,7 +1352,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
   let riftGuild = null; // (your guild's id: a Gate a guild bought lets in only its members)
   const rifts = createRifts({
-    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
+    scene, say, getPos: () => (depth ? depth.back : inside ? inside.back : pos), inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
     onEnter(g) {
       // (you come back out a few steps in front of it, facing away)
       const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
@@ -1435,7 +1442,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       groundAt: (x, z) => groundAt(x, z, pos.y),
       riderHeight: () => bodyH,
       riderLegs: () => { const l = avatar?.userData.rig?.legs?.[0]; return l?.thighLen ? l.thighLen + (l.shinLen || 0) : null; },
-      canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : null),
+      canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : inLobby() ? 'No animal may enter the Tower of Ascent' : null),
     });
     riding.restore();
     // your boat (see boats.js): sailed from its helm, left lying where you step off it
@@ -1615,7 +1622,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dead) return;
     // an admin who can't die: brought back to their feet instead
     if (powers.nodeath) { game?.heal(1); if (cause === 'drown' || cause === 'fall') say('Death passes you by.', 'note'); return; }
-    if (cause !== 'age' && ascent?.fell()) return; // (a fall in the Tower of Ascent costs no life)
+    if (cause !== 'age' && depth?.cave.tower) { towerFall(); return; } // (a fall in the Tower of Ascent costs no life)
     dead = true;
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
@@ -1864,6 +1871,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // what to beware of
   function downInfo(cave, rift) {
     const me = game.character.level || 1;
+    if (cave.tower) {
+      const plan = floorPlan(cave.tower), gap = plan.level - me;
+      return {
+        world: cave.world, over: depth ? 'Rising to' : 'The Teleporter takes you to', name: `Floor ${cave.tower}`, kind: `${ASCENT_NAME} · ${plan.boss ? 'Floor Boss' : 'Maze'}`,
+        level: `Monsters about Lv ${plan.level}${plan.boss ? ` · Boss Lv ${plan.boss[1]}` : ''} · You: Lv ${me}`,
+        danger: Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (plan.boss ? 1 : 0)),
+        warn: [gap > 20 && 'Its monsters are far above your level!', 'A maze: wrong turns end in rock. Watch the floor for trap plates, and jump the chasms.',
+          plan.boss ? 'The Rising Gate is sealed until the Floor Boss is beaten.' : 'Find the Rising Gate to reach the next floor.', 'The shaft of light where you arrive takes you back to the Lobby.'].filter(Boolean).slice(0, 3),
+      };
+    }
     const lvl = rift ? rift.level : caveLevel(cave);
     const great = greatCave(cave), T = THEMES[cave.theme];
     const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave) : 0;
@@ -1889,12 +1906,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // `rift`: a Gate's dungeon (see rifts.js): its monsters are the Gate's own level, whoever you are,
   // and its boss is always there (each Gate opens once)
+  // (in the Tower of Ascent a Rising Gate takes you from one floor straight to the next)
   async function openDepths(cave, back, rift = null) {
-    if (!game || veiled || depth) return;
+    if (!game || veiled || (depth && !(cave.tower && depth.cave.tower))) return;
     veiled = true; keys.clear(); autoWalk = false; speedNow = 0;
     try {
       await downScreen.show(downInfo(cave, rift));
-      if (game && !dead && !depth) goDown(cave, back, rift);
+      if (game && !dead && (!depth || cave.tower)) { if (depth) leaveDepths(true, true); goDown(cave, back, rift); }
     } finally {
       await downScreen.hide(); // (lifted even if building went wrong, so you are never stuck behind it)
       veiled = false;
@@ -1911,6 +1929,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
+    if (cave.tower) { beginFloor(built); return; }
     const lvl = rift ? rift.level : caveLevel(cave); // (the cave's own level, the one on the map, whoever you are)
     const T = built.theme;
     // (a Gate's world adds monsters of its own: frost slimes on the ice, sand lizards in the desert...)
@@ -1960,8 +1979,91 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch ({key:torch}) to see far.', 'note');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
-  function leaveDepths() {
-    const { built, back } = depth;
+  // ---------- a floor of the Tower of Ascent (data/ascent.mjs): its monsters, its Rising Gate, a fall ----------
+  // Climbers on the same floor share its monsters and its boss (the copies of creatures.js): the
+  // first to arrive brings them, in the rooms of the maze (never the one you arrive in, or the ones
+  // next to it), and whoever comes after meets those instead of their own. So a floor waits a
+  // moment before its monsters come, to hear whether someone is already there. On a boss floor the
+  // Floor Boss stands in its hall, and the Rising Gate is sealed until it falls, in anyone's game.
+  // Its chest is there the first time you beat it.
+  function beginFloor(built) {
+    const n = built.cave.tower, boss = isBossFloor(n);
+    depth.floor = { wait: 2 + Math.random() * 2, checkT: 0, filled: false, shared: false, bossDown: !boss, first: n > (game.character.ascent?.best || 0) };
+    if (boss) { built.gate.set(false); if (!depth.floor.first) built.openChest(); }
+    for (const e of built.floorChests) e.fake = Math.random() < FAKE_CHEST.chance;
+    applyDark();
+    ascent.badge(`${ASCENT_NAME} · Floor ${n} · ${boss ? 'Beat the Floor Boss' : 'Find the Rising Gate'}`);
+    say(boss ? `Floor ${n}: a Floor Boss waits at the end of the maze!` : `Floor ${n}: monsters about level ${towerLevel(n)}. Find the Rising Gate`, boss ? 'hurt' : 'area');
+    onEvent?.('depths', { cave: built.cave });
+  }
+  function bossBeaten() {
+    const F = depth.floor, n = depth.cave.tower;
+    F.bossDown = true;
+    depth.built.gate.set(true);
+    if (F.first) depth.built.unlockChest();
+    say(`The Boss of Floor ${n} is beaten! The Rising Gate is open${F.first ? ', and its chest is yours' : ''}`, 'exp');
+    onEvent?.('cleared', { what: 'tower' });
+    ascent.badge(`${ASCENT_NAME} · Floor ${n} · The Rising Gate is open`);
+  }
+  function fillFloor() {
+    const { built, floor: F } = depth, n = built.cave.tower, plan = floorPlan(n), L = built.layout;
+    F.filled = true;
+    const rooms = L.chambers.filter((c) => !c.boss && c.steps > 1);
+    const extra = { keep: true, depth: true, shared: true };
+    for (const [kind, level] of F.shared ? [] : plan.foes) {
+      const c = rooms[Math.floor(Math.random() * rooms.length)], a = Math.random() * Math.PI * 2, r = c.r * 0.5 * Math.random();
+      creatures.spawnAt(kind, Math.max(1, level + Math.round(Math.random() * 2 - 1)), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { ...extra, title: `${ASCENT_NAME} · Floor ${n}` });
+    }
+    if (plan.boss && !F.bossDown) creatures.spawnAt(...plan.boss, L.gate.x, L.gate.z, { ...extra, boss: true, angry: true, title: `Boss of Floor ${n}` }).onDeath = bossBeaten;
+  }
+  function tickFloor(dt) {
+    const F = depth.floor, n = depth.cave.tower;
+    if ((F.checkT -= dt) > 0) return;
+    F.checkT = 0.5; F.wait -= 0.5;
+    const theirs = creatures.list.filter((m) => m.ghost && m.title?.endsWith(`Floor ${n}`));
+    if (theirs.length) { F.shared = true; F.wait = 6; }
+    if (!F.bossDown && theirs.some((m) => m.dead && m.title === `Boss of Floor ${n}`)) bossBeaten();
+    // nobody else's monsters here: yours come (if the others have left a boss floor before its boss fell, its boss)
+    if (!F.filled && F.wait <= 0 && (!F.shared || !F.bossDown)) fillFloor();
+  }
+  // a chest in a dead end of the maze: treasure, or a trap that bites
+  function openFloorChest(e) {
+    if (e.open) { say('The chest is empty', 'note'); return; }
+    depth.built.openSecret(e);
+    if (e.fake) {
+      const dmg = Math.max(1, Math.round(game.stats().hp * FAKE_CHEST.hurt));
+      floatText(`-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+      say('The chest snaps shut on your hand. It was a trap!', 'hurt');
+      lastHurt = clock.elapsedTime;
+      if (game.damage(dmg)) defeated({ kind: { name: 'a trap chest' } }, 'trap');
+      return;
+    }
+    const n = depth.cave.tower, c = game.character, coins = chestCoins(n, depth.floor.first);
+    const items = depth.floor.first ? [[c.level >= 20 ? 'big_potion' : 'potion', 1]] : [];
+    for (const [id, k] of items) game.addItem(id, k);
+    game.gainCoins(coins);
+    say(`Treasure! +${money(coins)}`, 'exp');
+    onEvent?.('chest', { coins, items: items.map(([id]) => ITEMS[id].name) });
+  }
+  // you stepped into the open Rising Gate: the floor is cleared (coins, your best floor), and the next one is built
+  function riseFloor() {
+    const n = depth.cave.tower, c = game.character, first = n > (c.ascent?.best || 0);
+    game.gainCoins(floorCoins(n));
+    if (first) { c.ascent = { best: n, at: Date.now() }; game.touch('ascent'); }
+    say(`Floor ${n} cleared! +${money(floorCoins(n))}`, 'exp');
+    onEvent?.('ascent-cleared', { floor: n, first });
+    openDepths(floorCave(n + 1), depth.back);
+  }
+  // you fell on a floor: no life is lost, you wake in the Lobby with half your health
+  function towerFall() {
+    const n = depth.cave.tower;
+    leaveDepths(true);
+    game.heal(Math.ceil(game.stats().hp * 0.5));
+    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life`, 'hurt');
+  }
+  // (`quiet`: carried out of the tower, or going `on` to its next floor)
+  function leaveDepths(quiet = false, on = false) {
+    const { built, back, cave } = depth;
     creatures.removeWhere((m) => m.depth);
     colliders.remove(built.solid);
     scene.remove(built.group);
@@ -1969,13 +2071,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setUnderground(null);
     depth = null;
     others.clear();
-    pos.set(back.x, heightAt(back.x, back.z), back.z);
+    pos.set(back.x, back.y ?? heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     scene.fog.density = quality.fog;
     scene.background = null;
     sky.setVisible(true);
     applyTime();
-    say('Back in the daylight', 'note');
+    if (cave.tower && !on) { ascent.badge(''); onEvent?.('ascent-end'); }
+    if (!quiet) say(cave.tower ? 'Back in the Lobby of the tower' : 'Back in the daylight', 'note');
     onEvent?.('surface');
   }
   // ---------- inside a building ----------
@@ -2226,10 +2329,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function openChest(e) {
     if (e.village) { openVillageChest(e); return; }
     if (e.secret) { openSecretChest(e); return; }
+    if (e.floor) { openFloorChest(e); return; }
     if (e.open) { say('The chest is empty', 'note'); return; }
     if (!e.unlocked) { say('Locked tight. Beat the boss to open it', 'hurt'); return; }
     const c = game.character;
-    const loot = chestLoot(depth.cave, c.cls, c.level);
+    // (a Floor Boss's chest in the Tower of Ascent: as rich as its floor is high)
+    const loot = chestLoot(depth.cave.tower ? lootCave({ region: 'heart', kind: 'tower', level: towerLevel(depth.cave.tower) }) : depth.cave, c.cls, c.level);
     for (const [id, n] of loot.items) game.addItem(id, n);
     game.gainCoins(loot.coins);
     depth.built.openChest();
@@ -4276,6 +4381,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!(e.r > 0)) return false;
     const base = (e.y ?? groundAt(e.x, e.z)) + (e.lift || 0);
     if (py - base >= (e.height || 8)) return false;
+    // (a solid that starts overhead, like the stone over a doorway or a spire above a hall, is not in the way down here)
+    if (e.y != null && !e.camOnly && py < base - 0.5) return false;
     if (e.camOnly) return py > base - 0.2 && Math.hypot(px - e.x, pz - e.z) < e.r;
     return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1.2 : 4), 3.5);
   };
@@ -4801,6 +4908,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rig.root.position.z = 0;
     // in the saddle you get off to go in, sit, sleep, or when you are knocked down
     if (riding?.riding && (inside || depth || sitting || sleeping || dead || collapsed > 0)) riding.dismount(true);
+    else if (riding?.riding && inLobby()) { riding.dismount(true); say('No animal may enter the Tower of Ascent. Your mount waits at the door', 'note'); }
     if (onBoat && (sleeping || dead || collapsed > 0)) sailing.leave(true); // (you lie where you fell, on her deck)
     const onHorse = !!riding?.riding;
     animateCharacter(avatar, t, onHorse ? 0 : airborne ? 0.3 : speedNow / WALK * 1.6);
@@ -4967,6 +5075,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const d = Math.hypot(pos.x - depth.built.exit.x, pos.z - depth.built.exit.z);
       if (d > 4) depth.leftExit = true;
       else if (depth.leftExit && d < 1.4 && !dead) leaveDepths();
+      // a tower floor's Rising Gate, once open, takes you up
+      if (depth?.cave.tower) tickFloor(dt);
+      const up = depth?.built.gate;
+      if (up?.open && !dead && !veiled && Math.hypot(pos.x - up.x, pos.z - up.z) < up.r) riseFloor();
     } else {
       // the shaft at the back of a cave leads down
       for (const s of sites) {
@@ -5000,7 +5112,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastArea > 0.5) {
       lastArea = t;
       let here;
-      if (depth) here = `${depth.cave.name} · ${Math.max(0, Math.round(-pos.y))} m down`;
+      if (depth) here = depth.cave.tower ? depth.cave.name : `${depth.cave.name} · ${Math.max(0, Math.round(-pos.y))} m down`;
       else if (inside) here = inside.shop.name;
       else {
         updateSites(pos.x, pos.z, true);
@@ -5200,10 +5312,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // (in a cave or a Gate: just outside its mouth; in a building: by its door; climbing the Tower of
   // Ascent: at the tower's door, as a climb ends when you leave; anywhere else: right where you stand)
   const outAt = (b, h = 0) => ({ x: b.x, y: heightAt(b.x, b.z), z: b.z, heading: b.heading ?? h });
-  const here = () => (depth ? outAt(depth.back)
+  const here = () => (depth?.cave.tower && ascent.built ? outAt(ascent.built.door) : depth ? outAt(depth.back)
     : inside ? outAt(inside.back)
-      : ascent?.climbing() && ascent.built ? outAt(ascent.built.door)
-        : { x: pos.x, y: pos.y, z: pos.z, heading });
+      : { x: pos.x, y: pos.y, z: pos.z, heading });
   const saveNow = () => onSaveLocation?.(here());
   // Leaving the game (closing the tab, refreshing, going back): where you stand is saved at once,
   // and the browser asks first ("Leave site?": browsers only allow their own plain question there).
@@ -5751,7 +5862,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
-    debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
@@ -5787,6 +5897,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const pits = L.tunnels.filter((t) => t.chasm).map((t) => { const dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, l = Math.hypot(dx, dz), u = t.a.r + (l - t.a.r - t.b.r) * t.chasm.at; return { x: t.a.x + dx / l * u, z: t.a.z + dz / l * u, dir: Math.atan2(dx, dz) }; });
       return { pits, traps: b.traps.map((t) => ({ x: t.x, z: t.z, kind: t.kind })), cracks: b.cracks.map((c) => ({ x: c.x, z: c.z, ux: c.ux, uz: c.uz })), hp: game.character.hp };
     },
+    // the tower floor you are on (for tests): its Rising Gate, chests and monsters; `slay`: its monsters all fall
+    debugTower(slay = false) {
+      if (!depth?.cave.tower) return null;
+      if (slay) for (const m of creatures.list.filter((q) => q.depth && !q.dead)) finishHit(m, creatures.hit(m, m.hp));
+      const b = depth.built;
+      return { floor: depth.cave.tower, gate: { x: b.gate.x, z: b.gate.z, open: b.gate.open }, start: b.start, chests: b.floorChests.map((e) => ({ x: e.x, z: e.z, fake: e.fake, open: e.open })), mobs: creatures.list.filter((m) => m.depth && !m.dead).length, ...depth.floor };
+    },
     debugCam(at, look, showSelf = false) { camOverride = at ? [at, look, showSelf] : null; if (!at) avatar.visible = true; },
     debugMove(x, z, h) { pos.set(x, groundAt(x, z), z); if (h !== undefined) { heading = h; yaw = h + Math.PI; } },
     debugMonsters: () => creatures.list.filter((m) => !m.dead).map((m) => ({ n: m.title || m.kind.name, x: m.x, y: m.y, z: m.z, g: surfaceAt(m.x, m.z), by: m.body.position.y })),
@@ -5796,8 +5913,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     teleport,
     moveTo,
     // ---------- the Tower of Ascent (see ascent.js and data/ascent.mjs) ----------
-    ascentStart: (from, best) => !!ascent?.start(from, best),
-    ascentClimbing: () => !!ascent?.climbing(),
+    // the Teleporter takes you to floor `n` (main.js has asked the server it may): false if you have left it
+    ascentStart(n) {
+      const b = ascent?.built;
+      if (!b || depth || inside || dead || !b.atTeleporter(pos.x, pos.z)) return false;
+      openDepths(floorCave(n), { ...b.arrive, y: b.F });
+      return true;
+    },
     // the beam of light when the game's owner changes you (see skillfx.js blessing)
     blessing: () => skillFx.blessing(() => pos, bodyH),
     get atPortal() { return atPortal; },

@@ -2178,7 +2178,7 @@ export async function ascentAct(body) {
   if (await isPreviewMode()) {
     const A = await import('./data/ascent.mjs');
     const best = previewSocial.me()?.character?.ascent?.best || 0;
-    if (body.do === 'start' && !A.canStartAt(Number(body.from), best)) throw new Error('You can only start on Floor 1, or just above a checkpoint you have reached.');
+    if (body.do === 'start' && !A.canStartAt(Number(body.from), best)) throw new Error('The Teleporter only goes to Floor 1, or to the floor just above a Floor Boss you have beaten.');
     return { ok: true, best };
   }
   return request('api/ascent', { method: 'POST', body });

@@ -11,7 +11,7 @@ const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR, cleanKnightQuests } = require('../public/js/data/mentors.mjs');
-const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, weaponLevel } = require('../public/js/data/items.mjs');
+const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, gearLevel } = require('../public/js/data/items.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
@@ -233,7 +233,8 @@ async function saveLocation(accountId, loc) {
 // One bag entry from the game, checked and with only the fields that matter (null if it is not real)
 function cleanItem(s) {
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
-  if (typeof s?.id !== 'string' || !/^[a-z_]{1,32}$/.test(s.id) || !int(s.n, 1, 1e6)) return null;
+  if (typeof s?.id !== 'string' || !/^[a-z_]{1,32}(~\d{1,2}~\d{1,3})?$/.test(s.id) || !int(s.n, 1, 1e6)) return null;
+  if (s.id.includes('~') && !ITEMS[s.id]) return null; // (a piece made to order: its id must be one a smith could have made)
   const item = { id: s.id, n: s.n };
   if (s.uid !== undefined) {
     if (typeof s.uid !== 'string' || !/^g[a-z0-9]{1,24}$/.test(s.uid)) return null;
@@ -320,9 +321,11 @@ async function saveProgress(accountId, p) {
     const v = p.equipped?.[slot];
     equipped[slot] = typeof v === 'string' && inventory.some((s) => s.uid === v) ? v : null;
   }
-  // a weapon can't be held below the level it needs (data/items.mjs weaponLevel): it goes back in the bag
-  const held = equipped.weapon && inventory.find((s) => s.uid === equipped.weapon);
-  if (held && (fields.level ?? character.level) < weaponLevel(ITEMS[held.id], held.plus || 0)) equipped.weapon = null;
+  // gear can't be worn below the level it needs (data/items.mjs gearLevel): it goes back in the bag
+  for (const slot of Object.keys(equipped)) {
+    const worn = equipped[slot] && inventory.find((s) => s.uid === equipped[slot]);
+    if (worn && (fields.level ?? character.level) < gearLevel(ITEMS[worn.id], worn.plus || 0)) equipped[slot] = null;
+  }
   const boosts = Array.isArray(p.boosts)
     ? p.boosts.slice(0, 10).filter((b) => int(b?.until, 0, 1e15) !== null
       && (b.stat === undefined ? int(b?.sp, 0, 1e6) !== null : ['atk', 'def', 'speed'].includes(b.stat) && int(b.pct, 0, 200) !== null))

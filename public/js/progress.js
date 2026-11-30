@@ -10,7 +10,7 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
-import { ITEMS, shopStock, stockOf, weaponLevel, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -371,8 +371,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     changed('bag');
     return true;
   }
-  // a weapon held from before the level rule (or evolved past your level) goes back in the bag
-  { const w = c.equipped?.weapon && entry(c.equipped.weapon); if (w && c.level < weaponLevel(ITEMS[w.id], w.plus || 0)) c.equipped.weapon = null; }
+  // gear worn from before the level rule (or evolved past your level) goes back in the bag
+  for (const [slot] of SLOTS) { const g = c.equipped?.[slot] && entry(c.equipped[slot]); if (g && c.level < gearLevel(ITEMS[g.id], g.plus || 0)) c.equipped[slot] = null; }
 
   return {
     character: c,
@@ -470,13 +470,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return out;
     },
 
-    // Put on or take off. A weapon can't be taken up below the level it needs ('level'; see weaponLevel)
+    // Put on or take off. Gear can't be put on below the level it needs ('level'; see gearLevel)
     equip(key) {
       const e = entry(key);
       const it = e && ITEMS[e.id];
       if (!isGear(it)) return;
       const slot = slotOf(it);
-      if (c.equipped[slot] !== e.uid && c.level < weaponLevel(it, e.plus || 0)) { onEvent?.('weapon-level', { name: it.name, need: weaponLevel(it, e.plus || 0) }); return 'level'; }
+      if (c.equipped[slot] !== e.uid && c.level < gearLevel(it, e.plus || 0)) { onEvent?.('gear-level', { name: it.name, need: gearLevel(it, e.plus || 0), weapon: it.kind === 'weapon' }); return 'level'; }
       c.equipped[slot] = c.equipped[slot] === e.uid ? null : e.uid;
       // (what an artifact added to your HP and SP goes when it comes off)
       const now = stats();
@@ -1052,13 +1052,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('bag');
       return n;
     },
-    // Anyone can have a city smith make a forge-only piece (up to Rare) at a market with a forge:
-    // bring the materials and pay for the labour. A hired smith's work is always Plain.
-    commissions: (market) => (MARKETS[market]?.forge ? Object.values(ITEMS).filter((it) => it.forged && (it.rank || 0) <= 3 && c.level >= forgeLevel(it.id)).sort((a, b) => forgeLevel(a.id) - forgeLevel(b.id)) : []),
-    commission(id, market) {
-      const it = this.commissions(market).find((x) => x.id === id);
+    // Made to order: at a market with a forge, anyone can ask the smith for any design of their
+    // own side's gear, at the rank and level they want (up to Legendary, and no more than a few
+    // levels above their own). The price is fair for what was asked: all coins, or fewer coins
+    // with the materials brought (items.mjs orderCost). A hired smith's work is always Plain.
+    orderDesigns: (market) => (MARKETS[market]?.forge ? orderDesigns(c) : []),
+    // the highest level you may ask for
+    orderTop: () => orderTop(c.level),
+    order(design, rank, level, parts, market) {
+      const it = MARKETS[market]?.forge ? orderFor(c, design, rank, level) : null;
       if (!it) return 'pick';
-      const cost = commissionCost(it);
+      const cost = orderCost(it, parts), id = it.id;
       if (c.coins < cost.coins) return poor(cost.coins);
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
       if (used() >= bagSlots()) return 'full';
@@ -1559,8 +1563,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return ready;
     },
     // ---------- skills ----------
-    // Skills from Skill Stones set in the gear you're wearing (Rare and better gear holds 3, Legendary
-    // and Mythic 5)
+    // Skills from Skill Stones set in the gear you're wearing (Refined and better gear holds 3, Exalted
+    // and better 5)
     gearSkills() {
       const out = [];
       for (const [slot] of SLOTS) {

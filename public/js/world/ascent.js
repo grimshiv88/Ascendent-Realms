@@ -1,41 +1,82 @@
 // The Tower of Ascent (rules and numbers in data/ascent.mjs): the tower itself, built when you come
-// near, and a climb through its endless floors.
+// near, with its guards and its Lobby.
 //
 // The tower is a round keep on a stone plinth whose tiers narrow as they rise, each ringed with
-// glowing windows, up to a crown of light some 330 m over the plain, so it looks as if it never
-// ends. All of it is one merged piece (a handful of draw calls). Inside the door is the Trial Hall:
-// a round room 36 m across with a ring of pillars, the Climbing Stone by the door and the Stair of
-// Light in the middle. Every floor of a climb is fought in that hall: rising to the next floor
-// takes you up through the Stair of Light (a moment of light), and the hall comes back in the
-// colours of the floor you reach, with that floor's foes in it.
+// glowing windows; above the last of them it has no top at all: its shaft climbs on through the
+// clouds and thins away into the sky. The stone is one merged piece (a handful of draw calls). Guards stand either side of its
+// door. Inside the door is the Lobby: a round hall 52 m across with a ring of pillars, the stalls
+// of the tower round its wall (potions, a forge, a kitchen, armour, supplies), climbers resting in
+// between, the Climbers' Board by the door and the Teleporter in the middle, with two more guards.
+// The floors themselves are mazes built like a cave's depths (world/depths.js); world.js takes you
+// to them and back.
 import * as THREE from 'three';
 import { stoneWallMat } from './city.js';
 import { mergeStill } from './merge.js';
 import { solidFloors } from './solidfloors.js';
 import { maker } from './strongholds.js';
-import { GlowLight } from './lightpool.js';
+import { marketStall } from './farms.js';
 import { textTexture } from './spawn.js';
+import { buildCharacter, animateCharacter, bodyHeight } from '../characters/model.js';
+import { lazyCharacter, isShown } from '../characters/crowd.js';
+import { wearGear } from '../characters/gear.js';
 import { heightAt } from '../data/world-layout.mjs';
-import { siteGround, lootCave } from '../data/sites.mjs';
-import { chestLoot } from '../data/depths.mjs';
-import { ITEMS } from '../data/items.mjs';
-import { money } from '../data/money.mjs';
-import {
-  ASCENT_NAME, HALL_R, WALL_T, TOWER_R, HALL_H, DOOR, DOOR_H, STAIR_R, CHEST_EVERY, MIN_FLOOR_MS,
-  ascentPlace, floorPlan, floorLevel, floorCoins, hallTint, checkpointOf, isKeeperFloor,
-} from '../data/ascent.mjs';
+import { siteGround } from '../data/sites.mjs';
+import { ITEMS, MARKETS } from '../data/items.mjs';
+import { ASCENT_NAME, HALL_R, WALL_T, TOWER_R, HALL_H, DOOR, DOOR_H, STAIR_R, LOBBY_STALLS, ascentPlace } from '../data/ascent.mjs';
 
 const MATS = new Map();
 const cached = (k, make) => { if (!MATS.has(k)) MATS.set(k, make()); return MATS.get(k); };
 const plain = (color, r = 0.85, m = 0) => cached(`p${color}${r}${m}`, () => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m }));
 const glowing = (color, k = 1.6) => cached(`g${color}${k}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.5 }));
 
-// the tiers above the hall: [radius, top]; the crown of light sits on the last
+// the tiers above the hall: [radius, top]; the shaft into the sky stands on the last
 const TIERS = [[TOWER_R, 64], [TOWER_R - 3, 124], [TOWER_R - 6, 178], [TOWER_R - 9, 226], [TOWER_R - 12, 266], [TOWER_R - 14.5, 298]];
-const SPIRE_H = 34;
-const PILLAR_R = 14.5; // the ring of pillars round the hall
-const STONE_Z = HALL_R - 4; // the Climbing Stone, inside the door (local z; the door faces +z)
-const START_Z = HALL_R - 7.5; // where you stand when a floor begins
+const SKY_H = 1500; // how far the shaft climbs on above the last tier before the sky takes it
+const CLOUDS = [[150, 300], [520, 380], [960, 460]]; // the clouds it passes through: [height above the last tier, width]
+const PILLAR_R = HALL_R - 4.5; // the ring of pillars round the Lobby
+const STALL_R = HALL_R - 8.5;  // the stalls stand inside it, facing the middle
+const BOARD = { x: 7, z: HALL_R - 3.5 }; // the Climbers' Board, inside the door (the door faces +z)
+const RACES = ['dwarf', 'elf', 'beastkin', 'hobbit', 'giant'];
+const GUARD_GEAR = { weapon: 'iron_spear', body: 'knight_plate', head: 'knight_helm' };
+// the awning and goods of each stall: [the two colours of its cloth, its goods]
+const STALL_LOOK = {
+  tower_potions: [['#e8f0d8', '#3a6a3a'], ['#d84a5a', '#5a8ad8', '#8ac85a']], tower_forge: [['#d8d0c0', '#5a3a2a'], ['#8a8f99', '#c9a64a', '#5a5a5a']],
+  tower_kitchen: [['#f0e0c8', '#8a3a1a'], ['#9a5a2a', '#e0c090', '#c8a050']], tower_armoury: [['#d0d4dc', '#3a4a6a'], ['#9aa0a8', '#6a7078', '#c8c8d0']],
+  tower_outfitter: [['#e0d8b8', '#6a5a2a'], ['#7a5a3a', '#ffb050', '#5a6a4a']],
+};
+// a strip of the tower's wall whose top fades away (v runs up the shaft): `g` is how solid each row is
+const fadeTex = (rows) => {
+  const d = new Uint8Array(rows.length * 4);
+  rows.forEach((g, i) => d.set([255, g * 255, 255, 255], i * 4));
+  const t = new THREE.DataTexture(d, 1, rows.length);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+};
+const fading = (n, from) => Array.from({ length: n }, (_, i) => Math.min(1, Math.max(0, (1 - i / (n - 1)) / (1 - from))));
+const skyStone = () => cached('sky', () => new THREE.MeshStandardMaterial({ color: '#8a8478', roughness: 0.85, transparent: true, alphaMap: fadeTex(fading(32, 0.3)) }));
+// its windows: rings of light every so often, fading with the stone
+const skyWindows = () => cached('skyw', () => {
+  const rows = fading(512, 0.3).map((g, i) => (i % 10 === 4 ? g * 0.85 : 0));
+  const t = fadeTex(rows);
+  t.magFilter = THREE.NearestFilter;
+  return new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, alphaMap: t, depthWrite: false });
+});
+// a soft white bank of cloud (one picture for all of them)
+const cloudMat = (flat = false) => cached('cloud' + flat, () => {
+  const N = 64, d = new Uint8Array(N * N * 4);
+  const puffs = [[0.5, 0.5, 0.3], [0.3, 0.55, 0.2], [0.7, 0.45, 0.22], [0.42, 0.36, 0.16], [0.6, 0.64, 0.17]];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let a = 0;
+    for (const [px, py, r] of puffs) a += Math.max(0, 1 - Math.hypot(x / N - px, y / N - py) / r) ** 2;
+    d.set([255, 255, 255, Math.min(1, a) * 235], (y * N + x) * 4);
+  }
+  const map = new THREE.DataTexture(d, N, N);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const opt = { map, transparent: true, depthWrite: false, fog: false };
+  return flat ? new THREE.MeshBasicMaterial({ ...opt, side: THREE.DoubleSide }) : new THREE.SpriteMaterial(opt);
+});
 const BUILD_AT = 1400, DROP_AT = 1800;
 
 function buildAscent(at) {
@@ -63,7 +104,7 @@ function buildAscent(at) {
     for (const sx of [-1, 1]) B.box(wallM, sx * 6.6, outside - 1.5, P + steps / 2, 1.2, 2.7 - outside, steps);
   }
 
-  // the hall's wall: a ring of stone blocks, with the tall door facing south (+z)
+  // the Lobby's wall: a ring of stone blocks, with the tall door facing south (+z)
   const Rm = HALL_R + WALL_T / 2, N = 48, seg = (2 * Math.PI * Rm) / N + 0.15;
   const doorA = (DOOR + 0.6) / Rm;
   for (let i = 0; i < N; i++) {
@@ -123,233 +164,172 @@ function buildAscent(at) {
     B.floor(-h, h, -h, h, top + 0.4, 1.4); // (a ledge to land on: the next tier stands on it)
     y0 = top;
   });
+  // above the last tier the tower has no top: its shaft climbs on through the clouds and thins away
+  // into the sky (three pieces and six clouds, none of them merged: they are see-through)
   const [rTop, yTop] = TIERS[TIERS.length - 1];
-  B.cone(plain('#4a5a7a', 0.6, 0.3), 0, yTop + 0.4, 0, rTop - 0.6, SPIRE_H, 20);
-  B.mesh(new THREE.OctahedronGeometry(3.2, 0), glowing('#ffe8a8', 2.4), 0, yTop + SPIRE_H + 6, 0).scale.set(1, 2, 1);
-  B.solid(0, 0, rTop - 1.2, yTop, SPIRE_H);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(rTop * 0.72, rTop - 1.4, SKY_H, 28, 1, true), skyStone());
+  shaft.position.set(0, yTop + SKY_H / 2, 0);
+  const lights = new THREE.Mesh(new THREE.CylinderGeometry(rTop * 0.72 + 0.1, rTop - 1.3, SKY_H, 28, 1, true), skyWindows());
+  lights.position.copy(shaft.position);
+  const sky = [shaft, lights];
+  CLOUDS.forEach(([y, size], i) => {
+    const bank = new THREE.Sprite(cloudMat());
+    bank.position.set(0, yTop + y, 0);
+    bank.scale.set(size, size * 0.3, 1);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.3, size * 1.3), cloudMat(true));
+    sheet.rotation.set(-Math.PI / 2, 0, i * 2.1);
+    sheet.position.set(0, yTop + y - 4, 0);
+    sheet.userData.noCam = true;
+    sky.push(bank, sheet);
+  });
+  B.solid(0, 0, rTop - 1.2, yTop, SKY_H);
 
-  // the Trial Hall: a stone floor with rings set in it, a ceiling, and a ring of pillars
-  B.cyl(floorM, 0, 0, 0, HALL_R + 0.5, 0.06, 40);
-  for (const r of [STAIR_R + 0.6, 8, 12.5]) {
-    const ring = B.mesh(new THREE.RingGeometry(r - 0.18, r, 48), trimM, 0, 0.08, 0);
+  // ---------- the Lobby: a stone floor with rings set in it, a ceiling, and a ring of pillars ----------
+  B.cyl(floorM, 0, 0, 0, HALL_R + 0.5, 0.06, 48);
+  for (const r of [STAIR_R + 0.6, 9, PILLAR_R - 2.5]) {
+    const ring = B.mesh(new THREE.RingGeometry(r - 0.18, r, 56), trimM, 0, 0.08, 0);
     ring.rotation.x = -Math.PI / 2;
   }
-  const ceil = B.mesh(new THREE.CircleGeometry(HALL_R + 0.5, 40), darkM, 0, HALL_H, 0);
+  const ceil = B.mesh(new THREE.CircleGeometry(HALL_R + 0.5, 48), darkM, 0, HALL_H, 0);
   ceil.rotation.x = Math.PI / 2;
   // (the ceiling's slab: three pieces that cover the round hall without poking out of the tower)
   for (const [hx, hz] of [[HALL_R, HALL_R / 2], [HALL_R / 2, HALL_R], [HALL_R * 0.71, HALL_R * 0.71]]) B.floor(-hx, hx, -hz, hz, HALL_H + 1, 1);
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.5) / 8) * Math.PI * 2, x = Math.sin(a) * PILLAR_R, z = Math.cos(a) * PILLAR_R;
+  for (let i = 0; i < 10; i++) {
+    const a = ((i + 0.5) / 10) * Math.PI * 2, x = Math.sin(a) * PILLAR_R, z = Math.cos(a) * PILLAR_R;
     B.cyl(wall2M, x, 0, z, 1, HALL_H, 12);
     B.cyl(trimM, x, 0, z, 1.4, 0.7, 12);
     B.cyl(trimM, x, HALL_H - 0.7, z, 1.4, 0.7, 12);
     B.box(glowM, x - Math.sin(a) * 1.02, 6, z - Math.cos(a) * 1.02, 0.3, 1.4, 0.3);
     B.solid(x, z, 1.1, 0, HALL_H);
   }
-  // the Climbing Stone, inside the door
-  const stone = B.box(darkM, 0, 0, STONE_Z, 1.4, 2.4, 0.6);
-  stone.rotation.y = Math.PI;
-  B.box(glowM, 0, 1.2, STONE_Z - 0.32, 0.5, 0.8, 0.06);
-  B.solid(0, STONE_Z, 0.9, 0, 2.4);
+  // the Teleporter in the middle: four standing stones with a light in each, round a ring of light
+  for (let i = 0; i < 4; i++) {
+    const a = ((i + 0.5) / 4) * Math.PI * 2, x = Math.sin(a) * (STAIR_R + 1.6), z = Math.cos(a) * (STAIR_R + 1.6);
+    B.box(darkM, x, 0, z, 0.8, 3.2, 0.8).rotation.y = a;
+    B.box(glowM, x - Math.sin(a) * 0.42, 1.9, z - Math.cos(a) * 0.42, 0.3, 0.7, 0.06).rotation.y = a;
+    B.solid(x, z, 0.6, 0, 3.2);
+  }
+  // the Climbers' Board, by the door
+  B.box(darkM, BOARD.x, 0, BOARD.z, 3, 2.6, 0.3);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.8), new THREE.MeshBasicMaterial({ map: textTexture("Climbers' Board", { board: true }) }));
+  board.position.set(BOARD.x, 1.9, BOARD.z - 0.17);
+  board.rotation.y = Math.PI;
+  B.g.add(board);
+  B.solidLine(BOARD.x - 1.2, BOARD.z, BOARD.x + 1.2, BOARD.z, 0, 2.6, 0.45);
+  // the stalls round the wall, each facing the middle; the forge has its anvil and fire beside it
+  const stalls = LOBBY_STALLS.map(({ id, a: deg }) => {
+    const a = (deg * Math.PI) / 180, sx = Math.sin(a), sz = Math.cos(a), rot = a + Math.PI;
+    const { group, solid } = marketStall(MARKETS[id].name, ...STALL_LOOK[id]);
+    group.position.set(sx * STALL_R, 0, sz * STALL_R);
+    group.rotation.y = rot;
+    B.g.add(group);
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    const local = (lx, lz) => ({ x: sx * STALL_R + lx * c + lz * sn, z: sz * STALL_R - lx * sn + lz * c });
+    for (const [lx, lz, r, height, lift] of solid) { const w = local(lx, lz); B.solids.push({ x: cx + w.x, z: cz + w.z, r, kind: 'wall', built: true, y: F + (lift || 0), height, ...(lift ? { camOnly: true } : {}) }); }
+    if (MARKETS[id].forge) {
+      const an = local(3.2, 0.4), fire = local(3.4, -1.4);
+      B.box(darkM, an.x, 0, an.z, 0.5, 0.6, 0.5); B.box(plain('#4a4e56', 0.5, 0.7), an.x, 0.6, an.z, 1, 0.3, 0.45).rotation.y = rot;
+      B.box(wall2M, fire.x, 0, fire.z, 1.6, 1.2, 1.6).rotation.y = rot; B.box(glowing('#ff7a2a', 2), fire.x, 1.2, fire.z, 1, 0.15, 1).rotation.y = rot;
+      B.solid(an.x, an.z, 0.6, 0, 1); B.solid(fire.x, fire.z, 1, 0, 1.4);
+      B.light(fire.x, 2.2, fire.z, '#ff8a3a', 20, 12);
+    }
+    return { id, name: MARKETS[id].name, keeper: local(0, -0.45), front: local(0, 2), rot };
+  });
+  B.light(0, HALL_H - 2, 0, '#ffd890', 70, 60);
 
   mergeStill(B.g, { cell: 80 });
+  B.g.add(...sky);
   for (const l of B.lights) B.g.add(l);
 
-  // what changes as you climb (not merged): the hall's light, the Stair of Light, and the seal of
-  // light over the door while a climb is on
-  const hallLight = new GlowLight('#ffb860', 60, 40, 1.5);
-  hallLight.position.set(0, HALL_H - 2, 0);
-  B.g.add(hallLight);
-  const sigilMat = new THREE.MeshBasicMaterial({ color: '#ffb860', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
-  const sigil = new THREE.Mesh(new THREE.RingGeometry(STAIR_R - 0.5, STAIR_R, 40), sigilMat);
+  // ---------- the people: guards, the stalls' keepers, and climbers resting (built only when you are near) ----------
+  const people = [];
+  const person = (race, x, z, facing, gear) => {
+    const body = lazyCharacter(() => { const b = buildCharacter({ race, form: 'humanoid', look: {} }); if (gear) wearGear(b, gear); return b; }, bodyHeight(race, 'humanoid'));
+    body.position.set(x, 0, z);
+    body.rotation.y = facing;
+    B.g.add(body);
+    people.push(body);
+    B.solids.push({ x: cx + x, z: cz + z, r: 0.5, kind: 'wall', built: true, y: F, height: 2 });
+  };
+  const guardGear = Object.fromEntries(Object.entries(GUARD_GEAR).map(([slot, id]) => [slot, ITEMS[id]]));
+  // (outside the door they stand on the plinth: it is level out to the steps)
+  for (const sx of [-1, 1]) {
+    person(RACES[sx > 0 ? 0 : 2], sx * (DOOR + 1.9), TOWER_R + 1.6, 0, guardGear);
+    person(RACES[sx > 0 ? 1 : 4], sx * (DOOR + 1.2), HALL_R - 2, Math.PI, guardGear);
+    person(RACES[sx > 0 ? 2 : 0], sx * (STAIR_R + 3.4), 3.4, 0, guardGear);
+  }
+  stalls.forEach((st, i) => person(RACES[(i * 2 + 1) % RACES.length], st.keeper.x, st.keeper.z, st.rot));
+  // climbers in twos and threes between the pillars and the Teleporter, turned to one another
+  [[36, 11, 3], [144, 12, 2], [216, 11.5, 3], [324, 12, 2], [180, 9, 2]].forEach(([deg, r, n], gi) => {
+    const a = (deg * Math.PI) / 180, gx = Math.sin(a) * r, gz = Math.cos(a) * r;
+    for (let k = 0; k < n; k++) { const b = (k / n) * Math.PI * 2 + gi; person(RACES[(gi + k * 2) % RACES.length], gx + Math.sin(b) * 0.9, gz + Math.cos(b) * 0.9, b + Math.PI); }
+  });
+
+  // the Teleporter's light (not merged: it pulses)
+  const sigil = new THREE.Mesh(new THREE.RingGeometry(STAIR_R - 0.5, STAIR_R, 40), new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
   sigil.rotation.x = -Math.PI / 2;
   sigil.position.set(0, 0.1, 0);
-  B.g.add(sigil);
-  const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(STAIR_R - 0.3, STAIR_R, HALL_H, 28, 1, true), beamMat);
   beam.position.set(0, HALL_H / 2, 0);
-  beam.visible = false;
-  B.g.add(beam);
-  const sealMat = new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false });
-  const seal = new THREE.Mesh(new THREE.PlaneGeometry(2 * DOOR, DOOR_H), sealMat);
-  seal.position.set(0, DOOR_H / 2, HALL_R + 0.4);
-  seal.visible = false;
-  B.g.add(seal);
-  const sealSolids = [];
-  for (let x = -DOOR + 0.6; x <= DOOR - 0.6 + 0.01; x += 1.2) sealSolids.push({ x: cx + x, z: cz + HALL_R + 0.6, r: 0.8, kind: 'wall', built: true, y: F, height: DOOR_H });
+  B.g.add(sigil, beam);
   B.g.position.set(cx, F, cz);
   B.g.name = 'tower-of-ascent';
 
   const walk = solidFloors(cx, F, cz, P + steps + 2, B.floors, B.ramps);
   const toWorld = (x, z) => ({ x: cx + x, z: cz + z });
+  const close = (x, z, p, r) => Math.hypot(x - cx - p.x, z - cz - p.z) < r;
   return {
     group: B.g, solid: B.solids, floorAt: walk.floorAt, blockAt: walk.blockAt, ceilAt: walk.ceilAt, F, x: cx, z: cz,
-    stone: toWorld(0, STONE_Z), start: toWorld(0, START_Z), door: toWorld(0, P + steps + 3),
-    sealSolids,
-    // where the foes wait: round the far (north) half of the hall
-    spot(i, n) { const a = Math.PI + ((i + 0.5) / n - 0.5) * 2.2, d = 7 + (i % 3) * 2.2; return toWorld(Math.sin(a) * d, Math.cos(a) * d); },
-    tint(color) { hallLight.color.set(color); sigilMat.color.set(color); },
-    setStair(open) { beam.visible = open; sigilMat.opacity = open ? 0.8 : 0.35; },
-    setSeal(on) { seal.visible = on; },
-    pulse(t) { if (beam.visible) beamMat.opacity = 0.26 + Math.sin(t * 3) * 0.08; },
+    door: toWorld(0, P + steps + 3),
+    // where the Teleporter sets you down when you come back from a floor: beside it, facing the door
+    arrive: { ...toWorld(0, STAIR_R + 2.5), heading: 0 },
+    atTeleporter: (x, z) => Math.hypot(x - cx, z - cz) < STAIR_R + 1.2,
+    atBoard: (x, z) => close(x, z, { x: BOARD.x, z: BOARD.z - 1.5 }, 2.4),
+    stallAt: (x, z) => stalls.find((st) => close(x, z, st.front, 2.6)) || null,
+    animate(t) { beamMat.opacity = 0.26 + Math.sin(t * 3) * 0.08; for (const b of people) if (isShown(b)) animateCharacter(b, t, 0); },
   };
 }
 
-// `ctx`: { scene, colliders, hud (the element the badge goes in), creatures(), game(),
-//   say(text, kind), onEvent(type, data), place(x, z, heading) (stand you there) }
+// `ctx`: { scene, colliders, hud (the element the badge goes in), say(text, kind), onEvent(type, data) }
 export function createAscent(ctx) {
   const at = ascentPlace();
-  let built = null;
-  let run = null; // { floor, foes: [], open, best, waitIn, checkAt, floorAt, moving (between floors) }
-  let badge = null, fade = null, badgeText = '';
+  let built = null, badge = null, badgeText = '', inLobby = false;
   const { say, onEvent } = ctx;
-
-  function showBadge(text) {
-    if (!badge) {
-      badge = document.createElement('div');
-      badge.id = 'ascent-badge';
-      badge.setAttribute('aria-live', 'polite');
-      ctx.hud.append(badge);
-    }
-    if (text === badgeText) return;
-    badgeText = text;
-    badge.textContent = text;
-    badge.classList.toggle('hidden', !text);
-  }
-  // the moment of light between floors: the screen goes white, the work is done, it clears
-  function flash(work) {
-    if (!fade) {
-      fade = document.createElement('div');
-      fade.id = 'ascent-fade';
-      document.body.append(fade);
-    }
-    fade.classList.add('on');
-    setTimeout(() => { work(); requestAnimationFrame(() => fade.classList.remove('on')); }, 380);
-  }
-  const alive = () => run.foes.filter((m) => !(m.dead || m.hp <= 0)).length;
-  function floorBadge() {
-    if (!run) { showBadge(''); return; }
-    const left = alive();
-    showBadge(`${ASCENT_NAME} · Floor ${run.floor} · ${run.open ? 'The Stair of Light is open' : `${left} ${left === 1 ? 'foe' : 'foes'} left`}`);
-  }
-  function clearFoes() { ctx.creatures()?.removeWhere((m) => m.site === 'ascent'); if (run) run.foes = []; }
-
-  // the foes of the floor you are on, in the hall's far half
-  function fillFloor() {
-    const creatures = ctx.creatures(), n = run.floor, plan = floorPlan(n);
-    built.tint(hallTint(n));
-    built.setStair(false);
-    run.open = false;
-    clearFoes();
-    const extra = (more) => ({ keep: true, site: 'ascent', angry: true, y: built.F, title: `${ASCENT_NAME} · Floor ${n}`, ...more });
-    const total = plan.foes.length + (plan.keeper ? 1 : 0);
-    plan.foes.forEach(([kind, level], i) => {
-      const p = built.spot(i, total);
-      run.foes.push(creatures.spawnAt(kind, level + Math.round(Math.random() * 2 - 1), p.x, p.z, extra()));
-    });
-    if (plan.keeper) {
-      const [kind, level] = plan.keeper, p = built.spot(total - 1, total);
-      run.foes.push(creatures.spawnAt(kind, level, p.x, p.z, extra({ boss: true, title: `Keeper of Floor ${n}` })));
-    }
-    run.floorAt = performance.now();
-    run.moving = false;
-    say(plan.keeper ? `Floor ${n}: the Keeper of Floor ${n} waits for you!` : `Floor ${n}: ${plan.foes.length} foes, level ${plan.level}`, plan.keeper ? 'hurt' : 'area');
-    floorBadge();
-  }
-  function cleared() {
-    const game = ctx.game(), n = run.floor, first = n > run.best;
-    run.open = true;
-    built.setStair(true);
-    const coins = floorCoins(n);
-    game.gainCoins(coins);
-    let line = `Floor ${n} cleared! +${money(coins)}. The Stair of Light is open: step into it to rise`;
-    if (n % CHEST_EVERY === 0 && first) {
-      const c = game.character;
-      const loot = chestLoot(lootCave({ region: 'heart', kind: 'tower', level: floorLevel(n) }), c.cls, c.level);
-      for (const [id, k] of loot.items) game.addItem(id, k);
-      game.gainCoins(loot.coins);
-      onEvent?.('chest', { coins: loot.coins, items: loot.items.map(([id, k]) => `${k > 1 ? `${k} ` : ''}${ITEMS[id].name}`) });
-      line = `Floor ${n} cleared! A chest of the tower is yours: +${money(coins + loot.coins)}. Step into the Stair of Light to rise`;
-    }
-    if (first) { run.best = n; game.character.ascent = { best: n, at: Date.now() }; game.touch('ascent'); }
-    if (isKeeperFloor(n)) line += `. Checkpoint! Your next climb may start on Floor ${checkpointOf(run.best) + 1}`;
-    say(line, 'exp');
-    onEvent?.('ascent-cleared', { floor: n, first });
-    floorBadge();
-  }
-  function rise() {
-    run.waitIn = 0;
-    run.moving = true;
-    flash(() => {
-      if (!run || !built) return;
-      run.floor++;
-      ctx.place(built.start.x, built.start.z, Math.PI);
-      fillFloor();
-    });
-  }
-  // the end of a climb: `how` is 'left', 'fell' or 'gone' (you were taken away from the tower)
-  function end(how) {
-    if (!run) return;
-    const reached = run.open ? run.floor : run.floor - 1;
-    clearFoes();
-    run = null;
-    ctx.colliders.remove(built?.sealSolids || []);
-    built?.setSeal(false);
-    built?.setStair(false);
-    built?.tint(hallTint(1));
-    showBadge('');
-    onEvent?.('ascent-end', { how, reached });
-  }
-
   return {
     get built() { return built; },
-    climbing: () => !!run,
-    floor: () => run?.floor || 0,
+    // the line under the minimap while you are on a floor ('' takes it away)
+    badge(text) {
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'ascent-badge';
+        badge.setAttribute('aria-live', 'polite');
+        ctx.hud.append(badge);
+      }
+      if (text === badgeText) return;
+      badgeText = text;
+      badge.textContent = text;
+      badge.classList.toggle('hidden', !text);
+    },
     // build the tower when you come near, take it down when you are far
     update(x, z, dt, t) {
       if (!at) return;
       const d = Math.hypot(x - at.x, z - at.z);
       if (d < BUILD_AT && !built) { built = buildAscent(at); ctx.scene.add(built.group); ctx.colliders.add(built.solid); }
-      else if (d > DROP_AT && built) { end('gone'); ctx.scene.remove(built.group); ctx.colliders.remove(built.solid); built = null; }
-      if (!run || !built) return;
-      built.pulse(t);
-      // (taken out of the tower another way: a portal, the admin's teleport)
-      if (d > HALL_R + 30) { end('gone'); return; }
-      run.checkAt -= dt;
-      if (run.moving) return;
-      if (run.checkAt <= 0) {
-        run.checkAt = 0.4;
-        if (!run.open && alive() === 0 && performance.now() - run.floorAt > MIN_FLOOR_MS + 500) cleared();
-        else floorBadge();
-      }
-      // standing in the open Stair of Light a moment takes you up
-      if (run.open && Math.hypot(x - at.x, z - at.z) < STAIR_R - 0.3) { run.waitIn += dt; if (run.waitIn > 0.6) rise(); } else run.waitIn = 0;
+      else if (d > DROP_AT && built) { ctx.scene.remove(built.group); ctx.colliders.remove(built.solid); built = null; }
+      if (!built || d > 90) return;
+      built.animate(t);
+      const now = d < HALL_R;
+      if (now && !inLobby) say(`The Lobby of the ${ASCENT_NAME}: stalls round the wall, and the Teleporter in the middle takes you up`, 'area');
+      inLobby = now;
     },
     // what the use key does here (see world.js useHere)
     useLabel(x, z) {
-      if (!built || Math.hypot(x - built.stone.x, z - built.stone.z) > 2.6) return null;
-      if (run) return ['Leave the tower (ends your climb)', () => { const p = built.door; end('left'); ctx.place(p.x, p.z, 0); say('You leave the Tower of Ascent. Your climb is over', 'note'); }];
-      return ['Touch the Climbing Stone', () => onEvent?.('ascent')];
+      if (!built) return null;
+      if (built.atTeleporter(x, z)) return ['Teleporter: choose a floor', () => onEvent?.('ascent')];
+      if (built.atBoard(x, z)) return ["Read the Climbers' Board", () => onEvent?.('ascent')];
+      const st = built.stallAt(x, z);
+      return st ? [st.name, () => onEvent?.('market', st.id)] : null;
     },
-    // begin a climb on floor `from` (main.js has asked the server it may); `best` is your best floor
-    start(from, best) {
-      if (!built || run) return false;
-      run = { floor: from, foes: [], open: false, best, waitIn: 0, checkAt: 0.4, floorAt: 0, moving: true };
-      ctx.colliders.add(built.sealSolids);
-      built.setSeal(true);
-      flash(() => { if (!run) return; ctx.place(built.start.x, built.start.z, Math.PI); fillFloor(); });
-      return true;
-    },
-    // you fell in the tower: no life is lost, you are carried out to the door
-    fell() {
-      if (!run) return false;
-      const game = ctx.game(), floor = run.floor;
-      end('fell');
-      game.heal(Math.ceil(game.stats().hp * 0.5));
-      flash(() => ctx.place(built.door.x, built.door.z, 0));
-      say(`You fall on Floor ${floor}, and the tower carries you out to its door. You lose no life, but your climb is over`, 'hurt');
-      return true;
-    },
-    leave(how = 'left') { end(how); },
   };
 }
