@@ -2620,9 +2620,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return null;
   }
-  // The use key: whatever is in front of you; with nothing there it swings your weapon instead
-  // (on a dragon's back, holding it breathes fire, see the loop). code: the key pressed (null: the
-  // on-screen prompt was tapped, which does whatever it shows)
+  // The use key: whatever is in front of you; with nothing there it does nothing (only the Attack
+  // key, a click or the fist button swing your weapon). code: the key pressed (null: the on-screen
+  // prompt was tapped, which does whatever it shows)
   function interact(code = null) {
     if (!game || dead || riding?.flyer()) return;
     const pad = isPad(code), main = !code || keyIs(code, 'interact');
@@ -2632,8 +2632,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const use = useHere(ok);
     if (use) use[1]();
     else if (inside) { if (main) useIndoors(); } // (says where to go)
-    else if (!depth && ok('use_animal') && offerMeat()) return;
-    else if (main && !sitting && !resting()) attack();
+    else if (!depth && ok('use_animal')) offerMeat();
   }
 
   // ---------- the Potion-Maker a Businessman hires: walks a few steps behind you ----------
@@ -4179,7 +4178,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'tent') pitchTent();
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
-    else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
+    else if (!e.repeat && (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part)))) interact(e.code); // (holding it down uses once)
     // the Mount key, the same for every mount: call the chosen one, get on beside it, get off (in the air, land)
     if (act === 'mount' && !e.repeat && game && riding && !windowOpen?.()) {
       if (sailing.aboard) stepOff();
@@ -5061,7 +5060,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // on a dragon's back: it breathes at the dot while you hold the button, and stops when you let go
     if (riding?.flyer() && !dead && game) {
       breathTap = Math.max(0, breathTap - dt);
-      const want = (mouseHeld || held('attack') || held('interact') || breathTap > 0) && !windowOpen?.();
+      const want = (mouseHeld || held('attack') || breathTap > 0) && !windowOpen?.();
       if (want && sheathed) { sayPutAway(); stopDragonBreath(); }
       else if (want) dragonBreath(dt);
       else if (breathing) stopDragonBreath();
