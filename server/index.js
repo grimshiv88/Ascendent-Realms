@@ -26,7 +26,7 @@ const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '80kb' }));
+app.use(express.json({ limit: '256kb' })); // (a long-played character's save is big)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -380,6 +380,9 @@ app.post('/api/presence', requireAccount, answer(async (body, acc) => {
 }));
 // Dropping things on the ground, and picking them up (see server/drops.js)
 app.post('/api/drops', requireAccount, answer((body, acc) => drops.act(acc, body)));
+// Bridges across the canyons (see server/bridges.js)
+app.get('/api/bridges', requireAccount, answer((body, acc) => require('./bridges').list(acc)));
+app.post('/api/bridges', requireAccount, answer((body, acc) => require('./bridges').act(acc, body)));
 
 // The Colosseum (see server/arena.js): the board, and challenging, answering, coming to fight, blows
 app.get('/api/arena', requireAccount, answer((body, acc) => arena.board(acc)));

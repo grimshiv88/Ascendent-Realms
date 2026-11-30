@@ -52,7 +52,7 @@ async function request(path, { method = 'GET', body } = {}) {
   const text = body && JSON.stringify(body);
   // while the page is closing or hidden, a save is sent so that it still arrives after the tab is
   // gone (browsers only let small ones, under 64 KB, go that way)
-  const keepalive = document.visibilityState === 'hidden' && (!text || text.length < 60000);
+  const keepalive = (closing || document.visibilityState === 'hidden') && (!text || text.length < 60000);
   const res = await fetch(path, { method, headers, body: text, keepalive });
   const data = await res.json().catch(() => ({}));
   // emails were just switched on and this account hasn't confirmed one: back to the title screen to do it
@@ -80,6 +80,11 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 let adminRev = 0;
+// the page is being closed or refreshed (set before the game's own leaving saves run, as this file
+// is loaded first; a refresh can still count as a visible page at that moment)
+let closing = false;
+addEventListener('pagehide', () => { closing = true; });
+addEventListener('pageshow', () => { closing = false; }); // (come back with the browser's Back button)
 // which of the owner's changes this game has taken in (the server says when there is a newer one)
 export const adminRevision = () => adminRev;
 
@@ -1596,7 +1601,9 @@ async function previewTerritory(name) {
 async function previewGroupsView(d, name) {
   const G = await import('./data/groups.mjs');
   const info = (n) => { const c = previewSocial.find(n)?.character; return c ? { level: c.level, cls: c.cls } : null; };
-  return { ...G.view(d.groups || G.emptyGroups(), name, info), territory: await previewTerritory(name) };
+  d.groups ||= G.emptyGroups();
+  if (G.npcWork(d.groups)) { d.groups.t = Date.now(); previewSocial.save(d); } // (the Hall's hired recruiters at work)
+  return { ...G.view(d.groups, name, info), territory: await previewTerritory(name) };
 }
 export async function groupsList() {
   if (await isPreviewMode()) {
@@ -1622,13 +1629,24 @@ export async function groupsAct(body) {
     else if (body.action === 'leave') r = G.leave(d.groups, me.username, kind);
     else if (['remove', 'lead', 'disband'].includes(body.action)) r = G.manage(d.groups, me.username, kind, body.action, body.name);
     else if (body.action === 'nation') r = G.foundNation(d.groups, me.username, body.name, await previewTerritory(me.username));
-    else if (body.action === 'rename-nation') r = G.renameNation(d.groups, me.username, body.name);
+    else if (body.action === 'rename-nation') {
+      r = G.renameNation(d.groups, me.username, body.name, me.character?.coins || 0);
+      if (r.need) throw poor(r.error, r.need);
+      if (r.ok) coins = updatePreviewAccount((acc) => { acc.character.coins -= r.cost; return acc.character.coins; });
+    }
     else if (body.action === 'found') {
       const c = me.character;
       if (!c || c.coins < G.GUILD_FEE) throw poor(`You need ${moneyWords(G.GUILD_FEE)} to found a guild.`, G.GUILD_FEE);
       const { RACES } = await import('./data/game-data.mjs');
-      r = G.found(d.groups, me.username, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster' });
+      r = G.found(d.groups, me.username, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster', badge: body.badge });
       if (r.ok) coins = updatePreviewAccount((acc) => { acc.character.coins -= G.GUILD_FEE; return acc.character.coins; });
+    } else if (G.GUILD_ACTIONS.includes(body.action)) {
+      // badges, recruiters, join requests and guild rooms
+      const c = me.character || {};
+      const { RACES } = await import('./data/game-data.mjs');
+      r = G.guildAct(d.groups, me.username, body, { coins: c.coins || 0, level: c.level || 1, cls: c.cls, monster: RACES[c.race]?.side === 'monster' });
+      if (r.need) throw poor(r.error, r.need);
+      if (r.ok && r.cost) coins = updatePreviewAccount((acc) => { acc.character.coins -= r.cost; return acc.character.coins; });
     } else r = { error: 'Do what?' };
     if (r.error) throw new Error(r.error);
     d.groups.t = Date.now();
@@ -1646,7 +1664,8 @@ export async function nationsList() {
   if (await isPreviewMode()) {
     const N = await import('./data/nations.mjs');
     await previewSocial.sync();
-    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, previewMe().username) };
+    const me = previewMe();
+    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, me.username, Date.now(), me.character?.race || null) };
   }
   return request('api/nations');
 }
@@ -1658,12 +1677,12 @@ export async function nationsAct(body) {
     const me = previewMe(), d = previewSocial.load();
     const target = d.groups && N.nationById(d.groups, body.nation);
     if (!target) throw new Error('There is no such nation.');
-    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor) });
+    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor), race: me.character?.race || null });
     if (r.error) throw poor(r.error, r.need ?? null);
     d.groups.t = Date.now();
     previewSocial.save(d);
     const coins = updatePreviewAccount((acc) => { acc.character.coins += r.delta || 0; return acc.character.coins; });
-    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username) };
+    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username, Date.now(), me.character?.race || null) };
   }
   return request('api/nations', { method: 'POST', body });
 }
@@ -1936,6 +1955,44 @@ export async function dropAct(body) {
   else throw new Error('Do what?');
   previewDrops.save(list);
   return out;
+}
+
+// ---------- bridges across the canyons (see data/bridges.mjs, server/bridges.js) ----------
+// The preview page keeps everyone's bridges in this browser and the shared cloud document
+const previewBridges = {
+  all() { try { return JSON.parse(storage.get('ar.preview.bridges')) || []; } catch { return []; } },
+  save(list) { storage.set('ar.preview.bridges', JSON.stringify(list)); cloudPush('world/bridges', { bridges: list }); },
+};
+const bridgeView = (list, name) => list.map((b) => ({ ...b, mine: b.by === name || undefined }));
+export async function bridgeList() {
+  if (!(await isPreviewMode())) return request('api/bridges');
+  if (cloud) { const snap = await cloud.doc('world/bridges').get().catch(() => null); if (snap?.exists) storage.set('ar.preview.bridges', JSON.stringify(snap.data().bridges || [])); }
+  return updatePreviewAccount((acc) => ({ ok: true, bridges: bridgeView(previewBridges.all(), acc.character.name) }));
+}
+// body: { action: 'build', kind, x1, z1, x2, z2, at } or { action: 'remove', id } -> { bridges, coins? }
+export async function bridgeAct(body) {
+  if (!(await isPreviewMode())) return request('api/bridges', { method: 'POST', body });
+  const B = await import('./data/bridges.mjs');
+  const { knownOf } = await import('./data/discoveries.mjs');
+  return updatePreviewAccount((acc) => {
+    const c = acc.character;
+    let list = previewBridges.all();
+    if (body.action === 'remove') {
+      if (!list.some((b) => b.id === body.id && b.by === c.name)) throw new Error('That is not your bridge.');
+      list = list.filter((b) => b.id !== body.id);
+    } else {
+      const plan = B.planBridge(body, { cls: c.cls, known: knownOf(c) });
+      if (plan.error) throw new Error(plan.error);
+      if (list.filter((b) => b.by === c.name).length >= B.MAX_MINE) throw new Error(`You already have ${B.MAX_MINE} bridges. Take one down first.`);
+      const owner = (ix, iz) => previewLand.all().find((p) => p.ix === ix && p.iz === iz)?.owner ?? null;
+      if (!B.endsFree(plan.bridge, c.name, owner)) throw new Error('One end is on someone else\'s land.');
+      if (c.coins < plan.cost) throw poor(`You need ${moneyWords(plan.cost)}.`, plan.cost);
+      c.coins -= plan.cost;
+      list.push({ id: `p${Date.now().toString(36)}`, ...plan.bridge, by: c.name });
+    }
+    previewBridges.save(list);
+    return { ok: true, coins: c.coins, bridges: bridgeView(list, c.name) };
+  });
 }
 
 // Prayer times where you are, from the server's live source (null in the preview page, which has no

@@ -34,7 +34,7 @@ export function createAwakening({ root, world, game, say, showArea, onAwakened }
   function draw() {
     if (!trial) return;
     const w = trial.handle.hp();
-    const html = `${bar('You', trial.hp, trial.max, 'me')}<div class="arena-mid"><b>${esc(AWAKEN_NAMES[trial.n])}</b><small>${mmss(trial.ends - Date.now())}</small><button type="button" class="link-button" data-awaken-quit>Give up</button></div>${bar('Trial Warden', w.hp, w.max, 'foe')}`;
+    const html = `${bar('You', trial.hp, trial.max, 'me')}<div class="arena-mid"><b>${esc(AWAKEN_NAMES[trial.n])}</b><small>${mmss(trial.ends - Date.now())}</small><button type="button" class="link-button" data-awaken-quit>Give up</button></div>${bar(`Trial Warden Lv ${trial.level}`, w.hp, w.max, 'foe')}`;
     if (hud.innerHTML !== html) hud.innerHTML = html;
   }
   function end(won, text) {
@@ -61,14 +61,15 @@ export function createAwakening({ root, world, game, say, showArea, onAwakened }
     const n = awakeningsPassed(c) + 1, tint = ELEMENT_GLOW[c.uniqueSkill.element] || '#fff1a8';
     // your shadow: your own body, dark as night, with the eyes and rings of the Awakening it guards
     const look = { ...c.look, skin: '#1d1a2b', hair: '#0c0a14', accent: '#2a2540', eyes: tint, awaken: n, awakenTint: tint };
-    const max = game.stats().hp;
+    const s = game.stats(), max = s.hp;
     const t = { n, hp: max, max, ends: Date.now() + TRIAL_SECS * 1000 };
-    const handle = world()?.awakeningTrial(wardenFor(c), look, {
+    const w = wardenFor(c, s);
+    const handle = world()?.awakeningTrial(w, look, {
       onStrike(dmg) { if (trial !== t) return; t.hp -= dmg; if (t.hp <= 0) end(false, 'Your shadow casts you down. The trial is lost: rest, grow stronger and try again.'); },
       onYield() { if (trial === t) end(true, `The Trial Warden kneels and fades into you. ${AWAKEN_NAMES[n]}! Your Unique Skill grows stronger.`); },
     });
     if (!handle || handle.error) return WHY[handle?.error] || 'Not here.';
-    t.handle = handle;
+    t.handle = handle; t.level = w.level;
     t.timer = setInterval(() => {
       if (Date.now() >= t.ends) end(false, 'Time is up. The Trial Warden fades away: the trial is lost.');
       else if (handle.away() > TRIAL_FLEE) end(false, 'You ran from your shadow. The trial is lost.');
@@ -78,7 +79,7 @@ export function createAwakening({ root, world, game, say, showArea, onAwakened }
     trial = t;
     hud.classList.remove('hidden');
     draw();
-    say('Your shadow steps out to face you!', 'note');
+    say(`Your shadow steps out to face you: a level ${w.level} Trial Warden, as tough and as strong as you!`, 'note');
     return '';
   }
 
