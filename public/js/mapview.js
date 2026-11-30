@@ -873,6 +873,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     editEl.innerHTML = `
       <input type="text" maxlength="${MARK_NAME}" value="${esc(m.name)}" aria-label="Name of this mark" data-pin-name>
       <span class="map-pin-colours" role="radiogroup" aria-label="Colour">${MARK_COLOURS.map((c) => `<button type="button" role="radio" aria-checked="${c === m.colour}" data-pin-colour="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</span>
+      ${warp ? '<button type="button" data-pin-act="go" title="Teleport onto this mark">Go there</button>' : ''}
       <button type="button" data-pin-act="remove">Remove</button>
       <button type="button" data-pin-act="done">Done</button>`;
     if (focus) { const i = editEl.querySelector('input'); i.focus(); i.select(); }
@@ -946,6 +947,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const c = e.target.closest('[data-pin-colour]')?.dataset.pinColour;
     if (c && picked) { change(picked, () => ({ colour: c })); drawPinEdit(); drawLists(); return; }
     const act = e.target.closest('[data-pin-act]')?.dataset.pinAct;
+    if (act === 'go' && picked) { const m = pins.list().find((q) => q.id === picked); if (m) warp(m.x, m.z); return; }
     if (act === 'remove' && picked) { pins.save(pins.list().filter((q) => q.id !== picked)); picked = null; drawPinEdit(); drawLists(); }
     if (act === 'done') { picked = null; drawPinEdit(); drawLists(); }
   });
