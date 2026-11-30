@@ -12,7 +12,7 @@ export const BOARD_PERMS = [
   ['reports', 'Handle reports', 'See players\' reports and close them.'],
   ['support', 'Answer Support messages', 'Read and answer what players write to the Support Team on the website.'],
   ['announce', 'Announcements', 'Show a message across the top of everyone\'s screen.'],
-  ['move', 'Move players', 'Carry a player to a place.'],
+  ['move', 'Move players', 'Carry a player to a place, to coordinates or to another player (and yourself to a player).'],
   ['heal', 'Heal players', 'Heal a player fully and mend their bones.'],
   ['edit', 'Change characters', 'Levels, coins, stats, items, skills, race and class, childhood, gifts and pets.'],
   ['world', 'Run the world', 'City bridges, monster attacks, bringing back dragons, thrones, land, caves and houses, health numbers, sect leaders.'],

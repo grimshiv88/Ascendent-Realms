@@ -499,25 +499,44 @@ async function edit(body, me) {
   return { ok: true, ...(await player({ id: r.acc.id })) };
 }
 
-// Send a character to a named place, or to exact map coordinates (metres)
+// Send a character to a named place, to exact map coordinates (metres: X east, Z south, as under the
+// minimap), or to another player (body.toPlayer: their account id or username). To a player: where
+// they stand right now out in the open, or, when they are in a cave, a Gate or a building (or not
+// playing), the spot their game last saved: the cave's or Gate's mouth, or the building's door. Never
+// inside walls or underground: the moved player's game puts them on the ground there (world.moveTo).
 async function move(body, me) {
   let to;
-  if (body.place) {
+  if (body.toPlayer != null && body.toPlayer !== '') {
+    const want = String(body.toPlayer).trim();
+    const t = await db.get('SELECT id, username FROM accounts WHERE id = ? OR LOWER(username) = LOWER(?)', int(want, 1, 2e9) || 0, want);
+    if (!t) return { error: `No player called ${want}.` };
+    if (t.id === int(body.id, 1, 2e9)) return { error: 'That is the same player.' };
+    const tc = await characters.load(t.id);
+    if (!tc) return { error: `${t.username} has no character.` };
+    const here = await presence.standing(t.id);
+    const at = here || (Number.isFinite(tc.location?.x) && Number.isFinite(tc.location?.z) ? tc.location : null);
+    if (!at) return { error: `${t.username} has never been in the world yet.` };
+    to = { area: presence.whereIs('out', at.x, at.z), x: at.x, z: at.z, by: tc.name || t.username, live: !!here };
+  } else if (body.place) {
     const p = PLACES.find((x) => x.id === body.place);
     if (!p) return { error: 'No such place.' };
     to = { area: p.name, ...toWorld(p.px, p.py) };
   } else {
     const x = num(body.x), z = num(body.z);
     if (x === null || z === null || Math.abs(x) > 1e6 || Math.abs(z) > 1e6) return { error: 'Type the X and Z where they should go.' };
-    to = { area: short(body.area, 40) || 'Moved by an admin', x, z };
+    to = { area: short(body.area, 40) || presence.whereIs('out', x, z), x, z };
   }
-  const r = await editCharacter(body.id, (c) => {
-    c.location = { ...(c.location || {}), area: to.area, x: Math.round(to.x * 100) / 100, y: 0, z: Math.round(to.z * 100) / 100 };
-    return { said: `to ${to.area} (${Math.round(to.x)}, ${Math.round(to.z)})`, note: `moved you to ${to.area}`, moved: true };
+  const x = Math.round(to.x * 100) / 100, z = Math.round(to.z * 100) / 100;
+  const id = int(body.id, 1, 2e9);
+  const r = await editCharacter(id, (c) => {
+    c.location = { ...(c.location || {}), area: to.area, x, y: 0, z };
+    presence.hooks.relocate?.(id, x, z); // (the live world has them there before their game hears of it)
+    const there = to.by ? `${to.by}${to.live ? '' : ' (where they last were)'}, ${to.area}` : to.area;
+    return { said: `to ${there} (X ${Math.round(x)}, Z ${Math.round(z)})`, note: `moved you to ${to.by ? `${to.by}, ` : ''}${to.area}`, moved: true };
   });
   if (r.error) return r;
   await log(me, 'move', r.acc.username, r.said);
-  return { ok: true, ...(await player({ id: r.acc.id })) };
+  return { ok: true, said: r.said, ...(await player({ id: r.acc.id })) };
 }
 
 // Ban for some days (or forever), with a reason the player is shown; signs them out everywhere
@@ -693,7 +712,7 @@ async function adminLog() {
 // What the signed-in admin may do, so the board shows only that
 async function me(q, acc) {
   const a = staff.access(acc);
-  return { username: acc.username, owner: a.owner, perms: a.perms, banDays: a.banDays, boardPerms: ST.BOARD_PERMS, gamePowers: ST.GAME_POWERS, banDaysDefault: ST.BAN_DAYS_DEFAULT };
+  return { id: acc.id, username: acc.username, owner: a.owner, perms: a.perms, banDays: a.banDays, boardPerms: ST.BOARD_PERMS, gamePowers: ST.GAME_POWERS, banDaysDefault: ST.BAN_DAYS_DEFAULT };
 }
 // Every account the owner gave admin access to
 async function staffList() {
