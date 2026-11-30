@@ -34,7 +34,7 @@ export function renderAcademy(el, game, { school = null, message = '' } = {}) {
         <span class="sk-name"><b>${esc(S.academy)}</b><small>trained ${Math.round(done * 100)}% · chance ${pct(odds[school])}% · teaches ${SCHOOL_TECHNIQUES[school].map((id, i) => `${esc(SKILLS[id].name)}${c.techniques?.includes(id) ? ' ✓' : ` (at ${Math.round(TECHNIQUE_AT[i] * 100)}%)`}`).join(', ')}</small></span>
         ${mine ? '<span class="school-here">Registered</span>' : `<button type="button" class="gold-button small" data-school="${school}">Register here</button>`}</div>
       ${other ? `<p class="bag-hint">You are registered at the ${esc(other.academy)}. Registering here moves you; the training you did there is kept.</p>` : ''}
-      <p class="bag-hint">Your parents: ${parents.map((p) => `${esc(p.name)} (${esc(PARENT_JOBS[p.job]?.name || p.job)})`).join(' and ')}. Your Unique Skill, <b>${esc(u.name)}</b>, suits a <b>${esc(CLASSES[u.fit]?.name || 'anyone')}</b>.</p>`;
+      <p class="bag-hint">Your parents: ${parents.map((p) => `${esc(p.name)} (${esc(PARENT_JOBS[p.job]?.name || p.job)})`).join(' and ')}. Your Unique Skill, <b>${esc(u.name)}</b>, suits <b>${esc(aAn(CLASSES[u.fit]?.name || 'anyone'))}</b>.</p>`;
   }
   el.innerHTML = `
     <div class="status-window skills-window" role="dialog" aria-label="${esc(title)}">
@@ -49,7 +49,7 @@ export function renderAcademy(el, game, { school = null, message = '' } = {}) {
 export function renderCeremony(el, game, { result = null, busy = false, message = '' } = {}) {
   const c = game.character;
   const body = result
-    ? `<p class="blurb">The elder lays a hand on your head, and the crystal lights up. You are a <b>${esc(CLASSES[result.cls].name)}</b>.</p>
+    ? `<p class="blurb">The elder lays a hand on your head, and the crystal lights up. You are <b>${esc(aAn(CLASSES[result.cls].name))}</b>.</p>
        ${classGuide(result.cls)}
        <button type="button" class="gold-button" data-close>Begin your journey</button>`
     : `<p class="blurb">You are ${CEREMONY_AGE}. The townsfolk gather round the shrine in the middle of the city for your Ceremony of Revealing, where the crystal shows what you will become. Your new card will shine in the sky over the city for all to see.</p>
