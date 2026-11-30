@@ -39,7 +39,7 @@ export const CONTROLS = [
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
   ['beast', 'Monster form power', ['Mouse4', 'Minus'], 'combat', 'Monster races only: your race\'s own power (Dragon Breath, Engulf, Tail Sweep...). It works only in your full monster form, never in humanoid form.'],
   ['lockon', 'Lock on to a foe', ['Mouse3', 'Tab'], 'combat', 'The camera holds on the nearest foe in front of you and your blows aim at it. Press again to let go.'],
-  ['useitem', 'Use the item in hand (hotbar)', ['Mouse2', null], 'combat', 'Eats or drinks the food or potion picked on the hotbar, holds a torch, or puts on (or takes off) armour there.'],
+  ['useitem', 'Use the item in hand (hotbar)', ['Mouse2', null], 'combat', 'Uses the cell, can or potion picked on the hotbar, holds a torch, or puts on (or takes off) armour there.'],
   ['hotnext', 'Hotbar: next slot', [null, null], 'combat', 'The mouse wheel zooms the camera; Controls → Sensitivity can make it move along the hotbar instead.'],
   ['hotprev', 'Hotbar: slot before', [null, null], 'combat'],
   ['hot1', 'Hotbar slot 1', [null, null], 'combat'],
@@ -70,9 +70,9 @@ export const CONTROLS = [
   // The Use key does all of these, whichever is in front of you. Give one its own key (or button) and
   // that key does it instead: the Use key then leaves it alone (on that keyboard or pad).
   ['use_board', 'Board or leave a boat', [null, null], 'use', 'Board your boat, take her helm, or step off her. (Mounts have their own key: Mount, on the Flying & riding tab.)'],
-  ['use_body', 'Cut up / collect from a body', [null, null], 'use', 'Cut up a monster\'s body for bone and hide, open a hunted animal\'s body (drag, cut up, bait, taxidermy), drag one to a Butcher, or bind a soul.'],
-  ['use_animal', 'Feed, pet and tame animals', [null, null], 'use', 'Feed or pet an animal or your mount, collect milk, wool or eggs, turn or pick up an egg, tame a worn-out beast, offer meat to a dragon, or use a Phoenix Feather on a fallen pet.'],
-  ['use_farm', 'Farm and cook', [null, null], 'use', 'Plant, water, dig and harvest beds; cook raw meat by a campfire, or put your campfire out.'],
+  ['use_body', 'Strip / collect from a wreck', [null, null], 'use', 'Strip a monster\'s wreck for struts and hide, open a hunted animal\'s wreck (drag, strip, bait, trophy), drag one to a Salvager, or bind a core.'],
+  ['use_animal', 'Charge, pet and tame animals', [null, null], 'use', 'Charge or pet an animal or your mount, collect coolant, wire wool or spark pods, turn or pick up a core pod, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
+  ['use_farm', 'Farm and recharge', [null, null], 'use', 'Plant, water, dig and harvest beds; recharge drained cells by a campfire, or put your campfire out.'],
   ['use_pickup', 'Pick up', [null, null], 'use', 'Things lying on the ground, your torches, and your tent.'],
   ['use_open', 'Open chests and doors', [null, null], 'use', 'Chests, doors, tower doors and meeting rooms.'],
   ['use_talk', 'Talk, trade and go in', [null, null], 'use', 'Talk to people, open shops, stalls, stands and the bank, go into buildings, use counters and your anvil.'],
@@ -83,7 +83,7 @@ export const CONTROLS = [
   ['smith', 'Blacksmith', ['KeyN', null], 'windows'],
   ['quests', 'Quests', ['KeyQ', null], 'windows'],
   ['skills', 'Skills', ['KeyK', null], 'windows'],
-  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, horses, farm animals and boats: their stats, levels, skills and orders, and calling, feeding and launching them.'],
+  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, horses, farm animals and boats: their stats, levels, skills and orders, and calling, charging and launching them.'],
   ['groups', 'Party and guild', ['KeyY', null], 'windows'],
   ['trade', 'Trade with a player', ['Digit9', null], 'windows', 'Swap items and coins with a player standing next to you.'],
   ['map', 'World map', ['KeyM', null], 'windows'],
@@ -98,8 +98,8 @@ export const CONTROLS = [
   ['ui_down', 'Gamepad in a window: down', [null, null], 'windows', 'With a window open, moves to the button below.'],
   ['ui_left', 'Gamepad in a window: left', [null, null], 'windows', 'With a window open, moves left (or turns a slider down).'],
   ['ui_right', 'Gamepad in a window: right', [null, null], 'windows', 'With a window open, moves right (or turns a slider up).'],
-  // the numbered choices on a small pop-up card (a hunted animal's body, taxidermy, seeds to plant)
-  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted animal: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted animal: Cut it up. Taxidermy and seeds: the second one.' : n === 3 ? 'A hunted animal: Set it as bait.' : n === 4 ? 'A hunted animal: Taxidermy.' : '']),
+  // the numbered choices on a small pop-up card (a hunted animal's wreck, trophies, seeds to plant)
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted animal: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted animal: Strip it. Trophies and seeds: the second one.' : n === 3 ? 'A hunted animal: Set it as bait.' : n === 4 ? 'A hunted animal: Trophy.' : '']),
   ['builder', 'Builder View', ['KeyV', null], 'build', 'Shift + this key builds walking around instead.'],
   ['walkbuild', 'Build walking around', [null, null], 'build'],
   ['b_place', 'Place a piece (building)', ['KeyE', null], 'build', 'Only while you build.'],

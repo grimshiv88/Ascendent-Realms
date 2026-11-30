@@ -84,7 +84,7 @@ export function renderIdCard(el, game, { city = 'Central City', leaving = false,
           <div><dt>Level</dt><dd>${c.level}</dd></div>
           <div><dt>Title</dt><dd>${esc(titleOf(c, courts, nation))}</dd></div>
           <div><dt>Class</dt><dd>${esc(cls)}</dd></div>
-          ${birthplace(c) ? `<div><dt>Born in</dt><dd>${esc(birthplace(c))}</dd></div>` : ''}
+          ${birthplace(c) ? `<div><dt>Built in</dt><dd>${esc(birthplace(c))}</dd></div>` : ''}
           ${passports.length ? `<div><dt>Passport${passports.length > 1 ? 's' : ''}</dt><dd>${passports.map(esc).join(', ')}</dd></div>` : ''}
           ${passRows(c, perks)}
           ${lifeRows(c)}
@@ -116,7 +116,7 @@ export function renderAssess(el, c, result = 'new') {
     </div>`;
 }
 
-// Your parents' cards: who they are, their class and level, and whether they still live. Grown
+// Your Makers' cards: who they are, their class and level, and whether they still live. Grown
 // children must visit them (talk to them at their door) at least every three hours of play.
 const parentPhotos = new Map();
 export function renderParents(el, game, { visited = false } = {}) {
@@ -133,7 +133,7 @@ export function renderParents(el, game, { visited = false } = {}) {
     return `<div class="id-card${alive ? '' : ' late'}">
         ${url ? `<img class="id-photo" src="${url}" alt="Photo of ${esc(p.name)}">` : '<div class="id-photo"></div>'}
         <dl>
-          <div><dt>Name</dt><dd>${esc(p.name)}${alive ? '' : ' <small>(passed away)</small>'}</dd></div>
+          <div><dt>Name</dt><dd>${esc(p.name)}${alive ? '' : ' <small>(core gone dark)</small>'}</dd></div>
           <div><dt>Race</dt><dd>${esc(RACES[fam.race]?.name || fam.race)}</dd></div>
           <div><dt>Level</dt><dd>${p.level}</dd></div>
           <div><dt>Title</dt><dd>${esc(rankFor(p.level))}</dd></div>
@@ -145,14 +145,14 @@ export function renderParents(el, game, { visited = false } = {}) {
   }).join('');
   const due = visitDue(c);
   const hours = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-  const note = c.child ? 'Your parents look after you until the Ceremony. After it, visit them often.'
-    : due === null ? 'Your parents have both passed away. Their house is quiet now.'
+  const note = c.child ? 'Your Makers look after you until the Ceremony. After it, visit them often.'
+    : due === null ? 'Your Makers have both gone dark. Their house is quiet now.'
     : `${visited ? 'They are glad you came. ' : ''}Visit again within ${hours(due)} of play (every ${VISIT_EVERY_MS / 3600000} hours), or you will be counted a sinner.`;
   el.innerHTML = `
-    <div class="status-window id-window parents-window" role="dialog" aria-label="Your parents">
+    <div class="status-window id-window parents-window" role="dialog" aria-label="Your Makers">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
-      <h2>Your parents</h2>
-      ${c.neglect ? '<p class="bag-hint bad">You left your parents unvisited for too long. You are a sinner in this life, and your next life starts weaker.</p>' : ''}
+      <h2>Your Makers</h2>
+      ${c.neglect ? '<p class="bag-hint bad">You left your Makers unvisited for too long. You are a sinner in this life, and your next life starts weaker.</p>' : ''}
       <div class="parent-cards">${cards}</div>
       <p class="bag-hint">${esc(note)}</p>
     </div>`;

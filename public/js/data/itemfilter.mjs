@@ -10,7 +10,7 @@ export { moneyWords } from './money.mjs';
 export const ITEM_GROUPS = [
   { id: 'weapon', name: 'Weapons', icon: '⚔️' },
   { id: 'armour', name: 'Armour', icon: '🛡️' },
-  { id: 'food', name: 'Food & drink', icon: '🍞' },
+  { id: 'food', name: 'Energy', icon: '🔋' },
   { id: 'potion', name: 'Potions', icon: '🧪' },
   { id: 'coating', name: 'Coatings', icon: '🧴' },
   { id: 'ore', name: 'Ores & gems', icon: '⛏️' },
@@ -20,7 +20,7 @@ export const ITEM_GROUPS = [
   { id: 'seed', name: 'Seeds', icon: '🌱' },
   { id: 'mount', name: 'Mounts', icon: '🐎' },
   { id: 'livestock', name: 'Farm animals', icon: '🐄' },
-  { id: 'egg', name: 'Eggs', icon: '🥚' },
+  { id: 'egg', name: 'Core pods', icon: '🔮' },
   { id: 'pet', name: 'Pets', icon: '🐲' },
   { id: 'stone', name: 'Skill Stones', icon: '💎' },
   { id: 'upgrade', name: 'Bag upgrades', icon: '🎒' },

@@ -1,11 +1,12 @@
-// Hunting and the farms, out in the world:
+// Hunting and the farms, out in the world (animals are Constructs like every being; the code keeps
+// the names from when they gave meat: carcass = wreck, meat = power cells, cook = recharge, feed = charge):
 //   - the farmsteads (world/farms.js), built when you come near, with their animals in the pens
-//   - a hunted animal's body: drag it (it follows behind you, slowing you down) to a Butcher,
-//     who prepares it for a small fee, or cut it up yourself (a knife, or a sword, dagger or axe)
-//   - cooking: E by a fire (a waystone's, a farm's, or a campfire you light from Firewood) cooks
-//     all the raw meat you carry
-//   - feeding (a vegetable, hay or grain from your bag) and petting the grazing animals
-//   - bait: a hunted body with a Hunter's Snare Trap set under it draws a bigger meat-eater, and
+//   - a hunted animal's wreck: drag it (it follows behind you, slowing you down) to a Salvager,
+//     who strips it for a small fee, or strip it yourself (a knife, or a sword, dagger or axe)
+//   - recharging: E by a fire (a waystone's, a farm's, or a campfire you light from Firewood)
+//     recharges all the drained cells you carry
+//   - charging (a fuel plant, hay, grain or a cell from your bag) and petting the calm animals
+//   - bait: a wreck with a Hunter's Snare Trap set under it draws a bigger hunter, and
 //     the snare holds it fast for a while (creatures.js lureMove)
 import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
@@ -138,7 +139,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     const light = new GlowLight('#ff9a3c', 12, 13, 1.8); light.position.y = 0.8; group.add(light);
     scene.add(group);
     fires.push({ x, z, group, flames, light, left: CAMPFIRE_SECS });
-    say('You light a campfire. Press {key:use_farm} beside it to cook raw meat, or to put it out. Don\'t step in it!', 'note');
+    say('You light a campfire. Press {key:use_farm} beside it to recharge drained cells, or to put it out. Don\'t step in it!', 'note');
     return 'ok';
   }
   // Put out one of your campfires: the flames die, and the cold stones and charred logs stay a
@@ -168,7 +169,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   function cookHere() {
     const out = game.cookAll();
     if (!out.length) return false;
-    say(`You cook over the fire: ${out.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}`, 'exp');
+    say(`You recharge over the fire: ${out.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}`, 'exp');
     return true;
   }
 
@@ -196,7 +197,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     if (dragging && dragging !== m) drop();
     dragging = m; m.dragged = true; offered = null;
-    say(`You drag the ${m.kind.animal.name}. Take it to a Butcher ({key:use_body} at the counter), or {key:use_body} to let go`, 'note');
+    say(`You drag the ${m.kind.animal.name}. Take it to a Salvager ({key:use_body} at the counter), or {key:use_body} to let go`, 'note');
   }
   function drop() {
     if (!dragging) return;
@@ -228,23 +229,23 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     for (const [id, n] of got) game.addItem(id, n);
     game.practise('butchery', 15);
     const lost = a.meat ? Math.max(0, full - meat) : 0;
-    say(got.length ? `You cut up the ${sizeWord(grow).toLowerCase()} ${a.name} with your ${b.name}: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}${a.meat ? '. Cook the meat by a fire (E)' : ''}` : `There is nothing on the ${a.name} worth keeping`, 'exp');
-    if (lost > 0) say(`Your ${b.name} spoilt about ${lost} cut${lost > 1 ? 's' : ''} of meat. A sharper blade, a Butcher's Knife or a Butcher wastes less`, 'note');
-    if (!a.meat) say(`${a.name} meat is not halal, so it is not eaten`, 'note');
+    say(got.length ? `You strip the ${sizeWord(grow).toLowerCase()} ${a.name} with your ${b.name}: ${got.map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')}${a.meat ? '. Recharge the cells by a fire (E)' : ''}` : `There is nothing in the ${a.name} worth keeping`, 'exp');
+    if (lost > 0) say(`Your ${b.name} broke about ${lost} cell${lost > 1 ? 's' : ''}. A sharper blade, Salvager's Tools or a Salvager wastes less`, 'note');
+    if (!a.meat) say(`A ${a.name} carries no cell worth taking`, 'note');
   }
   function toButcher(n) {
     const m = dragging, a = m.kind.animal;
-    const meat = butcherMeat(a, m.grow || 1); // a butcher wastes nothing
+    const meat = butcherMeat(a, m.grow || 1); // a Salvager wastes nothing
     const fee = a.meat ? 2 * meat : 0;
-    if (fee && !game.pay(fee)) { say(`The butcher asks ${fee} Copper to prepare it`, 'hurt'); return; }
+    if (fee && !game.pay(fee)) { say(`The Salvager asks ${fee} Copper to strip it`, 'hurt'); return; }
     dragging = null;
     m.death.harvested = true;
     const got = partsOf(a, true, m.trophy, meat);
     for (const [id, k] of got) game.addItem(id, k);
     floatText(fee ? `-${fee} Copper` : 'Thank you', new THREE.Vector3(n.x, groundAt(n.x, n.z) + 2.2, n.z), 'note');
     say(a.meat
-      ? `The butcher prepares your ${a.name} the halal way and cooks it: ${got.map(([id, k]) => `${k} ${ITEMS[id].name}`).join(', ')}`
-      : `The butcher takes the ${a.name}'s hide${a.fang ? ' and fangs' : ''} for you. Its meat is not halal, so he buries the rest`, 'exp');
+      ? `The Salvager strips your ${a.name} and recharges its cells: ${got.map(([id, k]) => `${k} ${ITEMS[id].name}`).join(', ')}`
+      : `The Salvager takes the ${a.name}'s hide${a.fang ? ' and fangs' : ''} for you. It carries no cell worth taking, so he scraps the rest`, 'exp');
   }
 
   // ---------- taxidermy: keep the head, the head and paws, or the full body as a trophy ----------
@@ -254,9 +255,9 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!t || !ITEMS[id]) { say(`A farm animal can't be kept as a trophy`, 'note'); return 'no'; }
     if (m.trophy) { say(`The ${a.name}'s ${m.trophy === 'head' ? 'head has' : `head and ${limbWord(a)} have`} already been taken`, 'note'); return 'done'; }
     if (m.bait) { say(`Your snare is set under the ${a.name}. Let the bait do its work first`, 'note'); return 'bait'; }
-    if (!hasBlade()) { say('You need a blade for taxidermy: a Hunting Knife, or a sword, dagger or axe in your hand', 'hurt'); return 'blade'; }
+    if (!hasBlade()) { say('You need a blade to make a trophy: a Salvage Knife, or a sword, dagger or axe in your hand', 'hurt'); return 'blade'; }
     const have = game.count ? game.count('taxidermy_kit') : (game.has('taxidermy_kit') ? 1 : 0);
-    if (have < t.kits) { say(`You need ${t.kits} Taxidermy Kit${t.kits > 1 ? 's' : ''} for that (you have ${have}). Butchers, markets and the shop sell them`, 'hurt'); return 'kits'; }
+    if (have < t.kits) { say(`You need ${t.kits} Trophy Kit${t.kits > 1 ? 's' : ''} for that (you have ${have}). Salvagers, markets and the shop sell them`, 'hurt'); return 'kits'; }
     if (!game.addItem(id, 1)) { say('Your bag is full', 'hurt'); return 'full'; }
     for (let i = 0; i < t.kits; i++) game.giveAway('taxidermy_kit');
     game.practise('butchery', 25, 0);
@@ -271,7 +272,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
       m.trophy = how;
       if (rig?.head) rig.head.visible = false;
       if (how === 'paws') for (const l of rig?.legs || []) if (l.knee) l.knee.visible = false;
-      say(`You take the ${a.name}'s head${how === 'paws' ? ` and ${limbWord(a)}` : ''} and mount ${how === 'paws' ? 'them' : 'it'}: ${ITEMS[id].name} is in your bag. The rest of the body can still be cut up${a.meat ? ' for meat' : ''}`, 'exp');
+      say(`You take the ${a.name}'s head${how === 'paws' ? ` and ${limbWord(a)}` : ''} and mount ${how === 'paws' ? 'them' : 'it'}: ${ITEMS[id].name} is in your bag. The rest of the wreck can still be stripped${a.meat ? ' for cells' : ''}`, 'exp');
     }
     game.touch?.('bag');
     return 'ok';
@@ -299,9 +300,9 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (!m || !canHarvest(m)) return;
     const a = m.kind.animal;
     if (m.bait) { say(`A snare is already set under the ${a.name}`, 'note'); return; }
-    if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Butcher, a market or the shop)', 'hurt'); return; }
+    if (!game.has('bait_trap')) { say('You need a Hunter\'s Snare Trap to set it as bait (from a Salvager, a market or the shop)', 'hurt'); return; }
     const draws = baitDraws(sample(m.x, m.z, {}).look, a.len);
-    if (!draws.length) { say('Nothing in this land hunts by the smell of meat', 'note'); return; }
+    if (!draws.length) { say('Nothing in this land is drawn by the hum of a cell', 'note'); return; }
     if (m === dragging) { dragging.dragged = false; dragging = null; }
     game.giveAway('bait_trap');
     offered = null;
@@ -370,17 +371,17 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
           say(`The ${a.name.toLowerCase()} trusts you now. It is yours: press ${keyName(codeFor('mount'))} beside it to ride (it is in the Pets, mounts & ships window as ${ITEMS[tame].name})`, 'exp');
           return;
         }
-        say(`You feed the ${a.name.toLowerCase()} ${ITEMS[food].name.toLowerCase()}. It is starting to trust you (${m.tamed} of ${TAME_FEEDS})`, 'note');
+        say(`You give the ${a.name.toLowerCase()} a ${ITEMS[food].name.toLowerCase()}. It is starting to trust you (${m.tamed} of ${TAME_FEEDS})`, 'note');
         return;
       }
-      say(`You feed the ${a.name} ${ITEMS[food].name.toLowerCase()}. ${m.farm ? 'It nuzzles your hand' : 'It trusts you now and follows you for a while'}`, 'note');
+      say(`You give the ${a.name} a ${ITEMS[food].name.toLowerCase()}. ${m.farm ? 'It nuzzles your hand' : 'It trusts you now and follows you for a while'}`, 'note');
       return;
     }
     m.petT = 3; m.fleeT = 0;
     floatText('♥', top, 'exp');
     const last = lastPet.get(m) || 0;
     if (performance.now() - last > 60000) { lastPet.set(m, performance.now()); game.character.fatigue = Math.max(0, game.character.fatigue - 3); game.touch('fatigue'); }
-    say(bird ? `You stroke the ${a.name}'s feathers. It clucks happily` : `You pet the ${a.name}. It leans into your hand${food ? '' : '. (Bring a vegetable, hay or grain to feed it)'}`, 'note');
+    say(bird ? `You stroke the ${a.name}'s feathers. It clucks happily` : `You pet the ${a.name}. It leans into your hand${food ? '' : '. (Bring a fuel plant, hay, grain or a cell to charge it)'}`, 'note');
   }
 
   // ---------- E ----------
@@ -401,22 +402,22 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (m) { feedOrPet(m); return true; }
     // nothing raw to cook: E by a campfire you lit puts it out
     if (putOutNear()) return true;
-    if (fireNear(p.x, p.z)) { say('Nothing raw to cook. Hunt an animal and cut it up first', 'note'); return true; }
+    if (fireNear(p.x, p.z)) { say('No drained cells to recharge. Hunt an animal and strip it first', 'note'); return true; }
     return false;
   }
   // what the use key would do here, for its prompt (world.js useHere): [what it says, which Use part
   // it is (Controls → Use key)], or null when nothing
   function useLabel() {
     const p = getPos();
-    if (dragging) return [npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the butcher' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`, 'use_body'];
+    if (dragging) return [npcNear(p.x, p.z, 3.5)?.kind === 'butcher' ? 'Give it to the Salvager' : `Let go of the ${dragging.kind.animal.name.toLowerCase()}`, 'use_body'];
     const n = npcNear(p.x, p.z);
-    if (n) return [n.kind === 'butcher' ? 'Butcher' : 'Farm Stand', 'use_talk'];
+    if (n) return [n.kind === 'butcher' ? 'Salvager' : 'Farm Stand', 'use_talk'];
     const body = carcassNear(p.x, p.z, 2.6);
     if (body) return [`The ${body.kind.animal.name.toLowerCase()}`, 'use_body'];
     const fire = fireNear(p.x, p.z);
-    if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return ['Cook your meat', 'use_farm'];
+    if (fire && game.character.inventory.some((e) => ITEMS[e.id]?.raw)) return ['Recharge your cells', 'use_farm'];
     const m = creatures().animalNear(p.x, p.z, 2.4);
-    if (m) { const h = heldFood(), name = m.kind.animal.name.toLowerCase(); return [h && foodFor(m.kind.animal.shape === 'bird') === h && hungryFor(m) ? `Feed the ${name} the ${ITEMS[h].name.toLowerCase()}` : `Pet the ${name}`, 'use_animal']; }
+    if (m) { const h = heldFood(), name = m.kind.animal.name.toLowerCase(); return [h && foodFor(m.kind.animal.shape === 'bird') === h && hungryFor(m) ? `Give the ${name} the ${ITEMS[h].name.toLowerCase()}` : `Pet the ${name}`, 'use_animal']; }
     if (myFireNear(p.x, p.z)) return ['Put out the campfire', 'use_farm'];
     return fire ? ['Campfire', 'use_farm'] : null;
   }
@@ -429,7 +430,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
       else if (!m.dead && !m.kind.aggressive) list.push([m.x, m.y + m.height * 0.7, m.z, 2.4, () => feedOrPet(m)]);
     }
     for (const q of builtFarms()) for (const n of q.built.npcs) list.push([n.x, groundAt(n.x, n.z) + 1.4, n.z, 3.5, () => (dragging && n.kind === 'butcher' ? toButcher(n) : onEvent?.('market', n.kind === 'butcher' ? 'butcher' : 'farm_stand'))]);
-    for (const f of allFires()) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.z - p.z) < 12) list.push([f.x, groundAt(f.x, f.z) + 0.5, f.z, 3.2, () => { if (!cookHere() && !(fires.includes(f) && (putOut(f), true))) say('Nothing raw to cook. Hunt an animal and cut it up first', 'note'); }]);
+    for (const f of allFires()) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.z - p.z) < 12) list.push([f.x, groundAt(f.x, f.z) + 0.5, f.z, 3.2, () => { if (!cookHere() && !(fires.includes(f) && (putOut(f), true))) say('No drained cells to recharge. Hunt an animal and strip it first', 'note'); }]);
   }
 
   // ---------- every frame ----------

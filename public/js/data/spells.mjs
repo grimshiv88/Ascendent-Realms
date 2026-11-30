@@ -90,7 +90,7 @@ export const SPELLS = {
   shadow_cloak: { name: 'Shadow Cloak', element: 'Dark', level: 10, kind: 'ward', pct: 30, secs: 15, sp: 7, cd: 25 },
   soul_leech: { name: 'Soul Leech', element: 'Dark', level: 30, kind: 'bolt', power: 1.8, sp: 12, cd: 3.5, effect: { id: 'drain', chance: 1 } },
   nightmare: { name: 'Nightmare', element: 'Dark', level: 40, kind: 'burst', power: 1.4, sp: 15, cd: 12, stun: 2.5 },
-  blood_ritual: { name: 'Blood Ritual', element: 'Dark', level: 90, kind: 'heal', pct: 45, sp: 26, cd: 35 },
+  blood_ritual: { name: 'Dark Ritual', element: 'Dark', level: 90, kind: 'heal', pct: 45, sp: 26, cd: 35 },
   the_abyss: { name: 'The Abyss', element: 'Dark', level: 200, kind: 'nova', power: 6, sp: 70, cd: 32, effect: { id: 'drain', chance: 0.8 } },
 };
 // desc: what it looks like and when to use it (data/descriptions.mjs)
@@ -124,7 +124,7 @@ export function spellCategory(sp) {
   if (sp.stun) return 'control';
   return 'attack';
 }
-const EFFECT_WORDS = { burn: 'set foes burning', poison: 'poison foes', bleed: 'make foes bleed', frost: 'slow and freeze foes', drain: 'drain life', shock: 'shock foes', soak: 'soak foes', quake: 'knock foes down', gust: 'stagger foes', dazzle: 'dazzle foes', wither: 'wither foes' };
+const EFFECT_WORDS = { burn: 'set foes burning', poison: 'poison foes', bleed: 'make foes leak', frost: 'slow and freeze foes', drain: 'drain charge', shock: 'shock foes', soak: 'soak foes', quake: 'knock foes down', gust: 'stagger foes', dazzle: 'dazzle foes', wither: 'wither foes' };
 // what a spell does, in words
 export function spellText(sp) {
   if (sp.kind === 'heal') return `Restore ${sp.pct}% of your HP`;

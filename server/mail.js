@@ -88,7 +88,7 @@ const emails = {
     page('Confirm your email', [`Welcome, <b>${esc(name)}</b>. Confirm this is your email to finish making your account.`, 'Click the button, or type this code in the game. It works for 5 minutes. If it runs out, ask the game to send a new one.'], { code, button: { href: link({ verify: ticket, code }), text: 'Confirm my email' } }),
     `Welcome, ${name}. Your code is ${code}, or open ${link({ verify: ticket, code })} (works for 5 minutes).`),
   welcome: (to, name) => send(to, 'Welcome to Ascendant Realms',
-    page('Welcome to the realm', [`Your email is confirmed, <b>${esc(name)}</b>.`, 'Your story starts at birth: a family in one of the great cities, lucky or not. Grow up, train, find your class and climb as high as you can.', 'You can turn on 2-step sign-in in Options, then Settings, to keep your account safe.'], { button: { href: appUrl(), text: 'Enter the realm' } }),
+    page('Welcome to the realm', [`Your email is confirmed, <b>${esc(name)}</b>.`, 'Your story starts the day you are built: a family of Makers in one of the great cities, lucky or not. Grow, train, find your class and climb as high as you can.', 'You can turn on 2-step sign-in in Options, then Settings, to keep your account safe.'], { button: { href: appUrl(), text: 'Enter the realm' } }),
     `Your email is confirmed, ${name}. Play at ${appUrl()}`),
   reset: (to, name, ticket, code) => send(to, `Reset your password: ${code}`,
     page('Reset your password', [`Someone (we hope you, <b>${esc(name)}</b>) asked to reset this account's password.`, 'Click the button, or type this code in the game. It works for 15 minutes.'], { code, button: { href: link({ reset: ticket, code }), text: 'Choose a new password' } }),

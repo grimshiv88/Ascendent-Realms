@@ -1,17 +1,19 @@
-// How a monster dies, and what is left of it. Its body doesn't simply vanish: what happens to it
-// fits the blow or the skill that killed it. A weapon leaves the body whole on the ground with the
-// wound where it was hit, fire burns it to a heap of ash, a crack in the ground swallows it, a devouring skill
-// eats it whole, frost freezes it solid till it shatters, and so on (DEATHS below). A body that is
-// left lies where it fell till someone harvests it for materials (E) or it rots away.
-// Lighter blows can take a hand or a forearm off without killing (maim).
+// How a monster is beaten, and what is left of it. Every creature is a Construct: a metal frame
+// under its skin, run by a Core Crystal. Its wreck doesn't simply vanish: what happens to it fits
+// the blow or the skill that beat it. A weapon leaves the wreck whole on the ground with the skin
+// torn open to the steel where it was hit, fire burns it to a heap of ash, a crack in the ground
+// swallows it, a devouring skill takes it whole, frost freezes it solid till it shatters, and so on
+// (DEATHS below). As it falls its Core Crystal lifts out of its chest and goes to whoever beat it.
+// A wreck that is left lies where it fell till someone strips it for materials (E) or it falls apart.
+// Lighter blows can take a hand or a forearm off without ending it (maim).
 import * as THREE from 'three';
 
-// Blood and wounds are for players 14 and over (data/birthdate.mjs GORE_AGE): for younger ones
-// no wound, no blood and no cut-off hand is ever made, and bodies just fall.
+// Torn skin, spilt oil and cut-off hands are for players 14 and over (data/birthdate.mjs GORE_AGE):
+// for younger ones none of them is ever made, and wrecks just fall.
 export const gore = { on: true };
 export const setGore = (on) => { gore.on = !!on; };
 
-export const CORPSE_SECS = 600; // an animal's body left alone rots away after 10 minutes
+export const CORPSE_SECS = 600; // an animal's wreck left alone falls apart after 10 minutes
 // a monster's body dissolves after 3 minutes of real time (by the clock, so it holds even while
 // the game is slow, paused or in the background)
 export const MONSTER_CORPSE_MS = 3 * 60 * 1000;
@@ -23,18 +25,18 @@ export const DEATHS = {
   slash:  { body: true,  text: 'cut down' },          // falls whole, with a gash where the blade landed
   blunt:  { body: true,  text: 'beaten down' },       // crumpled and knocked back
   pierce: { body: true,  text: 'run through' },       // a wound right through
-  bleed:  { body: true,  text: 'bled out' },          // a wide pool of blood
-  poison: { body: true,  text: 'poisoned' },          // sickly green, frothing
+  bleed:  { body: true,  text: 'drained of oil' },    // a wide pool of oil
+  poison: { body: true,  text: 'corroded' },          // sickly green, frothing
   fire:   { body: false, text: 'burnt to ash' },      // blackens, then crumbles into a heap of ash
   shock:  { body: true,  text: 'struck by lightning' }, // charred black and smoking
   frost:  { body: false, text: 'frozen and shattered' }, // frozen solid, then bursts into ice
-  water:  { body: true,  text: 'drowned' },           // soaked and washed flat
+  water:  { body: true,  text: 'flooded' },           // soaked and washed flat
   crack:  { body: false, text: 'swallowed by the ground' }, // a crack opens, it falls in, the crack closes
   bury:   { body: false, text: 'buried' },            // rocks pile up over it
   stone:  { body: true,  text: 'impaled' },           // a stone spear stays standing through it
   nature: { body: true,  text: 'overgrown' },         // vines wrap it and flowers bloom on it
   light:  { body: false, text: 'purified' },          // turns to light and rises away
-  dark:   { body: true,  text: 'withered' },          // shrivels to a grey husk
+  dark:   { body: true,  text: 'rusted through' },    // shrivels to a grey husk
   void:   { body: false, text: 'erased' },            // pulled into a point of darkness
   arcane: { body: false, text: 'unmade' },            // crumbles into glowing dust
   devour: { body: false, text: 'devoured' },          // a maw closes over it and it is gone
@@ -77,14 +79,19 @@ export function howOf({ skill = null, spell = null, element = null, weapon = nul
 // ---------- little pieces left in the world ----------
 const MATS = {};
 const mat = (k, c, extra = {}) => (MATS[k] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...extra }));
-const blood = () => mat('blood', '#2a0303', { roughness: 1, metalness: 0 });
-// a pool of blood: an uneven blot rather than a perfect disc
+// the dark machine oil a broken frame leaks
+const oil = () => mat('oil', '#0c0e12', { roughness: 0.22, metalness: 0.5 });
+// a pool of oil: an uneven blot rather than a perfect disc
 const pool = () => {
   const g = new THREE.CircleGeometry(0.05, 48), p = g.attributes.position;
   for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getY(i), p.getX(i)); const r = 1 + 0.22 * Math.sin(a * 3 + 1) + 0.12 * Math.sin(a * 7); p.setXY(i, p.getX(i) * r, p.getY(i) * r); }
   g.rotateX(-Math.PI / 2);
-  return new THREE.Mesh(g, blood());
+  return new THREE.Mesh(g, oil());
 };
+// a beaten Construct's Core Crystal (one shape and one glowing material for them all)
+const CORE_GEO = new THREE.OctahedronGeometry(1, 0);
+const CORE_MAT = new THREE.MeshBasicMaterial({ color: '#8fe9ff' });
+const CORE_SECS = 1.4; // how long it takes to rise out of the body and go
 const flat = (r, m) => { const g = new THREE.CircleGeometry(r, 18); g.rotateX(-Math.PI / 2); return new THREE.Mesh(g, m); };
 
 // clone a body's materials, so tinting this one (burning, freezing) leaves the others alone
@@ -123,7 +130,7 @@ export function maim(m, how, dmg, scene) {
   if (!arm) return null;
   arm.lost = true;
   const piece = detach(arm.elbow, scene);
-  const stump = new THREE.Mesh(new THREE.SphereGeometry(0.035 * (rig.H || 1.6), 8, 6), blood());
+  const stump = new THREE.Mesh(new THREE.SphereGeometry(0.035 * (rig.H || 1.6), 8, 6), mat('steel', '#8a9098', { roughness: 0.35, metalness: 0.9 })); // the bare steel joint
   arm.elbow.parent.add(stump);
   stump.position.copy(arm.elbow.position);
   const bits = m.bits ||= [];
@@ -180,8 +187,8 @@ function wound(m, style, scene, { strong = false, i = 0 } = {}) {
   for (const o of (big.length ? big : meshes)) made = decal(o, hit.point, n, down, size, tex) || made;
   return made;
 }
-// The painted wound pictures, drawn once: a dark opening with raw flesh in it, bruised edges,
-// and blood run down from it (down the picture is down the body)
+// The painted wound pictures, drawn once: the skin torn open on the steel frame under it, a cut
+// wire or two still sparking, and oil run down from it (down the picture is down the body)
 const WOUND_TEX = {};
 function woundTexture(kind, slant = 0) {
   const key = kind + slant;
@@ -189,21 +196,26 @@ function woundTexture(kind, slant = 0) {
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
   const stab = kind === 'stab', L = stab ? 34 : kind === 'deep' ? 104 : 92, W = stab ? 30 : kind === 'deep' ? 22 : 15;
-  // blood run down from it
-  g.strokeStyle = 'rgba(70,4,4,0.9)'; g.lineCap = 'round';
+  // oil run down from it
+  g.strokeStyle = 'rgba(10,12,16,0.9)'; g.lineCap = 'round';
   for (let i = 0; i < (stab ? 3 : 5); i++) {
     const x = S / 2 + (i - (stab ? 1 : 2)) * (stab ? 9 : 20) + Math.sin(i * 7) * 4, y = S / 2 + (stab ? 6 : 4);
     g.lineWidth = 4 + (i % 2) * 3;
     g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.sin(i) * 6, y + 40, x + Math.sin(i * 3) * 4, y + 50 + ((i * 37) % 60));
     g.stroke();
-    g.beginPath(); g.arc(x + Math.sin(i * 3) * 4, y + 52 + ((i * 37) % 60), g.lineWidth * 0.8, 0, Math.PI * 2); g.fillStyle = 'rgba(70,4,4,0.9)'; g.fill();
+    g.beginPath(); g.arc(x + Math.sin(i * 3) * 4, y + 52 + ((i * 37) % 60), g.lineWidth * 0.8, 0, Math.PI * 2); g.fillStyle = 'rgba(10,12,16,0.9)'; g.fill();
   }
-  g.save(); g.translate(S / 2, S / 2); g.rotate(slant); // the gash slants; the blood still runs straight down
+  g.save(); g.translate(S / 2, S / 2); g.rotate(slant); // the gash slants; the oil still runs straight down
   const blob = (rx, ry, fill, blur = 0) => { g.filter = blur ? `blur(${blur}px)` : 'none'; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
-  blob(L * 0.62, W * 1.6, 'rgba(90,10,14,0.55)', 6);   // the bruised, bloody skin round it
-  blob(L * 0.55, W * 0.95, '#3a0404', 1);               // the bloody edge
-  blob(L * 0.5, W * 0.62, '#120000');                   // the dark opening
-  blob(L * 0.38, W * 0.26, '#a8242a', 1);               // raw flesh inside
+  blob(L * 0.62, W * 1.6, 'rgba(20,22,28,0.5)', 6);    // the oil-stained skin round it
+  blob(L * 0.55, W * 0.95, '#1a1c20', 1);               // the torn edge
+  blob(L * 0.5, W * 0.62, '#07080a');                   // the dark opening
+  blob(L * 0.4, W * 0.3, '#7d858f', 1);                 // the steel frame inside
+  g.filter = 'none';
+  g.strokeStyle = '#3a4048'; g.lineWidth = 2;           // plate seams across the steel
+  for (const x of [-0.2, 0.05, 0.25]) { g.beginPath(); g.moveTo(L * x, -W * 0.24); g.lineTo(L * x, W * 0.24); g.stroke(); }
+  g.fillStyle = '#9fe8ff';                              // a cut wire, still sparking
+  for (const [x, y] of [[-0.3, 0.05], [0.14, -0.08]]) { g.beginPath(); g.arc(L * x, W * y, 2.5, 0, Math.PI * 2); g.fill(); }
   g.restore();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -261,9 +273,9 @@ export function startDeath(m, how, scene, { strong = false } = {}) {
   const H = m.height || 1.6;
   if (['fire', 'frost', 'shock', 'poison', 'dark', 'water', 'light', 'arcane', 'nature'].includes(style)) ownMaterials(m.body);
   if (style === 'slash' || style === 'wind' || style === 'pierce' || style === 'bleed') {
-    // a weapon kill leaves the body whole, lying where it fell, with the wound where the blow landed
-    // (a long gash for a blade, cuts for the wind, a deep hole for a stab) and blood pooling under it
-    // (for a player under 14 the body just falls: no wound, no blood)
+    // a weapon leaves the wreck whole, lying where it fell, with the skin torn where the blow landed
+    // (a long gash for a blade, cuts for the wind, a deep hole for a stab) and oil pooling under it
+    // (for a player under 14 the wreck just falls: no tear, no oil)
     if (gore.on) {
       const count = style === 'wind' ? 3 : 1;
       for (let i = 0; i < count; i++) wound(m, style, scene, { strong, i });
@@ -273,7 +285,7 @@ export function startDeath(m, how, scene, { strong = false } = {}) {
   } else if (style === 'stone') {
     const spear = new THREE.Mesh(new THREE.ConeGeometry(0.12 * H, 1.6 * H, 6), mat('stone', '#7a7266'));
     spear.rotation.z = 0.35; at(spear, 0, 0, 0.6 * H);
-    if (gore.on) { D.pool = at(flat(0.05, blood())); D.poolR = 0.4 * H; }
+    if (gore.on) { D.pool = at(flat(0.05, oil())); D.poolR = 0.4 * H; }
   } else if (style === 'crack') {
     const crack = flat(0.05, mat('crack', '#0a0806'));
     crack.scale.z = 0.35; D.crack = at(crack);
@@ -290,6 +302,10 @@ export function startDeath(m, how, scene, { strong = false } = {}) {
     const maw = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: style === 'void' ? '#000000' : '#1a0420', transparent: true, opacity: 0.92 }));
     maw.scale.setScalar(0.01); D.maw = at(maw, 0, 0, H * 0.5);
   }
+  // its Core Crystal lifts out of the middle of its body (see tickDeath)
+  D.core = at(new THREE.Mesh(CORE_GEO, CORE_MAT), 0, 0, H * 0.55);
+  D.core.scale.setScalar(Math.min(0.5, 0.09 * H));
+  D.coreY = m.y + H * 0.55;
   return D;
 }
 
@@ -308,6 +324,12 @@ export function tickDeath(m, dt) {
     if (p.obj.position.y < m.y + 0.08) { p.obj.position.y = m.y + 0.08; p.done = true; }
   }
   if (D.pool) D.pool.scale.setScalar(Math.max(0.05, D.poolR * k(0.3, 2.5)) / 0.05);
+  // the Core Crystal rises out of the chest, turning, and is gone (it is the winner's now)
+  if (D.core) {
+    D.core.position.y = D.coreY + 0.9 * H * k(0, CORE_SECS);
+    D.core.rotation.y = t * 4;
+    if (t > CORE_SECS) { D.core.parent?.remove(D.core); D.extra.splice(D.extra.indexOf(D.core), 1); D.core = null; }
+  }
   const fall = (dir = 1, dur = 0.7) => { const f = k(0, dur); b.rotation.x = -dir * (Math.PI / 2) * f * f; b.position.y = m.y + 0.1 * H * f; };
   switch (D.style) {
     case 'fire': {
@@ -410,9 +432,9 @@ function dissolve(objs, k) {
 }
 
 // ---------- an animal's wounds ----------
-// A hunted animal shows where it was hurt: cuts (or stab holes from arrows and spears) on the
+// A hunted animal shows where it was hit: tears in its skin (or holes from arrows and spears) on the
 // flank that faces up once it has rolled onto its side, more of them the more blows it took,
-// and blood pooling under it.
+// and oil pooling under it.
 export function animalWounds(m, how, scene) {
   const p = m.body.userData.beast;
   if (!gore.on || !p?.body) return;
@@ -447,7 +469,7 @@ export function animalWounds(m, how, scene) {
     const r = (stab ? 0.36 : 0.62) * Math.min(L * 0.5, H * 1.1);
     decal(hit.object, hit.point, n, down, Math.max(0.06, r), tex);
   }
-  // blood under it, on the ground beside the flank
+  // oil under it, on the ground beside the flank
   const D = m.death;
   const puddle = pool();
   puddle.position.set(m.x - flank.x * size.y * 0.5, m.y + 0.04, m.z - flank.z * size.y * 0.5);
@@ -456,15 +478,15 @@ export function animalWounds(m, how, scene) {
   D.pool = puddle;
   D.poolR = Math.max(0.15, Math.min(1.4, L * 0.32 * (0.7 + hits * 0.15)));
 }
-// the blood under a fallen animal spreads over the first few seconds
-export function tickAnimalBlood(m) {
+// the oil under a fallen animal spreads over the first few seconds
+export function tickAnimalOil(m) {
   const D = m.death;
   if (D?.pool) D.pool.scale.setScalar(Math.max(0.05, D.poolR * Math.min(1, Math.max(0, (D.t - 0.3) / 3))) / 0.05);
 }
 
-// a body that can still be harvested (E beside it)
+// a wreck that can still be stripped (E beside it)
 export const canHarvest = (m) => !!(m.death && m.death.corpse && !m.death.harvested && m.death.t > 1 && m.body.visible);
-// what you get from cutting up a body: bone and hide (a burnt or ruined one gives nothing)
+// what you get from stripping a wreck: frame struts and hide (a burnt or ruined one gives nothing)
 export function harvest(m) {
   if (!canHarvest(m)) return null;
   m.death.harvested = true;

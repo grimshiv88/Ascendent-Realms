@@ -45,11 +45,11 @@ export function renderFamily(el, game, { server = null, message = '' } = {}) {
       ${asks ? `<div class="quest-list">${asks}</div>` : ''}
       ${marry}
       <h3 class="sys-sub">Children</h3>
-      <p class="sys-hint">A child takes your race or your spouse's (half and half). At their Ceremony they become your class or your spouse's (a quarter each), or anything at all (the other half).</p>
+      <p class="sys-hint">Constructs are built, not born: a married couple builds each child together, and the Temple can build one for you. A child takes your race or your spouse's (half and half). At their Ceremony they become your class or your spouse's (a quarter each), or anything at all (the other half).</p>
       ${kidRows ? `<div class="quest-list">${kidRows}</div>` : '<p class="sys-hint">No children yet.</p>'}
       ${full ? '<p class="sys-hint">Your house is full.</p>' : `
         <p>School for the new child: ${schoolPick('data-new-school', '')}</p>
-        ${sp ? (wait > 0 ? `<p class="sys-hint">Your next child can come in about ${hours(wait)} of play.</p>` : '<button type="button" class="gold-button small" data-have-child>Have a child</button>') : ''}
+        ${sp ? (wait > 0 ? `<p class="sys-hint">You can build your next child in about ${hours(wait)} of play.</p>` : '<button type="button" class="gold-button small" data-have-child>Build a child</button>') : ''}
         <button type="button" class="gold-button small" data-adopt>Ask the Temple for a child · ${money(ADOPT_FEE)}</button>`}
     </div>`;
 }

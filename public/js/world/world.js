@@ -76,6 +76,7 @@ import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } fr
 import { BREATH_FX } from '../data/ailments.mjs';
 import { createAilments } from './ailmentfx.js';
 import { fightingGround } from '../data/pvp.mjs';
+import { coreOf, CORE_SHARD } from '../data/cores.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
 import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
@@ -1227,7 +1228,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (!ok) { drops.hide(id, false); return; }
         dropGone(id);
         const who = m.kind.animal?.name || m.kind.name;
-        if (Math.hypot(m.x - pos.x, m.z - pos.z) < 40) say(eat ? `A ${who.toLowerCase()} eats the ${dropName(d.item)} lying on the ground` : `A ${who} snatches up the ${dropName(d.item)}! Defeat it to get it back`, 'note');
+        if (Math.hypot(m.x - pos.x, m.z - pos.z) < 40) say(eat ? `A ${who.toLowerCase()} takes in the ${dropName(d.item)} lying on the ground` : `A ${who} snatches up the ${dropName(d.item)}! Defeat it to get it back`, 'note');
         if (!eat && !m.dead) m.carry = { id, item: d.item };
       } });
     },
@@ -1263,7 +1264,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the great beasts (see beasts.js): a dragon sees you, the Spirit King rises, one is slain
     onBeast(m, what) {
       const name = m.kind.name;
-      if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes to kill you!`, 'hurt');
+      if (what === 'grudge') say(`The ${name} knows you: you stole its core pod! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
       else if (what === 'rise') say('The still water of the lake begins to glow…', 'note');
       else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
@@ -1472,7 +1473,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       landAt: (x, z, full) => (full ? sample(x, z, {}) : groundAt(x, z, 1e4)),
       fireNear: (x, z, r) => husbandry.fireNear(x, z, r),
       angerParent: (lairId) => creatures.angerLair(lairId),
-      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: eggs need the open air' : riding?.flying ? 'Land first' : null),
+      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: core pods need the open air' : riding?.flying ? 'Land first' : null),
       onGrown: (item, x, z, h) => riding?.adopt(item, x, z, h),
     });
   }
@@ -2465,15 +2466,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (game.character.level < need) { say(`The ${name} will take nothing from one so weak. You need to be level ${need} or more`, 'note'); return true; }
     game.removeItem(meat, 1);
     creatures.offer(m, pos.x + Math.sin(heading) * 7, pos.z + Math.cos(heading) * 7);
-    say(`You throw the ${ITEMS[meat].name.toLowerCase()} down in front of you. The ${name} smells it and comes down to eat…`, 'note');
+    say(`You throw the ${ITEMS[meat].name.toLowerCase()} down in front of you. The ${name} senses it and comes down to take it…`, 'note');
     return true;
   }
   function beastFed(m) {
     const name = m.kind.name.toLowerCase(), need = OFFER_FEEDS[m.kind.beast.shape] || OFFER_FEEDS.dragon;
-    if (m.trust < need) { say(`The ${name} eats, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it meat again ({key:use_animal}), or strike it and lose its trust`, 'exp'); return; }
+    if (m.trust < need) { say(`The ${name} takes it in, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it a drained cell again ({key:use_animal}), or strike it and lose its trust`, 'exp'); return; }
     creatures.tame(m, true);
     beastIsYours(m);
-    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
+    say(`The ${name} takes the cell from your hand and lowers its head to you. It trusts you: it is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
   }
   // What the use key (F) does where you stand: [what the prompt on screen says, do it, which Use part
   // it is], or null. The first that fits wins, in this order (the prompt and the key always agree).
@@ -2536,7 +2537,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // ride it: Mohammed saw "Feed your horse" all the time in the saddle)
       const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
       if (mine && !mine.riding && !mine.coming && mine.fed < 95 && Math.hypot(mine.x - pos.x, mine.z - pos.z) < (riding.companion() ? riding.companion().reach + 1 : 3.5)) {
-        return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
+        return [`Give your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
       }
       const stock = livestock?.useLabel();
       if (stock) return [stock, () => livestock.collect(), 'use_animal'];
@@ -2551,7 +2552,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dig) return [dig, () => crops.interact(), 'use_farm'];
     if (ok('use_body')) {
       const soul = soulNear();
-      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s soul`, () => bindSoul(soul), 'use_body'];
+      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s core`, () => bindSoul(soul), 'use_body'];
       const body = corpseNear(pos.x, pos.z, 2.4);
       if (body) return [`Cut up the ${body.kind.name.toLowerCase()}`, () => harvestBody(body), 'use_body'];
     }
@@ -2683,7 +2684,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
       finishHit(m, creatures.hit(m, dmg, 'slash'));
     },
-    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Soul Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
+    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Core Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
   const isBinder = () => game?.character.cls === 'soulbinder';
@@ -2711,16 +2712,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function bindSoul(m) {
     const c = game.character, h = hostOf(), cap = hostCap(c.level), name = (m.title || m.kind.name).replace(/^Wild /, '');
-    if (h.souls.length >= cap) { say(`Your host is full (${cap} souls). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
+    if (h.souls.length >= cap) { say(`Your host is full (${cap} cores). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
     const cost = bindCost(m.level);
-    if (c.sp < cost) { say(`Binding this soul takes ${cost} SP`, 'note'); return; }
+    if (c.sp < cost) { say(`Binding this core takes ${cost} SP`, 'note'); return; }
     c.sp -= cost;
     game.touch('sp');
     m.bindTried = true;
     const at = new THREE.Vector3(m.x, m.y + 1.2, m.z);
     if (Math.random() >= bindChance(c.level, m.level, c.stats.int)) {
-      floatText('The soul slips away', at, 'note');
-      say(`The ${name}'s soul slips through your fingers. Stronger souls are harder to hold`, 'note');
+      floatText('The core slips away', at, 'note');
+      say(`The ${name}'s core slips through your fingers. Stronger cores are harder to hold`, 'note');
       return;
     }
     const soul = newSoul(m, h.next++);
@@ -2728,8 +2729,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures.removeWhere((q) => q === m);
     host.sync(h, c.level);
     floatText('Bound!', at, 'crit');
-    say(host.shown(soul.id) ? `The ${name}'s soul is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
-      : `The ${name}'s soul is bound to you and waits in your Soul Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
+    say(host.shown(soul.id) ? `The ${name}'s core is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
+      : `The ${name}'s core is bound to you and waits in your Core Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
     game.touch('bag');
     onEvent?.('host-bound', { kind: soul.kind, level: soul.level });
   }
@@ -2758,7 +2759,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const q of h.souls) if (id === 'all' || q.id === Number(id)) q.out = out;
     host.sync(h, game.character.level);
     game.touch('bag');
-    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Soul Lantern' : '';
+    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Core Lantern' : '';
   }
   function hostRelease(id) {
     if (!isBinder()) return '';
@@ -2768,7 +2769,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     host.remove(q.id);
     host.sync(h, game.character.level);
     game.touch('bag');
-    return `The ${q.title.toLowerCase()}'s soul is set free, and fades away in peace`;
+    return `The ${q.title.toLowerCase()}'s core is set free, and its light goes out in peace`;
   }
 
   // ---------- attacking ----------
@@ -2845,8 +2846,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     huntOn = null; huntMeal = m;
     const fill = Math.round(Math.max(15, Math.min(60, 15 + (m.height || 1) * 20)));
     riding.eat(fill);
-    floatText('Eating…', petTop(c), 'note');
-    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and eats it`, 'note');
+    floatText('Taking its core…', petTop(c), 'note');
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and takes in its core`, 'note');
   }
   // What it hunts now (a foe for dragonFight), 'busy' while it eats or goes back to its spot, or null
   function huntStep(dt, c) {
@@ -2984,7 +2985,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       const n = creatures.revive(m), name = (n.title || n.kind.name).toLowerCase();
       floatText('Revived!', new THREE.Vector3(n.x, n.y + n.height + 0.6, n.z), 'crit');
-      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name} breathes again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
+      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s core lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
         : n.kind.animal ? `The Phoenix Feather burns away, and the ${name} gets to its feet. It trusts you now`
           : `The Phoenix Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
       return 'creature';
@@ -3406,7 +3407,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
-    else if (m.t === 'kill') say(`You slew ${m.name}!`, 'exp');
+    else if (m.t === 'kill') { say(`You beat ${m.name}! A Core Shard is yours`, 'exp'); game.addItem(CORE_SHARD, 1); }
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
     else if (m.t === 'war' && m.text) say(m.text, 'exp');
   }
@@ -3476,14 +3477,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.caravanFoe && !m.caravanHelped) { m.caravanHelped = true; caravans.helped(m); } // (you are defending a caravan)
     if (m.practice) { if (reward) { m.onYield?.(); setTimeout(() => creatures.removeWhere((q) => q === m), 2500); } return; }
     if (!reward && !lastFoe) lastFoe = { m, at: clock.elapsedTime }; // (a pet told to fight joins in against what you strike)
-    // a hunter says Allah's name over the animal as they strike (halal hunting)
-    if (m.kind.animal?.meat && !m.named) { m.named = true; floatText('Bismillah, Allahu Akbar', new THREE.Vector3(m.x, m.y + m.height + 0.9, m.z), 'note'); }
     if (reward?.animal) {
       petShare(m, reward.exp);
       reward.exp = m.revived ? 0 : Math.max(1, Math.round(reward.exp * killExpScale(game.character.level - m.level)));
       floatText(`+${reward.exp} EXP`, new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'exp');
       game.gainExp(reward.exp);
-      say(`${reward.name} down. {key:use_body} beside it: drag it to a Butcher, or cut it up`, 'note');
+      takeCore(m);
+      say(`${reward.name} down. {key:use_body} beside the wreck: drag it to a Salvager, or strip it yourself`, 'note');
       onEvent?.('hunt', reward);
       return;
     }
@@ -3507,8 +3507,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         floatText(ITEMS[st].name, new THREE.Vector3(m.x, m.y + m.height + 1.2, m.z), 'crit');
       }
       for (const [id, n] of reward.drops) game.addItem(id, n);
+      takeCore(m);
       onEvent?.('kill', reward);
     }
+  }
+  // every beaten Construct leaves you its Core Crystal (data/cores.mjs); one you raised again has none left
+  function takeCore(m) {
+    if (m.revived) return;
+    const id = coreOf(m.level, !!(m.boss || m.chief || m.wb || m.kind.royal));
+    game.addItem(id, 1);
+    floatText(ITEMS[id].name, new THREE.Vector3(m.x, m.y + m.height + 0.25, m.z), 'note');
   }
 
   // ---------- what you do, shown to players close by (see live.js), and what they do, shown here ----------
@@ -4088,7 +4096,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const tapAt = { left: 0, right: 0, back: 0 };
   function startRoll(want, fx, fz, t) {
     if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || sailing?.aboard || rollT >= 0 || windowOpen?.()) return; // (not at a ship's helm)
-    if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too out of breath to roll', 'note'); } return; }
+    if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too worn out to roll', 'note'); } return; }
     const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'input' ? fx : 0;
     const iz = want === 'back' ? -1 : want === 'forward' ? 1 : want === 'input' ? fz : 0;
     if (Math.hypot(ix, iz) < 0.1) rollDir = heading + Math.PI; // standing still: back, away from what's in front
@@ -4382,13 +4390,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function restHeal(n, asleep) {
     const max = game.stats().hp, c = game.character, h = c.hunger ?? 100;
     const tier = h <= 0 ? 2 : h < HUNGRY ? 1 : 0;
-    if (tier && toldHungry !== tier && c.hp < max) { toldHungry = tier; say(tier === 2 ? 'Starving: your wounds won\'t heal. Eat something' : 'Hungry: your wounds heal slowly. Eat to heal faster', 'note'); }
+    if (tier && toldHungry !== tier && c.hp < max) { toldHungry = tier; say(tier === 2 ? 'Drained: your frame won\'t repair itself. Use a cell or a can' : 'Low Energy: your frame repairs slowly. Charge up to repair faster', 'note'); }
     if (!tier) toldHungry = 0;
     n *= healRate(h);
     if (!n) return;
     const cap = Math.floor(max * restCap(c.level, asleep));
     if (c.hp >= cap) {
-      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Eat or drink to heal more.`, 'note'); }
+      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a potion to heal more.`, 'note'); }
       return;
     }
     toldCap = false;
@@ -5037,12 +5045,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
         }
-        // Hunger: you grow hungry as you play (faster running, slower asleep). Hungry, wounds heal slowly;
-        // starving, they don't heal and you slowly lose health (never below a tenth)
+        // Energy: your core runs down as you play (faster running, slower asleep). Low, your frame repairs slowly;
+        // drained, it doesn't repair and you slowly lose health (never below a tenth)
         const was = c.hunger ?? 100;
         if (!prayerSafe) game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1) * (outside ? hungerIn(weather) : 1));
-        if (was >= HUNGRY && c.hunger < HUNGRY) { say('You are hungry. Eat something soon', 'hurt'); onEvent?.('hungry'); }
-        if (was > 0 && c.hunger <= 0) say('You are starving! Eat, or you will grow weak', 'hurt');
+        if (was >= HUNGRY && c.hunger < HUNGRY) { say('Your Energy is low. Use a cell or a can soon', 'hurt'); onEvent?.('hungry'); }
+        if (was > 0 && c.hunger <= 0) say('Your core is drained! Charge up, or you will grow weak', 'hurt');
         if (c.hunger <= 0 && !prayerSafe) {
           starveAcc += step;
           const max = game.stats().hp;
@@ -5537,7 +5545,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or a button cell in your bag and give it one 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
@@ -6049,7 +6057,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
     // hold a food out to feed animals (null puts it away); heldFood() is what you hold
-    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out ${aAn(ITEMS[heldFood].name.toLowerCase())}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out ${aAn(ITEMS[heldFood].name.toLowerCase())}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to charge it`, 'note'); },
     heldFood: () => heldNow(),
     // the hotbar took food in hand (or put it down): no message, no toggling
     setHeldFood(id) { if ((id || null) !== heldFood) holdFood(id); },

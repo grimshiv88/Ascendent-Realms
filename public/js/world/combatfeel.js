@@ -29,9 +29,9 @@ export function createCombatFeel({ scene, layer, feel }) {
   scene.add(points);
   let next = 0, alive = 0;
   const tint = new THREE.Color();
-  // `kind`: 'blade' (hot orange sparks), 'blunt' (pale dust), 'magic' (blue), 'blood' (dark red)
+  // `kind`: 'blade' (hot orange sparks), 'blunt' (pale dust), 'magic' (blue)
   function sparks(x, y, z, kind = 'blade', n = 10) {
-    tint.set({ blade: '#ffcf7a', blunt: '#e8e0cc', magic: '#8fc8ff', blood: '#b0201a' }[kind] || '#ffcf7a');
+    tint.set({ blade: '#ffcf7a', blunt: '#e8e0cc', magic: '#8fc8ff' }[kind] || '#ffcf7a');
     for (let i = 0; i < n; i++) {
       const j = next; next = (next + 1) % SPARKS;
       at[j * 3] = x; at[j * 3 + 1] = y; at[j * 3 + 2] = z;
