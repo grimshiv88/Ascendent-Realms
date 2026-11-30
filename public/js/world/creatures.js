@@ -947,6 +947,33 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     r.tx = r.x; r.tz = r.z; r.left = 20; // (nowhere better: back to where it started)
   }
+  // ---------- village folk (see mobvillage.js) ----------
+  // `m.life`: { spots: where it works or sits ({ x, z, face, work }), bed: the door of its hut (none
+  // for those that keep watch at night) }. By day it walks from spot to spot, working at each a while
+  // (a swing of the axe or the ladle); at night it goes to its hut and is out of sight and reach until
+  // morning, or until the village is roused (world.js wakes it).
+  function folkLife(m, dt, night) {
+    const L = m.life;
+    if (L.asleep) { if (!night) wakeFolk(m); return 0; }
+    const goal = night && L.bed && !m.angry ? L.bed : L.spots[L.i ??= Math.floor(Math.random() * L.spots.length)]; // (once roused, nobody goes to bed)
+    const dx = goal.x - m.x, dz = goal.z - m.z;
+    if (Math.hypot(dx, dz) > 0.9 && !(m.stuck > 3)) { L.want = Math.atan2(dx, dz); return m.speed * 0.4; }
+    m.stuck = 0;
+    if (goal === L.bed) {
+      L.asleep = true; m.noHit = true; m.body.visible = false; m.tag.sprite.visible = false;
+      return 0;
+    }
+    if (goal.face != null) turnTo(m, goal.face, 3, dt);
+    if (goal.work && (L.swing = (L.swing ?? 1) - dt) <= 0) { L.swing = rand(1.1, 1.8); m.lunge = 0.3; }
+    if ((L.wait = (L.wait ?? rand(8, 20)) - dt) <= 0) { L.wait = rand(8, 20); L.i = Math.floor(Math.random() * L.spots.length); }
+    return 0;
+  }
+  function wakeFolk(m) {
+    if (!m.life?.asleep) return;
+    m.life.asleep = false; m.noHit = false; m.body.visible = true;
+    m.tag.sprite.visible = m.hp < m.maxHp;
+  }
+
   // ---------- guards ----------
   // A guard goes no further than GUARD_REACH from its post after anyone. A Royal Guard turns on an
   // outsider (anyone who isn't a monster) who comes within GUARD_WARN of it. Left in peace for 5 to
@@ -1091,6 +1118,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         m.state = 'wander';
         const hx = m.post.x - m.x, hz = m.post.z - m.z, hd = Math.hypot(hx, hz);
         if (hd > 0.8) { want = Math.atan2(hx, hz); speed = Math.min(m.speed * 0.8, hd * 2); } else turnTo(m, m.guard.heading, 3, dt);
+      } else if (m.life) {
+        // one of a village's folk going about its day (see folkLife)
+        m.state = 'wander';
+        speed = folkLife(m, dt, night);
+        want = m.life.want ?? m.heading;
       } else if (m.leash && Math.hypot(m.leash.x - m.x, m.leash.z - m.z) > m.leash.r) {
         // (monsters attacking a town keep close to it: back they go)
         m.state = 'wander';
@@ -1328,6 +1360,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     slainIn: (lairId) => Math.max(0, (slain.get(lairId) || 0) - nowT),
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
     revive(lairIds) { let n = 0; for (const id of lairIds) if ((slain.get(id) || 0) > nowT) { slain.delete(id); n++; } beastTimer = 0; return n; },
+    wakeFolk,
     calm() { for (const m of list) { m.angry = false; m.state = 'wander'; m.timer = 4; } },
     // the living grazing animal nearest (x, z) within r metres (to feed or pet)
     animalNear(x, z, r) {
