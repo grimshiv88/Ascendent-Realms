@@ -10,6 +10,7 @@
 // The floors themselves are mazes built like a cave's depths (world/depths.js); world.js takes you
 // to them and back.
 import * as THREE from 'three';
+import { onLayer, setLayer } from './depthlayer.js';
 import { stoneWallMat } from './city.js';
 import { mergeStill } from './merge.js';
 import { solidFloors } from './solidfloors.js';
@@ -187,7 +188,7 @@ function buildAscent(at) {
   // ---------- the Lobby: a stone floor with rings set in it, a ceiling, and a ring of pillars ----------
   B.cyl(floorM, 0, 0, 0, HALL_R + 0.5, 0.06, 48);
   for (const r of [STAIR_R + 0.6, 9, PILLAR_R - 2.5]) {
-    const ring = B.mesh(new THREE.RingGeometry(r - 0.18, r, 56), trimM, 0, 0.08, 0);
+    const ring = B.mesh(new THREE.RingGeometry(r - 0.18, r, 56), onLayer(trimM, 1), 0, 0.08, 0);
     ring.rotation.x = -Math.PI / 2;
   }
   const ceil = B.mesh(new THREE.CircleGeometry(HALL_R + 0.5, 48), darkM, 0, HALL_H, 0);
@@ -267,7 +268,7 @@ function buildAscent(at) {
   });
 
   // the Teleporter's light (not merged: it pulses)
-  const sigil = new THREE.Mesh(new THREE.RingGeometry(STAIR_R - 0.5, STAIR_R, 40), new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  const sigil = new THREE.Mesh(new THREE.RingGeometry(STAIR_R - 0.5, STAIR_R, 40), setLayer(new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }), 2));
   sigil.rotation.x = -Math.PI / 2;
   sigil.position.set(0, 0.1, 0);
   const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });

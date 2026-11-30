@@ -6,6 +6,7 @@
 // (Herbalists), with calm unhurried blows (Healing), on the beat like at the anvil (Smiths), on the
 // move (Farmers), standing firm (Builders), or after studying it first (Merchants).
 import * as THREE from 'three';
+import { setLayer } from './depthlayer.js';
 
 export const PRACTICE_HITS = 8;     // blows (struck the right way) to beat it
 const LUNGE_EVERY = 4;              // seconds between lunges while you are close
@@ -42,7 +43,7 @@ export function createPractice(p, fx) {
   // the Smiths' beat: a gold ring at its feet that flashes on every beat
   let ring = null;
   if (way.beat) {
-    ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28), new THREE.MeshBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+    ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28), setLayer(new THREE.MeshBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }), 2));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(home.x, 0.03, home.z);
     p.body.parent.add(ring);
