@@ -65,6 +65,7 @@ export const SIZES = {
   great: { name: 'Great', chambers: 12, price: 25000 },
 };
 export const GREAT_CHANCE = 0.08, GREAT_FROM = 8000; // (metres from Central City)
+export const GORGE_GREAT = 0.3; // (the share of the caves down in the canyons that are Great Caverns)
 export const greatCave = (cave) => cave?.size === 'great';
 // how much bigger a Great Cavern's chambers are, how much further each drops, and how much more ore each holds
 export const GREAT = { room: 1.6, drop: 1.8, veins: 2, bossHp: 3, bossHit: 1.5, bossLevel: 25, monsters: 1.5 };
@@ -128,6 +129,7 @@ export function allCaves() {
     if (p.mount || p.gorge) { const r = rnd(); size = r < 0.3 ? 'small' : r < 0.65 ? 'medium' : 'deep'; } // (the newer caves: of every size, wherever they are)
     if (dungeon) size = p.ruin ? 'deep' : BIGGER[size];
     if (far >= GREAT_FROM && seeded(i * 7 + 101)() < GREAT_CHANCE) size = 'great'; // (its own dice, so the other caves stay as they were)
+    if (p.gorge && size !== 'great') size = seeded(i * 13 + 5)() < GORGE_GREAT ? 'great' : 'deep'; // (down in a canyon: huge, running deep into its walls)
     return { id: p.id, index: i, place: p, theme, land: look || region, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
   });
   // the nearest cave to the spawn is always a small goblin den, to learn on
