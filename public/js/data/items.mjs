@@ -330,7 +330,7 @@ Object.assign(ITEMS, ARTIFACT_ITEMS);
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
   if (sk.secret || sk.mastery) continue; // (a hidden class's own skill, or a master's technique, is never held in a stone)
-  ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} Set it into a Rare or better piece of gear (Bag) to use it while you wear that piece.` };
+  ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} How to use it: open a Rare or better weapon or armour piece in your Bag, press Set in beside this stone, then put ${sk.name} on a key in the Skills window. It works while you wear that piece, and Take out gives the stone back.` };
 }
 // Monster gear, sold only to monster players at the Dark Market: made for claws, tusks, tails and
 // hides. It is cut to fit the monster form, and when its wearer takes humanoid form it reshapes to fit
@@ -541,10 +541,12 @@ export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
 // Anything special keeps a space of its own.
 export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length;
 export const stackKey = (e) => (isPlainGear(e) ? `gear:${e.id}` : e.uid || e.id);
-// how many bag spaces a bag uses (worn gear takes none)
-export function bagSpaces(inventory = [], equipped = {}) {
+// how many bag spaces a bag uses (worn gear takes none, nor do the stacks kept on the hotbar: `onHot`)
+export function bagSpaces(inventory = [], equipped = {}, onHot = new Set()) {
   const worn = new Set(Object.values(equipped || {}).filter(Boolean));
-  return new Set(inventory.filter((e) => !(e.uid && worn.has(e.uid))).map(stackKey)).size;
+  const keys = new Set(inventory.filter((e) => !(e.uid && worn.has(e.uid))).map(stackKey));
+  for (const k of onHot) keys.delete(k);
+  return keys.size;
 }
 // a list of bag entries as stacks, in bag order: { e: the first of them, n: how many, all: every entry }
 export function stacksOf(list) {

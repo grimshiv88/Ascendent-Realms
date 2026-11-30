@@ -1592,7 +1592,7 @@ function startGame(character) {
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
   // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
   wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
-    hot: (i, key) => { game.setHot(i, key); drawPanel(); },
+    hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
     wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
