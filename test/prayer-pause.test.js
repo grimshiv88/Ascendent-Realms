@@ -13,6 +13,7 @@ test('every pause begins 10 minutes after its Athan and lasts 20 minutes', () =>
   for (const p of list) {
     assert.equal(p.start - p.athan, 10 * MIN, p.prayer);
     assert.equal(p.end - p.start, 20 * MIN, p.prayer);
+    assert.equal(p.iqama - p.athan, 20 * MIN, p.prayer); // the Iqama 20 minutes after the Athan, in the middle of the pause
   }
 });
 
