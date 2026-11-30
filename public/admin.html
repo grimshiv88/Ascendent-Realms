@@ -811,8 +811,8 @@ function drawCard(p) {
       ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `
       ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
       ${pickerHtml('skill', c.skills)}`)}
-      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.title ? `, wears ${esc(titleName(c.title))}` : ''})</span>`, () => `
-      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${id === c.title ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
+      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.worn?.length ? `, wears ${c.worn.map((id) => esc(titleName(id))).join(', ')}` : ''})</span>`, () => `
+      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${c.worn?.includes(id) ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
       <p class="row"><select id="give-title" aria-label="Title to give">${(catalogue.titles || []).filter((t) => !(c.titles || []).includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.bonus)}${t.kind === 'deed' ? '' : `, ${esc(t.kind)}`})</option>`).join('')}</select>
         <button type="button" data-give-title>Give title</button></p>
       <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
@@ -925,9 +925,19 @@ function drawCard(p) {
   $('pcard').dataset.id = p.id;
   $('pcard').dataset.unique = c?.uniqueSkill?.name || '';
   $('pcard').dataset.name = p.username;
+  $('pcard').dataset.elements = (c?.elements || []).join(',');
 }
 
 // every button and form on the open card
+// Players only get skills and spells of their own element. One outside it is given only if you say so,
+// and then it stays with them.
+function giveAbility(kind, id) {
+  const x = (kind === 'skill' ? catalogue.skills : catalogue.spells).find((k) => k.id === id);
+  const els = ($('pcard').dataset.elements || '').split(',').filter(Boolean), name = $('pcard').dataset.name;
+  const outside = !!x?.element && !els.includes(x.element);
+  if (outside && !confirm(`${x.name} is ${x.element}, and ${name}'s elements are ${els.join(', ') || 'none'}. Players only get skills and spells of their own element. Give it anyway? It will stay with them.`)) return;
+  return change('api/admin/edit', { [kind === 'skill' ? 'addSkill' : 'addSpell']: id, anyElement: outside }, `${kind === 'skill' ? 'Skill' : 'Spell'} given to ${name}.`);
+}
 async function change(path, body, done) {
   try {
     const r = await call(path, { id: open, ...body });
@@ -944,8 +954,8 @@ $('pcard').addEventListener('click', async (e) => {
   if (b.dataset.giveUnique) return change('api/admin/edit', { unique: { name: b.dataset.giveUnique, rank: uFilter('ugive').give || 'B' } }, `${name}'s Unique Skill is now ${b.dataset.giveUnique}.`);
   if (b.dataset.untitle) return change('api/admin/edit', { takeTitle: b.dataset.untitle }, `Title taken from ${name}.`);
   if (b.hasAttribute('data-give-title')) { const id = $('give-title')?.value; if (!id) return say('Choose a title.'); return change('api/admin/edit', { giveTitle: id }, `Title given to ${name}.`); }
-  if (b.dataset.giveSkill) return change('api/admin/edit', { addSkill: b.dataset.giveSkill }, `Skill given to ${name}.`);
-  if (b.dataset.giveSpell) return change('api/admin/edit', { addSpell: b.dataset.giveSpell }, `Spell given to ${name}.`);
+  if (b.dataset.giveSkill) return giveAbility('skill', b.dataset.giveSkill);
+  if (b.dataset.giveSpell) return giveAbility('spell', b.dataset.giveSpell);
   if (b.dataset.pet) {
     const what = `${PET_DO[b.dataset.pet]} (${itemName(b.dataset.item)})`;
     if (b.dataset.pet === 'take' && !confirm(`Take ${name}'s ${itemName(b.dataset.item)} away? It won't be theirs any more.`)) return;
@@ -1005,8 +1015,8 @@ $('pcard').addEventListener('submit', async (e) => {
     if (v('cls')) body.cls = v('cls');
     change('api/admin/edit', body, `${name}'s race, class and city pass were saved.`);
   }
-  if (kind === 'skill') { if (!v('skill')) return say('Choose a skill.'); change('api/admin/edit', { addSkill: v('skill') }, `Skill given to ${name}.`); }
-  if (kind === 'spell') { if (!v('spell')) return say('Choose a spell.'); change('api/admin/edit', { addSpell: v('spell') }, `Spell given to ${name}.`); }
+  if (kind === 'skill') { if (!v('skill')) return say('Choose a skill.'); giveAbility('skill', v('skill')); }
+  if (kind === 'spell') { if (!v('spell')) return say('Choose a spell.'); giveAbility('spell', v('spell')); }
   if (kind === 'unique') change('api/admin/edit', { unique: { name: v('uname') || $('pcard').dataset.unique, rank: v('rank') } }, `${name}'s Unique Skill was changed.`);
   if (kind === 'life') {
     const body = { life: Number(f.dataset.life) };
