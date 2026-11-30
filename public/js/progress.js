@@ -10,6 +10,7 @@ import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
+import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
@@ -477,7 +478,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     buy(id, market = null) {
       const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
-      if (market ? !marketStock(market, c.level).includes(id) : c.level < unlock) return 'locked';
+      if (market ? !marketStock(market, c.level, this.landOf(market)).includes(id) : c.level < unlock) return 'locked';
       if (!market && !inStock(id)) return 'gone';
       const price = this.priceOf(id, market);
       if (it.bagSlots && bagSlots() >= BAG_MAX) return 'max';
@@ -495,9 +496,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('coins');
       return 'ok';
     },
-    // what an item costs you in a shop or market: less for the higher social classes (data/standing.mjs)
+    // the land a shop stands in: a waystone market's own, or else the land you are in (data/goods.mjs)
+    landOf: (market = null) => marketLand(market) ?? landAt(c.location?.x, c.location?.z),
+    // what an item costs you in a shop or market: less where it comes from, more where it had to be
+    // carried in, and less for the higher social classes (data/standing.mjs)
     priceOf(id, market = null) {
-      const base = market ? marketPrice(market, id) : ITEMS[id].price;
+      const land = this.landOf(market);
+      const base = market ? marketPrice(market, id, land) : ITEMS[id].price * buyFactor(id, land);
       return Math.max(1, Math.round(base * (1 - (PERKS[c.social]?.shop || 0) / 100)));
     },
     // ---------- boats (data/boats.mjs; the harbour's window is harbourui.js) ----------
@@ -665,8 +670,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // A drink ordered at the tavern counter: paid now, brought to you by the waiter (see serve)
     order(id, market) {
       const it = ITEMS[id];
-      if (!it || !marketStock(market, c.level).includes(id)) return 'locked';
-      const price = marketPrice(market, id);
+      if (!it || !marketStock(market, c.level, this.landOf(market)).includes(id)) return 'locked';
+      const price = marketPrice(market, id, this.landOf(market));
       if (c.coins < price) return poor(price);
       c.coins -= price;
       changed('coins');
@@ -691,8 +696,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('hp');
       return 'ok';
     },
-    // the city's own shops (bots) pay less than ordinary shops
-    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
+    // the city's own shops (bots) pay less than ordinary shops; goods from other lands fetch more
+    sellPrice(e, market = null) {
+      const land = this.landOf(market);
+      return Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1) * sellFactor(e.id, land)));
+    },
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
       const e = entry(key);
