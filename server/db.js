@@ -38,6 +38,8 @@ function getPool() {
 
 // The tables are made the first time they are needed (CREATE ... IF NOT EXISTS, so it is safe to repeat)
 function prepare() {
+  // (a worker of the split server: the main process has made them already, see index.js serveSplit)
+  if (!ready && process.env.DB_SCHEMA_READY === '1') ready = Promise.resolve();
   if (!ready) {
     ready = (async () => {
       for (let tries = 0; ; tries++) {

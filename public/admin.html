@@ -161,6 +161,7 @@
       <button type="button" role="tab" data-tab="skills" data-need="edit">Skills</button>
       <button type="button" role="tab" data-tab="gifts" data-need="edit">Gifts</button>
       <button type="button" role="tab" data-tab="world" data-need="world announce">World</button>
+      <button type="button" role="tab" data-tab="servers" data-need="owner">Servers</button>
       <button type="button" role="tab" data-tab="admins" data-need="owner">Admins</button>
       <button type="button" role="tab" data-tab="log" data-need="owner">Log</button>
     </nav>
@@ -309,6 +310,31 @@
       </div>
     </div>
 
+    <div data-panel="servers" class="card" hidden>
+      <h2>Servers</h2>
+      <p class="quiet">The official servers new players choose from, by continent and region. Each server is its own world on its own machine. Players never make servers: only you do, here. A player picks one when signing up (from the list, by its code, or "Join any server") and stays on it for good.</p>
+      <p class="quiet" id="servers-note"></p>
+      <div class="tablewrap"><table><thead><tr><th>Server</th><th>Code</th><th>Where</th><th>Playing now</th><th>Accounts</th><th>New players</th><th></th></tr></thead><tbody id="servers"></tbody></table></div>
+      <form id="server-form" style="margin-top:16px">
+        <h3 id="server-form-title">Add a server</h3>
+        <div class="row">
+          <label>Code <input name="code" maxlength="16" placeholder="EU-WEST-1" required style="text-transform:uppercase"></label>
+          <label>Name <input name="name" maxlength="30" placeholder="Europe West 1" required></label>
+          <label>Continent <select name="continent" id="server-continent"></select></label>
+          <label>Region <input name="region" maxlength="30" placeholder="Western Europe" required></label>
+        </div>
+        <div class="row">
+          <label>Address <input name="url" maxlength="120" placeholder="https://euw1.yourgame.com"></label>
+          <label>Players at once <input name="capacity" type="number" min="50" max="100000" value="3000"></label>
+          <label>Accounts at most <input name="accountsMax" type="number" min="50" max="5000000" value="60000"></label>
+          <label>New players <select name="status" id="server-status"></select></label>
+          <label>Order in list <input name="sort" type="number" min="0" max="9999" value="0"></label>
+        </div>
+        <p class="quiet">"Players at once" is what the machine can hold (about 1,000 on one core, about 3,000 with the 4-core split). "Accounts at most" closes the server to new players when that many have signed up; about 20 accounts for each player it holds at once is a safe start. The address is where that server's copy of the game runs.</p>
+        <div class="row"><button class="primary" type="submit">Save server</button><button type="button" id="server-new">Clear the form</button></div>
+      </form>
+    </div>
+
     <div data-panel="admins" class="card" hidden>
       <h2>Admins</h2>
       <p class="quiet">Accounts you gave admin access to, and what each may do. To make someone an admin, or change or take away their access, open their card on the Players tab and use <b>Admin access</b> at the bottom. Only you (the owner) can do this. Everything admins do shows in the Log.</p>
@@ -425,6 +451,49 @@ async function drawAdmins() {
 }
 $('admins').addEventListener('click', (e) => { const b = e.target.closest('[data-look]'); if (b) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); } });
 
+// ---------- servers (the owner's list of official servers) ----------
+let serverList = [];
+const SERVER_STATUS = { open: 'Open', closed: 'Closed to new players', soon: 'Opening soon' };
+function showServers(d) {
+  serverList = d.servers;
+  $('server-continent').innerHTML = d.continents.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('');
+  $('server-status').innerHTML = d.statuses.map((id) => `<option value="${id}">${SERVER_STATUS[id]}</option>`).join('');
+  $('servers-note').innerHTML = d.main
+    ? `This is the main server: it keeps this list. ${d.servers.length > 1 && !d.secret ? '<b>Set SERVER_SECRET on every server (the same long random text), or the others can\'t check which email plays where.</b>' : ''}`
+    : `This server is <b>${esc(d.mine)}</b>. Servers are added and changed on the main server's board: <a href="${esc(d.mainAt)}/admin.html">${esc(d.mainAt)}</a>`;
+  $('server-form').hidden = !d.main;
+  $('servers').innerHTML = d.servers.map((s) => `<tr><td><b>${esc(s.name)}</b>${s.code === d.mine ? ' <span class="tag">this one</span>' : ''}${s.down ? ' <span class="tag">not answering</span>' : ''}</td>
+    <td>${esc(s.code)}</td><td>${esc(s.region)}, ${esc(d.continents.find(([id]) => id === s.continent)?.[1] || '')}${s.url ? `<br><span class="quiet">${esc(s.url)}</span>` : ''}</td>
+    <td>${s.online} of ${s.capacity}</td><td>${s.accounts} of ${s.accountsMax}</td><td>${SERVER_STATUS[s.status]}${s.accounts >= s.accountsMax ? ' (full)' : ''}</td>
+    <td>${d.main ? `<button type="button" data-server-edit="${esc(s.code)}">Change</button> ${s.code === d.mine ? '' : `<button type="button" class="danger" data-server-remove="${esc(s.code)}">Remove</button>`}` : ''}</td></tr>`).join('');
+}
+const drawServers = async () => showServers(await call('api/admin/servers'));
+function fillServerForm(s) {
+  const f = $('server-form');
+  f.reset();
+  f.dataset.editing = s ? s.code : '';
+  f.code.readOnly = !!s;
+  $('server-form-title').textContent = s ? `Change ${s.name}` : 'Add a server';
+  if (s) for (const k of ['code', 'name', 'continent', 'region', 'url', 'capacity', 'accountsMax', 'status', 'sort']) f[k].value = s[k];
+}
+$('server-new').addEventListener('click', () => fillServerForm(null));
+$('servers').addEventListener('click', async (e) => {
+  const edit = e.target.closest('[data-server-edit]'), remove = e.target.closest('[data-server-remove]');
+  if (edit) fillServerForm(serverList.find((s) => s.code === edit.dataset.serverEdit));
+  if (remove && confirm(`Remove the server ${remove.dataset.serverRemove} from the list?`)) {
+    try { showServers(await call('api/admin/servers/remove', { code: remove.dataset.serverRemove })); say('Server removed.', true); } catch (err) { say(err.message); }
+  }
+});
+$('server-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    showServers(await call('api/admin/servers', { ...Object.fromEntries(new FormData(f)), editing: !!f.dataset.editing }));
+    say('Server saved.', true);
+    fillServerForm(null);
+  } catch (err) { say(err.message); }
+});
+
 // ---------- the numbers at the top ----------
 async function drawStats() {
   const { stats: s } = await call('api/admin/stats');
@@ -436,7 +505,7 @@ async function drawStats() {
 }
 
 // ---------- tabs ----------
-const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, monitor: drawMonitor, skills: drawSkills, world: drawWorld, admins: drawAdmins, log: drawLog };
+const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, monitor: drawMonitor, skills: drawSkills, world: drawWorld, servers: drawServers, admins: drawAdmins, log: drawLog };
 $('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;

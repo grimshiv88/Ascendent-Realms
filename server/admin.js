@@ -68,6 +68,7 @@ async function remove({ id }, me) {
   // the account's sessions, character and land go with it
   // everything that belongs to the account is removed with it (ON DELETE CASCADE)
   await db.run('DELETE FROM accounts WHERE id = ?', row.id);
+  await require('./servers').release(row.email); // (the email is free to join a server again)
   await log(me, 'delete account', row.username || row.email);
   return { ok: true };
 }

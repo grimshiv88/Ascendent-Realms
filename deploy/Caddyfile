@@ -1,7 +1,10 @@
 # Caddy: HTTPS for the game's domain (the certificate is fetched and renewed by itself)
 {$DOMAIN} {
 	encode zstd gzip
-	# the game, its API, and the live connection at /live (WebSockets pass straight through)
+	# the live connection (WebSockets pass straight through) goes to the live world's own process;
+	# the game's pages and its API go to the API workers (see API_WORKERS in docker-compose.yml)
+	@live path /live
+	reverse_proxy @live game:3001
 	reverse_proxy game:3000
 	header {
 		Strict-Transport-Security "max-age=31536000"

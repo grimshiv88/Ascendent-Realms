@@ -334,6 +334,8 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
 // `st` is what is going on: { msg, app: { secret, uri } while an authenticator app is being set up, code }
 function accountSettings(a, st) {
   const pw = '<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required>';
+  // the official server this account plays on (chosen at sign-up; it can't change)
+  const server = a.server ? `<p class="bag-hint">Server: <b>${esc(a.server.name)}</b> · ${esc(a.server.code)} · ${esc(a.server.region)}. You stay on this server; friends can join it with the code <b>${esc(a.server.code)}</b>.</p>` : '';
   const email = a.email
     ? `<p class="bag-hint">Email: <b>${esc(a.email)}</b> · ${a.emailVerified ? 'confirmed' : '<b>not confirmed yet</b>'}</p>
        ${a.emailVerified ? '' : `<form class="pw-change" data-acct="verify"><label>Code from the email <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
@@ -360,7 +362,7 @@ function accountSettings(a, st) {
       ${emailOk ? '' : `<p class="bag-hint">${a.mail ? 'Codes by email need a confirmed email.' : 'Codes by email can be used once the game can send emails.'}</p>`}</form>`;
   }
   const born = a.birthdate ? `<p class="bag-hint">Birth date: <b>${esc(birthdateWords(a.birthdate))}</b> (age ${a.age}). Only you can see it. If it is wrong, ask the game's owner.</p>` : '';
-  return `${born}<h4 class="ctl-group">Email</h4>${email}${change}
+  return `${server}${born}<h4 class="ctl-group">Email</h4>${email}${change}
     <h4 class="ctl-group">2-step sign-in</h4>${twofa}
     ${st.code ? `<p class="preview-code">Preview only, no real email is sent here. Your code is <b>${esc(st.code)}</b></p>` : ''}
     <p class="shop-msg" role="status">${esc(st.msg || '')}</p>`;
