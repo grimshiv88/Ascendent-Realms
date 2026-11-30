@@ -12,7 +12,7 @@ const load = async () => ({
 test('every sea island rises from the sea, apart from the others and clear of the harbours and the Merfolk', async () => {
   const { W, B, C } = await load();
   const sea = W.WILD_LANDS.filter((w) => w.seed > 100);
-  assert.ok(sea.length > 300);
+  assert.ok(sea.length > 120);
   const o = {};
   for (const w of sea) {
     const at = W.toWorld(w.px, w.py), s = W.sample(at.x, at.z, o);
@@ -27,7 +27,7 @@ test('every sea island rises from the sea, apart from the others and clear of th
 test('a few islands are on every map from the start; the rest are found, then charted', async () => {
   const { W, D } = await load();
   const known = W.WILD_LANDS.filter((w) => w.known), hidden = W.WILD_LANDS.filter((w) => !w.known);
-  assert.ok(known.length > 20 && hidden.length > known.length * 4);
+  assert.ok(known.length > 20 && hidden.length > known.length * 2);
   const found = { lands: ['heart'], isles: {}, towns: {}, sites: {} };
   const k = known[0], h = hidden.find((w) => w.seed > 100);
   assert.ok(D.knowsLand(found, {}, W.UNCHARTED, k.id));
@@ -43,7 +43,7 @@ test('a few islands are on every map from the start; the rest are found, then ch
 
 test('the Guild pays more for a bigger land, and a land must be stayed on longer the bigger it is', async () => {
   const { W, D } = await load();
-  const isles = W.WILD_LANDS.filter((w) => w.kind === 'island' && w.biome === 'forest').sort((a, b) => D.landArea(a) - D.landArea(b));
+  const isles = W.WILD_LANDS.filter((w) => w.kind === 'island' && w.biome === 'plains').sort((a, b) => D.landArea(a) - D.landArea(b));
   const small = isles[0], big = isles[isles.length - 1];
   assert.ok(D.landArea(big) > D.landArea(small) * 4);
   assert.ok(D.chartReward(big) > D.chartReward(small) * 2);

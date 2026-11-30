@@ -952,9 +952,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation (or joins the one you already rule: nobody is the royal family of two nations). Land on it is free for you, and no one else can take any unless you sell or rent it out' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land (or they join the nation you already rule), and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
         <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you by its size and what it holds, and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
     };
-    return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary>Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
-      <ul>${mine.map(row).join('')}</ul>
-      ${fresh.length ? '<p>Name a land, then claim it or sell its chart. Do neither and it stays a secret: on your map and no one else\'s, until someone else finds it.</p>' : ''}</details>`;
+    return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary title="Lands you have not charted stay on your map only">Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
+      <ul>${mine.map(row).join('')}</ul></details>`;
   }
   function drawLists() {
     if (!listsEl) return;
