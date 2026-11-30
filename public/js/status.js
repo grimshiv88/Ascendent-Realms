@@ -708,7 +708,7 @@ export function helpHtml() {
       <div class="sw-row"><dt>Run</dt><dd>Hold ${k('run')}</dd></div>
       <div class="sw-row"><dt>Jump</dt><dd>${k('jump')}</dd></div>
       <div class="sw-row"><dt>Camera</dt><dd>Click the game once, then move the mouse to look around and steer; scroll to zoom</dd></div>
-      <div class="sw-row"><dt>Attack / punch</dt><dd>Click, or ${use} with nothing in front of you (touch: the fist button)</dd></div>
+      <div class="sw-row"><dt>Attack / punch</dt><dd>Click${codeFor('attack') ? `, or ${k('attack')}` : ''} (touch: the fist button)</dd></div>
       <div class="sw-row"><dt>Lock on</dt><dd>${k('lockon')} holds the camera on the foe in front of you (touch: the target button). You face it and side-step round it. Press again to let go</dd></div>
       <div class="sw-row"><dt>Dodge roll</dt><dd>${k('dodge')}, or tap left, back or right twice quickly (touch: the roll button). Nothing can hit you in the middle of a roll. It uses stamina, the small green bar under you</dd></div>
       <div class="sw-row"><dt>Use</dt><dd>${use} uses what is in front of you: a prompt on screen says what. Each thing it does can have its own key (Controls → Use key)</dd></div>
