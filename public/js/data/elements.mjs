@@ -6,6 +6,9 @@
 //     Earth and Wind, Light and Dark, Lightning and Nature). Someone born with both halves of a pair
 //     (both are their own) can use both.
 //   - Plain steel, gold and a Unique Skill belong to no element: they are as strong as they are.
+//   - Since 2026-11-30 a skill or spell of an element only comes to someone whose own element it is
+//     (fitsElement); skills of no element come to anyone. An admin can still give one on purpose
+//     (c.elementWaived, kept by the server).
 // (no imports: skills.mjs uses this, and game-data.mjs leads back to skills.mjs)
 
 export const OPPOSITE = {
@@ -26,6 +29,10 @@ export function affinity(c, el) {
   if (mine.includes(el)) return 'own';
   return mine.some((e) => OPPOSITE[e] === el) ? 'opposite' : 'other';
 }
+// whether a skill or spell of element `el` may be held: one of your own elements, or none at all
+export function fitsElement(c, el) { const a = affinity(c, el); return a === 'own' || a === 'none'; }
+// the same for one skill or spell by id, counting the ones an admin gave on purpose
+export const mayHold = (c, id, el) => fitsElement(c, el) || (Array.isArray(c?.elementWaived) && c.elementWaived.includes(id));
 // how strong a blow in element `el` is in this character's hands (0: they can't use it)
 export function elementPower(c, el) {
   const a = affinity(c, el);

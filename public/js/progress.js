@@ -45,6 +45,7 @@ import { actionFor, FIXED_KEYS } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
+import { mayHold } from './data/elements.mjs';
 
 // A new level gives back only a little health and SP (a part of the full amount), not all of it
 const LEVEL_HEAL = 0.15;
@@ -63,6 +64,43 @@ function giveSkill(c) {
   return id;
 }
 
+// Only skills and spells of your own elements (or of none) may be held (2026-11-30). Any that aren't
+// (an older save, or a new class or race) are swapped: a skill for another at random, keeping its key;
+// a master's secret technique for another master's in your element (else a skill); a spell for another
+// of yours, on the staff too; a Skill Stone comes out of its gear into the bag. Returns [[old, new], ...].
+function matchElements(c) {
+  const fits = (id) => mayHold(c, id, SKILLS[id]?.el), swaps = [];
+  for (const id of c.skills.filter((x) => !fits(x))) {
+    c.skills = c.skills.filter((x) => x !== id);
+    const to = randomSkill(c);
+    if (to) c.skills.push(to);
+    swaps.push([id, to]);
+  }
+  for (const id of c.mastered.filter((x) => !fits(x))) {
+    c.mastered = c.mastered.filter((x) => x !== id);
+    let to = Object.keys(SKILLS).find((k) => SKILLS[k].mastery && !c.mastered.includes(k) && fits(k));
+    if (to) c.mastered.push(to); else if ((to = randomSkill(c))) c.skills.push(to);
+    swaps.push([id, to || null]);
+  }
+  for (const b of c.skillBar) b.id = swaps.find(([from]) => from === b.id)?.[1] ?? b.id;
+  for (const s of c.inventory) {
+    for (const id of (s.skills || []).filter((x) => !fits(x))) {
+      s.skills = s.skills.filter((x) => x !== id);
+      c.inventory.push({ id: `stone_${id}`, n: 1 }); // (piled with any others by the tidy that follows)
+      swaps.push([id, `stone_${id}`]);
+    }
+  }
+  c.skillBar = c.skillBar.filter((b) => b.id && fits(b.id));
+  for (const id of c.spells.filter((x) => !mayHold(c, x, SPELLS[x].element))) {
+    c.spells = c.spells.filter((x) => x !== id);
+    const to = randomSpell(c);
+    if (to) c.spells.push(to);
+    for (const s of c.inventory) if (s.spells) s.spells = s.spells.map((x) => (x === id ? to : x)).filter(Boolean);
+    swaps.push([id, to]);
+  }
+  return swaps;
+}
+
 // Spells due by now. Magic is the Dark Side's alone: joining gives a spell in each of your elements
 // at once, then one every 10 levels (and one more for a Mage). Nobody else learns spells.
 const magical = (c) => c.pact === 'dark' || c.cls === 'mage';
@@ -77,6 +115,7 @@ function giveSpell(c) {
 
 export function createProgress(c, { save, onChange, onEvent }) {
   let noDeath = false; // an admin's Can't die power is on
+  const swapped = []; // skills and spells swapped by matchElements, until the game tells you
   // The character as loaded is put in order (older saves, things still due). Done again when the game's
   // owner changes it while you play (see replace).
   function settle(first) {
@@ -125,6 +164,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.spells = (c.spells || []).filter((id) => SPELLS[id]);
     c.spellPick ??= 0;
     while (c.spells.length < spellsDue(c) && giveSpell(c));
+    swapped.push(...matchElements(c));
     // time away counts as rest: fatigue falls 2 points per real minute you were gone
     if (first && c.savedAt) c.fatigue = Math.max(0, c.fatigue - ((Date.now() - c.savedAt) / 60000) * 2);
     // Each piece of gear keeps its own id so it can be equipped and upgraded (plain pieces of one kind
@@ -289,6 +329,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   return {
     character: c,
+    // the skills and spells swapped for ones of your element since last asked: [[old, new], ...]
+    elementSwaps: () => swapped.splice(0),
     // The game's owner changed this character on the admin board while you play: the server's copy is
     // taken into this same object, so everything holding the character sees the change at once.
     // `keep`: what is fresher here than on the server (where you stand, your HP this moment).
@@ -297,6 +339,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       for (const k of Object.keys(c)) if (!(k in fresh) && k !== 'secretMenu') delete c[k]; // (the menu entry is worked out here)
       Object.assign(c, fresh, held);
       settle(false);
+      if (swapped.length) onEvent?.('element-swaps', swapped.splice(0));
       checkTitles(); // (a title the game's owner just gave is announced)
       c.growth = { work: 0, trials: 0, ...(c.growth || {}) };
       const s = stats();
@@ -1403,6 +1446,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!slots) return 'rank';
       e.skills ||= [];
       if (e.skills.includes(st.skill)) return 'have';
+      if (!mayHold(c, st.skill, SKILLS[st.skill].el)) return 'element';
       if (e.skills.length >= slots) return 'full';
       removeItem(stoneId, 1);
       e.skills.push(st.skill);

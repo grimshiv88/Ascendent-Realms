@@ -355,6 +355,15 @@ function startGame(character) {
       if (overlay.dataset.panel === 'status' && !overlay.classList.contains('hidden')) drawPanel();
     }).catch(() => {});
   }
+  // skills and spells that weren't of your element, and what took their place (progress.js matchElements)
+  function tellSwaps(list) {
+    if (!list.length) return;
+    const nm = (id) => SKILLS[id]?.name || (SPELLS[id] ? spellName(SPELLS[id], character) : id);
+    const one = ([a, b]) => (!b ? `${nm(a)} is gone` : ITEMS[b] ? `the ${ITEMS[b].name} came out of your gear into your bag` : `${nm(a)} became ${nm(b)}`);
+    showArea(`Only skills and spells of your own element stay with you: ${list.map(one).join(', ')}.`);
+    drawSkillBar();
+    game.saveNow().catch(() => {}); // (so the same swap isn't made again, differently, next time)
+  }
   async function tryFirsts() {
     if (!ui.firsts) return;
     for (const t of TITLE_LIST) {
@@ -391,6 +400,7 @@ function startGame(character) {
       // a hidden class (data/hiddenclasses.mjs): a hint halfway to its deed, the offer at the end
       if (type === 'hidden-hint') showArea(HIDDEN_CLASSES[data].hint);
       if (type === 'hidden-path') offerPath(data);
+      if (type === 'element-swaps') tellSwaps(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
       if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
@@ -1901,7 +1911,7 @@ function startGame(character) {
     if ((v = t('data-set-stone')) != null) {
       const [u, st] = v.split('|'); const r = game.setStone(u, st);
       if (r === 'ok') deed('stone_set');
-      world?.say({ ok: 'The stone sinks into the metal. Its skill is yours while you wear it.', full: 'No room for another skill.', have: 'It already holds that skill.', rank: 'Only Rare or better gear can hold skills.' }[r] || 'That stone is gone.', r === 'ok' ? 'exp' : 'hurt');
+      world?.say({ ok: 'The stone sinks into the metal. Its skill is yours while you wear it.', full: 'No room for another skill.', have: 'It already holds that skill.', rank: 'Only Rare or better gear can hold skills.', element: 'That skill is not of your element: you can sell or trade the stone.' }[r] || 'That stone is gone.', r === 'ok' ? 'exp' : 'hurt');
       drawPanel(); return;
     }
     if ((v = t('data-take-stone')) != null) {
@@ -2613,6 +2623,7 @@ function startGame(character) {
   // titles from what you found or became outside the deeds (lands, towns, life skills), and firsts
   loadFirsts();
   setInterval(() => { game.checkTitles(); tryFirsts(); }, 5000);
+  tellSwaps(game.elementSwaps());
   loadOil();
   setInterval(loadOil, 120000); // derricks' tanks fill, and others put new ones up
   api.kingsList().then((r) => { takeCourts(r.courts); world.setCourts(r.courts); }).catch(() => {});
