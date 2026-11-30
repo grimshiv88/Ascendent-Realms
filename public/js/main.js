@@ -609,6 +609,7 @@ function startGame(character) {
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
+    skillBar.classList.toggle('bar-off', settings.skillBar === 'off');
   }
   const readyAt = {}; // skill id -> time (ms) it can be used again
   // the Unique Skill is used like a skill, at the strength its tier allows
@@ -1026,7 +1027,7 @@ function startGame(character) {
       } : null, mapExtra);
     else if (name === 'settings') renderSettings(overlay, settings, api.deviceAccounts(), api.cloudSaves(), ui.passwordMsg || '', { country: game ? character.country || '' : undefined, account: myAccount, acct: ui.acct, prayer: prayer?.where() });
     else if (name === 'controls') renderControlsWindow(overlay, { binding: ui.bindingControl, message: ui.controlMsg || '', tab: ui.ctlTab || 'move', settings, clash: ui.clash, skillBar: character.skillBar, admin: !!ui.adminPowers || !!(myAccount?.powers || []).length });
-    else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg });
+    else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg, barOff: settings.skillBar === 'off' });
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
     else if (name === 'leave') renderLeave(overlay);
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
@@ -1973,6 +1974,8 @@ function startGame(character) {
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
+    if ((v = t('data-skillbar')) != null) { settings.skillBar = v; saveSettings(); skillBar.classList.toggle('bar-off', v === 'off'); ui.skillMsg = v === 'off' ? 'Skill bar hidden. Every skill still works with its key.' : 'Skill bar shown.'; drawPanel(); return; }
     if ((v = t('data-sound')) != null) { settings.sound = v; saveSettings(); world?.setSound(v); drawPanel(); return; }
     if ((v = t('data-status-page')) != null) { ui.statusPage = v; if (v === 'titles') loadFirsts(); drawPanel(); return; }
     if ((v = t('data-wear-title')) != null) { game.wearTitle(v, true); drawPanel(); return; }

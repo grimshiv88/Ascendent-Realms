@@ -893,8 +893,35 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260p
 /* on narrow phones the bottom row belongs to the attack and jump buttons, so the skills sit just above it */
 @media (pointer: coarse) and (max-width: 700px) { #skill-bar { bottom: 112px; } }
 
-/* Skills window */
+/* the whole skill bar switched off (Settings or Skills window): skills still work by key */
+#skill-bar.bar-off { display: none; }
+
+/* Skills window: a big wide window, ready skills on the left and stored ones on the right,
+   each column scrolling on its own; one column on phones and narrow tablets */
 .skills-window { text-transform: none; }
+.skills-main { width: min(1180px, 100%); }
+.sk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 26px; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .skills-main { height: min(860px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+  .sk-cols { flex: 1; min-height: 0; }
+  .sk-col { overflow-y: auto; padding-right: 8px; }
+}
+@media (max-width: 899px), (max-height: 559px) { .sk-cols { grid-template-columns: 1fr; } }
+/* each skill is a small tile: picture, name and its button; a tap opens the full info across the row */
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.sk-tile { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; padding: 8px; background: #0d0a05; border: 1px solid #4a3608; border-radius: 6px; cursor: pointer; color: #fff3cf; }
+.sk-tile:hover { border-color: #c8921a; }
+.sk-tile.open { grid-column: 1 / -1; border-color: #f2b51e; cursor: default; }
+.sk-tile .sk-icon { width: 30px; font-size: 1.5rem; }
+.sk-tname { color: #f5c84c; font: 600 1rem 'Oswald', sans-serif; line-height: 1.15; overflow-wrap: anywhere; }
+.sk-tile-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sk-tile-btns .gold-button, .sk-tile-btns .sk-key { flex: 1; min-width: 0; }
+.sk-tile-info { grid-column: 1 / -1; font: 0.9rem Georgia, serif; color: #b9ab8a; border-top: 1px solid #4a3608; padding-top: 6px; }
+.sk-tile-info[hidden], .sk-grid[hidden] { display: none; }
+.sk-tile-info p { margin: 0 0 4px; }
+.sk-tile-info .forged-tag { margin-right: 4px; }
+.bar-look-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bar-look-box summary { cursor: pointer; color: #e6c46a; font: 600 0.95rem 'Oswald', sans-serif; margin: 2px 0 8px; }
 .sk-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .sk-offer { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 12px; background: #0d0a05; border: 1px solid #c8921a; border-radius: 6px; color: #fff3cf; font: inherit; cursor: pointer; }
 .sk-offer:hover { background: #1a1408; }
