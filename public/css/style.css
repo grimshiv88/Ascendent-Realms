@@ -1256,6 +1256,13 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .bv-card b { font: 0.95rem 'Cinzel', serif; }
 .bv-card span { font-size: 0.8rem; color: #ffe08a; }
 .bv-card small { font-size: 0.72rem; opacity: 0.8; }
+.bv-pic { flex-basis: 132px; padding: 6px; align-content: start; justify-items: center; text-align: center; }
+.bv-pic img, .bv-info img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 4px; background: radial-gradient(ellipse at 50% 70%, rgba(255, 236, 190, 0.18), transparent 70%); }
+.bv-pic.locked img { filter: grayscale(1) brightness(0.7); }
+.bv-pic.locked b { opacity: 0.65; }
+.bv-info { flex-basis: 260px; cursor: default; grid-template-columns: 96px 1fr; column-gap: 8px; }
+.bv-info img { grid-row: span 6; align-self: start; }
+.bv-lock { color: #ffb48a; opacity: 1 !important; }
 .bv-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bv-offer p { margin: 0; width: 100%; }
 .bv-hint { font-size: 0.8rem; opacity: 0.8; margin: 0; }

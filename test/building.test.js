@@ -115,3 +115,15 @@ test('a ready building: pick the design, then its material, then its size; the p
     assert.ok(!r.error, `${type} size ${s}: ${r.error}`);
   }
 });
+
+test('a barn you build is a resting place for pets; hand-placed pieces never count as one', () => {
+  const plots = land(3);
+  const r = B.applyBuild(plots, { building: { type: 'barn', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL);
+  assert.ok(!r.error, r.error);
+  const withBarn = [...r.byPlot.values()].map((pieces) => ({ pieces }));
+  assert.ok(withBarn.some((p) => B.restPlaceOn(p) === 'Barn'));
+  const house = B.applyBuild(plots, { building: { type: 'house', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL);
+  assert.ok([...house.byPlot.values()].every((pieces) => B.restPlaceOn({ pieces }) === null));
+  const faked = B.applyBuild(plots, { add: [{ t: 'foundation', x: 1, z: 1, l: 0, b: 'barn' }] }, 'warrior', 0, ALL);
+  assert.ok([...faked.byPlot.values()].every((pieces) => B.restPlaceOn({ pieces }) === null));
+});

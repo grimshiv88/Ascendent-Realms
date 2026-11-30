@@ -10,7 +10,7 @@ import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
-import { CAM_GAP, fitCam, roomAlong } from '../data/camfit.mjs';
+import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -48,10 +48,10 @@ import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
-import { CELL, STOREY } from '../data/building.mjs';
+import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear, mayChart } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
@@ -690,7 +690,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    const now = performance.now(), secs = Math.min(1, (now - lastDiscover) / 1000);
+    const now = performance.now(), secs = Math.min(5, (now - lastDiscover) / 1000); // (real time, so a slow frame rate doesn't slow the survey; a long pause counts as 5 s)
     lastDiscover = now;
     surveyLeft = -1;
     if (s.isle) {
@@ -1178,11 +1178,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let myPlots = [], revivable = false; // (your land, for a pet to wait on; a player near you may still revive you)
   let wildfire = null;
   const SMALL_TREES = new Set(['young', 'bush', 'dead', 'cactus', 'reeds']); // (a low-flying dragon snaps these)
-  // the dot in the middle of the screen while you ride a dragon or wyvern: where it breathes
+  // the dot while you ride a dragon or wyvern: where it breathes. It sits a little above the middle
+  // of the screen (AIM_TOP of the way down) so it does not cover you on the dragon's back; aimAt
+  // aims along the line through that same spot.
+  const AIM_TOP = 0.38, AIM_NDC_Y = 1 - 2 * AIM_TOP;
   const crosshair = document.createElement('div');
   crosshair.id = 'dragon-aim';
   crosshair.setAttribute('aria-hidden', 'true');
-  crosshair.style.cssText = 'position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 6px rgba(255,140,40,.9);pointer-events:none;z-index:5;display:none';
+  crosshair.style.cssText = `position:absolute;left:50%;top:${AIM_TOP * 100}%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55),0 0 5px rgba(255,140,40,.9);pointer-events:none;z-index:5;display:none`;
   canvas.parentElement.appendChild(crosshair);
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
@@ -2826,10 +2829,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
-  // your plots of land nearest you, for a pet to wait on
+  // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
+  // other resting place) you built there, else the island it is on, else just "Property"
   function petPlaces() {
-    return myPlots.map((p) => ({ x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT, label: `your ${p.purpose && p.purpose !== 'none' ? `${p.purpose} ` : ''}land` }))
-      .map((p) => ({ ...p, d: Math.hypot(p.x - pos.x, p.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4);
+    return myPlots.map((p) => ({ p, x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT }))
+      .map((q) => ({ ...q, d: Math.hypot(q.x - pos.x, q.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4)
+      .map(({ p, x, z, d }) => {
+        const isle = sample(x, z, tmpS).isle, rest = restPlaceOn(p);
+        const label = rest || (wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : 'Property');
+        return { x, z, d, label, to: rest ? `your ${rest.toLowerCase()}` : label === 'Property' ? 'your property' : label };
+      });
   }
   // Home (it rests there until you call it) or one of your plots (it waits there, and you find it
   // there when you visit). Returns a line to show.
@@ -2840,11 +2849,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const rec = petOf(game.character, item), name = ITEMS[item].name.toLowerCase();
     const place = where === 'home' ? null : petPlaces()[Number(where)];
     if (where !== 'home' && !place) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
-    rec.at = place ? { x: place.x, z: place.z, label: place.label } : 'home';
+    rec.at = place ? { x: place.x, z: place.z, label: place.to } : 'home';
     game.touch('bag');
     // (already near that plot: it walks over and waits there; otherwise it goes off that way)
     if (out(item) && !(place && place.d < 150)) riding.sendOff(place);
-    return place ? `Your ${name} goes to ${place.label} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
+    return place ? `Your ${name} goes to ${place.to} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
   }
   function petSetOrder(item, order) {
     if (!game?.has(item) || !ORDERS[order]) return null;
@@ -2951,8 +2960,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function riderBreath(secs = 1) { breathTap = Math.max(breathTap, secs); }
 
   // ---------- on a dragon's back: breathe at the dot while the button is held ----------
-  // The dot in the middle of the screen is where it aims: the first monster or animal on the line
-  // from the camera through the dot, else the tree or ground it meets, within its reach. Fire sets
+  // The dot (a little above the middle of the screen) is where it aims: the first monster or animal
+  // on the line from the camera through the dot, else the tree or ground it meets, within its reach. Fire sets
   // trees alight (wildfire.js). It breathes only while you hold the left mouse button (or Attack),
   // and stops the moment you let go. A Peak Wyvern has no breath: it bites what is at the dot, close up.
   let mouseHeld = false, breathTap = 0, breathing = false, breathDmg = 0, lightT = 0, aimAge = 0, aim = null, toldFire = false;
@@ -2960,7 +2969,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const breathReach = (c) => c.len * 2 + 25;
   function aimAt(c) {
     const far = breathReach(c);
-    camera.getWorldDirection(aimDir);
+    aimDir.set(0, AIM_NDC_Y, 0.5).unproject(camera).sub(camera.position).normalize(); // (through the dot)
     const o = camera.position;
     // the line starts at you (not behind you, where the camera is)
     const t0 = Math.max(0, aimDir.dot(aimFrom.set(pos.x - o.x, pos.y + 1.5 - o.y, pos.z - o.z)));
@@ -4230,6 +4239,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let wasSwimming = false; // (the swim pose is showing)
   const tmpS = {};
   const v3 = new THREE.Vector3();
+  // Riding a dragon, a wyvern or a horse: the camera's place `p` is never inside its body or wings. If
+  // it is, it goes back along the line from `focus` (or along `dir`, right at `focus`) to just outside.
+  const mInv = new THREE.Matrix4(), mFrom = new THREE.Vector3(), mDir = new THREE.Vector3(), mTip = new THREE.Vector3();
+  function offMount(p, focus, dir) {
+    const f = riding?.camFrame();
+    if (!f) return;
+    mDir.subVectors(p, focus);
+    let len = mDir.length();
+    if (len > 1e-3) mDir.divideScalar(len); else { mDir.copy(dir); len = 0; }
+    f.obj.updateWorldMatrix(true, false); // (where it is this frame, not where it was last drawn)
+    mInv.copy(f.obj.matrixWorld).invert();
+    mFrom.copy(focus).applyMatrix4(mInv);
+    mTip.copy(focus).add(mDir).applyMatrix4(mInv).sub(mFrom); // (not unit length: the answer stays in metres)
+    const t = outOfMount(mFrom, mTip, len, f.lo, f.hi);
+    if (t !== len) p.copy(focus).addScaledVector(mDir, t);
+  }
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -4926,7 +4951,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
         const spot = discover();
-        const land = landNameAt(spot, charts) + isleHint(spot);
+        const land = landNameAt(spot, charts), hint = caveHere ? '' : isleHint(spot);
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -4938,6 +4963,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         }
         const port = harbourNear(pos.x, pos.z, 260);
         if (port) here = `${regionName(port.region)} · ${port.name}`;
+        here += hint; // (on an uncharted island: whether it can be claimed, and how long is left)
         // beside the Shipwright, the Harbour Master or your boat: what the Open key does there
         const keeper = sailing?.aboard ? null : harbours.at(pos.x, pos.z)?.who || (sailing?.near() ? 'boat' : null);
         if (keeper !== atKeeper) { atKeeper = keeper; if (keeper) say(`Press ${keyName(codeFor('interact'))}: ${keeper === 'boat' ? `board your ${BOATS[sailing.out().id].name}` : keeper === 'wright' ? 'Shipwright (buy or build a boat)' : 'Harbour Master (launch or hire a boat, berths, a skipper)'}`, 'note'); }
@@ -4999,6 +5025,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
       if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
       cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z) - 0.2); }
+    if (!eyes && !inside) { offMount(cam, focus, dir); cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5); }
     const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (eyes) {
@@ -5021,6 +5048,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const len = v3.length();
         if (len > 0.05) { v3.divideScalar(len); const t = roomAlong(focus, v3, len + CAM_GAP, castCam); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0, t - CAM_GAP)); }
       }
+      offMount(camera.position, focus, dir); // (nor through your own mount on the way)
       // so close that your own head would fill the view: it is hidden, as in first person
       if (rig.head) rig.head.visible = camera.position.distanceTo(v3.set(pos.x, pos.y + bodyH * 0.92, pos.z)) > 0.7;
       // (risen up a wall, it looks out ahead of you, over your head: straight down at you would spin the view)
