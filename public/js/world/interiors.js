@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
 import { DEPTHS_X } from '../data/world-layout.mjs';
-import { MEETING_ROOMS, CASTLE_ROOMS } from '../data/interiors.mjs';
+import { MEETING_ROOMS, CASTLE_ROOMS, GUILD_ROOMS } from '../data/interiors.mjs';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { textTexture } from './spawn.js';
 import { buildWork, WORKER_Z } from './work.js';
@@ -19,7 +19,7 @@ const SEAT_H = 0.48;
 const STEPS = 15; // steps on a staircase
 
 // [width, depth, ceiling] of each kind of room (the Guild Hall's ground floor)
-const SIZES = { castle: [30, 34, 12], guild: [24, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
+const SIZES = { castle: [30, 34, 12], guild: [36, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
 export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
 // an Academy's training floor: a mat on the left, with the teacher beside it (local x, z)
 const MAT = { x: -3.6, z: 5.6, r: 2.6 };
@@ -273,7 +273,8 @@ export function buildInterior(shop) {
     spots.push({ x: OX - 8, z: OZ + 1.4, y: 0, event: 'guild', r: 2 });
     // the Assessment Room in the back left: a hallway from the hall, a door off it into the room, a
     // crystal board to lay your hand on, and the assessor watching from behind a glass wall
-    wall(-W / 2, 8, -6, 8, 0, H);                         // the wing's front
+    wall(-W / 2, 8, -6, 8, 0, H, [[1, 5]]);               // the wing's front (open into the recruiters' corner)
+    wall(-12, 8, -12, D, 0, H);                           // the recruiters' corner | the Assessment Room
     wall(-6, 8, -6, D, 0, H, [[0.4, 2.0]]);               // hall to hallway
     wall(-8, 8, -8, D, 0, H, [[5.0, 6.6]]);               // hallway to the room
     const glassMat = mat('#bfe4ff', { transparent: true, opacity: 0.22, metalness: 0.4, roughness: 0.05 });
@@ -303,12 +304,25 @@ export function buildInterior(shop) {
     people.push(assessor);
     lamp(-10, H - 0.8, 13);
     lamp(-7, H - 0.8, 14, 10);
-    const sign = (text, x, z) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true })); pl.position.set(x, 2.85, z); pl.rotation.y = Math.PI / 2; g.add(pl); };
+    const sign = (text, x, z, turn = Math.PI / 2) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true })); pl.position.set(x, 2.85, z); pl.rotation.y = turn; g.add(pl); };
     sign('Assessment Room', -5.83, 9.2);   // over the way into the hallway, seen from the hall
     sign('Assessment Room', -7.83, 13.8);  // over the room's door, seen from the hallway
-    nooks.push({ x0: OX - 8, x1: OX - 6, z0: OZ + 8, z1: OZ + D }, { x0: OX - W / 2, x1: OX - 8, z0: OZ + 8, z1: OZ + D });
+    nooks.push({ x0: OX - 8, x1: OX - 6, z0: OZ + 8, z1: OZ + D }, { x0: OX - 12, x1: OX - 8, z0: OZ + 8, z1: OZ + D }, { x0: OX - W / 2, x1: OX - 12, z0: OZ + 8, z1: OZ + D });
+    // the recruiters' corner in the far left: a desk where guilds find players, and players guilds
+    box(3.2, 0.95, 0.8, darkWood, -15, 0, 15);
+    box(3.4, 0.06, 1, wood, -15, 0.95, 15);
+    block(-15, 15, 1.9, 0, 1);
+    const recruiter = buildCharacter({ race: 'dwarf', form: 'humanoid', look: {} });
+    recruiter.position.set(-15, 0, 16.4);
+    recruiter.rotation.y = Math.PI;
+    g.add(recruiter);
+    people.push(recruiter);
+    for (const x of [-17, -13]) box(0.8, 2.2, 0.3, mat('#7a5a34'), x, 0.4, D - 0.4); // notice boards of guilds and players
+    lamp(-15, H - 0.8, 14);
+    sign('Recruiters', -15, 7.83, Math.PI);
+    spots.push({ x: OX - 15, z: OZ + 13.4, y: 0, event: 'recruit', r: 1.8 });
     // tables with chairs round them
-    for (const [x, z] of [[-7.5, 4.5], [-2.5, 11.5], [0, 6.5], [5, 4.5]]) table(x, z);
+    for (const [x, z] of [[-7.5, 4.5], [-2.5, 11.5], [0, 6.5], [5, 4.5], [9, 11], [11, 4.5]]) table(x, z);
     // the stairs up along the right wall: from z = 7 at the floor to z = D at the upper floor
     ramp = { x0: W / 2 - 3.6, x1: W / 2 - 0.4, z0: 7, z1: D };
     const steps = STEPS;
@@ -329,17 +343,17 @@ export function buildInterior(shop) {
       for (let z = ramp.z0 + 0.3; z <= ramp.z1; z += 0.9) box(0.06, 1, 0.06, darkWood, ramp.x0 - 0.1, (UP * (z - ramp.z0)) / run, z);
     }
 
-    // ---------- upstairs: a hallway along the front and four meeting rooms behind ----------
+    // ---------- upstairs: a hallway along the front, four meeting rooms and four guild rooms behind ----------
     const Z0 = D, Z1 = D + 3.5, Z2 = D + 12;
     floor(-W / 2, W / 2, Z0, Z2, UP);
     wall(-W / 2, Z0, -W / 2, Z2, UP, 4);
     wall(W / 2, Z0, W / 2, Z2, UP, 4);
     wall(-W / 2, Z2, W / 2, Z2, UP, 4);
     ceiling(-W / 2, W / 2, Z0, Z2, UP + 4);
-    const n = MEETING_ROOMS.length, rw = W / n;
+    const ROOMS = [...MEETING_ROOMS, ...GUILD_ROOMS], n = ROOMS.length, rw = W / n;
     // the wall between the hallway and the rooms, with a door to each
-    wall(-W / 2, Z1, W / 2, Z1, UP, 4, MEETING_ROOMS.map((_, i) => [i * rw + rw / 2 - 0.7, i * rw + rw / 2 + 0.7]));
-    MEETING_ROOMS.forEach((room, i) => {
+    wall(-W / 2, Z1, W / 2, Z1, UP, 4, ROOMS.map((_, i) => [i * rw + rw / 2 - 0.7, i * rw + rw / 2 + 0.7]));
+    ROOMS.forEach((room, i) => {
       const x0 = -W / 2 + i * rw, x1 = x0 + rw, cx = (x0 + x1) / 2, cz = (Z1 + Z2) / 2;
       if (i) wall(x0, Z1, x0, Z2, UP, 4);
       table(cx, cz, UP, 0.95, 6);
@@ -354,6 +368,7 @@ export function buildInterior(shop) {
     lamp(0, UP + 3.2, D + 1.7, 14);
     chandelier(-5, H - 1.4, 7);
     chandelier(4, H - 1.4, 9);
+    chandelier(11, H - 1.4, 7);
     // banners on the side walls
     for (const z of [5, 12]) for (const s of [-1, 1]) box(0.05, 3, 1.4, cloth, s * (W / 2 - 0.2), 3.5, z);
   } else if (kind === 'castle') {

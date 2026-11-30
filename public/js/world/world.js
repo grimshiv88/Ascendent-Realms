@@ -1802,7 +1802,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }];
     }
     const spot = (b.spots || []).find((q) => Math.hypot(pos.x - q.x, pos.z - q.z) < q.r && Math.abs(pos.y - q.y) < 1);
-    if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal' }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id)];
+    if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal', recruit: 'Find a guild, or players for yours' }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id)];
     // the bed in your room at the tavern: lie down and wake fully rested
     const bed = (b.bedrooms || []).find((r) => Math.hypot(pos.x - r.bed.x, pos.z - r.bed.z) < 1.9 && pos.y > 2);
     if (bed) {
@@ -5361,7 +5361,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHerd: () => livestock?.herd() || [],
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
-    get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },
     // the meeting rooms you may be in: { room id: until (ms) }
     setRooms(map) { allowedRooms = { ...map }; },
     setCastleAccess(a) { castleAccess = { ...a }; },
