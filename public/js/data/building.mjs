@@ -5,6 +5,7 @@ import { PLOT, sample, wildLand } from './world-layout.mjs';
 import { outline, shapeSpots } from './shapes.mjs';
 import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
 import { DISCOVERIES } from './discoveries.mjs';
+import { CHEST_IDS, MAX_CHESTS, isChest } from './chests.mjs';
 
 export const CELL = 4;                 // metres a side
 export const CELLS_PER_PLOT = PLOT / CELL;
@@ -80,6 +81,10 @@ export const PIECES = {
   // lamps: posts that stand on a corner, on a floor or straight on levelled ground
   lantern: { know: 'lamp', name: 'Lantern post', on: 'corner', price: 60, ground: true, text: 'An oil flame behind glass on an iron post. Lights the ground around it at night.' },
   electric_lamp: { know: 'electricity', name: 'Electric lamp', on: 'corner', price: 150, ground: true, text: 'A tall post with a bright bulb that needs no flame. Lights twice as far as a lantern.' },
+  // storage chests: bought in a shop and set down from the Bag (data/chests.mjs), never built in the Builder
+  wood_chest: { name: 'Wooden Chest', on: 'cell', price: 0, chest: true, text: 'Your storage chest.' },
+  iron_chest: { name: 'Iron-bound Chest', on: 'cell', price: 0, chest: true, text: 'Your storage chest.' },
+  strongbox: { name: 'Great Strongbox', on: 'cell', price: 0, chest: true, text: 'Your storage chest.' },
 };
 // The discoveries these pieces need that `known` (a list of discovery ids) doesn't hold yet
 export const unknownFor = (pieces, known) => [...new Set(pieces.map((p) => PIECES[p.t].know).filter((k) => k && !known.includes(k)))];
@@ -106,7 +111,7 @@ export function homePlot(p, ok) {
   return null;
 }
 // one piece per slot: floors and foundations share a cell's floor, the three walls share an edge
-const slotOf = (p) => (PIECES[p.t].on === 'edge' ? `e${p.e}` : p.t === 'foundation' || p.t === 'floor' ? 'f' : p.t === 'roof' ? 'r' : p.t === 'stairs' ? 's' : p.t === 'spawn' || p.t === 'anvil' || p.t === 'stand' ? 'p' : 'c');
+const slotOf = (p) => (PIECES[p.t].on === 'edge' ? `e${p.e}` : p.t === 'foundation' || p.t === 'floor' ? 'f' : p.t === 'roof' ? 'r' : p.t === 'stairs' ? 's' : p.t === 'spawn' || p.t === 'anvil' || p.t === 'stand' || PIECES[p.t].chest ? 'p' : 'c');
 export const pieceKey = (p) => `${slotOf(p)}:${p.x},${p.z},${p.l}`;
 
 // Is this a well-formed piece? (types, whole numbers, levels in range)
@@ -125,6 +130,7 @@ export const cleanPiece = (p) => {
   if (PIECES[p.t].on === 'edge') q.e = p.e;
   if (p.t === 'stairs' || p.t === 'roof') q.r = p.r || 0;
   if (p.u) q.u = p.u;
+  if (PIECES[p.t].chest && Number.isInteger(p.c)) q.c = p.c; // (the chest's number, see placeChest)
   return q;
 };
 
@@ -149,7 +155,7 @@ export function unsupported(pieces, ground) {
       case 'pillar': case 'wall_tower': case 'lantern': case 'electric_lamp':
         return [[x, z], [x - 1, z], [x, z - 1], [x - 1, z - 1]].some(([a, b]) => has(floorAt(a, b, l)) || (l === 0 && PIECES[p.t].ground && onGround(a, b))) || has(`c:${x},${z},${l - 1}`);
       case 'stairs': return has(floorAt(x, z, l)) || has(`s:${x},${z},${l - 1}`);
-      case 'spawn': case 'anvil': case 'stand': return has(floorAt(x, z, l));
+      case 'spawn': case 'anvil': case 'stand': case 'wood_chest': case 'iron_chest': case 'strongbox': return has(floorAt(x, z, l));
       case 'roof':
         return edgeKeys(x, z, l).some(has) || cornerKeys(x, z, l).some(has) || near(x, z).some(([a, b]) => has(`r:${a},${b},${l}`));
       default: {
@@ -437,6 +443,7 @@ export function applyBuild(plots, body, cls, now, known) {
     add = Array.isArray(body?.add) ? body.add : [];
     if (add.length > 500) return { error: 'Too many pieces at once.' };
     if (add.some((p) => !validPiece(p))) return { error: 'Something in the plan is not a real piece.' };
+    if (add.some((p) => PIECES[p.t].chest)) return { error: 'Chests are bought in a shop and set down from your Bag.' };
     add = add.map((p) => cleanPiece({ ...p, u: undefined }));
     cost = piecesCost(add, cls);
   }
@@ -444,6 +451,7 @@ export function applyBuild(plots, body, cls, now, known) {
   if (lacks.length) return { error: `You have not discovered ${DISCOVERIES[lacks[0]].name} yet. Work it out on the Discoveries page of the Builder View.`, lacks };
   const remove = new Set(Array.isArray(body?.remove) ? body.remove.map(String) : []);
   if (current.some((p) => p.show && remove.has(pieceKey(p)))) return { error: 'Take the piece off the display stand before you take the stand down.' };
+  if (current.some((p) => PIECES[p.t].chest && remove.has(pieceKey(p)))) return { error: 'Empty your chest and pick it up (open it beside it) before you take it away.' };
   const kept = current.filter((p) => !remove.has(pieceKey(p)));
   cost += removeCost(current.filter((p) => remove.has(pieceKey(p))), cls);
   const taken = new Set(kept.map(pieceKey));
@@ -492,4 +500,39 @@ export function setStand(plots, at, item, now = Date.now()) {
   }
   return { error: 'There is no display stand of yours there.' };
 }
+// Set a chest down at { t: chest id, x, z, l } on one of your plots: it stands on a finished floor or
+// foundation, in a spot of its own. Changes the plot in `plots` and returns { plot, piece }, or { error }.
+// `c` is the chest's number (where its things are kept).
+export function placeChest(plots, at, c, now = Date.now()) {
+  const p = { t: at?.t, x: at?.x, z: at?.z, l: at?.l, c };
+  if (!isChest(p.t) || !validPiece(p)) return { error: 'Choose a chest to set down.' };
+  const mine = new Map(plots.map((q) => [`${q.ix},${q.iz}`, q]));
+  const ground = (ix, iz) => mine.get(`${ix},${iz}`)?.flat != null;
+  const home = homePlot(p, ground);
+  if (!home) return { error: 'Set a chest down on your own land (bought or rented), once it is cleared and levelled.' };
+  const all = plots.flatMap((q) => q.pieces || []);
+  if (all.filter((q) => PIECES[q.t]?.chest).length >= MAX_CHESTS) return { error: `You have ${MAX_CHESTS} chests already: pick one up first.` };
+  const floor = all.find((q) => (q.t === 'foundation' || q.t === 'floor') && q.x === p.x && q.z === p.z && q.l === p.l);
+  if (!floor) return { error: 'A chest must stand on a floor or foundation you have built.' };
+  if (floor.u && floor.u > now) return { error: 'That floor is not finished yet.' };
+  if (all.some((q) => pieceKey(q) === pieceKey(p))) return { error: 'Something already stands there. Move to an empty spot.' };
+  if (unsupported([...all, p], ground).some((q) => q === p)) return { error: 'A chest must stand on a floor or foundation you have built.' };
+  const plot = mine.get(`${home.ix},${home.iz}`);
+  const piece = cleanPiece(p);
+  plot.pieces = [...(plot.pieces || []), piece];
+  return { plot, piece };
+}
+// Pick up the chest at { x, z, l } (the caller checks it is empty). Returns { plot, piece } or { error }.
+export function liftChest(plots, at) {
+  for (const plot of plots) {
+    const i = (plot.pieces || []).findIndex((q) => PIECES[q.t]?.chest && q.x === at?.x && q.z === at?.z && q.l === at?.l);
+    if (i < 0) continue;
+    const piece = plot.pieces[i];
+    plot.pieces = plot.pieces.filter((_, j) => j !== i);
+    return { plot, piece };
+  }
+  return { error: 'There is no chest of yours there.' };
+}
+// the chests standing on these plots
+export const chestsOn = (plots) => plots.flatMap((p) => (p.pieces || []).filter((q) => CHEST_IDS.includes(q.t)));
 const homeKey = (p, ok) => { const h = homePlot(p, ok); return h ? `${h.ix},${h.iz}` : ''; };

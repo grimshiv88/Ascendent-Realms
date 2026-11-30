@@ -45,7 +45,8 @@ import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
-import { CELL } from '../data/building.mjs';
+import { CELL, STOREY } from '../data/building.mjs';
+import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
@@ -495,6 +496,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
     if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
     for (const e of colliders.near(pos.x, pos.z, 12)) if (e.kind === 'chest') list.push([e.x, (e.y ?? g(e.x, e.z)) + 0.6, e.z, e.r + 1.6, () => openChest(e)]);
+    if (!inside && !depth) { const box = storeNear(pos.x, pos.z, 3); if (box) { const p = lastLands.find((q) => (q.pieces || []).includes(box.piece)); list.push([(box.piece.x + 0.5) * CELL, storeyY(p.flat, box.piece.l) + 0.5, (box.piece.z + 0.5) * CELL, 2.4, () => onEvent?.('storechest', box)]); } }
     const r = canvas.getBoundingClientRect();
     let best = null, bd = 70;
     for (const it of list) {
@@ -2275,6 +2277,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (nearTent(pos.x, pos.z, TENT_IN + 1)) return ['Pack up your tent', pitchTent];
     const stand = standNear(pos.x, pos.z);
     if (stand) return [stand.mine ? 'Your display stand' : 'Look at the stand', () => onEvent?.('stand', stand)];
+    const box = storeNear(pos.x, pos.z);
+    if (box) return [box.mine ? `Open your ${ITEMS[box.piece.t].name.toLowerCase()}` : `${box.owner}'s chest (locked)`, () => onEvent?.('storechest', box)];
     if (myAnvilNear(pos.x, pos.z)) return ['Use your anvil', () => onEvent?.('anvil')];
     const bed = crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst()];
@@ -4970,6 +4974,26 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     return best;
   }
+  // a storage chest close by on the storey you're on (anyone's): { piece, mine, owner }
+  function storeNear(x, z, r = 2) {
+    let best = null, bd = r;
+    for (const p of lastLands) {
+      if (!Number.isFinite(p.flat)) continue;
+      for (const q of p.pieces || []) {
+        if (!isChest(q.t) || Math.abs(storeyY(p.flat, q.l) - pos.y) > 2.5) continue;
+        const d = Math.hypot((q.x + 0.5) * CELL - x, (q.z + 0.5) * CELL - z);
+        if (d < bd) { bd = d; best = { piece: q, mine: !!p.mine, owner: p.owner }; }
+      }
+    }
+    return best;
+  }
+  // The cell and storey under your feet, for setting a chest down: { x, z, l }
+  function cellHere() {
+    const x = Math.floor(pos.x / CELL), z = Math.floor(pos.z / CELL);
+    const plot = lastLands.find((p) => p.mine && Number.isFinite(p.flat) && (p.pieces || []).some((q) => q.x === x && q.z === z));
+    const l = plot ? Math.max(0, Math.round((pos.y - storeyY(plot.flat, 0)) / STOREY)) : 0;
+    return { x, z, l };
+  }
   function showStructures(list) {
     lastLands = list;
     const now = Date.now();
@@ -5622,6 +5646,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     refreshGuard,
     sleep: toggleSleep,
     placeTorch,
+    cellHere,
     pitchTent,
     get resting() { return sleeping ? 'sleeping' : collapsed > 0 ? 'collapsed' : null; },
     say,

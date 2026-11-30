@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -116,6 +116,17 @@ CREATE TABLE IF NOT EXISTS lands (
   bought_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (ix, iz)
 );
+-- what each storage chest holds (data/chests.mjs). The chest itself stands on its owner's land as a
+-- piece (lands.build) carrying this row's id as c; a row whose piece is gone (a lease that ended)
+-- is "left behind": its owner moves those things into another chest of theirs.
+CREATE TABLE IF NOT EXISTS chests (
+  id         SERIAL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,
+  items      TEXT NOT NULL DEFAULT '[]',
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chests_account ON chests (account_id);
 CREATE TABLE IF NOT EXISTS cave_owners (
   cave       TEXT PRIMARY KEY,
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

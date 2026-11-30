@@ -1330,6 +1330,70 @@ export async function landShow(body) {
   return request('api/land/show', { method: 'POST', body });
 }
 
+// Storage chests on your own land (data/chests.mjs): { act: 'place', t, x, z, l } sets one down,
+// { act: 'open' | 'put' | 'take' | 'gather' | 'lift', c, ... } uses chest number c. In the preview
+// what a chest holds is kept with its owner's account (only they may open it).
+export async function chestAct(body) {
+  if (!(await isPreviewMode())) return request('api/chest', { method: 'POST', body });
+  const BM = await import('./data/building.mjs');
+  const C = await import('./data/chests.mjs');
+  const store = (acc) => (acc.chests ||= { next: 1, list: {} });
+  const mine = (plots, acc) => plots.filter((p) => p.owner === acc.character.name);
+  if (body.act === 'place') {
+    let c = 0;
+    const r = await previewLand.run((plots, acc) => {
+      if (!C.isChest(body.t)) throw new Error('Choose a chest to set down.');
+      const st = store(acc);
+      const res = BM.placeChest(mine(plots, acc), body, st.next);
+      if (res.error) throw new Error(res.error);
+      c = st.next++;
+      st.list[c] = { kind: body.t, items: [] };
+    });
+    return { ...r, c };
+  }
+  if (body.act === 'lift') {
+    let kind = null;
+    const r = await previewLand.run((plots, acc) => {
+      const box = store(acc).list[body.c], piece = box && BM.chestsOn(mine(plots, acc)).find((q) => q.c === body.c);
+      if (!piece) throw new Error('There is no chest of yours there.');
+      if (box.items.length) throw new Error('Empty the chest before you pick it up.');
+      BM.liftChest(mine(plots, acc), piece);
+      delete store(acc).list[body.c];
+      kind = box.kind;
+    });
+    return { ...r, kind };
+  }
+  return updatePreviewAccount((acc) => {
+    const st = store(acc), box = st.list[body.c];
+    const standing = BM.chestsOn(mine(previewLand.all(), acc));
+    const on = new Set(standing.map((q) => q.c));
+    const piece = box && standing.find((q) => q.c === body.c);
+    if (!piece) throw new Error('Only its owner can open this chest.');
+    const left = () => Object.entries(st.list).filter(([k]) => !on.has(Number(k)));
+    const slots = C.chestSlots(box.kind);
+    let out;
+    if (body.act === 'put') {
+      const r = C.putIn(box.items, body.items || [], slots);
+      if (r.error) throw new Error(r.error);
+      box.items = r.items;
+    } else if (body.act === 'take') {
+      const r = C.takeOut(box.items, body.want || []);
+      if (r.error) throw new Error(r.error);
+      box.items = r.items; out = r.out;
+    } else if (body.act === 'gather') {
+      let moved = 0;
+      for (const [k, old] of left()) {
+        const r = C.putIn(box.items, old.items, slots);
+        if (r.error) continue;
+        box.items = r.items; moved++;
+        delete st.list[k];
+      }
+      if (!moved) throw new Error('There is no room in this chest for what was left behind. Make room, or use a bigger chest.');
+    } else if (body.act !== 'open') throw new Error('Unknown chest action.');
+    return { ok: true, chest: { c: body.c, kind: box.kind, slots, items: box.items }, left: left().reduce((n, [, b]) => n + b.items.length, 0), ...(out ? { out } : {}) };
+  });
+}
+
 // ---------- the Monster Kings' courts ----------
 const previewKings = {
   saved() { try { return JSON.parse(storage.get('ar.preview.kings')) || []; } catch { return []; } },
