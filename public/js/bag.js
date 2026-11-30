@@ -298,8 +298,9 @@ export function renderShop(el, game, message = '', market = null) {
   const open = mk ? marketStock(market, c.level, land).map((id) => [id, 0]) : list.filter(([id, lvl]) => c.level >= lvl && inStock(id));
   const full = game.bagSlots >= BAG_MAX;
   const next = mk ? Infinity : list.filter(([, lvl]) => c.level < lvl).reduce((m, [, lvl]) => Math.min(m, lvl), Infinity);
+  // (things animals eat have their own group, as feed, whatever their kind)
   const group = (title, kind) => {
-    const cards = open.filter(([id]) => ITEMS[id].kind === kind).map(([id]) => {
+    const cards = open.filter(([id]) => (kind === 'feed' ? !!ITEMS[id].feed : ITEMS[id].kind === kind && !ITEMS[id].feed)).map(([id]) => {
       const it = ITEMS[id];
       const price = game.priceOf(id, mk ? market : null);
       const poor = c.coins < price, maxed = it.bagSlots && full;
@@ -351,6 +352,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${group(mk?.bot && market !== 'city_potions' ? 'Food and drink (all halal)' : 'Potions and food', 'food')}
       ${group('Coatings for weapons', 'coating')}
       ${group('Furniture', 'furniture')}
+      ${group('Feed for your horse and animals', 'feed')}
       ${group('Mounts to ride', 'mount')}
       ${group('Farm animals to keep', 'livestock')}
       ${group('Seeds', 'seed')}
