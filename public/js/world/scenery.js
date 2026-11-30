@@ -330,7 +330,7 @@ export function scenery() {
         const roots = [];
         if (foot) {
           const ry = dummy.rotation.y, c = Math.cos(ry), sn = Math.sin(ry), sy = dummy.scale.y;
-          for (const [lx, lz, rr, top] of foot.roots) roots.push({ x: p.x + (lx * c + lz * sn) * sc, z: p.z + (-lx * sn + lz * c) * sc, r: rr * sc, y: p.y, height: top * sy - 0.1, step: true, kind: 'root' });
+          for (const [lx, lz, rr, top] of foot.roots) roots.push({ x: p.x + (lx * c + lz * sn) * sc, z: p.z + (-lx * sn + lz * c) * sc, r: rr * sc, y: dummy.position.y, height: top * sy, step: true, kind: 'root' }); // (from the tree's foot as drawn: on a slope it sits lower than the middle)
         }
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
