@@ -1176,11 +1176,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let myPlots = [], revivable = false; // (your land, for a pet to wait on; a player near you may still revive you)
   let wildfire = null;
   const SMALL_TREES = new Set(['young', 'bush', 'dead', 'cactus', 'reeds']); // (a low-flying dragon snaps these)
-  // the dot in the middle of the screen while you ride a dragon or wyvern: where it breathes
+  // the dot while you ride a dragon or wyvern: where it breathes. It sits a little above the middle
+  // of the screen (AIM_TOP of the way down) so it does not cover you on the dragon's back; aimAt
+  // aims along the line through that same spot.
+  const AIM_TOP = 0.38, AIM_NDC_Y = 1 - 2 * AIM_TOP;
   const crosshair = document.createElement('div');
   crosshair.id = 'dragon-aim';
   crosshair.setAttribute('aria-hidden', 'true');
-  crosshair.style.cssText = 'position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 6px rgba(255,140,40,.9);pointer-events:none;z-index:5;display:none';
+  crosshair.style.cssText = `position:absolute;left:50%;top:${AIM_TOP * 100}%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55),0 0 5px rgba(255,140,40,.9);pointer-events:none;z-index:5;display:none`;
   canvas.parentElement.appendChild(crosshair);
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
@@ -2936,8 +2939,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function riderBreath(secs = 1) { breathTap = Math.max(breathTap, secs); }
 
   // ---------- on a dragon's back: breathe at the dot while the button is held ----------
-  // The dot in the middle of the screen is where it aims: the first monster or animal on the line
-  // from the camera through the dot, else the tree or ground it meets, within its reach. Fire sets
+  // The dot (a little above the middle of the screen) is where it aims: the first monster or animal
+  // on the line from the camera through the dot, else the tree or ground it meets, within its reach. Fire sets
   // trees alight (wildfire.js). It breathes only while you hold the left mouse button (or Attack),
   // and stops the moment you let go. A Peak Wyvern has no breath: it bites what is at the dot, close up.
   let mouseHeld = false, breathTap = 0, breathing = false, breathDmg = 0, lightT = 0, aimAge = 0, aim = null, toldFire = false;
@@ -2945,7 +2948,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const breathReach = (c) => c.len * 2 + 25;
   function aimAt(c) {
     const far = breathReach(c);
-    camera.getWorldDirection(aimDir);
+    aimDir.set(0, AIM_NDC_Y, 0.5).unproject(camera).sub(camera.position).normalize(); // (through the dot)
     const o = camera.position;
     // the line starts at you (not behind you, where the camera is)
     const t0 = Math.max(0, aimDir.dot(aimFrom.set(pos.x - o.x, pos.y + 1.5 - o.y, pos.z - o.z)));

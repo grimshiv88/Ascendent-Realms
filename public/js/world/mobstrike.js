@@ -4,7 +4,11 @@
 // rears up and mauls. Every move winds up, lands, then recovers; the blow's damage comes at the
 // moment it lands (creatures.js), so a hit is seen before it is felt and a roll in the wind-up
 // dodges it.
+// A monster with a weapon (data/mobweapons.mjs) swings it with the same moves, always from its
+// weapon hand.
 // Only a few joints are turned per striking monster each frame (no new meshes or materials).
+
+import { ITEMS } from '../data/items.mjs';
 
 export const BLOW_TIME = 0.6;   // seconds from the wind-up back to rest
 export const BLOW_LANDS = 0.45; // the share of the move when it lands
@@ -24,6 +28,7 @@ function phases(k) {
 export function blowShove(k) { return phases(k)[1]; }
 
 const SNOUTED = new Set(['beastkin', 'lizardman', 'dragonewt']);
+const THRUST = new Set(['dagger']);
 // The move for this blow. `n` counts its blows, so some kinds take turns between two moves.
 export function blowStyle(m, n = 0) {
   const a = m.kind.animal;
@@ -36,9 +41,15 @@ export function blowStyle(m, n = 0) {
   if (!rig.arms?.length) return 'none';
   if (rig.race === 'giant' || (rig.race === 'goblin' && m.stage >= 4) || m.height > 2.6) return 'smash';
   if (SNOUTED.has(rig.race) && n % 3 === 2) return 'bite';
+  // armed: a knife is thrust, anything else (a spear's blade too) brought down on you
+  if (m.weapon) return THRUST.has(ITEMS[m.weapon]?.type) ? 'punch' : 'claw';
   if (SNOUTED.has(rig.race) || (rig.race === 'goblin' && m.stage <= 1 && rig.form === 'monster')) return 'claw';
   return 'punch';
 }
+
+// which arm throws this blow: they take turns, but one holding a weapon always strikes with it
+// (a punch becomes a thrust, a claw a chop)
+const hand = (m, b, rig) => (m.weapon && !rig.arms[0].lost ? 0 : b.n % rig.arms.length);
 
 // Pose `m` partway (k) through its blow; call after the walk has posed it this frame. At k = 1
 // every joint the walk doesn't set again is put back as it was.
@@ -51,7 +62,7 @@ export function poseBlow(m, b, k) {
   switch (b.style) {
     case 'punch': {
       // a jab: the fist drawn back, the shoulder turned, then thrown straight out; the other fist guards
-      const i = b.n % rig.arms.length, arm = rig.arms[i], off = rig.arms[1 - i];
+      const i = hand(m, b, rig), arm = rig.arms[i], off = rig.arms[1 - i];
       const turn = i ? 1 : -1;
       arm.shoulder.rotation.x = L(L(arm.shoulder.rotation.x, 0.35, wind), -1.5, hit);
       arm.elbow.rotation.x = L(L(arm.elbow.rotation.x, -1.7, wind), -0.1, hit);
@@ -61,7 +72,7 @@ export function poseBlow(m, b, k) {
     }
     case 'claw': {
       // a claw raised high and out, then raked down and across
-      const i = b.n % rig.arms.length, arm = rig.arms[i];
+      const i = hand(m, b, rig), arm = rig.arms[i];
       arm.shoulder.rotation.x = L(L(arm.shoulder.rotation.x, -2.3, wind), -0.5, hit);
       arm.shoulder.rotation.z = L(L(arm.shoulder.rotation.z, arm.side * 0.65, wind), -arm.side * 0.35, hit);
       arm.elbow.rotation.x = L(L(arm.elbow.rotation.x, -1.0, wind), -0.25, hit);
