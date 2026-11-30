@@ -91,7 +91,12 @@ function buildAscent(at) {
   // the plinth (down into the slope) and broad steps up to the door if the ground falls away
   const P = TOWER_R + 5, plinthLow = Math.min(-1.5, ground.low - F - 1.5);
   B.box(wall2M, 0, plinthLow, 0, 2 * P, -plinthLow, 2 * P);
-  B.box(trimM, 0, -0.56, 0, 2 * P + 0.6, 0.5, 2 * P + 0.6); // (its top a little under the plinth's: two tops at one height flickered from the air)
+  // (its trim is a frame round the plinth's edge, not a slab under its top: two tops at one height,
+  // or nearly, flickered from the air)
+  for (const sg of [-1, 1]) {
+    B.box(trimM, 0, -0.5, sg * (P + 0.15), 2 * P + 0.6, 0.5, 0.3);
+    B.box(trimM, sg * (P + 0.15), -0.5, 0, 0.3, 0.5, 2 * P);
+  }
   B.floor(-P, P, -P, P, 0, -plinthLow);
   let steps = 0;
   let outside = heightAt(cx, cz + P + 6) - F;
