@@ -143,7 +143,7 @@ export function renderSkills(el, game, { binding = null, message = '', barOff = 
           ${awakeningHtml(c)}
           ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
           ${beastHtml(c)}
-          <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
+          <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. They are taught by high-rank soldiers of the great cities, but only to those they send for.</p>
           <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
           ${bar}
           ${barLookHtml(game, barOff)}

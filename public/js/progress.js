@@ -48,7 +48,8 @@ import { actionFor } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
-import { mayHold } from './data/elements.mjs';
+import { mayHold, fitsElement } from './data/elements.mjs';
+import { mentorFor, nextKnightQuest, startKnightQuest, openKnightQuests, trialsDone, cleanKnightQuests } from './data/mentors.mjs';
 
 // A new level gives back only a little health and SP (a part of the full amount), not all of it
 const LEVEL_HEAL = 0.15;
@@ -160,6 +161,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
     c.mastered = [...new Set((c.mastered || []).filter((id) => SKILLS[id]?.mastery))]; // secret techniques, taught by masters (data/mentors.mjs)
     c.mentorLost ??= {}; // master id -> when you last lost a bout to them
+    c.knightQuests = cleanKnightQuests(c.knightQuests); // the secret quests the knights have sent you (data/mentors.mjs)
     // (a skill from a Skill Stone in your gear stays on the bar while that gear is off, but only works when worn)
     c.skillBar = (c.skillBar || []).filter((b) => SKILLS[b?.id]);
     // how the bottom skill bar looks: the order of its buttons and which ones are hidden (still used by their keys)
@@ -279,6 +281,25 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const held = new Set(earnedTitles(c));
   function checkTitles() {
     for (const id of earnedTitles(c)) if (!held.has(id)) { held.add(id); onEvent?.('title', TITLES[id]); }
+    checkKnights();
+  }
+  // The knights' secret quests (data/mentors.mjs), looked at whenever a deed or a level is gained:
+  // a knight whose quest your deeds have opened sends their letter, and one whose tasks you have
+  // done summons you to their post.
+  function checkKnights() {
+    const monster = RACES[c.race]?.side === 'monster';
+    const tech = nextKnightQuest(c, (el) => fitsElement(c, el));
+    if (tech) {
+      c.knightQuests[tech] = startKnightQuest(c, tech);
+      onEvent?.('knight-letter', { tech, mentor: mentorFor(tech, monster) });
+      changed('knights');
+    }
+    for (const t of openKnightQuests(c)) {
+      if (c.knightQuests[t].called || !trialsDone(c, t)) continue;
+      c.knightQuests[t].called = true;
+      onEvent?.('knight-summons', { tech: t, mentor: mentorFor(t, monster) });
+      changed('knights');
+    }
   }
   const poor = (need) => { onEvent?.('no-funds', { need, have: c.coins }); return 'coins'; };
   function changed(what) {
@@ -291,7 +312,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
-    deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
+    deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost, knightQuests: c.knightQuests,
   });
 
   // worn gear doesn't take up room in the bag; upgrades make it bigger
