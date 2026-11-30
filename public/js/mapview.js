@@ -25,7 +25,7 @@ const W = 1600, H = 1000;          // the map canvas, in map pixels at zoom 1
 const MAX_ZOOM = 2560;             // at the closest, the window is about 250 m across
 // which names the map writes at which zoom (see drawNames): the great cities from ZOOM_CITIES, every
 // city and home town from ZOOM_ALL_CITIES, the towns and villages from ZOOM_TOWNS
-const ZOOM_CITIES = 1.6, ZOOM_ALL_CITIES = 3.5, ZOOM_TOWNS = 7, ZOOM_LANDS_END = 6, ZOOM_PARTS_END = 12;
+const ZOOM_CITIES = 1.6, ISLE_NAMES = 2.4, ZOOM_ALL_CITIES = 3.5, ZOOM_TOWNS = 7, ZOOM_LANDS_END = 6, ZOOM_PARTS_END = 12;
 const ZOOM_SMALL = 60;             // a portal's or a Farm Stand's own name: only this close, clear of its town's name
 const DETAIL_FROM = 4;             // real ground starts showing from this zoom
 const VIEW_KEY = 'ar-mapview';
@@ -337,6 +337,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const z = view.zoom, onGround = detail > 0.5; // (over the real ground the letters are pale, on the painted map dark)
     const ink = onGround ? '#f5ebd0' : '#2a1c0c', halo = onGround ? 'rgba(0, 0, 0, 0.75)' : 'rgba(245, 235, 205, 0.9)';
     const found = seesAll(know) ? null : know.found();
+    const charts = know?.charts() || {}, isleName = (w) => charts[w.id]?.name || w.name; // (an admin seeing all sees the names too)
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const write = (text, x, y, font, color = ink) => { ctx.font = font; ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
@@ -344,10 +345,11 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (z < ZOOM_LANDS_END) {
       ctx.globalAlpha = Math.min(1, (ZOOM_LANDS_END - z) / 1.5);
       for (const [id, mx, my, text, size] of lands) if (!found || found.lands.includes(id)) write(text.toUpperCase(), ...toCanvas(mx, my), `700 ${size}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14');
-      const isleNames = know?.charts() || {}; // (an admin seeing all sees the names too)
-      for (const w of WILD_LANDS) { const name = isleNames[w.id]?.name || w.name; if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), `700 ${w.kind === 'continent' ? 16 : 12}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14'); }
+      for (const w of WILD_LANDS) { const name = w.kind === 'continent' && isleName(w); if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), '700 16px Cinzel, Georgia, serif', onGround ? ink : '#5a3a14'); }
       ctx.globalAlpha = 1;
     }
+    // the islands' names, once close enough that they don't crowd the sea
+    if (z >= ISLE_NAMES && z < ZOOM_PARTS_END) for (const w of WILD_LANDS) { const name = w.kind === 'island' && isleName(w); if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), '700 12px Cinzel, Georgia, serif', onGround ? ink : '#5a3a14'); }
     if (z < ZOOM_CITIES) { // (from far away: the great cities are dots, with no names)
       for (const pl of places) if (pl.city && sees(know, pl)) { const [x, y] = toCanvas(pl.px, pl.py); dot(x, y, 3, named(know, pl) ? '#8a1f1a' : '#7a4ac8'); }
       ctx.restore();
