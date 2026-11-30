@@ -998,11 +998,15 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-goto label { display: flex; gap: 6px; align-items: center; flex: 1; }
 .map-goto input { flex: 1; min-width: 0; }
 .map-coords { position: absolute; right: 10px; bottom: 10px; text-align: right; padding: 4px 8px; font: 600 0.78rem/1.35 'Oswald', sans-serif; letter-spacing: 0.03em; color: #f5ebd0; background: rgba(8, 6, 3, 0.72); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums; text-transform: none; }
+.map-coords { bottom: 44px; }
+.map-coords[hidden] { display: none; }
+.map-coords-toggle { position: absolute; right: 10px; bottom: 10px; height: 28px; padding: 0 9px; font: 600 0.75rem 'Oswald', sans-serif; color: #f5ebd0; background: rgba(8, 6, 3, 0.72); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 6px; cursor: pointer; }
+.map-coords-toggle[aria-pressed="false"] { color: rgba(245, 235, 208, 0.55); text-decoration: line-through; }
 .map-coords b, .map-coords span, .map-coords i { display: block; font-weight: 600; font-style: normal; white-space: nowrap; }
 .map-coords span { color: #e8c877; }
 .map-coords i { color: #9fd4ff; }
 .map-coords i:empty { display: none; }
-.map-frame:has(.map-basket:not([hidden])) .map-coords { display: none; } /* (buying land: the basket has that corner) */
+.map-frame:has(.map-basket:not([hidden])) :is(.map-coords, .map-coords-toggle) { display: none; } /* (buying land: the basket has that corner) */
 @media (max-width: 700px) { .map-coords { font-size: 0.66rem; padding: 3px 6px; } }
 .map-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .map-zoom button { width: 36px; height: 36px; font: 700 1.3rem/1 'Oswald', sans-serif; color: #f5c84c; background: rgba(8, 6, 3, 0.8); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
