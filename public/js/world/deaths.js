@@ -66,6 +66,7 @@ const WEAPON_HOW = { sword: 'slash', dagger: 'pierce', axe: 'slash', hatchet: 's
 export function howOf({ skill = null, spell = null, element = null, weapon = null, dot = null } = {}) {
   if (dot) return { burn: 'fire', poison: 'poison', bleed: 'bleed', frost: 'frost' }[dot] || 'bleed';
   if (spell) return SPELL_HOW[spell.id] || ELEMENT_HOW[spell.element] || 'arcane';
+  if (skill?.how) return skill.how; // (monster-form powers, data/beastpower.mjs)
   if (skill?.unique) return UNIQUE_HOW[skill.kind] || ELEMENT_HOW[skill.element] || (weapon ? WEAPON_HOW[weapon.type] || 'slash' : 'blunt');
   if (skill && SKILL_HOW[skill.id]) return SKILL_HOW[skill.id];
   if (element) return ELEMENT_HOW[element] || 'arcane';

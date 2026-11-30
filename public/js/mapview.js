@@ -12,7 +12,7 @@ import { ascentPlace, ASCENT_NAME } from './data/ascent.mjs';
 import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
-import { RANK, riftName, timeLeft } from './data/rifts.mjs';
+import { RANK, riftName, timeLeft, MARCH_MS } from './data/rifts.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
@@ -25,7 +25,7 @@ const W = 1600, H = 1000;          // the map canvas, in map pixels at zoom 1
 const MAX_ZOOM = 2560;             // at the closest, the window is about 250 m across
 // which names the map writes at which zoom (see drawNames): the great cities from ZOOM_CITIES, every
 // city and home town from ZOOM_ALL_CITIES, the towns and villages from ZOOM_TOWNS
-const ZOOM_CITIES = 1.6, ZOOM_ALL_CITIES = 3.5, ZOOM_TOWNS = 7, ZOOM_LANDS_END = 6, ZOOM_PARTS_END = 12;
+const ZOOM_CITIES = 1.6, ISLE_NAMES = 2.4, ZOOM_ALL_CITIES = 3.5, ZOOM_TOWNS = 7, ZOOM_LANDS_END = 6, ZOOM_PARTS_END = 12;
 const ZOOM_SMALL = 60;             // a portal's or a Farm Stand's own name: only this close, clear of its town's name
 const DETAIL_FROM = 4;             // real ground starts showing from this zoom
 const VIEW_KEY = 'ar-mapview';
@@ -94,8 +94,8 @@ function siteMarks() {
 }
 
 // ---------- what your map shows (data/discovery.mjs) ----------
-// `know` is { found(), charts(), beaten(cave id), dens() (the monster villages), all (an admin sees
-// everything) }; without one, everything is shown.
+// `know` is { found(), charts(), beaten(cave id), dens() (the monster villages), all (an admin with
+// See hidden places on sees everything, the dens and the villages marked where they truly are) }; without one, everything is shown.
 const landCache = new WeakMap(); // a thing on the map -> the land it stands on
 const tmpS = {};
 function landOf(o) {
@@ -104,6 +104,8 @@ function landOf(o) {
   return v;
 }
 const seesAll = (know) => !know || know.all;
+// a monster village's level, for the colour of its mark (its strongest)
+const villageLevel = (v) => Math.max(...v.folk.map((f) => f[1]));
 // is the land under this thing on your map?
 // has this player been to this town? (its name and its streets are on their map)
 const named = (know, pl) => seesAll(know) || knowsTown(know.found(), pl.id);
@@ -112,7 +114,7 @@ const sees = (know, o) => { if (seesAll(know)) return true; const l = landOf(o);
 function knownLands(know) {
   if (seesAll(know)) return null;
   const found = know.found(), charts = know.charts();
-  return { lands: found.lands, isles: WILD_LANDS.filter((w) => found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || '' })) };
+  return { lands: found.lands, isles: WILD_LANDS.filter((w) => w.known || found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || w.name || '' })) };
 }
 // paint the map this player knows ahead of time (while the game is idle), so it opens at once
 export const warmMap = (know) => warmWorldMap(knownLands(know), false); // (bare: the names are written on top, by zoom)
@@ -143,10 +145,27 @@ function riftMark(ctx, x, y, g, k = 1, label = false) {
   ctx.fillText(g.rank, 0, 1);
   ctx.restore();
   if (!label) return;
-  const text = `${riftName(g)} · breaks in ${timeLeft(g.breaks - Date.now())}`;
+  const text = `${riftName(g)}${g.owner ? ` · ${g.owner}'s` : ''} · breaks in ${timeLeft(g.breaks - Date.now())}`;
   ctx.save(); ctx.font = '600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(text, x, y - 16 * k);
   ctx.fillStyle = '#f5ebd0'; ctx.fillText(text, x, y - 16 * k);
+  ctx.restore();
+}
+// a dungeon break's monsters on the march to their town (world/breakmarch.js): a red ring with
+// crossed blades, and how long until they arrive
+function marchMark(ctx, x, y, g, k = 1, label = false) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(k, k);
+  ctx.fillStyle = '#3a0808'; ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.font = '11px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd0c8';
+  ctx.fillText('⚔', 0, 1);
+  ctx.restore();
+  if (!label) return;
+  const text = `Monsters marching on ${g.townName} · there in ${timeLeft(g.breaks + MARCH_MS - Date.now())}`;
+  ctx.save(); ctx.font = '600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(text, x, y - 16 * k);
+  ctx.fillStyle = '#ffb8a8'; ctx.fillText(text, x, y - 16 * k);
   ctx.restore();
 }
 
@@ -351,7 +370,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   function drawNames(detail) {
     const z = view.zoom, onGround = detail > 0.5; // (over the real ground the letters are pale, on the painted map dark)
     const ink = onGround ? '#f5ebd0' : '#2a1c0c', halo = onGround ? 'rgba(0, 0, 0, 0.75)' : 'rgba(245, 235, 205, 0.9)';
-    const found = seesAll(know) ? null : know.found(), charts = seesAll(know) ? null : know.charts();
+    const found = seesAll(know) ? null : know.found();
+    const charts = know?.charts() || {}, isleName = (w) => charts[w.id]?.name || w.name; // (an admin seeing all sees the names too)
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const write = (text, x, y, font, color = ink) => { ctx.font = font; ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
@@ -359,9 +379,11 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (z < ZOOM_LANDS_END) {
       ctx.globalAlpha = Math.min(1, (ZOOM_LANDS_END - z) / 1.5);
       for (const [id, mx, my, text, size] of lands) if (!found || found.lands.includes(id)) write(text.toUpperCase(), ...toCanvas(mx, my), `700 ${size}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14');
-      for (const w of WILD_LANDS) { const name = charts ? charts[w.id]?.name : ''; if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), `700 ${w.kind === 'continent' ? 16 : 12}px Cinzel, Georgia, serif`, onGround ? ink : '#5a3a14'); }
+      for (const w of WILD_LANDS) { const name = w.kind === 'continent' && isleName(w); if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), '700 16px Cinzel, Georgia, serif', onGround ? ink : '#5a3a14'); }
       ctx.globalAlpha = 1;
     }
+    // the islands' names, once close enough that they don't crowd the sea
+    if (z >= ISLE_NAMES && z < ZOOM_PARTS_END) for (const w of WILD_LANDS) { const name = w.kind === 'island' && isleName(w); if (name) write(name.toUpperCase(), ...toCanvas(w.px, w.py - w.r * w.stretch[1] - 4), '700 12px Cinzel, Georgia, serif', onGround ? ink : '#5a3a14'); }
     if (z < ZOOM_CITIES) { // (from far away: the great cities are dots, with no names)
       for (const pl of places) if (pl.city && sees(know, pl)) { const [x, y] = toCanvas(pl.px, pl.py); dot(x, y, 3, named(know, pl) ? '#8a1f1a' : '#7a4ac8'); }
       ctx.restore();
@@ -662,10 +684,14 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.fillStyle = '#f5ebd0'; ctx.fillText(label, x, y - 21);
     }
     // the monster villages are dens too: a ring with the village somewhere inside
-    if (view.zoom >= 4) for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx); }
+    if (view.zoom >= 4) for (const v of know?.dens() || []) {
+      if (seesAll(know)) { const q = toMap(v.x, v.z); siteMark(ctx, ...toCanvas(q.x, q.y), 'camp', villageLevel(v), myLevel(), 1.3); continue; }
+      const r = denRing(v.x, v.z), c = toMap(r.x, r.z); denMark(ctx, ...toCanvas(c.x, c.y), ringPx);
+    }
     ctx.restore();
     // the Gates open now (anywhere in the realm: everyone hears when one opens)
     for (const g of extra.rifts?.() || []) { const q = toMap(g.x, g.z); riftMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
+    for (const g of extra.marching?.() || []) { const q = toMap(g.at.x, g.at.z); marchMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
     for (const m of marks) { const q = toMap(m.x, m.z); diamond(ctx, ...toCanvas(q.x, q.y), m.label); }
     if (pins) for (const m of pins.list()) { const q = toMap(m.x, m.z); drawPin(ctx, ...toCanvas(q.x, q.y), m.colour, m.name, 1, m.id === picked); }
     if (pals && mapShowsFriends()) for (const f of pals.spots()) { const q = toMap(f.x, f.z); drawFriend(ctx, ...toCanvas(q.x, q.y), f); }
@@ -839,7 +865,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   function discoveriesHtml() {
     if (!know?.chart) return '';
     const found = know.found(), charts = know.charts();
-    const mine = WILD_LANDS.filter((w) => found.isles[w.id]);
+    const mine = WILD_LANDS.filter((w) => found.isles[w.id] && !w.known);
     if (!mine.length) return '';
     const fresh = mine.filter((w) => !charts[w.id]);
     const row = (w) => {
@@ -1005,7 +1031,10 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(m.name, x, y - 12);
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(m.name, x, y - 12);
       }
-      for (const v of know?.dens() || []) { const r = denRing(v.x, v.z), [x, y] = at(r.x, r.z); if (x > -40 && y > -40 && x < SIZE + 40 && y < SIZE + 40) denMark(ctx, x, y, r.r * k); }
+      for (const v of know?.dens() || []) {
+        if (seesAll(know)) { const [x, y] = at(v.x, v.z); siteMark(ctx, x, y, 'camp', villageLevel(v), extra.level?.(), 0.8); continue; }
+        const r = denRing(v.x, v.z), [x, y] = at(r.x, r.z); if (x > -40 && y > -40 && x < SIZE + 40 && y < SIZE + 40) denMark(ctx, x, y, r.r * k);
+      }
       // your marks and your friends; ones beyond the edge sit on the rim, pointing the way
       const rim = (x, z) => {
         let [cx, cy] = at(x, z);
@@ -1022,7 +1051,8 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       }
       for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
-      for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); if (!edge || Math.hypot(g.x - p.x, g.z - p.z) < 20000) riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); }
+      for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); } // (every open Gate: a far one sits on the rim, pointing the way)
+      for (const g of extra.marching?.() || []) { const [x, y, edge] = rim(g.at.x, g.at.z); marchMark(ctx, x, y, g, edge ? 0.6 : 0.8); }
       if (mapShowsFriends()) for (const f of extra.friends?.() || []) { const [x, y, edge] = rim(f.x, f.z); drawFriend(ctx, x, y, edge ? { ...f, name: '' } : f, 0.75); }
       drawMe(ctx, SIZE / 2, SIZE / 2, p.heading, 9, t);
       ctx.restore();

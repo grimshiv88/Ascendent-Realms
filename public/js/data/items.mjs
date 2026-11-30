@@ -9,6 +9,7 @@ import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
+import { buyFactor, stocked, marketLand } from './goods.mjs';
 
 export const ITEMS = {
   // gathered
@@ -675,15 +676,17 @@ Object.assign(MARKETS, {
   butcher: { name: 'Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   tavern: { bot: true, name: 'Tavern', text: 'Halal food, fresh drinks and rooms to rent. No alcohol is served here.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask', 'herbal_tea', 'lentil_soup', 'bread'] },
 });
-// what a market charges for an item, and pays for one
-export const marketPrice = (marketId, id) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1));
-// What a market sells to a character of `level` (its gear changes with the Shop's hourly stock)
-export function marketStock(marketId, level) {
+// what a market charges for an item, and pays for one. `land`: the land it stands in (a market by a
+// waystone knows its own; the city's shops and stalls are told), as goods cost less where they come from
+export const marketPrice = (marketId, id, land = marketLand(marketId)) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1) * buyFactor(id, land));
+// What a market sells to a character of `level` (its gear changes with the Shop's hourly stock).
+// Goods found only in other lands are never stocked (see goods.mjs): players must bring them.
+export function marketStock(marketId, level, land = marketLand(marketId)) {
   const m = MARKETS[marketId];
   if (!m) return [];
-  if (m.items) return m.items.filter((id) => ITEMS[id] && level >= (SHOP.find(([sid]) => sid === id)?.[1] ?? 1) - 5);
+  if (m.items) return m.items.filter((id) => ITEMS[id] && level >= (SHOP.find(([sid]) => sid === id)?.[1] ?? 1) - 5 && stocked(id, land));
   const out = SHOP.filter(([id, lvl]) => m.kinds.includes(ITEMS[id].kind) && (!m.only || m.only({ ...ITEMS[id], id })) && level >= Math.max(1, lvl - 5) && inStock(id)).map(([id]) => id);
-  for (const id of m.extra) if (ITEMS[id] && !out.includes(id)) out.push(id);
+  for (const id of m.extra) if (ITEMS[id] && !out.includes(id) && stocked(id, land)) out.push(id);
   return out;
 }
 
@@ -717,7 +720,8 @@ export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); re
 export const STONES = Object.values(ITEMS).filter((it) => it.kind === 'stone').map((it) => it.id);
 // the chance a slain monster drops a Skill Stone (a little more for stronger monsters), and which one
 export const stoneChance = (level = 1) => Math.min(0.05, 0.012 + level * 0.0001);
-export const randomStone = (rnd = Math.random) => STONES[Math.floor(rnd() * STONES.length)];
+// (only stones whose skill's element `fits` the one who finds it: see fitsElement)
+export const randomStone = (fits = () => true, rnd = Math.random) => { const ok = STONES.filter((id) => fits(SKILLS[ITEMS[id].skill].el)); return ok[Math.floor(rnd() * ok.length)]; };
 
 // Every Mythic weapon has a skill of its own, which nobody can take off it: used with the J key
 // (or the red button on the skill bar) while it is in your hand.

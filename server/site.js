@@ -44,7 +44,7 @@ async function me(acc, now = Date.now()) {
     character: c ? {
       name: c.name, race: c.race, cls: c.cls, side: c.side, level: c.level || 1, rank: rankFor(c.level || 1),
       exp: c.exp || 0, expNext: expToNext(c.level || 1), stats: c.stats || {}, elements: c.elements || [], coins: c.coins || 0,
-      titles: T.earnedTitles(c).map((id) => T.TITLES[id].name), title: T.wornTitle(c)?.name || null, createdAt: c.createdAt || null, looks: profile.looksOf(c),
+      titles: T.earnedTitles(c).map((id) => T.TITLES[id].name), worn: T.wornTitles(c).map((t) => t.name), createdAt: c.createdAt || null, looks: profile.looksOf(c),
     } : null,
     profile: await profile.own(acc),
     record: { wins: held.wins, losses: arena?.losses || 0, cups: held.cups },
