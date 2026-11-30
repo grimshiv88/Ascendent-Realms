@@ -3,7 +3,7 @@ import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/gam
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
-import { sharedSystemWindow } from './syswin.js';
+import { sharedSystemWindow, setSystemWindowSeconds } from './syswin.js';
 import { TITLE_LIST, killGroup, mayClaimFirst, bonusText } from './data/titles.mjs';
 import { createBossBar } from './bossbar.js';
 import { renderCastlePlan } from './castleplan.js';
@@ -251,6 +251,7 @@ const settings = (() => {
   try { return { camera: 'free', ...JSON.parse(localStorage.getItem('ar-settings') || '{}') }; } catch { return { camera: 'free' }; }
 })();
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
+setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9.5M20 4h-4l-8 8m12-8v4l-8 8M6.5 13.5l4 4M8 15l-4 4m0 0l1 1m-1-1l-1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -1211,6 +1212,13 @@ function startGame(character) {
   });
   // Controls → Sensitivity: a slider changes the feel at once (the window isn't redrawn while you drag)
   overlay.addEventListener('input', (e) => {
+    if (e.target.matches?.('[data-syswin-time]')) {
+      settings.sysWinSec = Number(e.target.value);
+      setSystemWindowSeconds(settings.sysWinSec);
+      const out = overlay.querySelector('[data-syswin-out]');
+      if (out) out.textContent = `${settings.sysWinSec} s`;
+      return;
+    }
     const k = e.target.dataset?.feel;
     if (!k) return;
     const v = Number(e.target.value) / (k === 'fov' ? 1 : 100);
@@ -1220,7 +1228,7 @@ function startGame(character) {
     if (out) out.textContent = feelShown(k, v);
   });
   overlay.addEventListener('change', (e) => {
-    if (e.target.dataset?.feel) { saveSettings(); return; }
+    if (e.target.dataset?.feel || e.target.matches?.('[data-syswin-time]')) { saveSettings(); return; }
     if (e.target.matches?.('[data-country]')) {
       game.setCountry(e.target.value);
       const f = overlay.querySelector('[data-country-flag]');
