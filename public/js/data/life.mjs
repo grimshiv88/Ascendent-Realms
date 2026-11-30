@@ -1,6 +1,6 @@
 // A life in the realm: how old you are, how long your race lives, and what happens when you die.
 //   - Below WAIT_FROM_LEVEL (25) a death costs no wait: you rise at the shrine at once.
-//   - From level 25 a death is not the end: you wait out DEATH_WAIT_MS (30 minutes, real time) away from the game,
+//   - From level 25 a death is not the end: you wait out DEATH_WAIT_MS (10 minutes, real time) away from the game,
 //     then wake at the nearest shrine. The server keeps the time (c.downUntil), so leaving and
 //     coming back does not cut the wait short.
 //   - No death is ever final, not even old age: dying of old age means the same wait, and the
@@ -8,11 +8,13 @@
 //   - From level 250 a character is hard to keep down: dying to monsters, a fall, or old age costs
 //     no wait at all and they rise again at once. Being killed by another player still means the
 //     full wait.
+//   - The game's owner can switch the wait off for everyone (admin World tab, kept on the server as
+//     world_state 'death_wait') or for one player (c.deathWaitOff, from their admin card).
 //   - After the Ceremony one year passes every 4 hours of play. Each race has its own lifespan.
 import { ageOf, CEREMONY_AGE, seeded, LIFESPAN, ADULT_YEAR_MS } from './birth.mjs';
 export { LIFESPAN, ADULT_YEAR_MS };
 
-export const DEATH_WAIT_MS = 30 * 60 * 1000;
+export const DEATH_WAIT_MS = 10 * 60 * 1000; // (Mohammed, 2026-11-30: was 30 minutes)
 export const WAIT_FROM_LEVEL = 25; // the death wait starts to apply at this level
 export const UNDYING_LEVEL = 250;
 export const MARRY_AGE = 25;
@@ -34,9 +36,14 @@ export const diedOfAge = (c) => ageOf(c) == null && ageYears(c) >= lifespanOf(c)
 
 // What a death means. `cause` is 'monster', 'fall', 'drown', 'fire', 'age' or 'player'.
 // Returns { waitMs, renewed }: wake at a shrine after waitMs, renewed young if it was old age.
-export function deathOutcome(c, cause) {
+// `offForAll`: the wait is switched off for everyone. The server always passes it; the game uses what
+// came with the character when it loaded (setDeathWaitForAll).
+let waitOffForAll = false;
+export const setDeathWaitForAll = (off) => { waitOffForAll = !!off; };
+export const deathWaitOff = (c, offForAll = waitOffForAll) => !!(offForAll || c?.deathWaitOff);
+export function deathOutcome(c, cause, offForAll = waitOffForAll) {
   const level = c.level || 1;
-  const free = level < WAIT_FROM_LEVEL || (level >= UNDYING_LEVEL && cause !== 'player');
+  const free = deathWaitOff(c, offForAll) || level < WAIT_FROM_LEVEL || (level >= UNDYING_LEVEL && cause !== 'player');
   return { waitMs: free ? 0 : DEATH_WAIT_MS, renewed: cause === 'age' };
 }
 // Apply a death: renewed young again if it was old age (the wait is kept by the server)

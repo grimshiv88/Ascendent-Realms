@@ -19,8 +19,8 @@ const SEAT_H = 0.48;
 const STEPS = 15; // steps on a staircase
 
 // [width, depth, ceiling] of each kind of room (the Guild Hall's ground floor)
-const SIZES = { castle: [30, 34, 12], guild: [24, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
-export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
+const SIZES = { rest: [18, 16, 7], castle: [30, 34, 12], guild: [24, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
+export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { rest: 'rest', castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
 // an Academy's training floor: a mat on the left, with the teacher beside it (local x, z)
 const MAT = { x: -3.6, z: 5.6, r: 2.6 };
 
@@ -436,6 +436,8 @@ export function buildInterior(shop) {
       g.add(plate);
       rooms.push({ ...room, x0: OX + x0, x1: OX + x1, z0: OZ + D, z1: OZ + Z2, door: { x: OX + cx, z: OZ + D - 1.2 } });
     });
+  } else if (kind === 'rest') {
+    restHall();
   } else {
     // (the tavern's back wall has an opening at the top of its stairs)
     wall(-W / 2, D, W / 2, D, 0, H, kind === 'tavern' ? [[0.4, 3.6, UP]] : []);
@@ -532,6 +534,44 @@ export function buildInterior(shop) {
       for (const z of [3.2, 6]) { box(0.5, 0.45, 2, wood, W / 2 - 0.6, 0, z); block(W / 2 - 0.6, z - 0.6, 0.45, 0, 1); block(W / 2 - 0.6, z + 0.6, 0.45, 0, 1); }
       lamp(0, H - 0.8, D / 2);
     }
+  }
+
+  // ---------- the Hall of Rest: where you wait out a death (see deathscreen.js) ----------
+  // A quiet stone hall under the shrine: a pool of pale spirit light in the middle, stone pillars,
+  // benches along the walls to sit on, and braziers. Its doors stay shut until your wait is over.
+  function restHall() {
+    const pale = mat('#cfc8b8'), dark = mat('#5d574c');
+    floor(-W / 2, W / 2, 0, D, 0.005, mat('#77705f'));
+    wall(-W / 2, D, W / 2, D, 0, H);
+    ceiling(-W / 2, W / 2, 0, D, H);
+    // the pool: a stone rim, still water and a soft column of light rising from it
+    cyl(2.1, 2.3, 0.5, pale, 0, 0, D / 2, 28);
+    cyl(1.85, 1.85, 0.05, mat('#7fb8d0', { emissive: '#5aa8d8', emissiveIntensity: 0.6, roughness: 0.1 }), 0, 0.46, D / 2, 28);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.4, H - 0.6, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.set(0, 0.5 + (H - 0.6) / 2, D / 2);
+    g.add(beam);
+    const glow = new GlowLight('#a8d8ff', 16, 14, 1.4);
+    glow.position.set(0, 2, D / 2);
+    g.add(glow); lights.push(glow);
+    block(0, D / 2, 2.3, 0, 1);
+    // pillars, braziers in the corners, and benches along the side walls
+    for (const x of [-W / 2 + 2.5, W / 2 - 2.5]) for (const z of [3.5, D - 3.5]) { cyl(0.45, 0.5, H, pale, x, 0, z, 12); block(x, z, 0.55, 0, H); }
+    for (const [x, z] of [[-W / 2 + 1, 1.2], [W / 2 - 1, 1.2], [-W / 2 + 1, D - 1], [W / 2 - 1, D - 1]]) {
+      cyl(0.3, 0.18, 1, dark, x, 0, z, 10);
+      lamp(x, 1.3, z, 10);
+      block(x, z, 0.35, 0, 1.2);
+    }
+    for (const side of [-1, 1]) for (const z of [5.5, 8, 10.5]) {
+      const x = side * (W / 2 - 0.7);
+      box(0.6, 0.42, 2, pale, x, 0, z);
+      block(x, z - 0.6, 0.4, 0, 0.5); block(x, z + 0.6, 0.4, 0, 0.5);
+      for (const dz of [-0.5, 0.5]) seats.push({ x: OX + x, z: OZ + z + dz, y: 0, heading: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+    }
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.7), new THREE.MeshBasicMaterial({ map: textTexture(shop.name || 'Hall of Rest'), transparent: true }));
+    plate.position.set(0, H - 1.6, D - 0.2);
+    plate.rotation.y = Math.PI;
+    g.add(plate);
   }
 
   // ---------- an Academy: the registrar at the counter, and the training floor ----------

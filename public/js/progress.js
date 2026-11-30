@@ -15,7 +15,7 @@ import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
-import { deathOutcome, applyRise } from './data/life.mjs';
+import { deathOutcome, applyRise, setDeathWaitForAll } from './data/life.mjs';
 import { PERKS, SOCIAL_SKILL } from './data/standing.mjs';
 import { HIDDEN_CLASSES, perkOf, bumpTally, GIANT_GAP, BRINK_SHARE } from './data/hiddenclasses.mjs';
 import { DISCOVERIES, knownOf, discoverCheck } from './data/discoveries.mjs';
@@ -121,6 +121,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   function settle(first) {
     // the admins' health and healing numbers, sent with the character (see TUNING)
     if (c.tuning) { setTuning(c.tuning); delete c.tuning; }
+    // the death wait switched off for everyone by an admin (data/life.mjs)
+    if ('deathWaitAllOff' in c) { setDeathWaitForAll(c.deathWaitAllOff); delete c.deathWaitAllOff; }
     c.inventory ||= [];
     c.equipped = { ...Object.fromEntries(SLOTS.map(([s]) => [s, null])), ...(c.equipped || {}) };
     c.boosts ||= [];
