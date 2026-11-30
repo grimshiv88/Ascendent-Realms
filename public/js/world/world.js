@@ -50,7 +50,7 @@ import { buildWonder } from './wonders.js';
 import { CELL, STOREY } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear } from '../data/discovery.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear, mayChart } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
@@ -673,6 +673,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you come within sight of its shore, and a cave, tower or camp when you come right up to it.
   let charts = {}; // what the uncharted lands were named, and whose they are (see setCharts)
   let hiddenPlaces = null, towns = null, lastDiscover = 0, surveyLeft = -1; // (seconds still to stay on an uncharted land, or -1)
+  // what the place line says about the island you stand on: why it can or can't be claimed, and how long is left
+  function isleHint(s) {
+    if (!s.isle || s.coast <= 0) return '';
+    const w = wildLand(s.isle), chart = charts[s.isle];
+    if (w.known) return ' · charted long ago: land here is bought, not claimed';
+    if (chart) return chart.owner ? ` · the nation of ${chart.owner}` : ` · charted by ${chart.by}`;
+    if (surveyLeft > 0) return ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it`;
+    return mayChart(game?.character?.found, w) ? ' · ready to chart: open your map to name and claim it' : '';
+  }
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
@@ -4886,7 +4895,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
-        const land = landNameAt(discover(), charts) + (surveyLeft > 0 ? ` · stay alive here ${Math.ceil(surveyLeft / 60)} more min to chart it` : '');
+        const spot = discover();
+        const land = landNameAt(spot, charts) + isleHint(spot);
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
