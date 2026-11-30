@@ -1301,9 +1301,17 @@ export async function landBuild(body) {
   if (await isPreviewMode()) {
     const BM = await import('./data/building.mjs');
     const { knownOf } = await import('./data/discoveries.mjs');
+    const DG = body?.dig && await import('./data/dig.mjs');
     return previewLand.run((plots, acc, spend) => {
       const mine = plots.filter((p) => p.owner === acc.character.name);
       for (const p of mine) p.pieces ||= [];
+      if (DG) {
+        const d = DG.planDig(mine, body.dig, acc.character.cls);
+        if (d.error) throw new Error(d.error);
+        spend(d.cost);
+        for (const [k, dug] of d.byPlot) { const p = mine.find((q) => `${q.ix},${q.iz}` === k); if (dug) p.dig = dug; else delete p.dig; }
+        return;
+      }
       const r = BM.applyBuild(mine, body, acc.character.cls, Date.now(), knownOf(acc.character));
       if (r.error) throw new Error(r.error);
       spend(r.cost);

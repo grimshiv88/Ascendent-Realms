@@ -5,7 +5,7 @@ const B = require('../public/js/data/building.mjs');
 
 // a square of levelled plots, n a side
 const land = (n, from = 0) => { const out = []; for (let ix = from; ix < from + n; ix++) for (let iz = from; iz < from + n; iz++) out.push({ ix, iz, flat: 5, pieces: [] }); return out; };
-const ALL = ['masonry', 'glass', 'ironwork'];
+const ALL = ['masonry', 'glass', 'ironwork', 'kiln'];
 
 test('only a nation\'s founder raises castles, great castles, town halls and drawn walls', () => {
   const few = land(5);
@@ -28,7 +28,7 @@ test('an island\'s Emperor rules it with a single plot', () => {
 
 test('a wall drawn in a shape: every storey, turrets, one gate, priced by its size', () => {
   const nation = land(12);
-  for (const kind of B.WALL_SHAPES) {
+  for (const kind of B.WALL_SHAPES.filter((k) => k !== 'free')) {
     const small = B.applyBuild(nation, { wall: { kind, style: 'castle', a: { u: 30, v: 30 }, b: { u: 36, v: 36 }, how: 'hire' } }, 'warrior', 0, ALL);
     const big = B.applyBuild(nation, { wall: { kind, style: 'castle', a: { u: 30, v: 30 }, b: { u: 50, v: 50 }, how: 'hire' } }, 'warrior', 0, ALL);
     assert.ok(!small.error && !big.error, kind);
@@ -42,7 +42,7 @@ test('a wall drawn in a shape: every storey, turrets, one gate, priced by its si
   const hire = B.applyBuild(nation, { wall: { ...w, how: 'hire' } }, 'warrior', 0, ALL).cost;
   assert.equal(B.applyBuild(nation, { wall: { ...w, how: 'self' } }, 'warrior', 0, ALL).cost, hire * B.READY_MARKUP);
   assert.ok(B.applyBuild(nation, { wall: { ...w, how: 'self' } }, 'builder', 0, ALL).cost < hire);
-  const size = B.wallSize('square', { u: 0, v: 0 }, { u: 10, v: 5 });
+  const size = B.wallSize({ kind: 'square', a: { u: 0, v: 0 }, b: { u: 10, v: 5 } });
   assert.deepEqual(size, { round: 120, area: 800 });
 });
 
@@ -71,4 +71,47 @@ test('an Emperor takes empty land inside their own nation free, but pays outside
   assert.equal(L.purchaseCost([outside], 'Ada', mine).total, L.plotPrice(outside.ix, outside.iz));
   // someone with a little land pays for everything
   assert.equal(L.purchaseCost([middle], 'Bo', new Set(['3004,3005', '3006,3005', '3005,3004', '3005,3006'])).total, L.plotPrice(middle.ix, middle.iz));
+});
+
+test('a wall drawn by hand follows its path, with a gate halfway and turrets along it, in the chosen material', () => {
+  const nation = land(12);
+  const path = [{ u: 30, v: 30 }, { u: 45, v: 30 }, { u: 45, v: 42 }, { u: 32, v: 44 }];
+  const w = { kind: 'free', path, style: 'fortress', how: 'hire' };
+  const stone = B.applyBuild(nation, { wall: w }, 'warrior', 0, ALL);
+  assert.ok(!stone.error, stone.error);
+  const pieces = [...stone.byPlot.values()].flat();
+  assert.equal(pieces.filter((p) => p.t === 'gate').length, 1);
+  assert.ok(pieces.filter((p) => p.t === 'wall_tower' && p.l === 0).length >= 3);
+  const marble = B.applyBuild(nation, { wall: { ...w, m: 'marble' } }, 'warrior', 0, ALL);
+  assert.ok(marble.cost > stone.cost, 'marble costs more than stone');
+  assert.ok([...marble.byPlot.values()].flat().every((p) => p.m === 'marble'));
+  assert.ok(B.applyBuild(nation, { wall: { ...w, m: 'brick' } }, 'warrior', 0, ALL).cost < stone.cost, 'brick costs less than stone');
+  assert.match(B.applyBuild(nation, { wall: { ...w, style: 'palisade', m: 'marble' } }, 'warrior', 0, ALL).error, /can't be built of that/);
+  assert.match(B.applyBuild(nation, { wall: { ...w, path: [path[0]] } }, 'warrior', 0, ALL).error, /Draw the wall/);
+  assert.equal(B.wallSize(w).area, 0);
+  assert.ok(B.wallSize(w).round > 150);
+});
+
+test('a ready building: pick the design, then its material, then its size; the price follows all three', () => {
+  const nation = land(12);
+  const cost = (s, m) => B.applyBuild(nation, { building: { type: 'house', x: 30, z: 30, r: 0, s, m, how: 'hire' } }, 'warrior', 0, ALL).cost;
+  assert.ok(cost(0, 'wood') < cost(0, 'brick') && cost(0, 'brick') < cost(0, 'stone') && cost(0, 'stone') < cost(0, 'marble'));
+  assert.ok(cost(0, 'wood') < cost(1, 'wood') && cost(1, 'wood') < cost(3, 'wood'));
+  assert.equal(cost(0, 'wood'), B.buildingCost('house', 'warrior', 'hire', 0, 'wood'));
+  // the size changes the footprint, the material what every wall, floor and roof is made of
+  assert.deepEqual(B.buildingSize('house', 0, 3), [5, 6]);
+  const pieces = B.placeBuilding('house', 0, 0, 0, 2, 'marble');
+  assert.ok(pieces.every((p) => p.m === 'marble' && B.validPiece(p)));
+  assert.ok(B.placeBuilding('house', 0, 0, 0, 0, 'wood').every((p) => !p.m));
+  // stone needs masonry, brick a kiln
+  assert.match(B.applyBuild(nation, { building: { type: 'house', x: 30, z: 30, r: 0, s: 0, m: 'stone', how: 'hire' } }, 'warrior', 0, []).error, /not discovered/);
+  assert.ok(B.buildingNeeds('house', 0, 'brick').includes('kiln'));
+  // only real sizes and materials
+  assert.match(B.applyBuild(nation, { building: { type: 'house', x: 30, z: 30, r: 0, s: 9, how: 'hire' } }, 'warrior', 0, ALL).error, /size/);
+  assert.match(B.applyBuild(nation, { building: { type: 'fence_run', x: 30, z: 30, r: 0, m: 'marble', how: 'hire' } }, 'warrior', 0, ALL).error, /can't be built of that/);
+  // every design and size goes up whole on level land
+  for (const [type, b] of Object.entries(B.BUILDINGS)) for (let s = 0; s < b.sizes.length; s++) {
+    const r = B.applyBuild(nation, { building: { type, x: 30, z: 30, r: 0, s, m: b.mats.at(-1), how: 'hire' } }, 'warrior', 0, ALL);
+    assert.ok(!r.error, `${type} size ${s}: ${r.error}`);
+  }
 });
