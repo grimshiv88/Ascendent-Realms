@@ -33,7 +33,7 @@ export function buildMobVillage(v, now = Date.now()) {
   const solid = [];
   const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...more });
   const wall = mat(L.wall), roof = mat(L.roof), wood = mat('#5a3d22'), dark = mat('#1a120a', { roughness: 1 });
-  const earth = mat('#5a4a38', { roughness: 1 }), char = mat('#231c16', { roughness: 1 }), hide = mat('#8a6a48', { side: THREE.DoubleSide });
+  const earth = mat('#5a4a38', { roughness: 1 }), char = mat('#231c16', { roughness: 1, side: THREE.DoubleSide }), hide = mat('#8a6a48', { side: THREE.DoubleSide });
   const iron = mat('#3a3a3c', { metalness: 0.6, roughness: 0.5 });
   const at = (x, z) => surfaceAt(v.x + x, v.z + z) - baseY;
   // the lowest and highest ground under a round footprint
