@@ -13,12 +13,13 @@ const { cityPlan } = require('../public/js/data/citylayout.mjs');
 const { PLACES } = require('../public/js/data/world-layout.mjs');
 const { ITEMS, isGear } = require('../public/js/data/items.mjs');
 const S = require('../public/js/data/standing.mjs');
+const D = require('../public/js/data/dig.mjs');
 
 // Everyone's plots. Each time they are read, the server's copy of the levelled ground is brought
 // in step too, so prices and checks see it (several servers may be running at once).
 async function all() {
-  const plots = (await db.all('SELECT ix, iz, owner, purpose, flat, cleared, account_id, build FROM lands'))
-    .map((r) => ({ ix: r.ix, iz: r.iz, owner: r.owner, purpose: r.purpose, flat: r.flat, cleared: !!r.cleared || r.flat !== null, accountId: r.account_id, pieces: r.build ? JSON.parse(r.build) : [] }));
+  const plots = (await db.all('SELECT ix, iz, owner, purpose, flat, cleared, account_id, build, dig FROM lands'))
+    .map((r) => ({ ix: r.ix, iz: r.iz, owner: r.owner, purpose: r.purpose, flat: r.flat, cleared: !!r.cleared || r.flat !== null, accountId: r.account_id, pieces: r.build ? JSON.parse(r.build) : [], ...(r.dig ? { dig: JSON.parse(r.dig) } : {}) }));
   setPreparedPlots(plots);
   setLandOwners(plots);
   return plots;
@@ -238,12 +239,25 @@ async function prepare(accountId, body) {
 async function build(accountId, body) {
   const c = await characters.load(accountId);
   if (!c) return { error: 'No character yet.' };
+  if (body?.dig) return dig(accountId, body.dig, c);
   const result = B.applyBuild((await all()).filter((p) => p.accountId === accountId), body, c.cls, Date.now(), knownOf(c));
   if (result.error) return result;
   const paid = await spend(accountId, result.cost);
   if (paid.error) return paid;
   await db.tx(async (t) => {
     for (const [k, pieces] of result.byPlot) { const [ix, iz] = k.split(',').map(Number); await t.run('UPDATE lands SET build = ? WHERE ix = ? AND iz = ? AND account_id = ?', JSON.stringify(pieces), ix, iz, accountId); }
+  });
+  return { ok: true, coins: paid.coins, cost: result.cost, ...(await list(accountId)) };
+}
+
+// Digging a trench or a hole in your own land (data/dig.mjs)
+async function dig(accountId, body, c) {
+  const result = D.planDig((await all()).filter((p) => p.accountId === accountId), body, c.cls);
+  if (result.error) return result;
+  const paid = await spend(accountId, result.cost);
+  if (paid.error) return paid;
+  await db.tx(async (t) => {
+    for (const [k, d] of result.byPlot) { const [ix, iz] = k.split(',').map(Number); await t.run('UPDATE lands SET dig = ? WHERE ix = ? AND iz = ? AND account_id = ?', d ? JSON.stringify(d) : null, ix, iz, accountId); }
   });
   return { ok: true, coins: paid.coins, cost: result.cost, ...(await list(accountId)) };
 }

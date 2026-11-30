@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS lands (
   bought_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (ix, iz)
 );
+-- ground dug out on a plot (data/dig.mjs): { "i,j": metres }
+ALTER TABLE lands ADD COLUMN IF NOT EXISTS dig TEXT;
 -- what each storage chest holds (data/chests.mjs). The chest itself stands on its owner's land as a
 -- piece (lands.build) carrying this row's id as c; a row whose piece is gone (a lease that ended)
 -- is "left behind": its owner moves those things into another chest of theirs.

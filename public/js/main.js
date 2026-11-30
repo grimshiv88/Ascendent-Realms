@@ -25,7 +25,7 @@ import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear, isPlainGear } from './data/items.mjs';
+import { ITEMS, isGear, isPlainGear, isOwned } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -1061,7 +1061,10 @@ function startGame(character) {
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
     else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
-    else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null });
+    else if (name === 'pets') {
+      renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null,
+        tab: ui.petTab || 'pets', herd: world?.herd() || [], ships: { out: world?.boatOut() || null, harbour: world?.harbourHere() || null, dist: world?.distTo } });
+    }
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors());
@@ -1458,7 +1461,7 @@ function startGame(character) {
     const coinsBefore = game.character.coins, r = game.buy(id, market);
     if (r !== 'ok') { ui.shopMsg = SHOP_SAYS[r]; return; }
     const it = ITEMS[id], paid = moneyWords(coinsBefore - game.character.coins);
-    ui.shopMsg = it.bagSlots ? `Bought ${it.name} for ${paid}. Your bag now has ${game.bagSlots} slots.` : `Bought ${it.unpack ? `${it.unpack[1]} ${ITEMS[it.unpack[0]].name}` : it.name} for ${paid}. It is in your bag.`;
+    ui.shopMsg = it.bagSlots ? `Bought ${it.name} for ${paid}. Your bag now has ${game.bagSlots} slots.` : `Bought ${it.unpack ? `${it.unpack[1]} ${ITEMS[it.unpack[0]].name}` : it.name} for ${paid}. ${isOwned(id) ? `It is yours: see Pets, mounts & ships (${keyName(codeFor('pets'))}).` : 'It is in your bag.'}`;
     world?.say(it.bagSlots ? `🎒 Bag upgraded: ${game.bagSlots} slots` : `Bought: ${it.name}`, 'exp');
     drawHud();
   }
@@ -1595,7 +1598,7 @@ function startGame(character) {
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
   // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
   wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
-    hot: (i, key) => { game.setHot(i, key); drawPanel(); },
+    hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
     wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
@@ -1932,7 +1935,7 @@ function startGame(character) {
     if ((v = t('data-chest-place')) != null) { closePanel(); if (world) chestsUi().place(v, world.cellHere()); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
-    if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }
+    if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok' && overlay.dataset.panel !== 'pets') closePanel(); else drawPanel(); return; }
     if (t('data-dig') != null) { closePanel(); digPit(); return; }
     if ((v = t('data-bank-tab')) != null) { ui.bankTab = v; ui.econMsg = ''; drawPanel(); return; }
     if ((v = t('data-bank')) != null) {
@@ -2019,6 +2022,9 @@ function startGame(character) {
     if (t('data-campfire') != null) { closePanel(); world?.lightCampfire(); return; }
     if ((v = t('data-plant')) != null) { closePanel(); world?.plantSeed(v); return; }
     // the Pets window (petsui.js): orders, sending home or to your land, setting free
+    if ((v = t('data-pets-tab')) != null) { ui.petTab = v; ui.petMsg = ''; ui.petFree = null; drawPanel(); return; }
+    // its Ships part: put one of your boats in the water at the harbour you stand at, or take her out
+    if ((v = t('data-ship')) != null) { const h = world?.harbourHere(); if (h) { const r = harbourAct(v, game, world, { harbour: h }); ui.petMsg = r.message; } drawPanel(); return; }
     if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
     if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
     if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
@@ -2847,15 +2853,16 @@ function startGame(character) {
   coordsHud?.stop();
   coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
   coordsHud.show(settings.coords !== 'off');
-  // reach a place you marked (within 15 m) and its mark is done: it goes (checked once a second).
-  // (only a mark you have been 40 m away from: one put down where you stand stays until you come back)
+  // reach a place you marked (within 25 m: a mark put down on the map is only as exact as a tap) and
+  // its mark is done: it goes (checked once a second). Only a mark you have been 50 m away from: one
+  // put down where you stand stays until you come back.
   clearInterval(markReachTimer);
   const markAway = new Set();
   markReachTimer = setInterval(() => {
     const p = world?.position(), list = character?.mapMarks;
     if (!p || !list?.length || $('minimap').classList.contains('hidden')) return;
-    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 40) markAway.add(m.id);
-    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 15);
+    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 50) markAway.add(m.id);
+    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 25);
     if (!here.length) return;
     mapExtra.pins.save(list.filter((m) => !here.includes(m)));
     showArea(`You reached ${here[0].name || 'your mark'}. The mark is cleared.`);

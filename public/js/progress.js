@@ -10,7 +10,7 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
-import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
+import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -294,9 +294,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
   // worn gear doesn't take up room in the bag; upgrades make it bigger
   const bagSlots = () => BAG_SLOTS + c.bagExtra;
   // (plain gear of one kind shares a space, like a stack: see isPlainGear)
-  const used = () => bagSpaces(c.inventory, c.equipped);
+  // (what sits on the hotbar is kept there, out of the bag: see hotStacks)
+  const used = () => bagSpaces(c.inventory, c.equipped, hotStacks());
   // whether a bag entry would fit: into a stack you already have, or into a free space
-  const roomFor = (e) => bagSpaces([...c.inventory, e], c.equipped) <= bagSlots();
+  const roomFor = (e) => bagSpaces([...c.inventory, e], c.equipped, hotStacks()) <= bagSlots();
   const count = (id) => c.inventory.reduce((n, s) => n + (s.id === id ? s.n : 0), 0);
   // `marks` is what a Blacksmith put on a piece they forged: { by, nm, inl } (see forgeEnd)
   function addItem(id, n = 1, plus = 0, q = 0, w = 0, marks = null) {
@@ -310,13 +311,27 @@ export function createProgress(c, { save, onChange, onEvent }) {
     } else {
       const slot = c.inventory.find((s) => s.id === id);
       if (slot) slot.n += n;
-      else if (used() < bagSlots()) c.inventory.push({ id, n });
+      else if (used() < bagSlots() || isOwned(id)) c.inventory.push({ id, n });
       else { onEvent?.('bag-full'); return false; }
     }
     changed('bag');
     return true;
   }
   const plainGear = (id) => c.inventory.filter((e) => e.id === id && isPlainGear(e) && !Object.values(c.equipped).includes(e.uid));
+  function hotEntryOf(i) {
+    const s = c.hotbar[i];
+    if (!s) return null;
+    const e = entry(s.k);
+    if (e && e.id === s.id) return e;
+    if (isGear(ITEMS[s.id])) return plainGear(s.id)[0] || null;
+    return entry(s.id) || null;
+  }
+  // the bag stacks kept on the hotbar: they show there and not in the bag, and take no bag space
+  function hotStacks() {
+    const out = new Set();
+    for (let i = 0; i < HOT_SLOTS; i++) { const e = hotEntryOf(i); if (e) out.add(stackKey(e)); }
+    return out;
+  }
   // `key` is a gear piece's uid, or a stackable item's id
   function removeItem(key, n = 1) {
     const e = entry(key);
@@ -443,20 +458,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // ---------- the hotbar (data/hotbar.mjs) ----------
     // the bag entry a hotbar slot stands for: the piece it was set from, or another of the same kind
     // (a plain one if the piece is gone), or the pile of that item; null when you have none just now
-    hotEntry(i) {
-      const s = c.hotbar[i];
-      if (!s) return null;
-      const e = entry(s.k);
-      if (e && e.id === s.id) return e;
-      if (isGear(ITEMS[s.id])) return plainGear(s.id)[0] || null;
-      return entry(s.id) || null;
-    },
+    hotEntry: (i) => hotEntryOf(i),
+    hotStacks: () => hotStacks(),
     // how many a slot has: a pile's count, or every plain piece of that gear
     hotCount(i) { const e = this.hotEntry(i); return !e ? 0 : e.uid ? (isPlainGear(e) ? Math.max(1, plainGear(e.id).length) : 1) : e.n; },
     // put a bag thing on slot i (taking it off any other slot), or clear the slot (key null)
+    // (taken off the hotbar it goes back into the bag, so a full bag says 'full' and keeps it there)
     setHot(i, key) {
       if (!(i >= 0 && i < HOT_SLOTS)) return;
       const e = key && entry(key);
+      const was = !key && hotEntryOf(i);
+      if (was && !Object.values(c.equipped).includes(was.uid) && used() >= bagSlots()) return 'full';
       if (e) c.hotbar = c.hotbar.map((s) => (s && (s.k === key || (!e.uid && s.id === e.id)) ? null : s));
       c.hotbar[i] = e ? { k: key, id: e.id } : null;
       changed('hotbar');
