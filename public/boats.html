@@ -40,7 +40,7 @@ if (hb) {
   window.animate = (t) => H.animate(t, 0.016, { x: 0, z: 0 });
 }
 const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 800);
-cam.position.set(Number(q.get('cx') ?? 30), Number(q.get('cy') ?? 16), Number(q.get('cz') ?? 62)); cam.lookAt(Number(q.get('tx') ?? 0), Number(q.get('ty') ?? 7), 0);
+cam.position.set(Number(q.get('cx') ?? 30), Number(q.get('cy') ?? 16), Number(q.get('cz') ?? 62)); cam.lookAt(Number(q.get('tx') ?? 0), Number(q.get('ty') ?? 7), Number(q.get('tz') ?? 0));
 let frames = 0;
 function frame(ms) {
   const t = ms / 1000;
