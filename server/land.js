@@ -333,4 +333,4 @@ async function show(accountId, body) {
   return { ok: true, old: r.old, ...(await list(accountId)) };
 }
 
-module.exports = { list, buy, zone, rent, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };
+module.exports = { all, list, buy, zone, rent, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };
