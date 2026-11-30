@@ -27,8 +27,10 @@ test('random skills, spells and Skill Stones all fit', () => {
 
 test('a master only teaches a technique of your element', () => {
   const m = Object.values(M.MENTOR).find((x) => SKILLS[x.teaches].el === 'Fire');
+  // (their secret quest is open and its tasks are done)
+  const quest = { knightQuests: { [m.teaches]: { at: 1, base: {} } }, deeds: Object.fromEntries(M.KNIGHT_QUESTS[m.teaches].trials.map(([d, n]) => [d, n])) };
   const ask = (c) => M.mentorAnswer(m, c, { known: [], lost: {}, el: 'Fire', fits: (el) => E.fitsElement(c, el) });
-  assert.ok(!ask(elf).ok);
-  assert.match(ask(elf).line, /not your element/);
-  assert.ok(ask({ ...elf, elements: ['Fire'] }).ok);
+  assert.ok(!ask({ ...elf, ...quest }).ok);
+  assert.match(ask({ ...elf, ...quest }).line, /no longer your element/);
+  assert.ok(ask({ ...elf, ...quest, elements: ['Fire'] }).ok);
 });

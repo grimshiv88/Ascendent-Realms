@@ -104,8 +104,8 @@ export const spellPower = (sp, c) => sp.power * (darkSpells(c) ? DARK_SPELL_POWE
 
 export const SPELL_EVERY = { mage: 10, other: 20 };
 export const spellEvery = (cls) => (cls === 'mage' ? SPELL_EVERY.mage : SPELL_EVERY.other);
-// how many spells a staff holds: 3, or 5 for a Legendary or Mythic staff (rank index 5 and 6)
-export const staffSlots = (rank) => (rank >= 5 ? 5 : 3);
+// how many spells a staff holds: 3, or 5 for an Exalted or better staff (rank index 7 and up)
+export const staffSlots = (rank) => (rank >= 7 ? 5 : 3);
 export const KIND_TEXT = { bolt: 'one foe at range', burst: 'a foe and those round it', nova: 'everything round you', beam: 'up to three foes in a line',
   heal: 'heals you', ward: 'guards you (+DEF)', empower: 'strengthens your magic (+MATK)' };
 // the spells that work on yourself, not on a foe

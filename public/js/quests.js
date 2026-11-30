@@ -19,6 +19,8 @@ import { money } from './data/money.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost } from './data/hire.mjs';
 import { escortsNear, escortPay, legByKey, merchantOf, guardsOf, stopName, cargoOf, dangerOf, ESCORT_SHARE, ESCORT_R } from './data/caravans.mjs';
 import { withKeys, keyOrName } from './data/controls.mjs';
+import { KNIGHT_QUESTS, openKnightQuests, questTrials, trialsDone, mentorFor, knightTitle, postWords } from './data/mentors.mjs';
+import { PLACES } from './data/world-layout.mjs';
 
 export const BOARD = 4;
 export const QUESTS_PER_DAY = 3;
@@ -192,11 +194,29 @@ function questCards(game, board) {
 }
 const nextIn = (c, board) => { const B = BOARDS[board]; return (c[B.list] || []).length < B.size && c[B.next] ? Math.max(1, Math.ceil((c[B.next] - now()) / 60000)) : 0; };
 
+// The secret quests the knights have sent you (data/mentors.mjs): the letter's tasks and how far
+// each has come, then where to go for the bout. Nothing shows until a letter has come.
+function knightCards(c) {
+  const monster = RACES[c.race]?.side === 'monster';
+  return openKnightQuests(c).map((tech) => {
+    const m = mentorFor(tech, monster), ready = trialsDone(c, tech), where = postWords(m, PLACES.find((p) => p.id === m.city)?.name);
+    const tasks = questTrials(c, tech).map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.text)} <b>${t.have} / ${t.need}</b></li>`).join('');
+    return `<div class="quest on${ready ? ' done' : ''}">
+      <div class="quest-head"><b>${esc(KNIGHT_QUESTS[tech].name)}</b><span class="quest-count">Secret quest</span></div>
+      <p>A sealed letter from ${esc(m.name)}, ${esc(knightTitle(m))}: "I have heard of your deeds. Do as I ask, and I will teach you something no school teaches."</p>
+      <ul class="knight-tasks">${tasks}</ul>
+      <p>${ready ? `<b>You are summoned.</b> Go to ${esc(m.name)} ${esc(where)} and win a sparring bout. Your summons opens every gate of the city.` : `When all is done, ${esc(m.name)} will summon you ${esc(where)}.`}</p>
+      <div class="quest-foot"><span class="quest-reward">Reward: a secret technique</span></div>
+    </div>`;
+  }).join('');
+}
+
 export function renderQuests(el, game, tabsHtml, message = '') {
   const c = game.character;
   const cards = questCards(game, 'quests');
   const mins = nextIn(c, 'quests');
   const guild = (c.guildQuests || []).find((q) => q.accepted);
+  const knights = knightCards(c);
   el.innerHTML = `
     <div class="system-window quest-window" role="dialog" aria-label="Quests">
       <button type="button" class="sys-close" data-close aria-label="Close">×</button>
@@ -206,6 +226,7 @@ export function renderQuests(el, game, tabsHtml, message = '') {
       <p class="sys-hint">You can take on ${QUESTS_PER_DAY} quests a day. A new one is posted every 8 hours of the realm (20 minutes). They grow harder, and pay more, as you level.</p>
       <p class="sys-msg" role="status">${esc(message)}</p>
       <div class="quest-list">${cards || '<p class="sys-hint">The board is empty. Come back when a new quest is posted.</p>'}</div>
+      ${knights ? `<h3 class="sys-sub">Secret quests</h3><div class="quest-list">${knights}</div>` : ''}
       ${guild ? `<h3 class="sys-sub">Your guild request</h3><p class="sys-hint">${esc(guild.title)}: ${progressOf(guild, game)} / ${guild.need}. Claim it at the Main Guild Hall in the Central City.</p>` : ''}
     </div>`;
 }

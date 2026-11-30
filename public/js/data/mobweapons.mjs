@@ -1,16 +1,16 @@
-// Monsters carry weapons too, by the same level rule as players (items.mjs weaponLevel): a monster
+// Monsters carry weapons too, by the same level rule as players (items.mjs gearLevel): a monster
 // only ever holds a weapon a player of its level could hold, and a stronger monster holds a better
 // one. A goblin near town swings a bone club or a crude knife, a Goblin Lord an iron or steel
 // blade, an Overlord or King a Legendary one. Only bodies with hands and two legs hold one (see
 // creatures.js); slimes, serpents, wisps, beasts and animals keep their claws and teeth.
 // The pick comes from the monster's seed, so every player sees the same weapon in its hand.
-import { ITEMS, weaponLevel } from './items.mjs';
+import { ITEMS, RANK, gearLevel } from './items.mjs';
 
 // weapons a monster can swing in close (no bows or magic staffs: monsters don't shoot or cast)
 const HELD = new Set(['sword', 'dagger', 'axe', 'mace', 'club', 'spear']);
 export const MOB_WEAPONS = Object.entries(ITEMS)
-  .filter(([, it]) => it.kind === 'weapon' && HELD.has(it.type) && !it.artifact && (it.rank || 0) < 6)
-  .map(([id, it]) => ({ id, lv: weaponLevel(it), beast: !!it.beast }))
+  .filter(([, it]) => it.kind === 'weapon' && HELD.has(it.type) && !it.artifact && (it.rank || 0) < RANK.MYTHIC)
+  .map(([id, it]) => ({ id, lv: gearLevel(it), beast: !!it.beast }))
   .sort((a, b) => a.lv - b.lv);
 
 export const ARMED_CHANCE = 0.75; // a common monster; bosses, chiefs and royals are always armed
@@ -49,6 +49,6 @@ export function armedAtk(atk, id) {
   return atk + Math.min(Math.round(p / 2), Math.round(atk / 4));
 }
 
-// The chance its weapon drops when it falls: rarer weapons drop less often (Basic 8% ... Legendary 1%)
-const DROP = [0.08, 0.07, 0.05, 0.035, 0.02, 0.01];
+// The chance its weapon drops when it falls: rarer weapons drop less often (Basic 8% ... Celestial 0.5%)
+const DROP = [0.08, 0.07, 0.05, 0.04, 0.035, 0.025, 0.02, 0.014, 0.01, 0.005];
 export const weaponDropChance = (id, boss = false) => Math.min(0.25, (DROP[ITEMS[id]?.rank || 0] ?? 0) * (boss ? 2 : 1));

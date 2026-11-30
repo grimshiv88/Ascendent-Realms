@@ -1,7 +1,7 @@
 // Building from your character: the same pieces and ready buildings as the Builder View, but you
 // walk about your land in the normal view and a see-through piece shows where it will go, just in
-// front of you (where the camera looks). Green means it can go there, red means it can't. Pieces you
-// place join a plan (shown in blue) and Build pays for the whole plan at once, as in the Builder View.
+// front of you (where the camera looks). Green means it can go there, red means it can't. Press E
+// (or click, or tap the ground) and it is built there and then.
 import * as THREE from 'three';
 import { heightAt, PLOT } from '../data/world-layout.mjs';
 import {
@@ -14,27 +14,24 @@ import { actionFor, codeFor, keyName, closeKey } from '../data/controls.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const ghost = (color, opacity = 0.5) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, depthWrite: false });
-const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040'), plan: ghost('#6ab4ff', 0.45) };
+const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040') };
 const AHEAD = 5; // metres in front of you that the piece goes
+const placeKey = () => keyName(codeFor('b_place'));
 
 // `opts`: { plots, cls, coins(), build(body) -> Promise<plots>, onClose(), aim() -> { x, z } }
+// Returns { update, place, stop, setPlots }: the world calls place() when you click or tap the ground.
 export function startWalkBuild(scene, host, opts) {
   let plots = opts.plots;
   const mineOf = () => plots.filter((p) => p.mine);
   let mode = 'pieces', piece = 'foundation', choice = 'hut', level = 0, turn = 0;
-  let plan = [], offer = null, busy = false, hover = null, msg = '';
+  let offer = null, busy = false, hover = null, msg = '';
   const section = { pieces: 0, ready: 0 };
   const groundOk = (ix, iz) => plots.some((q) => q.mine && q.ix === ix && q.iz === iz && q.flat != null);
   const flatAt = (ix, iz) => plots.find((q) => q.ix === ix && q.iz === iz)?.flat ?? heightAt((ix + 0.5) * PLOT, (iz + 0.5) * PLOT);
   const flatOf = (p) => { const h = homePlot(p, groundOk) || homePlot(p, () => true); return flatAt(h.ix, h.iz); };
   const check = (body) => applyBuild(mineOf().map((p) => ({ ...p, pieces: p.pieces || [] })), body, opts.cls, Date.now(), opts.known());
 
-  let planGroup = null, ghostGroup = null;
-  function drawPlan() {
-    if (planGroup) scene.remove(planGroup);
-    planGroup = plan.length ? buildPieces(plan, flatOf, { look: LOOKS.plan }) : null;
-    if (planGroup) scene.add(planGroup);
-  }
+  let ghostGroup = null;
   function drawGhost(pieces, ok) {
     if (ghostGroup) scene.remove(ghostGroup);
     ghostGroup = pieces ? buildPieces(pieces, flatOf, { look: ok ? LOOKS.ok : LOOKS.bad }) : null;
@@ -63,21 +60,15 @@ export function startWalkBuild(scene, host, opts) {
       const r = check({ building: { ...b, how: 'hire' } });
       hover = { sig, b, ok: !r.error };
       drawGhost(placeBuilding(b.type, b.x, b.z, b.r), !r.error);
-      setMsg(r.error || `${BUILDINGS[b.type].name}: press Place to put it here.`);
+      setMsg(r.error || `${BUILDINGS[b.type].name}: press ${placeKey()} or click the ground to put it here.`);
     } else {
       const p = pieceAt(u, v);
       const sig = pieceKey(p) + p.t + (p.r ?? '');
       if (hover?.sig === sig) return;
-      if (plan.some((q) => pieceKey(q) === pieceKey(p))) {
-        hover = { sig, p, ok: false };
-        drawGhost(null);
-        setMsg(`In your plan (${plan.length}). Turn or walk on to place the next one.`);
-        return;
-      }
-      const r = check({ add: [...plan, p], remove: [] });
+      const r = check({ add: [p], remove: [] });
       hover = { sig, p, ok: !r.error };
       drawGhost([p], !r.error);
-      setMsg(r.error || `${PIECES[p.t].name}: press Place to add it to the plan.`);
+      setMsg(r.error || `${PIECES[p.t].name}: press ${placeKey()} or click the ground to build it here (${money(piecesCost([p], opts.cls))}).`);
     }
   }
 
@@ -90,7 +81,6 @@ export function startWalkBuild(scene, host, opts) {
     const builder = opts.cls === 'builder', known = opts.known();
     // what you haven't discovered yet is locked (the Builder View's Discoveries page opens it)
     const lock = (lacks) => (lacks.some((k) => !known.includes(k)) ? 'disabled title="Not discovered yet: see Discoveries in the Builder View"' : '');
-    const cost = piecesCost(plan, opts.cls);
     const groups = mode === 'pieces' ? PIECE_GROUPS : BUILDING_GROUPS;
     const sections = groups.map(([name], i) => `<button type="button" class="wb-sec${section[mode] === i ? ' on' : ''}" data-wb-sec="${i}">${esc(name)}</button>`).join('');
     const chips = mode === 'pieces'
@@ -111,11 +101,9 @@ export function startWalkBuild(scene, host, opts) {
       <p class="wb-msg" role="status">${esc(msg)}</p>
       ${offerHtml || `<div class="wb-secs">${sections}</div><div class="wb-chips">${chips}</div>
       <div class="wb-tools">
-        <button type="button" class="gold-button" data-wb="place">Place <kbd>${keyName(codeFor('b_place'))}</kbd></button>
+        <button type="button" class="gold-button" data-wb="place" ${busy ? 'disabled' : ''}>Build here <kbd>${placeKey()}</kbd></button>
         <button type="button" data-wb="turn">Turn <kbd>R</kbd></button>
         ${mode === 'pieces' ? `<span class="wb-level">Storey <button type="button" data-wb="down" ${level ? '' : 'disabled'}>−</button> <b>${level + 1}</b> <button type="button" data-wb="up" ${level < MAX_LEVEL ? '' : 'disabled'}>+</button></span>` : ''}
-        ${plan.length ? `<button type="button" data-wb="undo">Undo</button>
-          <button type="button" class="gold-button" data-wb="build" ${busy ? 'disabled' : ''}>Build ${plan.length} for ${money(cost)}</button>` : ''}
       </div>`}`;
   }
 
@@ -124,17 +112,14 @@ export function startWalkBuild(scene, host, opts) {
     hover = null; update();
     if (!hover?.ok) return;
     if (mode === 'ready') { offer = hover.b; draw(); return; }
-    plan.push(hover.p);
-    hover = null;
-    drawPlan(); draw();
-    setMsg(`${plan.length} in the plan. Walk on and keep adding, then press Build.`);
+    commit({ add: [hover.p], remove: [] }, `${PIECES[hover.p.t].name} built. Turn or walk on for the next one.`);
   }
   async function commit(body, okText) {
     busy = true; draw();
     try {
       plots = await opts.build(body);
-      plan = []; offer = null; hover = null;
-      drawPlan(); drawGhost(null);
+      offer = null; hover = null;
+      drawGhost(null);
       msg = okText;
     } catch (err) { msg = err.message; }
     busy = false; draw();
@@ -146,8 +131,6 @@ export function startWalkBuild(scene, host, opts) {
       case 'turn': turn = (turn + 1) % 4; hover = null; break;
       case 'up': level = Math.min(MAX_LEVEL, level + 1); hover = null; draw(); break;
       case 'down': level = Math.max(0, level - 1); hover = null; draw(); break;
-      case 'undo': plan.pop(); drawPlan(); draw(); break;
-      case 'build': commit({ add: plan, remove: [] }, 'Built!'); break;
       case 'cancel': offer = null; hover = null; draw(); break;
       case 'hire': commit({ building: { ...offer, how: 'hire' } }, `A builder took the job. It will be ready in ${hireMinutes(offer.type)} minutes.`); break;
       case 'self': commit({ building: { ...offer, how: 'self' } }, `Your ${BUILDINGS[offer.type].name} is built!`); break;
@@ -177,11 +160,10 @@ export function startWalkBuild(scene, host, opts) {
   function stop() {
     window.removeEventListener('keydown', onKey, true);
     drawGhost(null);
-    if (planGroup) scene.remove(planGroup);
     bar.remove();
     opts.onClose?.();
   }
   draw();
   setMsg(mineOf().some((p) => p.flat != null) ? 'Walk onto your levelled land. The piece shows just in front of you.' : 'Clear and level a plot first (Land window, L): buildings need a proper base.');
-  return { update, stop, setPlots(list) { plots = list; hover = null; } };
+  return { update, place, stop, setPlots(list) { plots = list; hover = null; } };
 }
