@@ -76,7 +76,7 @@ export function* addCamBlocksSteps(group) {
   const walk = function* (o) {
     for (const c of o.children) {
       if ((work += 1) > 3000) { work = 0; yield; }
-      if (c.userData.rig || c.isSkinnedMesh || c.isSprite || c.isPoints || c.isLine || c.userData.camBlocks) continue;
+      if (c.userData.rig || c.userData.noCam || c.isSkinnedMesh || c.isSprite || c.isPoints || c.isLine || c.userData.camBlocks) continue;
       if (c.userData.moves) {
         // a door or a gate leaf: one box round all of it, which turns with it
         c.updateMatrixWorld(true);

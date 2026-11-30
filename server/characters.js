@@ -32,7 +32,7 @@ const { cleanBeds } = require('../public/js/data/crops.mjs');
 const { cleanHerd } = require('../public/js/data/livestock.mjs');
 const artifacts = require('./artifacts');
 const { cleanKnown } = require('../public/js/data/discoveries.mjs');
-const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
+const { cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
 const { cleanAwaken } = require('../public/js/data/awakening.mjs');
 const { cleanDeeds, holdsTitle, earnedTitles, cleanWorn } = require('../public/js/data/titles.mjs');
@@ -480,6 +480,9 @@ async function saveProgress(accountId, p) {
   const outBoat = cleanBoatOut(p.boat);
   const boat = outBoat && (outBoat.hire || inventory.some((s) => s.id === boatItem(outBoat.id))) ? outBoat : null;
   const boatBuild = cleanBoatBuild(p.boatBuild);
+  // your berths in the marinas (only for boats you own) and your skipper's hire
+  const berths = cleanBerths(p.berths).filter((b) => inventory.some((q) => q.id === boatItem(b.id)));
+  const skipper = cleanSkipper(p.skipper);
   // what you have discovered (data/discovery.mjs): a land once found is never lost again (the hidden
   // places are as the game last had them: a beaten camp moves away and must be found anew)
   const seen = cleanFound(p.found), had = cleanFound(character.found);
@@ -501,7 +504,7 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
-  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }

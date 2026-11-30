@@ -77,7 +77,7 @@ function shipsHtml(game, { out = null, harbour = null, dist = null } = {}) {
       : '';
     return `<section class="pet-card owned-card"><header><span class="pet-icon" aria-hidden="true">${B.icon}</span>
         <div><h3>${esc(B.name)} <small>${B.len} m</small></h3>
-        <p>${afloat ? `In the water, ${far < 150 ? 'right here' : `${km(far)} away`}` : 'Kept ashore'} · up to ${Math.round(B.full * 3.6)} km/h${B.shore ? ' · stays near the coast' : ' · crosses open sea'}</p></div></header>
+        <p>${afloat ? `In the water, ${far < 150 ? 'right here' : `${km(far)} away`}` : 'Kept ashore'} · up to ${Math.round(B.sea * 3.6)} km/h at sea${B.shore ? ' · stays near the coast' : ' · crosses open sea'}</p></div></header>
       ${afloat && far >= 150 ? '<p class="sys-hint">Any Harbour Master can have her brought round to his harbour, for a fee.</p>' : ''}
       ${acts ? `<div class="pet-actions">${acts}</div>` : ''}
     </section>`;

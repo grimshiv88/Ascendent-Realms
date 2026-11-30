@@ -1,10 +1,11 @@
 // The harbours (where they stand and their ground plan: data/boats.mjs). Each is built when you
 // come near and taken down when you are far away: a stone quay, a long pier on piles with a T at
-// its end, a low jetty for small boats, the Shipwright's yard (a closed shed full of boat work) with a
-// hull on the stocks by the slipway, the Harbour Master's office, warehouses, a lighthouse, a crane,
-// the quay's working clutter, and boats at their moorings.
+// its end, a low jetty for small boats, a marina of finger piers with your own berthed boats, the
+// Shipwright's yard (a closed shed full of boat work) with a hull on the stocks by the slipway, the
+// Harbour Master's office, warehouses, a lighthouse, a crane, the quay's working clutter, and boats
+// at their moorings.
 import * as THREE from 'three';
-import { HARBOURS, QUAY, PIER, JETTY, SPOT, HARBOUR_R, harbourPoint, harbourPlan } from '../data/boats.mjs';
+import { HARBOURS, QUAY, PIER, JETTY, SPOT, HARBOUR_R, FINGERS, FINGER, BOATS, harbourPoint, harbourPlan, berthSlot } from '../data/boats.mjs';
 import { ITEMS } from '../data/items.mjs';
 import { mergeStill } from './merge.js';
 import { buildBoat, buildFrame, poseBoat } from './boats.js';
@@ -377,7 +378,7 @@ function buildHarbour(h) {
   slab(g, M.paving, uw, 0.06, vd, (QUAY.u0 + QUAY.u1) / 2, top - 0.03, (QUAY.v0 + QUAY.v1) / 2, 3);
   // bollards along its edge
   for (let u = QUAY.u0 + 4; u <= QUAY.u1 - 4; u += 9.5) {
-    if (Math.abs(u) < 4 || Math.abs(u - JETTY.u) < 3 || Math.abs(u - SLIP.u) < 5) continue;
+    if (Math.abs(u) < 4 || Math.abs(u - JETTY.u) < 3 || Math.abs(u - SLIP.u) < 5 || FINGERS.some((f) => Math.abs(u - f.u) < 3)) continue;
     post(g, M.iron, u, top, top + 0.55, QUAY.v1 - 0.8, 0.2, 8); props.push([u, QUAY.v1 - 0.8, 0.28, 0.8]); add(g, new THREE.CylinderGeometry(0.28, 0.24, 0.14, 8), M.iron, u, top + 0.6, QUAY.v1 - 0.8);
   }
 
@@ -398,6 +399,18 @@ function buildHarbour(h) {
   slab(g, M.deck, JETTY.w, 0.18, jl, JETTY.u, JETTY.top - 0.09, QUAY.v1 + jl / 2, 1.3);
   add(g, new THREE.BoxGeometry(JETTY.w, 0.3, 0.7), M.stone, JETTY.u, top - 0.45, QUAY.v1 + 0.35);
   for (let v = QUAY.v1 + 3; v <= JETTY.v1; v += 4.4) for (const sd of [1, -1]) { post(g, M.pile, JETTY.u + sd * (JETTY.w / 2 - 0.08), -6, JETTY.top + 0.7, v, 0.13, 6); piles.push([JETTY.u + sd * (JETTY.w / 2 - 0.08), v, 0.13, JETTY.top + 0.7]); }
+
+  // the marina: low finger piers on piles, a lamp at the end of each, and its sign on the quay
+  for (const f of FINGERS) {
+    const fl = f.v1 - QUAY.v1;
+    slab(g, M.deck, FINGER.w, 0.2, fl, f.u, FINGER.top - 0.1, QUAY.v1 + fl / 2, 1.3);
+    add(g, new THREE.BoxGeometry(FINGER.w, 0.25, 0.7), M.stone, f.u, (top + FINGER.top) / 2 - 0.12, QUAY.v1 + 0.35);
+    for (let v = QUAY.v1 + 3; v <= f.v1; v += 5) for (const sd of [1, -1]) { const pu = f.u + sd * (FINGER.w / 2 - 0.08); post(g, M.pile, pu, -8, FINGER.top + 0.6, v, 0.14, 6); piles.push([pu, v, 0.14, FINGER.top + 0.6]); }
+    lamp(f.u - FINGER.w / 2 + 0.2, FINGER.top, f.v1 - 0.6);
+  }
+  for (const sd of [1, -1]) post(g, M.dark, 94 + sd * 3, top, top + 3.6, QUAY.v1 - 1.5, 0.12, 6);
+  add(g, new THREE.BoxGeometry(6.4, 0.18, 0.18), M.dark, 94, top + 3.6, QUAY.v1 - 1.5);
+  const marina = twoFacedSign('⚓ Marina · berths', 5.2, 0.7); marina.position.set(94, top + 3.1, QUAY.v1 - 1.5); g.add(marina);
 
   // the slipway: timber ways sloping from the quay down into the water
   const sl = SLIP.v1 - QUAY.v1, sa = Math.atan2(top - SLIP.low, sl), slen = Math.hypot(sl, top - SLIP.low);
@@ -494,14 +507,28 @@ function buildHarbour(h) {
   for (const who of ['wright', 'master']) wall(SPOT[who][0], SPOT[who][1], 0.38, 2.2);
   wall(L.u, L.v, 3.1, 19); wall(SLIP.u, -9, 2.2, 2.6); wall(SLIP.u, -5.5, 1.8, 2.6); wall(SLIP.u, -12.5, 1.8, 2.6);
   for (const sd of [1, -1]) wall(sd * 3.2, QUAY.v1 - 1.2, 0.2, 4);
+  for (const sd of [1, -1]) wall(94 + sd * 3, QUAY.v1 - 1.5, 0.15, 3.6);
   // the piles under the piers stop swimmers and riders in the water; the mooring posts that stand
   // up through the deck stop walkers too (the deck itself and the quay's stone face: see blockAt)
   for (const [u, v, r, ptop] of piles) solid.push({ ...harbourPoint(h, u, v), r, kind: 'wall', y: -12, height: ptop + 12.4 });
   return { h, group: g, solid, folk, moored };
 }
 
-export function createHarbours({ scene, colliders }) {
-  const built = new Map(); // harbour id -> { h, group, solid, folk, moored }
+// `berthed()`: your boats tied up at their berths now ([{ h: harbour id, id: boat }], the ones not out)
+export function createHarbours({ scene, colliders, berthed = () => [] }) {
+  const built = new Map(); // harbour id -> { h, group, solid, folk, moored, mine }
+  // your own boats at their berths in a harbour's marina (b.mine: boat id -> her model)
+  function syncBerths(b) {
+    const want = new Set(berthed().filter((q) => q.h === b.h.id).map((q) => q.id));
+    for (const [id, root] of b.mine) if (!want.has(id)) { b.group.remove(root); b.mine.delete(id); }
+    for (const id of want) {
+      if (b.mine.has(id)) continue;
+      const root = buildBoat(id), sl = berthSlot(b.h, id);
+      root.position.set(sl.u, 0, sl.v);
+      root.userData.turn = 0;
+      b.group.add(root); b.mine.set(id, root);
+    }
+  }
   let near = null;         // the built harbour you are at (within a few hundred metres), for the quick checks
   let last = null;
 
@@ -512,6 +539,7 @@ export function createHarbours({ scene, colliders }) {
       if (Math.abs(u) <= PIER.w / 2 && v <= PIER.v1 + PIER.headW) return QUAY.top;
       if (Math.abs(u) <= PIER.head / 2 && v >= PIER.v1 && v <= PIER.v1 + PIER.headW) return QUAY.top;
       if (Math.abs(u - JETTY.u) <= JETTY.w / 2 && v <= JETTY.v1) return v < QUAY.v1 + 0.7 ? QUAY.top - 0.3 : JETTY.top;
+      for (const f of FINGERS) if (Math.abs(u - f.u) <= FINGER.w / 2 && v <= f.v1) return v < QUAY.v1 + 0.7 ? (QUAY.top + FINGER.top) / 2 : FINGER.top;
       if (Math.abs(u - SLIP.u) <= SLIP.w / 2 && v <= SLIP.v1) return QUAY.top + (SLIP.low - QUAY.top) * (v - QUAY.v1) / (SLIP.v1 - QUAY.v1);
       return undefined;
     }
@@ -532,6 +560,8 @@ export function createHarbours({ scene, colliders }) {
           built.delete(h.id);
         } else if (!have && d < SEE) {
           const b = buildHarbour(h);
+          b.mine = new Map();
+          syncBerths(b);
           scene.add(b.group); colliders.add(b.solid);
           built.set(h.id, b);
         }
@@ -553,10 +583,22 @@ export function createHarbours({ scene, colliders }) {
       if (Math.abs(u) < PIER.w / 2 + p && v < PIER.v1 + PIER.headW + p) return deck(top - 0.4, top);
       if (Math.abs(u) < PIER.head / 2 + p && v > PIER.v1 - p && v < PIER.v1 + PIER.headW + p) return deck(top - 0.4, top);
       if (Math.abs(u - JETTY.u) < JETTY.w / 2 + p && v < JETTY.v1 + p) return deck(JETTY.top - 0.2, JETTY.top);
+      for (const f of FINGERS) if (Math.abs(u - f.u) < FINGER.w / 2 + p && v < f.v1 + p) return deck(FINGER.top - 0.2, FINGER.top);
       return false;
     },
     // the boats lying at the moorings of the harbour you are at (solid: see hullBlocks in boats.js)
-    hulls: () => (near ? near.moored : []),
+    hulls: () => (near ? [...near.moored, ...near.mine.values()] : []),
+    // your boat tied up at her berth here that you stand beside: { harbour, id, x, z, heading }, or null
+    berthedAt(x, z) {
+      if (!near) return null;
+      for (const id of near.mine.keys()) {
+        const sl = berthSlot(near.h, id), dx = x - sl.x, dz = z - sl.z, s = Math.sin(sl.heading), c = Math.cos(sl.heading);
+        if (Math.abs(dx * c - dz * s) < BOATS[id].beam / 2 + 3 && Math.abs(dx * s + dz * c) < BOATS[id].len / 2 + 3) return { harbour: near.h, id, ...sl };
+      }
+      return null;
+    },
+    // your berths changed (rented, bought, ran out) or a boat went out or came back to hers
+    refresh() { for (const b of built.values()) syncBerths(b); },
     // a boat's stem within r of a quay, pier or jetty (it can't sail through them)
     pierAt(x, z, r) {
       if (!near) return false;
@@ -564,6 +606,7 @@ export function createHarbours({ scene, colliders }) {
       if (v < QUAY.v1 + r) return u > QUAY.u0 - r && u < QUAY.u1 + r && v > QUAY.v0;
       if (Math.abs(u) < PIER.w / 2 + r && v < PIER.v1 + PIER.headW + r) return true;
       if (Math.abs(u) < PIER.head / 2 + r && v > PIER.v1 - r && v < PIER.v1 + PIER.headW + r) return true;
+      if (FINGERS.some((f) => Math.abs(u - f.u) < FINGER.w / 2 + r && v < f.v1 + r)) return true;
       return Math.abs(u - JETTY.u) < JETTY.w / 2 + r && v < JETTY.v1 + r;
     },
     // the harbour you are at, and whoever you stand beside there ('wright', 'master' or null)
@@ -577,6 +620,7 @@ export function createHarbours({ scene, colliders }) {
     animate(t, dt, you) {
       if (!near) return;
       for (const b of near.moored) poseBoat(b, t, dt, 0, b.userData.turn, 0);
+      for (const b of near.mine.values()) poseBoat(b, t, dt, 0, 0, 0);
       for (const n of near.folk) if (n.body.userData.rig) n.body.rotation.y = Math.atan2(you.x - n.x, you.z - n.z) - near.h.heading;
     },
     dispose() {

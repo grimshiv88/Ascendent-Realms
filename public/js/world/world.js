@@ -86,7 +86,7 @@ import { createHusbandry, BURN_EVERY, BURN_SHARE } from './husbandry.js';
 import { createOil } from './oil.js';
 import { createSailing, hullBlocks } from './boats.js';
 import { createHarbours } from './harbour.js';
-import { BOATS, berth, harbourNear } from '../data/boats.mjs';
+import { BOATS, HARBOUR_R, berth, berthSlot, boatItem, harbourNear, harbourById } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
 import { createLivestock } from './livestock.js';
 import { createRiding, poseRide, seatRider } from './riding.js';
@@ -1344,7 +1344,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     siteFires: () => sites.filter((s) => s.built && !s.place.cave && Math.hypot(s.place.x - pos.x, s.place.z - pos.z) < 60).map((s) => ({ x: s.place.x + 9.5, z: s.place.z - 11 })),
   });
   oil = createOil({ scene, colliders, groundAt: (x, z) => groundAt(x, z, 1e4), getPos: () => pos });
-  harbours = createHarbours({ scene, colliders });
+  // (your own boats lie at their berths in the marinas while they are not out: see harbour.js)
+  harbours = createHarbours({ scene, colliders, berthed: () => {
+    if (!game) return [];
+    const out = sailing?.out();
+    return game.berths().filter((b) => game.has(boatItem(b.id)) && !(out && !out.hire && out.id === b.id));
+  } });
   bridges = createBridges({ scene, colliders });
   // ---------- growing your own and riding (see crops.js, riding.js) ----------
   if (game) {
@@ -2207,11 +2212,49 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function dropGone(id) { drops.remove(id); share({ k: 'gone', n: id }); }
   // Off your boat: onto the ground or pier beside her, or over the side into the water
   function stepOff(quiet = false) {
-    const to = sailing.leave(quiet);
+    const out = sailing.out();
+    const to = sailing.leave(quiet || !!tieUpSpot(out));
     if (!to) return;
     pos.set(to.x, to.y ?? sample(to.x, to.z, tmpS).water - bodyH * 0.7, to.z);
     velY = 0; airborne = false; speedNow = 0; autoWalk = false;
+    // brought in beside her own berth: she is tied up there (and waits for you in the marina)
+    const h = tieUpSpot(out);
+    if (h) { sailing.remove(); harbours.refresh(); if (!quiet) say(`You tie the ${BOATS[out.id].name} up at her berth in ${h.name}. She waits for you there`, 'note'); }
   }
+  // the harbour where your boat (one you own) is beside her own berth, or null
+  function tieUpSpot(out) {
+    if (!out || out.hire) return null;
+    const h = harbourNear(out.x, out.z, HARBOUR_R);
+    if (!h || !game.berthAt(h.id, out.id)) return null;
+    const sl = berthSlot(h, out.id);
+    return Math.hypot(sl.x - out.x, sl.z - out.z) < 40 ? h : null;
+  }
+  // Aboard your boat where she lies at her berth: she is yours to sail from there (another boat of
+  // yours that was out is taken back by the harbour's crew)
+  function boardAtBerth(tied) {
+    const out = sailing.out();
+    if (out && out.id !== tied.id) say(out.hire ? `The harbour's crew takes the hired ${BOATS[out.id].name} back` : `The harbour's crew brings your ${BOATS[out.id].name} in and keeps her for you`, 'note');
+    sailing.launch(tied.id, tied.x, tied.z, tied.heading, 0);
+    harbours.refresh();
+    sailing.interact();
+  }
+  // The skipper sails her to harbour `id`: to her own berth there if she has one, else to the
+  // harbour's mooring for a boat like her
+  function sailTo(id) {
+    const h = harbourById(id), out = sailing?.out();
+    if (!h || !out || !sailing.aboard) return 'aboard';
+    const slot = !out.hire && game.berthAt(h.id, out.id) ? berthSlot(h, out.id) : berth(h, out.id);
+    sailing.sailTo(h, slot, harbourNear(out.x, out.z, HARBOUR_R + 100));
+    return 'ok';
+  }
+  // the voyage is over: arrived, no way there, or aground for good
+  function voyageEnd(end) {
+    const v = lastVoyage, name = v ? v.to.name : 'harbour';
+    if (end === 'here') say(`The skipper brings her in at ${name}. Press ${keyName(codeFor('interact'))} to step off`, 'exp');
+    else if (end === 'none') say(`The skipper shakes his head: there is no way to ${name} by sea for this boat`, 'note');
+    else say('The skipper can\'t find a way through here. The helm is yours', 'note');
+  }
+  let lastVoyage = null;
   // A creature you tamed becomes your pet where it stands, and stays the creature it was: the same
   // size, colour, speed and strength (its nature), and for a great beast the level it had in the wild
   function adoptPet(item, m, level) {
@@ -2265,10 +2308,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (tower) return [...tower, 'use_open'];
     if (ok('use_talk') && swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk'), 'use_talk'];
     // your boat: off her if you are aboard, aboard if you stand beside her
+    // (on her deck: at her helm, take it or talk to your skipper; at it, let it go; elsewhere, step off)
     if (ok('use_board')) {
-      if (sailing?.aboard) return ['Step off the boat', () => stepOff(), 'use_board'];
+      if (sailing?.aboard) {
+        const skipper = () => onEvent?.('harbour', { who: 'skipper', harbour: harbourNear(pos.x, pos.z, HARBOUR_R + 100) });
+        const what = sailing.helmName();
+        if (sailing.steering) return what === 'oars' ? (game.skipper() ? ['Talk to your skipper', skipper, 'use_board'] : ['Step off the boat', () => stepOff(), 'use_board']) : [`Let go of the ${what}`, () => sailing.leaveHelm(), 'use_board'];
+        if (sailing.nearHelm()) return game.skipper() ? ['Talk to your skipper', skipper, 'use_board'] : [`Take the ${what}`, () => sailing.takeHelm(), 'use_board'];
+        return ['Step off the boat', () => stepOff(), 'use_board'];
+      }
       const bo = sailing?.near() && sailing.out();
       if (bo) return [`Board the ${BOATS[bo.id].name}`, () => sailing.interact(), 'use_board'];
+      const tied = harbours.berthedAt(pos.x, pos.z);
+      if (tied) return [`Board your ${BOATS[tied.id].name}`, () => boardAtBerth(tied), 'use_board'];
     }
     const quay = ok('use_talk') && harbours.at(pos.x, pos.z);
     if (quay?.who) return [quay.who === 'wright' ? 'Talk to the Shipwright' : 'Talk to the Harbour Master', () => onEvent?.('harbour', quay), 'use_talk'];
@@ -4028,7 +4080,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let climbing = false, climbFace = 0, climbP = 0, slipping = false, toldTired = -10, grabTry = 0;
   let lean = 0, lastHeading = heading;
   // free to climb, vault and slide: on your own feet, out of the water and up and about
-  const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly;
+  const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly && !sailing?.aboard;
   function startFeat(kind, to) {
     feat = { kind, t: 0, dur: kind === 'mantle' ? MANTLE_S * Math.max(1, Math.sqrt(bodyH / 1.8)) : VAULT_S, x0: pos.x, y0: pos.y, z0: pos.z, ...to };
     slide = null; velY = 0; airborne = false; autoWalk = false;
@@ -4049,6 +4101,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let camOverride = null; // (testing) a fixed camera: [[x, y, z], [look x, y, z]]
   let snapCam = true; // the camera jumps straight to its place (after a door, a portal, a fall in the moat)
   let backWas = false, aboutFace = false, turnLeft = 0, backYaw = 0, backHeading = 0;
+  let boatFocus = null; // (aboard: where the camera looked last frame, to carry it along with her)
   let lastSave = 0;
   let regenAcc = 0;
   // healing by rest stops at a cap: eat, drink or use a potion or skill for the rest. How fast it
@@ -4240,14 +4293,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const fp = firstNow();
     // Follow camera: back turns you round. Free camera: you turn and walk towards the camera, which
     // stays where it is. First person: back is a step back.
-    const aloftNow = !!riding?.flying, atHelm = !!sailing?.aboard;
+    const aloftNow = !!riding?.flying, onBoat = !!sailing?.aboard, atHelm = onBoat && sailing.steering;
     // the weather here, and what it does to you this frame (see weatherfx.js, hazards.js)
     const outside = !depth && !inside;
     const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight);
     HERE.kind = weather.kind;
     if (t - safeChecked > 1) { safeChecked = t; safeHere = outside && !!safeZoneAt(pos.x, pos.z); }
     const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
-      pos, outdoors: outside, safe: safeHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: atHelm, speed: speedNow, jump: held('jump') || jumpQueued,
+      pos, outdoors: outside, safe: safeHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
     }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
@@ -4272,10 +4325,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const amount = Math.min(1, Math.hypot(fx, fz));
     let target = 0;
     flyLift = 0;
+    // Aboard your boat (boats.js), walking her deck: she sails on under you (the skipper has her, or
+    // nobody and she loses way), and carries you and the camera round as she turns
+    if (onBoat && !atHelm) {
+      let ap = sailing.pilot(dt);
+      if (ap) lastVoyage = sailing.voyage() || lastVoyage;
+      if (ap?.end) { voyageEnd(ap.end); ap = null; }
+      const at = sailing.steer(dt, t, ap?.fx || 0, ap?.fz || 0, !!ap?.run, ap?.cap), turn = sailing.turned();
+      pos.set(at.x, at.y, at.z); heading += turn; yaw += turn; backYaw += turn; backHeading += turn;
+    }
     if (atHelm) {
       // At the helm of your boat (boats.js): forward and back set her sail, left and right her rudder.
       // You stand (or sit) where her helm is, and the camera comes round behind her.
-      const at = sailing.steer(dt, t, fx, fz, running);
+      // with a skipper sailing her, he has the helm (until you take it: any move of yours)
+      let ap = sailing.pilot(dt);
+      if (ap) lastVoyage = sailing.voyage() || lastVoyage;
+      if (ap && !ap.end && (Math.abs(fx) > 0.15 || Math.abs(fz) > 0.15)) { sailing.stopCourse(); say('You take the helm. The skipper stands aside', 'note'); ap = null; }
+      if (ap?.end) { voyageEnd(ap.end); ap = null; }
+      const at = ap ? sailing.steer(dt, t, ap.fx, ap.fz, ap.run, ap.cap) : sailing.steer(dt, t, fx, fz, running);
       pos.set(at.x, at.y, at.z); heading = at.heading; speedNow = 0; aboutFace = false;
       if (cameraMode === 'follow' && !fp && !look) yaw += Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw)) * Math.min(1, dt * 2);
     } else if (aloftNow) {
@@ -4397,14 +4464,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const aloft = riding?.flying; // (flying a dragon or wyvern: over the trees, rocks and roofs, not through them)
       const tops = aloft ? (x, z) => sample(x, z, tmpS).h : null;
       const go = speedNow * dt, steps = Math.min(MAX_STEPS, Math.ceil(go / STEP)), d = go / steps;
-      lineCity = cityLineNear();
-      for (let i = 0; i < steps; i++) if (!stepBy(move.x * d, move.z * d, tops, t, !aloft && i === steps - 1)) break; // (stopped dead: the rest of the way is blocked too)
+      if (onBoat) { const at = sailing.walk(move.x * go, move.z * go); pos.set(at.x, at.y, at.z); } // (on her deck: its own floor, rails and stairs)
+      else {
+        lineCity = cityLineNear();
+        for (let i = 0; i < steps; i++) if (!stepBy(move.x * d, move.z * d, tops, t, !aloft && i === steps - 1)) break; // (stopped dead: the rest of the way is blocked too)
+      }
     }
 
     // carried by the wind or the water (a tornado's pull, a flood's current), or thrown by a blow:
     // in short steps like walking, so it never carries you through a wall, a cave wall or a city's line
     const windX = outside ? hz.driftX : 0, windZ = outside ? hz.driftZ : 0;
-    if ((windX || windZ || shove.lengthSq() > 0.04) && !atHelm && !feat) {
+    if ((windX || windZ || shove.lengthSq() > 0.04) && !onBoat && !feat) {
       const gx = (windX + shove.x) * dt, gz = (windZ + shove.z) * dt, n = Math.min(MAX_STEPS, Math.ceil(Math.hypot(gx, gz) / STEP));
       if (outside) lineCity = cityLineNear();
       for (let i = 0; i < n; i++) if (!stepBy(gx / n, gz / n, null, t, false)) break;
@@ -4437,7 +4507,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const water = Math.max(sample(pos.x, pos.z, tmpS).water, hz.water); // (the sea or a lake, or a flood)
     const floatAt = water - bodyH * 0.7;
     swimming = ground < floatAt;
-    if (atHelm) { ground = pos.y; swimming = false; } // (on her deck, wherever the swell has it)
+    if (onBoat) { ground = pos.y; swimming = false; } // (on her deck, wherever the swell has it)
     if (swimming) {
       if (jumpQueued) riseFor = 0.8; // (a tap of the jump button on a phone swims up for a moment)
       riseFor = Math.max(0, riseFor - dt);
@@ -4503,8 +4573,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       pos.y = Math.min(Math.max(pos.y, ground), ground + 600);
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
-    else if ((jumpPress || jumpQueued) && !airborne && !atHelm && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
-    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) {
+    else if ((jumpPress || jumpQueued) && !airborne && !onBoat && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
+    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !onBoat && !dead && !hz.stuck) {
       velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9));
       // standing in water you can still jump, only lower the deeper it is (half as high when it is nearly deep enough to swim)
       if (water > ground + 0.15) velY *= 1 - WADE_JUMP * Math.min(1, (water - ground) / (bodyH * 0.7));
@@ -4562,7 +4632,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rig.root.position.z = 0;
     // in the saddle you get off to go in, sit, sleep, or when you are knocked down
     if (riding?.riding && (inside || depth || sitting || sleeping || dead || collapsed > 0)) riding.dismount(true);
-    if (atHelm && (sleeping || dead || collapsed > 0)) sailing.leave(true); // (you lie where you fell, on her deck)
+    if (onBoat && (sleeping || dead || collapsed > 0)) sailing.leave(true); // (you lie where you fell, on her deck)
     const onHorse = !!riding?.riding;
     animateCharacter(avatar, t, onHorse ? 0 : airborne ? 0.3 : speedNow / WALK * 1.6);
     if (onHorse) {
@@ -4788,7 +4858,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (port) here = `${regionName(port.region)} · ${port.name}`;
         // beside the Shipwright, the Harbour Master or your boat: what the Open key does there
         const keeper = sailing?.aboard ? null : harbours.at(pos.x, pos.z)?.who || (sailing?.near() ? 'boat' : null);
-        if (keeper !== atKeeper) { atKeeper = keeper; if (keeper) say(`Press ${keyName(codeFor('interact'))}: ${keeper === 'boat' ? `board your ${BOATS[sailing.out().id].name}` : keeper === 'wright' ? 'Shipwright (buy or build a boat)' : 'Harbour Master (hire or launch a boat)'}`, 'note'); }
+        if (keeper !== atKeeper) { atKeeper = keeper; if (keeper) say(`Press ${keyName(codeFor('interact'))}: ${keeper === 'boat' ? `board your ${BOATS[sailing.out().id].name}` : keeper === 'wright' ? 'Shipwright (buy or build a boat)' : 'Harbour Master (launch or hire a boat, berths, a skipper)'}`, 'note'); }
         const nowCave = caveHere?.place.id || null;
         if (nowCave !== atCave) { atCave = nowCave; onEvent?.('cave', atCave ? caveById(atCave) : null); }
         const nowPortal = nearestPortal(pos.x, pos.z);
@@ -4859,6 +4929,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       camDist = 0;
     } else {
       // after going through a door (or a portal), the camera jumps with you instead of flying across
+      // (aboard, the camera is carried along with her first: out at sea she goes far too fast to ease after)
+      if (sailing?.aboard && boatFocus) camera.position.add(v3.subVectors(focus, boatFocus));
+      boatFocus = sailing?.aboard ? (boatFocus || new THREE.Vector3()).copy(focus) : null;
       if (snapCam) camera.position.copy(cam); else camera.position.lerp(cam, Math.min(1, dt * 10));
       // (easing round a corner, the camera cuts across: never through a building on the way)
       if (!inside) {
@@ -4881,6 +4954,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         camera.lookAt(aim.x, camera.position.y + Math.tan(a) * flat, aim.z);
       } else if (lockView > 0.01) camera.lookAt(v3.copy(lockPt).lerp(focus, 1 - 0.5 * lockView));
       else camera.lookAt(aim);
+      sailing?.clearView(focus, camera.position, dt); // (your boat's sails between you and the camera: see-through)
     }
     snapCam = false;
 
@@ -5407,14 +5481,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     plantSeed: (id) => (!inside && !depth ? crops?.plantSeed(id) : 'inside'),
     // boats (the harbour's window: harbourui.js): put one on the water at a harbour's berth (`hire`:
     // when a hired one is due back), where your boat lies now, and take it off the water
-    launchBoat(id, harbour, hire = 0) { if (sailing.aboard) stepOff(true); const b = berth(harbour, id); sailing.launch(id, b.x, b.z, b.heading, hire); },
+    // (your own boat with a berth at this harbour goes in at her berth in the marina)
+    launchBoat(id, harbour, hire = 0) { if (sailing.aboard) stepOff(true); const b = !hire && game.berthAt(harbour.id, id) ? berthSlot(harbour, id) : berth(harbour, id); sailing.launch(id, b.x, b.z, b.heading, hire); harbours.refresh(); },
     boatOut: () => sailing?.out() || null,
     // the Pets, mounts & ships window: the harbour you stand at (to put a boat in the water), how far
     // away a point is, and your farm animals
     harbourHere: () => (!inside && !depth ? harbourNear(pos.x, pos.z) : null),
     distTo: (x, z) => Math.hypot(x - pos.x, z - pos.z),
     herd: () => livestock?.herd() || [],
-    stowBoat() { if (sailing.aboard) stepOff(true); sailing.remove(); },
+    stowBoat() { if (sailing.aboard) stepOff(true); sailing.remove(); harbours.refresh(); },
+    berthsChanged: () => harbours.refresh(),
+    // the skipper: sail to a harbour, give you the helm back, the voyage now; and stepping off
+    sailTo, takeHelm: () => { sailing?.stopCourse(); sailing?.takeHelm(); }, voyage: () => sailing?.voyage() || null,
+    stepOffBoat: () => { if (sailing?.aboard) stepOff(); },
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
