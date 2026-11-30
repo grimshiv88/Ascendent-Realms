@@ -2796,15 +2796,16 @@ function startGame(character) {
   coordsHud?.stop();
   coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
   coordsHud.show(settings.coords !== 'off');
-  // reach a place you marked (within 15 m) and its mark is done: it goes (checked once a second).
-  // (only a mark you have been 40 m away from: one put down where you stand stays until you come back)
+  // reach a place you marked (within 25 m: a mark put down on the map is only as exact as a tap) and
+  // its mark is done: it goes (checked once a second). Only a mark you have been 50 m away from: one
+  // put down where you stand stays until you come back.
   clearInterval(markReachTimer);
   const markAway = new Set();
   markReachTimer = setInterval(() => {
     const p = world?.position(), list = character?.mapMarks;
     if (!p || !list?.length || $('minimap').classList.contains('hidden')) return;
-    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 40) markAway.add(m.id);
-    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 15);
+    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 50) markAway.add(m.id);
+    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 25);
     if (!here.length) return;
     mapExtra.pins.save(list.filter((m) => !here.includes(m)));
     showArea(`You reached ${here[0].name || 'your mark'}. The mark is cleared.`);
