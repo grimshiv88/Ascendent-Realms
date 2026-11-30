@@ -2645,7 +2645,7 @@ function startGame(character) {
   mentors = createMentors({ root: $('game'), overlay, world: () => world, game, say: (text, kind) => world?.say(text, kind), showArea, openPanel, closePanel, drawPanel });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
   ui.voiceChat = voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
-  // The prayer pause: from 10 minutes before each Iqama to 10 minutes after, the game stops for
+  // The prayer pause: from 10 minutes after each Athan, for 20 minutes, the game stops for
   // everyone (no setting turns it off), the mic goes quiet, and then it carries on (see prayer.js)
   playerCountry = () => game.character.country || null;
   prayer ||= createPrayer($('game'), {
