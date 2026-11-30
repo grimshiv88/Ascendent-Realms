@@ -24,6 +24,8 @@ const drops = require('./drops');
 const arena = require('./arena');
 const ascent = require('./ascent');
 const prayer = require('./prayer');
+const servers = require('./servers');
+const link = require('./live/link');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
@@ -53,7 +55,20 @@ function checkAppraisalNow() {
 }
 
 // (`server` says the game runs on its own always-on server, with the live connection at /live)
-app.get('/api/health', async (req, res) => res.json({ ok: true, now: Date.now(), mail: mail.ready(), voice: voice.ready(), live: !!(liveServer || presence.liveConfig()), server: !!liveServer, ...(liveServer ? { players: liveServer.hub.count() } : {}) }));
+// (`serverCode`, `players` and `accounts`: which official server this is and how full, for the list)
+app.get('/api/health', async (req, res) => {
+  const n = await servers.numbers();
+  res.json({ ok: true, now: Date.now(), mail: mail.ready(), voice: voice.ready(), live: !!(link.on || presence.liveConfig()), server: link.on, serverCode: n.code, players: n.players, accounts: n.accounts });
+});
+// The official servers a new player chooses from (see server/servers.js), and what the game's other
+// servers ask the main one (each request carries the secret they share)
+app.get('/api/servers', async (req, res) => res.json(await servers.forGame()));
+for (const what of ['claim', 'release', 'where']) {
+  app.post(`/api/servers/${what}`, async (req, res) => {
+    const r = await servers.fromServer(what, req.body || {});
+    res.status(r.error ? 403 : 200).json(r);
+  });
+}
 
 app.post('/api/signup', async (req, res) => {
   const result = await auth.signUp(req.body || {});
@@ -153,7 +168,7 @@ app.post('/api/character/fall', requireAccount, async (req, res) => {
 // a death you rise from: the server starts the wait before you may play again (see data/life.mjs)
 app.post('/api/character/died', requireAccount, answer(async (body, acc) => {
   const r = await characters.died(acc.id, body);
-  if (r.ok) liveServer?.hub.died(acc.id, r.downUntil || Date.now()); // (the live world: no blows on them while they rest)
+  if (r.ok) link.died(acc.id, r.downUntil || Date.now()); // (the live world: no blows on them while they rest)
   return r;
 }));
 
@@ -323,6 +338,10 @@ const adminGate = (method, route) => async (req, res, next) => {
   next();
 };
 app.get('/api/admin/accounts', adminGate('GET', 'accounts'), async (req, res) => res.json(await admin.accounts()));
+// the official servers: only the owner adds, changes or removes them (see server/servers.js)
+app.get('/api/admin/servers', adminGate('GET', 'servers'), async (req, res) => res.json(await servers.adminList()));
+app.post('/api/admin/servers', adminGate('POST', 'servers'), answer((body, acc) => servers.adminSave(body, acc)));
+app.post('/api/admin/servers/remove', adminGate('POST', 'servers/remove'), answer((body, acc) => servers.adminRemove(body, acc)));
 // who is in the world right now, and where (see server/presence.js)
 app.get('/api/admin/online', adminGate('GET', 'online'), async (req, res) => res.json({ ...(await presence.online()), today: (await presence.today(Number(req.query.since))).players }));
 app.post('/api/admin/gates', adminGate('POST', 'gates'), async (req, res) => {
@@ -341,8 +360,8 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
   ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['land', admin.changeLand], ['worldboss', (body, acc) => worldBosses.admin(body, acc)]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
-    if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) liveServer?.hub.woke(Number(req.body.id));
-    if (route === 'deathwait') for (const id of result.woken || []) liveServer?.hub.woke(Number(id));
+    if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) link.woke(Number(req.body.id));
+    if (route === 'deathwait') for (const id of result.woken || []) link.woke(Number(id));
     res.status(result.error ? 400 : 200).json(result);
   });
 }
@@ -376,7 +395,7 @@ app.post('/api/voice/heard', requireAccount, async (req, res) => {
 
 // Seeing other players: report where you are, hear who is close by (see server/presence.js)
 app.post('/api/presence', requireAccount, answer(async (body, acc) => {
-  const r = await presence.report(acc, body, Date.now(), require('./staff').canBoard(require('./staff').access(acc)), !liveServer);
+  const r = await presence.report(acc, body, Date.now(), require('./staff').canBoard(require('./staff').access(acc)), !link.on);
   // and the Colosseum: your fights and challenges, a fight you watch, and who holds the No.1 medal
   const fights = await arena.status(acc, body).catch((e) => { console.error('arena:', e); return null; });
   if (fights?.champion) for (const p of r.players) p.medal = p.id === fights.champion.id;
@@ -384,8 +403,8 @@ app.post('/api/presence', requireAccount, answer(async (body, acc) => {
   const spot = require('../public/js/data/presence.mjs').cleanSpot(body);
   const near = await drops.around(spot.place, spot.x, spot.z).catch((e) => { console.error('drops:', e); return null; });
   // on the game's own server, players near you come through the live connection instead
-  if (liveServer) {
-    if (fights) liveServer.hub.setChampion(fights.champion?.id ?? null);
+  if (link.on) {
+    if (fights) link.setChampion(fights.champion?.id ?? null);
     if (body.wantLive) r.server = LIVE.PATH;
   }
   return { ...r, arena: fights, ...(near ? { drops: near } : {}) };
@@ -470,8 +489,10 @@ module.exports = app;
 // (server/live/): every player keeps one open connection, moves are checked, and players near each
 // other see each other about 20 times a second. On Vercel the same app is used by api/index.js,
 // without the live world (the game then falls back to the slower way).
+// With API_WORKERS set (a number, or "auto" for one per spare CPU core) the work is split over the
+// machine's cores: this main process keeps the live world, on its own port, and worker processes
+// answer the account API and serve the pages (see serveSplit below and server/live/link.js).
 const LIVE = require('../public/js/data/livenet.mjs');
-let liveServer = null;
 
 // the live connection signs in with the same token as the rest of the game
 async function liveSignIn(token) {
@@ -506,7 +527,7 @@ async function liveKill(killer, victim) {
   // a war between their nations, fought on this land: a point for the slayer's side
   if (victim.place === 'out') {
     const war = await nations.warKill(killer.name, victim.name, victim.x, victim.z).catch((e) => { console.error('war kill:', e); return null; });
-    if (war) for (const p of [killer, victim]) liveServer?.hub.tell(p.id, { t: 'war', text: war });
+    if (war) for (const p of [killer, victim]) link.tell(p.id, { t: 'war', text: war });
   }
   return r.downUntil;
 }
@@ -516,47 +537,123 @@ function liveFlag(p, why) {
   admin.log({ username: 'Anti-cheat' }, 'impossible moves', p.name, `${why}; ${p.strikes.length} refused in a minute at ${Math.round(p.x)}, ${Math.round(p.z)} (${p.place})`).catch(() => {});
 }
 
-function serve(port = Number(process.env.PORT) || 3000) {
+// The live world, started on `server` (an http server) in this process
+function startLiveWorld(server) {
+  const live = require('./live/socket').startLive({
+    server, signIn: liveSignIn, stillAllowed: liveAllowed, onFlag: liveFlag, fighter: liveFighter, onKill: liveKill,
+    origins: (process.env.LIVE_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
+    trustProxy: process.env.TRUST_PROXY === '1',
+  });
+  link.attach(live.hub);
+  return live;
+}
+// What the account API tells the live world, wherever it runs (see server/live/link.js)
+function useLiveWorld() {
+  // the owner changed a player's character: their game takes it in at once (see presence.adminChanged)
+  presence.hooks.adminChanged = (id, rev) => link.tell(id, { t: 'admin', rev });
+  // an admin moving a player: where they stand now, and the server putting them on the new spot first
+  presence.hooks.standing = (id) => link.standing(id);
+  presence.hooks.relocate = (id, x, z) => link.relocate(id, x, z);
+  // a world boss rises, wakes, falls or flees: every player hears at once (not only at their next chat check)
+  worldBosses.setNews((view, what) => link.tellAll({ t: 'boss', b: view, what }));
+  servers.setOnline(() => link.count());
+}
+// (Vercel's timer calls /api/arena/tick for the championship's draw; here the server does it itself)
+function startCup() {
+  const cup = setInterval(() => arena.tick().catch((e) => console.error('arena tick:', e)), 5 * 60 * 1000);
+  cup.unref();
+  return cup;
+}
+function webServer() {
   if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
   const server = require('node:http').createServer(app);
   // (players keep their connection open; idle ones are closed by the live world's own checks)
   server.keepAliveTimeout = 65000;
-  if (process.env.LIVE_OFF !== '1') {
-    liveServer = require('./live/socket').startLive({
-      server, signIn: liveSignIn, stillAllowed: liveAllowed, onFlag: liveFlag, fighter: liveFighter, onKill: liveKill,
-      origins: (process.env.LIVE_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
-      trustProxy: process.env.TRUST_PROXY === '1',
-    });
-    // the owner changed a player's character: their game takes it in at once (see presence.adminChanged)
-    presence.hooks.adminChanged = (id, rev) => liveServer.hub.tell(id, { t: 'admin', rev });
-    // an admin moving a player: where they stand now, and the server putting them on the new spot first
-    presence.hooks.standing = (id) => { const p = liveServer.hub.get(id); return p?.placed ? { x: p.x, z: p.z, place: p.place } : null; };
-    presence.hooks.relocate = (id, x, z) => liveServer.hub.relocate(id, x, z);
-    // a world boss rises, wakes, falls or flees: every player hears at once (not only at their next chat check)
-    worldBosses.setNews((view, what) => liveServer.hub.tellAll({ t: 'boss', b: view, what }));
-  }
-  // (Vercel's timer calls /api/arena/tick for the championship's draw; here the server does it itself)
-  const cup = setInterval(() => arena.tick().catch((e) => console.error('arena tick:', e)), 5 * 60 * 1000);
-  cup.unref();
+  return server;
+}
+
+// Everything in one process: the pages, the account API and the live world
+function serve(port = Number(process.env.PORT) || 3000) {
+  const server = webServer();
+  const live = process.env.LIVE_OFF !== '1' ? startLiveWorld(server) : null;
+  if (live) useLiveWorld();
+  const cup = startCup();
   // an update or restart: players are told, saves in flight finish, then the server stops
   const stop = () => {
     console.log('Stopping...');
     clearInterval(cup);
-    liveServer?.stop();
+    live?.stop();
     server.close(() => db.end().finally(() => process.exit(0)));
     setTimeout(() => process.exit(0), 8000).unref();
   };
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
   return new Promise((resolve) => server.listen(port, () => {
-    console.log(`Ascendant Realms running at http://localhost:${port}${liveServer ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
+    console.log(`Ascendant Realms running at http://localhost:${port}${live ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
     resolve(server);
   }));
 }
 module.exports.serve = serve;
 
+// Split over the CPU cores. The main process: the live world on its own port (LIVE_PORT, by default
+// the one after PORT; the web server in front sends /live there, see deploy/Caddyfile), and `workers`
+// worker processes that share PORT. A worker that dies is started again.
+function serveSplit(workers, port = Number(process.env.PORT) || 3000, livePort = Number(process.env.LIVE_PORT) || port + 1) {
+  const cluster = require('node:cluster');
+  const liveHttp = require('node:http').createServer((req, res) => { res.statusCode = 404; res.end(); });
+  const live = startLiveWorld(liveHttp);
+  const counting = link.serveWorkers(cluster);
+  const cup = startCup();
+  let stopping = false;
+  // (the tables are already made: the workers need not all check them again at once)
+  const start = () => cluster.fork({ DB_SCHEMA_READY: '1' });
+  cluster.on('exit', (worker, code) => {
+    if (stopping) { if (!Object.keys(cluster.workers).length) db.end().finally(() => process.exit(0)); return; }
+    console.error(`An API worker stopped (code ${code}); starting another.`);
+    setTimeout(start, 1000);
+  });
+  const stop = () => {
+    console.log('Stopping...');
+    stopping = true;
+    clearInterval(cup); clearInterval(counting);
+    live.stop();
+    liveHttp.close();
+    for (const w of Object.values(cluster.workers)) w.process.kill('SIGTERM');
+    setTimeout(() => process.exit(0), 8000).unref();
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  for (let i = 0; i < workers; i++) start();
+  return new Promise((resolve) => liveHttp.listen(livePort, () => {
+    console.log(`Ascendant Realms running at http://localhost:${port} on ${workers} API worker${workers === 1 ? '' : 's'}, live world on port ${livePort} (${LIVE.TICK_HZ} ticks a second)`);
+    resolve(liveHttp);
+  }));
+}
+// One of the split server's workers: the pages and the account API
+function serveWorker(port = Number(process.env.PORT) || 3000) {
+  link.asWorker();
+  useLiveWorld();
+  const server = webServer();
+  const stop = () => {
+    server.close(() => db.end().finally(() => process.exit(0)));
+    setTimeout(() => process.exit(0), 6000).unref();
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', () => {}); // (Ctrl+C reaches every process: the main one tells the workers to stop)
+  server.listen(port);
+}
+// How many API workers to run: API_WORKERS, or with "auto" one per CPU core besides the live world's
+function workersWanted() {
+  const want = String(process.env.API_WORKERS || '').trim().toLowerCase();
+  if (!want || process.env.LIVE_OFF === '1') return 0;
+  const n = want === 'auto' ? require('node:os').availableParallelism() - 1 : Math.round(Number(want));
+  return Number.isFinite(n) ? Math.min(32, Math.max(0, n)) : 0;
+}
+
 if (require.main === module) {
+  const cluster = require('node:cluster');
+  const workers = workersWanted();
   db.ready()
-    .then(() => serve())
+    .then(() => (cluster.isWorker ? serveWorker() : workers ? serveSplit(workers) : serve()))
     .catch((e) => { console.error('Could not reach the database:', e.message); process.exit(1); });
 }

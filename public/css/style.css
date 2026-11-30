@@ -126,6 +126,16 @@ img, svg, canvas { -webkit-user-drag: none; user-drag: none; }
 }
 .choices { display: grid; gap: 14px; }
 
+/* Choosing a server before signing up (js/serverpick.js) */
+#servers { display: grid; gap: 14px; }
+#servers.hidden, #server-code-form.hidden { display: none; }
+#servers .hint { margin: 0; text-align: left; }
+#servers .hint b { color: var(--ink); }
+.server-code { display: flex; gap: 8px; }
+.server-code input { flex: 1; min-width: 0; text-transform: uppercase; }
+.server-chosen { margin: 0; padding: 8px 10px; font: 0.9rem Georgia, serif; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid #5c4413; border-radius: 4px; }
+.server-chosen small { color: var(--ink-quiet); }
+
 form { display: grid; gap: 14px; text-align: left; }
 label {
   display: grid;
@@ -2171,23 +2181,25 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 
 /* On-screen messages (notices.js): a stack at the top, one panel per message, never on top of each other.
    Above open windows (z-index 4), so "Bought: ..." shows while the Shop is open.
-   Raised and made bigger (2026-11-30): just under the area name, larger text */
-.notices { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); z-index: 4; width: min(640px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; }
-.notice { pointer-events: auto; cursor: pointer; display: flex; align-items: baseline; gap: 8px; max-width: 100%; box-sizing: border-box; padding: 10px 18px; background: rgba(12, 9, 5, 0.88); border: 1px solid rgba(245, 200, 76, 0.35); border-left: 4px solid #f5e6c0; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); color: #f5e6c0; font: 600 1.14rem/1.4 Georgia, serif; text-align: left; animation: notice-in 0.3s ease-out; transition: opacity 0.4s, transform 0.4s; }
-.notice .notice-count { flex: none; font: 700 0.92rem 'Oswald', sans-serif; color: #f5c84c; }
+   Raised (2026-11-30): just under the area name. Important news (Gates) is bigger (`big`), townsfolk chatter smaller (`chat`) */
+.notices { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); z-index: 4; width: min(640px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.notice { pointer-events: auto; cursor: pointer; display: flex; align-items: baseline; gap: 8px; max-width: 100%; box-sizing: border-box; padding: 8px 14px; background: rgba(12, 9, 5, 0.88); border: 1px solid rgba(245, 200, 76, 0.35); border-left: 4px solid #f5e6c0; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); color: #f5e6c0; font: 600 1rem/1.4 Georgia, serif; text-align: left; animation: notice-in 0.3s ease-out; transition: opacity 0.4s, transform 0.4s; }
+.notice .notice-count { flex: none; font: 700 0.8rem 'Oswald', sans-serif; color: #f5c84c; }
 .notice .notice-count:empty { display: none; }
 .notice.note { border-left-color: #f5e6c0; }
 .notice.area { border-left-color: #f5c84c; color: #fbe7a8; }
 .notice.exp { border-left-color: #8ccf3a; color: #d6f7a8; }
 .notice.hurt { border-left-color: #e5483a; color: #ffc4bc; }
 .notice.dmg, .notice.crit { border-left-color: #ff9a2a; color: #ffe0b0; }
+.notice.big { padding: 10px 18px; font-size: 1.14rem; }
+.notice.chat { padding: 5px 11px; font-size: 0.86rem; font-weight: 400; background: rgba(12, 9, 5, 0.72); border-color: rgba(245, 200, 76, 0.2); border-left: 3px solid #b8a888; color: #e8dcc0; }
 .notice.out { opacity: 0; transform: translateY(-6px); }
 .notice.bump { animation: notice-bump 0.3s ease-out; }
 @keyframes notice-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes notice-bump { 50% { transform: scale(1.04); } }
-@media (max-width: 700px) { .notices { top: 178px; } .notice { font-size: 1rem; padding: 8px 13px; } }
+@media (max-width: 700px) { .notices { top: 178px; } .notice { font-size: 0.9rem; padding: 7px 12px; } .notice.big { font-size: 1rem; padding: 8px 13px; } .notice.chat { font-size: 0.8rem; padding: 4px 9px; } }
 /* (a phone on its side: at the very top, in the gap between the status card and the round buttons) */
-@media (max-height: 500px) { .notices { top: max(10px, env(safe-area-inset-top)); width: min(520px, calc(100% - 460px)); min-width: 300px; } .notice { font-size: 0.95rem; padding: 6px 11px; } }
+@media (max-height: 500px) { .notices { top: max(10px, env(safe-area-inset-top)); width: min(520px, calc(100% - 460px)); min-width: 300px; } .notice { font-size: 0.85rem; padding: 5px 10px; } .notice.big { font-size: 0.95rem; padding: 6px 11px; } .notice.chat { font-size: 0.78rem; padding: 3px 8px; } }
 @media (prefers-reduced-motion: reduce) { .notice, .notice.bump { animation: none; transition: opacity 0.4s; } .notice.out { transform: none; } }
 
 /* Holding your breath under water: a bar of air above the middle of the screen */

@@ -165,7 +165,7 @@ const hooks = { adminChanged: null, standing: null, relocate: null };
 // Where a player stands right now, out in the open: { x, z, live } or null when they are not playing,
 // or are inside a cave, a Gate or a building (the caller then uses their saved spot: its mouth or door)
 async function standing(accountId, now = Date.now()) {
-  const live = hooks.standing?.(accountId);
+  const live = await hooks.standing?.(accountId);
   if (live) return live.place === 'out' ? { x: live.x, z: live.z, live: true } : null;
   const r = await db.get('SELECT x, z, place, at FROM presence WHERE account_id = ?', accountId);
   return r && r.place === 'out' && now - r.at < P.GONE_MS ? { x: r.x, z: r.z, live: true } : null;

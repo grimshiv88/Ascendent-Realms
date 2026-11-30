@@ -4,7 +4,7 @@ import { allSeaCities } from './data/seacities.mjs';
 import { drawWorldMap, warmWorldMap, LAND_NAMES, sectionNames } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
 import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
-import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, landArea, landRiches, surveyed, surveyTime, mayChart, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
+import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, landArea, landRiches, surveyed, surveyTime, mayChart, mayRename, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
@@ -128,7 +128,7 @@ const sees = (know, o) => { if (seesAll(know)) return true; const l = landOf(o);
 function knownLands(know) {
   if (seesAll(know)) return null;
   const found = know.found(), charts = know.charts();
-  return { lands: found.lands, isles: WILD_LANDS.filter((w) => w.known || found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || w.name || '' })) };
+  return { lands: found.lands, isles: WILD_LANDS.filter((w) => w.known || found.isles[w.id] || charts[w.id]).map((w) => ({ id: w.id, name: charts[w.id]?.name || found.names?.[w.id] || w.name || '' })) };
 }
 // paint the map this player knows ahead of time (while the game is idle), so it opens at once
 export const warmMap = (know) => warmWorldMap(knownLands(know), false); // (bare: the names are written on top, by zoom)
@@ -389,7 +389,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const z = view.zoom, onGround = detail > 0.5; // (over the real ground the letters are pale, on the painted map dark)
     const ink = onGround ? '#f5ebd0' : '#2a1c0c', halo = onGround ? 'rgba(0, 0, 0, 0.75)' : 'rgba(245, 235, 205, 0.9)';
     const found = seesAll(know) ? null : know.found();
-    const charts = know?.charts() || {}, isleName = (w) => charts[w.id]?.name || w.name; // (an admin seeing all sees the names too)
+    const charts = know?.charts() || {}, own = know?.found?.()?.names || {}, isleName = (w) => charts[w.id]?.name || own[w.id] || w.name; // (an admin seeing all sees the names too)
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const write = (text, x, y, font, color = ink) => { ctx.font = font; ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
@@ -941,12 +941,14 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const fresh = mine.filter((w) => !charts[w.id]);
     const row = (w) => {
       const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across (${landArea(w)} km²)`;
-      if (c) return `<li><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${esc(c.name)}</button><small>${size} · charted by ${esc(c.by)}${c.owner ? ` · the nation of ${esc(c.owner)}` : c.founder ? ` · founded by ${esc(c.founder)}` : ' · on everyone\'s map'}</small></li>`;
-      // (it can be charted only once you have stayed alive on it long enough: see surveyTime)
-      if (!mayChart(found, w)) return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it · stay alive on it to chart it: <b data-survey="${w.id}">${surveyLabel(found, w)}</b> (dying starts it over)</small></li>`;
+      const nameBox = (label, how) => `<span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] ?? (c?.name || found.names?.[w.id] || ''))}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
+        <button type="button" data-isle-chart="${how}" data-isle="${w.id}" ${charting ? 'disabled' : ''}>${label}</button></span>`;
+      if (c) return `<li><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${esc(c.name)}</button><small>${size} · charted by ${esc(c.by)}${c.owner ? ` · the nation of ${esc(c.owner)}` : c.founder ? ` · founded by ${esc(c.founder)}` : ' · on everyone\'s map'}</small>${mayRename(c, know.me?.()) ? nameBox('Rename', 'rename') : ''}</li>`;
+      // (it can be charted only once you have stayed alive on it long enough: see surveyTime; it can be named before then)
+      if (!mayChart(found, w)) return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${found.names?.[w.id] ? esc(found.names[w.id]) : `An uncharted ${landWord(w)}`}</button><small>${size} · only you know of it · stay alive on it to chart it: <b data-survey="${w.id}">${surveyLabel(found, w)}</b> (dying starts it over)</small>${nameBox('Save name', 'name')}</li>`;
       const riches = landRiches(w);
-      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
-        <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] || '')}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
+      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${found.names?.[w.id] ? esc(found.names[w.id]) : `An uncharted ${landWord(w)}`}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
+        <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] ?? (found.names?.[w.id] || ''))}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
         <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation (or joins the one you already rule: nobody is the royal family of two nations). Land on it is free for you, and no one else can take any unless you sell or rent it out' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land (or they join the nation you already rule), and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
         <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you by its size and what it holds, and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
     };
@@ -1035,9 +1037,10 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (chartBtn && !charting) {
       const id = chartBtn.dataset.isle;
       charting = true; note('The Cartographer is drawing it in…');
-      know.chart(id, chartBtn.dataset.isleChart, (typed[id] || '').trim())
-        .then((msg) => { delete typed[id]; charting = false; note(msg); paintKnown(performance.now()); })
-        .catch((err) => { charting = false; note(err.message); });
+      const name = (typed[id] ?? know.charts()[id]?.name ?? know.found().names?.[id] ?? '').trim();
+      know.chart(id, chartBtn.dataset.isleChart, name)
+        .then((msg) => { delete typed[id]; charting = false; note(msg); paintKnown(performance.now()); drawLists(); })
+        .catch((err) => { charting = false; note(err.message); fresh(); });
       return;
     }
     const go = e.target.closest('[data-pin-go]')?.dataset.pinGo;
@@ -1047,7 +1050,10 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const pal = e.target.closest('[data-pal-go]')?.dataset.palGo;
     if (pal) { const f = pals.spots().find((q) => q.name === pal); if (f) centreOn(f.x, f.z); }
   });
+  // the charts can change while you are away (someone charts a land, or a save lands late): fetch them again
+  function fresh() { if (!know?.reload) { drawLists(); return; } know.reload().then(() => { paintKnown(performance.now()); drawLists(); }); }
   drawLists();
+  fresh();
   requestAnimationFrame(frame);
 }
 
