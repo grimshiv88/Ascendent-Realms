@@ -5,13 +5,14 @@
 // else in the game needs to know about pads. The sticks are not keys: poll() hands them to the
 // world each frame (left moves you, right turns the camera).
 //
-// While a window is open the pad works the window instead: the D-pad or left stick moves between
-// its buttons, A presses, B closes, and the right stick scrolls.
-import { usePad } from './data/controls.mjs';
+// While a window is open the pad works the window instead: the D-pad (or the buttons picked in
+// Controls → Windows) or left stick moves between its buttons, A presses, B closes, and the right
+// stick scrolls.
+import { usePad, actionFor, codesFor } from './data/controls.mjs';
 
 const DEAD = 0.18;            // a stick this close to its middle counts as let go
-const A = 0, B = 1, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
-const STEP = { [UP]: [0, -1], [DOWN]: [0, 1], [LEFT]: [-1, 0], [RIGHT]: [1, 0] };
+// the window buttons' steps (Controls → Windows: ui_up ... ui_right)
+const STEP = { ui_up: [0, -1], ui_down: [0, 1], ui_left: [-1, 0], ui_right: [1, 0] };
 const FIRST_REPEAT = 0.38, REPEAT = 0.13; // holding a direction in a window steps again and again
 const CAN_FOCUS = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const REST = { lx: 0, ly: 0, rx: 0, ry: 0 };
@@ -63,6 +64,13 @@ function step(dx, dy) {
   }
   if (best) focusOn(best); else focusOn(cur);
 }
+// close the window on top: its × (or Close) button, else the Close key
+function closeTop() {
+  const top = topWindow(), x = top.querySelector('[data-pop-close], .sw-close, [data-close]');
+  if (top !== document.body && x) { x.click(); return; }
+  const code = codesFor('close').find((k, i) => k && i < 2);
+  if (code) key('keydown', code, top);
+}
 function pressFocused() {
   const list = candidates(), cur = current(list);
   if (!cur) { if (list[0]) focusOn(list[0]); return; }
@@ -102,12 +110,13 @@ export function createGamepad({ windowOpen, choosing, onPad }) {
       for (let i = 0; i < pad.buttons.length && i <= 16; i++) {
         const b = pad.buttons[i], on = b.pressed || b.value > 0.5, code = `Pad${i}`;
         if (on === down.has(code)) continue;
-        if (!on) { down.delete(code); if (sent.delete(code)) key('keyup', code); if (heldDir === i) heldDir = null; continue; }
+        if (!on) { down.delete(code); if (sent.delete(code)) key('keyup', code); if (heldDir && codesFor(heldDir)[2] === code) heldDir = null; continue; }
         down.add(code);
         using();
-        if (open && i === A) pressFocused();
-        else if (open && i === B) key('keydown', 'Escape', topWindow());
-        else if (open && STEP[i]) { step(...STEP[i]); heldDir = i; heldFor = 0; nextStep = FIRST_REPEAT; }
+        const ui = open && actionFor(code, { ctx: 'menu' });
+        if (ui === 'ui_press') pressFocused();
+        else if (ui === 'ui_back') closeTop();
+        else if (STEP[ui]) { step(...STEP[ui]); heldDir = ui; heldFor = 0; nextStep = FIRST_REPEAT; }
         else { sent.add(code); key('keydown', code); }
       }
       const lx = live(pad.axes[0] || 0), ly = live(pad.axes[1] || 0), rx = live(pad.axes[2] || 0), ry = live(pad.axes[3] || 0);
