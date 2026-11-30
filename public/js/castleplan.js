@@ -12,8 +12,8 @@ export const floorOf = (y = 0, z = 0) => (z < 0 ? 0 : y > P.TOP_Y - 0.9 ? 2 : y 
 // `here`: where you are ({ x, z, y }) if you are on this floor; `small`: no words (the corner map)
 function floorSvg(floor, here, small = false) {
   const { HALL, WARD, COURT, THRONE, STAIR, LANDING, FLIGHTS, GALLERY, ROOMS, TOP_STAIR, TOP_HALL, CROWN, DOOR, BOUNDS } = P;
-  const top = floor === 0 ? THRONE.z1 : HALL.z1, bottom = floor === 0 ? WARD.z0 : 0;
-  const x0 = floor === 2 ? HALL.x1 + 30 : BOUNDS.x0, x1 = floor === 1 ? TOP_STAIR.x1 : floor === 2 ? CROWN.x1 : HALL.x1 + P.WING.len;
+  const top = floor === 2 ? HALL.z1 : BOUNDS.z1, bottom = floor === 0 ? WARD.z0 : 0;
+  const x0 = floor === 2 ? TOP_STAIR.x0 - 10 : BOUNDS.x0, x1 = floor === 1 ? TOP_STAIR.x1 : floor === 2 ? CROWN.x1 : -BOUNDS.x0;
   const y = (z) => top - z;
   const rect = (r, cls, extra = '') => `<rect x="${r.x0}" y="${y(r.z1)}" width="${r.x1 - r.x0}" height="${r.z1 - r.z0}" class="${cls}" ${extra}/>`;
   const label = (x, z, text, cls = 'cp-label') => (small ? '' : `<text x="${x}" y="${y(z)}" class="${cls}" text-anchor="middle">${esc(text)}</text>`);
@@ -28,13 +28,17 @@ function floorSvg(floor, here, small = false) {
       + (words.length > 1 && r.x1 - r.x0 < 16 ? label(cx, cz + 1, words.slice(0, -1).join(' '), 'cp-room-label') + label(cx, cz - 1.2, words.at(-1), 'cp-room-label') : label(cx, cz - 0.4, r.name, 'cp-room-label'));
   }).join('');
   const wings = floor < 2 ? [1, -1].map((s) => rect(P.wingRect(s), 'cp-hallway') + label(s * (HALL.x1 + P.WING.len / 2), 16.4, s > 0 ? 'East hallway' : 'West hallway', 'cp-label cp-small')).join('') : '';
+  // the Long Halls and the Cross Hall that join the wings round the back
+  const [east, west, cross] = P.LONG_HALLS;
+  const long = floor < 2 ? P.LONG_HALLS.map((r) => rect(r, 'cp-hallway')).join('') + label(0, cross.z0 + 2.4, 'Cross Hall', 'cp-label cp-small')
+    + [east, west].map((r) => `<text class="cp-label cp-small" text-anchor="middle" transform="translate(${(r.x0 + r.x1) / 2 + 1} ${y(54)}) rotate(-90)">${small ? '' : r.name}</text>`).join('') : '';
   let body = '';
   if (floor === 0) {
     body = rect(WARD, 'cp-ward') + rect({ x0: -4.5, x1: 4.5, z0: WARD.z0, z1: 0 }, 'cp-walk')
       + [1, -1].map((s) => rect({ x0: s > 0 ? 8 : -27, x1: s > 0 ? 27 : -8, z0: -38, z1: -8 }, 'cp-yard') + label(s * 17.5, -24, 'Training ground', 'cp-label cp-small')).join('')
       + rect(HALL, 'cp-reception') + rect(COURT, 'cp-court') + rect(THRONE, 'cp-hall')
       + `<circle cx="0" cy="${y((COURT.z0 + COURT.z1) / 2)}" r="6" class="cp-yard"/>`
-      + wings + rooms + stairs(STAIR)
+      + long + wings + rooms + stairs(STAIR)
       + rect({ x0: -0.9, x1: 0.9, z0: 83.2, z1: 84.8 }, 'cp-throne') + rect({ x0: 11.3, x1: 14.7, z0: 7.6, z1: 8.5 }, 'cp-desk')
       + `<rect x="${-DOOR.half}" y="${y(0) - 0.5}" width="${DOOR.half * 2}" height="1" class="cp-door"/><rect x="-1.2" y="${y(WARD.z0) - 0.5}" width="2.4" height="1" class="cp-door"/>`
       + label(0, WARD.z0 + 2, 'Gate') + label(0, -3, 'Great door', 'cp-label cp-small') + label(-13, 4, 'Entrance Hall') + label(13, 5.2, 'Head Butler', 'cp-label cp-small')
@@ -42,12 +46,12 @@ function floorSvg(floor, here, small = false) {
       + label(0, THRONE.z0 + 6, 'Throne Hall') + label(0, 80.6, 'Throne', 'cp-label cp-small');
   } else if (floor === 1) {
     body = rect(HALL, 'cp-void') + GALLERY.map((g) => rect(g, 'cp-gallery')).join('') + rect({ ...LANDING }, 'cp-gallery') + stairs(STAIR) + FLIGHTS.map(stairs).join('')
-      + wings + rooms + stairs(TOP_STAIR)
+      + long + wings + rooms + stairs(TOP_STAIR)
       + label(0, 1.8, 'Gallery') + label(0, 31.4, 'Landing', 'cp-label cp-small') + label(0, 12, 'Open to the hall below', 'cp-label cp-small') + label(TOP_STAIR.x0 + 5, 22.2, 'Up', 'cp-label cp-small');
   } else {
     body = stairs(TOP_STAIR) + rect({ ...TOP_HALL, x0: TOP_STAIR.x1 }, 'cp-hallway') + rect(CROWN, 'cp-room cp-meet')
-      + rect({ x0: 103, x1: 104.6, z0: 16.2, z1: 17.8 }, 'cp-throne')
-      + label(TOP_STAIR.x0 + 5, 22.2, 'Down', 'cp-label cp-small') + label(82, 22.2, 'Hall', 'cp-label cp-small') + label(98, 12, 'Crown Room');
+      + rect({ x0: CROWN.x0 + 13, x1: CROWN.x0 + 14.6, z0: 16.2, z1: 17.8 }, 'cp-throne')
+      + label(TOP_STAIR.x0 + 5, 22.2, 'Down', 'cp-label cp-small') + label(TOP_HALL.x0 + 18, 22.2, 'Hall', 'cp-label cp-small') + label(CROWN.x0 + 8, 12, 'Crown Room');
   }
   const you = here ? `<g transform="translate(${here.x} ${y(here.z)})"><circle r="${small ? 2 : 1.1}" class="cp-you"/>${small ? '' : '<text y="-1.8" class="cp-you-label" text-anchor="middle">You</text>'}</g>` : '';
   return `<svg viewBox="${x0 - 1} ${-1} ${x1 - x0 + 2} ${top - bottom + 2}" class="cp-svg" role="img" aria-label="${FLOORS[floor]} of the castle">${body}${you}</svg>`;

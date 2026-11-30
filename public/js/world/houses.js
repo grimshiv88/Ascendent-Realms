@@ -429,10 +429,13 @@ export function buildHouse({ w, d, floors = 2, wall = '#efe6d2', roof = '#b5532e
     // long banners down the front, either side of the door, each with a gold stripe and point
     for (const bx of [-1, 1].map((k) => k * Math.min(w / 2 - 1.2, doorW ? dw / 2 + 1.7 : 3.4))) {
       const bh = Math.max(3, FH * floors - 2.2), by = PL + FH * floors - 0.7 - bh / 2;
-      box(FF, 1.1, bh, 0.05, mat('plain', accent), bx, by, 0.12);
-      box(FF, 0.16, bh, 0.06, mat('plain', '#d8b040'), bx, by, 0.13);
-      box(FF, 0.78, 0.78, 0.05, mat('plain', accent), bx, by - bh / 2, 0.12, [0, 0, Math.PI / 4]);
-      box(FF, 1.4, 0.08, 0.08, mat('plain', '#2a2622'), bx, by + bh / 2 + 0.05, 0.16);
+      // (they hang clear of the upper floors, which jut out over the ground floor on a thick beam:
+      // hung flat on the ground floor's wall, the beam and its brackets came through the cloth)
+      const bz = (floors > 1 ? jetty + 0.06 : 0) + 0.12;
+      box(FF, 1.1, bh, 0.05, mat('plain', accent), bx, by, bz);
+      box(FF, 0.16, bh, 0.06, mat('plain', '#d8b040'), bx, by, bz + 0.01);
+      box(FF, 0.78, 0.78, 0.05, mat('plain', accent), bx, by - bh / 2, bz, [0, 0, Math.PI / 4]);
+      box(FF, 1.4, 0.08, 0.08, mat('plain', '#2a2622'), bx, by + bh / 2 + 0.05, bz + 0.04);
     }
   } else if (style === 'academy' || style === 'manor') {
     // a porch of pale columns under a triangular pediment, in front of the door (a manor's too)
