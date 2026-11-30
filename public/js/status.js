@@ -17,6 +17,7 @@ import { socialClass, SOCIAL_NAME, PERKS } from './data/standing.mjs';
 const socialText = (c) => { const t = c.social || socialClass(c).tier, p = PERKS[t]; return `${SOCIAL_NAME[t]}${p.shop ? ` <small>(${p.shop}% off in shops, +${p.exp}% EXP)</small>` : ''}`; };
 import { PRIVACY, privacyOf, PARTY_INVITES, partyInvitesOf, SHARE_LOCATION, shareLocationOf } from './data/social.mjs';
 import { gameTime, clockText } from './data/clock.mjs';
+import { SHOW_SECONDS } from './syswin.js';
 import { HERE, KINDS } from './data/weather.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
@@ -454,6 +455,7 @@ export function renderControls(keys = {}) {
 }
 
 // Player settings, kept in this browser
+const sysSeconds = (settings) => Math.max(SHOW_SECONDS.min, Math.min(SHOW_SECONDS.max, Number(settings.sysWinSec) || SHOW_SECONDS.start));
 export function renderSettings(el, settings, accounts = null, cloud = false, passwordMsg = '', keys = {}) {
   el.innerHTML = `
     <div class="status-window settings-window" role="dialog" aria-label="Settings">
@@ -481,6 +483,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
         <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
+      </div>
+      <h3 class="bag-sub">Messages</h3>
+      <div class="feel-table">
+        <label class="feel-row"><span class="ctl-name"><b>Blue system windows</b><small>How long a level up, upgrade, new title or hidden quest window stays on screen. Tap one to close it sooner.</small></span>
+          <input type="range" min="${SHOW_SECONDS.min}" max="${SHOW_SECONDS.max}" step="1" value="${sysSeconds(settings)}" data-syswin-time aria-label="Blue system windows, seconds"><output data-syswin-out>${sysSeconds(settings)} s</output></label>
       </div>
       <h3 class="bag-sub">Camera, mouse and sensitivity</h3>
       <p class="bag-hint">The camera, the mouse, how fast they turn, invert and field of view are in Controls → Sensitivity.</p>

@@ -328,8 +328,8 @@ async function saveProgress(accountId, p) {
       && int(v.x, -1e6, 1e6) !== null && int(v.z, -1e6, 1e6) !== null && VILLAGE_RACES.includes(v.race)
       && Array.isArray(v.folk) && v.folk.length <= 16 && v.folk.every((f) => Array.isArray(f) && int(f[0], 0, 3) !== null && int(f[1], 1, 499) !== null)
       && Array.isArray(v.dead) && v.dead.every((i) => int(i, 0, 15) !== null))
-      .map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, size: ['small', 'village', 'big'].includes(v.size) ? v.size : 'village', folk: v.folk.map(([a, b]) => [a, b]), dead: [...new Set(v.dead)], looted: false })),
-    due: (Array.isArray(vv.due) ? vv.due.slice(0, 8) : []).filter((t) => int(t, 0, 1e15) !== null),
+      .map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, size: ['small', 'village', 'big'].includes(v.size) ? v.size : 'village', folk: v.folk.map(([a, b]) => [a, b]), dead: [...new Set(v.dead)], looted: false,
+        ruined: int(v.ruined, 1, 1e15) !== null ? v.ruined : null, fell: int(v.fell, 1, 1e15) !== null ? v.fell : null })), // (in ruins until; when the last of its folk fell)
   };
   // a Potion-Maker hired by a Businessman, and the potions brewing
   const pm = p.potionMaker;
@@ -420,8 +420,8 @@ async function saveProgress(accountId, p) {
   const skillBar = (Array.isArray(p.skillBar) ? p.skillBar.slice(0, 6) : [])
     .filter((b) => SKILLS[b?.id] && (b.key === null || (typeof b.key === 'string' && /^[A-Za-z0-9]{1,20}$/.test(b.key))))
     .map((b) => ({ id: b.id, key: b.key }));
-  // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique' or 'mythic')
-  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || !!SKILLS[id]);
+  // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique', 'mythic' or 'beast')
+  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || id === 'beast' || !!SKILLS[id]);
   const barLook = { order: [...new Set(Array.isArray(p.barLook?.order) ? p.barLook.order.slice(0, 40).filter(barId) : [])], hide: [...new Set(Array.isArray(p.barLook?.hide) ? p.barLook.hide.slice(0, 40).filter(barId) : [])] };
   // the item hotbar's quick slots and the one in hand (data/hotbar.mjs)
   const hotbar = H.cleanHotbar(p.hotbar), hotPick = H.cleanHotPick(p.hotPick);
