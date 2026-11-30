@@ -9,6 +9,7 @@
 // Sizes are in data/citylayout.mjs (CASTLE_PLAN), in the castle's own space: x across, z towards
 // the plaza, y up from the hill, turned by `rot` round the castle's spot.
 import * as THREE from 'three';
+import { onLayer } from './depthlayer.js';
 import { heightAt } from '../data/world-layout.mjs';
 import { CASTLE_PLAN } from '../data/citylayout.mjs';
 import { textTexture } from './spawn.js';
@@ -201,8 +202,8 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   // ---------- the red carpet, from the gate up the stairs to the doors ----------
   // laid `top` high from z0 to z1 (over a step: down its front as well), with a gold edge
   const carpet = (z0, z1, top, y0 = 0) => {
-    put(new THREE.BoxGeometry(3.4, top - y0 + 0.03, z1 - z0), carpetMat, 0, (top + y0) / 2 + 0.015, (z0 + z1) / 2 + 0.03);
-    for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.16, top - y0 + 0.04, z1 - z0), goldMat, sx * 1.62, (top + y0) / 2 + 0.02, (z0 + z1) / 2 + 0.035);
+    put(new THREE.BoxGeometry(3.4, top - y0 + 0.03, z1 - z0), onLayer(carpetMat, 2), 0, (top + y0) / 2 + 0.015, (z0 + z1) / 2 + 0.03);
+    for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.16, top - y0 + 0.04, z1 - z0), onLayer(goldMat, 3), sx * 1.62, (top + y0) / 2 + 0.02, (z0 + z1) / 2 + 0.035);
   };
   carpet(FRONT + 0.1, B.z1, P, P - 0.1);
 

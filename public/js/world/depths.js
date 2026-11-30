@@ -5,6 +5,7 @@
 // A floor of the Tower of Ascent (data/ascent.mjs) is built here too: a maze of straight-walled
 // passages with no ore or nests, and a Rising Gate that takes you up to the next floor.
 import * as THREE from 'three';
+import { setLayer } from './depthlayer.js';
 import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
 import { caveLayout, THEMES, pickOre, pickVein, caveOres, strongCave, greatCave, GREAT, ORICHALCUM_CHANCE, CHASM_DEPTH, TRAPS } from '../data/depths.mjs';
@@ -159,7 +160,7 @@ export function buildDepths(cave) {
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, ceiling, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: '#fff2c8', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
   shaft.position.set(exit.x, L.entry.y + ceiling / 2, exit.z);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 24), new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.6 }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 24), setLayer(new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.6 }), 2));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(exit.x, L.entry.y + 0.08, exit.z);
   const daylight = new GlowLight('#ffe8b0', 6, 10, 1.6);
@@ -271,7 +272,7 @@ export function buildDepths(cave) {
   let gate = null;
   if (cave.tower) {
     const x = last.x + (last.boss ? Math.sin(back) * 5 : 0), z = last.z + (last.boss ? Math.cos(back) * 5 : 0), y = sampleAt(x, z, tmp).h;
-    const ringMat = new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const ringMat = setLayer(new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 2);
     const gateRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.7, 32), ringMat);
     gateRing.rotation.x = -Math.PI / 2;
     gateRing.position.set(x, y + 0.1, z);

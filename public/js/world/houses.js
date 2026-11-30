@@ -4,6 +4,7 @@
 // the door. Each house is built from a seed, so the houses in a row all differ a little but a
 // house always looks the same. The front faces +z; the middle of the ground floor is (0, 0, 0).
 import * as THREE from 'three';
+import { onLayer, flatPlane, flatDisc } from './depthlayer.js';
 
 // ---------- textures, drawn in code ----------
 
@@ -614,10 +615,11 @@ export function buildShack({ w, d, seed = 1, doorX = 0, size = 1 }) {
 }
 
 // any flat geometry (a strip of road, a ring) paved in cobbles of this colour, layered like paved()
+// (drawn on its layer too, so it never flickers with the ground or a lower layer: depthlayer.js)
 export function pavedGeometry(geo, color, layer = 0) {
   project(geo, TEX_SIZE.cobble);
   geo.translate(0, layer * LAYER_LIFT, 0);
-  const m = new THREE.Mesh(geo, mat('cobble', color));
+  const m = new THREE.Mesh(geo, onLayer(mat('cobble', color), Math.max(1, layer)));
   m.receiveShadow = true;
   return m;
 }
@@ -636,9 +638,7 @@ export const LAYER_LIFT = 0.006;
 
 // a flat paved street or square of w × d (x, z), lying on y = 0 (lifted by its layer), in cobbles of this colour.
 export function paved(w, d, color, round = false, layer = 0) {
-  const geo = round ? new THREE.CircleGeometry(w, 64) : new THREE.PlaneGeometry(w, d);
-  geo.rotateX(-Math.PI / 2);
-  return pavedGeometry(geo, color, layer);
+  return pavedGeometry(round ? flatDisc(w, 64) : flatPlane(w, d), color, layer);
 }
 
 // A square stone tower with an open belfry and a steep pointed roof, its foot at (0, 0, 0)

@@ -1,5 +1,6 @@
 // A portal stone: a ring of standing stones around a swirling disc of light, raised on a round dais
 import * as THREE from 'three';
+import { setLayer } from './depthlayer.js';
 import { GlowLight } from './lightpool.js';
 import { heightAt } from '../data/world-layout.mjs';
 import { PORTAL_HALL } from '../data/portals.mjs';
@@ -68,7 +69,7 @@ export function buildPortal(p) {
   }
   // a swirling pool of light on the dais, and a column of light rising from it
   swirl ||= swirlTexture();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: swirl, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), setLayer(new THREE.MeshBasicMaterial({ map: swirl, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 3));
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 0.18;
   group.add(disc);

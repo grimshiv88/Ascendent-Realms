@@ -3,6 +3,7 @@
 // the building: the Main Guild Hall has a counter, tables and chairs, and stairs up to meeting
 // rooms; a smithy has its anvil and forge; the potion shop its shelves of bottles; and so on.
 import * as THREE from 'three';
+import { onLayer, flatPlane } from './depthlayer.js';
 import { GlowLight } from './lightpool.js';
 import { DEPTHS_X } from '../data/world-layout.mjs';
 import { MEETING_ROOMS, GUILD_ROOMS } from '../data/interiors.mjs';
@@ -128,8 +129,7 @@ export function buildInterior(shop) {
     g.add(words);
   }
   function floor(x0, x1, z0, z1, y, m = floorMat) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m);
-    f.rotation.x = -Math.PI / 2;
+    const f = new THREE.Mesh(flatPlane(x1 - x0, z1 - z0), onLayer(m, 1)); // (over the room's base: depthlayer.js)
     f.position.set((x0 + x1) / 2, y + 0.01, (z0 + z1) / 2);
     f.receiveShadow = true;
     into.add(f);
