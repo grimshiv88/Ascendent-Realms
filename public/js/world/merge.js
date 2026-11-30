@@ -50,7 +50,10 @@ export function* mergeStillSteps(group, { cell = 0 } = {}) {
       const g = m.geometry;
       if (!g.boundingSphere) g.computeBoundingSphere();
       tmp.copy(g.boundingSphere.center).applyMatrix4(at);
-      key = `${Math.floor(tmp.x / cell)},${Math.floor(tmp.z / cell)}`;
+      // (small details in squares a third the size: they are only drawn close by, and a whole
+      // 120 m square of window frames, some 100,000 triangles, used to be drawn for one near corner)
+      const c = det ? cell / 3 : cell;
+      key = `${Math.floor(tmp.x / c)},${Math.floor(tmp.z / c)}`;
     }
     const look = sharedLook(m.material);
     const k = `${look.mat.uuid}|${key}|${det ? 1 : 0}`;

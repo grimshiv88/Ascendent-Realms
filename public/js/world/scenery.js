@@ -162,6 +162,19 @@ export function breakNeeds(kind) {
 }
 const ROCK_TINT = { heart: '#86817a', peaks: '#4a4440', warrens: '#a87a52', fae: '#8a9a90', mire: '#5e5a4a', frost: '#9aa0a8', sun: '#c09a68' };
 let NEAR_TREES = 110; // metres: trees closer than this are drawn in full and cast shadows
+// The sun's shadows only fall within 45 m of you, yet every tree of every patch that reached into
+// that square was drawn into them in full, leaf by leaf: in a wood, some 900,000 triangles a frame,
+// a third of everything drawn. For the shadow pass alone (treeShadowPass, called by the world round
+// it) the close trees wear their lighter build, and only the trees within TREE_SHADE cast at all.
+const TREE_SHADE = 60;
+const shaded = new Set(); // the tree meshes that cast: userData.shadeGeo (the close ones) or userData.shade (how many of the rest)
+export function treeShadowPass(on) {
+  for (const m of shaded) {
+    const u = m.userData;
+    if (u.shadeGeo) m.geometry = on ? u.shadeGeo : u.fullGeo;
+    else if (on) { u.drawn = m.count; m.count = Math.min(m.count, u.shade); } else m.count = u.drawn ?? m.count;
+  }
+}
 let grassDensity = 1;
 // how far full trees reach and how thick the grass is (from the graphics quality)
 export function setSceneryQuality(q) {
@@ -391,6 +404,9 @@ export function scenery() {
         };
         hi = copy(treeGeos(tall)[shaped]);
         mid = copy(midGeos(tall)[shaped]);
+        hi.userData.fullGeo = hi.geometry; hi.userData.shadeGeo = mid.geometry;
+        mid.userData.shade = 0;
+        shaded.add(hi); shaded.add(mid);
       }
       const lo = low[kind] && new THREE.InstancedMesh((tall && low[`${kind}t`]) || low[kind], mats[kind] || plain, list.length);
       if (lo) {
@@ -407,12 +423,21 @@ export function scenery() {
     function shareOut(P, x, z, full) {
       const src = P.mesh.instanceMatrix.array, col = P.mesh.instanceColor.array;
       let nh = 0, nm = 0;
-      P.list.forEach((p, i) => {
-        const near = (p.x - x) ** 2 + (p.z - z) ** 2 < full * full, m = near ? P.hi : P.mid, j = near ? nh++ : nm++;
+      const put = (m, j, i) => {
         m.instanceMatrix.array.set(src.subarray(i * 16, i * 16 + 16), j * 16);
         m.instanceColor.array.set(col.subarray(i * 3, i * 3 + 3), j * 3);
+      };
+      // (in the lighter mesh, the trees near enough to cast a shadow come first: see treeShadowPass)
+      const beyond = [];
+      P.list.forEach((p, i) => {
+        const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (d2 < full * full) put(P.hi, nh++, i);
+        else if (d2 < TREE_SHADE * TREE_SHADE) put(P.mid, nm++, i);
+        else beyond.push(i);
       });
-      for (const [m, n] of [[P.hi, nh], [P.mid, nm]]) { m.count = n; m.visible = n > 0; m.castShadow = true; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+      P.mid.userData.shade = nm;
+      for (const i of beyond) put(P.mid, nm++, i);
+      for (const [m, n] of [[P.hi, nh], [P.mid, nm]]) { m.count = n; m.visible = n > 0; m.castShadow = m === P.hi || P.mid.userData.shade > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
       P.at = { x, z, full, v: P.mesh.instanceMatrix.version };
     }
     return {
@@ -468,7 +493,7 @@ export function scenery() {
         }
         return gone;
       },
-      dispose() { for (const m of meshes) m.dispose(); },
+      dispose() { for (const m of meshes) { shaded.delete(m); m.dispose(); } },
     };
   }
 
