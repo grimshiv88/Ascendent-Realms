@@ -1345,7 +1345,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
   let riftGuild = null; // (your guild's id: a Gate a guild bought lets in only its members)
   const rifts = createRifts({
-    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
+    scene, say, getPos: () => (depth ? depth.back : inside ? inside.back : pos), inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
     onEnter(g) {
       // (you come back out a few steps in front of it, facing away)
       const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
