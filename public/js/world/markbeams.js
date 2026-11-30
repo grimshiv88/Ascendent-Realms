@@ -51,9 +51,12 @@ export function createMarkBeams(scene, hidden = () => false, me = () => null) {
     const at = surfaceAt(m.x, m.z);
     group.position.set(m.x, (Number.isFinite(at) ? at : 0) - 2, m.z);
     const glow = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-    const core = new THREE.MeshBasicMaterial({ color: colour.clone().lerp(new THREE.Color('#ffffff'), 0.2), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    // (the core is laid on, not added to the light behind it: added light vanishes against pale fog,
+    // mist or snow, and the mark could not be found in bad weather)
+    const core = new THREE.MeshBasicMaterial({ color: colour.clone().lerp(new THREE.Color('#ffffff'), 0.2), transparent: true, opacity: 0.55, depthWrite: false, fog: false, side: THREE.DoubleSide });
     const outer = new THREE.Mesh(geo, glow), inner = new THREE.Mesh(geo, core);
     outer.frustumCulled = inner.frustumCulled = false;
+    outer.renderOrder = inner.renderOrder = 8; // (after the weather's rain, snow and fog sheets)
     const sprite = labelSprite(m.name || 'Marked place', `#${colour.getHexString()}`);
     group.add(outer, inner, sprite);
     // every frame: wider the further you are (so it stays a few pixels wide), softly pulsing
@@ -66,7 +69,7 @@ export function createMarkBeams(scene, hidden = () => false, me = () => null) {
       inner.scale.set(w * 0.35, HEIGHT, w * 0.35);
       // (faded out rather than hidden, so this keeps running and brings it back)
       glow.opacity = far ? 0 : 0.3 + Math.sin(t * 2) * 0.06;
-      core.opacity = far ? 0 : 0.4 + Math.sin(t * 2 + 1) * 0.1;
+      core.opacity = far ? 0 : 0.6 + Math.sin(t * 2 + 1) * 0.1;
       // the label: a steady size on screen, a little way up the beam
       sprite.visible = !far;
       if (far) return;
