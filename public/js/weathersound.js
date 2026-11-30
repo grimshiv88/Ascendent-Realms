@@ -1,5 +1,5 @@
 // The weather's sounds: rain, wind, blowing sand, a tornado's roar, thunder, a rockslide's rumble,
-// a tree creaking and coming down. Sound effects only (the game has no music). Nothing is
+// a tree creaking and coming down, an axe in wood. Sound effects only (the game has no music). Nothing is
 // downloaded: each sound is made here from hiss shaped by filters, so it costs no loading time.
 //
 // They are on unless the player turns them off (Settings → Sound).
@@ -114,18 +114,24 @@ export function buildWeatherSound(ctx, dest = ctx.destination) {
       rush.frequency.exponentialRampToValueAtTime(2600, at + secs);
       burst(at + lean, [[(secs - lean) * 0.5, 0.12], [secs - lean, 0.55], [secs - lean + 0.25, 0]], rush);
     },
-    // ...and hitting the ground
-    crash() {
+    // ...and hitting the ground (`loud` 0.5: a trunk breaking up under the axe)
+    crash(loud = 1) {
       const at = ctx.currentTime;
-      burst(at, [[0.01, 0.9], [0.25, 0.3], [0.8, 0]], filter('lowpass', 800));
-      tone(at, 'sine', 70, 38, 0.35, 0.8);
-      for (let i = 0; i < 8; i++) { const t = 0.05 + Math.random() * 0.7; burst(at + t, [[0.003, 0.4 * (1 - t)], [0.05, 0]], filter('bandpass', 1500 + Math.random() * 2000, 3)); } // (branches breaking)
+      burst(at, [[0.01, 0.9 * loud], [0.25, 0.3 * loud], [0.8, 0]], filter('lowpass', 800));
+      tone(at, 'sine', 70, 38, 0.35, 0.8 * loud);
+      for (let i = 0; i < 8; i++) { const t = 0.05 + Math.random() * 0.7; burst(at + t, [[0.003, 0.4 * (1 - t) * loud], [0.05, 0]], filter('bandpass', 1500 + Math.random() * 2000, 3)); } // (branches breaking)
+    },
+    // an axe biting into wood: a hard knock and a dull thud
+    chop() {
+      const at = ctx.currentTime;
+      burst(at, [[0.002, 0.7], [0.06, 0]], filter('bandpass', 1900, 2));
+      tone(at, 'triangle', 190, 120, 0.12, 0.45, filter('lowpass', 700));
     },
     squelch() { const at = ctx.currentTime, f = filter('bandpass', 330, 6); f.frequency.exponentialRampToValueAtTime(110, at + 0.3); burst(at, [[0.03, 3.5], [0.3, 0]], f); },
   };
 }
 
-const QUIET = Object.fromEntries(['set', 'thunder', 'crackle', 'rumble', 'creak', 'crash', 'squelch'].map((k) => [k, () => {}]));
+const QUIET = Object.fromEntries(['set', 'thunder', 'crackle', 'rumble', 'creak', 'crash', 'chop', 'squelch'].map((k) => [k, () => {}]));
 
 // The game's own: silent until turned on, and (as browsers insist) until the player has touched
 // the page once.

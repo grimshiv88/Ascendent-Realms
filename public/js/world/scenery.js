@@ -186,6 +186,15 @@ function rng(seed) {
   };
 }
 
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// how far out from its middle a tree stands on the ground: its roots, or a little past its trunk
+function footSpread(geo) {
+  const f = geo.userData.solid;
+  if (!f) return 0.3;
+  geo.userData.spread ??= f.roots.reduce((m, [x, z, r]) => Math.max(m, Math.hypot(x, z) + r * 0.5), f.trunk * 1.3);
+  return geo.userData.spread;
+}
+
 export const spotKey = (kind, x, z) => `${kind}:${Math.round(x * 10)},${Math.round(z * 10)}`;
 
 // Hide one instance (a broken bush or tree)
@@ -297,7 +306,12 @@ export function scenery() {
       const mesh = new THREE.InstancedMesh(geos[kind] || treeGeos(tall)[shaped], mats[kind] || plain, list.length);
       list.forEach((p, i) => {
         const sc = kind === 'rock' ? 0.3 + rand() * rand() * 3 : (0.7 + rand() * 0.6) * (1 + (p.big || 0) * (kind === 'great' ? 0.6 : 1.8));
-        dummy.position.set(p.x, p.y - (kind === 'rock' ? sc * 0.3 : 0.1), p.z);
+        // a tree on a slope goes down to the lowest ground under its trunk and roots, so no side of
+        // it floats (the uphill side runs on into the slope)
+        const spread = TREES.has(kind) ? footSpread(mesh.geometry) * sc : 0;
+        let low = p.y;
+        if (spread) for (const [dx, dz] of AROUND) low = Math.min(low, surfaceAt(p.x + dx * spread, p.z + dz * spread));
+        dummy.position.set(p.x, low - (kind === 'rock' ? sc * 0.3 : 0.1), p.z);
         dummy.rotation.set(kind === 'rock' ? rand() * 3 : 0, rand() * Math.PI * 2, kind === 'rock' ? rand() * 3 : 0);
         dummy.scale.set(sc * (kind === 'rock' ? 0.8 + rand() * 0.6 : 1), sc * (kind === 'rock' ? 0.6 : 0.85 + rand() * 0.3), sc);
         // a tree is solid as grown (trees.js footing): its trunk, and its stilt or buttress roots, which
