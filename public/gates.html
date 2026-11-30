@@ -31,11 +31,12 @@ const hemi = new THREE.HemisphereLight('#fff', '#000', 1), sun = new THREE.Direc
 sun.position.set(30, 60, 20); sun.castShadow = true; scene.add(hemi, sun);
 if (q.get('dark')) { hemi.intensity = 0.03; scene.fog = new THREE.FogExp2('#000', 0.05); scene.background = new THREE.Color('#000'); r.toneMappingExposure = 1.1; }
 else { hemi.intensity = W.hemi; hemi.color.set(W.light); hemi.groundColor.set(W.ground); sun.intensity = W.sun || 0; scene.fog = new THREE.FogExp2(W.fog, W.fogD); scene.background = new THREE.Color(W.sky); }
-// standing at the edge of the chamber, looking across it
-const dx = c.x - e.x, dz = c.z - e.z, d = Math.hypot(dx, dz) || 1;
-const sx = -dx / d * (c.r * 0.9), sz = -dz / d * (c.r * 0.9);
+// standing at the back of the chamber, looking across it and on down the way to the next one
+const nx = L.chambers[Number(q.get('room') ?? 1) + 1] || c;
+const dx = (nx === c ? c.x - e.x : nx.x - c.x), dz = (nx === c ? c.z - e.z : nx.z - c.z), d = Math.hypot(dx, dz) || 1;
+const sx = -dx / d * (c.r * 0.8), sz = -dz / d * (c.r * 0.8);
 cam.position.set(sx, b.floorAt(c.x + sx, c.z + sz) + 2.2, sz);
-cam.lookAt(0, c.y + 1.5, 0);
+cam.lookAt(dx / d * 30, c.y + 1.5, dz / d * 30);
 r.render(scene, cam); r.render(scene, cam);
 window.__done = true;
 </script></body></html>
