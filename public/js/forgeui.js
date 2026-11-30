@@ -4,9 +4,12 @@
 // for fine work, strong hits to move a lot; back in the fire when it cools; quench it; then bring
 // it to keen on the wheel (dip it before it scorches) and strop off the burr.
 // Drawn on one small 2D canvas, and only while the window is open.
+import { keyIs, codeFor, keyName } from './data/controls.mjs';
 import { SEGMENTS, COLD, FREE_HEATS, newForging, cool, strike, reheat, quench, quenchZone, BATHS, MAKES, grind, rest, dip, strop, keenBand, finishEdge, score, sliceRight, qualityName, INLAYS, NAME_MAX } from './data/forging.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// a key as shown on a forge button (nothing when the action has no key)
+const kbd = (id) => (codeFor(id) ? `<kbd>${esc(keyName(codeFor(id)))}</kbd>` : '');
 // the colour of the metal at each heat, coldest first
 const HEAT_COLORS = [[0, [74, 74, 84]], [0.3, [150, 44, 26]], [0.5, [226, 92, 30]], [0.75, [255, 172, 64]], [1, [255, 240, 176]]];
 function heatColor(h, dim = 1) {
@@ -36,21 +39,21 @@ export function playForge(job, onDone = () => {}) {
     <canvas></canvas>
     <div class="forge-controls" data-design${designs ? '' : ' hidden'}>
       ${MAKES.map((m) => `<button type="button" class="forge-btn${m.w ? '' : ' on'}" data-make="${m.w}"><b>${m.name}</b><small>${m.text}</small></button>`).join('')}
-      <button type="button" class="forge-btn gold" data-start><b>Onto the anvil</b><small><kbd>Enter</kbd></small></button>
+      <button type="button" class="forge-btn gold" data-start><b>Onto the anvil</b><small>${kbd('fa_go')}</small></button>
     </div>
     <div class="forge-controls" data-hammer${designs ? ' hidden' : ''}>
-      <button type="button" class="forge-btn on" data-hit="light"><b>Light hit</b><small>fine work · <kbd>1</kbd></small></button>
-      <button type="button" class="forge-btn" data-hit="strong"><b>Strong hit</b><small>moves a lot · <kbd>2</kbd></small></button>
+      <button type="button" class="forge-btn on" data-hit="light"><b>Light hit</b><small>fine work · ${kbd('fa_light')}</small></button>
+      <button type="button" class="forge-btn" data-hit="strong"><b>Strong hit</b><small>moves a lot · ${kbd('fa_strong')}</small></button>
       <button type="button" class="forge-btn" data-reheat><b>Back in the fire</b><small data-heats></small></button>
-      <button type="button" class="forge-btn gold" data-quench="water"><b>Water quench</b><small>best temper, hard to time · <kbd>Q</kbd></small></button>
-      <button type="button" class="forge-btn gold" data-quench="oil"><b>Oil quench</b><small>gentler, easier · <kbd>E</kbd></small></button>
+      <button type="button" class="forge-btn gold" data-quench="water"><b>Water quench</b><small>best temper, hard to time · ${kbd('fa_water')}</small></button>
+      <button type="button" class="forge-btn gold" data-quench="oil"><b>Oil quench</b><small>gentler, easier · ${kbd('fa_oil')}</small></button>
     </div>
     <div class="forge-controls" data-wheel hidden>
-      <button type="button" class="forge-btn" data-grind="light"><b>Grind</b><small>hold · <kbd>Space</kbd></small></button>
-      <button type="button" class="forge-btn" data-grind="heavy"><b>Heavy grind</b><small>hold · <kbd>Shift</kbd> <kbd>Space</kbd></small></button>
-      <button type="button" class="forge-btn" data-dip><b>Dip</b><small>cool it · <kbd>F</kbd></small></button>
-      <button type="button" class="forge-btn" data-strop><b>Strop</b><small>off with the burr · <kbd>Q</kbd></small></button>
-      <button type="button" class="forge-btn gold" data-finish><b>Finish</b><small><kbd>Enter</kbd></small></button>
+      <button type="button" class="forge-btn" data-grind="light"><b>Grind</b><small>hold · ${kbd('fg_grind')}</small></button>
+      <button type="button" class="forge-btn" data-grind="heavy"><b>Heavy grind</b><small>hold · ${codeFor('fg_heavy') ? kbd('fg_heavy') : `<kbd>Shift</kbd> ${kbd('fg_grind')}`}</small></button>
+      <button type="button" class="forge-btn" data-dip><b>Dip</b><small>cool it · ${kbd('fg_dip')}</small></button>
+      <button type="button" class="forge-btn" data-strop><b>Strop</b><small>off with the burr · ${kbd('fg_strop')}</small></button>
+      <button type="button" class="forge-btn gold" data-finish><b>Finish</b><small>${kbd('fg_finish')}</small></button>
     </div>
     <p class="forge-tip" role="status"></p>
   </div>`;
@@ -69,13 +72,13 @@ export function playForge(job, onDone = () => {}) {
     hammer: 'Strike the metal where it stands outside the gold outline. Too thin can\'t be mended, so finish with light hits.',
     cold: 'The metal has gone cold: it will crack. Put it back in the fire.',
     fire: 'Heating…',
-    quench: 'Plunge it when the needle is in the bright band (click, or Space).',
+    quench: `Plunge it when the needle is in the bright band (click${codeFor('fa_hit') ? `, or ${keyName(codeFor('fa_hit'))}` : ''}).`,
     grind: 'Hold Grind to bring it up to the gold mark, and no further. Dip it before it scorches, then strop off the burr.',
     hot: 'It is nearly scorching: dip it!',
   };
   function labels() {
     const left = FREE_HEATS - f.heats;
-    heatsLabel.innerHTML = `${left > 0 ? `${left} free` : 'burns metal'} · <kbd>R</kbd>`;
+    heatsLabel.innerHTML = `${left > 0 ? `${left} free` : 'burns metal'}${codeFor('fa_fire') ? ` · ${kbd('fa_fire')}` : ''}`;
     for (const b of el.querySelectorAll('[data-hit]')) b.classList.toggle('on', b.dataset.hit === mode);
     for (const b of el.querySelectorAll('[data-hammer] .forge-btn')) b.disabled = phase !== 'hammer';
   }
@@ -415,19 +418,21 @@ export function playForge(job, onDone = () => {}) {
     e.stopPropagation();
     // typing a name: the keys are letters, and Enter takes the piece
     if (e.target.matches?.('input')) { if (e.type === 'keydown' && e.code === 'Enter') { e.preventDefault(); take(); } return; }
+    // (its keys: Controls → Forging)
     if (phase === 'grind') {
-      if (e.code === 'Space') { e.preventDefault(); grinding = e.type === 'keydown' ? (e.shiftKey ? 'heavy' : 'light') : null; }
-      else if (e.type === 'keydown' && !e.repeat) { if (e.code === 'KeyF') wheel('dip'); else if (e.code === 'KeyQ') wheel('strop'); else if (e.code === 'Enter') { e.preventDefault(); finish(); } }
+      if (keyIs(e.code, 'fg_heavy') || keyIs(e.code, 'fg_grind')) { e.preventDefault(); grinding = e.type === 'keydown' ? (keyIs(e.code, 'fg_heavy') || e.shiftKey ? 'heavy' : 'light') : null; }
+      else if (e.type === 'keydown' && !e.repeat) { if (keyIs(e.code, 'fg_dip')) wheel('dip'); else if (keyIs(e.code, 'fg_strop')) wheel('strop'); else if (keyIs(e.code, 'fg_finish')) { e.preventDefault(); finish(); } }
       return;
     }
     if (e.type !== 'keydown' || e.repeat) return;
-    if (e.code === 'Digit1') { mode = 'light'; labels(); }
-    else if (e.code === 'Digit2') { mode = 'strong'; labels(); }
-    else if (e.code === 'KeyR') toFire();
-    else if (e.code === 'KeyQ') toQuench('water');
-    else if (e.code === 'KeyE') toQuench('oil');
-    else if (e.code === 'Space') { e.preventDefault(); if (phase === 'quench') plunge(); else hit(hover); }
-    else if (e.code === 'Enter') { e.preventDefault(); if (phase === 'done') take(); else start(); }
+    const is = (id) => keyIs(e.code, id);
+    if (is('fa_light')) { mode = 'light'; labels(); }
+    else if (is('fa_strong')) { mode = 'strong'; labels(); }
+    else if (is('fa_fire')) toFire();
+    else if (is('fa_water')) toQuench('water');
+    else if (is('fa_oil')) toQuench('oil');
+    else if (is('fa_hit')) { e.preventDefault(); if (phase === 'quench') plunge(); else hit(hover); }
+    else if (is('fa_go')) { e.preventDefault(); if (phase === 'done') take(); else start(); }
   }
   for (const type of ['keydown', 'keyup']) window.addEventListener(type, keys, true);
   window.addEventListener('resize', resize);

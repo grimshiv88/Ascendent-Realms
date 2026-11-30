@@ -10,6 +10,7 @@ import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
+import { CAM_GAP, fitCam, roomAlong } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -35,7 +36,8 @@ import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLA
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
 import { tickWind } from './trees.js';
-import { codeFor, actionFor, keyName, isHeld, mouseCode, keyIs } from '../data/controls.mjs';
+import { codeFor, actionFor, keyName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
+const ANY_PART = () => true; // (every Use part: the on-screen prompt, and taps)
 import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
@@ -838,7 +840,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pitch = view?.pitch ?? 0.32;
   let dist = view?.dist ?? THREE.MathUtils.clamp(bodyH * 2.6 + 2, 3, 16);
   let camDist = dist;
-  const CAM_GAP = 0.35; // (how far the camera keeps off a wall, so the corners of the view don't go in)
   // 'free': you turn the camera yourself and move relative to it. 'follow': it stays behind your body.
   let cameraMode = view?.camera === 'follow' ? 'follow' : 'free';
   // Free camera while the mouse isn't captured (Free Move mouse, or a touch screen): as you walk,
@@ -1048,7 +1049,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function toggleSleep() {
     if (!game || dead) return;
     if (sleeping) { sleeping = false; say('You wake up', 'note'); return; }
-    if (!isSafe(pos.x, pos.z)) { say('Too dangerous to sleep here. Pitch a tent (P), find a fire, or place a torch (T)', 'hurt'); return; }
+    if (!isSafe(pos.x, pos.z)) { say('Too dangerous to sleep here. Pitch a tent ({key:tent}), find a fire, or place a torch ({key:torch})', 'hurt'); return; }
     sleeping = true;
     inTent = nearTent(pos.x, pos.z, TENT_IN + 1);
     if (inTent) { const tn = game.character.tent; pos.x = tn.x; pos.z = tn.z; }
@@ -1197,7 +1198,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
       else if (what === 'greet' && m.kind.beast.king) say(`${name}, ${m.kind.beast.title}, comes down from the stars to look at you: "Small one. I have watched your world turn since before your cities were stone. Go in peace, or strike, and learn what the sky can do."`, 'note');
       else if (what === 'land') say(`The ${name} lands with a crash and comes at you on foot! Watch its tail`, 'hurt');
-      else if (what === 'downed') say(`The ${name} sinks to the ground, worn out! Use a Dragon Bridle on it now (E beside it) to tame it, or finish it off`, 'exp');
+      else if (what === 'downed') say(`The ${name} sinks to the ground, worn out! Use a Dragon Bridle on it now ({key:use_animal} beside it) to tame it, or finish it off`, 'exp');
       else if (what === 'fed') beastFed(m);
       else if (what === 'recover') say(`The ${name} gets its breath back and takes to the sky again!`, 'hurt');
       else if (what === 'shake') {} // (said in tameBeast)
@@ -1794,7 +1795,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
     const warn = [];
     if (gap > 20) warn.push('Its monsters are far above your level!');
-    if (!holding && !lit) warn.push(game.count('torch') ? 'Dark below. Light a torch (T) to see far.' : 'Dark below, and you have no torch! The shop sells them.');
+    if (!holding && !lit) warn.push(game.count('torch') ? 'Dark below. Light a torch ({key:torch}) to see far.' : 'Dark below, and you have no torch! The shop sells them.');
     if (cave.dungeon) warn.push('Chasms to jump, traps in the floor, and secret rooms behind cracked walls.');
     warn.push(rift ? 'Beat its boss in the last hall to close the Gate before it breaks.' : 'Some tunnels are false routes that go deep and end in rock.');
     if (!rift && !boss) warn.push('Its boss is beaten for now: the chest waits open.');
@@ -1879,7 +1880,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
     }
     applyDark();
-    say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch (T) to see far.', 'note');
+    say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch ({key:torch}) to see far.', 'note');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
@@ -1966,19 +1967,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     void toHall;
   }
   // inside a building: the counter, a spot, your bed, a meeting room's door or a chair (see useHere)
-  function indoorUse() {
+  function indoorUse(ok = ANY_PART) {
     const b = inside.built;
-    if (sitting) return ['Stand up', standUp];
-    if (b.counter && Math.hypot(pos.x - b.counter.x, pos.z - b.counter.z) < 2.6 && Math.abs(pos.y - b.counter.y) < 1) {
+    if (sitting && ok('use_sit')) return ['Stand up', standUp, 'use_sit'];
+    if (ok('use_talk') && b.counter && Math.hypot(pos.x - b.counter.x, pos.z - b.counter.z) < 2.6 && Math.abs(pos.y - b.counter.y) < 1) {
       return [b.kind === 'academy' ? 'Talk at the counter' : `${inside.shop.name || 'The counter'}`, () => {
         if (inside.built.kind === 'academy') onEvent?.('academy', inside.shop.school);
         else onEvent?.(inside.shop.id === 'guild' ? 'guild' : inside.shop.id === 'castle' ? 'castle' : 'market', inside.shop.id);
-      }];
+      }, 'use_talk'];
     }
-    const spot = (b.spots || []).find((q) => Math.hypot(pos.x - q.x, pos.z - q.z) < q.r && Math.abs(pos.y - q.y) < 1);
-    if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal', recruit: 'Find a guild, or players for yours' }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id)];
+    const spot = ok('use_talk') && (b.spots || []).find((q) => Math.hypot(pos.x - q.x, pos.z - q.z) < q.r && Math.abs(pos.y - q.y) < 1);
+    if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal', recruit: 'Find a guild, or players for yours' }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id), 'use_talk'];
     // the bed in your room at the tavern: lie down and wake fully rested
-    const bed = (b.bedrooms || []).find((r) => Math.hypot(pos.x - r.bed.x, pos.z - r.bed.z) < 1.9 && pos.y > 2);
+    const bed = ok('use_sit') && (b.bedrooms || []).find((r) => Math.hypot(pos.x - r.bed.x, pos.z - r.bed.z) < 1.9 && pos.y > 2);
     if (bed) {
       return [game?.room()?.n === bed.n ? 'Sleep in your bed' : `Room ${bed.n}`, () => {
         if (game?.room()?.n !== bed.n) { say(`Room ${bed.n} isn't yours`, 'hurt'); return; }
@@ -1986,12 +1987,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         sleeping = true; inBed = bed.bed;
         say('You lie down in your bed and wake fully rested (move to get up)', 'exp');
         onEvent?.('slept-room');
-      }];
+      }, 'use_sit'];
     }
-    const door = b.rooms.find((r) => Math.hypot(pos.x - r.door.x, pos.z - r.door.z) < 2);
-    if (door) return ['Meeting room', () => onEvent?.('meeting-room', { id: door.id })];
-    const seat = b.seats.filter((q) => Math.abs(q.y - pos.y) < 1).sort((p, q) => Math.hypot(p.x - pos.x, p.z - pos.z) - Math.hypot(q.x - pos.x, q.z - pos.z))[0];
-    if (seat && Math.hypot(seat.x - pos.x, seat.z - pos.z) < 1.6) return ['Sit down', () => sitDown(seat)];
+    const door = ok('use_open') && b.rooms.find((r) => Math.hypot(pos.x - r.door.x, pos.z - r.door.z) < 2);
+    if (door) return ['Meeting room', () => onEvent?.('meeting-room', { id: door.id }), 'use_open'];
+    const seat = ok('use_sit') && b.seats.filter((q) => Math.abs(q.y - pos.y) < 1).sort((p, q) => Math.hypot(p.x - pos.x, p.z - pos.z) - Math.hypot(q.x - pos.x, q.z - pos.z))[0];
+    if (seat && Math.hypot(seat.x - pos.x, seat.z - pos.z) < 1.6) return ['Sit down', () => sitDown(seat), 'use_sit'];
     return null;
   }
   function useIndoors() {
@@ -2242,89 +2243,111 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function beastFed(m) {
     const name = m.kind.name.toLowerCase(), need = OFFER_FEEDS[m.kind.beast.shape] || OFFER_FEEDS.dragon;
-    if (m.trust < need) { say(`The ${name} eats, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it meat again (E), or strike it and lose its trust`, 'exp'); return; }
+    if (m.trust < need) { say(`The ${name} eats, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it meat again ({key:use_animal}), or strike it and lose its trust`, 'exp'); return; }
     creatures.tame(m, true);
     beastIsYours(m);
     say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
   }
-  // What the use key (F) does where you stand: [what the prompt on screen says, do it], or null. The
-  // first that fits wins, in this order (the prompt and the key always agree).
-  function useHere() {
+  // What the use key (F) does where you stand: [what the prompt on screen says, do it, which Use part
+  // it is], or null. The first that fits wins, in this order (the prompt and the key always agree).
+  // ok(part) says which Use parts this press may do (Controls → Use key: a part with a key of its own
+  // is done by that key, and the Use key leaves it alone)
+  function useHere(ok = ANY_PART) {
     if (!game || dead) return null;
-    const chest = colliders.near(pos.x, pos.z, 3).find((e) => e.kind === 'chest' && Math.hypot(e.x - pos.x, e.z - pos.z) - e.r < 1.6);
-    if (chest) return ['Open the chest', () => openChest(chest)];
-    if (inside) return indoorUse();
+    if (ok('use_open')) {
+      const chest = colliders.near(pos.x, pos.z, 3).find((e) => e.kind === 'chest' && Math.hypot(e.x - pos.x, e.z - pos.z) - e.r < 1.6);
+      if (chest) return ['Open the chest', () => openChest(chest), 'use_open'];
+    }
+    if (inside) return indoorUse(ok);
     if (depth) return null;
-    if (sitting) return ['Stand up', standUp];
-    const tower = ascent?.useLabel(pos.x, pos.z);
-    if (tower) return tower;
-    if (swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk')];
+    if (sitting && ok('use_sit')) return ['Stand up', standUp, 'use_sit'];
+    const tower = ok('use_open') && ascent?.useLabel(pos.x, pos.z);
+    if (tower) return [...tower, 'use_open'];
+    if (ok('use_talk') && swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk'), 'use_talk'];
     // your boat: off her if you are aboard, aboard if you stand beside her
-    if (sailing?.aboard) return ['Step off the boat', () => stepOff()];
-    const bo = sailing?.near() && sailing.out();
-    if (bo) return [`Board the ${BOATS[bo.id].name}`, () => sailing.interact()];
-    const quay = harbours.at(pos.x, pos.z);
-    if (quay?.who) return [quay.who === 'wright' ? 'Talk to the Shipwright' : 'Talk to the Harbour Master', () => onEvent?.('harbour', quay)];
-    const seat = colosseumHere()?.seatNear(pos.x, pos.z, pos.y);
-    if (seat) return ['Sit down', () => { sitDown(seat); onEvent?.('colosseum-seat'); }];
-    if (game.character.torches?.some((q) => Math.hypot(q.x - pos.x, q.z - pos.z) < 2.2)) {
-      return ['Pick up the torch', () => { const took = game.takeTorch(pos.x, pos.z); if (took === 'none') return; say(took === 'ok' ? 'Torch picked up' : 'Your bag is full', took === 'ok' ? 'note' : 'hurt'); drawTorches(); }];
+    if (ok('use_board')) {
+      if (sailing?.aboard) return ['Step off the boat', () => stepOff(), 'use_board'];
+      const bo = sailing?.near() && sailing.out();
+      if (bo) return [`Board the ${BOATS[bo.id].name}`, () => sailing.interact(), 'use_board'];
     }
-    const drop = drops.nearest(pos.x, pos.z, PICK_NEAR);
-    if (drop) return [`Pick up the ${dropName(drop.item)}`, pickUp];
-    if (nearTent(pos.x, pos.z, TENT_IN + 1)) return ['Pack up your tent', pitchTent];
-    const stand = standNear(pos.x, pos.z);
-    if (stand) return [stand.mine ? 'Your display stand' : 'Look at the stand', () => onEvent?.('stand', stand)];
-    if (myAnvilNear(pos.x, pos.z)) return ['Use your anvil', () => onEvent?.('anvil')];
-    const bed = crops?.useLabelFirst();
-    if (bed) return [bed, () => crops.interactFirst()];
-    // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
-    const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
-    if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
-      return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food)];
+    const quay = ok('use_talk') && harbours.at(pos.x, pos.z);
+    if (quay?.who) return [quay.who === 'wright' ? 'Talk to the Shipwright' : 'Talk to the Harbour Master', () => onEvent?.('harbour', quay), 'use_talk'];
+    const seat = ok('use_sit') && colosseumHere()?.seatNear(pos.x, pos.z, pos.y);
+    if (seat) return ['Sit down', () => { sitDown(seat); onEvent?.('colosseum-seat'); }, 'use_sit'];
+    if (ok('use_pickup')) {
+      if (game.character.torches?.some((q) => Math.hypot(q.x - pos.x, q.z - pos.z) < 2.2)) {
+        return ['Pick up the torch', () => { const took = game.takeTorch(pos.x, pos.z); if (took === 'none') return; say(took === 'ok' ? 'Torch picked up' : 'Your bag is full', took === 'ok' ? 'note' : 'hurt'); drawTorches(); }, 'use_pickup'];
+      }
+      const drop = drops.nearest(pos.x, pos.z, PICK_NEAR);
+      if (drop) return [`Pick up the ${dropName(drop.item)}`, pickUp, 'use_pickup'];
+      if (nearTent(pos.x, pos.z, TENT_IN + 1)) return ['Pack up your tent', pitchTent, 'use_pickup'];
     }
-    const stock = livestock?.useLabel();
-    if (stock) return [stock, () => livestock.collect()];
+    if (ok('use_talk')) {
+      const stand = standNear(pos.x, pos.z);
+      if (stand) return [stand.mine ? 'Your display stand' : 'Look at the stand', () => onEvent?.('stand', stand), 'use_talk'];
+      if (myAnvilNear(pos.x, pos.z)) return ['Use your anvil', () => onEvent?.('anvil'), 'use_talk'];
+    }
+    const bed = ok('use_farm') && crops?.useLabelFirst();
+    if (bed) return [bed, () => crops.interactFirst(), 'use_farm'];
+    if (ok('use_animal')) {
+      // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+      const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
+      if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+        return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
+      }
+      const stock = livestock?.useLabel();
+      if (stock) return [stock, () => livestock.collect(), 'use_animal'];
+    }
     const farm = husbandry.useLabel();
-    if (farm) return [farm, () => husbandry.interact()];
-    const nest = !riding?.riding && hatchery?.useLabel();
-    if (nest) return [nest, () => hatchery.interact()];
-    const mt = !riding?.riding && riding?.mount();
-    if (mt && !mt.riding && !mt.coming && Math.hypot(mt.x - pos.x, mt.z - pos.z) < 3) return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, () => riding.ride()];
-    const worn = !riding?.riding && creatures.downedNear(pos.x, pos.z, 4);
-    if (worn) return [`Tame the ${worn.kind.name.toLowerCase()}`, () => tameBeast(worn)];
-    const dig = crops?.useLabel();
-    if (dig) return [dig, () => crops.interact()];
-    const soul = soulNear();
-    if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s soul`, () => bindSoul(soul)];
-    const body = corpseNear(pos.x, pos.z, 2.4);
-    if (body) return [`Cut up the ${body.kind.name.toLowerCase()}`, () => harvestBody(body)];
-    const well = oil?.near(pos.x, pos.z);
-    if (well) return ['Oil derrick', () => onEvent?.('derrick', well)];
-    const seep = oil?.seepAt(pos.x, pos.z);
-    if (seep) return ['Look at the oil', () => onEvent?.('oil-spot', seep)];
-    const van = !inside && !depth && caravans.traderNear(pos.x, pos.z);
-    if (van) return [van.label, () => onEvent?.('caravan', van)];
-    const npc = npcNear(pos.x, pos.z);
-    if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc)];
-    const shop = shopNear(pos.x, pos.z);
-    if (shop?.building) return [`Go into ${shop.name || 'the building'}`, () => enterBuilding(shop)];
-    if (shop?.id === 'bank_kiosk') return ['Bank kiosk', () => onEvent?.('kiosk', shop.place)];
-    if (shop) return [shop.name || 'Shop', () => onEvent?.(shop.id === 'guild' ? 'guild' : 'market', shop.id)];
-    const door = doorsNear(pos.x, pos.z, 4).sort((a, b) => Math.hypot(a.d.x - pos.x, a.d.z - pos.z) - Math.hypot(b.d.x - pos.x, b.d.z - pos.z))[0];
-    if (door && Math.hypot(door.d.x - pos.x, door.d.z - pos.z) < 3.5) return ['Open / close the door', () => useDoor(door)];
+    if (farm && ok(farm[1])) return [farm[0], () => husbandry.interact(), farm[1]];
+    const nest = ok('use_animal') && !riding?.riding && hatchery?.useLabel();
+    if (nest) return [nest, () => hatchery.interact(), 'use_animal'];
+    const mt = ok('use_board') && !riding?.riding && riding?.mount();
+    if (mt && !mt.riding && !mt.coming && Math.hypot(mt.x - pos.x, mt.z - pos.z) < 3) return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, () => riding.ride(), 'use_board'];
+    const worn = ok('use_animal') && !riding?.riding && creatures.downedNear(pos.x, pos.z, 4);
+    if (worn) return [`Tame the ${worn.kind.name.toLowerCase()}`, () => tameBeast(worn), 'use_animal'];
+    const dig = ok('use_farm') && crops?.useLabel();
+    if (dig) return [dig, () => crops.interact(), 'use_farm'];
+    if (ok('use_body')) {
+      const soul = soulNear();
+      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s soul`, () => bindSoul(soul), 'use_body'];
+      const body = corpseNear(pos.x, pos.z, 2.4);
+      if (body) return [`Cut up the ${body.kind.name.toLowerCase()}`, () => harvestBody(body), 'use_body'];
+    }
+    if (ok('use_talk')) {
+      const well = oil?.near(pos.x, pos.z);
+      if (well) return ['Oil derrick', () => onEvent?.('derrick', well), 'use_talk'];
+      const seep = oil?.seepAt(pos.x, pos.z);
+      if (seep) return ['Look at the oil', () => onEvent?.('oil-spot', seep), 'use_talk'];
+      const van = caravans.traderNear(pos.x, pos.z);
+      if (van) return [van.label, () => onEvent?.('caravan', van), 'use_talk'];
+      const npc = npcNear(pos.x, pos.z);
+      if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc), 'use_talk'];
+      const shop = shopNear(pos.x, pos.z);
+      if (shop?.building) return [`Go into ${shop.name || 'the building'}`, () => enterBuilding(shop), 'use_talk'];
+      if (shop?.id === 'bank_kiosk') return ['Bank kiosk', () => onEvent?.('kiosk', shop.place), 'use_talk'];
+      if (shop) return [shop.name || 'Shop', () => onEvent?.(shop.id === 'guild' ? 'guild' : 'market', shop.id), 'use_talk'];
+    }
+    if (ok('use_open')) {
+      const door = doorsNear(pos.x, pos.z, 4).sort((a, b) => Math.hypot(a.d.x - pos.x, a.d.z - pos.z) - Math.hypot(b.d.x - pos.x, b.d.z - pos.z))[0];
+      if (door && Math.hypot(door.d.x - pos.x, door.d.z - pos.z) < 3.5) return ['Open / close the door', () => useDoor(door), 'use_open'];
+    }
     return null;
   }
   // The use key: whatever is in front of you; with nothing there it swings your weapon instead
-  // (on a dragon's back, holding it breathes fire, see the loop)
-  function interact() {
+  // (on a dragon's back, holding it breathes fire, see the loop). code: the key pressed (null: the
+  // on-screen prompt was tapped, which does whatever it shows)
+  function interact(code = null) {
     if (!game || dead || riding?.flyer()) return;
-    if (!inside && !depth && !sitting && useFeather(false) !== 'none') return;
-    const use = useHere();
+    const pad = isPad(code), main = !code || keyIs(code, 'interact');
+    // the Use parts this key does: its own parts, and (the Use key) every part with no key of its own
+    const ok = !code ? ANY_PART : (part) => keyIs(code, part) || (main && !ownKey(part, pad));
+    if (!inside && !depth && !sitting && ok('use_animal') && useFeather(false) !== 'none') return;
+    const use = useHere(ok);
     if (use) use[1]();
-    else if (inside) useIndoors(); // (says where to go)
-    else if (!depth && offerMeat()) return;
-    else if (!sitting && !resting()) attack();
+    else if (inside) { if (main) useIndoors(); } // (says where to go)
+    else if (!depth && ok('use_animal') && offerMeat()) return;
+    else if (main && !sitting && !resting()) attack();
   }
 
   // ---------- the Potion-Maker a Businessman hires: walks a few steps behind you ----------
@@ -3169,7 +3192,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       reward.exp = m.revived ? 0 : Math.max(1, Math.round(reward.exp * killExpScale(game.character.level - m.level)));
       floatText(`+${reward.exp} EXP`, new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'exp');
       game.gainExp(reward.exp);
-      say(`${reward.name} down. E beside it: drag it to a Butcher, or cut it up`, 'note');
+      say(`${reward.name} down. {key:use_body} beside it: drag it to a Butcher, or cut it up`, 'note');
       onEvent?.('hunt', reward);
       return;
     }
@@ -3601,7 +3624,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the spell the Spell key (X) moves on to
   function nextSpell() {
     const sp = game?.nextSpell();
-    say(sp ? `Spell: ${sp.name}` : game?.staff() ? 'No spells on this staff yet: attach some in Skills (K)' : 'Hold a staff to cast spells', sp ? 'exp' : 'note');
+    say(sp ? `Spell: ${sp.name}` : game?.staff() ? 'No spells on this staff yet: attach some in Skills ({key:skills})' : 'Hold a staff to cast spells', sp ? 'exp' : 'note');
   }
   // the practice monster of the Academy you are in (made the first time it is needed)
   function practiceHere() {
@@ -3661,7 +3684,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (best.kind === 'chest') { if (matchMedia('(pointer: coarse)').matches) openChest(best); else say(`Press ${keyName(codeFor('interact'))} to open the chest`, 'note'); return; }
     const info = BREAKABLE[best.kind];
     if (!info) {
-      say(best.built ? 'Change buildings in the Builder View (V)' : best.kind === 'rock' ? 'Too hard to break' : best.kind === 'wall' ? 'Too solid to break' : 'Too big to break by hand');
+      say(best.built ? 'Change buildings in the Builder View ({key:builder})' : best.kind === 'rock' ? 'Too hard to break' : best.kind === 'wall' ? 'Too solid to break' : 'Too big to break by hand');
       return;
     }
     // big trees need an axe and strength (or huge strength); tell the player what it takes
@@ -3787,7 +3810,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (act === 'tent') pitchTent();
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
-    else if (keyIs(e.code, 'interact')) interact();
+    else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
     if (act === 'mount' && !e.repeat && game && riding?.callFor() === 'none') guideToStand();
     // Get on / off and Land share a key at first (both can be changed in Controls): in the air it lands
     if (!e.repeat && game && riding && !windowOpen?.()) {
@@ -3852,7 +3875,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - promptAt < 0.2) return;
     promptAt = t;
     const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere();
-    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : keyName(codeFor('interact'));
+    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : keyName(useCodeFor(use?.[2]));
     const text = use ? `${key}|${use[0]}` : '';
     if (text === promptWas) return;
     promptWas = text;
@@ -4800,11 +4823,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
     if (snapCam) camDist = want;
-    // a building's wall, roof, floor or tower in the way: the camera comes in to just in front of
-    // it at once (outdoors; indoors the room keeps it in, below)
-    if (!inside && !eyes) { const t = castCam(focus, dir, camDist + CAM_GAP); if (t < camDist + CAM_GAP) camDist = Math.max(0.3, t - CAM_GAP); }
+    // a building's wall, roof, floor or tower really in the way of the line to the camera: the
+    // camera comes in to just in front of it at once, never into it (outdoors; indoors the room
+    // keeps it in, below). With your back to a wall and little room left, it rises up the wall and
+    // looks over your head instead of squeezing into your head (see camfit.mjs)
+    let rise = 0, tight = 0;
+    if (!inside && !eyes) ({ dist: camDist, rise, tight } = fitCam(focus, dir, camDist, castCam));
     const cam = focus.clone().addScaledVector(dir, camDist);
-    if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45);
+    // (looking up, it sinks towards the ground behind you: not when it is rising up a wall)
+    if (up > 0) cam.y -= (cam.y - heightAt(cam.x, cam.z) - 0.5) * Math.min(1, up / 0.45) * (1 - tight);
+    cam.y += rise;
     // (above the waves, or right under them with you once you dive: never cut in half by the surface)
     const camUnder = swimming && dive > 1.2 && !depth && !inside;
     cam.y = camUnder ? Math.max(Math.min(cam.y, water - 0.5), heightAt(cam.x, cam.z) + 0.5) : Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5, water + 0.3);
@@ -4819,7 +4847,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
       if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
       cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z) - 0.2); }
-    const near = eyes ? 0.08 : 0.2;
+    const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (eyes) {
       // First person: at the eyes, a little in front of the face, looking the way the camera faces
@@ -4836,19 +4864,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!inside) {
         v3.subVectors(camera.position, focus);
         const len = v3.length();
-        if (len > 0.3) { v3.divideScalar(len); const t = castCam(focus, v3, len + CAM_GAP); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0.3, t - CAM_GAP)); }
+        if (len > 0.05) { v3.divideScalar(len); const t = roomAlong(focus, v3, len + CAM_GAP, castCam); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0, t - CAM_GAP)); }
       }
+      // so close that your own head would fill the view: it is hidden, as in first person
+      if (rig.head) rig.head.visible = camera.position.distanceTo(v3.set(pos.x, pos.y + bodyH * 0.92, pos.z)) > 0.7;
+      // (risen up a wall, it looks out ahead of you, over your head: straight down at you would spin the view)
+      const aim = tight > 0 ? v3.set(pos.x - Math.sin(yaw) * 2.5 * tight, focus.y, pos.z - Math.cos(yaw) * 2.5 * tight) : focus;
       // looking up, the view aims above your head, so you sink to the bottom of the screen and the
       // sky fills the rest
       if (up > 0) {
         // tilt up by as much as you asked (all the way up, you sink out of the bottom of the screen and
         // see only sky, like a person looking straight up)
-        const flat = Math.max(0.5, Math.hypot(focus.x - camera.position.x, focus.z - camera.position.z));
+        const flat = Math.max(0.5, Math.hypot(aim.x - camera.position.x, aim.z - camera.position.z));
         const toHead = Math.atan2(focus.y + bodyH * 0.25 - camera.position.y, flat);
         const a = Math.max(up * 1.45, toHead);
-        camera.lookAt(focus.x, camera.position.y + Math.tan(a) * flat, focus.z);
+        camera.lookAt(aim.x, camera.position.y + Math.tan(a) * flat, aim.z);
       } else if (lockView > 0.01) camera.lookAt(v3.copy(lockPt).lerp(focus, 1 - 0.5 * lockView));
-      else camera.lookAt(focus);
+      else camera.lookAt(aim);
     }
     snapCam = false;
 
@@ -5099,7 +5131,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!horseGuide) return;
     const owned = MOUNT_ITEMS.some((id) => game?.has(id));
     if (owned || Math.hypot(pos.x - horseGuide.x, pos.z - horseGuide.z) < 5) {
-      if (!owned) say('This is the Farm Stand. Press E to buy a Riding Horse or a Riding Donkey, then H to call it', 'note');
+      if (!owned) say('This is the Farm Stand. Press {key:use_talk} to buy a Riding Horse or a Riding Donkey, then {key:mount} to call it', 'note');
       horseGuide = null;
       showGuide(journeyGuide);
     }
