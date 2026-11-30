@@ -1256,6 +1256,13 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .bv-card b { font: 0.95rem 'Cinzel', serif; }
 .bv-card span { font-size: 0.8rem; color: #ffe08a; }
 .bv-card small { font-size: 0.72rem; opacity: 0.8; }
+.bv-pic { flex-basis: 132px; padding: 6px; align-content: start; justify-items: center; text-align: center; }
+.bv-pic img, .bv-info img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 4px; background: radial-gradient(ellipse at 50% 70%, rgba(255, 236, 190, 0.18), transparent 70%); }
+.bv-pic.locked img { filter: grayscale(1) brightness(0.7); }
+.bv-pic.locked b { opacity: 0.65; }
+.bv-info { flex-basis: 260px; cursor: default; grid-template-columns: 96px 1fr; column-gap: 8px; }
+.bv-info img { grid-row: span 6; align-self: start; }
+.bv-lock { color: #ffb48a; opacity: 1 !important; }
 .bv-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bv-offer p { margin: 0; width: 100%; }
 .bv-hint { font-size: 0.8rem; opacity: 0.8; margin: 0; }
@@ -2339,12 +2346,14 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .cb-scale b { font: 700 0.66rem/1 'Cinzel', serif; color: #f5ebd0; }
 .cb-scale b.main { color: #f5c84c; font-size: 0.76rem; }
 .cb-scale i { font: 500 0.5rem/1 'Oswald', sans-serif; color: rgba(245, 235, 208, 0.55); top: 3px; }
-.cb-mid { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; margin-left: -4px; border: 4px solid transparent; border-bottom-color: #f5c84c; }
+.cb-mid { position: absolute; left: 50%; bottom: 0; z-index: 1; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-bottom-color: #f5c84c; filter: drop-shadow(0 0 1px #000); }
 .cb-marks { position: absolute; inset: 0; }
-.cb-dot { position: absolute; left: 0; top: 12px; display: flex; flex-direction: column; align-items: center; width: 0; will-change: transform; }
-.cb-dot i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #fff, 0 0 6px var(--c); }
-.cb-dot small { font: 600 0.48rem/1 'Oswald', sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; margin-top: 1px; white-space: nowrap; }
-.cb-dot.edge i { border-radius: 2px; clip-path: polygon(100% 50%, 0 0, 0 100%); width: 8px; box-shadow: none; }
+/* (the distance sits beside its dot, not under it, so the middle arrow at the bottom stays clear) */
+.cb-dot { position: absolute; left: 0; top: 13px; display: flex; align-items: center; width: 0; will-change: transform; }
+.cb-dot.edge:not(.left) { flex-direction: row-reverse; }
+.cb-dot i { width: 7px; height: 7px; margin: 0 -3.5px; flex: none; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #fff, 0 0 6px var(--c); }
+.cb-dot small { font: 600 0.48rem/1 'Oswald', sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; margin: 0 5px; white-space: nowrap; }
+.cb-dot.edge i { border-radius: 2px; clip-path: polygon(100% 50%, 0 0, 0 100%); width: 8px; margin: 0 -4px; box-shadow: none; }
 .cb-dot.edge.left i { clip-path: polygon(0 50%, 100% 0, 100% 100%); }
 /* what sits at the top middle moves down out of its way */
 #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 28px; }

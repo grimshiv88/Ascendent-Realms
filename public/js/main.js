@@ -1087,7 +1087,7 @@ function startGame(character) {
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
     else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
     else if (name === 'pets') {
-      renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null,
+      renderPets(overlay, game, { chosen: world?.chosenMount() || null, pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null,
         tab: ui.petTab || 'pets', herd: world?.herd() || [], ships: { out: world?.boatOut() || null, harbour: world?.harbourHere() || null, dist: world?.distTo } });
     }
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
@@ -1258,6 +1258,11 @@ function startGame(character) {
       model.userData.rig.awakenFx?.removeFromParent();
       stage.scene.add(model);
     };
+    // the picture follows the box it sits in: when the window settles, turns or is resized, the
+    // drawing is resized and reframed with it (never stretched to the old size)
+    const fit = () => { if (!stage || !model || !canvas.isConnected) return; stage.resize(); stage.frame(model); };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(canvas);
+    else addEventListener('resize', fit);
     canvas.addEventListener('pointerdown', (e) => { held = e.clientX; canvas.setPointerCapture?.(e.pointerId); });
     canvas.addEventListener('pointermove', (e) => { if (held == null) return; yaw += (e.clientX - held) * 0.012; held = e.clientX; idleUntil = performance.now() + 2500; });
     const letGo = () => { held = null; };
@@ -1594,8 +1599,10 @@ function startGame(character) {
     let list;
     try { list = (await api.landList()).plots || []; } catch (err) { showArea(err.message); return; }
     setLands(list);
-    ui.builder = openBuilderView($('builder-host'), {
-      plots: list,
+    const view = (plots, group) => openBuilderView($('builder-host'), {
+      plots,
+      near: world?.position(),
+      group,
       cls: character.cls,
       coins: () => character.coins,
       known: () => game.known(),
@@ -1612,7 +1619,9 @@ function startGame(character) {
       onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
       onBridge: () => bridgeBuild(),
+      onOther: (now, next) => { ui.builder = view(now, next); },
     });
+    ui.builder = view(list, 0);
     if (ui.builder) world?.hold('builder', true);
     else if (world?.gapAhead()) bridgeBuild(); // (no land, but at a canyon's edge: a bridge across it)
     else showArea("You don't own any land yet. Press {key:land} for the land grid and buy a plot, then build on it here. (At the edge of a canyon you can build a bridge across it.)");
@@ -2070,6 +2079,7 @@ function startGame(character) {
     if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
     if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
+    if ((v = t('data-mount-pick')) != null) { game.character.chosenMount = v; game.touch('bag'); ui.petMsg = `Your ${(ITEMS[v]?.name || 'mount').toLowerCase()} is now the one that comes when you press ${keyOrName('mount')}`; drawPanel(); return; }
     if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first ({key:mount}), then feed it beside it', 'note'); drawPanel(); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }

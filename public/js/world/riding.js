@@ -1,13 +1,13 @@
-// Riding (see data/mounts.mjs): your own horse, donkey or camel. Call it (H, or from the bag) and
-// it trots over to you; the Get on / off key beside it (` at first, any key in Controls) and you are
-// in the saddle. H and E never get you on or off (Mohammed: they did other things too and kept
-// putting him on his dragon). While you ride, you move at the mount's pace (run to gallop), jump
-// higher, and tire much more slowly; Get on / off again and you get off, and it waits there for you
-// (even after you log out). You get off by yourself to go indoors or underground, to sit, to sleep,
-// or when you fall.
+// Riding (see data/mounts.mjs): your own horse, donkey, camel, wyvern or dragon. One key does it all,
+// the same for every mount (Mount: H at first, any key or pad button in Controls; Mohammed
+// 2026-11-30): far away, the mount you chose in the Pets, mounts & ships window comes to you; beside it,
+// you get on; on its back, you get off (and it waits there for you, even after you log out). The Use
+// key (F, E) never gets you on or off (it kept putting him on his dragon when he meant something else).
+// While you ride, you move at the mount's pace (run to gallop), jump higher, and tire much more
+// slowly. You get off by yourself to go indoors or underground, to sit, to sleep, or when you fall.
 // A tamed dragon or wyvern flies: Space climbs (it takes off from the ground), it goes the way you
-// look (look down to go down, up to climb), Shift (or the Fly down key) dives, and the Land key
-// brings it gently down onto the ground. You can only get off once it has landed.
+// look (look down to go down, up to climb), Shift (or the Fly down key) dives, and the Mount key in
+// the air brings it gently down onto the ground. You can only get off once it has landed.
 // Off its back, a tamed dragon or wyvern is your companion: it follows you about (on foot close by,
 // through the sky to catch up), fights whatever you set it on or whatever attacks you, and breathes
 // fire (or frost, or lightning) at it (world.js decides what it fights; this moves it and shows the breath).
@@ -25,7 +25,7 @@ import { keyName, codeFor } from '../data/controls.mjs';
 import { petOf, petStats, tintAll } from '../data/pets.mjs';
 
 const keyOf = (id) => keyName(codeFor(id));
-const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'Get on / off in the Pets, mounts & ships window');
+const onOffKey = () => (codeFor('mount') ? keyOf('mount') : 'Get on / off in the Pets, mounts & ships window');
 
 const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
@@ -67,7 +67,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH, fed: lastFed(item) };
+    horse = { item, id, a, m: paced(id, st.speed), root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false, pet, reach: MOUNT_REACH, fed: lastFed(item), cam: camBox(root) };
     return horse;
   }
 
@@ -92,6 +92,14 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.rotation.y = heading;
     scene.add(root);
     horse = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet };
+    // (the camera keeps out of all the room its wings take: beating up, beating down, folded back)
+    const W = B.wings;
+    horse.cam = camBox(B.beast, [
+      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * 0.74)),
+      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * -0.5)),
+      () => W.forEach((w) => w.g.rotation.set(0, w.side * 1.25, w.side * 0.35)),
+    ]);
+    W.forEach((w) => w.g.rotation.set(0, 0, 0));
     return horse;
   }
 
@@ -121,8 +129,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   let warned = 0; // (the last hunger warning given: 1 getting hungry, 2 too hungry to gallop)
 
   const near = (item) => { const p = getPos(); return !!horse && (!item || horse.item === item) && Math.hypot(horse.x - p.x, horse.z - p.z) < (horse.reach || MOUNT_REACH); };
-  const landHint = () => (codeFor('flyland') ? `press ${keyOf('flyland')} to land` : codeFor('flydown') ? `hold ${keyOf('flydown')} to fly down and land` : 'hold Shift to fly down and land');
-  // The Get on / off key: on beside your mount, off once it is on the ground; in the air it lands first
+  // Get on beside your mount, off once it is on the ground; in the air it lands first
   const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Phoenix Feather can bring it back now`, 'hurt'); return true; };
   function ride(want = null) {
     if (fallen()) return 'no';
@@ -132,7 +139,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     }
     const item = ownedItem(want || horse?.item);
     if (!item) return 'none'; // (world.js then points the way to the nearest Farm Stand)
-    if (!near(item)) { say(`Your ${ITEMS[item].name.toLowerCase()} is not here. Press ${keyOf('mount')} to call it`, 'note'); return 'far'; }
+    if (!near(item)) { say(`Your ${ITEMS[item].name.toLowerCase()} is not here. Press ${onOffKey()} to call it`, 'note'); return 'far'; }
     const why = canRide();
     if (why) { say(why, 'note'); return 'no'; }
     // a hungry mount is fed first (if you carry something it eats); press again and you get on
@@ -140,22 +147,26 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     mount();
     return 'on';
   }
-  // H (or Call it in the Pets, mounts & ships window): your mount comes to you. It never puts you on its back
+  // "Call it to me" in the Pets, mounts & ships window: that mount comes to you. It never puts you on its back
   function callFor(want = null) {
     if (fallen()) return 'no';
-    if (riding) { say(flying ? `You are flying on it: ${landHint()}` : `You are on it. ${onOffKey()} gets you off`, 'note'); return 'riding'; }
+    if (riding) { say(flying ? `You are flying on it: press ${onOffKey()} to land` : `You are on it. ${onOffKey()} gets you off`, 'note'); return 'riding'; }
     const item = ownedItem(want || horse?.item);
     if (!item) return 'none';
     if (near(item)) { say(`Your ${ITEMS[item].name.toLowerCase()} is right here. Press ${onOffKey()} to get on`, 'note'); return 'here'; }
     call(item);
     return 'called';
   }
-  // the old H: on beside it, otherwise call it (only the tap on a phone and old callers use this)
-  function toggle(want = null) {
-    if (riding) return ride(want);
-    const item = ownedItem(want || horse?.item);
-    if (item && near(item)) return ride(want);
-    return callFor(want);
+  // The Mount key, the same for every mount: on its back, off (in the air, it lands first); beside
+  // your chosen mount, on; anywhere else, your chosen mount comes to you. (Tapping a mount on a phone
+  // passes that one.) Chosen = the one picked in the Pets, mounts & ships window, else the one out,
+  // else the first you own.
+  const chosen = () => ownedItem(game.character.chosenMount || horse?.item);
+  function press(want = null) {
+    if (riding) return ride();
+    const item = want ? ownedItem(want) : chosen();
+    if (!item) return 'none'; // (world.js then points the way to the nearest Farm Stand)
+    return near(item) ? ride(item) : callFor(item);
   }
   function startLanding() {
     if (!riding || !flying) return false;
@@ -174,14 +185,14 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     }
     horse.come = true; horse.leave = null;
     horse.pet.at = null; // (it is with you now, not at home or on your land)
-    say(beast ? `You call, and your ${horse.a.name.toLowerCase()} answers from the sky. Press ${onOffKey()} beside it to climb on` : `You whistle. Your ${horse.a.name.toLowerCase()} trots over. Press ${onOffKey()} beside it to get on`, 'note');
+    say(beast ? `You call, and your ${horse.a.name.toLowerCase()} answers from the sky. Press ${onOffKey()} again beside it to climb on` : `You whistle. Your ${horse.a.name.toLowerCase()} trots over. Press ${onOffKey()} again beside it to get on`, 'note');
   }
   function mount() {
     if (!horse) return;
     riding = true;
     horse.come = false;
     flying = false; landing = false;
-    say(horse.beast ? `You climb onto your ${horse.a.name.toLowerCase()}. ${keyOf('flyup')} to take off; it flies where you look (look down to go down, up to climb). Hold the left mouse button to breathe at the dot. ${codeFor('flyland') ? `${keyOf('flyland')} lands` : 'Hold Shift down to the ground to land'}; ${onOffKey()} gets you off once you have landed` : `You climb into the saddle. Run to ${horse.id === 'donkey' ? 'trot' : 'gallop'}; ${onOffKey()} gets you off`, 'exp');
+    say(horse.beast ? `You climb onto your ${horse.a.name.toLowerCase()}. ${keyOf('flyup')} to take off; it flies where you look (look down to go down, up to climb). Hold the left mouse button to breathe at the dot. ${onOffKey()} lands, and again gets you off` : `You climb into the saddle. Run to ${horse.id === 'donkey' ? 'trot' : 'gallop'}; ${onOffKey()} gets you off`, 'exp');
   }
   function dismount(quiet = false) {
     if (!riding) return;
@@ -213,9 +224,10 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     if (game.character.mount && (!item || game.character.mount.item === item)) { game.character.mount = null; game.touch('bag'); return 'ok'; }
     return 'none';
   }
-  // a tamed animal becomes yours where it stands
+  // a tamed animal becomes yours where it stands, and the one the Mount key calls
   function adopt(item, x, z, heading) {
     if (riding) dismount(true);
+    game.character.chosenMount = item;
     make(item, x, z, heading);
     remember();
   }
@@ -449,7 +461,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     name: horse.a.name, len: (horse.beast ? BEASTS[horse.id].len : ANIMALS[horse.id].len) * horse.k, breath: (horse.beast && BEASTS[horse.id].breath) || null, reach: horse.reach,
   } : null);
   return {
-    toggle, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff, feed,
+    press, chosen, ride, callFor, startLanding, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, fall, rise, sendOff, feed,
     eats: (id) => MOUNT_EATS.includes(id),
     get down() { return horse?.down || 0; },
     // its pace again, after a level or a new skill
@@ -465,6 +477,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     jump: () => (riding ? horse.m.jump : null),
     saddle: () => (riding ? horse.saddle : 0),
     animal: () => horse?.root || null, // (its body, for seatRider)
+    camFrame: () => (riding ? horse.cam : null), // (the room its body takes, which the camera keeps out of)
     seatZ: () => (riding ? horse.seatZ : 0),
     // the mount's legs reach out further than yours
     radius: () => (riding ? (horse.beast ? 1.5 : 0.7) : 0),
@@ -482,6 +495,25 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     lunge() { if (horse?.beast) horse.lunge = 0.35; },
     clear() { if (horse) { endBreath(); scene.remove(horse.root); } horse = null; riding = false; flying = false; landing = false; },
   };
+}
+
+// The room a mount's body takes, in the space of `obj` (its body, which turns, tilts and is scaled
+// with it), over each of its `poses`, a little padded: the camera is kept out of it while you ride
+// (world.js, camfit.mjs outOfMount). Measured once, when the mount is made.
+export function camBox(obj, poses = [null]) {
+  const box = new THREE.Box3(), bb = new THREE.Box3(), inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
+  for (const pose of poses) {
+    pose?.();
+    obj.updateMatrixWorld(true);
+    inv.copy(obj.matrixWorld).invert();
+    obj.traverse((m) => {
+      if (!m.isMesh || !m.geometry?.attributes.position) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(bb.copy(m.geometry.boundingBox).applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld)));
+    });
+  }
+  box.expandByVector(box.getSize(new THREE.Vector3()).multiplyScalar(0.03));
+  return { obj, lo: box.min.toArray(), hi: box.max.toArray() };
 }
 
 // A horse, donkey or camel with a saddle and a blanket on its back (on the moving body, so they rise

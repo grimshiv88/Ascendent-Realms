@@ -55,9 +55,7 @@ export const CONTROLS = [
   ['zoomin', 'Camera closer', [null, null], 'camera', 'The same as scrolling the mouse wheel up.'],
   ['zoomout', 'Camera further', [null, null], 'camera', 'The same as scrolling the mouse wheel down.'],
   ['mouse', 'Free the mouse / catch it again', [null, null], 'camera', 'Lets the mouse go so you can click windows, or catches it again to turn the camera.'],
-  ['mount', 'Call your mount', ['KeyH', null], 'fly', 'Your horse, donkey, camel, dragon or wyvern comes to you. It never puts you on its back.'],
-  ['ride', 'Get on / get off your mount', ['Backquote', null], 'fly', 'Beside your mount: climb on. On its back: get off (a dragon or wyvern lands first). At the helm of your boat: step off her.'],
-  ['flyland', 'Land (dragon / wyvern)', ['Backquote', null], 'fly', 'In the air, your dragon or wyvern glides down and lands. Holding Fly down (or Shift) down to the ground lands too.'],
+  ['mount', 'Mount: call / get on / get off', ['KeyH', null], 'fly', 'One key for every mount. Far away: the mount you chose in the Pets, mounts & ships window comes to you. Beside it: you get on. On its back: you get off (a dragon or wyvern in the air lands first). On your boat: you step off her.'],
   ['dragon', 'Your dragon: attack / come back', ['Digit7', null], 'fly', 'Sets your tamed dragon or wyvern on the foe in front of you, or calls it back. On its back, it breathes a burst at the dot in the middle of the screen.'],
   ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or spell name.'],
   ['flyup', 'Fly up / climb', ['Space', null], 'fly', 'On a dragon or wyvern, or with the admin Fly power.'],
@@ -71,7 +69,7 @@ export const CONTROLS = [
   ['land', 'Land grid', ['KeyL', null], 'world'],
   // The Use key does all of these, whichever is in front of you. Give one its own key (or button) and
   // that key does it instead: the Use key then leaves it alone (on that keyboard or pad).
-  ['use_board', 'Get on a mount or boat', [null, null], 'use', 'Get on your horse, donkey, camel or other mount beside you, board your boat, or step off it.'],
+  ['use_board', 'Board or leave a boat', [null, null], 'use', 'Board your boat, take her helm, or step off her. (Mounts have their own key: Mount, on the Flying & riding tab.)'],
   ['use_body', 'Cut up / collect from a body', [null, null], 'use', 'Cut up a monster\'s body for bone and hide, open a hunted animal\'s body (drag, cut up, bait, taxidermy), drag one to a Butcher, or bind a soul.'],
   ['use_animal', 'Feed, pet and tame animals', [null, null], 'use', 'Feed or pet an animal or your mount, collect milk, wool or eggs, turn or pick up an egg, tame a worn-out beast, offer meat to a dragon, or use a Phoenix Feather on a fallen pet.'],
   ['use_farm', 'Farm and cook', [null, null], 'use', 'Plant, water, dig and harvest beds; cook raw meat by a campfire, or put your campfire out.'],
@@ -130,9 +128,9 @@ export const CONTROL = Object.fromEntries(CONTROLS.map((c) => [c[0], { id: c[0],
 // (see gamepad.js, which presses them). The sticks are not keys: left moves you, right turns the camera.
 // Where each action starts on a pad (the rest start with no button; the player can change them all):
 const PAD_DEFAULTS = {
-  jump: 'Pad0', flyup: 'Pad0', dodge: 'Pad1', interact: 'Pad2', ride: 'Pad3', flyland: 'Pad3',
+  jump: 'Pad0', flyup: 'Pad0', dodge: 'Pad1', interact: 'Pad2', mount: 'Pad3',
   spell: 'Pad4', unique: 'Pad5', run: 'Pad6', attack: 'Pad7', map: 'Pad8', bag: 'Pad9',
-  autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', mount: 'Pad12', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
+  autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
   b_place: 'Pad2', b_turn: 'Pad3', b_up: 'Pad12', b_down: 'Pad13',
   ui_press: 'Pad0', ui_back: 'Pad1', ui_up: 'Pad12', ui_down: 'Pad13', ui_left: 'Pad14', ui_right: 'Pad15',
 };
@@ -160,7 +158,7 @@ export const USE_PARTS = CONTROLS.filter((c) => c[3] === 'use').map((c) => c[0])
 // gamepad-only rows (working a window): they have no keyboard boxes
 export const PAD_ONLY = new Set(CONTROLS.filter((c) => /^ui_/.test(c[0])).map((c) => c[0]));
 // two actions may share a key without it being a clash
-const SHARES = [['jump', 'flyup'], ['ride', 'flyland'], ['interact', 'slide'], ...USE_PARTS.map((u) => ['interact', u])]; // (Land works in the air, Get off on the ground; Slide only while running; a Use part on the Use key's own key is the Use key)
+const SHARES = [['jump', 'flyup'], ['interact', 'slide'], ...USE_PARTS.map((u) => ['interact', u])]; // (Slide only while running; a Use part on the Use key's own key is the Use key)
 const canShare = (a, b) => (CTX[a] !== CTX[b]) || SHARES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
 const STORE = 'ar-keys';
@@ -239,7 +237,7 @@ export function closeKey(e) {
 }
 // text with {key:action} in it, each shown as that action's key now (for hints written as data)
 export const withKeys = (text) => String(text ?? '').replace(/\{key:([a-z_0-9]+)\}/g, (_, id) => keyOrName(id));
-// is this one of the action's keys? (for actions that share a key, such as Get on / off and Land)
+// is this one of the action's keys? (for actions that share a key, such as Jump and Fly up)
 export const keyIs = (code, id) => !!code && !!keys[id] && keys[id].includes(code);
 // is this key held for the action? (keys = the Set of keys down)
 export const isHeld = (down, id) => !!keys[id] && keys[id].some((k) => k && down.has(k));

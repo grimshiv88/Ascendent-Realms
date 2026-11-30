@@ -287,7 +287,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       game.addItem(`tamed_${kind}`, 1);
       game.touch('bag');
       onGrown?.(`tamed_${kind}`, x, z, h);
-      say(`Your ${BEASTS[kind].name.toLowerCase()} is grown! It is big enough to fly you now: press ${keyName(codeFor('ride'))} beside it to climb on`, 'exp');
+      say(`Your ${BEASTS[kind].name.toLowerCase()} is grown! It is big enough to fly you now: press ${keyName(codeFor('mount'))} beside it to climb on`, 'exp');
     }
   }
 

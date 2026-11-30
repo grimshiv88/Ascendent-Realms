@@ -204,8 +204,8 @@ export const ITEMS = {
   watering_can: { name: 'Watering Can', icon: '🪣', kind: 'material', price: 8, text: 'Fill it at a river, lake, well or trough ({key:use_farm}), then water a bed ({key:use_farm}) to make it grow faster.' },
   watering_can_full: { name: 'Watering Can (full)', icon: '🪣', kind: 'material', price: 8, text: 'Full of water. {key:use_farm} by a growing bed waters it: it grows half as fast again.' },
   // mounts (see data/mounts.mjs): the animal is yours while you keep this in your bag
-  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press {key:mount} (or Call it in the Pets, mounts & ships window, {key:pets}) and it trots over; the Get on / off key (` at first) beside it to get on, run to gallop, the same key to get off.' },
-  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} (or Call it in the Pets, mounts & ships window, {key:pets}) and it trots over; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
+  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, run to gallop, and the same key again gets you off.' },
+  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
   // farm animals of your own (data/livestock.mjs): let one out on your Farm land from the bag
   stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A milking cow of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm animals). It gives 2 Fresh Milk every 20 minutes: press the use key beside it.' },
@@ -217,7 +217,7 @@ export const ITEMS = {
   egg: { name: 'Egg', icon: '🥚', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A fresh egg. Cook it over a campfire ({key:use_farm} by the fire).' },
   boiled_egg: { name: 'Boiled Egg', icon: '🥚', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A hard-boiled egg. Restores 15 HP.' },
   wool: { name: 'Wool', icon: '🧶', kind: 'material', price: 6, text: 'Soft wool, shorn from your own sheep. Sells at any market.' },
-  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press {key:mount} (or Call it in the Pets, mounts & ships window, {key:pets}) and it comes; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
+  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press {key:mount} and it comes (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
   tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🐉', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
@@ -462,12 +462,19 @@ export const rankOf = (it, plus = 0) => Math.min(RANKS.length - 1, (it.rank || 0
 export const evolvedName = (it, plus = 0) => (it.kind === 'weapon' && evolveStage(plus) ? `${STAGE_NAMES[evolveStage(plus)]} ${it.name}` : it.name);
 
 // What a hit can do to a foe. Weapons of higher rank have one built in; coatings add one for a while.
-// poison/burn/bleed hurt a foe each second; frost slows it; drain heals you by part of the damage.
+// poison/burn/bleed/wither hurt a foe each second; frost and soak slow it; shock, quake and gust stun
+// it for a moment; dazzle makes its blows miss; drain heals you. How they play out: data/ailments.mjs.
 export const EFFECTS = {
   poison: { name: 'Poison', icon: '☠️', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
   burn: { name: 'Burn', icon: '🔥', dot: 0.2, secs: 4, text: 'set the foe burning for 4 s' },
   bleed: { name: 'Bleed', icon: '🩸', dot: 0.1, secs: 5, text: 'make the foe bleed for 5 s' },
-  frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s' },
+  frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s (enough frost freezes it solid)' },
+  shock: { name: 'Shock', icon: '⚡', stun: 0.7, text: 'stun the foe for a moment' },
+  soak: { name: 'Soak', icon: '💧', slow: 0.75, secs: 5, text: 'soak the foe: slower, quicker to freeze, shocked for longer, and its burning goes out' },
+  quake: { name: 'Knockdown', icon: '💫', stun: 1.2, text: 'knock the foe off its feet for a moment' },
+  gust: { name: 'Gust', icon: '🌀', stun: 0.4, slow: 0.6, secs: 2, text: 'throw the foe off balance so it staggers' },
+  dazzle: { name: 'Dazzle', icon: '✨', miss: 0.5, secs: 4, text: 'dazzle the foe: half its blows miss for 4 s' },
+  wither: { name: 'Wither', icon: '🌑', dot: 0.15, secs: 6, text: 'wither the foe for 6 s' },
   drain: { name: 'Life Drain', icon: '🩸', heal: 0.08, text: 'heal you by 8% of the damage', always: 'every hit heals you by 8% of the damage' },
 };
 // the effect a weapon gains when it first evolves, if it had none
@@ -741,7 +748,7 @@ Object.assign(MARKETS, {
   stall_sweets: { bot: true, name: 'Sweets & Dates', text: 'Honey cakes, dates and fresh berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Halal Roast', text: 'Halal roast meat and cooked poultry, with bread.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:ride} beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay, grain, oats, sugar cubes and feed sacks for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay, grain, oats, sugar cubes and feed sacks for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   tavern: { bot: true, name: 'Tavern', text: 'Halal food, fresh drinks and rooms to rent. No alcohol is served here.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask', 'herbal_tea', 'lentil_soup', 'bread'] },
 });
