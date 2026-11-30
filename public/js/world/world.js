@@ -69,7 +69,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -580,7 +580,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const o of part.meshes) { const u = o.userData.up; if (u) { o.rotation.x = u.rx; o.rotation.z = u.rz; o.position.y = u.y; } }
     }, PART_MENDS);
   }
-  // People are solid too: you can't walk through townsfolk, your helper, your bodyguard or a monster
+  // People are solid too: you can't walk through townsfolk, your helper, your bodyguard, a monster or a soldier
   function pushOffFolk(p, r) {
     const off = (x, z, rr) => {
       const ox = p.x - x, oz = p.z - z, d = Math.hypot(ox, oz), min = r + rr;
@@ -593,6 +593,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (helper && helper.body.visible !== false) off(helper.x, helper.z, 0.32);
     if (guard && !inside && !depth) off(guard.x, guard.z, 0.34);
     for (const m of creatures?.list || []) if (!m.dead && m.hp > 0 && Math.abs(m.x - p.x) < 6 && Math.abs(m.z - p.z) < 6) off(m.x, m.z, m.radius * 0.8);
+    // a town's soldiers out against a Gate's break, and a caravan's guards (breakmarch.js, caravans.js)
+    if (!inside && !depth) { breakMarch?.solid(p, off); caravans?.solid(p, off); }
     // other players close by: you bump into them instead of walking through
     for (const b of others?.near(p.x, p.z, 2) || []) if (Math.abs(b.y - pos.y) < 1.6) off(b.x, b.z, 0.34);
   }
@@ -4483,7 +4485,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const along = target > 0 ? (gx * move.x + gz * move.z) : 0;
       // only a face you walk at (or still face, holding on) is climbed: walking or turning away lets go
       const into = steep > 0 ? (target > 0 ? along : gx * Math.sin(heading) + gz * Math.cos(heading)) / steep : 0;
-      if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne && (slipping || climbsOn(into, wasClimbing))) {
+      // is it cliff a metre up and down the slope too? (on an edge, at a cliff's foot you just stand)
+      const faceAt = (d) => { const x = pos.x + (gx / steep) * d, z = pos.z + (gz / steep) * d; return Math.hypot(heightAt(x + 0.5, z) - heightAt(x - 0.5, z), heightAt(x, z + 0.5) - heightAt(x, z - 0.5)) > CLIFF; };
+      const moving = target > 0, fighting = !!lockOn || t - fight.foughtAt() < CLIMB_FIGHT_S;
+      if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne && (slipping || climbsOn({ into, wasClimbing, moving, fighting, steep, faceAbove: !fighting && faceAt(1), faceBelow: wasClimbing && !moving && faceAt(-1) }))) {
         // Stamina: you hold on longer; Agility and Strength: you climb faster (game-data.mjs)
         const st = (game?.character || character).stats, pace = climbSpeed(st);
         if (!slipping && fight.useStamina(climbCost(st) * dt * (target > 0 ? 1 : 0.5), t)) {
@@ -5356,7 +5361,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     riftBought: (id, owner) => rifts.markBought(id, owner),
     riftClosed,
     openRifts: () => rifts.open(),
-    marchingRifts: () => rifts.marchingNow(),
+    marchingRifts: () => rifts.marchingNow().filter((g) => !breakMarch.broken(g)), // (a march you have beaten is off the map)
     debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),

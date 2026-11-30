@@ -5,6 +5,9 @@
 //     armour, and fight them
 //   - every monster beaten on the march (by the soldiers or by you) is one fewer at the town: what
 //     is left attacks it when the march is over (raids.js, `beatenBefore`)
+//   - once the whole band is beaten, the soldiers march back to their town and are gone (HOME_MS);
+//     a march already beaten sends no soldiers out at all
+//   - the soldiers are solid: you bump into them like townsfolk (world.js pushOffFolk, `solid`)
 // Like a monster attack, each game has its own band and soldiers; a player who never goes near sees
 // only the news.
 import * as THREE from 'three';
@@ -21,6 +24,8 @@ import { CITY_STYLES } from './city.js';
 const SEEN = 600;        // the band and the soldiers are there while you are this close
 const BAND_R = 22;       // how far round the middle of the march its monsters spread
 const LOOK_EVERY = 0.5;  // seconds between a soldier's looks for a foe
+const HOME_MS = 40000;   // a beaten march: the longest the soldiers are seen walking home before they are gone
+const BODY_R = 0.36;     // how wide a soldier is to bump into
 const tmp = new THREE.Vector3();
 
 // a town soldier: its land's guard races and armour (city.js styles), its strength matched to the break
@@ -42,6 +47,7 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
     const R = RANK[g.rank], band = RAIDERS[g.raiders] || RAIDERS.goblins;
     const left = R.out - (beaten.get(g.id)?.n || 0);
     const mobs = [];
+    if (left <= 0) { bands.set(g.id, { g, mobs, soldiers: [], home: 0 }); return; } // (beaten already: the soldiers are back home)
     for (let i = 0; i < left; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * BAND_R;
       const leader = i === 0;
@@ -71,7 +77,7 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
       scene.add(body);
       soldiers.push(s);
     }
-    bands.set(g.id, { g, mobs, soldiers });
+    bands.set(g.id, { g, mobs, soldiers, home: 0 });
   }
   function drop(id) {
     const b = bands.get(id);
@@ -107,16 +113,20 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
         const k = beaten.get(b.g.id) || { n: 0 };
         beaten.set(b.g.id, { n: k.n + 1, at: now });
         const left = RANK[b.g.rank].out - k.n - 1;
-        if (left <= 0) say(`The march on ${b.g.townName} is broken! Every monster from the ${riftName(b.g)} is beaten. The town is safe`, 'exp');
-        else if (m.leader) say(`The warlord of the march falls! ${left} of its monsters are left`, 'exp');
+        if (left <= 0) {
+          say(`The march on ${b.g.townName} is broken! Every monster from the ${riftName(b.g)} is beaten. The town is safe`, 'exp');
+          if (b.soldiers.some((s) => !s.gone && !s.fall)) say(`The soldiers of ${b.g.townName} march back home`, 'note');
+        } else if (m.leader) say(`The warlord of the march falls! ${left} of its monsters are left`, 'exp');
       }
-      fight(b, dt, t);
+      if (!b.home && b.soldiers.length && !b.mobs.some(alive)) b.home = now; // (every monster here is beaten: they go home)
+      fight(b, dt, t, now, me);
     }
   }
 
   // the soldiers go for the nearest monster of the band (or whatever has turned on them)
   const alive = (m) => m && !m.dead && m.hp > 0;
-  function fight(b, dt, t) {
+  function fight(b, dt, t, now, me) {
+    const town = b.home && b.g.town && marchAt(b.g, now)?.town;
     for (const s of b.soldiers) {
       if (s.gone) continue;
       if (s.fall) {
@@ -136,7 +146,15 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
       }
       const foe = alive(s.target) ? s.target : null;
       let speed = 0;
-      if (foe) {
+      if (b.home) {
+        // the march is beaten: walk back toward the town, and gone after a while (or once out of sight)
+        const k = (now - b.home) / HOME_MS;
+        if (k >= 1 || !town || Math.hypot(s.x - me.x, s.z - me.z) > 90) { scene.remove(s.body); s.gone = true; continue; }
+        const dx = town.x - s.x, dz = town.z - s.z, d = Math.hypot(dx, dz) || 1;
+        s.heading = Math.atan2(dx, dz);
+        speed = Math.min(2.2, d);
+        s.x += (dx / d) * speed * dt; s.z += (dz / d) * speed * dt;
+      } else if (foe) {
         const dx = foe.x - s.x, dz = foe.z - s.z, d = Math.hypot(dx, dz), reach = foe.radius + s.radius + 0.6;
         s.heading = Math.atan2(dx, dz);
         if (d > reach) {
@@ -167,10 +185,20 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
     if (s.hp <= 0) { s.fall = s.fade = 0.001; if (m.vs === s) m.vs = null; } // (fade: creatures.js stops going for it)
   }
 
+  // keep a body of radius r at p out of the soldiers (`off(x, z, r)`: world.js pushOffFolk's push)
+  function solid(p, off) {
+    for (const b of bands.values()) for (const s of b.soldiers) {
+      if (s.gone || s.fall || Math.abs(s.x - p.x) > 2 || Math.abs(s.z - p.z) > 2) continue;
+      off(s.x, s.z, BODY_R);
+    }
+  }
+
   return {
-    tick, hurt,
+    tick, hurt, solid,
     // how many of a break's monsters were beaten on its march (for raids.js, when they reach the town)
     beatenBefore: (raidId) => beaten.get(Number(raidId) - BREAK_ID)?.n || 0,
+    // every monster of this Gate's march is beaten (its mark leaves the map and minimap: world.js marchingRifts)
+    broken: (g) => (beaten.get(g.id)?.n || 0) >= RANK[g.rank].out,
     dispose() { for (const id of [...bands.keys()]) drop(id); },
   };
 }
