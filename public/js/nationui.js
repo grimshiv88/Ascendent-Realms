@@ -1,13 +1,63 @@
 // The Nations window: every nation, your passports, and (for citizens and ministers) the inside of
 // a nation's government. Rules in data/nations.mjs.
-import { POSTS, OFFICE_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, roleName } from './data/nations.mjs';
+import { POSTS, OFFICE_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, roleName, CHANGE_FEE, FLAG_COLOURS, FLAG_PATTERNS, EMBLEMS } from './data/nations.mjs';
 import { money } from './data/money.mjs';
+import { VISAS, PURPOSES } from './data/visas.mjs';
+import { RACES } from './data/game-data.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coin = (n) => (n ? money(n) : 'nothing');
 const num = (f, { min = 0, max = '', value = '', hint = '' } = {}) => `<input type="number" data-f="${f}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${value}" placeholder="${esc(hint)}">`;
 const btn = (op, label, extra = '', cls = 'gold-button small') => `<button type="button" class="${cls}" data-nation-op="${op}" ${extra}>${label}</button>`;
 const form = (label, inner) => `<div class="room-form" data-nation-form><label>${label}</label>${inner}</div>`;
+
+// A nation's flag as a small picture (see FLAG_PATTERNS in data/nations.mjs)
+export function flagSvg(flag, w = 60) {
+  if (!flag) return '';
+  const [a, b, c] = flag.colours.map((k) => FLAG_COLOURS[k] || '#888');
+  const shapes = {
+    plain: `<rect width="60" height="40" fill="${a}"/>`,
+    halves: `<rect width="60" height="20" fill="${a}"/><rect y="20" width="60" height="20" fill="${b}"/>`,
+    bands: `<rect width="60" height="14" fill="${a}"/><rect y="13.3" width="60" height="13.4" fill="${b}"/><rect y="26.7" width="60" height="13.3" fill="${c}"/>`,
+    pales: `<rect width="20" height="40" fill="${a}"/><rect x="20" width="20" height="40" fill="${b}"/><rect x="40" width="20" height="40" fill="${c}"/>`,
+    diagonal: `<rect width="60" height="40" fill="${b}"/><path d="M0 0H60L0 40Z" fill="${a}"/>`,
+    border: `<rect width="60" height="40" fill="${b}"/><rect x="5" y="5" width="50" height="30" fill="${a}"/>`,
+    chevron: `<rect width="60" height="20" fill="${a}"/><rect y="20" width="60" height="20" fill="${b}"/><path d="M0 0L24 20L0 40Z" fill="${c}"/>`,
+    saltire: `<rect width="60" height="40" fill="${a}"/><path d="M0 0L60 40M60 0L0 40" stroke="${b}" stroke-width="7"/>`,
+  };
+  const icon = EMBLEMS[flag.emblem]?.icon;
+  return `<svg class="nation-flag" viewBox="0 0 60 40" width="${w}" height="${Math.round(w * 2 / 3)}" role="img" aria-label="Flag">${shapes[flag.pattern] || shapes.plain}${icon ? `<text x="30" y="21" font-size="17" text-anchor="middle" dominant-baseline="central">${icon}</text>` : ''}</svg>`;
+}
+// The passport's cover: its colour, the nation's emblem and name
+export function passportCover(n) {
+  if (!n.cover) return '';
+  return `<div class="passport-cover" style="background:${FLAG_COLOURS[n.cover]}"><small>Passport</small>${EMBLEMS[n.flag?.emblem]?.icon ? `<span class="pc-emblem">${EMBLEMS[n.flag.emblem].icon}</span>` : ''}<b>${esc(n.name)}</b>${n.motto ? `<i>${esc(n.motto)}</i>` : ''}</div>`;
+}
+// the Emperor's design table: flag pattern, colours, emblem, passport cover and motto
+function designForm(n) {
+  const f = n.flag || { pattern: 'bands', colours: ['navy', 'gold', 'crimson'], emblem: 'lion' };
+  const sel = (name, opts, val) => `<select data-f="${name}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${k === val ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  const colourNames = Object.fromEntries(Object.keys(FLAG_COLOURS).map((k) => [k, k[0].toUpperCase() + k.slice(1)]));
+  return `<div class="room-form flag-form" data-nation-form data-flag-form>
+      <div class="flag-preview">${flagSvg(f, 120)}${passportCover({ ...n, flag: f, cover: n.cover || f.colours[0] })}</div>
+      <label>Pattern ${sel('pattern', FLAG_PATTERNS, f.pattern)}</label>
+      <label>Colours ${sel('c1', colourNames, f.colours[0])}${sel('c2', colourNames, f.colours[1])}${sel('c3', colourNames, f.colours[2])}</label>
+      <label>Emblem ${sel('emblem', Object.fromEntries(Object.entries(EMBLEMS).map(([k, e]) => [k, `${e.icon} ${e.name}`])), f.emblem)}</label>
+      <label>Passport cover ${sel('cover', colourNames, n.cover || f.colours[0])}</label>
+      <label>Motto <input type="text" data-f="motto" maxlength="40" value="${esc(n.motto || '')}" placeholder="Optional" autocomplete="off"></label>
+      ${btn('design', n.flag ? `Change the flag and passport (${money(CHANGE_FEE)})` : 'Raise the flag and issue the passport')}
+    </div>`;
+}
+// the preview in the design table follows the choices as they are made
+function wireDesign(el, n) {
+  const box = el.querySelector('[data-flag-form]');
+  if (!box) return;
+  box.addEventListener('change', () => {
+    const v = (k) => box.querySelector(`[data-f="${k}"]`).value;
+    const f = { pattern: v('pattern'), colours: [v('c1'), v('c2'), v('c3')], emblem: v('emblem') };
+    box.querySelector('.flag-preview').innerHTML = flagSvg(f, 120) + passportCover({ ...n, flag: f, cover: v('cover'), motto: v('motto') });
+  });
+}
 
 // "1.2 km to the north-east"
 function wayTo(here, to) {
@@ -21,29 +71,68 @@ function wayTo(here, to) {
 function listPage(v) {
   const mine = v.nations.filter((n) => n.role);
   const rows = v.nations.slice().sort((a, b) => b.citizens - a.citizens).map((n) => `
-    <div class="sk-row"><span class="sk-icon">${n.role ? '🛂' : '🏰'}</span>
+    <div class="sk-row"><span class="sk-icon">${n.flag ? flagSvg(n.flag, 30) : n.role ? '🛂' : '🏰'}</span>
       <span class="sk-name"><b>${esc(n.name)}</b><small>Emperor ${esc(n.emperor)} · ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}${n.cur ? ` · 1 ${esc(n.cur.name)} = ${money(n.cur.value)}` : ''}${n.role ? ` · you: ${esc(roleName(n.role))}` : n.passed ? ' · your passport is approved' : n.asked ? ' · you asked for a passport' : ''}${n.office ? '' : ' · no Head Office yet'}</small></span>
       <button type="button" class="gold-button small" data-nation-pick="${n.id}">Open</button></div>`).join('');
   return `<p class="bag-hint">Your passports: <b>${mine.length} of ${v.max}</b>${mine.length ? ` (${mine.map((n) => esc(n.name)).join(', ')})` : ''}. A passport is given at a nation's castle, and nobody holds more than ${v.max}.</p>
     ${rows || '<p class="bag-hint">No nation has been founded yet. Own 100 joined-up plots of land to found one (Party, Guild and Nation window).</p>'}`;
 }
 
+const left = (ms) => { const h = ms / 3600000; return h >= 48 ? `${Math.round(h / 24)} days` : h >= 2 ? `${Math.round(h)} h` : `${Math.max(1, Math.ceil(ms / 60000))} min`; };
+// a foreigner's view of the border: the rules, their visa, and the request form
+function entryPart(n) {
+  const e = n.entry;
+  let out = '<h3 class="bag-sub">Visa</h3>';
+  if (e.mine === 'banned') return `${out}<p class="bag-hint bad">${esc(n.name)} has banned you from its land, visa or not.</p>`;
+  if (!e.need) return `${out}<p class="bag-hint">Its land is open to visitors: no visa needed.</p>`;
+  out += `<p class="bag-hint">Foreigners need a visa to come onto its land: <b>${coin(e.fee)}</b> for each day, ${e.auto ? 'stamped at once' : 'each one approved by the Minister of the Interior (a declined fee comes back)'}.</p>`;
+  if (e.visa) out += `<p class="bag-hint">Your visa: <b>${esc(VISAS[e.visa.kind].name)}</b>, ${esc(PURPOSES[e.visa.purpose] || 'Visit')}, ${left(e.visa.until - Date.now())} left.</p>`;
+  if (e.asked) return `${out}<p class="bag-hint">Your request is waiting for an answer.</p>`;
+  return out + form(e.visa ? 'Add days to your visa' : 'Ask for a visa', `<select data-f="kind">${Object.entries(VISAS).map(([k, x]) => `<option value="${k}">${esc(x.name)}: ${x.days} day${x.days > 1 ? 's' : ''}, ${coin(e.fee * x.days)}</option>`).join('')}</select>
+    <select data-f="purpose">${Object.entries(PURPOSES).map(([k, x]) => `<option value="${k}">${esc(x)}</option>`).join('')}</select>${btn('visa-apply', 'Apply')}`);
+}
+// the Interior's border desk: the rules, requests, visas given, and bans
+function borderDesk(n, v, g) {
+  const e = n.entry, b = g.bans || { races: [], nations: [], players: [] };
+  const nameOf = (id) => v.nations.find((o) => o.id === id)?.name || 'a nation';
+  const others = v.nations.filter((o) => o.id !== n.id && !b.nations.includes(o.id));
+  return `<h3 class="bag-sub">Borders and visas</h3>
+    <div class="room-form" data-nation-form>
+      <label><input type="checkbox" data-f="need"${e.need ? ' checked' : ''}> Foreigners need a visa to come onto our land</label>
+      <label>Fee for each day of a visa, in Copper ${num('fee', { max: 10000, value: e.fee })}</label>
+      <label><input type="checkbox" data-f="auto"${e.auto ? ' checked' : ''}> Stamp visas at once (no approval)</label>
+      ${btn('entry', 'Set the rules')}</div>
+    ${(g.visaAsks || []).map((a) => `<div class="sk-row"><span class="sk-icon">✉️</span><span class="sk-name"><b>${esc(a.name)}</b><small>${esc(RACES[a.race]?.name || '')} · ${esc(VISAS[a.kind].name)} · ${esc(PURPOSES[a.purpose] || '')} · paid ${coin(a.paid)}</small></span>${btn('visa-decide', 'Approve', `data-name="${esc(a.name)}" data-accept`)}${btn('visa-decide', 'Decline', `data-name="${esc(a.name)}"`, 'link-button')}</div>`).join('')}
+    ${(g.visas || []).map((x) => `<div class="sk-row"><span class="sk-icon">🛂</span><span class="sk-name"><b>${esc(x.name)}</b><small>${esc(VISAS[x.kind].name)} · ${left(x.until - Date.now())} left</small></span>${btn('visa-revoke', 'Cancel visa', `data-name="${esc(x.name)}"`, 'link-button')}</div>`).join('')}
+    <p class="bag-hint">Banned from the land, visa or not:</p>
+    ${form('A race', `<select data-f="value">${Object.entries(RACES).filter(([k]) => !b.races.includes(k)).map(([k, r]) => `<option value="${k}">${esc(r.name)}</option>`).join('')}</select>${btn('ban', 'Ban', 'data-kind="race"')}`)}
+    ${others.length ? form('Holders of a passport', `<select data-f="value">${others.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select>${btn('ban', 'Ban', 'data-kind="nation"')}`) : ''}
+    ${form('A player', `<input type="text" data-f="value" maxlength="16" placeholder="Name" autocomplete="off">${btn('ban', 'Ban', 'data-kind="player"')}`)}
+    ${[...b.races.map((x) => ['race', x, RACES[x]?.name || x]), ...b.nations.map((x) => ['nation', x, `Holders of the ${nameOf(x)} passport`]), ...b.players.map((x) => ['player', x, x])]
+    .map(([k, x, label]) => `<div class="sk-row"><span class="sk-icon">⛔</span><span class="sk-name"><b>${esc(label)}</b></span>${btn('ban', 'Lift', `data-kind="${k}" data-value="${esc(x)}" data-off`, 'link-button')}</div>`).join('')}`;
+}
+
 function nationPage(n, v, here) {
   const g = n.gov, can = g?.can || {};
   const post = (p) => `<div class="sk-row"><span class="sk-icon">📜</span><span class="sk-name"><b>${POSTS[p].name}</b><small>${n.posts[p] ? esc(n.posts[p]) : 'Nobody yet'} · ${POSTS[p].text}</small></span></div>`;
   let out = `<button type="button" class="link-button" data-nation-pick="">← All nations</button>
+    ${n.role === 'emperor' ? '' : n.flag ? `<div class="nation-identity">${flagSvg(n.flag, 90)}${passportCover(n)}</div>` : `<p class="bag-hint">${esc(n.name)} has not raised a flag or issued a passport of its own yet${n.role === 'emperor' ? '' : ', so it gives no passports'}.</p>`}
     <p class="bag-hint"><b>${esc(n.name)}</b>, ruled by Emperor <b>${esc(n.emperor)}</b>. ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}.
     ${n.office ? `The Head Office is in its castle (${wayTo(here, n.seat)}). Government business is done there in person.` : 'It has no Head Office yet, so it has no government.'}</p>
     ${Object.keys(POSTS).map(post).join('')}
     <p class="bag-hint">Passport fee <b>${coin(n.fees.passport)}</b> · ${n.open ? 'open borders (pay and it is yours)' : 'passports need the Interior Minister\'s approval'} · market tax on trades on its land <b>${n.fees.market}%</b> for citizens, <b>${n.fees.tariff}%</b> for foreigners.
     ${n.deals.filter((d) => d.on).length ? `Trade deals: ${n.deals.filter((d) => d.on).map((d) => `${esc(d.with)} (${d.rate}%)`).join(', ')}.` : ''}</p>`;
 
+  // the Emperor designs the flag and passport (before any other passport is given)
+  if (n.role === 'emperor') out += `<h3 class="bag-sub">Flag and passport</h3><p class="bag-hint">${n.flag ? 'Your nation\'s flag and passport. You may change them.' : 'Your nation needs its own flag and passport before it gives a single passport. Design them here.'}</p>${designForm(n)}`;
   // your passport
   out += '<h3 class="bag-sub">Passport</h3>';
   if (n.role) out += `<p class="bag-hint">You hold this passport: <b>${esc(roleName(n.role))}</b>.</p>${n.role === 'emperor' ? '' : btn('renounce', 'Give up this passport', '', 'link-button')}`;
   else if (n.passed) out += `<p class="bag-hint">Your passport is approved.</p>${btn('take', `Pay ${coin(n.fees.passport)} and take it`)}`;
   else if (n.asked) out += '<p class="bag-hint">Your request is waiting for the Minister of the Interior.</p>';
   else out += n.office ? btn('apply', n.open ? `Get the passport (${coin(n.fees.passport)})` : 'Ask for a passport') : '';
+  // coming onto its land: the nation's visa
+  if (n.office && !n.role) out += entryPart(n);
   if (n.due) out += `<p class="bag-hint">The vault has set aside <b>${money(n.due)}</b> for you.</p>${btn('collect', 'Collect it')}`;
 
   // the currency
@@ -90,7 +179,8 @@ function nationPage(n, v, here) {
     out += `<h3 class="bag-sub">Interior</h3>
       <p class="bag-hint">${n.open ? 'The borders are open: anyone who pays the fee gets a passport.' : 'Each passport needs your approval.'} ${btn('borders', n.open ? 'Close the borders' : 'Open the borders', n.open ? '' : 'data-open', 'link-button')}</p>
       ${(g.asks || []).map((a) => `<div class="sk-row"><span class="sk-icon">✉️</span><span class="sk-name"><b>${esc(a)}</b><small>asks for a passport</small></span>${btn('decide', 'Approve', `data-name="${esc(a)}" data-accept`)}${btn('decide', 'Refuse', `data-name="${esc(a)}"`, 'link-button')}</div>`).join('')}
-      ${g.people.map((p) => `<div class="sk-row"><span class="sk-icon">🛂</span><span class="sk-name"><b>${esc(p)}</b><small>Citizen</small></span>${btn('revoke', 'Take passport', `data-name="${esc(p)}"`, 'link-button')}</div>`).join('')}`;
+      ${g.people.map((p) => `<div class="sk-row"><span class="sk-icon">🛂</span><span class="sk-name"><b>${esc(p)}</b><small>Citizen</small></span>${btn('revoke', 'Take passport', `data-name="${esc(p)}"`, 'link-button')}</div>`).join('')}
+      ${borderDesk(n, v, g)}`;
   }
   return out;
 }
@@ -107,19 +197,23 @@ export function renderNations(el, v, { pick = null, message = '', busy = false, 
       ${busy ? '<p class="bag-hint">One moment…</p>' : ''}
       ${!v ? '<p class="bag-hint">Loading…</p>' : n ? nationPage(n, v, here) : listPage(v)}
     </div>`;
+  if (n?.role === 'emperor') wireDesign(el, n);
 }
 
 // The request a pressed button stands for: its own data, and the fields of the form it sits in
 export function nationRequest(button, nation) {
   const d = button.dataset;
   const body = { op: d.nationOp, nation };
-  for (const f of button.closest('[data-nation-form]')?.querySelectorAll('[data-f]') || []) body[f.dataset.f] = f.type === 'number' || f.dataset.f === 'other' ? Number(f.value) : f.value.trim();
+  for (const f of button.closest('[data-nation-form]')?.querySelectorAll('[data-f]') || []) body[f.dataset.f] = f.type === 'checkbox' ? f.checked : f.type === 'number' || f.dataset.f === 'other' ? Number(f.value) : f.value.trim();
   if (d.post) body.post = d.post;
   if (d.name) body.name = d.name;
   if (d.id) body.id = Number(d.id);
   if (d.to) body.to = Number(d.to);
+  if (d.kind) body.kind = d.kind;
+  if (d.value) body.value = d.value;
+  if (body.op === 'ban') { body.on = !('off' in d); if (body.kind === 'nation') body.value = Number(body.value); }
   if ('clear' in d) body.name = '';
-  if (d.nationOp === 'deal-answer' || d.nationOp === 'decide') body.accept = 'accept' in d;
+  if (['deal-answer', 'decide', 'visa-decide'].includes(d.nationOp)) body.accept = 'accept' in d;
   if (d.nationOp === 'borders') body.open = 'open' in d;
   return body;
 }

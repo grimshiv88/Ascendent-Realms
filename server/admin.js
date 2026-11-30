@@ -137,7 +137,7 @@ async function player({ id }) {
       owns: { plots: a.plots, caves: a.caves, homes: a.homes },
       character: c && {
         name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, hp: c.hp, sp: c.sp,
-        stats: c.stats, unspentPoints: c.unspentPoints, downUntil: Number(c.downUntil) > Date.now() ? c.downUntil : null, downBy: c.downBy || null, injury: c.injury || null, location: c.location || null,
+        stats: c.stats, unspentPoints: c.unspentPoints, downUntil: Number(c.downUntil) > Date.now() ? c.downUntil : null, downBy: c.downBy || null, deathWaitOff: !!c.deathWaitOff, injury: c.injury || null, location: c.location || null,
         inventory: (c.inventory || []).map((s) => ({ ...s, name: ITEMS[s.id]?.name || s.id, icon: ITEMS[s.id]?.icon || '' })),
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
         skills: c.skills || [], spells: c.spells || [], pact: c.pact || null, elements: c.elements || [], extraHp: c.extraHp || 0,
@@ -236,6 +236,32 @@ async function setTuning(body, me) {
   return { ok: true, tuning: t, defaults: G.TUNING_DEFAULT };
 }
 
+// ---------- the wait after a death (data/life.mjs) ----------
+// Switched off for everyone, and the players it is switched off for one by one
+async function deathWait() {
+  const rows = await db.all('SELECT a.id, a.username, c.data FROM characters c JOIN accounts a ON a.id = c.account_id');
+  const offFor = rows.map((r) => ({ id: r.id, username: r.username, c: JSON.parse(r.data) })).filter((x) => x.c.deathWaitOff)
+    .map((x) => ({ id: x.id, username: x.username, name: x.c.name }));
+  return { off: await characters.deathWaitAllOff(), offFor };
+}
+// body: { off }. Switching it off also stands up everyone who is waiting now. Returns the ids woken.
+async function setDeathWait(body, me) {
+  const off = !!body.off;
+  await db.run("INSERT INTO world_state (key, data) VALUES ('death_wait', ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data", JSON.stringify({ off }));
+  const woken = [];
+  if (off) {
+    const now = Date.now();
+    const rows = await db.all('SELECT account_id, data FROM characters');
+    for (const r of rows) {
+      if (!(Number(JSON.parse(r.data).downUntil) > now)) continue;
+      const e = await editCharacter(r.account_id, (c) => { c.downUntil = null; return { said: 'the death wait was switched off: you may play again' }; });
+      if (e.ok) woken.push(r.account_id);
+    }
+  }
+  await log(me, off ? 'death wait off for everyone' : 'death wait back on for everyone', null, woken.length ? `${woken.length} woken` : '');
+  return { ok: true, woken, ...(await deathWait()) };
+}
+
 // ---------- skills ----------
 // Every Unique Skill held in the world, by kind (defence to attack), highest rank first
 async function skillsBoard() {
@@ -267,7 +293,12 @@ function changeCharacter(c, body, said) {
     c.level = v; c.exp = 0;
   }
   if (body.coins != null) { const v = int(body.coins, 0, 1e12); if (v === null) return { error: 'Coins must be a whole number, 0 or more.' }; said.push(`coins ${c.coins} → ${v}`); c.coins = v; }
-  if (body.wake === true && Number(c.downUntil) > Date.now()) { said.push('woken from the wait after a death'); c.downUntil = null; }
+  // the death wait for this one player: switched off (they rise at once after any death) or back on
+  if (body.deathWaitOff != null && !!body.deathWaitOff !== !!c.deathWaitOff) {
+    if (body.deathWaitOff) c.deathWaitOff = true; else delete c.deathWaitOff;
+    said.push(body.deathWaitOff ? 'death wait switched off for them' : 'death wait back on for them');
+  }
+  if ((body.wake === true || c.deathWaitOff) && Number(c.downUntil) > Date.now()) { said.push('woken from the wait after a death'); c.downUntil = null; }
   if (body.race != null && body.race !== c.race) {
     if (!G.RACES[body.race]) return { error: 'No such race.' };
     const from = c.race;
@@ -296,7 +327,7 @@ function outside(c, id, el, anyElement, said) {
 }
 // The rest of the admins' powers over one character (see edit)
 function morePowers(c, body, said) {
-  const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake }, said);
+  const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake, deathWaitOff: body.deathWaitOff }, said);
   if (r?.error) return r;
   if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; c.hp = null; }
   if (body.cityAccess !== undefined) {
@@ -760,7 +791,7 @@ async function revive(body, me) {
 
 module.exports = {
   me, staffList, setStaff,
-  pastLives, editPastLife, restoreLife, appointLeader, tuning, setTuning, skillsBoard, leaders: async () => ({ leaders: await cults.leaders() }),
+  pastLives, editPastLife, restoreLife, appointLeader, tuning, setTuning, deathWait, setDeathWait, skillsBoard, leaders: async () => ({ leaders: await cults.leaders() }),
   isAdmin, accounts, setPassword, setBirthdate, signOutEverywhere, remove, log,
   gift, unsendGift, giftsSent, pet, raidsBoard, raid, endRaid, revive,
   stats, player, catalogue, edit, move, ban, mute, chat, deleteMessage, reports, closeReport, announce, announcement, world, take, artifact, resetKing, adminLog, skipChildhood, report,

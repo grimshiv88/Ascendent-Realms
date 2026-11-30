@@ -11,13 +11,13 @@ import { sample, regionName, PLACES } from './world-layout.mjs';
 
 // land -> [rich in, only here]
 const LANDS = {
-  heart: [['copper_ore', 'iron_ore', 'log', 'wool', 'grain', 'hay', 'apple', 'berries', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'slime_gel'], []],
+  heart: [['copper_ore', 'iron_ore', 'log', 'wool', 'grain', 'hay', 'oats', 'apple', 'berries', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'slime_gel'], []],
   peaks: [['iron_ore', 'gold_ore'], ['ruby', 'dragonite', 'drake_horn']],
   warrens: [['copper_ore', 'silver_ore', 'goblin_ear'], ['diamond']],
   fae: [['silver_ore', 'crystal_shard', 'herb', 'log', 'berries'], ['fae_dust', 'moonstone', 'sapphire']],
-  mire: [['reed', 'clay', 'herb'], ['emerald', 'lizard_scale', 'serpent_fang']],
-  frost: [['animal_hide', 'slime_gel', 'crystal_shard'], ['frost_core', 'sapphire']],
-  sun: [['gold_ore', 'sand'], ['cactus_flesh', 'ruby', 'raw_camel']],
+  mire: [['reed', 'clay', 'herb', 'sugar_cube'], ['emerald', 'lizard_scale', 'serpent_fang']],
+  frost: [['animal_hide', 'slime_gel', 'crystal_shard', 'oats'], ['frost_core', 'sapphire']],
+  sun: [['gold_ore', 'sand', 'sugar_cube'], ['cactus_flesh', 'ruby', 'raw_camel']],
 };
 
 // good -> { rich: [lands], only: [lands] }

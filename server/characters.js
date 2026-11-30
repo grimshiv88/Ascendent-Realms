@@ -2,6 +2,7 @@
 const db = require('./db');
 const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
+const { cleanVisas } = require('../public/js/data/visas.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
 const { cleanSecrets } = require('../public/js/data/hiddenclasses.mjs');
@@ -25,6 +26,7 @@ const { MAX_CHILDREN } = require('../public/js/data/family.mjs');
 const { RACES, CLASSES } = require('../public/js/data/game-data.mjs');
 const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
+const { cleanEscort, cleanBought } = require('../public/js/data/caravans.mjs');
 const { settleBag } = require('../public/js/data/artifacts.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
 const { cleanHerd } = require('../public/js/data/livestock.mjs');
@@ -41,7 +43,12 @@ async function tuning() {
   const r = await db.get("SELECT data FROM world_state WHERE key = 'tuning'");
   return cleanTuning(r ? JSON.parse(r.data) : {});
 }
-const withTuning = async (c) => (c ? { ...c, tuning: await tuning() } : c);
+// The death wait switched off for everyone by an admin (data/life.mjs)
+async function deathWaitAllOff() {
+  const r = await db.get("SELECT data FROM world_state WHERE key = 'death_wait'");
+  return !!(r && JSON.parse(r.data).off);
+}
+const withTuning = async (c) => (c ? { ...c, tuning: await tuning(), deathWaitAllOff: await deathWaitAllOff() } : c);
 
 async function load(accountId) {
   const row = await db.get('SELECT data FROM characters WHERE account_id = ?', accountId);
@@ -193,7 +200,7 @@ async function died(accountId, body = {}, now = Date.now()) {
   const character = await load(accountId);
   if (!character) return { error: 'No character yet.' };
   const cause = DEATH_CAUSES.includes(body.cause) ? body.cause : 'monster';
-  const out = deathOutcome(character, cause);
+  const out = deathOutcome(character, cause, await deathWaitAllOff());
   return { ok: true, ...(await startWait(accountId, character, out.waitMs, typeof body.by === 'string' ? body.by.slice(0, 40) : '', cause, now)) };
 }
 async function startWait(accountId, character, waitMs, by, cause, now = Date.now()) {
@@ -216,8 +223,10 @@ async function saveLocation(accountId, loc) {
   const stale = staleCopy(character, loc);
   if (stale) return stale;
   const n = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
-  character.location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
-  await store(accountId, character);
+  const location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
+  // only the spot is written: closing the game sends this and the last progress together, and
+  // neither may put back the other's older copy
+  await db.run("UPDATE characters SET data = jsonb_set(data::jsonb, '{location}', ?::jsonb)::text, updated_at = now() WHERE account_id = ?", JSON.stringify(location), accountId);
   return { ok: true };
 }
 
@@ -375,6 +384,8 @@ async function saveProgress(accountId, p) {
   const guard = p.guard && BODYGUARDS[p.guard.tier] && int(p.guard.until, 0, Date.now() + 3 * 3600 * 1000 + 60000) !== null ? { tier: p.guard.tier, until: p.guard.until } : null;
   // a job in a great city (data/jobs.mjs)
   const job = p.job ? cleanJob(p.job, character) : null;
+  // merchant caravans: escort work taken at the Guild, and what was bought from each wagon
+  const caravan = p.caravan && typeof p.caravan === 'object' ? { escort: cleanEscort(p.caravan.escort), bought: cleanBought(p.caravan.bought) } : null;
   // married: a player spouse is set only by the server (see family.js); a townsperson by the game
   const okStr = (v, n) => typeof v === 'string' && v.length > 0 && v.length <= n;
   const spouse = character.spouse?.npc === false ? character.spouse
@@ -399,6 +410,8 @@ async function saveProgress(accountId, p) {
   const dp = p.dayPass;
   const dayPass = dp && PASS_ORDER.includes(dp.tier) && (dp.city == null || (typeof dp.city === 'string' && dp.city.length <= 32)) && int(dp.until, 0, Date.now() + DAY_PASS_MS + 60000) !== null
     ? { tier: dp.tier, city: dp.city || null, until: dp.until } : null;
+  // visas for the great cities of the other side (data/visas.mjs)
+  const visas = p.visas === undefined ? (character.visas || []) : cleanVisas(p.visas);
   // the real-world country the player said they are from (a flag on the ID), or none
   if (p.country !== undefined && cleanCountry(p.country) !== (character.country ?? null)) {
     character.country = cleanCountry(p.country);
@@ -488,12 +501,13 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
-  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
   character.titles = earnedTitles(character);
-  await store(accountId, character);
+  // everything but the spot, which saveLocation keeps (see there)
+  await db.run("UPDATE characters SET data = (?::jsonb || jsonb_build_object('location', data::jsonb -> 'location'))::text, updated_at = now() WHERE account_id = ?", JSON.stringify(character), accountId);
   return { ok: true };
 }
 
@@ -510,4 +524,4 @@ async function top(limit = 10) {
     .slice(0, limit);
 }
 
-module.exports = { tuning, withTuning, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
+module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };

@@ -55,6 +55,31 @@ export const BUY_BEFORE_MS = 10 * 60 * 1000; // a Gate this close to breaking ca
 const THEMES = ['goblin', 'slime', 'serpent', 'drake', 'warren', 'fae', 'sand'];
 const BREAKERS = { goblin: 'goblins', warren: 'goblins', slime: 'slimes', serpent: 'lizardmen', drake: 'drakes', fae: 'wisps', sand: 'lizardmen' };
 
+// The world beyond each Gate (Mohammed, 2026-11-30: Gates were far too dark, and should not all be
+// the same cave). Each Gate opens onto one of these, picked by its own dice from the ones that suit
+// its monsters. An `open` world has a sky over it (cliffs round its glades instead of a rock roof);
+// the rest are lit halls under the ground. `light`/`ground`: the fill light from above and below,
+// `sun`: a sun's strength (open worlds), `fog`/`fogD`: the haze colour and how thick it is,
+// `floor`/`wall`: the colours of the ground and the cliffs, `props`: what stands about
+// (world/riftworlds.js), `also`: monsters of the place that join the Gate's own (creatures.js KINDS).
+export const WORLDS = {
+  cave: { name: 'Torchlit Cavern', open: false, sky: '#1e1914', fog: '#2a221a', fogD: 0.01, light: '#ffe2bc', ground: '#6a5038', hemi: 2.6, floor: '#8a7660', wall: '#6a5c4e', props: 'torches', also: [] },
+  forest: { name: 'Deep Forest', open: true, sky: '#9cc4b0', fog: '#8ab49c', fogD: 0.009, light: '#eaffdc', ground: '#3a4a2a', hemi: 1.3, sun: 1.8, floor: '#4a6a32', wall: '#4e5a3c', props: 'trees', also: ['wisp'] },
+  ruins: { name: 'Fallen Ruins', open: true, sky: '#d8b48a', fog: '#c8a682', fogD: 0.008, light: '#ffe8c8', ground: '#5a4a3a', hemi: 1.25, sun: 2, floor: '#8a7a62', wall: '#7a6c5a', props: 'columns', also: [] },
+  desert: { name: 'Burning Desert', open: true, sky: '#f0d8a0', fog: '#e8cc94', fogD: 0.007, light: '#fff2d0', ground: '#8a6a42', hemi: 1.2, sun: 2.4, floor: '#d2b06e', wall: '#b08a56', props: 'dunes', also: ['sandlizard'] },
+  ice: { name: 'Frozen Waste', open: true, sky: '#cfe4f4', fog: '#c4dcee', fogD: 0.009, light: '#eef6ff', ground: '#8aa0b8', hemi: 1.3, sun: 1.6, floor: '#dfeaf2', wall: '#a8c4dc', props: 'ice', also: ['frostslime'] },
+  swamp: { name: 'Mist Swamp', open: true, sky: '#8a9a7a', fog: '#7a8a6a', fogD: 0.014, light: '#e8f2d4', ground: '#4a5434', hemi: 1.9, sun: 1.4, floor: '#5e6640', wall: '#3e4630', props: 'swamp', also: ['lizard'] },
+  lava: { name: 'Lava Depths', open: false, sky: '#2a0e08', fog: '#3a140a', fogD: 0.009, light: '#ffc49a', ground: '#ff6a2a', hemi: 2.4, floor: '#5a4038', wall: '#4a3430', props: 'lava', also: ['drake'] },
+  crystal: { name: 'Crystal Halls', open: false, sky: '#1a1630', fog: '#2a2448', fogD: 0.008, light: '#e8e0ff', ground: '#6a5aaa', hemi: 2.4, floor: '#6a6290', wall: '#544e7a', props: 'crystals', also: [] },
+};
+// the worlds that suit each theme's monsters (a goblin Gate never opens onto a frozen waste)
+const THEME_WORLDS = {
+  goblin: ['cave', 'forest', 'ruins'], warren: ['cave', 'ruins', 'lava'], slime: ['ice', 'swamp', 'cave'],
+  serpent: ['swamp', 'forest', 'ruins'], drake: ['lava', 'ruins', 'desert'], fae: ['forest', 'crystal', 'ice'], sand: ['desert', 'ruins'],
+};
+// (its own dice, so adding worlds never moved any Gate's place, rank or monsters)
+const worldOf = (id, theme) => { const w = THEME_WORLDS[theme] || ['cave']; return w[Math.floor(seeded(`world${id}`)() * w.length)]; };
+
 const towns = (() => { let t = null; return () => (t ||= placesWithPositions().filter(raidable)); })();
 // which town a Gate opens by: any of them, but the ones nearer Central City (where most players
 // are) more often: weight 1 at Central City, 1/2 at 20 km, 1/4 at 60 km
@@ -113,7 +138,7 @@ export function slotRifts(slot) {
     const R = RANK[rank];
     const opens = EPOCH + slot * SLOT_MS + Math.floor(delay * SLOT_MS * 0.1); // (not on the stroke of the half hour, but never much after it, so they come about half an hour apart)
     out.push({
-      id: ID_BASE + slot * 4, rank, theme, x: at.x, z: at.z, y: at.y,
+      id: ID_BASE + slot * 4, rank, theme, world: worldOf(ID_BASE + slot * 4, theme), x: at.x, z: at.z, y: at.y,
       level: Math.round(R.lv[0] + (R.lv[1] - R.lv[0]) * lvRoll),
       opens, breaks: opens + R.open * 60000,
       town: town.id, townName: town.name, townCity: !!town.city,
@@ -152,8 +177,8 @@ export const mayEnter = (g, owners, guildId) => !owners?.[g.id] || owners[g.id].
 
 // what is inside: a dungeon like a cave's depths (see depths.mjs caveLayout), built from the Gate
 export const riftCave = (g) => ({
-  id: `rift${g.id}`, index: 400 + (g.id % 97), rift: g.id, theme: g.theme, size: RANK[g.rank].size, dungeon: RANK[g.rank].hard,
-  level: g.level, danger: Math.round(g.level / (RANK[g.rank].hard ? 0.9 : 0.7)), name: `${riftName(g)} (Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]})`,
+  id: `rift${g.id}`, index: 400 + (g.id % 97), rift: g.id, theme: g.theme, world: g.world, size: RANK[g.rank].size, dungeon: RANK[g.rank].hard,
+  level: g.level, danger: Math.round(g.level / (RANK[g.rank].hard ? 0.9 : 0.7)), name: `${riftName(g)}: ${WORLDS[g.world]?.name || 'Cavern'} (Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]})`,
   place: { id: `rift${g.id}`, x: g.x, z: g.z },
 });
 
@@ -195,7 +220,7 @@ export function riftWhere(g) {
   return `${(Math.hypot(dx, dz) / 1000).toFixed(1)} km ${dir} of ${t.name}`;
 }
 export const timeLeft = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-export const openText = (g, now = Date.now()) => `🌀 A ${riftName(g)} has opened ${riftWhere(g)}! Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
+export const openText = (g, now = Date.now()) => `🌀 A ${riftName(g)} has opened ${riftWhere(g)}! Inside: ${WORLDS[g.world]?.name || 'a cavern'}. Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
 export const breakText = (g) => `💥 Dungeon Break! The ${riftName(g)} ${riftWhere(g)} has broken. Its monsters are marching on ${g.townName} and reach it in ${MARCH_MINUTES} minutes. Soldiers ride out of ${g.townName} to meet them: help them, and fewer will reach the town.`;
 export const boughtText = (g, guild) => `🏴 The guild ${guild} has bought the ${riftName(g)} ${riftWhere(g)}. Only its members may go in.`;
 export const closedText = (g, by) => `✨ The ${riftName(g)} ${riftWhere(g)} was closed${by ? ` by ${by}` : ''}.`;

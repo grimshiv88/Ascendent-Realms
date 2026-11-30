@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
 import { DEPTHS_X } from '../data/world-layout.mjs';
-import { MEETING_ROOMS, CASTLE_ROOMS } from '../data/interiors.mjs';
+import { MEETING_ROOMS, CASTLE_ROOMS, GUILD_ROOMS } from '../data/interiors.mjs';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { textTexture } from './spawn.js';
 import { buildWork, WORKER_Z } from './work.js';
@@ -19,8 +19,8 @@ const SEAT_H = 0.48;
 const STEPS = 15; // steps on a staircase
 
 // [width, depth, ceiling] of each kind of room (the Guild Hall's ground floor)
-const SIZES = { castle: [30, 34, 12], guild: [24, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
-export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
+const SIZES = { rest: [18, 16, 7], castle: [30, 34, 12], guild: [36, 20, 9], tavern: [16, 14, 7], potions: [11, 9, 4.5], smith: [13, 11, 5], armoury: [13, 10, 5], tailor: [11, 9, 4.5], jobs: [12, 10, 4.5], food: [15, 11, 4.5], academy: [15, 13, 5.5] };
+export const kindOf = (shopId) => (String(shopId).startsWith('academy_') ? 'academy' : { rest: 'rest', castle: 'castle', guild: 'guild', tavern: 'tavern', city_potions: 'potions', city_smith: 'smith', city_armoury: 'armoury', city_tailor: 'tailor', city_food: 'food', furniture_dump: 'tailor', furniture_common: 'tailor', furniture_noble: 'tailor', real_estate: 'tailor', bank: 'tailor', job_office: 'jobs' }[shopId] || 'tavern');
 // an Academy's training floor: a mat on the left, with the teacher beside it (local x, z)
 const MAT = { x: -3.6, z: 5.6, r: 2.6 };
 
@@ -273,7 +273,8 @@ export function buildInterior(shop) {
     spots.push({ x: OX - 8, z: OZ + 1.4, y: 0, event: 'guild', r: 2 });
     // the Assessment Room in the back left: a hallway from the hall, a door off it into the room, a
     // crystal board to lay your hand on, and the assessor watching from behind a glass wall
-    wall(-W / 2, 8, -6, 8, 0, H);                         // the wing's front
+    wall(-W / 2, 8, -6, 8, 0, H, [[1, 5]]);               // the wing's front (open into the recruiters' corner)
+    wall(-12, 8, -12, D, 0, H);                           // the recruiters' corner | the Assessment Room
     wall(-6, 8, -6, D, 0, H, [[0.4, 2.0]]);               // hall to hallway
     wall(-8, 8, -8, D, 0, H, [[5.0, 6.6]]);               // hallway to the room
     const glassMat = mat('#bfe4ff', { transparent: true, opacity: 0.22, metalness: 0.4, roughness: 0.05 });
@@ -303,12 +304,25 @@ export function buildInterior(shop) {
     people.push(assessor);
     lamp(-10, H - 0.8, 13);
     lamp(-7, H - 0.8, 14, 10);
-    const sign = (text, x, z) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true })); pl.position.set(x, 2.85, z); pl.rotation.y = Math.PI / 2; g.add(pl); };
+    const sign = (text, x, z, turn = Math.PI / 2) => { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: textTexture(text), transparent: true })); pl.position.set(x, 2.85, z); pl.rotation.y = turn; g.add(pl); };
     sign('Assessment Room', -5.83, 9.2);   // over the way into the hallway, seen from the hall
     sign('Assessment Room', -7.83, 13.8);  // over the room's door, seen from the hallway
-    nooks.push({ x0: OX - 8, x1: OX - 6, z0: OZ + 8, z1: OZ + D }, { x0: OX - W / 2, x1: OX - 8, z0: OZ + 8, z1: OZ + D });
+    nooks.push({ x0: OX - 8, x1: OX - 6, z0: OZ + 8, z1: OZ + D }, { x0: OX - 12, x1: OX - 8, z0: OZ + 8, z1: OZ + D }, { x0: OX - W / 2, x1: OX - 12, z0: OZ + 8, z1: OZ + D });
+    // the recruiters' corner in the far left: a desk where guilds find players, and players guilds
+    box(3.2, 0.95, 0.8, darkWood, -15, 0, 15);
+    box(3.4, 0.06, 1, wood, -15, 0.95, 15);
+    block(-15, 15, 1.9, 0, 1);
+    const recruiter = buildCharacter({ race: 'dwarf', form: 'humanoid', look: {} });
+    recruiter.position.set(-15, 0, 16.4);
+    recruiter.rotation.y = Math.PI;
+    g.add(recruiter);
+    people.push(recruiter);
+    for (const x of [-17, -13]) box(0.8, 2.2, 0.3, mat('#7a5a34'), x, 0.4, D - 0.4); // notice boards of guilds and players
+    lamp(-15, H - 0.8, 14);
+    sign('Recruiters', -15, 7.83, Math.PI);
+    spots.push({ x: OX - 15, z: OZ + 13.4, y: 0, event: 'recruit', r: 1.8 });
     // tables with chairs round them
-    for (const [x, z] of [[-7.5, 4.5], [-2.5, 11.5], [0, 6.5], [5, 4.5]]) table(x, z);
+    for (const [x, z] of [[-7.5, 4.5], [-2.5, 11.5], [0, 6.5], [5, 4.5], [9, 11], [11, 4.5]]) table(x, z);
     // the stairs up along the right wall: from z = 7 at the floor to z = D at the upper floor
     ramp = { x0: W / 2 - 3.6, x1: W / 2 - 0.4, z0: 7, z1: D };
     const steps = STEPS;
@@ -329,17 +343,17 @@ export function buildInterior(shop) {
       for (let z = ramp.z0 + 0.3; z <= ramp.z1; z += 0.9) box(0.06, 1, 0.06, darkWood, ramp.x0 - 0.1, (UP * (z - ramp.z0)) / run, z);
     }
 
-    // ---------- upstairs: a hallway along the front and four meeting rooms behind ----------
+    // ---------- upstairs: a hallway along the front, four meeting rooms and four guild rooms behind ----------
     const Z0 = D, Z1 = D + 3.5, Z2 = D + 12;
     floor(-W / 2, W / 2, Z0, Z2, UP);
     wall(-W / 2, Z0, -W / 2, Z2, UP, 4);
     wall(W / 2, Z0, W / 2, Z2, UP, 4);
     wall(-W / 2, Z2, W / 2, Z2, UP, 4);
     ceiling(-W / 2, W / 2, Z0, Z2, UP + 4);
-    const n = MEETING_ROOMS.length, rw = W / n;
+    const ROOMS = [...MEETING_ROOMS, ...GUILD_ROOMS], n = ROOMS.length, rw = W / n;
     // the wall between the hallway and the rooms, with a door to each
-    wall(-W / 2, Z1, W / 2, Z1, UP, 4, MEETING_ROOMS.map((_, i) => [i * rw + rw / 2 - 0.7, i * rw + rw / 2 + 0.7]));
-    MEETING_ROOMS.forEach((room, i) => {
+    wall(-W / 2, Z1, W / 2, Z1, UP, 4, ROOMS.map((_, i) => [i * rw + rw / 2 - 0.7, i * rw + rw / 2 + 0.7]));
+    ROOMS.forEach((room, i) => {
       const x0 = -W / 2 + i * rw, x1 = x0 + rw, cx = (x0 + x1) / 2, cz = (Z1 + Z2) / 2;
       if (i) wall(x0, Z1, x0, Z2, UP, 4);
       table(cx, cz, UP, 0.95, 6);
@@ -354,6 +368,7 @@ export function buildInterior(shop) {
     lamp(0, UP + 3.2, D + 1.7, 14);
     chandelier(-5, H - 1.4, 7);
     chandelier(4, H - 1.4, 9);
+    chandelier(11, H - 1.4, 7);
     // banners on the side walls
     for (const z of [5, 12]) for (const s of [-1, 1]) box(0.05, 3, 1.4, cloth, s * (W / 2 - 0.2), 3.5, z);
   } else if (kind === 'castle') {
@@ -436,6 +451,8 @@ export function buildInterior(shop) {
       g.add(plate);
       rooms.push({ ...room, x0: OX + x0, x1: OX + x1, z0: OZ + D, z1: OZ + Z2, door: { x: OX + cx, z: OZ + D - 1.2 } });
     });
+  } else if (kind === 'rest') {
+    restHall();
   } else {
     // (the tavern's back wall has an opening at the top of its stairs)
     wall(-W / 2, D, W / 2, D, 0, H, kind === 'tavern' ? [[0.4, 3.6, UP]] : []);
@@ -532,6 +549,44 @@ export function buildInterior(shop) {
       for (const z of [3.2, 6]) { box(0.5, 0.45, 2, wood, W / 2 - 0.6, 0, z); block(W / 2 - 0.6, z - 0.6, 0.45, 0, 1); block(W / 2 - 0.6, z + 0.6, 0.45, 0, 1); }
       lamp(0, H - 0.8, D / 2);
     }
+  }
+
+  // ---------- the Hall of Rest: where you wait out a death (see deathscreen.js) ----------
+  // A quiet stone hall under the shrine: a pool of pale spirit light in the middle, stone pillars,
+  // benches along the walls to sit on, and braziers. Its doors stay shut until your wait is over.
+  function restHall() {
+    const pale = mat('#cfc8b8'), dark = mat('#5d574c');
+    floor(-W / 2, W / 2, 0, D, 0.005, mat('#77705f'));
+    wall(-W / 2, D, W / 2, D, 0, H);
+    ceiling(-W / 2, W / 2, 0, D, H);
+    // the pool: a stone rim, still water and a soft column of light rising from it
+    cyl(2.1, 2.3, 0.5, pale, 0, 0, D / 2, 28);
+    cyl(1.85, 1.85, 0.05, mat('#7fb8d0', { emissive: '#5aa8d8', emissiveIntensity: 0.6, roughness: 0.1 }), 0, 0.46, D / 2, 28);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.4, H - 0.6, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.set(0, 0.5 + (H - 0.6) / 2, D / 2);
+    g.add(beam);
+    const glow = new GlowLight('#a8d8ff', 16, 14, 1.4);
+    glow.position.set(0, 2, D / 2);
+    g.add(glow); lights.push(glow);
+    block(0, D / 2, 2.3, 0, 1);
+    // pillars, braziers in the corners, and benches along the side walls
+    for (const x of [-W / 2 + 2.5, W / 2 - 2.5]) for (const z of [3.5, D - 3.5]) { cyl(0.45, 0.5, H, pale, x, 0, z, 12); block(x, z, 0.55, 0, H); }
+    for (const [x, z] of [[-W / 2 + 1, 1.2], [W / 2 - 1, 1.2], [-W / 2 + 1, D - 1], [W / 2 - 1, D - 1]]) {
+      cyl(0.3, 0.18, 1, dark, x, 0, z, 10);
+      lamp(x, 1.3, z, 10);
+      block(x, z, 0.35, 0, 1.2);
+    }
+    for (const side of [-1, 1]) for (const z of [5.5, 8, 10.5]) {
+      const x = side * (W / 2 - 0.7);
+      box(0.6, 0.42, 2, pale, x, 0, z);
+      block(x, z - 0.6, 0.4, 0, 0.5); block(x, z + 0.6, 0.4, 0, 0.5);
+      for (const dz of [-0.5, 0.5]) seats.push({ x: OX + x, z: OZ + z + dz, y: 0, heading: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+    }
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.7), new THREE.MeshBasicMaterial({ map: textTexture(shop.name || 'Hall of Rest'), transparent: true }));
+    plate.position.set(0, H - 1.6, D - 0.2);
+    plate.rotation.y = Math.PI;
+    g.add(plate);
   }
 
   // ---------- an Academy: the registrar at the counter, and the training floor ----------
@@ -677,7 +732,7 @@ export function buildInterior(shop) {
     // on the stairs you stand on the step under you (not a slope through them)
     if (ramp && lx >= ramp.x0 && lx <= ramp.x1 && lz >= ramp.z0 && lz <= ramp.z1) { const n = ramp.top ? 16 : STEPS; h = (Math.min(n, Math.floor(((lz - ramp.z0) / (ramp.z1 - ramp.z0)) * n) + 1) / n) * (ramp.top || UP); }
     else if ((kind === 'guild' || kind === 'tavern') && lz > D) h = UP;
-    out.h = h; out.water = -1e6; out.region = 'indoors'; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
+    out.h = h; out.water = -1e6; out.region = 'indoors'; out.look = null; out.isle = null; out.forest = 0; out.wet = 0; out.lake = 0; out.coast = 0; out.ice = 0;
     return out;
   }
   const tmp = {};
