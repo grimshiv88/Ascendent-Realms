@@ -63,11 +63,13 @@ export const ROUTE_PERMS = {
   'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST deathwait': 'world', 'POST sects': 'world',
   // gifts and pets (Change characters), monster attacks and bringing back the great beasts (Run the world)
   'GET gifts': 'edit', 'POST gift': 'edit', 'POST gift/unsend': 'edit', 'POST pet': 'edit',
+  // one player's land: see it on the Land card, take it back or give more (server/adminland.js)
+  'GET land': 'world', 'POST land': 'world',
   'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world', 'GET worldbosses': 'world', 'POST worldboss': 'world',
 };
 // Board requests that act on one player (by id): an admin the owner made can't use them on the owner
 // or on another admin
-export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift'];
+export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift', 'POST land'];
 
 // May someone with these permissions make this request? (`body` for Heal, which goes through edit)
 export function allowed(perms, key, body) {

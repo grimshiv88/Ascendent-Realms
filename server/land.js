@@ -333,4 +333,7 @@ async function show(accountId, body) {
   return { ok: true, old: r.old, ...(await list(accountId)) };
 }
 
-module.exports = { all, list, buy, zone, rent, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };
+// bring every land rule in step: owners and nations, the charts, and the Emperors' offers
+async function refresh() { await all(); await charts.load(); await readZones(); }
+
+module.exports = { all, refresh, readZones, changeZones, list, buy, zone, rent, setPurpose, prepare, caves, buyCave, homes, buyHome, payUpkeep, MAX_HOMES, build, show };
