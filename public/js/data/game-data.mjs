@@ -233,11 +233,18 @@ export const CLIMB_COST = 14, CLIMB_PACE = 0.9;
 export const WATER_FIGHT = 1.4;
 export const climbCost = (s = {}) => CLIMB_COST / Math.min(4, 1 + (s.sta || 0) / 100);
 export const climbSpeed = (s = {}) => CLIMB_PACE * (1 + Math.min(1.5, (s.agi || 0) * 0.002 + (s.str || 0) * 0.0015));
-// You only climb a cliff you go at: into = how straight you face or walk up its face (1 head-on, 0
-// along it, -1 straight away from it). You take hold walking at it (within ~70°); once on, you can
-// edge along it, and you let go the moment you walk or turn away (you never climb with your back to it).
-export const CLIMB_START = 0.35, CLIMB_KEEP = -0.2;
-export const climbsOn = (into, wasClimbing) => into > (wasClimbing ? CLIMB_KEEP : CLIMB_START);
+// You only climb a cliff face you go at: into = how straight you face or walk up it (1 head-on, 0
+// along it, -1 straight away from it). faceAbove/faceBelow: the ground a metre up / down the slope is
+// cliff too; steep: how steep it is where you stand. You take hold walking at it (within ~70°); once
+// on, you can edge along it, and you let go the moment you walk or turn away. Standing still you only
+// hang on in the middle of a steep face (cliff above and below, steeper than ~54°): on an edge, at a
+// foot or on a steep bank you just stand. Fighting (a blow in the last 2 s, or locked on) you never climb.
+export const CLIMB_START = 0.35, CLIMB_KEEP = -0.2, CLIMB_HANG = 1.4, CLIMB_FIGHT_S = 2;
+export function climbsOn({ into, wasClimbing, moving, fighting, steep, faceAbove, faceBelow }) {
+  if (fighting || !faceAbove) return false; // (at the top edge the ground above is flat: you step up onto it)
+  if (moving) return into > (wasClimbing ? CLIMB_KEEP : CLIMB_START);
+  return wasClimbing && faceBelow && steep >= CLIMB_HANG && into > CLIMB_KEEP;
+}
 
 export const restCap = (level, sleeping = false) => Math.min(sleeping ? 0.9 : 0.7, 0.35 + (level || 1) * 0.0035 + (sleeping ? 0.2 : 0));
 

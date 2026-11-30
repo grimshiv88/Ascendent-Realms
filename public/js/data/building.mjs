@@ -274,7 +274,7 @@ export const BUILDINGS = {
   row_houses: { name: 'Row of houses', def: 1, sizes: [2, 3, 4, 5].map((n) => ({ size: [3 * n, 4], pieces: () => rowHouses(n) })), text: 'Two-storey houses side by side, each with its own door. Quick streets for a new city.' },
   shop: { name: 'Shop', def: 0, sizes: boxes([[4, 3, 1], [5, 4, 1], [6, 4, 2]], halfDoors), text: 'A wide front with two doors.' },
   smithy: { name: 'Smithy', size: [3, 3], pieces: () => [...box(3, 3, 1, { doors: [[0, 3], [1, 3], [2, 3]], windows: false }), { t: 'anvil', x: 1, z: 1, l: 0 }, { t: 'stand', x: 0, z: 2, l: 0 }, { t: 'stand', x: 2, z: 2, l: 0 }], text: 'Open to the street, with an anvil and forge inside, and two display stands at the front to show off your work.' },
-  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), text: 'Tall and wide, for animals and crops.' },
+  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: true, text: 'Tall and wide, for animals and crops. Your pets and mounts can rest in it.' },
   market_hall: { name: 'Market hall', def: 1, sizes: [4, 6, 8, 10].map((w) => ({ size: [w, 4], pieces: () => box(w, 4, 1, { doors: Array.from({ length: w }, (_, x) => [x, 4]), windows: false }) })), text: 'A long hall open to the street all along its front, for stalls.' },
   inn: { name: 'Inn', def: 1, sizes: boxes([[4, 4, 2], [5, 4, 3], [6, 5, 3], [7, 6, 4]], (w, d) => ({ doors: [[Math.floor(w / 2), d]] })), text: 'A hall for food and drink below, rooms to rent above.' },
   town_hall: { name: 'Town hall', ruler: true, def: 1, sizes: boxes([[5, 4, 2], [6, 5, 3], [8, 6, 3], [10, 8, 4]], halfDoors), text: 'Where your city is run, over the main square. Only for a nation\'s founder.' },
@@ -299,6 +299,8 @@ export const BUILDINGS = {
   ].map((o) => ({ size: [o.W, o.W], pieces: () => castle(o) })), text: 'Towering walls, tall corner towers and a great keep. Only for a nation\'s founder.' },
   shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
 };
+// The resting place for pets and mounts on a plot of yours (the name of the building it holds), or null
+export const restPlaceOn = (plot) => { const t = plot.pieces?.find((p) => BUILDINGS[p.b]?.rest)?.b; return t ? BUILDINGS[t].name : null; };
 // What it can be built of (the first is what it starts on). A building's walls, floors and roof all
 // take the material; fences, railings and stakes are what they are.
 const HOUSE_MATS = ['wood', 'brick', 'stone', 'marble'], STONE_MATS = ['stone', 'brick', 'marble'];
@@ -362,6 +364,7 @@ export function placeBuilding(type, x, z, r = 0, s, m) {
     if (e) q.e = e;
     if (q.r !== undefined) q.r = (q.r + r) % 4;
     if (MAT_BASE[q.t] && m !== MAT_BASE[q.t]) q.m = m;
+    if (b.rest && q.t === 'foundation') q.b = type; // (so the land knows a creature can rest there; hand-placed pieces never carry it, see cleanPiece)
     return q;
   });
 }

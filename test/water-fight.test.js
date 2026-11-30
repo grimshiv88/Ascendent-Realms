@@ -11,12 +11,15 @@ test('fighting in the water is a bit slower, not blocked', () => {
   assert.ok(world.includes('* (swimming ? WATER_FIGHT : 1)'), 'blows rest longer in the water');
 });
 
-test('jumping in water: a lower hop when wading, a bob up when swimming', () => {
+test('jumping in water: nearly a full jump when wading, a leap clear of the water when swimming', () => {
   const world = readFileSync(new URL('../public/js/world/world.js', import.meta.url), 'utf8');
   const wade = Number(world.match(/const WADE_JUMP = ([\d.]+)/)[1]);
-  const bob = Number(world.match(/const SWIM_BOB = ([\d.]+)/)[1]);
-  assert.ok(wade > 0 && wade < 1, 'a wading jump is lower but still a jump');
-  assert.ok(bob > 0 && bob < 0.6, 'a swimmer bobs up a little, not a leap');
+  const leap = Number(world.match(/const SWIM_LEAP = ([\d.]+)/)[1]);
+  assert.ok(wade > 0 && wade <= 0.3, 'a wading jump is only a little lower');
+  assert.ok(leap > 0, 'a swim jump clears the water');
+  // a 1.8 m body floats 1.26 m under the top: the leap is in the air about a second
+  const v = Math.sqrt(2 * 9.81 * (1.8 * 0.7 + leap)), air = (2 * v) / 9.81;
+  assert.ok(air > 0.9 && air < 1.4, `in the air ${air.toFixed(2)} s`);
 });
 
 test('in the water you tire a bit faster', async () => {

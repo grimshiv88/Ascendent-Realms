@@ -315,8 +315,13 @@ export function oakTree(seed = 1, tall = false) {
     leaves: { from: 2, per: [6, 9], start: 0.25, size: 1.35, kind: 'broad', color: '#86b552' },
   }, r, V(0, tall ? 12.2 : 8, 0));
   // the flare of the roots at the foot
-  for (let k = 0; k < 5; k++) { const a = k * 1.26 + r() * 0.4; B.tube([V(Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3), V(Math.cos(a) * 0.8, 0.25, Math.sin(a) * 0.8), V(Math.cos(a) * 1.25, -0.15, Math.sin(a) * 1.25)], 0.28, 0.08, 6, BARK); }
-  return footing(B.geometry(tall ? 14 : 10, 4), 0.75); // (the bole, leaning a little, and the flare of its roots)
+  const roots = [];
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.26 + r() * 0.4;
+    B.tube([V(Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3), V(Math.cos(a) * 0.8, 0.25, Math.sin(a) * 0.8), V(Math.cos(a) * 1.25, -0.15, Math.sin(a) * 1.25)], 0.28, 0.08, 6, BARK);
+    roots.push([Math.cos(a) * 0.95, Math.sin(a) * 0.95, 0.3, 0.4]); // (low: you step over it)
+  }
+  return footing(B.geometry(tall ? 14 : 10, 4), 0.75, roots); // (the bole, leaning a little, and the flare of its roots)
 }
 export function pineTree(snowy = false, seed = 2, tall = false) {
   const B = new Builder(), r = rng(seed), H = 15.5;
