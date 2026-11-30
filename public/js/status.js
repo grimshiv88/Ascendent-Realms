@@ -471,6 +471,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-view="first" aria-pressed="${settings.view === 'first'}"><b>First person</b><span>You see through your character's eyes, with your arms and weapon in front of you. Look down to see your body.</span></button>
       </div>
       <p class="bag-hint">Switch any time with ${esc(keyName(codeFor('view')))}, or scroll all the way in for first person and back out for third.</p>
+      <h3 class="bag-sub">Your map marks</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-marks="world" aria-pressed="${settings.marks !== 'map'}"><b>Show while moving</b><span>Each place you mark (📍) has a pillar of light in the world with its name and distance, a dot on the compass bar at the top of the screen, and shows on the minimap.</span></button>
+        <button type="button" class="setting-opt" data-marks="map" aria-pressed="${settings.marks === 'map'}"><b>Only on the map</b><span>Your marks show only when you open the world map (M). No pillars of light, no compass bar, nothing on the minimap.</span></button>
+      </div>
       <h3 class="bag-sub">Coordinates</h3>
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-coords="on" aria-pressed="${settings.coords !== 'off'}"><b>Show coordinates</b><span>Under the minimap: X (east), Z (south), Y (height above the sea) and the way you face. The world map shows them too.</span></button>
