@@ -2329,7 +2329,7 @@ function startGame(character) {
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   if (ui.groups) world.setParty(ui.groups.party?.members.map((m) => m.name) || []);
   if (ui.nations) setNations(ui.nations); // (the soldiers round the castles of the nations)
-  setInterval(loadNations, 5 * 60 * 1000); // (wars begin and end, armies grow: keep the world true)
+  ui.nationTimer ||= setInterval(loadNations, 5 * 60 * 1000); // (wars begin and end, armies grow: keep the world true)
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
