@@ -82,7 +82,7 @@ export const PIECES = {
   electric_lamp: { know: 'electricity', name: 'Electric lamp', on: 'corner', price: 150, ground: true, text: 'A tall post with a bright bulb that needs no flame. Lights twice as far as a lantern.' },
 };
 // The discoveries these pieces need that `known` (a list of discovery ids) doesn't hold yet
-export const unknownFor = (pieces, known) => [...new Set(pieces.map((p) => PIECES[p.t].know).filter((k) => k && !known.includes(k)))];
+export const unknownFor = (pieces, known) => [...new Set(pieces.flatMap((p) => [PIECES[p.t].know, p.m && MATERIALS[p.m]?.know]).filter((k) => k && !known.includes(k)))];
 // The pieces in sections, as the Builder shows them
 export const PIECE_GROUPS = [
   ['Floors and roofs', ['foundation', 'floor', 'stairs', 'roof']],
@@ -117,6 +117,7 @@ export function validPiece(p) {
   if (p.t === 'floor' && p.l === 0) return false;
   if (PIECES[p.t].on === 'edge' && p.e !== 'n' && p.e !== 'w') return false;
   if (p.r !== undefined && ![0, 1, 2, 3].includes(p.r)) return false;
+  if (p.m !== undefined && !(MAT_BASE[p.t] && MATERIALS[p.m] && p.m !== MAT_BASE[p.t])) return false;
   return true;
 }
 // keep only the fields that matter
@@ -125,6 +126,7 @@ export const cleanPiece = (p) => {
   if (PIECES[p.t].on === 'edge') q.e = p.e;
   if (p.t === 'stairs' || p.t === 'roof') q.r = p.r || 0;
   if (p.u) q.u = p.u;
+  if (p.m && MAT_BASE[p.t] && MATERIALS[p.m] && p.m !== MAT_BASE[p.t]) q.m = p.m;
   return q;
 };
 
@@ -223,10 +225,10 @@ function castle({ W = 10, wallH = 3, towerW = 2, towerH = 5, keepW = 4, keepH = 
   for (const p of out) seen.set(pieceKey(p), p);
   return [...seen.values()];
 }
-// three narrow houses side by side, sharing their walls, each with its own door and stairs
-function rowHouses() {
+// `n` narrow houses side by side, sharing their walls, each with its own door and stairs
+function rowHouses(n = 3) {
   const seen = new Map();
-  for (let i = 0; i < 3; i++) for (const p of box(3, 4, 2, { doors: [[1, 4]], stairsAt: [0, 0] })) seen.set(pieceKey({ ...p, x: p.x + i * 3 }), { ...p, x: p.x + i * 3 });
+  for (let i = 0; i < n; i++) for (const p of box(3, 4, 2, { doors: [[1, 4]], stairsAt: [0, 0] })) seen.set(pieceKey({ ...p, x: p.x + i * 3 }), { ...p, x: p.x + i * 3 });
   return [...seen.values()];
 }
 // A straight run of wall `n` cells long along the north edge: `rows` is the piece for each storey
@@ -248,57 +250,98 @@ function ring(n, t, gate) {
   }
   return out;
 }
+// Sizes a design comes in, smallest first: { size: [w, d], pieces }. `boxes` makes them from
+// [w, d, storeys]; `opts(w, d)` gives box() its doors and so on for each size.
+const boxes = (dims, opts = () => ({})) => dims.map(([w, d, l]) => ({ size: [w, d], pieces: () => box(w, d, l, opts(w, d)) }));
+const runs = (lens, rows, o) => lens.map((n) => ({ size: [n, 1], pieces: () => wallRun(n, rows, o) }));
+const halfDoors = (w, d) => ({ doors: w >= 4 ? [[w / 2 - 1, d], [w / 2, d]].map(([x, z]) => [Math.floor(x), z]) : [[Math.floor(w / 2), d]] });
+function stoneFort(n) {
+  return [...ring(n, 'stone_wall', 'gate'), ...ring(n, 'stone_wall', 'stone_wall').map((p) => ({ ...p, l: 1 })), ...ring(n, 'battlement', 'battlement').map((p) => ({ ...p, l: 2 })),
+    ...[[0, 0], [n, 0], [0, n], [n, n]].flatMap(([x, z]) => [0, 1, 2, 3].map((l) => ({ t: 'wall_tower', x, z, l })))];
+}
+// `def`: which size a design starts on (and the one a nation's Head Office looks for in a castle)
 export const BUILDINGS = {
-  hut: { name: 'Hut', size: [2, 2], pieces: () => box(2, 2, 1, { windows: false }), text: 'One small room. A start.' },
-  cottage: { name: 'Cottage', size: [3, 3], pieces: () => box(3, 3, 1), text: 'A snug home with windows.' },
-  house: { name: 'House', size: [3, 4], pieces: () => box(3, 4, 2), text: 'Two storeys, with stairs.' },
-  shop: { name: 'Shop', size: [4, 3], pieces: () => box(4, 3, 1, { doors: [[1, 3], [2, 3]] }), text: 'A wide front with two doors.' },
+  hut: { name: 'Hut', def: 0, sizes: boxes([[2, 2, 1], [3, 2, 1], [3, 3, 1]], () => ({ windows: false })), text: 'One small room. A start.' },
+  cottage: { name: 'Cottage', def: 0, sizes: boxes([[3, 3, 1], [4, 3, 1], [5, 4, 1]]), text: 'A snug home with windows.' },
+  house: { name: 'House', def: 0, sizes: boxes([[3, 4, 2], [4, 4, 2], [5, 5, 2], [5, 6, 3]]), text: 'Storeys with stairs between them.' },
+  manor: { name: 'Manor', def: 0, sizes: boxes([[5, 5, 3], [6, 6, 3], [8, 7, 3], [10, 8, 4]], (w, d) => ({ doors: [[Math.floor(w / 2), d]] })), text: 'Grand storeys for a great family.' },
+  row_houses: { name: 'Row of houses', def: 1, sizes: [2, 3, 4, 5].map((n) => ({ size: [3 * n, 4], pieces: () => rowHouses(n) })), text: 'Two-storey houses side by side, each with its own door. Quick streets for a new city.' },
+  shop: { name: 'Shop', def: 0, sizes: boxes([[4, 3, 1], [5, 4, 1], [6, 4, 2]], halfDoors), text: 'A wide front with two doors.' },
   smithy: { name: 'Smithy', size: [3, 3], pieces: () => [...box(3, 3, 1, { doors: [[0, 3], [1, 3], [2, 3]], windows: false }), { t: 'anvil', x: 1, z: 1, l: 0 }, { t: 'stand', x: 0, z: 2, l: 0 }, { t: 'stand', x: 2, z: 2, l: 0 }], text: 'Open to the street, with an anvil and forge inside, and two display stands at the front to show off your work.' },
-  barn: { name: 'Barn', size: [4, 5], pieces: () => box(4, 5, 2, { doors: [[1, 5], [2, 5]], windows: false }), text: 'Tall and wide, for animals and crops.' },
-  tower: { name: 'Watchtower', size: [2, 2], pieces: () => box(2, 2, 4), text: 'Four storeys to see far across your land.' },
-  manor: { name: 'Manor', size: [5, 5], pieces: () => box(5, 5, 3, { doors: [[2, 5]] }), text: 'Three grand storeys.' },
-  shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
-  // a nation's castle and its city
-  castle: { name: 'Castle', size: [10, 10], ruler: true, pieces: () => castle(), text: 'Walls, towers and a keep. Only for a nation\'s founder.' },
-  great_castle: { name: 'Great castle', size: [16, 16], ruler: true, pieces: () => castle({ W: 16, wallH: 4, towerW: 3, towerH: 7, keepW: 6, keepH: 6 }), text: '64 m across: four-storey walls, seven-storey corner towers and a six-storey keep. Only for a nation\'s founder.' },
-  town_hall: { name: 'Town hall', size: [6, 5], ruler: true, pieces: () => box(6, 5, 3, { doors: [[2, 5], [3, 5]] }), text: 'Where your city is run. Three storeys over the main square. Only for a nation\'s founder.' },
-  market_hall: { name: 'Market hall', size: [6, 4], pieces: () => box(6, 4, 1, { doors: [0, 1, 2, 3, 4, 5].map((x) => [x, 4]), windows: false }), text: 'A long hall open to the street all along its front, for stalls.' },
-  inn: { name: 'Inn', size: [5, 4], pieces: () => box(5, 4, 3, { doors: [[2, 4]] }), text: 'Three storeys: a hall for food and drink below, rooms to rent above.' },
-  row_houses: { name: 'Row of houses', size: [9, 4], pieces: rowHouses, text: 'Three two-storey houses side by side, each with its own door. Quick streets for a new city.' },
+  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), text: 'Tall and wide, for animals and crops.' },
+  market_hall: { name: 'Market hall', def: 1, sizes: [4, 6, 8, 10].map((w) => ({ size: [w, 4], pieces: () => box(w, 4, 1, { doors: Array.from({ length: w }, (_, x) => [x, 4]), windows: false }) })), text: 'A long hall open to the street all along its front, for stalls.' },
+  inn: { name: 'Inn', def: 1, sizes: boxes([[4, 4, 2], [5, 4, 3], [6, 5, 3], [7, 6, 4]], (w, d) => ({ doors: [[Math.floor(w / 2), d]] })), text: 'A hall for food and drink below, rooms to rent above.' },
+  town_hall: { name: 'Town hall', ruler: true, def: 1, sizes: boxes([[5, 4, 2], [6, 5, 3], [8, 6, 3], [10, 8, 4]], halfDoors), text: 'Where your city is run, over the main square. Only for a nation\'s founder.' },
   // walls and defences
-  fence_run: { name: 'Fence', size: [5, 1], pieces: () => wallRun(5, ['fence']), text: 'A 20 m wooden fence.' },
-  railings: { name: 'Iron railings', size: [5, 1], pieces: () => wallRun(5, ['iron_fence']), text: '20 m of tall black railings.' },
-  palisade_run: { name: 'Palisade', size: [5, 1], pieces: () => wallRun(5, ['palisade']), text: '20 m of sharpened stakes.' },
-  fortress_wall: { name: 'Fortress wall', size: [5, 1], pieces: () => wallRun(5, ['stone_wall', 'stone_wall', 'battlement'], { turrets: true }), text: '20 m of stone wall, two storeys high, with battlements and a turret at each end.' },
-  castle_wall: { name: 'Castle wall', size: [5, 1], pieces: () => wallRun(5, ['stone_wall', 'slit_wall', 'stone_wall', 'battlement'], { turrets: true }), text: '20 m of great wall, three storeys high, with arrow slits, battlements and turrets.' },
-  gatehouse: { name: 'Gatehouse', size: [3, 1], pieces: () => wallRun(3, ['stone_wall', 'slit_wall', 'battlement'], { turrets: true, middle: 'gate' }), text: 'A great gate in a stone wall, between two turrets.' },
-  turret: { name: 'Turret', size: [1, 1], pieces: () => [0, 1, 2, 3].map((l) => ({ t: 'wall_tower', x: 0, z: 0, l })), text: 'A lone stone turret, four storeys tall. Put one where two walls meet.' },
-  fort: { name: 'Wooden fort', size: [6, 6], pieces: () => [...ring(6, 'palisade', 'gate'), ...box(2, 2, 3).map((p) => ({ ...p, x: p.x + 1, z: p.z + 1 }))], text: 'A ring of stakes with a gate, and a watchtower inside.' },
-  stone_keep: { name: 'Stone fort', size: [8, 8], pieces: () => [...ring(8, 'stone_wall', 'gate'), ...ring(8, 'stone_wall', 'stone_wall').map((p) => ({ ...p, l: 1 })), ...ring(8, 'battlement', 'battlement').map((p) => ({ ...p, l: 2 })),
-    ...[[0, 0], [8, 0], [0, 8], [8, 8]].flatMap(([x, z]) => [0, 1, 2, 3].map((l) => ({ t: 'wall_tower', x, z, l })))], text: 'Two-storey stone walls with battlements, a gate and four turrets. Build your own keep inside.' },
+  fence_run: { name: 'Fence', def: 1, sizes: runs([3, 5, 8, 12], ['fence']), text: 'A low wooden fence.' },
+  railings: { name: 'Iron railings', def: 1, sizes: runs([3, 5, 8, 12], ['iron_fence']), text: 'Tall black railings.' },
+  palisade_run: { name: 'Palisade', def: 1, sizes: runs([3, 5, 8, 12], ['palisade']), text: 'Sharpened stakes.' },
+  fortress_wall: { name: 'Fortress wall', def: 1, sizes: runs([3, 5, 8, 12], ['stone_wall', 'stone_wall', 'battlement'], { turrets: true }), text: 'A wall two storeys high, with battlements and a turret at each end.' },
+  castle_wall: { name: 'Castle wall', def: 1, sizes: runs([3, 5, 8, 12], ['stone_wall', 'slit_wall', 'stone_wall', 'battlement'], { turrets: true }), text: 'A great wall three storeys high, with arrow slits, battlements and turrets.' },
+  gatehouse: { name: 'Gatehouse', def: 0, sizes: [3, 5].map((n) => ({ size: [n, 1], pieces: () => wallRun(n, ['stone_wall', 'slit_wall', 'battlement'], { turrets: true, middle: 'gate' }) })), text: 'A great gate in a wall, between two turrets.' },
+  // towers and forts
+  tower: { name: 'Watchtower', def: 1, sizes: boxes([[2, 2, 3], [2, 2, 4], [3, 3, 5], [3, 3, 6]]), text: 'Storeys to see far across your land.' },
+  turret: { name: 'Turret', def: 1, sizes: [2, 4, 6].map((h) => ({ size: [1, 1], pieces: () => Array.from({ length: h }, (_, l) => ({ t: 'wall_tower', x: 0, z: 0, l })) })), text: 'A lone turret. Put one where two walls meet.' },
+  fort: { name: 'Wooden fort', def: 0, sizes: [6, 8, 10].map((n) => ({ size: [n, n], pieces: () => [...ring(n, 'palisade', 'gate'), ...box(2, 2, 3).map((p) => ({ ...p, x: p.x + 1, z: p.z + 1 }))] })), text: 'A ring of stakes with a gate, and a watchtower inside.' },
+  stone_keep: { name: 'Stone fort', def: 0, sizes: [8, 10, 12].map((n) => ({ size: [n, n], pieces: () => stoneFort(n) })), text: 'Two-storey walls with battlements, a gate and four turrets. Build your own keep inside.' },
+  // a nation's castles
+  castle: { name: 'Castle', ruler: true, def: 1, sizes: [
+    { W: 8, wallH: 3, towerW: 2, towerH: 4, keepW: 4, keepH: 3 }, { W: 10 }, { W: 12, wallH: 3, towerW: 2, towerH: 5, keepW: 4, keepH: 5 },
+  ].map((o) => ({ size: [o.W, o.W], pieces: () => castle(o) })), text: 'Walls, towers and a keep. Only for a nation\'s founder.' },
+  great_castle: { name: 'Great castle', ruler: true, def: 1, sizes: [
+    { W: 14, wallH: 4, towerW: 3, towerH: 6, keepW: 6, keepH: 5 }, { W: 16, wallH: 4, towerW: 3, towerH: 7, keepW: 6, keepH: 6 }, { W: 20, wallH: 5, towerW: 3, towerH: 8, keepW: 8, keepH: 7 },
+  ].map((o) => ({ size: [o.W, o.W], pieces: () => castle(o) })), text: 'Towering walls, tall corner towers and a great keep. Only for a nation\'s founder.' },
+  shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
 };
+// What it can be built of (the first is what it starts on). A building's walls, floors and roof all
+// take the material; fences, railings and stakes are what they are.
+const HOUSE_MATS = ['wood', 'brick', 'stone', 'marble'], STONE_MATS = ['stone', 'brick', 'marble'];
+for (const [id, b] of Object.entries(BUILDINGS)) {
+  if (!b.sizes) { b.sizes = [{ size: b.size, pieces: b.pieces }]; b.def = 0; }
+  b.size = b.sizes[b.def].size;
+  b.pieces = b.sizes[b.def].pieces;
+  b.mats = ['fence_run', 'railings', 'palisade_run', 'fort', 'shrine', 'smithy'].includes(id) ? ['wood']
+    : ['fortress_wall', 'castle_wall', 'gatehouse', 'turret', 'stone_keep', 'castle', 'great_castle'].includes(id) ? STONE_MATS : HOUSE_MATS;
+}
+// The names of the sizes, by how many a design has
+export const SIZE_NAMES = { 1: ['One size'], 2: ['Small', 'Large'], 3: ['Small', 'Medium', 'Large'], 4: ['Small', 'Medium', 'Large', 'Grand'] };
+export const sizeName = (type, s) => SIZE_NAMES[BUILDINGS[type].sizes.length][s];
+// Materials: what each costs next to wood, and the discovery it needs
+export const MATERIALS = {
+  wood: { name: 'Wood and plaster', price: 1, text: 'Timber frame and plaster. The cheapest.' },
+  brick: { name: 'Brick', price: 1.5, know: 'kiln', text: 'Fired red brick: warm and strong.' },
+  stone: { name: 'Stone', price: 1.8, know: 'masonry', text: 'Cut grey stone, thick and hard to break.' },
+  marble: { name: 'Marble', price: 3.5, know: 'masonry', text: 'Gleaming white marble, for the grandest buildings.' },
+};
+const okSize = (type, s) => Number.isInteger(s) && s >= 0 && s < BUILDINGS[type].sizes.length;
+export const sizeOrDef = (type, s) => (okSize(type, s) ? s : BUILDINGS[type].def);
+export const matOrDef = (type, m) => (BUILDINGS[type].mats.includes(m) ? m : BUILDINGS[type].mats[0]);
 // The ready buildings in sections, as the Builder shows them
 export const BUILDING_GROUPS = [
-  ['Homes', ['hut', 'cottage', 'house', 'manor']],
-  ['Work', ['shop', 'smithy', 'barn']],
+  ['Houses', ['hut', 'cottage', 'house', 'manor', 'row_houses']],
+  ['Shops and work', ['shop', 'smithy', 'barn', 'market_hall', 'inn']],
   ['Walls and fences', ['fence_run', 'railings', 'palisade_run', 'fortress_wall', 'castle_wall', 'gatehouse']],
   ['Towers and forts', ['tower', 'turret', 'fort', 'stone_keep']],
-  ['Castle and city', ['castle', 'great_castle', 'town_hall', 'market_hall', 'inn', 'row_houses']],
+  ['Castles', ['castle', 'great_castle', 'town_hall']],
   ['Special', ['shrine']],
 ];
 
-// The discoveries a ready-made building needs: those of every piece in it
+// The discoveries a ready-made building needs: those of every piece in it, and of its material
 const needsOf = new Map();
-export function buildingNeeds(type) {
-  if (!needsOf.has(type)) needsOf.set(type, unknownFor(BUILDINGS[type].pieces(), []));
-  return needsOf.get(type);
+export function buildingNeeds(type, s, m) {
+  const k = `${type}:${sizeOrDef(type, s)}:${matOrDef(type, m)}`;
+  if (!needsOf.has(k)) needsOf.set(k, unknownFor(placeBuilding(type, 0, 0, 0, s, m), []));
+  return needsOf.get(k);
 }
 
-// A ready-made building's pieces placed with its north-west corner on cell (x, z), turned `r` quarter turns
-export function placeBuilding(type, x, z, r = 0) {
+// A ready-made building's pieces placed with its north-west corner on cell (x, z), turned `r`
+// quarter turns, in size `s` (an index into its sizes) and material `m`
+export function placeBuilding(type, x, z, r = 0, s, m) {
   const b = BUILDINGS[type];
-  const [w, d] = b.size;
-  return b.pieces().map((p) => {
+  const o = b.sizes[sizeOrDef(type, s)];
+  const [w, d] = o.size;
+  m = matOrDef(type, m);
+  return o.pieces().map((p) => {
     const q = { ...p };
     let { x: px, z: pz } = p;
     let e = p.e;
@@ -312,12 +355,18 @@ export function placeBuilding(type, x, z, r = 0) {
     q.x = px + x; q.z = pz + z;
     if (e) q.e = e;
     if (q.r !== undefined) q.r = (q.r + r) % 4;
+    if (MAT_BASE[q.t] && m !== MAT_BASE[q.t]) q.m = m;
     return q;
   });
 }
-export const buildingSize = (type, r = 0) => { const [w, d] = BUILDINGS[type].size; return r % 2 ? [d, w] : [w, d]; };
+export const buildingSize = (type, r = 0, s) => { const [w, d] = BUILDINGS[type].sizes[sizeOrDef(type, s)].size; return r % 2 ? [d, w] : [w, d]; };
 
-const piecesPrice = (pieces) => pieces.reduce((a, p) => a + PIECES[p.t].price, 0);
+// The pieces that take a material, and what they are made of when no material is chosen
+const MAT_BASE = Object.fromEntries([...['foundation', 'floor', 'wall', 'door', 'window', 'pillar', 'stairs', 'roof'].map((t) => [t, 'wood']),
+  ...['stone_wall', 'slit_wall', 'battlement', 'gate', 'wall_tower'].map((t) => [t, 'stone'])]);
+// a piece's price in its material (brick costs more than wood, and less than stone)
+const piecePrice = (p) => PIECES[p.t].price * (p.m ? MATERIALS[p.m].price / MATERIALS[MAT_BASE[p.t]].price : 1);
+const piecesPrice = (pieces) => Math.round(pieces.reduce((a, p) => a + piecePrice(p), 0));
 // Building piece by piece in the Builder View
 export const piecesCost = (pieces, cls) => Math.round(piecesPrice(pieces) * (cls === 'builder' ? BUILDER_SHARE : 1));
 // Taking pieces down costs too: about a third of what they cost to build (at least 1 Copper each)
@@ -328,60 +377,93 @@ export const removeCost = (pieces, cls) => pieces.length ? Math.max(pieces.lengt
 //  - 'hire': post a quest for a builder; they take a while, but it's the fair price
 //  - 'self': raise it at once from the Builder View. A Builder does this cheaper than hiring;
 //    anyone else pays a fortune for it
+// The design, its size and its material all change the price.
 export const READY_MARKUP = 6;
-export function buildingCost(type, cls, how) {
-  const base = piecesPrice(BUILDINGS[type].pieces());
+export function buildingCost(type, cls, how, s, m) {
+  const base = piecesPrice(placeBuilding(type, 0, 0, 0, s, m));
   if (how === 'hire') return base;
   return Math.round(base * (cls === 'builder' ? 0.7 : READY_MARKUP));
 }
 // how long a hired builder takes: a minute for every 12 pieces, at least 2
 export const minutesFor = (n) => Math.max(2, Math.ceil(n / 12));
-export const hireMinutes = (type) => minutesFor(BUILDINGS[type].pieces().length);
+export const hireMinutes = (type, s) => minutesFor(BUILDINGS[type].sizes[sizeOrDef(type, s)].pieces().length);
 
 // ---------- walls drawn in a shape ----------
 // A nation's founder picks a shape, presses and pulls it out to the size they want, and a whole wall
 // goes up along it: every storey, battlements on top, a turret at each point and a great gate in the
 // south. It is priced like a ready building, so the bigger it is drawn, the more it costs.
 export const WALL_STYLES = {
-  palisade: { name: 'Palisade', rows: ['palisade'], towers: false, text: 'Sharpened stakes. Cheap and quick.' },
-  fortress: { name: 'Fortress wall', rows: ['stone_wall', 'stone_wall', 'battlement'], towers: true, text: 'Two storeys of stone with battlements and turrets.' },
-  castle: { name: 'Castle wall', rows: ['stone_wall', 'slit_wall', 'stone_wall', 'battlement'], towers: true, text: 'Three storeys with arrow slits, battlements and turrets.' },
+  palisade: { name: 'Palisade', rows: ['palisade'], towers: false, mats: ['wood'], text: 'Sharpened stakes. Cheap and quick.' },
+  fortress: { name: 'Fortress wall', rows: ['stone_wall', 'stone_wall', 'battlement'], towers: true, mats: ['stone', 'brick', 'marble'], text: 'Two storeys with battlements and turrets.' },
+  castle: { name: 'Castle wall', rows: ['stone_wall', 'slit_wall', 'stone_wall', 'battlement'], towers: true, mats: ['stone', 'brick', 'marble'], text: 'Three storeys with arrow slits, battlements and turrets.' },
 };
-export const WALL_SHAPES = ['square', 'circle', 'triangle', 'pentagon', 'hexagon', 'octagon', 'star'];
+// the ready shapes, and 'free': a wall drawn by hand along any path (`path`, a list of points)
+export const WALL_SHAPES = ['square', 'circle', 'triangle', 'pentagon', 'hexagon', 'octagon', 'star', 'free'];
 export const MAX_WALL = 2400; // pieces in one drawn wall
 export const WALL_REACH = 300; // cells from where you press to where you let go (1.2 km)
+export const MAX_PATH = 400;  // points in a wall drawn by hand
 const okPoint = (p) => p && Number.isFinite(p.u) && Number.isFinite(p.v) && Math.abs(p.u) < 1e6 && Math.abs(p.v) < 1e6;
-// How big a drawn wall is: metres round it and the ground it closes in (m²)
-export function wallSize(kind, a, b) {
-  const pts = outline(kind, a, b);
+const okPath = (path) => Array.isArray(path) && path.length >= 2 && path.length <= MAX_PATH && path.every(okPoint);
+// The line a wall follows: a ready shape's outline, or the path drawn by hand
+function wallLine(w) {
+  if (w?.kind === 'free') return okPath(w.path) ? w.path.map((p) => ({ u: p.u, v: p.v })) : null;
+  return WALL_SHAPES.includes(w?.kind) && okPoint(w.a) && okPoint(w.b) ? outline(w.kind, w.a, w.b) : null;
+}
+// How big a drawn wall is: metres along it, and the ground a closed shape closes in (m²)
+export function wallSize(w) {
+  const pts = wallLine(w) || [];
   let round = 0, area = 0;
   for (let i = 1; i < pts.length; i++) {
     round += Math.hypot(pts[i].u - pts[i - 1].u, pts[i].v - pts[i - 1].v);
     area += pts[i - 1].u * pts[i].v - pts[i].u * pts[i - 1].v;
   }
-  return { round: Math.round(round * CELL), area: Math.round(Math.abs(area / 2) * CELL * CELL) };
+  return { round: Math.round(round * CELL), area: w?.kind === 'free' ? 0 : Math.round(Math.abs(area / 2) * CELL * CELL) };
 }
-// Every piece of a wall drawn as `kind` from a to b, a column at a time: { spot, pieces }
-export function shapedWall(kind, a, b, style) {
-  const st = WALL_STYLES[style];
-  if (!st || !WALL_SHAPES.includes(kind) || !okPoint(a) || !okPoint(b)) return [];
-  const edges = shapeSpots(kind, a, b, 'edge');
-  // the gate: the middle of the southernmost run of wall
-  const south = edges.filter((s) => s.e === 'n');
-  const zMax = Math.max(...south.map((s) => s.z));
-  const row = south.filter((s) => s.z === zMax).sort((p, q) => p.x - q.x);
-  const gate = row[Math.floor(row.length / 2)];
-  const cols = edges.map((s) => ({ spot: s, pieces: st.rows.map((t, l) => ({ t: l === 0 && s === gate ? 'gate' : t, x: s.x, z: s.z, l, e: s.e })) }));
+// Every piece of a drawn wall ({ kind, a, b } or { kind: 'free', path }, style, m), a column at a
+// time: { spot, pieces }. A shape gets its great gate in the middle of its south side; a wall drawn
+// by hand gets it halfway along.
+export function shapedWall(w) {
+  const st = WALL_STYLES[w?.style];
+  const pts = wallLine(w);
+  if (!st || !pts) return [];
+  const m = st.mats.includes(w.m) ? w.m : st.mats[0];
+  const free = w.kind === 'free';
+  let edges;
+  if (free) {
+    const seen = new Map();
+    for (let i = 1; i < pts.length; i++) for (const e of shapeSpots('line', pts[i - 1], pts[i], 'edge')) { const k = `${e.x},${e.z},${e.e}`; if (!seen.has(k)) seen.set(k, e); }
+    edges = [...seen.values()];
+  } else edges = shapeSpots(w.kind, w.a, w.b, 'edge');
+  if (!edges.length) return [];
+  let gate;
+  if (free) gate = edges[Math.floor(edges.length / 2)];
+  else {
+    const south = edges.filter((s) => s.e === 'n');
+    const zMax = Math.max(...south.map((s) => s.z));
+    const row = south.filter((s) => s.z === zMax).sort((p, q) => p.x - q.x);
+    gate = row[Math.floor(row.length / 2)];
+  }
+  const dress = (p) => (MAT_BASE[p.t] && m !== MAT_BASE[p.t] ? { ...p, m } : p);
+  const cols = edges.map((s) => ({ spot: s, pieces: st.rows.map((t, l) => dress({ t: l === 0 && s === gate ? 'gate' : t, x: s.x, z: s.z, l, e: s.e })) }));
   if (st.towers) {
-    // turrets at the shape's points; round a circle, one every eight cells or so
-    let pts = outline(kind, a, b).slice(0, -1).map((p) => ({ x: Math.round(p.u), z: Math.round(p.v) }));
-    if (kind === 'circle') { const every = Math.max(1, Math.round(pts.length / Math.max(4, Math.round(edges.length / 8)))); pts = pts.filter((_, i) => i % every === 0); }
+    // turrets at the shape's points; round a circle or along a drawn wall, one every eight cells or so
+    let tp;
+    if (free) {
+      tp = [pts[0]];
+      let run = 0;
+      for (let i = 1; i < pts.length; i++) { run += Math.hypot(pts[i].u - pts[i - 1].u, pts[i].v - pts[i - 1].v); if (run >= 8) { tp.push(pts[i]); run = 0; } }
+      tp.push(pts[pts.length - 1]);
+    } else {
+      tp = pts.slice(0, -1);
+      if (w.kind === 'circle') { const every = Math.max(1, Math.round(tp.length / Math.max(4, Math.round(edges.length / 8)))); tp = tp.filter((_, i) => i % every === 0); }
+    }
     const seen = new Set();
-    for (const p of pts) {
+    for (const q of tp) {
+      const p = { x: Math.round(q.u), z: Math.round(q.v) };
       const k = `${p.x},${p.z}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      cols.push({ spot: p, pieces: st.rows.map((_, l) => ({ t: 'wall_tower', x: p.x, z: p.z, l })) });
+      cols.push({ spot: p, pieces: st.rows.map((_, l) => dress({ t: 'wall_tower', x: p.x, z: p.z, l })) });
     }
   }
   return cols;
@@ -389,9 +471,13 @@ export function shapedWall(kind, a, b, style) {
 // The part of a drawn wall that can go up on these plots: a column whose spot is built on already,
 // or off your levelled land, is left out. { add, left (columns left out), all } or { error }.
 export function fitWall(plots, w) {
-  if (okPoint(w?.a) && okPoint(w?.b) && Math.hypot(w.b.u - w.a.u, w.b.v - w.a.v) > WALL_REACH) return { error: `That wall is too big: pull it out at most ${WALL_REACH * CELL} m.` };
-  const cols = shapedWall(w?.kind, w?.a, w?.b, w?.style);
-  if (!cols.length) return { error: 'Draw the wall on your land: choose a shape, then press and pull.' };
+  const pts = wallLine(w);
+  if (pts) {
+    const us = pts.map((p) => p.u), vs = pts.map((p) => p.v);
+    if (Math.max(Math.max(...us) - Math.min(...us), Math.max(...vs) - Math.min(...vs)) > WALL_REACH * (w.kind === 'free' ? 1 : 2)) return { error: `That wall is too big: at most ${WALL_REACH * CELL} m ${w.kind === 'free' ? 'across' : 'from its middle'}.` };
+  }
+  const cols = shapedWall(w);
+  if (!cols.length) return { error: w?.kind === 'free' ? 'Draw the wall on your land: press and drag along where it goes.' : 'Draw the wall on your land: choose a shape, then press and pull.' };
   const level = new Set(plots.filter((p) => p.flat != null).map((p) => `${p.ix},${p.iz}`));
   const ground = (ix, iz) => level.has(`${ix},${iz}`);
   const taken = new Set(plots.flatMap((p) => p.pieces || []).map(pieceKey));
@@ -418,6 +504,7 @@ export function applyBuild(plots, body, cls, now, known) {
   const b = body?.building, w = body?.wall;
   if (w) {
     if (!isRuler(plots)) return { error: `Only a nation's founder can raise walls in a shape (own at least ${COUNTRY_PLOTS} plots, all joined up, or an island of your own).` };
+    if (w.m !== undefined && !WALL_STYLES[w.style]?.mats.includes(w.m)) return { error: 'That wall can\'t be built of that.' };
     const fit = fitWall(plots, w);
     if (fit.error) return fit;
     if (!fit.add.length) return { error: 'None of that wall is on your own levelled, empty land.' };
@@ -429,10 +516,12 @@ export function applyBuild(plots, body, cls, now, known) {
     if (!BUILDINGS[b.type]) return { error: 'Choose a building.' };
     if (!Number.isInteger(b.x) || !Number.isInteger(b.z) || ![0, 1, 2, 3].includes(b.r)) return { error: 'Choose where it goes.' };
     if (BUILDINGS[b.type].ruler && !isRuler(plots)) return { error: `Only a nation's founder can build a ${BUILDINGS[b.type].name.toLowerCase()} (own at least ${COUNTRY_PLOTS} plots, all joined up, or an island of your own).` };
+    if (b.s !== undefined && sizeOrDef(b.type, b.s) !== b.s) return { error: 'Choose a size.' };
+    if (b.m !== undefined && matOrDef(b.type, b.m) !== b.m) return { error: `A ${BUILDINGS[b.type].name.toLowerCase()} can't be built of that.` };
     const how = b.how === 'hire' ? 'hire' : 'self';
-    add = placeBuilding(b.type, b.x, b.z, b.r);
-    if (how === 'hire') { const u = now + hireMinutes(b.type) * 60000; for (const p of add) p.u = u; }
-    cost = buildingCost(b.type, cls, how);
+    add = placeBuilding(b.type, b.x, b.z, b.r, b.s, b.m);
+    if (how === 'hire') { const u = now + hireMinutes(b.type, b.s) * 60000; for (const p of add) p.u = u; }
+    cost = buildingCost(b.type, cls, how, b.s, b.m);
   } else {
     add = Array.isArray(body?.add) ? body.add : [];
     if (add.length > 500) return { error: 'Too many pieces at once.' };

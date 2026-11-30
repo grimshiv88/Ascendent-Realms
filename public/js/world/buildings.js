@@ -25,7 +25,14 @@ export const MATS = {
   bulb: new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#fff0b0', emissiveIntensity: 3 }),
   crystal: new THREE.MeshStandardMaterial({ color: '#7fd8ff', emissive: '#3fb0ff', emissiveIntensity: 1.2, roughness: 0.2, transparent: true, opacity: 0.9 }),
 };
-const STONE = { plaster: MATS.keep, timber: MATS.keepTrim, roof: MATS.slate, floor: MATS.keepTrim };
+const STONE = { plaster: MATS.keep, timber: MATS.keepTrim, roof: MATS.slate, floor: MATS.keepTrim, stone: MATS.keep };
+// What a piece looks like in each material it can be built of (see MATERIALS in data/building.mjs)
+const LOOKS = {
+  stone: { ...STONE, keep: MATS.keep },
+  brick: { plaster: mat('#9b4b33', { roughness: 0.95 }), timber: mat('#5a3424'), roof: mat('#7d3a2a'), floor: mat('#7a5236'), stone: mat('#8a5a46', { roughness: 0.95 }), keep: mat('#94503a', { roughness: 0.95 }) },
+  marble: { plaster: mat('#efebe3', { roughness: 0.35 }), timber: mat('#cfc6b4', { roughness: 0.4 }), roof: mat('#3f5a78', { roughness: 0.6 }), floor: mat('#ddd6c8', { roughness: 0.35 }), stone: mat('#e4dfd4', { roughness: 0.4 }), keep: mat('#e8e4da', { roughness: 0.35 }) },
+  wood: { keep: MATS.keep },
+};
 const unit = new THREE.BoxGeometry(1, 1, 1);
 const cone = new THREE.ConeGeometry(CELL * 0.72, 1.3, 4, 1);
 cone.rotateY(Math.PI / 4);
@@ -42,15 +49,16 @@ function block(g, m, x, y, z, w, h, d) {
 
 // One piece's meshes. `y0` is the height of its storey's floor; `look` swaps every material (ghosts)
 function drawPiece(g, p, y0, look, stone) {
-  const X = p.x * CELL, Z = p.z * CELL, H = STOREY, T = stone ? 0.6 : 0.3;
-  const m = (k) => look || (stone && STONE[k]) || MATS[k];
+  const X = p.x * CELL, Z = p.z * CELL, H = STOREY, T = stone || p.m === 'stone' || p.m === 'marble' ? 0.6 : 0.3;
+  const L = p.m && LOOKS[p.m];
+  const m = (k) => look || (L && L[k]) || (stone && STONE[k]) || MATS[k];
   // a wall-like piece along its edge; `parts` are [from, to, bottom, top] in metres along and up the edge
   const along = (parts, k = 'plaster', thick = T) => {
     for (const [a, b, lo0, hi] of parts) {
       // pieces that stand straight on the ground reach down into it (there is no foundation slab)
       const lo = lo0 === 0 && sunk ? -SLAB - 0.4 : lo0;
       const mid = (a + b) / 2, len = b - a;
-      const mm = k === 'iron' ? look || MATS.iron : k === 'keep' ? look || MATS.keep : m(k);
+      const mm = k === 'iron' ? look || MATS.iron : k === 'keep' ? look || L?.keep || MATS.keep : m(k);
       if (p.e === 'n') block(g, mm, X + mid, y0 + (lo + hi) / 2, Z, len, hi - lo, k === 'iron' ? 0.06 : thick);
       else block(g, mm, X, y0 + (lo + hi) / 2, Z + mid, k === 'iron' ? 0.06 : thick, hi - lo, len);
     }
@@ -83,7 +91,7 @@ function drawPiece(g, p, y0, look, stone) {
       if (!look) for (let i = 1; i < 7; i++) along([[0.5 + i * 0.43 - 0.03, 0.5 + i * 0.43 + 0.03, 2.4, 3]], 'iron');
       break;
     case 'wall_tower': {
-      const c = new THREE.Mesh(turretGeo, look || MATS.keep);
+      const c = new THREE.Mesh(turretGeo, look || L?.keep || MATS.keep);
       c.position.set(X, y0 + H / 2 - (sunk ? (SLAB + 0.4) / 2 : 0), Z);
       if (sunk) c.scale.y = (H + SLAB + 0.4) / H;
       c.castShadow = true; c.receiveShadow = true;
