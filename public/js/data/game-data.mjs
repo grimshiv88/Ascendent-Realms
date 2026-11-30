@@ -199,6 +199,23 @@ export function derivedStats(s, level = 1, t = {}, extraHp = 0) {
 
 // Resting (standing still, or sleeping) only heals you up to a share of your HP; past that you need
 // food, drink, potions or a healing skill. Low levels rely on food most; the cap rises with level.
+// Falls. The stronger you are, the higher you can drop unhurt and the less a hard landing takes:
+// level, Agility (landing well) and Stamina (a tough body) raise the safe height by up to 16 m and
+// soften the blow, along with size and DEF. Toughness can take off at most 80% of a fall, so a
+// very high drop still hurts badly, and a long enough one still kills. Returns the share of max HP lost.
+export const FALL_EXTRA_MAX = 16, FALL_FLOOR = 0.2;
+export function fallSafe(bodyH = 1.75, level = 1, s = {}) {
+  const might = (level || 1) / 100 + ((s.agi || 0) + (s.sta || 0)) / 200;
+  return Math.max(4, bodyH * 2.3) + Math.min(FALL_EXTRA_MAX, 4 * might ** 0.7);
+}
+export function fallShare(fell, bodyH = 1.75, level = 1, s = {}, def = 0) {
+  const safe = fallSafe(bodyH, level, s);
+  if (!(fell > safe)) return 0;
+  const raw = (fell - safe) * 0.035;
+  const tough = (bodyH / 1.75) ** 1.5 * (1 + (level || 1) / 150) * (1 + def / 150) * (1 + ((s.agi || 0) + (s.sta || 0)) / 300);
+  return Math.min(1.2, Math.max(raw * FALL_FLOOR, raw / tough));
+}
+
 export const restCap = (level, sleeping = false) => Math.min(sleeping ? 0.9 : 0.7, 0.35 + (level || 1) * 0.0035 + (sleeping ? 0.2 : 0));
 
 export function startingStats(raceId, classId) {
@@ -240,6 +257,10 @@ export function pointsForLevels(from, to) {
 // level of monster gives more than the one below it, so that about 15 monsters of your own level take
 // you up a level at the start, rising slowly to about 40 by level 500. A level 1 monster gives 2, a
 // level 10 one about 12. An evolved one gives a tenth more for each evolution.
+// A common monster's health and attack at a level (bosses, beasts and animals multiply these).
+// Health is set so a monster about your level takes 3 or 4 good blows.
+export const monsterHp = (level) => 50 + level * 14;
+export const monsterAtk = (level) => 7 + level * 1.5;
 export function killExp(level, stage = 0) {
   return Math.max(2, normalExp(level) / (15 + level / 20)) * (1 + 0.1 * (stage || 0));
 }
