@@ -811,8 +811,8 @@ function drawCard(p) {
       ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `
       ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
       ${pickerHtml('skill', c.skills)}`)}
-      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.title ? `, wears ${esc(titleName(c.title))}` : ''})</span>`, () => `
-      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${id === c.title ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
+      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.worn?.length ? `, wears ${c.worn.map((id) => esc(titleName(id))).join(', ')}` : ''})</span>`, () => `
+      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${c.worn?.includes(id) ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
       <p class="row"><select id="give-title" aria-label="Title to give">${(catalogue.titles || []).filter((t) => !(c.titles || []).includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.bonus)}${t.kind === 'deed' ? '' : `, ${esc(t.kind)}`})</option>`).join('')}</select>
         <button type="button" data-give-title>Give title</button></p>
       <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}

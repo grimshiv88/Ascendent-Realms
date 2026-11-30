@@ -382,7 +382,7 @@ function startGame(character) {
       // (an upgrade or evolution has its own window for the same level)
       if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and SP come back.', 'Place your points in Status (C).'] });
       if (type === 'level') tryFirsts();
-      if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear it from Status (C), Titles.'] });
+      if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
       if (type === 'no-funds') noFunds(data.need);
@@ -1936,7 +1936,8 @@ function startGame(character) {
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
     if ((v = t('data-sound')) != null) { settings.sound = v; saveSettings(); world?.setSound(v); drawPanel(); return; }
     if ((v = t('data-status-page')) != null) { ui.statusPage = v; if (v === 'titles') loadFirsts(); drawPanel(); return; }
-    if ((v = t('data-wear-title')) != null) { game.wearTitle(v || null); drawPanel(); return; }
+    if ((v = t('data-wear-title')) != null) { game.wearTitle(v, true); drawPanel(); return; }
+    if ((v = t('data-unwear-title')) != null) { game.wearTitle(v, false); drawPanel(); return; }
     if ((v = t('data-life')) != null) { ui.lifeOpen = ui.lifeOpen === v ? null : v; drawPanel(); return; }
     if ((v = t('data-add')) != null) { ui.pending[v] = (ui.pending[v] || 0) + 1; drawPanel(); return; }
     if ((v = t('data-party-invites')) != null) {
@@ -2450,7 +2451,7 @@ function startGame(character) {
     const myBody = () => {
       const gear = {};
       for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
-      return { race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character), gear, ...(character.title ? { title: character.title } : {}) };
+      return { race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character), gear, ...(character.titlesWorn?.length ? { titles: character.titlesWorn } : {}) };
     };
     // admins: how many are in the world right now; tap it for who and where
     let onlineBtn = null, onlineList = null;
