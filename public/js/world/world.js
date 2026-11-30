@@ -5377,6 +5377,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // when a hired one is due back), where your boat lies now, and take it off the water
     launchBoat(id, harbour, hire = 0) { if (sailing.aboard) stepOff(true); const b = berth(harbour, id); sailing.launch(id, b.x, b.z, b.heading, hire); },
     boatOut: () => sailing?.out() || null,
+    // the Pets, mounts & ships window: the harbour you stand at (to put a boat in the water), how far
+    // away a point is, and your farm animals
+    harbourHere: () => (!inside && !depth ? harbourNear(pos.x, pos.z) : null),
+    distTo: (x, z) => Math.hypot(x - pos.x, z - pos.z),
+    herd: () => livestock?.herd() || [],
     stowBoat() { if (sailing.aboard) stepOff(true); sailing.remove(); },
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },

@@ -1,6 +1,6 @@
 // Farm animals of your own: bought at any Farm Stand and let out on your own land set to Farm.
-// The animal's item stays in your bag while it is yours (like a mount): how many you own is how
-// many are in your bag, and `character.livestock` says where each one you let out lives. Sell the
+// The animal's item is kept with you while it is yours (like a mount): how many you own is how
+// many you have (shown in the Pets, mounts & ships window, not the bag), and `character.livestock` says where each one you let out lives. Sell the
 // item and one of them leaves your land. Each gives something every so often (milk, wool, eggs):
 // press the use key beside it to collect it.
 // (Each kind names the animal in data/animals.mjs it looks like, so a kind can be reskinned later
@@ -37,7 +37,7 @@ export function cleanHerd(list) {
   }
   return out;
 }
-// no more let out of a kind than you have in your bag (selling one takes one off your land)
+// no more let out of a kind than you own (selling one takes one off your land)
 export function fitHerd(list, count) {
   const seen = {};
   return list.filter((e) => { seen[e.kind] = (seen[e.kind] || 0) + 1; return seen[e.kind] <= count(LIVESTOCK[e.kind].item); });

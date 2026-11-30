@@ -10,7 +10,7 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
-import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
+import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -310,7 +310,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     } else {
       const slot = c.inventory.find((s) => s.id === id);
       if (slot) slot.n += n;
-      else if (used() < bagSlots()) c.inventory.push({ id, n });
+      else if (used() < bagSlots() || isOwned(id)) c.inventory.push({ id, n });
       else { onEvent?.('bag-full'); return false; }
     }
     changed('bag');

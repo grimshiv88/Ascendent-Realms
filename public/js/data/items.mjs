@@ -200,11 +200,11 @@ export const ITEMS = {
   watering_can: { name: 'Watering Can', icon: '🪣', kind: 'material', price: 8, text: 'Fill it at a river, lake, well or trough (E), then water a bed (E) to make it grow faster.' },
   watering_can_full: { name: 'Watering Can (full)', icon: '🪣', kind: 'material', price: 8, text: 'Full of water. E by a growing bed waters it: it grows half as fast again.' },
   // mounts (see data/mounts.mjs): the animal is yours while you keep this in your bag
-  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press H (or Call it, here in your bag) and it trots over; the Get on / off key (` at first) beside it to get on, run to gallop, the same key to get off.' },
-  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press H (or Call it, here in your bag) and it trots over; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
+  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press H (or Call it in the Pets, mounts & ships window, key 0) and it trots over; the Get on / off key (` at first) beside it to get on, run to gallop, the same key to get off.' },
+  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press H (or Call it in the Pets, mounts & ships window, key 0) and it trots over; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
   tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
   // farm animals of your own (data/livestock.mjs): let one out on your Farm land from the bag
-  stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A milking cow of your own. Stand on your own land set to Farm and let it out (in your bag). It gives 2 Fresh Milk every 20 minutes: press the use key beside it.' },
+  stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A milking cow of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm animals). It gives 2 Fresh Milk every 20 minutes: press the use key beside it.' },
   stock_goat: { name: 'Goat', icon: '🐐', kind: 'livestock', price: 120, text: 'A goat of your own. Let it out on your Farm land. It gives Fresh Milk every 15 minutes.' },
   stock_sheep: { name: 'Sheep', icon: '🐑', kind: 'livestock', price: 150, text: 'A sheep of your own. Let it out on your Farm land. Shear it for 2 Wool every 30 minutes.' },
   stock_chicken: { name: 'Chicken', icon: '🐔', kind: 'livestock', price: 25, text: 'A laying hen of your own. Let it out on your Farm land. It lays an egg every 10 minutes.' },
@@ -213,7 +213,7 @@ export const ITEMS = {
   egg: { name: 'Egg', icon: '🥚', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A fresh egg. Cook it over a campfire (E by the fire).' },
   boiled_egg: { name: 'Boiled Egg', icon: '🥚', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A hard-boiled egg. Restores 15 HP.' },
   wool: { name: 'Wool', icon: '🧶', kind: 'material', price: 6, text: 'Soft wool, shorn from your own sheep. Sells at any market.' },
-  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press H (or Call it, here in your bag) and it comes; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
+  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press H (or Call it in the Pets, mounts & ships window, key 0) and it comes; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
   tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
   tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🐉', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
@@ -541,10 +541,15 @@ export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
 // Anything special keeps a space of its own.
 export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length;
 export const stackKey = (e) => (isPlainGear(e) ? `gear:${e.id}` : e.uid || e.id);
-// how many bag spaces a bag uses (worn gear takes none)
+// Creatures and boats you own (horses, camels, dragons, hatchlings, farm animals, ships) are not
+// things in the bag: they live in the Pets, mounts & ships window (petsui.js). They are still kept
+// in character.inventory, so trading, saves and the server need no change, but they take no bag space.
+export const OWNED_KINDS = new Set(['mount', 'pet', 'livestock', 'boat']);
+export const isOwned = (id) => OWNED_KINDS.has(ITEMS[id]?.kind);
+// how many bag spaces a bag uses (worn gear and owned creatures and boats take none)
 export function bagSpaces(inventory = [], equipped = {}) {
   const worn = new Set(Object.values(equipped || {}).filter(Boolean));
-  return new Set(inventory.filter((e) => !(e.uid && worn.has(e.uid))).map(stackKey)).size;
+  return new Set(inventory.filter((e) => !(e.uid && worn.has(e.uid)) && !isOwned(e.id)).map(stackKey)).size;
 }
 // a list of bag entries as stacks, in bag order: { e: the first of them, n: how many, all: every entry }
 export function stacksOf(list) {
