@@ -471,6 +471,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-view="first" aria-pressed="${settings.view === 'first'}"><b>First person</b><span>You see through your character's eyes, with your arms and weapon in front of you. Look down to see your body.</span></button>
       </div>
       <p class="bag-hint">Switch any time with ${esc(keyName(codeFor('view')))}, or scroll all the way in for first person and back out for third.</p>
+      <h3 class="bag-sub">Coordinates</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-coords="on" aria-pressed="${settings.coords !== 'off'}"><b>Show coordinates</b><span>Under the minimap: X (east), Z (south), Y (height above the sea) and the way you face. The world map shows them too.</span></button>
+        <button type="button" class="setting-opt" data-coords="off" aria-pressed="${settings.coords === 'off'}"><b>Hide coordinates</b><span>A cleaner screen. The world map still shows where you are.</span></button>
+      </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
@@ -483,6 +488,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
         <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
+      </div>
+      <h3 class="bag-sub">Skill bar on screen</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-skillbar="on" aria-pressed="${settings.skillBar !== 'off'}"><b>Show the skill bar</b><span>Your ready skills as buttons at the bottom of the screen, to tap or click.</span></button>
+        <button type="button" class="setting-opt" data-skillbar="off" aria-pressed="${settings.skillBar === 'off'}"><b>Hide the skill bar</b><span>No skill buttons on the screen. Every skill still works with its key (keys are set in Skills, K).</span></button>
       </div>
       <h3 class="bag-sub">Messages</h3>
       <div class="feel-table">

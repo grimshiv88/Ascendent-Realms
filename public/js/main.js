@@ -14,6 +14,7 @@ import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
 import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
+import { createCoords } from './coords.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
@@ -34,6 +35,7 @@ import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
 import { renderHarbour, harbourAct } from './harbourui.js';
 import { renderAscent } from './ascentui.js';
 import { renderJobs, cityName } from './jobsui.js';
+import { renderCaravan } from './caravanui.js';
 import { JOB_OFFICE_ID, JOBS, WATCH_REACH } from './data/jobs.mjs';
 import { depositById, BANK_ID, bankPlace } from './data/economy.mjs';
 import { caveById } from './data/depths.mjs';
@@ -51,7 +53,10 @@ import { SPELLS, spellName } from './data/spells.mjs';
 import { renderIdCard } from './idcard.js';
 import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
+import { guildHall } from './guildhallui.js';
+import { maker, makerClick, startDraft } from './badgemaker.js';
 import { renderNations, nationRequest } from './nationui.js';
+import { CHANGE_FEE } from './data/nations.mjs';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
@@ -99,6 +104,7 @@ import { piecesCost } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { GATE_PRICE } from './data/rifts.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
+import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
@@ -252,6 +258,7 @@ let gifts = null; // gifts and pet orders from the realm's keepers (gifts.js)
 const settings = (() => {
   try { return { camera: 'free', ...JSON.parse(localStorage.getItem('ar-settings') || '{}') }; } catch { return { camera: 'free' }; }
 })();
+let coordsHud = null; // the coordinates under the minimap (coords.js)
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
 setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -495,6 +502,8 @@ function startGame(character) {
     ui.rentals = list || [];
     const allowed = {};
     for (const r of ui.rentals) if (r.allowed) allowed[r.room] = r.until;
+    const guildRoom = ui.groups?.hall?.guild?.room; // (your guild's own room, rented by the week)
+    if (guildRoom) allowed[guildRoom.id] = guildRoom.until;
     world?.setRooms(allowed);
     castleAccess();
     if (overlay.dataset.panel === 'rooms' && !overlay.classList.contains('hidden')) drawPanel();
@@ -509,6 +518,7 @@ function startGame(character) {
     if (!seenInvites && v.invites.length) showArea(`You have ${v.invites.length === 1 ? 'an invite' : `${v.invites.length} invites`} waiting. Press ${keyName(codeFor('groups'))} to answer.`);
     if (seenInvites) for (const i of v.invites) if (!seenInvites.has(i.id)) showArea(`${i.from} invites you to ${i.kind === 'party' ? 'their party' : `the guild ${i.label}`}. Press ${keyName(codeFor('groups'))} to answer.`);
     seenInvites = ids;
+    if (ui.rentals) takeRentals(ui.rentals); // (your guild's room may have changed)
     castleAccess();
     if (overlay.dataset.panel === 'groups' && !overlay.classList.contains('hidden') && !ui.groupBusy) drawPanel();
   }
@@ -520,7 +530,9 @@ function startGame(character) {
   }
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
   // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
-  function loadNations() { api.nationsList().then((v) => { ui.nations = v; if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
+  // the nations whose land is closed to you go to the world's border guards
+  const takeNations = (v) => { ui.nations = v; world?.setBorders(v.nations.filter((n) => n.entry && ['need', 'banned'].includes(n.entry.mine)).map((n) => ({ emperor: n.emperor, name: n.name, banned: n.entry.mine === 'banned' }))); };
+  function loadNations() { api.nationsList().then((v) => { takeNations(v); if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
   const passports = () => (ui.nations?.nations || []).filter((n) => n.role).map((n) => n.name);
   // ---------- cults and the Order of the Dawn ----------
   // Missions are counted here (kills near towns, kills by night, a night visit to a village waystone)
@@ -596,10 +608,12 @@ function startGame(character) {
   loadNations();
   loadRooms();
   setInterval(loadGroups, 20000);
+  setInterval(loadNations, 60000); // (a visa approved, run out or a ban: the borders change)
+  guildHall.here = () => world?.indoors()?.kind === 'guild';
   function loadRooms() { api.roomsList().then((r) => takeRentals(r.rentals)).catch(() => {}); }
   // while you're in the Guild Hall, keep up with who has which room (and when time runs out)
   let roomsTick = 0;
-  setInterval(() => { roomsTick++; if (['guild', 'castle'].includes(world?.indoors?.kind) || roomsTick % 4 === 0) loadRooms(); }, 15000);
+  setInterval(() => { roomsTick++; if (['guild', 'castle'].includes(world?.indoors()?.kind) || roomsTick % 4 === 0) loadRooms(); }, 15000);
 
   // ---------- skills ----------
   const skillBar = $('skill-bar');
@@ -609,6 +623,7 @@ function startGame(character) {
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
+    skillBar.classList.toggle('bar-off', settings.skillBar === 'off');
   }
   const readyAt = {}; // skill id -> time (ms) it can be used again
   // the Unique Skill is used like a skill, at the strength its tier allows
@@ -1001,12 +1016,13 @@ function startGame(character) {
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
     else if (name === 'academy') renderAcademy(overlay, game, { school: ui.academySchool, message: ui.academyMsg || '' });
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
-    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
+    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city without a visa."' : null, visa: ui.gate?.barred && !ui.gate?.leaving ? ui.gate.cityId : null, message: ui.gateMsg || '', courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
     else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks(), message: ui.cityGateMsg || '' });
     else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
-    else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty);
+    else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
+    else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
     else if (name === 'pets') renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null });
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
     else if (name === 'assess') renderAssess(overlay, character, ui.assessed);
@@ -1026,7 +1042,7 @@ function startGame(character) {
       } : null, mapExtra);
     else if (name === 'settings') renderSettings(overlay, settings, api.deviceAccounts(), api.cloudSaves(), ui.passwordMsg || '', { country: game ? character.country || '' : undefined, account: myAccount, acct: ui.acct, prayer: prayer?.where() });
     else if (name === 'controls') renderControlsWindow(overlay, { binding: ui.bindingControl, message: ui.controlMsg || '', tab: ui.ctlTab || 'move', settings, clash: ui.clash, skillBar: character.skillBar, admin: !!ui.adminPowers || !!(myAccount?.powers || []).length });
-    else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg });
+    else if (name === 'skills') renderSkills(overlay, game, { binding: ui.binding, message: ui.skillMsg, barOff: settings.skillBar === 'off' });
     else if (name === 'power') { if (ui.powers.length) renderPower(overlay, game, ui.powers[0], { binding: ui.binding, message: ui.skillMsg, more: ui.powers.length - 1 }); else closePanel(); }
     else if (name === 'leave') renderLeave(overlay);
     else if (name === 'welcome') renderWelcome(overlay, character.name, !(character.level === 1 && !character.exp));
@@ -1433,7 +1449,7 @@ function startGame(character) {
       <button type="button" class="gold-button" data-portal-go="${to.id}">${fee ? `Pay ${money(fee)} and travel` : 'Travel'}</button>`;
   }
   function openPortal() {
-    if (world?.underground) { showArea(world.indoors ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
+    if (world?.underground) { showArea(world.indoors() ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
     if (!world?.atPortal) { showArea('Stand on a portal stone to use it. The map (M) shows them as purple rings.'); return; }
     if (portalShut(world.atPortal, castleRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
     openPanel('portal');
@@ -1443,11 +1459,12 @@ function startGame(character) {
   // Build from your character, in the world itself (a see-through piece shows in front of you)
   async function walkBuild() {
     if (ui.walk) { ui.walk.stop(); return; }
-    if (world?.underground) { showArea(world.indoors ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
+    if (world?.underground) { showArea(world.indoors() ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
+    if (world?.gapAhead() || world?.bridgeHere()?.mine) { bridgeBuild(); return; } // (at a canyon's edge: a bridge across it)
     let list;
     try { list = (await api.landList()).plots || []; } catch (err) { showArea(err.message); return; }
     setLands(list);
-    if (!list.some((p) => p.mine)) { showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it."); return; }
+    if (!list.some((p) => p.mine)) { showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it. (At the edge of a canyon you can build a bridge across it.)"); return; }
     closePanel();
     ui.walk = world.startWalkBuild(document.body, {
       plots: list,
@@ -1465,10 +1482,36 @@ function startGame(character) {
       onClose: () => { ui.walk = null; },
     });
   }
+  // A bridge across the canyon in front of you (see world/bridgebuild.js): anyone can build one, on
+  // nobody's land or their own, and everyone can cross it
+  function bridgeBuild() {
+    if (ui.walk) { ui.walk.stop(); return; }
+    if (world?.underground) { showArea('Come up to the surface to build a bridge.'); return; }
+    closePanel();
+    ui.walk = world.startBridgeBuild(document.body, {
+      cls: character.cls,
+      coins: () => character.coins,
+      known: () => game.known(),
+      mine: () => bridges.filter((b) => b.mine),
+      async build(body) {
+        await game.saveNow(); // so the server charges from your latest coins
+        takeBridges(await api.bridgeAct({ action: 'build', ...body, at: standing() }));
+      },
+      async remove(id) { takeBridges(await api.bridgeAct({ action: 'remove', id })); },
+      onClose: () => { ui.walk = null; },
+    });
+  }
+  let bridges = [];
+  function takeBridges(r) {
+    if (r.coins != null) { game.setCoins(r.coins); drawHud(); }
+    bridges = r.bridges || [];
+    world?.setBridges(bridges);
+  }
+  const loadBridges = () => api.bridgeList().then(takeBridges).catch(() => {});
   async function openBuilder() {
     if (ui.walk) { ui.walk.stop(); return; }
     if (ui.builder) { ui.builder.close(); return; }
-    if (world?.underground) { showArea(world.indoors ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
+    if (world?.underground) { showArea(world.indoors() ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
     world?.releaseMouse();
     closePanel();
     let list;
@@ -1491,9 +1534,11 @@ function startGame(character) {
       },
       onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
+      onBridge: () => bridgeBuild(),
     });
     if (ui.builder) world?.hold('builder', true);
-    if (!ui.builder) showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here.");
+    else if (world?.gapAhead()) bridgeBuild(); // (no land, but at a canyon's edge: a bridge across it)
+    else showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here. (At the edge of a canyon you can build a bridge across it.)");
   }
   // actions the menu and the Controls window can run, like their keys do
   function runAct(act) {
@@ -1617,7 +1662,7 @@ function startGame(character) {
     if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
     if ((v = t('data-nation-op')) != null) {
       const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
-      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?' }[v];
+      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
       if (sure && !confirm(sure)) return;
       ui.nationBusy = true; drawPanel();
       (async () => {
@@ -1627,7 +1672,7 @@ function startGame(character) {
           if (world) await api.saveLocation(world.here()).catch(() => {});
           const r = await api.nationsAct(body);
           game.setCoins(r.coins);
-          ui.nations = r;
+          takeNations(r);
           ui.nationMsg = r.text;
         } catch (err) { ui.nationMsg = err.message; }
         ui.nationBusy = false; drawPanel();
@@ -1658,17 +1703,46 @@ function startGame(character) {
       const kind = btn.dataset.kind;
       const body = { action: v, kind, name: btn.dataset.name, id: Number(btn.dataset.id), accept: btn.dataset.accept === '1' };
       if (v === 'invite') body.name = overlay.querySelector(`[data-group-name="${kind}"]`)?.value.trim();
-      if (v === 'found') body.name = overlay.querySelector('[data-guild-name]')?.value.trim();
+      if (v === 'found') { body.name = overlay.querySelector('[data-guild-name]')?.value.trim(); body.badge = maker.draft; }
       if (v === 'nation' || v === 'rename-nation') body.name = overlay.querySelector('[data-nation-name]')?.value.trim();
+      if (v === 'rename-nation' && !confirm(`Renaming your nation costs ${money(CHANGE_FEE)}. Rename it to ${body.name}?`)) return;
       if ((v === 'disband' || (v === 'leave' && kind === 'guild')) && !confirm(v === 'disband' ? `Really ${kind === 'party' ? 'break up the party' : 'disband the guild'}?` : 'Really leave the guild?')) return;
       ui.groupBusy = true; drawPanel();
       (async () => {
         try {
-          if (v === 'found') await game.saveNow(); // so the server sees your latest coins
+          if (v === 'found' || v === 'rename-nation') await game.saveNow(); // so the server sees your latest coins
           const r = await api.groupsAct(body);
           if (r.coins !== undefined) game.setCoins(r.coins);
           ui.groups = r;
-          ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor!`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
+          if (v === 'found') maker.draft = null;
+          ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor! Now design its flag and passport (Nations and passports).`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
+          social?.refresh();
+        } catch (err) { ui.groupMsg = err.message; }
+        ui.groupBusy = false; drawPanel();
+      })();
+      return;
+    }
+    // the badge maker, and what a guild does at the Hall (data/groups.mjs guildAct)
+    if (makerClick(e)) { drawPanel(); return; }
+    if (t('data-guild-badge-edit') != null) { startDraft(ui.groups?.hall?.guild?.badge); maker.editing = true; drawPanel(); return; }
+    if (t('data-guild-badge-cancel') != null) { maker.editing = false; drawPanel(); return; }
+    if ((v = t('data-guild')) != null) {
+      const btn = e.target.closest('[data-guild]');
+      const body = { action: v, kind: 'guild', name: btn.dataset.name, id: Number(btn.dataset.id), accept: btn.dataset.accept === '1', room: btn.dataset.room };
+      if (v === 'badge') body.badge = maker.draft;
+      if (v === 'rules') { body.minLevel = Number(overlay.querySelector('[data-guild-minlevel]')?.value); body.open = !!overlay.querySelector('[data-guild-open]')?.checked; }
+      if (v === 'npc') body.minLevel = Number(overlay.querySelector('[data-guild-npclevel]')?.value);
+      if (v === 'invite') body.action = 'invite'; // (from the list of players looking for a guild)
+      if (v === 'npc-off' && !confirm('Let the recruiter go? The rest of their week is not paid back.')) return;
+      ui.groupBusy = true; drawPanel();
+      (async () => {
+        try {
+          if (['badge', 'npc', 'room'].includes(v)) await game.saveNow(); // so the server sees your latest coins
+          const r = await api.groupsAct(body);
+          if (r.coins !== undefined) game.setCoins(r.coins);
+          takeGroups(r);
+          if (v === 'badge') maker.editing = false;
+          ui.groupMsg = { badge: 'The guild has its new badge.', recruiter: 'Recruiters updated.', rules: 'Saved.', npc: `${r.hall?.guild?.npc?.name || 'The recruiter'} is at work for your guild.`, 'npc-off': 'The recruiter has gone.', room: 'The room is your guild\'s for the week. Its door is upstairs in the Main Guild Hall.', apply: 'Your request was sent. You will see the answer here.', unapply: 'Request taken back.', decide: body.accept ? 'Welcome them aboard!' : 'Request turned down.', seek: r.hall?.seeking ? 'Recruiters can see you now.' : 'Your name is off the list.', invite: `Invite sent to ${body.name}.` }[v] || '';
           social?.refresh();
         } catch (err) { ui.groupMsg = err.message; }
         ui.groupBusy = false; drawPanel();
@@ -1749,6 +1823,20 @@ function startGame(character) {
       ui.questMsg = { hired: `Your ${BODYGUARDS[tier].name} is ready. They will follow you and fight anything that comes near.`, coins: 'You cannot afford that hunter.', busy: 'You already have a bodyguard.' }[r] || '';
       world?.refreshGuard(); drawPanel(); return;
     }
+    // merchant caravans: escort work at the Guild, and buying from a wagon (data/caravans.mjs)
+    if ((v = t('data-escort')) != null) {
+      const r = game.escortTake(v);
+      ui.questMsg = { ok: 'The escort is yours. Be at the wagon before it sets out: a pillar of light marks it.', card: 'You need a Hunter\'s Guild Card first.', busy: 'You are already escorting a caravan.', late: 'That caravan has already gone.' }[r] || '';
+      drawPanel(); return;
+    }
+    if (t('data-escort-drop') != null) { game.escortDrop(); ui.questMsg = 'You give up the escort.'; drawPanel(); return; }
+    if ((v = t('data-caravan-buy')) != null && ui.caravan) {
+      const near = world?.caravanTrader();
+      if (!near || near.key !== ui.caravan.key) { ui.caravanMsg = 'The wagon has moved on. Walk up to it again.'; drawPanel(); return; }
+      const r = game.caravanBuy(ui.caravan.key, v);
+      ui.caravanMsg = { ok: `Bought: ${ITEMS[v]?.name}.`, gone: 'Sold out.', full: 'Your bag is full.', coins: 'You cannot afford that.' }[r] || '';
+      drawPanel(); drawHud(); return;
+    }
     if (t('data-guard-dismiss') != null) { game.dismissGuard(); world?.refreshGuard(); ui.questMsg = 'Your bodyguard heads home.'; drawPanel(); return; }
     if (t('data-ceremony') != null) {
       ui.ceremonyBusy = true; drawPanel();
@@ -1762,6 +1850,15 @@ function startGame(character) {
       return;
     }
     if (t('data-show-id') != null) { if (world?.passGate()) closePanel(); return; }
+    // a visa at the Visa Office by the gate of a city of the other side (see data/visas.mjs)
+    if (t('data-visa-apply') != null && ui.gate?.cityId) {
+      const kind = overlay.querySelector('input[name="visa-kind"]:checked')?.value, why = overlay.querySelector('select[name="visa-why"]')?.value;
+      const r = game.applyVisa(ui.gate.cityId, kind, why);
+      if (r.error) { ui.gateMsg = r.error; drawPanel(); return; }
+      drawHud(); closePanel();
+      showArea(`Visa stamped: ${VISAS[r.visa.kind].name} for ${ui.gate.city}. Walk on in.`);
+      return;
+    }
     // a day pass at a gate between a city's rings
     if ((v = t('data-day-pass')) != null) {
       const r = game.buyDayPass(v, ui.cityGate?.cityId);
@@ -1944,6 +2041,9 @@ function startGame(character) {
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-coords')) != null) { settings.coords = v; saveSettings(); coordsHud?.show(v !== 'off'); drawPanel(); return; }
+    // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
+    if ((v = t('data-skillbar')) != null) { settings.skillBar = v; saveSettings(); skillBar.classList.toggle('bar-off', v === 'off'); ui.skillMsg = v === 'off' ? 'Skill bar hidden. Every skill still works with its key.' : 'Skill bar shown.'; drawPanel(); return; }
     if ((v = t('data-sound')) != null) { settings.sound = v; saveSettings(); world?.setSound(v); drawPanel(); return; }
     if ((v = t('data-status-page')) != null) { ui.statusPage = v; if (v === 'titles') loadFirsts(); drawPanel(); return; }
     if ((v = t('data-wear-title')) != null) { game.wearTitle(v, true); drawPanel(); return; }
@@ -2246,7 +2346,7 @@ function startGame(character) {
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter (E), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);
-        else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter (E) has guild requests; sit at a table (E by a chair); the stairs lead up to the meeting rooms.' : `${data.shop.name}: walk up to the counter and press E. Sit on a chair with E.`);
+        else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter (E) has guild requests; the Recruiters\' desk (E, far left) is for founding, joining and recruiting; sit at a table (E by a chair); the stairs lead up to the meeting rooms and the guild rooms.' : `${data.shop.name}: walk up to the counter and press E. Sit on a chair with E.`);
         if (data.kind === 'guild') loadRooms();
       }
       if (type === 'outdoors') $('minimap').classList.remove('hidden');
@@ -2301,8 +2401,10 @@ function startGame(character) {
         }).catch(() => {});
       }
       if (type === 'citygate') { ui.cityGate = data; ui.cityGateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'citygate') openPanel('citygate'); }
-      if (type === 'gate') { ui.gate = data; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
+      if (type === 'gate') { ui.gate = data; ui.gateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
       if (type === 'guild') { game.fillQuests(here(), 'guild'); openPanel('guild'); loadBounties(); }
+      if (type === 'recruit') { ui.groupMsg = ''; openPanel('groups'); } // the recruiters' desk: founding, joining, recruiting
+      if (type === 'caravan') { ui.caravan = data; ui.caravanMsg = ''; openPanel('caravan'); }
       if (type === 'guild-denied') showArea(`The guards at the Main Guild Hall turn you away: only hunters of level ${data.level} or more may enter.`);
       if (type === 'assess') {
         const r = game.assessCard();
@@ -2357,6 +2459,7 @@ function startGame(character) {
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   if (ui.groups) { world.setParty(ui.groups.party?.members.map((m) => m.name) || []); world.setRiftGuild(ui.groups.guild?.id); }
+  if (ui.nations) takeNations(ui.nations);
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
@@ -2626,6 +2729,8 @@ function startGame(character) {
   tellSwaps(game.elementSwaps());
   loadOil();
   setInterval(loadOil, 120000); // derricks' tanks fill, and others put new ones up
+  loadBridges();
+  setInterval(loadBridges, 180000); // (others build bridges too)
   api.kingsList().then((r) => { takeCourts(r.courts); world.setCourts(r.courts); }).catch(() => {});
   setInterval(() => api.kingsList().then((r) => takeCourts(r.courts)).catch(() => {}), 60000);
   loadCult(); // a cult's offer, a mission, or news that you were stripped
@@ -2678,6 +2783,10 @@ function startGame(character) {
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
   createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
+  // your coordinates and the way you face, under the minimap (Settings → Coordinates)
+  coordsHud?.stop();
+  coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
+  coordsHud.show(settings.coords !== 'off');
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

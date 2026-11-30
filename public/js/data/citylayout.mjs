@@ -33,7 +33,7 @@ export const CASTLE_PLAN = {
   court: { x: 27, z1: 29, wall: 6, gate: 4 },
   stair: { half: 6, rise: 0.2, run: 0.5, landing: 2.5 },
 };
-export const GUILD_SPOT = { x: -50, z: -40, w: 18, d: 12, h: 9 };
+export const GUILD_SPOT = { x: -50, z: -40, w: 28, d: 18, h: 12 }; // (made bigger 2026-11-30)
 export const PORTAL_CLEAR = { x: 56, z: -52, r: 14 }; // the city's portal stands here (data/portals.mjs)
 
 // ---------- the ring roads ----------

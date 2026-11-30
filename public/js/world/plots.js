@@ -160,6 +160,8 @@ export function createPlots(scene) {
 
   return {
     // an uncharted land was charted (or claimed): who may take land on it has changed
+    // the owner of the plot at (x, z), or null
+    ownerAt(x, z) { return lands.get(key(Math.floor(x / PLOT), Math.floor(z / PLOT)))?.owner || null; },
     rulesChanged() { canBuy.clear(); if (on && centre) buildGrid(centre.ix, centre.iz); },
     // `plots` from the server: [{ix, iz, owner, purpose, flat, mine}]
     setLands(plots) {
