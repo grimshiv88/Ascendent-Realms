@@ -7,6 +7,7 @@
 // Each game has its own monsters (like every monster in the wilds); a player who beats every one of
 // them has saved the town in their own world.
 import { RAIDERS, RAID_NEAR, RAID_SEEN, NEWS_FAR, GATHER_NEWS_MS, raidActive, newsLine, raidWarning, raidEndText } from '../data/raids.mjs';
+import { now as clockNow } from '../data/clock.mjs';
 import { placesWithPositions, sample, safeRadius } from '../data/world-layout.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -74,7 +75,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBe
   // a new list from the server (every few seconds)
   function set(raids = []) {
     list = raids;
-    const now = Date.now();
+    const now = clockNow();
     const me = getPos();
     for (const r of list) {
       const p = where(r);
@@ -107,7 +108,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBe
     checkT -= dt;
     if (checkT > 0) return;
     checkT = 1;
-    const me = getPos(), now = Date.now();
+    const me = getPos(), now = clockNow();
     for (const r of list) {
       const p = where(r), st = seen.get(r.id);
       if (!p || !st) continue;
@@ -133,13 +134,13 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBe
   }
 
   // the cities whose bridges an attack keeps raised (as far as this game knows)
-  function raisedCities(now = Date.now()) {
+  function raisedCities(now = clockNow()) {
     const out = {};
     for (const r of list) if (r.city && r.bridges !== false && raidActive(r, now)) out[r.place] = true;
     return out;
   }
   // the news a town is talking about: the latest attack within NEWS_FAR of it, if any
-  function newsAt(x, z, now = Date.now()) {
+  function newsAt(x, z, now = clockNow()) {
     let best = null;
     for (const r of list) {
       const p = where(r);
@@ -149,7 +150,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBe
     return best;
   }
   // whether a town's folk crowd the plaza: while an attack nearby is fresh (or still going on there)
-  function gatherAt(place, now = Date.now()) {
+  function gatherAt(place, now = clockNow()) {
     const r = newsAt(place.x, place.z, now);
     if (!r) return false;
     return now - r.at < GATHER_NEWS_MS || (raidActive(r, now) && r.place === place.id);

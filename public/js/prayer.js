@@ -1,9 +1,9 @@
-// The prayer pause (Mohammed's rule, for every player, and not a setting): from 10 minutes before each
-// Iqama to 10 minutes after it, the game stops behind a prayer notice and then carries on where it was.
+// The prayer pause (Mohammed's rule, for every player, and not a setting): from 10 minutes after each
+// Athan, for 20 minutes, the game stops behind a prayer notice and then carries on where it was.
 // Times come from the server's live source (server/prayer.js) for where the player is: the device's
 // location if they allow it (it follows them when they travel), or the city they picked.
 import {
-  calculatedDays, pauses, pauseAt, nextPause, cleanSpot, PRAYER_NAMES, PRAYER_ARABIC, WARN_MIN, PAUSE_BEFORE_MIN, PAUSE_AFTER_MIN,
+  calculatedDays, pauses, pauseAt, nextPause, cleanSpot, PRAYER_NAMES, PRAYER_ARABIC, WARN_MIN, PAUSE_AFTER_ATHAN_MIN, PAUSE_LENGTH_MIN,
 } from './data/prayer.mjs';
 import { PRAYER_CITIES, nearestCity } from './data/prayercities.mjs';
 import { countryName } from './data/countries.mjs';
@@ -83,7 +83,7 @@ export function createPrayer(host, { api, country, onPause, say }) {
       <form class="prayer-box">
         <div class="prayer-arch" aria-hidden="true">🕌</div>
         <h2 id="prayer-setup-title">Prayer times</h2>
-        <p>The game pauses for every prayer, from ${PAUSE_BEFORE_MIN} minutes before the Iqama until ${PAUSE_AFTER_MIN} minutes after it, then carries on where you left it. Where are you, so the times are right?</p>
+        <p>The game pauses for every prayer, for ${PAUSE_LENGTH_MIN} minutes, starting ${PAUSE_AFTER_ATHAN_MIN} minutes after the Athan, then carries on where you left it. Where are you, so the times are right?</p>
         <button type="button" class="gold-button" data-use-device>📍 Use where I am</button>
         <p class="prayer-small">Best if you travel: the times follow you. Only your rough area (about 1 km) is used.</p>
         <label class="prayer-city">Or pick your city <select data-city></select></label>
