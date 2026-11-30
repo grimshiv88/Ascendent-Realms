@@ -2,11 +2,14 @@
 // server, so both agree on what a character knows and what a find is worth.
 //   - Each race knows its own homeland from the start. Another continent goes on your map the first
 //     time you reach it. The great continents were named long ago by the races that live there.
-//   - The uncharted lands (WILD_LANDS in world-layout.mjs) are on no map at all. Whoever finds one
+//   - The uncharted lands (WILD_LANDS in world-layout.mjs, and most of the sea's islands in
+//     isles.mjs) are on no map at all. Whoever finds one
 //     chooses: claim it (an island becomes a nation of your own, where land is free for you alone; a
 //     mini-continent is too big for one owner, so its founder is granted land for a nation there),
 //     sell the chart to the Guild for coins (it goes on everyone's map), or keep it secret (it
-//     stays on your map only). Whoever charts it first names it.
+//     stays on your map only). Whoever charts it first names it. A few of the sea's islands (`known`)
+//     were charted long ago: they are on every map from the start, and land on them is bought as anywhere.
+//   - An admin with the See hidden places power sees everything on the map.
 //   - A town, village or city is a nameless dot on your map until you have been there (your own
 //     home town and Central City are known from the start).
 //   - Caves, Dungeons, Monster Towers, Monster Camps and the Merfolk's underwater cities
@@ -79,11 +82,11 @@ export function cleanCharts(charts) {
   return out;
 }
 // Does this character's map show this land? (`isle`: an uncharted land's id, else `region`)
-export const knowsLand = (found, charts, region, isle = null) => (isle ? !!(found?.isles?.[isle] || charts?.[isle]) : region === UNCHARTED ? false : !region || !!found?.lands?.includes(region));
+export const knowsLand = (found, charts, region, isle = null) => (isle ? !!(found?.isles?.[isle] || charts?.[isle] || wildLand(isle)?.known) : region === UNCHARTED ? false : !region || !!found?.lands?.includes(region));
 // Is this town's name on this character's map? (they have been there)
 export const knowsTown = (found, id) => !!found?.towns?.[id];
 // the name to show for an uncharted land
-export const isleName = (charts, id) => charts?.[id]?.name || (wildLand(id)?.kind === 'continent' ? 'Uncharted land' : 'Uncharted island');
+export const isleName = (charts, id) => charts?.[id]?.name || wildLand(id)?.name || (wildLand(id)?.kind === 'continent' ? 'Uncharted land' : 'Uncharted island');
 // the name of the land at a spot: the continent, or what an uncharted land was named
 export const landNameAt = (s, charts) => (s.isle ? isleName(charts, s.isle) : regionName(s.region));
 
@@ -101,6 +104,7 @@ export function checkLandName(name) {
 export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
   const w = wildLand(isle);
   if (!w) return { error: 'There is no such land.' };
+  if (w.known) return { error: `${w.name} is on every map already.` };
   if (!c?.found?.isles?.[isle]) return { error: 'You have not found that land yet.' };
   if (charts[isle]) return { error: `${charts[isle].name} is on the map already: ${charts[isle].by} charted it first.` };
   if (how !== 'claim' && how !== 'sell') return { error: 'Choose what to do with it.' };
@@ -123,6 +127,7 @@ export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
 export function isleLandWhyNot(isle, charts, me) {
   const w = wildLand(isle), chart = charts?.[isle];
   if (!w) return 'This land can\'t be bought.';
+  if (w.known) return null; // (charted long ago: bought like land anywhere)
   if (!chart) return w.kind === 'island' ? 'This island belongs to no one yet. Whoever finds it can claim it as their own nation.' : 'This land is on no map yet. It must be charted before land here can be sold.';
   if (w.kind === 'island') return chart.owner === me ? null : chart.owner ? `${chart.name} is the nation of ${chart.owner}. Only its Emperor takes land here.` : `${chart.name} was given to the Guild's map and belongs to everyone.`;
   return null;

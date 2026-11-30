@@ -1,11 +1,17 @@
 // The System window: a floating glass panel that tells you the big moments, one at a time:
 // a level up, an upgrade or evolution, a new title, a hidden quest found or cleared, a Unique Skill rank.
 // Small everyday messages ("Torch placed") stay in the notices stack (notices.js); this is only for
-// the moments worth stopping for. It never stops the game: it waits its turn, stays a few seconds
-// (longer for more text) and goes; tap or click it to close it sooner.
-import { readTime } from './notices.js';
+// the moments worth stopping for. It never stops the game: it waits its turn, stays for the time the
+// player picked in Settings (4 seconds unless changed) and goes; tap or click it to close it sooner.
 
 const FADE = 350; // ms
+export const SHOW_SECONDS = { min: 2, max: 15, start: 4 };
+let showMs = SHOW_SECONDS.start * 1000;
+// Settings -> Messages: how many seconds each window stays up (the next one waiting uses it straight away)
+export function setSystemWindowSeconds(sec) {
+  const n = Number(sec);
+  showMs = (Number.isFinite(n) ? Math.max(SHOW_SECONDS.min, Math.min(SHOW_SECONDS.max, n)) : SHOW_SECONDS.start) * 1000;
+}
 const MAX_WAITING = 8; // more than this at once (a big jump in levels): the oldest waiting ones are merged away
 
 // kind -> the small heading over the window
@@ -44,7 +50,7 @@ export function createSystemWindow(host) {
     el.hidden = false;
     void el.offsetWidth; // (so the opening animation plays again)
     el.classList.add('in');
-    timer = setTimeout(close, readTime(main + lines.join(' ')) + 800);
+    timer = setTimeout(close, showMs);
   }
   el.addEventListener('pointerdown', (e) => { e.stopPropagation(); close(); });
 

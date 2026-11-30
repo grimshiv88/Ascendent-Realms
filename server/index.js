@@ -26,7 +26,7 @@ const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '80kb' }));
+app.use(express.json({ limit: '256kb' })); // (a long-played character's save is big)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -134,6 +134,7 @@ const cityGates = async () => { const r = await db.get("SELECT data FROM world_s
 app.get('/api/cities', async (req, res) => res.json({ raised: { ...(await cityGates()), ...(await gifts.raidCities()) }, ceremonies: await characters.recentCeremonies() }));
 // a gift from the realm's keepers: the pop-up was seen, it is opened, or a pet order was carried out
 app.post('/api/rift/clear', requireAccount, answer((body, acc) => require('./rifts').clear(acc, body)));
+app.post('/api/rift/buy', requireAccount, answer((body, acc) => require('./rifts').buy(acc, body)));
 app.post('/api/gifts', requireAccount, answer((body, acc) => gifts.act(acc.id, body)));
 
 app.post('/api/character/ceremony', requireAccount, async (req, res) => {

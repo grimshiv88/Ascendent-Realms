@@ -4,6 +4,7 @@ import { placesWithPositions, sample, heightAt, DEPTHS_X } from './world-layout.
 import { ITEMS } from './items.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { dangerAt } from './sites.mjs';
+import { landOres } from './goods.mjs';
 const oreRank = (id) => ITEMS[id]?.rank || 0;
 
 // What lives in each kind of cave, what can be mined there (with how often each ore turns up),
@@ -93,8 +94,9 @@ export const STRONG_LEVEL = 60;
 const caveStrength = (cave) => Math.max(cave.level || 0, cave.danger || 0);
 export const strongCave = (cave) => !!cave && (greatCave(cave) || (cave.dungeon && caveStrength(cave) >= STRONG_LEVEL));
 // the ores a cave's chamber can hold, `deep` (0-1) being how far down it is
+// (in the cave's own land: its rich ores turn up twice as often, ores of other lands never; see goods.mjs)
 export function caveOres(cave, deep = 1) {
-  const all = THEMES[cave.theme].ores;
+  const all = landOres(THEMES[cave.theme].ores, cave.land);
   const common = all.filter(([id]) => oreRank(id) < RARE_RANK);
   if (!strongCave(cave) || deep < 0.5) return common;
   return [...common, ...all.filter(([id]) => oreRank(id) >= RARE_RANK).map(([id, n]) => [id, n * 0.5])];
@@ -117,7 +119,7 @@ export function allCaves() {
   if (caches) return caches;
   const tmp = {};
   caches = placesWithPositions().filter((p) => p.cave).map((p, i) => {
-    const region = sample(p.x, p.z, tmp).region;
+    const { region, look } = sample(p.x, p.z, tmp);
     let theme = BY_REGION[region] || 'goblin';
     const rnd = seeded(i + 7);
     if (theme === 'goblin' && i % 3 === 0) theme = 'slime'; // a third of the Heartland's caves are slime grottos
@@ -128,7 +130,7 @@ export function allCaves() {
     if (dungeon) size = p.ruin ? 'deep' : BIGGER[size];
     if (far >= GREAT_FROM && seeded(i * 7 + 101)() < GREAT_CHANCE) size = 'great'; // (its own dice, so the other caves stay as they were)
     if (p.gorge && size !== 'great') size = seeded(i * 13 + 5)() < GORGE_GREAT ? 'great' : 'deep'; // (down in a canyon: huge, running deep into its walls)
-    return { id: p.id, index: i, place: p, theme, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
+    return { id: p.id, index: i, place: p, theme, land: look || region, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
   });
   // the nearest cave to the spawn is always a small goblin den, to learn on
   const first = caches.reduce((a, b) => (Math.hypot(b.place.x, b.place.z) < Math.hypot(a.place.x, a.place.z) ? b : a));

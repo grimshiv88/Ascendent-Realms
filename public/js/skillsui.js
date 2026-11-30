@@ -6,6 +6,7 @@ import { SPELLS, spellName, darkSpells, spellRank, spellCategory, spellText } fr
 import { DARK_SPELL_EVERY } from './data/cults.mjs';
 import { keyName, codeFor } from './data/controls.mjs';
 import { uniqueAbility, nextTierLevel, TIER_NAMES, UNBOUND_LEVEL } from './data/unique.mjs';
+import { beastPower, inMonsterForm } from './data/beastpower.mjs';
 import { awakeningHtml } from './awakening.js';
 import { affinity, affinityTag } from './data/elements.mjs';
 
@@ -116,6 +117,7 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
       ${uniqueHtml(c)}
       ${awakeningHtml(c)}
       ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
+      ${beastHtml(c)}
       <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
       <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
       ${bar}
@@ -126,6 +128,17 @@ export function renderSkills(el, game, { binding = null, message = '' } = {}) {
       ${spellsHtml(game)}
     </div>`;
   wireFilter(el);
+}
+
+// A monster race's own power: usable in monster form, asleep (greyed) in humanoid form
+function beastHtml(c) {
+  const p = beastPower(c, true);
+  if (!p) return '';
+  const on = inMonsterForm(c), k = codeFor('beast');
+  return `<h3 class="bag-sub">Monster form power</h3>
+    <div class="sk-row${on ? '' : ' sk-off'}"><span class="sk-icon">${p.icon}</span><span class="sk-name"><b>${esc(p.name)}</b>
+      <small>${esc(p.element)} · ${esc(p.text)} <span class="sk-cost">${on ? `key ${esc(k ? keyName(k) : 'none (Settings → Controls)')}` : 'Asleep: you are in humanoid form'}</span></small></span></div>
+    <p class="bag-hint">It belongs to your monster body and grows stronger with each evolution. Your humanoid form can never use it.</p>`;
 }
 
 // Your Unique Skill: how much of it is let out so far
@@ -164,13 +177,15 @@ function spellsHtml(game) {
 export function renderSkillBar(el, game) {
   const c = game.character;
   const u = uniqueAbility(c), uk = codeFor('unique');
-  const known = game.knownSkills(), myth = game.mythic(), mk = codeFor('mythic');
+  const known = game.knownSkills(), myth = game.mythic(), mk = codeFor('mythic'), beast = game.beast(), bk = codeFor('beast');
   // each button where you put it (Skills window → Skill bar on screen); a hidden one is left off but its key still works
   const button = (id) => {
     if (id === 'unique') return `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
       <span class="sk-icon">${u.icon}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} SP)">
       <span class="sk-icon">${myth.icon}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    if (id === 'beast') return `<button type="button" class="sk-btn sk-beast" data-skill="beast" aria-label="${esc(beast.name)}" title="${esc(beast.name)} (monster form power, ${beast.sp} SP)">
+      <span class="sk-icon">${beast.icon}</span>${bk ? `<kbd>${esc(keyLabel(bk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     const sk = SKILLS[id], b = c.skillBar.find((x) => x.id === id);
     return `<button type="button" class="sk-btn${known.includes(id) ? '' : ' sk-off'}" data-skill="${id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} SP)">
       <span class="sk-icon">${sk.icon}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
@@ -185,6 +200,7 @@ function barLookHtml(game) {
   const about = (id) => {
     if (id === 'unique') { const u = uniqueAbility(c); return { icon: u.icon, name: u.name, sub: 'Unique Skill', key: codeFor('unique') }; }
     if (id === 'mythic') { const m = game.mythic(); return { icon: m.icon, name: m.name, sub: 'Mythic weapon', key: codeFor('mythic') }; }
+    if (id === 'beast') { const b = game.beast(); return { icon: b.icon, name: b.name, sub: 'Monster form power', key: codeFor('beast') }; }
     const sk = SKILLS[id]; return { icon: sk.icon, name: sk.name, sub: `${sk.sp} SP`, key: c.skillBar.find((b) => b.id === id)?.key };
   };
   return `<h3 class="bag-sub">Skill bar on screen</h3>

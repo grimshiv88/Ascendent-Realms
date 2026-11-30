@@ -468,7 +468,26 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* World map window */
 .map-window { width: min(1100px, calc(100% - 32px)); max-width: none; }
 .map-window canvas { display: block; width: 100%; height: auto; border: 2px solid #c8921a; }
-.map-note { margin: 10px 0 0; font: 0.85rem Georgia, serif; color: #b9ab8a; }
+.map-note { margin: 10px 0 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
+/* the world map's help: one or two short lines, and the key folded away behind "? Map key" */
+.map-help { margin-top: 8px; font: 0.85rem/1.4 Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
+.map-tip { margin: 0 0 4px; }
+.map-tip b { color: #f2d48a; }
+.map-tip .map-gold { color: #ffd76a; }
+.map-key summary { display: inline-block; padding: 2px 10px; border: 1px solid #7a5a12; border-radius: 12px; color: #f2d48a; cursor: pointer; list-style: none; }
+.map-key summary::-webkit-details-marker { display: none; }
+.map-key ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.map-key li { display: flex; align-items: center; gap: 6px; }
+.map-key i { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; font: 700 10px Georgia, serif; font-style: normal; border-radius: 50%; }
+.map-key p { margin: 4px 0 0; }
+.map-key .k-me { width: 0; height: 0; border-radius: 0; border: 6px solid transparent; border-bottom: 13px solid #e0301f; border-top: 0; }
+.map-key .k-portal { border: 2.5px solid #b98cff; box-sizing: border-box; }
+.map-key .k-town { width: 9px; height: 9px; background: #b98cff; }
+.map-key .k-den { border: 1.5px dashed #e8d048; box-sizing: border-box; color: #e8d048; }
+.map-key .k-danger { width: 30px; border-radius: 3px; background: linear-gradient(90deg, #e8402a 33%, #e8d048 33% 66%, #6fd060 66%); }
+.map-key .k-gold { border-radius: 2px; background: rgba(232, 178, 40, 0.55); border: 2px solid #ffd76a; box-sizing: border-box; }
+.map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
+.map-key .k-pin { font-size: 12px; }
 
 /* EXP bar, points and stat + buttons */
 .hud-bar.exp { height: 10px; }
@@ -714,6 +733,13 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sys-name b { font-weight: 500; }
 .sys-name small { font: 0.78rem Georgia, serif; color: var(--sys-dim); letter-spacing: 0; }
 .sys-hint { font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.sys-card small.sys-from { min-height: 0; font-size: 0.72rem; }
+.sys-from.home { color: #8fe0a0; }
+.sys-from.import, .sys-from.rare { color: #ffc27a; }
+.sys-goods { margin: 6px 0 10px; font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.sys-goods summary { cursor: pointer; color: #cfe4ff; }
+.sys-goods p { margin: 4px 0; }
+.sys-goods b { color: #fff; font-weight: 500; }
 @media (max-width: 520px) { .sys-grid { grid-template-columns: repeat(2, 1fr); } .sys-pic { height: 100px; } .sys-title h2 { font-size: 1.5rem; padding: 4px 18px; } }
 
 /* The ☰ menu in the top right */
@@ -1193,7 +1219,9 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .sk-btn.sk-unique { border-color: #c98cff; background: radial-gradient(circle at 40% 35%, #3a1f52, #120818); box-shadow: 0 0 10px rgba(190, 120, 255, 0.45); }
 .sk-unique-row .sk-icon { filter: drop-shadow(0 0 4px #b77cff); }
 .sk-btn.sk-mythic { border-color: #ff5050; background: radial-gradient(circle at 40% 35%, #4a1414, #140505); box-shadow: 0 0 10px rgba(255, 80, 80, 0.45); }
+.sk-btn.sk-beast { border-color: #5fd08a; background: radial-gradient(circle at 40% 35%, #143a22, #051208); box-shadow: 0 0 10px rgba(95, 208, 138, 0.45); }
 .sk-btn.sk-off { filter: grayscale(1) brightness(0.5); }
+.sk-row.sk-off { opacity: 0.55; }
 .gear-skills { margin-top: 10px; padding: 8px 10px; border: 1px solid rgba(242, 181, 30, 0.35); border-radius: 8px; }
 .gear-skills ul { margin: 6px 0; padding-left: 18px; }
 .gear-skills li { margin: 3px 0; }
