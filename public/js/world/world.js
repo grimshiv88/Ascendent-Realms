@@ -48,7 +48,7 @@ import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
-import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
+import { CELL, STOREY, restPlaces, restsOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
@@ -108,7 +108,7 @@ import { createDungeonLoad } from '../dungeonload.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
 import { RIDE_FATIGUE } from '../data/mounts.mjs';
-import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet } from '../data/pets.mjs';
+import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet, petPlace } from '../data/pets.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
 import { createPractice } from './practice.js';
@@ -1185,7 +1185,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let lastHurt = -99;
   let rollSafe = -1; // nothing can hit you until then (the middle of a dodge roll)
   let lastFoe = null, sicOn = null, dragonCd = 0; // (your pet: what attacked you, what you set it on)
-  let myPlots = [], revivable = false; // (your land, for a pet to wait on; a player near you may still revive you)
+  let myPlots = [], myRests = [], revivable = false; // (your land, for a pet to wait on; a player near you may still revive you)
   let wildfire = null;
   const SMALL_TREES = new Set(['young', 'bush', 'dead', 'cactus', 'reeds']); // (a low-flying dragon snaps these)
   // the dot while you ride a dragon or wyvern: where it breathes. It sits a little above the middle
@@ -3000,15 +3000,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', doing: m?.doing || null, left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
-  // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
-  // other resting place) you built there, else the island it is on, else just "Property"
+  // your plots of land nearest you, for a pet to wait on: the resting places built on each (see
+  // restPlaces) and the island it is on, if any; petPlace() picks the name and spot for each pet
   function petPlaces() {
     return myPlots.map((p) => ({ p, x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT }))
       .map((q) => ({ ...q, d: Math.hypot(q.x - pos.x, q.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4)
       .map(({ p, x, z, d }) => {
-        const isle = sample(x, z, tmpS).isle, rest = restPlaceOn(p);
-        const label = rest || (wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : 'Property');
-        return { x, z, d, label, to: rest ? `your ${rest.toLowerCase()}` : label === 'Property' ? 'your property' : label };
+        const isle = sample(x, z, tmpS).isle;
+        return { x, z, d, rests: restsOn(myRests, p.ix, p.iz), isle: wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : null };
       });
   }
   // Home (it rests there until you call it) or one of your plots (it waits there, and you find it
@@ -3018,8 +3017,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (riding.flyingOn(item)) return 'Land first';
     if (petDown?.item === item) return 'It has fallen';
     const rec = petOf(game.character, item), name = ITEMS[item].name.toLowerCase();
-    const place = where === 'home' ? null : petPlaces()[Number(where)];
-    if (where !== 'home' && !place) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
+    const plot = where === 'home' ? null : petPlaces()[Number(where)];
+    if (where !== 'home' && !plot) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
+    const place = plot && { ...petPlace(plot, item), d: plot.d };
     rec.at = place ? { x: place.x, z: place.z, label: place.to } : 'home';
     game.touch('bag');
     // (already near that plot: it walks over and waits there; otherwise it goes off that way)
@@ -6141,6 +6141,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       plots.setLands(list);
       myPlots = list.filter((p) => p.mine);
+      myRests = restPlaces(myPlots);
       myFarmPlots = myPlots.filter((p) => p.purpose === 'farm');
       crops?.redraw();
       setSettledLand(list); // settled land tames the wilds around it
