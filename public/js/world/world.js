@@ -946,11 +946,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- day and night ----------
   // A day of the realm is DAY_MINUTES real minutes (data/clock.mjs). The sun crosses the sky, low and
-  // golden at dawn and dusk; at night a dim moon lights the land. A mist lies low at dawn.
+  // golden at dawn and dusk; at night a bright moon lights the land, enough to see the paths and creatures by. A mist lies low at dawn.
   let night = false, daylight = 1, warm = 0, mist = 0, mistGround = null, timeShift = 0;
-  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#7f98d8');
+  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#a4b8ec');
   const HEMI_SKY = [new THREE.Color('#9db0e6'), new THREE.Color('#dfeaff'), new THREE.Color('#ffc9a0')]; // night, day, dawn and dusk
-  const HEMI_GROUND = [new THREE.Color('#3a4660'), new THREE.Color('#4a5a30')];
+  const HEMI_GROUND = [new THREE.Color('#56648a'), new THREE.Color('#4a5a30')];
   const GLOW = [new THREE.Color(0.05, 0.07, 0.12), new THREE.Color(0.16, 0.13, 0.08), new THREE.Color(0.6, 0.25, 0.06)]; // moon, high sun, low sun
   const MIST = 0.002; // the thickest the dawn mist gets (per metre, at the ground)
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
@@ -973,11 +973,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight).lerp(LOW_SUN, warm * daylight * 0.8);
     // (under the weather's clouds the sun is dimmed, and the haze no longer glows toward it)
     const air = weatherFx.look;
-    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up) * (1 - air.dim);
+    sun.intensity = (0.9 + daylight * 1.9) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = hemiBase = (1.05 - daylight * 0.25 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
-    renderer.toneMappingExposure = (0.6 + daylight * 0.4) * (1 - air.dim * 0.4);
+    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    renderer.toneMappingExposure = (0.85 + daylight * 0.15) * (1 - air.dim * 0.4);
     glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
     // some days are mistier than others (the same for everyone)
