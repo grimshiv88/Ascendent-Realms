@@ -364,11 +364,12 @@ const FEEL = [
   ['zoom', 'Zoom speed', 20, 400, 10, '%', 'How fast the mouse wheel and the Camera closer / further keys zoom.'],
   ['fov', 'Field of view', 45, 100, 1, '°', 'How wide the camera sees. Wider shows more around you; narrower looks closer.'],
 ];
-export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
+export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, staminaFade: true, tapDodge: true, hurtGlow: true };
+// the on-screen panels' choices live in Settings (not Sensitivity), so "Put sensitivity back" keeps them
+export const HUD_FLAGS = ['hudFade', 'staminaFade'];
 // on / off choices under the sliders: [setting, name, about, on label, off label]
 const FEEL_FLAGS = [
   ['shake', 'Screen shake', 'The camera shakes a little when you land a blow or get hit.', 'On', 'Off'],
-  ['hudFade', 'Status card fades out of a fight', 'Your status card fades away when you are not fighting, and comes back when your health or SP changes (or you point at it).', 'Fades', 'Always shown'],
   ['hurtGlow', 'Red edge when hurt', 'The edges of the screen glow red when you take damage, and pulse softly while your health is low.', 'On', 'Off'],
   ['tapDodge', 'Tap twice to roll', 'Tapping left, right or back twice quickly does a dodge roll that way.', 'On', 'Off'],
 ];
@@ -455,6 +456,8 @@ export function renderControls(keys = {}) {
 }
 
 // Player settings, kept in this browser
+// a choice kept in settings.feel (true = fades): the same buttons the Sensitivity flags use
+const hudOpt = (settings, k, on, title, text) => `<button type="button" class="setting-opt" data-feel-flag="${k}" data-flag-on="${on ? 1 : 0}" aria-pressed="${(settings.feel?.[k] !== false) === on}"><b>${title}</b><span>${esc(text)}</span></button>`;
 const sysSeconds = (settings) => Math.max(SHOW_SECONDS.min, Math.min(SHOW_SECONDS.max, Number(settings.sysWinSec) || SHOW_SECONDS.start));
 export function renderSettings(el, settings, accounts = null, cloud = false, passwordMsg = '', keys = {}) {
   el.innerHTML = `
@@ -498,6 +501,16 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
         <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
+      </div>
+      <h3 class="bag-sub">Status panel on screen</h3>
+      <div class="setting-opts">
+        ${hudOpt(settings, 'hudFade', false, 'Always show it', 'Your name, level, the day and weather, HP, SP, Fatigue, Hunger and EXP stay in the corner all the time.')}
+        ${hudOpt(settings, 'hudFade', true, 'Fade when not needed', 'The panel fades away while you are calm, and comes back in a fight, when your health or SP changes, or when something needs you (low bars, an injury, points to place). Point at it or tap it to see it.')}
+      </div>
+      <h3 class="bag-sub">Stamina bar</h3>
+      <div class="setting-opts">
+        ${hudOpt(settings, 'staminaFade', false, 'Always show it', 'The small green bar under your character stays on screen, even when it is full.')}
+        ${hudOpt(settings, 'staminaFade', true, 'Hide it when full', 'It only shows while you are using stamina (a dodge roll) and refilling.')}
       </div>
       <h3 class="bag-sub">Skill bar on screen</h3>
       <div class="setting-opts">

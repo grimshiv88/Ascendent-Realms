@@ -19,7 +19,7 @@ import { createCoords } from './coords.js';
 import { createCompassBar } from './compassbar.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord, surveyTime, chartReward } from './data/discovery.mjs';
-import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
+import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, HUD_FLAGS, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
@@ -2042,7 +2042,7 @@ function startGame(character) {
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if ((v = t('data-feel-flag')) != null) { const on = e.target.closest('[data-flag-on]').getAttribute('data-flag-on') === '1'; settings.feel = { ...FEEL_DEFAULT, ...settings.feel, [v]: on }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
-    if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
+    if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT, ...Object.fromEntries(HUD_FLAGS.map((k) => [k, settings.feel?.[k] !== false])) }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-awaken-rings')) != null) { settings.awakenRings = v; saveSettings(); world?.setAwakenRings(v); drawPanel(); return; }
