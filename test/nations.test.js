@@ -102,7 +102,16 @@ test('ministers: appointed from citizens, each with their own powers', () => {
   // each to their own work
   assert.match(act('Ed', { op: 'fees', nation: a.id, passport: 0, market: 1, tariff: 2, spread: 0 }).error, /Minister of Finance/);
   assert.ok(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 2, tariff: 10, spread: 1 }).ok);
-  assert.match(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 5, tariff: 2, spread: 1 }).error, /at least the market tax/);
+  assert.match(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 2.5, tariff: 2, spread: 1 }).error, /at least the market tax/);
+  // the sharia's rates: at most the zakat rate (2.5%) for citizens, 10% customs for foreigners
+  assert.match(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 3, tariff: 10, spread: 1 }).error, /0 to 2.5%/);
+  assert.match(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 2, tariff: 11, spread: 1 }).error, /at most 10%/);
+  assert.ok(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 2.5, tariff: 10, spread: 1 }).ok);
+  // fees set higher before the caps are brought down to them
+  a.fees.market = 10; a.fees.tariff = 25;
+  N.gov(a);
+  assert.deepEqual([a.fees.market, a.fees.tariff], [2.5, 10]);
+  assert.ok(act('Di', { op: 'fees', nation: a.id, passport: 100, market: 2, tariff: 10, spread: 1 }).ok);
   assert.match(act('Di', { op: 'borders', nation: a.id, open: false }).error, /Minister of the Interior/);
   assert.ok(act('Ed', { op: 'borders', nation: a.id, open: false }).ok);
   // one post each; losing the passport loses the post; only the Emperor removes the PM
@@ -161,22 +170,22 @@ test('a minister pays out at most a quarter of the free vault at a time', () => 
 
 test('trade deals: lower duty for the partner\'s citizens and free note swaps', () => {
   const { s, a, b, act, purse, at } = world();
-  act('Ada', { op: 'fees', nation: a.id, passport: 0, market: 2, tariff: 20, spread: 5 });
+  assert.ok(act('Ada', { op: 'fees', nation: a.id, passport: 0, market: 2, tariff: 10, spread: 5 }).ok);
   act('Ada', { op: 'currency', nation: a.id, name: 'North Mark', value: 30 });
   act('Bo', { op: 'currency', nation: b.id, name: 'South Pearl', value: 70 });
   assert.equal(N.dutyRate(s, a, 'Ada'), 2);
-  assert.equal(N.dutyRate(s, a, 'Bo'), 20);
+  assert.equal(N.dutyRate(s, a, 'Bo'), 10);
   assert.match(act('Ada', { op: 'deal', nation: a.id, other: a.id, rate: 5 }).error, /another nation/);
   assert.ok(act('Ada', { op: 'deal', nation: a.id, other: b.id, rate: 5 }).ok);
-  assert.equal(N.dutyRate(s, a, 'Bo'), 20); // not signed yet
+  assert.equal(N.dutyRate(s, a, 'Bo'), 10); // not signed yet
   assert.match(act('Ada', { op: 'deal-answer', nation: a.id, id: s.deals[0].id, accept: true }).error, /gone/);
   assert.ok(act('Bo', { op: 'deal-answer', nation: b.id, id: s.deals[0].id, accept: true }).ok);
   assert.equal(N.dutyRate(s, a, 'Bo'), 5);
   assert.equal(N.dutyRate(s, b, 'Ada'), 0); // Southreach's own tariff is lower than the deal
   // tax on a trade: taken from the coins each side receives
   const cuts = N.takeDuty(s, a, { Ada: 1000, Bo: 1000, Zed: 99 });
-  assert.deepEqual(cuts, { ada: 20, bo: 50, zed: 19 });
-  assert.equal(a.vault, 89);
+  assert.deepEqual(cuts, { ada: 20, bo: 50, zed: 9 });
+  assert.equal(a.vault, 79);
   // notes swap free under the deal, at either castle
   purse.Bo = GOLD;
   assert.ok(act('Bo', { op: 'buy', nation: a.id, amount: 100 }).ok);
@@ -188,7 +197,7 @@ test('trade deals: lower duty for the partner\'s citizens and free note swaps', 
   assert.equal(purse.Bo - before, 60);
   assert.ok(a.vault >= N.reserveOf(a) && b.vault >= N.reserveOf(b));
   assert.ok(act('Ada', { op: 'deal-end', nation: a.id, id: s.deals[0].id }).ok);
-  assert.equal(N.dutyRate(s, a, 'Bo'), 20);
+  assert.equal(N.dutyRate(s, a, 'Bo'), 10);
 });
 
 test('a taxed trade hands each player their coins less the tax', () => {
@@ -253,9 +262,9 @@ test('alliances: offered and signed by those who speak abroad; allies pay the ci
   // Eve holds Southreach's passport: on Northmark's land she pays its market tax, not the tariff
   b.open = true;
   assert.ok(act('Eve', { op: 'apply', nation: b.id }).ok);
-  a.fees.market = 2; a.fees.tariff = 20;
+  a.fees.market = 2; a.fees.tariff = 10;
   assert.equal(N.dutyRate(s, a, 'Eve'), 2);
-  assert.equal(N.dutyRate(s, a, 'Stranger'), 20);
+  assert.equal(N.dutyRate(s, a, 'Stranger'), 10);
   // allies can't go to war; ending the alliance leaves a day before war
   assert.match(act('Ada', { op: 'war', nation: a.id, other: b.id }).error, /your ally/);
   assert.ok(act('Ada', { op: 'appoint', nation: a.id, post: 'foreign', name: 'Dee' }).ok);

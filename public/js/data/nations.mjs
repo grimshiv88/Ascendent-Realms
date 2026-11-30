@@ -39,8 +39,10 @@ export const MAX_PASSPORTS = 2;
 export const OFFICE_FEE = 5 * GOLD;        // opening the Head Office in a castle
 export const PASSPORT_FEE = 5 * SILVER;    // what a new nation charges until its minister changes it
 export const PASSPORT_FEE_MAX = 10 * GOLD;
-export const MARKET_MAX = 10;              // % of the coins in a trade on the nation's land (citizens)
-export const TARIFF_MAX = 25;              // % for foreigners
+// Taxes follow the sharia's rates on trade: citizens pay at most the zakat rate on trade goods
+// (2.5%), foreign merchants at most the customs ('ushr) a state may take from them (10%).
+export const MARKET_MAX = 2.5;             // % of the coins in a trade on the nation's land (citizens)
+export const TARIFF_MAX = 10;              // % for foreigners (and the most a trade deal's rate may be)
 export const SPREAD_MAX = 5;               // % the Treasury keeps when it sells or buys back notes
 export const NOTE_MIN = 1, NOTE_MAX = 10000; // what one note may be worth, in Copper
 export const NOTE_STEP = 0.1;              // the value moves at most this share in a day
@@ -98,6 +100,7 @@ export const designed = (n) => !!(n.flag && n.cover);
 const low = (s) => String(s || '').trim().toLowerCase();
 const same = (a, b) => low(a) === low(b);
 const whole = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
+const half = (v) => (Number.isInteger(Number(v) * 2) ? Number(v) : NaN); // whole or a half (2.5%)
 
 // A nation's government, with everything a nation founded before this had not yet got
 export function gov(n) {
@@ -106,6 +109,9 @@ export function gov(n) {
   n.asks ||= [];
   n.passed ||= [];
   n.fees ||= { passport: PASSPORT_FEE, market: 0, tariff: 0, spread: 2 };
+  // (fees set before the sharia caps came in are brought down to them)
+  n.fees.market = Math.min(n.fees.market, MARKET_MAX);
+  n.fees.tariff = Math.min(n.fees.tariff, TARIFF_MAX);
   n.vault ||= 0;
   n.held ||= {};
   n.due ||= {};
@@ -228,7 +234,7 @@ export function dutyRate(s, n, name) {
     if (allied(s, n.id, other.id)) rate = Math.min(rate, n.fees.market); // an ally's citizens pay as citizens do
     const d = dealBetween(s, n.id, other.id); if (d) rate = Math.min(rate, d.rate);
   }
-  return rate;
+  return Math.min(rate, TARIFF_MAX);
 }
 // The nation whose land a trade stands on takes its cut of the coins each side receives.
 // `coins`: { name: coins they are about to receive }. Returns { name in small letters: cut } and
@@ -547,7 +553,7 @@ export function act(s, me, body, ctx) {
     }
     case 'fees': {
       if ((stop = needPost('finance'))) return stop;
-      const f = { passport: whole(body.passport), market: whole(body.market), tariff: whole(body.tariff), spread: whole(body.spread) };
+      const f = { passport: whole(body.passport), market: half(body.market), tariff: whole(body.tariff), spread: whole(body.spread) };
       if (!(f.passport >= 0 && f.passport <= PASSPORT_FEE_MAX)) return { error: `The passport fee is at most ${moneyWords(PASSPORT_FEE_MAX)}.` };
       if (!(f.market >= 0 && f.market <= MARKET_MAX)) return { error: `The market tax is 0 to ${MARKET_MAX}%.` };
       if (!(f.tariff >= f.market && f.tariff <= TARIFF_MAX)) return { error: `The tariff is at least the market tax and at most ${TARIFF_MAX}%.` };

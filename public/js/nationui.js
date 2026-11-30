@@ -9,7 +9,7 @@ import { landNameHere, emperorIsles } from './data/land.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coin = (n) => (n ? money(n) : 'nothing');
-const num = (f, { min = 0, max = '', value = '', hint = '' } = {}) => `<input type="number" data-f="${f}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${value}" placeholder="${esc(hint)}">`;
+const num = (f, { min = 0, max = '', value = '', hint = '', step = 1 } = {}) => `<input type="number" data-f="${f}" min="${min}" max="${max}" step="${step}" inputmode="${step % 1 ? 'decimal' : 'numeric'}" value="${value}" placeholder="${esc(hint)}">`;
 const btn = (op, label, extra = '', cls = 'gold-button small') => `<button type="button" class="${cls}" data-nation-op="${op}" ${extra}>${label}</button>`;
 const form = (label, inner) => `<div class="room-form" data-nation-form><label>${label}</label>${inner}</div>`;
 
@@ -218,8 +218,8 @@ function nationPage(n, v, here) {
     `${n.cur ? '' : '<input type="text" data-f="name" maxlength="20" placeholder="Name" autocomplete="off">'}${num('value', { min: NOTE_MIN, max: NOTE_MAX, value: n.cur?.value ?? '', hint: 'Copper' })}${btn('currency', n.cur ? 'Set the value' : 'Found it')}`)}
       <div class="room-form" data-nation-form>
         <label>Passport fee, in Copper (up to ${PASSPORT_FEE_MAX}) ${num('passport', { max: PASSPORT_FEE_MAX, value: n.fees.passport })}</label>
-        <label>Market tax for citizens, % (0 to ${MARKET_MAX}) ${num('market', { max: MARKET_MAX, value: n.fees.market })}</label>
-        <label>Tariff for foreigners, % (up to ${TARIFF_MAX}) ${num('tariff', { max: TARIFF_MAX, value: n.fees.tariff })}</label>
+        <label>Market tax for citizens, % (0 to ${MARKET_MAX}, the zakat rate on trade) ${num('market', { max: MARKET_MAX, value: n.fees.market, step: 0.5 })}</label>
+        <label>Tariff for foreign merchants, % (up to ${TARIFF_MAX}, the customs rate of the sharia) ${num('tariff', { max: TARIFF_MAX, value: n.fees.tariff })}</label>
         <label>Treasury's share on notes, % (0 to ${SPREAD_MAX}) ${num('spread', { max: SPREAD_MAX, value: n.fees.spread })}</label>
         ${btn('fees', 'Set the fees')}</div>
       ${form('Pay a citizen from the vault, in Copper', `<select data-f="name"><option>${esc(n.emperor)}</option>${people}</select>${num('amount', { min: 1, max: g.free, hint: 'Copper' })}<input type="text" data-f="why" maxlength="40" placeholder="What for" autocomplete="off">${btn('pay', 'Pay')}`)}
