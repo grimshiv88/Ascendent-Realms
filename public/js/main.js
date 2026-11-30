@@ -545,7 +545,7 @@ function startGame(character) {
     ui.nations = v;
     world?.setBorders(v.nations.filter((n) => n.entry && ['need', 'banned'].includes(n.entry.mine)).map((n) => ({ emperor: n.emperor, name: n.name, banned: n.entry.mine === 'banned' })));
     const foes = new Set((v.wars || []).filter((w) => w.on && w.side != null).flatMap((w) => w.sides[1 - w.side]));
-    world?.setGarrisons(v.nations.filter((n) => n.seat && n.army?.guard.length).map((n) => ({ id: n.id, name: n.name, x: n.seat.x, z: n.seat.z, soldiers: n.army.guard, hostile: foes.has(n.id) })));
+    world?.setGarrisons(v.nations.filter((n) => n.seat && n.army?.guard.length).map((n) => ({ id: n.id, name: n.name, x: n.seat.x, z: n.seat.z, soldiers: n.army.guard, hostile: foes.has(n.id) && !character?.child })));
   }
   function loadNations() { api.nationsList().then((v) => { takeNations(v); if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
   const passports = () => (ui.nations?.nations || []).filter((n) => n.role).map((n) => n.name);
