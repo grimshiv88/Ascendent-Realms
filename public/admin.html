@@ -96,6 +96,13 @@
     th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #2a2010; vertical-align: top; }
     th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--quiet); font-weight: 500; }
     .tablewrap { overflow-x: auto; }
+    td button { white-space: nowrap; } /* a button keeps its words on one line; the text beside it wraps instead */
+    /* artifacts on the World tab: one small card each, as many across as fit */
+    .arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+    .art { display: grid; gap: 4px; align-content: start; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #100c07; }
+    .art h3 { margin: 0; }
+    .art .give { display: flex; gap: 6px; margin-top: 4px; }
+    .art .give input { flex: 1; }
     /* skill and spell picker: filter by kind, rank, class, element, reach and name */
     .picker { margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: #100c07; }
     .picker .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-bottom: 8px; }
@@ -211,6 +218,13 @@
           <div class="row"><button class="primary" type="submit">Save</button><button type="button" id="tuning-reset">Back to the starting numbers</button></div>
         </form>
         <div class="card" data-need="world">
+          <h2>Death wait</h2>
+          <p class="quiet">From level 25 a death means 10 minutes in the Hall of Rest before playing again. Switch it off here for everyone, or for one player from their card on the Players tab. Switching it off also lets out everyone waiting now.</p>
+          <p id="dw-now"></p>
+          <div class="row"><button type="button" id="dw-toggle"></button></div>
+          <div id="dw-list" class="quiet" style="margin-top:8px"></div>
+        </div>
+        <div class="card" data-need="world">
           <h2>Sect leaders</h2>
           <p class="quiet">One leader of each sect at a time. Appoint someone from their card on the Players tab.</p>
           <div class="tablewrap"><table><tbody id="sects"></tbody></table></div>
@@ -247,6 +261,12 @@
           <p class="quiet">Great foes asleep under a seal at their lairs. A seal breaks when 10 players strong enough stand before it, and at most 30 can fight. Everyone in the realm hears when one rises, wakes, falls or flees. Breaking a seal here starts the fight with whoever is there (its health is for that many, so you can test it with fewer).</p>
           <div class="tablewrap"><table><thead><tr><th>Boss</th><th>Where</th><th>Status</th><th>Health</th><th></th></tr></thead><tbody id="worldbosses"></tbody></table></div>
         </div>
+        <div class="card" data-need="world" style="grid-column: 1 / -1">
+          <h2>Portals and Gates</h2>
+          <p class="quiet">Every portal, and every Gate open now, with its coordinates (X grows to the east, Z to the south: the same numbers players see under their minimap). To go there: Copy, then in the game turn on Teleport and paste it into "Go to" on the map.</p>
+          <input id="places-find" type="search" placeholder="Find a portal, land or town" aria-label="Find a portal or Gate" style="margin-bottom:8px">
+          <div class="tablewrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>Name</th><th>Where</th><th></th><th>Coordinates</th><th></th></tr></thead><tbody id="places"></tbody></table></div>
+        </div>
         <div class="card" data-need="world">
           <h2>Dragons and great beasts</h2>
           <p class="quiet">Bring a slain dragon, wyvern or the Spirit King back to life: its empty lair has it again at once, in every game that is open (otherwise a slain beast comes back after 10 minutes, the King of the Wild Dragons after a day).</p>
@@ -263,12 +283,12 @@
         </div>
         <div class="card" data-need="world">
           <h2>Kings' thrones</h2>
-          <div class="tablewrap"><table><thead><tr><th>Throne</th><th>King</th><th></th></tr></thead><tbody id="courts"></tbody></table></div>
+          <div class="tablewrap"><table><thead><tr><th>Throne</th><th>King</th></tr></thead><tbody id="courts"></tbody></table></div>
         </div>
-        <div class="card" data-need="world">
+        <div class="card" data-need="world" style="grid-column: 1 / -1">
           <h2>Artifacts</h2>
           <p class="quiet">There is one of each in the whole world. Each rests with its guardian until a player beats it, and goes back when its bearer dies for good or stays away for 30 days. To give one, type a player's username.</p>
-          <div class="tablewrap"><table><thead><tr><th>Artifact</th><th>Where it rests</th><th>Bearer now</th><th></th></tr></thead><tbody id="artifacts"></tbody></table></div>
+          <div class="arts" id="artifacts"></div>
         </div>
         <div class="card" data-need="world">
           <h2>Land</h2>
@@ -749,7 +769,7 @@ function drawCard(p) {
           <dt>Coins</dt><dd>${c.coins} Copper</dd>
           <dt>EXP</dt><dd>${c.exp}</dd>
           <dt>HP · SP</dt><dd>${c.hp ?? "—"} · ${c.sp ?? "—"}</dd>
-          <dt>Life</dt><dd>number ${c.lives}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
+          <dt>Life</dt><dd>number ${c.lives}${c.deathWaitOff ? ' · <b>no death wait</b>' : ''}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
@@ -762,6 +782,7 @@ function drawCard(p) {
           <button type="button" data-act="heal" data-need="heal edit">Heal fully</button>
           ${c.child ? '<button type="button" data-act="skipchild" data-need="edit">Skip childhood</button>' : ''}
           ${c.downUntil ? '<button type="button" data-act="wake" data-need="edit">End the death wait</button>' : ''}
+          <button type="button" data-act="${c.deathWaitOff ? 'waiton' : 'waitoff'}" data-need="edit">${c.deathWaitOff ? 'Death wait back on for them' : 'No death wait for them'}</button>
         </div>
       </div>
 
@@ -811,8 +832,8 @@ function drawCard(p) {
       ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `
       ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
       ${pickerHtml('skill', c.skills)}`)}
-      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.title ? `, wears ${esc(titleName(c.title))}` : ''})</span>`, () => `
-      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${id === c.title ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
+      ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.worn?.length ? `, wears ${c.worn.map((id) => esc(titleName(id))).join(', ')}` : ''})</span>`, () => `
+      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${c.worn?.includes(id) ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
       <p class="row"><select id="give-title" aria-label="Title to give">${(catalogue.titles || []).filter((t) => !(c.titles || []).includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.bonus)}${t.kind === 'deed' ? '' : `, ${esc(t.kind)}`})</option>`).join('')}</select>
         <button type="button" data-give-title>Give title</button></p>
       <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
@@ -925,9 +946,19 @@ function drawCard(p) {
   $('pcard').dataset.id = p.id;
   $('pcard').dataset.unique = c?.uniqueSkill?.name || '';
   $('pcard').dataset.name = p.username;
+  $('pcard').dataset.elements = (c?.elements || []).join(',');
 }
 
 // every button and form on the open card
+// Players only get skills and spells of their own element. One outside it is given only if you say so,
+// and then it stays with them.
+function giveAbility(kind, id) {
+  const x = (kind === 'skill' ? catalogue.skills : catalogue.spells).find((k) => k.id === id);
+  const els = ($('pcard').dataset.elements || '').split(',').filter(Boolean), name = $('pcard').dataset.name;
+  const outside = !!x?.element && !els.includes(x.element);
+  if (outside && !confirm(`${x.name} is ${x.element}, and ${name}'s elements are ${els.join(', ') || 'none'}. Players only get skills and spells of their own element. Give it anyway? It will stay with them.`)) return;
+  return change('api/admin/edit', { [kind === 'skill' ? 'addSkill' : 'addSpell']: id, anyElement: outside }, `${kind === 'skill' ? 'Skill' : 'Spell'} given to ${name}.`);
+}
 async function change(path, body, done) {
   try {
     const r = await call(path, { id: open, ...body });
@@ -944,8 +975,8 @@ $('pcard').addEventListener('click', async (e) => {
   if (b.dataset.giveUnique) return change('api/admin/edit', { unique: { name: b.dataset.giveUnique, rank: uFilter('ugive').give || 'B' } }, `${name}'s Unique Skill is now ${b.dataset.giveUnique}.`);
   if (b.dataset.untitle) return change('api/admin/edit', { takeTitle: b.dataset.untitle }, `Title taken from ${name}.`);
   if (b.hasAttribute('data-give-title')) { const id = $('give-title')?.value; if (!id) return say('Choose a title.'); return change('api/admin/edit', { giveTitle: id }, `Title given to ${name}.`); }
-  if (b.dataset.giveSkill) return change('api/admin/edit', { addSkill: b.dataset.giveSkill }, `Skill given to ${name}.`);
-  if (b.dataset.giveSpell) return change('api/admin/edit', { addSpell: b.dataset.giveSpell }, `Spell given to ${name}.`);
+  if (b.dataset.giveSkill) return giveAbility('skill', b.dataset.giveSkill);
+  if (b.dataset.giveSpell) return giveAbility('spell', b.dataset.giveSpell);
   if (b.dataset.pet) {
     const what = `${PET_DO[b.dataset.pet]} (${itemName(b.dataset.item)})`;
     if (b.dataset.pet === 'take' && !confirm(`Take ${name}'s ${itemName(b.dataset.item)} away? It won't be theirs any more.`)) return;
@@ -974,6 +1005,8 @@ $('pcard').addEventListener('click', async (e) => {
     return change('api/admin/staff', { perms: [] }, `${name} is not an admin any more.`);
   }
   if (a === 'heal') return change('api/admin/edit', { heal: true }, `${name} is healed.`);
+  if (a === 'waitoff') return change('api/admin/edit', { deathWaitOff: true }, `${name} now rises at once after a death (no wait).`);
+  if (a === 'waiton') return change('api/admin/edit', { deathWaitOff: false }, `The death wait is back on for ${name}.`);
   if (a === 'wake') return change('api/admin/edit', { wake: true }, `${name} may play again now. An open game stands them up within a minute (or when they next come in).`);
   if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the shrine.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
   if (a === 'unban') return change('api/admin/ban', { lift: true }, `${name}'s ban was lifted.`);
@@ -1005,8 +1038,8 @@ $('pcard').addEventListener('submit', async (e) => {
     if (v('cls')) body.cls = v('cls');
     change('api/admin/edit', body, `${name}'s race, class and city pass were saved.`);
   }
-  if (kind === 'skill') { if (!v('skill')) return say('Choose a skill.'); change('api/admin/edit', { addSkill: v('skill') }, `Skill given to ${name}.`); }
-  if (kind === 'spell') { if (!v('spell')) return say('Choose a spell.'); change('api/admin/edit', { addSpell: v('spell') }, `Spell given to ${name}.`); }
+  if (kind === 'skill') { if (!v('skill')) return say('Choose a skill.'); giveAbility('skill', v('skill')); }
+  if (kind === 'spell') { if (!v('spell')) return say('Choose a spell.'); giveAbility('spell', v('spell')); }
   if (kind === 'unique') change('api/admin/edit', { unique: { name: v('uname') || $('pcard').dataset.unique, rank: v('rank') } }, `${name}'s Unique Skill was changed.`);
   if (kind === 'life') {
     const body = { life: Number(f.dataset.life) };
@@ -1280,13 +1313,14 @@ $('monitor').addEventListener('click', async (e) => {
 // ---------- world ----------
 const CITIES = [['central', 'Central City'], ['emberfall', 'Emberfall'], ['ashgrave', 'Ashgrave'], ['lumenhollow', 'Lumenhollow'], ['mirehaven', 'Mirehaven']];
 async function drawWorld() {
-  if (can('world')) { drawTuning().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); drawWorldBosses().catch((err) => say(err.message)); }
+  if (can('world')) { drawTuning().catch((err) => say(err.message)); drawDeathWait().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); drawWorldBosses().catch((err) => say(err.message)); }
   const w = await call('api/admin/world');
   $('ann-now').innerHTML = w.announcement ? `Showing now: “${esc(w.announcement.text)}” until ${when(w.announcement.until)}` : 'Nothing is showing now.';
-  $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span></td><td>${c.king.npc ? '' : `<button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button>`}</td></tr>`).join('');
-  $('artifacts').innerHTML = w.artifacts.map((a) => `<tr><td>${esc(a.icon)} ${esc(a.name)} <span class="quiet">needs Lv ${a.level}</span></td><td class="quiet">${esc(a.rests)}</td>
-    <td>${a.bearer ? `${esc(a.bearer.name)} <span class="quiet">(${esc(a.bearer.username)}) since ${when(a.bearer.since)}</span>` : '<span class="quiet">Nobody: it is with its guardian</span>'}</td>
-    <td><input type="text" size="12" placeholder="Username" aria-label="Give ${esc(a.name)} to" data-to="${esc(a.id)}"> <button type="button" data-give="${esc(a.id)}">Give</button>${a.bearer ? ` <button type="button" class="danger" data-return="${esc(a.id)}">Send back</button>` : ''}</td></tr>`).join('');
+  $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span>${c.king.npc ? '' : `<div><button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button></div>`}</td></tr>`).join('');
+  $('artifacts').innerHTML = w.artifacts.map((a) => `<div class="art"><h3>${esc(a.icon)} ${esc(a.name)} <span class="tag">needs Lv ${a.level}</span></h3>
+    <div class="quiet">${esc(a.rests)}</div>
+    <div>${a.bearer ? `Bearer: <b>${esc(a.bearer.name)}</b> <span class="quiet">(${esc(a.bearer.username)}) since ${when(a.bearer.since)}</span>` : '<span class="quiet">No bearer: it is with its guardian</span>'}</div>
+    <div class="give"><input type="text" list="usernames" placeholder="Username" aria-label="Give ${esc(a.name)} to" data-to="${esc(a.id)}"><button type="button" data-give="${esc(a.id)}">Give</button>${a.bearer ? `<button type="button" class="danger" data-return="${esc(a.id)}">Send back</button>` : ''}</div></div>`).join('');
   $('land').innerHTML = w.land.map((l) => `<tr><td>${esc(l.username)}</td><td>${l.plots}</td><td><button type="button" class="danger" data-land="${esc(l.username)}">Take all back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns land yet.</td></tr>';
   $('caves').innerHTML = w.caves.map((c) => `<tr><td>${esc(c.cave)}</td><td>${esc(c.username)}</td><td><button type="button" class="danger" data-cave="${esc(c.cave)}">Take back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns a cave yet.</td></tr>';
   $('homes').innerHTML = w.homes.map((h) => `<tr><td>${esc(nice(h.city))} · ${esc(h.house)}</td><td>${esc(h.username)}</td><td><button type="button" class="danger" data-city="${esc(h.city)}" data-house="${esc(h.house)}">Take back</button></td></tr>`).join('') || '<tr><td colspan="3" class="quiet">Nobody owns a city house yet.</td></tr>';
@@ -1359,6 +1393,27 @@ $('sects').addEventListener('click', async (e) => {
   if (!b || !confirm('Take this sect leader\'s title away?')) return;
   try { await call('api/admin/sects', { side: b.dataset.unlead }); say('The title was taken away.', true); drawTuning(); } catch (err) { say(err.message); }
 });
+
+// ---------- the death wait: on or off for everyone, and who has it off (World tab) ----------
+let deathWaitOff = false;
+function showDeathWait(d) {
+  deathWaitOff = d.off;
+  $('dw-now').innerHTML = d.off ? '<span class="tag bad">Off for everyone</span> players rise at once after any death.' : '<span class="tag">On</span> a death from level 25 means a 10-minute wait.';
+  $('dw-toggle').textContent = d.off ? 'Turn the death wait back on for everyone' : 'Switch the death wait off for everyone';
+  $('dw-toggle').className = d.off ? 'primary' : 'danger';
+  $('dw-list').innerHTML = d.offFor.length ? `Off for: ${d.offFor.map((p) => `<button type="button" data-look="${p.id}">${esc(p.name || p.username)}</button>`).join(', ')}` : 'Not switched off for any one player.';
+}
+async function drawDeathWait() { showDeathWait(await call('api/admin/deathwait')); }
+$('dw-toggle').addEventListener('click', async () => {
+  const off = !deathWaitOff;
+  if (off && !confirm('Switch the death wait off for everyone? Players waiting now are let out at once.')) return;
+  try {
+    const r = await call('api/admin/deathwait', { off });
+    showDeathWait(r);
+    say(off ? `The death wait is off for everyone${r.woken.length ? ` (${r.woken.length} let out now)` : ''}.` : 'The death wait is back on for everyone.', true);
+  } catch (err) { say(err.message); }
+});
+$('dw-list').addEventListener('click', (e) => { const b = e.target.closest('[data-look]'); if (b) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); } });
 
 // ---------- log ----------
 // ---------- who is online right now ----------
@@ -1438,5 +1493,6 @@ $('signin').addEventListener('submit', async (e) => {
 $('logout').addEventListener('click', async () => { await call('api/signout', {}).catch(() => {}); token.set(null); location.reload(); });
 start();
 </script>
+<script type="module" src="js/admin-places.js"></script>
 </body>
 </html>

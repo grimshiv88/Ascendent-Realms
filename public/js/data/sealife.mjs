@@ -22,11 +22,11 @@ export const SEA = {
     bell: '#e8a8d8', drops: [['slime_gel', 0.6, 1, 2]] },
   shark: { name: 'Reef Shark', shape: 'fish', len: 3.2, temper: 'fierce', speed: 7, hp: 55, atk: 1.2, levels: [8, 60], open: [200, 12000], deep: 3, ride: 0.15, notice: 40,
     back: '#5a6470', belly: '#e4e6e4', fin: 0.55, teeth: true, drops: [['shark_tooth', 0.8, 1, 3]] },
-  great_shark: { name: 'Great Shark', shape: 'fish', len: 6.5, temper: 'fierce', speed: 8, hp: 110, atk: 1.6, levels: [50, 180], open: [6000, 1e9], deep: 12, ride: 0.3, notice: 55,
+  great_shark: { name: 'Great Shark', shape: 'fish', len: 6.5, temper: 'fierce', speed: 8, hp: 110, atk: 1.6, levels: [50, 180], open: [4000, 1e9], deep: 12, ride: 0.3, notice: 55,
     back: '#3a4450', belly: '#d8dcdc', fin: 0.6, teeth: true, drops: [['shark_tooth', 1, 2, 5], ['pearl', 0.15, 1, 1]] },
   sea_serpent: { name: 'Sea Serpent', shape: 'serpent', len: 22, temper: 'fierce', speed: 7.5, hp: 220, atk: 1.8, levels: [40, 250], open: [3000, 1e9], deep: 15, ride: 0, notice: 80, boats: true, one: true,
     back: '#2a6a5a', belly: '#c8d8a8', crest: '#d85a3a', drops: [['serpent_fang', 1, 2, 4], ['sea_scale', 0.9, 1, 3], ['pearl', 0.3, 1, 2]] },
-  kraken: { name: 'Kraken', shape: 'kraken', len: 16, temper: 'fierce', speed: 3.5, hp: 320, atk: 2.2, levels: [150, 400], open: [15000, 1e9], deep: 40, ride: 0, notice: 90, boats: true, one: true, boss: true, rare: 0.15,
+  kraken: { name: 'Kraken', shape: 'kraken', len: 16, temper: 'fierce', speed: 3.5, hp: 320, atk: 2.2, levels: [150, 400], open: [8000, 1e9], deep: 40, ride: 0, notice: 90, boats: true, one: true, boss: true, rare: 0.15,
     back: '#6a2a3a', belly: '#e0b8a8', drops: [['kraken_ink', 1, 2, 4], ['pearl', 1, 2, 5], ['sapphire', 0.6, 1, 3], ['moonstone', 0.4, 1, 2]] },
   // The Merfolk: the people of the underwater cities (data/seacities.mjs). Gentle, unless one of
   // them is struck: then the whole city turns on you. They live nowhere else (`city`).

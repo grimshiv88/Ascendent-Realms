@@ -199,6 +199,39 @@ export function derivedStats(s, level = 1, t = {}, extraHp = 0) {
 
 // Resting (standing still, or sleeping) only heals you up to a share of your HP; past that you need
 // food, drink, potions or a healing skill. Low levels rely on food most; the cap rises with level.
+// Falls. The stronger you are, the higher you can drop unhurt and the less a hard landing takes:
+// level, Agility (landing well) and Stamina (a tough body) raise the safe height by up to 16 m and
+// soften the blow, along with size and DEF. Toughness can take off at most 80% of a fall, so a
+// very high drop still hurts badly, and a long enough one still kills. Returns the share of max HP lost.
+export const FALL_EXTRA_MAX = 16, FALL_FLOOR = 0.2;
+const fallMight = (level, s) => (level || 1) / 100 + ((s.agi || 0) + (s.sta || 0)) / 200;
+export function fallSafe(bodyH = 1.75, level = 1, s = {}) {
+  const might = fallMight(level, s);
+  return Math.max(4, bodyH * 2.3) + Math.min(FALL_EXTRA_MAX, 4 * might ** 0.7);
+}
+export function fallShare(fell, bodyH = 1.75, level = 1, s = {}, def = 0) {
+  const safe = fallSafe(bodyH, level, s);
+  if (!(fell > safe)) return 0;
+  const raw = (fell - safe) * 0.035;
+  const tough = (bodyH / 1.75) ** 1.5 * (1 + (level || 1) / 150) * (1 + def / 150) * (1 + ((s.agi || 0) + (s.sta || 0)) / 300);
+  return Math.min(1.2, Math.max(raw * FALL_FLOOR, raw / tough));
+}
+// The chance a hard landing breaks a bone. Stronger bodies need a harder fall before a bone can go
+// (a share of 25% of max HP for a new player, up to 45%) and break far less often, but a terrible
+// fall can still break the strongest (never under 15% of the usual chance).
+export function breakChance(share, level = 1, s = {}) {
+  const might = fallMight(level, s);
+  if (share < 0.25 + Math.min(0.2, might * 0.03)) return 0;
+  return Math.min(0.9, share * 1.5) * Math.max(0.15, 1 / (1 + might));
+}
+
+// Climbing cliffs (world.js, parkour.js). More Stamina: each second on a cliff costs less of the
+// stamina pool, so you hold on longer (up to 4x as long). More Agility and Strength: you climb faster
+// (up to 2.5x the starting pace). New ~8 s and 0.9 m/s; Lv100 ~13 s and 1.2 m/s; capped from ~Lv400.
+export const CLIMB_COST = 14, CLIMB_PACE = 0.9;
+export const climbCost = (s = {}) => CLIMB_COST / Math.min(4, 1 + (s.sta || 0) / 100);
+export const climbSpeed = (s = {}) => CLIMB_PACE * (1 + Math.min(1.5, (s.agi || 0) * 0.002 + (s.str || 0) * 0.0015));
+
 export const restCap = (level, sleeping = false) => Math.min(sleeping ? 0.9 : 0.7, 0.35 + (level || 1) * 0.0035 + (sleeping ? 0.2 : 0));
 
 export function startingStats(raceId, classId) {
@@ -240,6 +273,10 @@ export function pointsForLevels(from, to) {
 // level of monster gives more than the one below it, so that about 15 monsters of your own level take
 // you up a level at the start, rising slowly to about 40 by level 500. A level 1 monster gives 2, a
 // level 10 one about 12. An evolved one gives a tenth more for each evolution.
+// A common monster's health and attack at a level (bosses, beasts and animals multiply these).
+// Health is set so a monster about your level takes 3 or 4 good blows.
+export const monsterHp = (level) => 50 + level * 14;
+export const monsterAtk = (level) => 7 + level * 1.5;
 export function killExp(level, stage = 0) {
   return Math.max(2, normalExp(level) / (15 + level / 20)) * (1 + 0.1 * (stage || 0));
 }

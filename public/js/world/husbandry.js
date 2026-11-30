@@ -7,6 +7,7 @@
 //   - feeding (a vegetable, hay or grain from your bag) and petting the grazing animals
 //   - bait: a hunted body with a Hunter's Snare Trap set under it draws a bigger meat-eater, and
 //     the snare holds it fast for a while (creatures.js lureMove)
+import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { GlowLight } from './lightpool.js';
@@ -28,7 +29,7 @@ export const CAMPFIRE_SAFE = 9; // metres round a lit campfire where monsters wo
 // of stones), every BURN_EVERY seconds, for this share of your full HP
 export const CAMPFIRE_BURN_R = 0.7, BURN_EVERY = 0.5, BURN_SHARE = 0.04;
 const PUT_OUT_SECS = 90; // a put-out fire's cold stones and charred logs stay this long
-const BIRD_FOOD = ['grain', 'lettuce', 'cabbage', 'carrot'];
+const BIRD_FOOD = ['grain', 'oats', 'lettuce', 'cabbage', 'carrot'];
 // bait: how long a body set as bait lasts, how long before the first beast comes (and between
 // them), how many come to one bait, and how near you must stay for them to come
 const BAIT_SECS = 6 * 60, BAIT_FIRST = [12, 30], BAIT_NEXT = [45, 90], BAIT_VISITS = 2, BAIT_NEAR = 160;
@@ -335,7 +336,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
       const got = c.lureAnimal(id, b.x, b.z, true);
       if (!got) continue;
       b.visitor = got; b.visits += 1;
-      say(`Something has caught the scent of your bait: a ${ANIMALS[id].name} is coming`, 'note');
+      say(`Something has caught the scent of your bait: ${aAn(ANIMALS[id].name)} is coming`, 'note');
     }
   }
 
@@ -360,7 +361,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
       floatText('♥', top, 'exp');
       // a wild horse or camel fed three times comes to trust you, and is yours to ride
       if (tame) {
-        m.tamed = (m.tamed || 0) + 1;
+        m.tamed = (m.tamed || 0) + (ITEMS[food].treat ? 2 : 1); // (a sugar cube counts twice)
         if (m.tamed >= TAME_FEEDS) {
           creatures().removeWhere((q) => q === m);
           game.addItem(tame, 1); game.practise('taming', 40); game.touch('bag');

@@ -1,4 +1,5 @@
 import { CITY_R, INNER_R, cityGround } from './citylevels.mjs';
+import { SEA_ISLES } from './isles.mjs';
 const CITY_FLATS = []; // each walled city's middle and the level of its foot (filled in below)
 // The world's layout, shared by the 3D terrain, the in-game map and the map draft page.
 // Map coordinates are pixels on the 1600 × 1000 map, where 1 pixel = 400 metres (the world is
@@ -66,7 +67,9 @@ export const WILD_LANDS = [
   ['i18', 'island', 1014, 780, 3, 98, [1, 1], 'sun', 'desert', 'atoll', 10],
   ['i19', 'island', 1548, 850, 6, 99, [0.9, 1.2], 'peaks', 'volcanic', 'crag', 700],
   ['i20', 'island', 1555, 40, 4, 100, [0.9, 1.1], 'frost', 'icefield', 'cone', 350],
-].map(([id, kind, px, py, r, seed, stretch, look, biome, shape, high]) => ({ id, kind, px, py, r, seed, stretch, look, biome, shape, high }));
+].map(([id, kind, px, py, r, seed, stretch, look, biome, shape, high]) => ({ id, kind, px, py, r, seed, stretch, look, biome, shape, high }))
+  // and the many islands of the open sea (isles.mjs); `known` ones are on every map from the start
+  .concat(SEA_ISLES.map(([px, py, r, sx, sy, look, biome, shape, high, name], i) => ({ id: `i${21 + i}`, kind: 'island', px, py, r, seed: 101 + i, stretch: [sx, sy], look, biome, shape, high, ...(name ? { known: true, name } : {}) })));
 export const wildLand = (id) => WILD_LANDS.find((w) => w.id === id) || null;
 
 // Named sections inside each continent, each with its own kind of land (biome). Inspired by the
@@ -246,6 +249,34 @@ for (const reg of REGIONS) {
 // (a small island keeps its shape: the big swells that wander a continent's coast would drown it)
 for (const w of WILD_LANDS) BLOBS.push({ region: UNCHARTED, isle: w, x: w.px, y: w.py, r: w.r, seed: w.seed, stretch: w.stretch, wobble: 0.26, rough: Math.min(0.7, w.r / 28) });
 
+// Which shapes can matter where: the map is cut into cells, and each cell keeps only the shapes that
+// could be the nearest land somewhere in it (worked out the first time a cell is asked for), so the
+// hundreds of little islands cost a sample no more than a few. Gives exactly what testing every
+// shape would (the same shapes, in the same order).
+const CELL = 16;
+const cellBlobs = new Map();
+function blobsNear(px, py) {
+  const i = Math.floor(px / CELL), j = Math.floor(py / CELL), key = (i + 4096) * 8192 + j + 4096;
+  let list = cellBlobs.get(key);
+  if (!list) cellBlobs.set(key, (list = blobsIn(i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL)));
+  return list;
+}
+// the least and the most insideBlob() can give for each shape anywhere in a box; a shape whose most
+// is below some other shape's least can never be the nearest there
+function blobsIn(x0, y0, x1, y1) {
+  const lo = [], hi = [];
+  for (const b of BLOBS) {
+    const [sx, sy] = b.stretch, ms = Math.min(sx, sy), reach = b.r * 1.6;
+    const dMin = Math.hypot(Math.max(x0 - b.x, 0, b.x - x1) / sx, Math.max(y0 - b.y, 0, b.y - y1) / sy);
+    const dMax = Math.hypot(Math.max(Math.abs(x0 - b.x), Math.abs(x1 - b.x)) / sx, Math.max(Math.abs(y0 - b.y), Math.abs(y1 - b.y)) / sy);
+    const far = (d) => -(d - reach) - b.r * 0.3, near = (d, k) => (b.r * (1 + k * b.wobble) - d) * ms; // (the wobble's noise stays within ±1)
+    hi.push(dMin > reach ? far(dMin) : Math.max(near(dMin, 1), -b.r * 0.3));
+    lo.push(dMax > reach ? Math.min(far(dMax), near(reach, -1)) : near(dMax, -1));
+  }
+  const floor = Math.max(...lo);
+  return BLOBS.filter((b, k) => hi[k] >= floor);
+}
+
 // How far inside a blob shape a map point is, in map pixels (negative = outside).
 function insideBlob(b, px, py) {
   const u = (px - b.x) / b.stretch[0];
@@ -359,7 +390,7 @@ export function sample(x, z, out = {}, withLakes = true) {
 
   // which land is this, and how far from its coast (metres)
   let best = -Infinity, region = null, isle = null, rough = 1;
-  for (const b of BLOBS) {
+  for (const b of blobsNear(px, py)) {
     const d = insideBlob(b, px, py);
     if (d > best) { best = d; region = b.region; isle = b.isle || null; rough = b.rough || 1; }
   }
@@ -693,6 +724,17 @@ export const isPrepared = (x, z) => { const k = `${Math.floor(x / PLOT)},${Math.
 export function heightAt(x, z) {
   return sample(x, z, _tmp).h;
 }
+// How far the ground at (x, z) lies below the land as it was before the gorges were cut: 0 away
+// from a gorge, up to 70 m on a deep canyon's floor (for the canyon monsters and the bridges)
+const _gorge = {};
+export function gorgeDepth(x, z) {
+  if (!gorgesOn) return 0;
+  const cut = sample(x, z, _gorge, false).h;
+  gorgesOn = false;
+  const was = sample(x, z, _gorge, false).h;
+  gorgesOn = true;
+  return Math.max(0, was - cut);
+}
 // The height of the ground as it is drawn up close: the land is drawn as triangles between points
 // every SURFACE_STEP metres, so walking on this (not the exact height between those points) keeps
 // feet on the ground you see, without floating or sinking.
@@ -766,11 +808,41 @@ export const SAFE_R = 60;
 export { CITY_R };
 export const safeRadius = (p) => (p.city ? CITY_R + 8 : p.home ? HOME_TOWN_R + 6 : SAFE_R);
 const SAFE_EXTRA = []; // safe ground that is not a named place: the harbours ({ id, name, x, z, r }, see boats.mjs)
-export function addSafeZone(zone) { SAFE_EXTRA.push(zone); }
+export function addSafeZone(zone) { SAFE_EXTRA.push(zone); zoneGrid = null; }
+// how far a safe zone reaches from its middle
+export const safeZoneR = (zone) => zone.r ?? safeRadius(zone);
+// The zones are looked up on a coarse grid (every monster asks every step it takes, so going
+// through all the places each time was a waste): each square keeps the zones that reach into it
+const ZONE_CELL = 512;
+let zoneGrid = null;
+const zoneKey = (ix, iz) => ix * 100003 + iz;
+function zonesNear(x, z) {
+  if (!zoneGrid) {
+    zoneGrid = new Map();
+    const all = [...placesWithPositions().filter((p) => !p.cave), ...SAFE_EXTRA];
+    for (const p of all) {
+      const r = safeZoneR(p);
+      for (let ix = Math.floor((p.x - r) / ZONE_CELL); ix <= Math.floor((p.x + r) / ZONE_CELL); ix++) {
+        for (let iz = Math.floor((p.z - r) / ZONE_CELL); iz <= Math.floor((p.z + r) / ZONE_CELL); iz++) {
+          const k = zoneKey(ix, iz);
+          if (!zoneGrid.has(k)) zoneGrid.set(k, []);
+          zoneGrid.get(k).push(p);
+        }
+      }
+    }
+  }
+  return zoneGrid.get(zoneKey(Math.floor(x / ZONE_CELL), Math.floor(z / ZONE_CELL)));
+}
 export function safeZoneAt(x, z) {
-  for (const p of placesWithPositions()) if (!p.cave && (p.x - x) ** 2 + (p.z - z) ** 2 < safeRadius(p) ** 2) return p;
-  for (const p of SAFE_EXTRA) if ((p.x - x) ** 2 + (p.z - z) ** 2 < p.r * p.r) return p;
+  const near = zonesNear(x, z);
+  if (near) for (const p of near) { const r = safeZoneR(p); if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return p; }
   return null;
+}
+// the nearest ground just outside `zone` from (x, z): `pad` metres past its edge, straight out
+// from its middle
+export function outsideZone(zone, x, z, pad = 4) {
+  const dx = x - zone.x, dz = z - zone.z, d = Math.hypot(dx, dz) || 1, r = safeZoneR(zone) + pad;
+  return { x: zone.x + (d > 0.01 ? dx / d : 1) * r, z: zone.z + (d > 0.01 ? dz / d : 0) * r };
 }
 
 export function lakesWithLevels() {
@@ -816,7 +888,7 @@ function seededRnd(seed) {
 // how far inside its own land a map point is (map px), or -1 when it is another land or the sea
 function inlandOf(px, py, region) {
   let best = -Infinity, reg = null;
-  for (const b of BLOBS) { const d = insideBlob(b, px, py); if (d > best) { best = d; reg = b.region; } }
+  for (const b of blobsNear(px, py)) { const d = insideBlob(b, px, py); if (d > best) { best = d; reg = b.region; } }
   return reg === region ? best : -1;
 }
 function regionBox(region) {
@@ -982,6 +1054,30 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
   };
   add('mount', 'heart', 36, 160); add('mount', 'peaks', 18, 300); add('mount', 'frost', 12, 200); add('mount', 'warrens', 10, 150);
   add('gorge', 'heart', 8); add('gorge', 'sun', 6); add('gorge', 'warrens', 4);
+})();
+// More caves down in the canyons (2026-11-30): huge ones that run into the canyon walls, so a gorge
+// is worth climbing down into (depths.mjs makes every gorge cave deep, and many Great Caverns).
+// Their own dice and added last, so every cave before them keeps its number.
+(function canyonCaves() {
+  const rnd = seededRnd(20261130);
+  const raw = {};
+  const rawAt = (px, py) => sample((px - ORIGIN_PX.x) * METRES_PER_PX, (py - ORIGIN_PX.y) * METRES_PER_PX, raw, false);
+  const spots = CAVES.map(([x, y]) => [x, y]).concat(PLACES.map((p) => [p.px, p.py]));
+  const add = (region, n) => {
+    const box = regionBox(region);
+    for (let tries = 0, made = 0; made < n && tries < n * 4000; tries++) {
+      const px = box.x0 + rnd() * (box.x1 - box.x0), py = box.y0 + rnd() * (box.y1 - box.y0);
+      if (inlandOf(px, py, region) < 3 || !spots.every((q) => Math.hypot(q[0] - px, q[1] - py) >= 5)) continue;
+      const s0 = rawAt(px, py), h0 = s0.h;
+      if (h0 < 3 || s0.lake > 0.01 || h0 < s0.water + 1.5) continue;
+      gorgesOn = true;
+      const deep = h0 - rawAt(px, py).h;
+      gorgesOn = false;
+      if (deep < 22) continue; // (well down on the floor, under the high walls)
+      spots.push([px, py]); CAVES.push([Math.round(px * 100) / 100, Math.round(py * 100) / 100, Math.round(rnd() * 628) / 100, 'gorge']); made++;
+    }
+  };
+  add('heart', 14); add('sun', 12); add('warrens', 6);
 })();
 for (const p of PLACES) PLACE_POS.push({ ...p, ...toWorld(p.px, p.py) });
 CAVES.forEach(([px, py, facing, kind], i) => PLACE_POS.push({ id: `cave${i}`, name: kind === 'ruin' ? 'Ruined Dungeon' : 'Cave', cave: true, ...(kind ? { [kind]: true } : {}), px, py, facing, ...toWorld(px, py) }));
