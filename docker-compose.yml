@@ -10,8 +10,13 @@ services:
     environment:
       PORT: "3000"
       TRUST_PROXY: "1"
+      # uses every CPU core: the live world in one process (port 3001), the account API in one
+      # worker process for each other core (port 3000). About 3,000 players at once on 4 cores.
+      API_WORKERS: "auto"
+      LIVE_PORT: "3001"
     expose:
       - "3000"
+      - "3001"
     stop_grace_period: 10s
     logging:
       driver: json-file

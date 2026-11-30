@@ -126,6 +126,27 @@ img, svg, canvas { -webkit-user-drag: none; user-drag: none; }
 }
 .choices { display: grid; gap: 14px; }
 
+/* Choosing a server before signing up (js/serverpick.js) */
+#servers { display: grid; gap: 14px; }
+#servers.hidden { display: none; }
+#servers .hint { margin: 0; text-align: left; }
+#servers .hint b { color: var(--ink); }
+.server-code { display: flex; gap: 8px; }
+.server-code input { flex: 1; min-width: 0; text-transform: uppercase; }
+#server-list { display: grid; gap: 8px; max-height: 38vh; overflow-y: auto; text-align: left; }
+.server-group summary { font: 700 0.95rem 'Cinzel', serif; letter-spacing: 0.12em; color: var(--gold-2); cursor: pointer; padding: 4px 0; }
+.server-group h3 { margin: 8px 0 4px; font: 0.8rem Georgia, serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-quiet); }
+.server-row { display: flex; align-items: baseline; gap: 10px; width: 100%; margin: 0 0 6px; padding: 10px 12px; font: 1rem Georgia, serif; color: var(--ink); text-align: left; background: rgba(0, 0, 0, 0.45); border: 1px solid #5c4413; border-radius: 4px; cursor: pointer; }
+.server-row:hover:not(:disabled), .server-row:focus-visible { border-color: var(--gold-2); outline: none; }
+.server-row:disabled { opacity: 0.55; cursor: not-allowed; }
+.server-row small { color: var(--ink-quiet); letter-spacing: 0.06em; }
+.server-fill { margin-left: auto; font-size: 0.8rem; white-space: nowrap; color: #9fd08a; }
+.server-fill.busy { color: var(--gold-2); }
+.server-fill.crowded { color: #f0a35c; }
+.server-fill.full, .server-fill.closed, .server-fill.soon { color: var(--ink-quiet); }
+.server-chosen { margin: 0; padding: 8px 10px; font: 0.9rem Georgia, serif; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid #5c4413; border-radius: 4px; }
+.server-chosen small { color: var(--ink-quiet); }
+
 form { display: grid; gap: 14px; text-align: left; }
 label {
   display: grid;

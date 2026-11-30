@@ -14,6 +14,7 @@ import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
+import { FIRST_SERVER } from './data/servers.mjs';
 import { riftById, breakRaids, canBuy as canBuyRift } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
@@ -73,7 +74,11 @@ async function request(path, { method = 'GET', body } = {}) {
   }
   // banned while playing: back to the title screen, where signing in shows why
   if (res.status === 403 && data.banned && path !== 'api/me') { token.remove(); leaveQuietly(); location.reload(); }
-  if (!res.ok) throw poor(data.error || 'Something went wrong. Please try again.', data.need ?? null);
+  if (!res.ok) {
+    const err = poor(data.error || 'Something went wrong. Please try again.', data.need ?? null);
+    if (data.goTo) err.goTo = data.goTo; // (the account is on another of the game's servers: its address)
+    throw err;
+  }
   // remember which admin change the loaded character has, so saves can say so
   const ch = ['api/me', 'api/signin', 'api/signin/code', 'api/signup'].includes(path) ? data.account?.character : path === 'api/character' ? data.character : null;
   if (ch && typeof ch === 'object') adminRev = Number(ch.adminRev) || 0;
@@ -209,6 +214,7 @@ const previewAccount = (a) => ({
   mustVerify: !realEmail(a) || (!a.verified && !a.welcomed), twofa: a.twofa || null, mail: true, preview: true,
   birthdate: a.birthdate || null, age: ageOf(a.birthdate), needsBirthdate: !a.birthdate, keys: a.keys || null, tutorialDone: !!a.tutorialDone,
   ...ageRules(a.birthdate), termsVersion: a.terms || 0, needsTerms: (a.terms || 0) < TERMS_VERSION,
+  server: { code: FIRST_SERVER.code, name: FIRST_SERVER.name, continent: FIRST_SERVER.continent, region: FIRST_SERVER.region },
 });
 
 // Authenticator-app codes (TOTP, the same as server/totp.js), for the preview
@@ -336,6 +342,12 @@ export function deviceAccounts() {
   return preview.accounts().map(({ email, mail, username, character: c }) => ({
     email: realEmail({ email, mail }), username, character: c && { name: c.name, race: c.race, cls: c.cls, level: c.level || 1, coins: c.coins || 0 },
   }));
+}
+
+// The official servers a new player chooses from: { servers, mine } (the preview has just the one)
+export async function servers() {
+  if (await isPreviewMode()) return { servers: [{ ...FIRST_SERVER, online: 1, accounts: preview.accounts().length }], mine: FIRST_SERVER.code };
+  return request('api/servers');
 }
 
 // `remember` (the "Keep me signed in" box) decides whether this browser keeps the sign-in
