@@ -4919,7 +4919,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or an apple in your bag and feed it 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
