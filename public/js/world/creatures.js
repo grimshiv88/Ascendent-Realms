@@ -17,6 +17,7 @@ import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
+import { inTower } from '../data/ascent.mjs';
 import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
 import { mobWeapon, armedAtk, weaponDropChance } from '../data/mobweapons.mjs';
 import { holdSharedWeapon } from '../characters/gear.js';
@@ -781,7 +782,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   function spot(px, pz, d, a = Math.random() * Math.PI * 2) {
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
-    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone, built land or a portal's hall
+    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone (the Tower of Ascent's door is one), built land or a portal's hall
     const y = feet(x, z, s.h, s.h);
     if (footing.steepAt(x, z) > STEEP || blockedAt?.(x, z, 1, y)) return null; // (nor on a cliff face, or in a rock, tree or wall)
     return { x, z, y, region: s.look, s: { ...s } };
@@ -1005,7 +1006,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const s = sample(nx, nz, tmp);
     if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
       || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))
-      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall)
+      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z)) || (inTower(nx, nz) && !inTower(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall, or the Tower of Ascent)
     if (m.depth) {
       const r = m.radius * 0.8, q = sample(nx + Math.sin(h) * r, nz + Math.cos(h) * r, tmpN);
       if (q.h <= q.water + 0.2) return true;
@@ -1528,6 +1529,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const m = make(kindId, Math.max(1, level), x, y, z, extra);
       if (extra.y != null) m.floorY = y;
       if (extra.boss) { const k = extra.bossHp ? 1.9 : 1.45; m.body.scale.multiplyScalar(k); m.height *= k; m.radius *= k; }
+      if (extra.shared) share(m); // (the players beside you see it and fight it too: a floor of the Tower of Ascent)
       return m;
     },
     // an animal drawn to bait at (x, z): it comes from 50 to 75 m away (`snare`: a trap waits there)
