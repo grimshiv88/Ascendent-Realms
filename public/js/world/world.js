@@ -1041,14 +1041,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inTent) { const tn = game.character.tent; pos.x = tn.x; pos.z = tn.z; }
     say(inTent ? 'You crawl into your tent to sleep… (move to wake)' : 'You lie down to sleep… (move to wake)', 'note');
   }
-  function placeTorch() {
+  // `stand`: always stand one in the ground (the Bag's button), never take it in hand
+  function placeTorch(stand = false) {
     if (!game || dead) return;
-    // underground, T lights a torch in your hand (or puts it out)
-    if (depth) { setHolding(!holding); return; }
+    // underground, T lights a torch in your hand (or puts it out); a lit one is put out anywhere
+    if (depth || (holding && !stand)) { setHolding(!holding); return; }
     if (inside) { say('The lamps are lit in here', 'note'); return; }
     // standing by one of your torches, T picks it back up
     const took = game.takeTorch(pos.x, pos.z);
     if (took !== 'none') { say(took === 'ok' ? 'Torch picked up' : 'Your bag is full', took === 'ok' ? 'note' : 'hurt'); drawTorches(); return; }
+    // at night T lights one in your hand to carry (Mohammed, 2026-11-30); by day it stands one in the
+    // ground (the Bag's "Place here" still does that at night)
+    if (!stand && (night || daylight < 0.35)) { setHolding(true); return; }
     const r = game.placeTorch(pos.x + Math.sin(heading) * 1.2, pos.z + Math.cos(heading) * 1.2);
     say(r === 'ok' ? 'Torch placed' : r === 'none' ? 'You have no torches. The shop sells them.' : 'You can only keep 10 torches lit', r === 'ok' ? 'note' : 'hurt');
     if (r === 'ok') drawTorches();
@@ -1722,19 +1726,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (heldFood && !game?.has(heldFood)) holdFood(null);
     return heldFood;
   }
-  // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
+  // a cave's gloom: no sun or sky, but never pitch black (Mohammed, 2026-11-30: caves were far too
+  // dark). A dim cold light shows the walls, the floor and the monsters near you; a torch still lights
+  // far more, and the crystals and ore veins glow through the dark.
   function applyDark() {
     if (depth?.built.world) { applyGateWorld(depth.built.world); return; }
     sun.intensity = 0;
-    hemi.intensity = 0.03;
-    plainHemi();
+    hemi.intensity = 0.9;
+    hemi.color.set('#b8c4d8');
+    hemi.groundColor.set('#4a4038');
     renderer.toneMappingExposure = 1.1;
-    scene.fog.color.set('#000000');
-    scene.fog.density = 0.05;
+    scene.fog.color.set('#16140f');
+    scene.fog.density = 0.022;
     scene.environment = null;
     stillAir();
-    scene.background = new THREE.Color('#000000');
-    lantern.intensity = 0.35;
+    scene.background = new THREE.Color('#16140f');
+    lantern.intensity = 4;
     sky.setVisible(false);
   }
   // the world beyond a Gate (data/rifts.mjs WORLDS) is lit, never pitch dark: an even light from
@@ -1774,7 +1781,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
     const warn = [];
     if (gap > 20) warn.push('Its monsters are far above your level!');
-    if (!holding && !lit) warn.push(game.count('torch') ? 'Pitch dark below. Light a torch (T).' : 'Pitch dark below, and you have no torch! The shop sells them.');
+    if (!holding && !lit) warn.push(game.count('torch') ? 'Dark below. Light a torch (T) to see far.' : 'Dark below, and you have no torch! The shop sells them.');
     if (cave.dungeon) warn.push('Chasms to jump, traps in the floor, and secret rooms behind cracked walls.');
     warn.push(rift ? 'Beat its boss in the last hall to close the Gate before it breaks.' : 'Some tunnels are false routes that go deep and end in rock.');
     if (!rift && !boss) warn.push('Its boss is beaten for now: the chest waits open.');
@@ -1859,7 +1866,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
     }
     applyDark();
-    say(holding || built.world ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding || built.world ? 'note' : 'hurt');
+    say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch (T) to see far.', 'note');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
