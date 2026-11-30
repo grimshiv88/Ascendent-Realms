@@ -1,5 +1,5 @@
 // Prayer times and the prayer pause (Mohammed's rule, for every player, with no way to switch it off):
-// from 10 minutes after each Athan, for 20 minutes, the game stops and shows a prayer notice.
+// from 10 minutes before each Iqama to 10 minutes after it, the game stops and shows a prayer notice.
 // The server asks a live prayer-time service (see server/prayer.js) and this file works the same
 // times out itself when that service can't be reached, and for the preview page, which has no server.
 // Shared by the game and the server. All times are UTC milliseconds, so no time zone is needed: the
@@ -9,12 +9,12 @@ export const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 export const PRAYER_NAMES = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
 export const PRAYER_ARABIC = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
-// Minutes from the Athan to the Iqama. Mohammed (2026-11-30): 20 minutes between the Athan and the Iqama.
-export const IQAMA_AFTER = { fajr: 20, dhuhr: 20, asr: 20, maghrib: 20, isha: 20 };
-// Mohammed (2026-11-30): the pause begins 10 minutes AFTER the Athan (never before it) and lasts 20 minutes,
-// so it runs from 10 minutes before the Iqama to 10 minutes after it.
-export const PAUSE_AFTER_ATHAN_MIN = 10;
-export const PAUSE_LENGTH_MIN = 20;
+// Minutes from the Athan to the Iqama. Mohammed (2026-11-30): 20 minutes, but 5 for Maghrib.
+export const IQAMA_AFTER = { fajr: 20, dhuhr: 20, asr: 20, maghrib: 5, isha: 20 };
+// The pause runs from 10 minutes before the Iqama to 10 minutes after it (20 minutes): so 10 minutes after
+// the Athan for most prayers, and 5 minutes BEFORE the Athan for Maghrib (Mohammed, 2026-11-30).
+export const PAUSE_BEFORE_IQAMA_MIN = 10;
+export const PAUSE_AFTER_IQAMA_MIN = 10;
 export const WARN_MIN = 2; // a heads-up on screen this long before a pause
 
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
@@ -149,8 +149,8 @@ export function pauses(days) {
     for (const p of PRAYERS) {
       const athan = Number(times?.[p]);
       if (!Number.isFinite(athan)) continue;
-      const start = athan + PAUSE_AFTER_ATHAN_MIN * MIN;
-      out.push({ prayer: p, athan, iqama: athan + IQAMA_AFTER[p] * MIN, start, end: start + PAUSE_LENGTH_MIN * MIN });
+      const iqama = athan + IQAMA_AFTER[p] * MIN;
+      out.push({ prayer: p, athan, iqama, start: iqama - PAUSE_BEFORE_IQAMA_MIN * MIN, end: iqama + PAUSE_AFTER_IQAMA_MIN * MIN });
     }
   }
   return out.sort((a, b) => a.start - b.start);
