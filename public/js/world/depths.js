@@ -452,8 +452,10 @@ export function buildDepths(cave) {
     // cracked wall in between (so name tags don't give away which tunnel is the true way)
     sees(ax, az, bx, bz) {
       const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-      for (let k = 0.8; k < len; k += 0.8) {
-        if (shape(ax + dx * k / len, az + dz * k / len).d > 0.5) return false;
+      // (a tower floor's walls between two passages are thin, under a metre and a half: fine steps,
+      // and any rock more than knee high counts)
+      for (let k = 0.3; k < len - 0.3; k += 0.3) {
+        if (shape(ax + dx * k / len, az + dz * k / len).d > 0.15) return false;
       }
       for (const c of cracks) {
         if (c.hits <= 0) continue;
