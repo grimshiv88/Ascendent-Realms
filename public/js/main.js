@@ -15,7 +15,7 @@ import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
 import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
-import { wildLand, landWord } from './data/discovery.mjs';
+import { wildLand, landWord, surveyTime, chartReward } from './data/discovery.mjs';
 import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
@@ -2316,9 +2316,10 @@ function startGame(character) {
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
         showArea(chart ? `Land ahead: ${chart.name}, charted by ${chart.by}${chart.owner ? `, the nation of ${chart.owner}` : ''}.`
-          : `You found an uncharted ${landWord(w)}! No map shows it. Open your map (M) to name it, then claim it or sell its chart to the Guild. Do neither and it stays your secret.`);
+          : `You sighted an uncharted ${landWord(w)}! No map shows it. Set foot on it and stay alive there for ${Math.ceil(surveyTime(w) / 60)} minutes, and you may chart it.`);
         loadCharts();
       }
+      if (type === 'surveyed-isle') showArea(`You know this ${landWord(wildLand(data))} now. Open your map (M) to name it, then claim it or sell its chart to the Guild (${money(chartReward(wildLand(data)))}). Do neither and it stays your secret.`);
       if (type === 'ambush') showArea(`Ambush! ${data.n} goblins leap out of hiding!`);
       if (type === 'tired') showArea('You are getting very tired. Sleep (Z) by a fire or a torch before you collapse.');
       if (type === 'collapsed') showArea('You collapsed from exhaustion! Monsters may find you…');
