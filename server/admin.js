@@ -141,7 +141,7 @@ async function player({ id }) {
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
         skills: c.skills || [], spells: c.spells || [], pact: c.pact || null, elements: c.elements || [], extraHp: c.extraHp || 0,
         cityAccess: c.cityAccess || null, cityPass: P.cityPass(c), lives: c.lives || 1,
-        titles: T.earnedTitles(c), title: T.wornTitle(c)?.id || null,
+        titles: T.earnedTitles(c), worn: T.wornTitles(c).map((t) => t.id),
       },
       pastLives: await pastLives(a.id),
       pets: c ? await gifts.pets(c) : [],
@@ -335,7 +335,6 @@ function morePowers(c, body, said) {
     if (!t || !T.holdsTitle(c, t.id)) return { error: 'They don\'t hold that title.' };
     c.titlesGiven = (c.titlesGiven || []).filter((x) => x !== t.id);
     c.titlesTaken = [...new Set([...(c.titlesTaken || []), t.id])];
-    if (c.title === t.id) c.title = null;
     c.titles = T.earnedTitles(c);
     said.push(`took title ${t.name}`);
   }

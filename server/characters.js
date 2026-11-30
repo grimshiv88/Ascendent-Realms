@@ -33,7 +33,7 @@ const { cleanKnown } = require('../public/js/data/discoveries.mjs');
 const { cleanBoatOut, cleanBoatBuild, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
 const { cleanAwaken } = require('../public/js/data/awakening.mjs');
-const { cleanDeeds, holdsTitle, earnedTitles } = require('../public/js/data/titles.mjs');
+const { cleanDeeds, holdsTitle, earnedTitles, cleanWorn } = require('../public/js/data/titles.mjs');
 
 // The admins' health and healing numbers (data/game-data.mjs TUNING), sent to the game with the character
 const { cleanTuning } = require('../public/js/data/game-data.mjs');
@@ -217,8 +217,6 @@ async function saveLocation(accountId, loc) {
   if (stale) return stale;
   const n = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
   character.location = { ...character.location, x: n(loc.x), y: n(loc.y), z: n(loc.z), heading: n(loc.heading) };
-  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
-  character.titles = earnedTitles(character);
   await store(accountId, character);
   return { ok: true };
 }
@@ -491,7 +489,9 @@ async function saveProgress(accountId, p) {
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
   Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
-  if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
+  // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
+  const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
+  if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
   character.titles = earnedTitles(character);
   await store(accountId, character);
   return { ok: true };

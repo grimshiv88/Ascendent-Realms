@@ -29,7 +29,7 @@ import { GUILD_HALL_LEVEL, CARD_FEE, assess, mayTake } from './data/guildcard.mj
 import { fillBoard, progressOf, questsToday, QUESTS_PER_DAY, BOARDS } from './quests.js';
 import { rankProofs, TRIAL_LEVEL, UNIQUE_RANKS } from './data/unique.mjs';
 import { gameTime, DAY_MS } from './data/clock.mjs';
-import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTitle } from './data/titles.mjs';
+import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTitle, cleanWorn, MAX_WORN } from './data/titles.mjs';
 
 export const INJURY = {
   leg: { name: 'Broken leg', effect: 'You walk and run at 60% speed and can barely jump.' },
@@ -97,10 +97,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.caves ??= {}; // cave id -> when you last beat its boss
     c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
     c.potionMaker ??= null; // { until, queue: [{ id, ready }] } while a Businessman has one hired
-    // titles (data/titles.mjs): the counts of deeds, the title worn, and the ones given (firsts, the owner's)
+    // titles (data/titles.mjs): the counts of deeds, the titles worn (up to 3), and the ones given (firsts, the owner's)
     c.deeds = cleanDeeds(c.deeds);
     c.titlesGiven = (c.titlesGiven || []).filter(isTitle);
-    c.title = isTitle(c.title) ? c.title : null;
+    c.titlesWorn = cleanWorn(c.titlesWorn ?? [c.title]); // (older saves wore a single `title`)
+    delete c.title;
     // Skills: learned ones, the ones ready on keys (the rest are kept in storage), and choices still to make
     c.skills = (c.skills || []).filter((id) => SKILLS[id]);
     c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
@@ -182,7 +183,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const b = bonus();
     // a broken arm weakens your blows; broken ribs leave you short of breath (less SP)
     const arm = (c.injury?.part === 'arm' ? 0.7 : 1) * (c.hunger <= 0 ? STARVE_ATK : 1), ribs = c.injury?.part === 'ribs' ? 0.7 : 1;
-    // the worn title's small bonus (data/titles.mjs)
+    // the worn titles' small bonuses (data/titles.mjs)
     // (at least 1 more, so even a low-level character sees it)
     const t = (k, v) => { const p = titleBonus(c, k); return p ? Math.max(Math.round(v) + 1, Math.round(v * (1 + p))) : Math.round(v); };
     return { ...d, hp: t('hp', d.hp + b.hp), sp: t('sp', (d.sp + b.sp) * ribs), atk: t('atk', (d.atk + b.atk) * arm), matk: t('matk', (d.matk + b.matk) * arm), def: t('def', d.def + b.def), mdef: t('mdef', d.mdef + b.mdef), bonus: b, base: d };
@@ -236,7 +237,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
-    deeds: c.deeds, title: c.title, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
+    deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
   });
 
   // worn gear doesn't take up room in the bag; upgrades make it bigger
@@ -1253,10 +1254,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     checkTitles,
     titles: () => earnedTitles(c),
-    // wear one of your titles (or none)
-    wearTitle(id) {
-      if (id !== null && !holdsTitle(c, id)) return false;
-      c.title = id;
+    // put on one of your titles (up to MAX_WORN at once), or take one off
+    wearTitle(id, on = true) {
+      const worn = c.titlesWorn.filter((x) => x !== id && holdsTitle(c, x)); // (one taken away frees its place)
+      if (on && (!holdsTitle(c, id) || worn.length >= MAX_WORN)) return false;
+      c.titlesWorn = on ? [...worn, id] : worn;
       if (c.hp > stats().hp) c.hp = stats().hp;
       if (c.sp > stats().sp) c.sp = stats().sp;
       changed('title');
