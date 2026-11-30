@@ -1,16 +1,18 @@
 // Monster attacks on the towns (see data/raids.mjs), as each player's game shows them:
 //   - close to the town (RAID_SEEN), the monsters are there: a band round a city's walls (its
-//     bridges are raised) or in among a village's houses, fighting anyone they find
+//     bridges are raised) or round a village's edge, fighting anyone who comes out to them (a town's
+//     safe ground is never theirs: see creatures.js keptOut)
 //   - close by (RAID_NEAR), a warning across the screen when it starts, and when it is over
 //   - in the towns round about (NEWS_FAR), the news: the townsfolk crowd the plaza and talk about it
 // Each game has its own monsters (like every monster in the wilds); a player who beats every one of
 // them has saved the town in their own world.
 import { RAIDERS, RAID_NEAR, RAID_SEEN, NEWS_FAR, GATHER_NEWS_MS, raidActive, newsLine, raidWarning, raidEndText } from '../data/raids.mjs';
-import { placesWithPositions, sample, CITY_R } from '../data/world-layout.mjs';
+import { now as clockNow } from '../data/clock.mjs';
+import { placesWithPositions, sample, safeRadius } from '../data/world-layout.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
+export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBefore = () => 0 }) {
   let list = [];             // the attacks going on now and the ones still talked about
   const seen = new Map();    // raid id -> what this game has done about it { warned, ended, beaten }
   const bands = new Map();   // raid id -> the monsters of it here
@@ -32,11 +34,12 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
     bannerTimer = setTimeout(() => { banner.hidden = true; }, secs * 1000);
   }
 
-  // where around the town the monsters stand: outside a city's moat, in among a village's houses
+  // where around the town the monsters stand: just outside its safe ground (a city's moat, a
+  // village's wall)
   function spotFor(p, i, n) {
     const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
     for (let k = 0; k < 8; k++) {
-      const r = p.city ? CITY_R + 25 + Math.random() * 45 : 15 + Math.random() * 40;
+      const r = safeRadius(p) + 15 + Math.random() * 45;
       const x = p.x + Math.cos(a + k * 0.4) * r, z = p.z + Math.sin(a + k * 0.4) * r;
       const s = sample(x, z, {});
       if (s.h > s.water + 0.4) return { x, z };
@@ -57,7 +60,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
       const m = creatures.spawnAt(kind, level, at.x, at.z, {
         keep: true, angry: true, raid: r.id, leader, boss: leader,
         title: leader ? `${RAIDERS[r.raiders]?.name.replace(/s$/, '')} Warlord` : undefined,
-        leash: { x: p.x, z: p.z, r: p.city ? CITY_R + 90 : 70 },
+        leash: { x: p.x, z: p.z, r: safeRadius(p) + 80 },
       });
       ms.push(m);
     }
@@ -72,12 +75,12 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
   // a new list from the server (every few seconds)
   function set(raids = []) {
     list = raids;
-    const now = Date.now();
+    const now = clockNow();
     const me = getPos();
     for (const r of list) {
       const p = where(r);
       if (!p) continue;
-      const st = seen.get(r.id) || { warned: false, ended: false, beaten: 0 };
+      const st = seen.get(r.id) || { warned: false, ended: false, beaten: Math.min(r.n, beatenBefore(r.id)) }; // (a dungeon break's monsters beaten on the march never reach the town)
       seen.set(r.id, st);
       const d = Math.hypot(me.x - p.x, me.z - p.z);
       if (raidActive(r, now)) {
@@ -105,7 +108,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
     checkT -= dt;
     if (checkT > 0) return;
     checkT = 1;
-    const me = getPos(), now = Date.now();
+    const me = getPos(), now = clockNow();
     for (const r of list) {
       const p = where(r), st = seen.get(r.id);
       if (!p || !st) continue;
@@ -131,13 +134,13 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
   }
 
   // the cities whose bridges an attack keeps raised (as far as this game knows)
-  function raisedCities(now = Date.now()) {
+  function raisedCities(now = clockNow()) {
     const out = {};
     for (const r of list) if (r.city && r.bridges !== false && raidActive(r, now)) out[r.place] = true;
     return out;
   }
   // the news a town is talking about: the latest attack within NEWS_FAR of it, if any
-  function newsAt(x, z, now = Date.now()) {
+  function newsAt(x, z, now = clockNow()) {
     let best = null;
     for (const r of list) {
       const p = where(r);
@@ -147,7 +150,7 @@ export function createRaids({ creatures, getPos, inWorld, say, onSlain }) {
     return best;
   }
   // whether a town's folk crowd the plaza: while an attack nearby is fresh (or still going on there)
-  function gatherAt(place, now = Date.now()) {
+  function gatherAt(place, now = clockNow()) {
     const r = newsAt(place.x, place.z, now);
     if (!r) return false;
     return now - r.at < GATHER_NEWS_MS || (raidActive(r, now) && r.place === place.id);

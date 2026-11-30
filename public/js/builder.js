@@ -29,7 +29,7 @@ const shapeIcon = (kind) => {
 };
 const WHY_NOT = { known: 'You already know this.', needs: 'You can\'t picture this yet. Discover the basics first.', built: 'You need more building behind you first. Put up more pieces on your land.', parts: 'You don\'t have the materials for the experiment yet.' };
 
-// `opts`: { plots (everyone's, with mine/flat/pieces), cls, coins(), build(body) -> Promise<plots>, onClose, onWalk,
+// `opts`: { plots (everyone's, with mine/flat/pieces), cls, coins(), build(body) -> Promise<plots>, onClose, onWalk, onBridge,
 //   known() -> discovery ids, count(item) -> how many in the bag, discover(id, built) -> 'ok' or why not }
 export function openBuilder(host, opts) {
   let plots = opts.plots;
@@ -43,6 +43,7 @@ export function openBuilder(host, opts) {
         <h2>Builder View</h2>
         <span class="bv-coins"></span>
         <button type="button" class="bv-walk" data-bv="walk" title="Walk about your land and build from your character">Build from your character</button>
+        <button type="button" class="bv-walk" data-bv="bridge" title="Stand at the edge of a canyon and build a bridge across it">Build a bridge</button>
         <button type="button" class="bv-close" data-bv="close" aria-label="Close">×</button>
       </div>
       <p class="bv-msg" role="status"></p>
@@ -618,6 +619,7 @@ export function openBuilder(host, opts) {
     switch (t('data-bv')) {
       case 'close': close(); break;
       case 'walk': close(); opts.onWalk?.(); break;
+      case 'bridge': close(); opts.onBridge?.(); break;
       case 'up': level = Math.min(MAX_LEVEL, level + 1); hover = null; drawGrid(); drawPanel(); break;
       case 'down': level = Math.max(0, level - 1); hover = null; drawGrid(); drawPanel(); break;
       case 'fill': fill = !fill; drawPanel(); break;

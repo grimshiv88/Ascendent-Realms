@@ -3,12 +3,14 @@
 //     someone closes one (the whole realm hears it, as every game knows the same Gates)
 //   - close by (RIFT_NEAR): the Gate itself, a tall oval of swirling light in a ring of dark crystal,
 //     with a column of light up into the sky to find it by
-//   - walk into it and you are in its dungeon (world.js openDepths)
+//   - walk into it and you are in its dungeon (world.js openDepths), unless a guild has bought it
+//     and you are not one of its members
 // Who closed which Gate comes from the server with the chat's check (set); until the first answer,
 // no Gate can be entered and no break is told of (it may have been closed already).
 import * as THREE from 'three';
+import { now as clockNow } from '../data/clock.mjs';
 import { GlowLight } from './lightpool.js';
-import { riftsAround, riftOpen, riftName, openText, breakText, closedText, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
+import { riftsAround, riftOpen, marchAt, riftName, openText, breakText, closedText, boughtText, mayEnter, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
 import { heightAt } from '../data/world-layout.mjs';
 
 const H = 8, W = 5; // the oval's height and width (metres)
@@ -91,8 +93,10 @@ function buildGate(g) {
   return { group, face };
 }
 
-export function createRifts({ scene, say, getPos, inWorld, level, onEnter }) {
+export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter }) {
   let cleared = null;          // { id: who closed it } (null until the server first answers)
+  let owners = {};             // { id: { guild, name } }: the Gates guilds have bought
+  const toldOwner = new Set(); // the sales already told of
   const told = new Map();      // id -> what has been told: 'open' | 'broke' | 'closed'
   const built = new Map();     // id -> { group, face }
   let list = [];               // the Gates open now and the breaks of the last few hours
@@ -113,25 +117,28 @@ export function createRifts({ scene, say, getPos, inWorld, level, onEnter }) {
       } else if (g.breaks <= now) {
         if (was !== 'broke') { if (was || now - g.breaks < NEWS_MS) say(breakText(g), 'hurt'); told.set(g.id, 'broke'); }
       } else if (!was) {
-        if (now - g.opens < NEWS_MS) say(openText(g, now), 'note');
+        if (now - g.opens < NEWS_MS) say(`${openText(g, now)} It is marked on your map.`, 'note');
         told.set(g.id, 'open');
       }
+      if (owners[g.id] && !toldOwner.has(g.id)) { toldOwner.add(g.id); if (riftOpen(g, cleared, now)) say(boughtText(g, owners[g.id].name), 'note'); }
     }
-    for (const id of [...told.keys()]) if (!list.some((g) => g.id === id)) told.delete(id);
+    for (const id of [...told.keys()]) if (!list.some((g) => g.id === id)) { told.delete(id); toldOwner.delete(id); }
   }
   // who closed which Gate (from the server, every few seconds)
-  function set(map) {
+  function set(map, bought) {
     const first = cleared === null;
     cleared = map || {};
+    owners = bought || {};
     // (your first look: the Gates already open are not news; say only how many there are)
     if (first) {
-      const now = Date.now();
+      const now = clockNow();
       list = riftsAround(now, 3 * 3600 * 1000);
       const open = list.filter((g) => riftOpen(g, cleared, now));
       for (const g of list) {
         if (cleared[g.id]) told.set(g.id, 'closed');
         else if (g.breaks <= now) { if (now - g.breaks > NEWS_MS) told.set(g.id, 'broke'); }
         else if (now - g.opens > NEWS_MS) told.set(g.id, 'open');
+        if (owners[g.id]) toldOwner.add(g.id);
       }
       if (open.length) say(`🌀 ${open.length} Gate${open.length === 1 ? ' is' : 's are'} open in the realm. They are marked on your map.`, 'note');
     }
@@ -144,7 +151,7 @@ export function createRifts({ scene, say, getPos, inWorld, level, onEnter }) {
     checkT -= dt;
     if (checkT > 0 || cleared === null) return;
     checkT = 0.5;
-    const now = Date.now();
+    const now = clockNow();
     list = riftsAround(now, 3 * 3600 * 1000);
     news(now);
     // build the open ones near you, take down the rest
@@ -156,12 +163,14 @@ export function createRifts({ scene, say, getPos, inWorld, level, onEnter }) {
       else if (!show) clear(g.id);
       if (!show) continue;
       // close by: what it is; walk in to enter
+      const allowed = mayEnter(g, owners, guild());
       if (d < 30 && hintAt !== g.id) {
         hintAt = g.id;
         const R = RANK[g.rank], lv = level();
-        say(`${riftName(g)} · monsters Lv ${R.lv[0]}-${R.lv[1]} · breaks in ${timeLeft(g.breaks - now)}. ${lv < R.lv[0] ? 'It is far above your level! ' : ''}Walk into it to go in.`, lv < R.lv[0] ? 'hurt' : 'note');
+        if (!allowed) say(`${riftName(g)} · bought by the guild ${owners[g.id].name}. Only its members may go in.`, 'note');
+        else say(`${riftName(g)} · monsters Lv ${R.lv[0]}-${R.lv[1]} · breaks in ${timeLeft(g.breaks - now)}. ${owners[g.id] ? 'Your guild bought it. ' : ''}${lv < R.lv[0] ? 'It is far above your level! ' : ''}Walk into it to go in.`, lv < R.lv[0] ? 'hurt' : 'note');
       }
-      if (d < RIFT_ENTER) { hintAt = null; onEnter(g); return; }
+      if (d < RIFT_ENTER && allowed) { hintAt = null; onEnter(g); return; }
     }
     for (const id of [...built.keys()]) if (!list.some((g) => g.id === id)) clear(id);
     if (hintAt !== null && !list.some((g) => g.id === hintAt && Math.hypot(me.x - g.x, me.z - g.z) < 40)) hintAt = null;
@@ -171,12 +180,17 @@ export function createRifts({ scene, say, getPos, inWorld, level, onEnter }) {
     set, tick,
     known: () => cleared !== null,
     // can this Gate still be entered (and its dungeon still stand)?
-    stillOpen: (id) => riftOpen(list.find((g) => g.id === id) || riftsAround(Date.now(), 0).find((g) => g.id === id), cleared, Date.now()),
+    stillOpen: (id) => riftOpen(list.find((g) => g.id === id) || riftsAround(clockNow(), 0).find((g) => g.id === id), cleared, clockNow()),
     closedBy: (id) => cleared?.[id] || null,
     markClosed(id, by) { if (cleared) cleared[id] = by; },
-    // for the map: the Gates open now
-    open: (now = Date.now()) => (cleared === null ? [] : riftsAround(now, 0).filter((g) => riftOpen(g, cleared, now))),
-    debugList: () => list.map((g) => ({ ...g, open: riftOpen(g, cleared, Date.now()), by: cleared?.[g.id] || null, built: built.has(g.id) })),
+    // for the map and the guild window: the Gates open now, with the guild that bought each
+    open: (now = clockNow()) => (cleared === null ? [] : riftsAround(now, 0).filter((g) => riftOpen(g, cleared, now)).map((g) => ({ ...g, owner: owners[g.id]?.name || null, ownerId: owners[g.id]?.guild ?? null }))),
+    allowed: (g) => mayEnter(g, owners, guild()),
+    // the breaks on the march to their towns (breakmarch.js), and for the map, where each band is now
+    marching: (now = clockNow()) => (cleared === null ? [] : list.filter((g) => !cleared[g.id] && g.breaks <= now && marchAt(g, now))),
+    marchingNow(now = clockNow()) { return this.marching(now).map((g) => ({ ...g, at: marchAt(g, now) })); },
+    markBought(id, owner) { owners = { ...owners, [id]: owner }; toldOwner.add(id); },
+    debugList: () => list.map((g) => ({ ...g, open: riftOpen(g, cleared, clockNow()), by: cleared?.[g.id] || null, built: built.has(g.id) })),
     dispose() { for (const id of [...built.keys()]) clear(id); },
   };
 }

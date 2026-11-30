@@ -67,7 +67,7 @@ test('land for rent: rented by the week, paid to the Emperor, and given back whe
 test('a second island joins the nation its Emperor already rules', () => {
   const D = require('../public/js/data/discovery.mjs');
   const charts = {};
-  const c = { name: 'Ada', found: { isles: { i1: 1, i2: 1 } } };
+  const c = { name: 'Ada', found: { isles: { i1: 9999, i2: 9999 } } };
   assert.ok(D.chartLand(charts, c, { isle: 'i1', how: 'claim', name: 'Greenhold' }).ok);
   assert.ok(D.chartLand(charts, c, { isle: 'i2', how: 'claim', name: 'Ashpeak' }).ok);
   assert.equal(charts.i1.owner, 'Ada');

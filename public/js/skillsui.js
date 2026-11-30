@@ -6,6 +6,7 @@ import { SPELLS, spellName, darkSpells, spellRank, spellCategory, spellText } fr
 import { DARK_SPELL_EVERY } from './data/cults.mjs';
 import { keyName, codeFor } from './data/controls.mjs';
 import { uniqueAbility, nextTierLevel, TIER_NAMES, UNBOUND_LEVEL } from './data/unique.mjs';
+import { beastPower, inMonsterForm } from './data/beastpower.mjs';
 import { awakeningHtml } from './awakening.js';
 import { affinity, affinityTag } from './data/elements.mjs';
 
@@ -13,12 +14,23 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // the longer description (what it looks like, when to use it): hidden under the numbers until you
 // click or tap the skill, and it stays open while the game runs (data/descriptions.mjs)
 const openDesc = new Set();
+// the tiles in the Skills window whose full info is showing (kept while the game runs)
+const openTiles = new Set();
 export const descHtml = (d) => (d ? ` <span class="sk-more" data-desc="${esc(d)}">${openDesc.has(d) ? '▾ Hide description' : '▸ Description'}</span><span class="sk-desc"${openDesc.has(d) ? '' : ' hidden'}>${esc(d)}</span>` : '');
 // one listener for every window (and the skills set in gear, bag.js): a click on a skill's name or text
 // (not its buttons) opens or closes it
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     if (e.target.closest('button, select, input, a')) return;
+    // a skill tile in the Skills window: tap it to see all about it, tap again to close
+    const tile = e.target.closest('.sk-tile');
+    if (tile) {
+      const open = !openTiles.has(tile.dataset.tile);
+      if (open) openTiles.add(tile.dataset.tile); else openTiles.delete(tile.dataset.tile);
+      tile.classList.toggle('open', open);
+      tile.querySelector('.sk-tile-info').hidden = !open;
+      return;
+    }
     const box = e.target.closest('.sk-name, .power-card, .gear-skill');
     const more = box?.querySelector('[data-desc]');
     if (!more) return;
@@ -35,6 +47,18 @@ export const what = (sk, c) => `${esc(sk.text)}${descHtml(sk.desc)} <span class=
 const kindTag = (sk) => { const k = SKILL_CATEGORIES.find((x) => x.id === skillCategory(sk)); return k ? ` <em class="forged-tag">${k.icon} ${esc(k.name)}</em>` : ''; };
 
 export const rankTag = (r) => ` <em class="sk-rank sk-rank-${esc(r)}">${esc(rankInfo(r).name)}</em>`;
+
+// One skill or spell in the Skills window: only its picture, name and buttons; a tap shows the rest
+// (rank, kind, what it does, its description, SP and rest, how it suits your element).
+// `key` is unique per tile, `tags` the filter's data-*, `info` the html shown when open.
+function tileHtml({ key, tags = '', icon, name, info, buttons = '' }) {
+  const open = openTiles.has(key);
+  return `<div class="sk-tile${open ? ' open' : ''}" data-tile="${esc(key)}" ${tags} title="Tap to see more">
+    <span class="sk-icon">${icon}</span><b class="sk-tname">${name}</b>
+    <div class="sk-tile-btns">${buttons}</div>
+    <div class="sk-tile-info"${open ? '' : ' hidden'}>${info}</div></div>`;
+}
+const skillInfo = (sk, c, extra = '') => `<p>${extra}${kindTag(sk)}${rankTag(sk.rank)}</p><p>${esc(sk.text)}</p>${sk.desc ? `<p class="sk-desc">${esc(sk.desc)}</p>` : ''}<span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
 
 // ---------- the filter ----------
 // Above your stored skills and spells: show only one kind (Attack, Defence, Support...), one rank,
@@ -66,9 +90,8 @@ function applyFilter(el) {
     if (ok) shown++;
   }
   for (const h of el.querySelectorAll('.sk-kind')) {
-    let n = h.nextElementSibling, any = false;
-    while (n && !n.classList.contains('sk-kind') && n.dataset.fcat) { if (!n.hidden) any = true; n = n.nextElementSibling; }
-    h.hidden = !any;
+    const grid = h.nextElementSibling;
+    h.hidden = grid.hidden = !grid.querySelector('[data-fcat]:not([hidden])');
   }
   const none = el.querySelector('.sk-filter-none');
   if (none) none.hidden = !rows || shown > 0;
@@ -92,40 +115,60 @@ function wireFilter(el) {
 }
 
 // `binding` is the skill waiting for a key press; `message` is shown at the top
-export function renderSkills(el, game, { binding = null, message = '' } = {}) {
+export function renderSkills(el, game, { binding = null, message = '', barOff = false } = {}) {
   const c = game.character;
   const known = game.knownSkills(), fromGear = game.gearSkills().filter((id) => !c.skills.includes(id));
   const stored = known.filter((id) => !c.skillBar.some((b) => b.id === id));
-  const tag = (id) => (SKILLS[id].mastery ? ' <em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? ' <em class="forged-tag">gear</em>' : !known.includes(id) ? ' <em class="forged-tag">gear not worn</em>' : '');
-  const bar = c.skillBar.length ? c.skillBar.map((b) => { const sk = SKILLS[b.id]; return `
-    <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(b.id)}${kindTag(sk)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
-      <button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
-      <button type="button" class="link-button" data-store="${b.id}">Store</button></div>`; }).join('')
+  const tag = (id) => (SKILLS[id].mastery ? '<em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? '<em class="forged-tag">gear</em>' : !known.includes(id) ? '<em class="forged-tag">gear not worn</em>' : '');
+  const bar = c.skillBar.length ? `<div class="sk-grid">${c.skillBar.map((b) => { const sk = SKILLS[b.id]; return tileHtml({
+    key: `r:${b.id}`, icon: sk.icon, name: esc(sk.name), info: skillInfo(sk, c, tag(b.id)),
+    buttons: `<button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
+      <button type="button" class="link-button" data-store="${b.id}">Store</button>` }); }).join('')}</div>`
     : `<p class="bag-hint">No skills ready yet. Your first comes at level ${UPGRADE_EVERY}.</p>`;
   // stored skills, sorted by kind from defence to attack, the strongest first in each
-  const kept = stored.length ? byCategory(stored).map((k) => `<p class="bag-hint sk-kind">${k.icon} <b>${esc(k.name)}</b></p>` + k.skills.map((id) => { const sk = SKILLS[id]; return `
-    <div class="sk-row" ${rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name)}><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)}${tag(id)}${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span>
-      <button type="button" class="gold-button small" data-ready="${id}" ${c.skillBar.length >= SKILL_BAR ? 'disabled title="Store a ready skill first"' : ''}>Get ready</button></div>`; }).join('')).join('')
+  const full = c.skillBar.length >= SKILL_BAR;
+  const kept = stored.length ? byCategory(stored).map((k) => `<p class="bag-hint sk-kind">${k.icon} <b>${esc(k.name)}</b></p><div class="sk-grid">` + k.skills.map((id) => { const sk = SKILLS[id]; return tileHtml({
+    key: `s:${id}`, tags: rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name), icon: sk.icon, name: esc(sk.name), info: skillInfo(sk, c, tag(id)),
+    buttons: `<button type="button" class="gold-button small" data-ready="${id}" ${full ? 'disabled title="Store a ready skill first"' : ''}>Get ready</button>` }); }).join('') + '</div>').join('')
     : '<p class="bag-hint">Skills you aren\'t using wait here. Nothing stored.</p>';
   el.innerHTML = `
-    <div class="status-window skills-window" role="dialog" aria-label="Skills">
+    <div class="status-window skills-window skills-main" role="dialog" aria-label="Skills">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>Skills</h2>
-      <p class="bag-hint">Every ${UPGRADE_EVERY} levels you grow a little stronger and learn a new skill, given at random. Up to ${SKILL_BAR} are ready at once, each on a key of your choice; on a phone or iPad they are buttons at the bottom middle of the screen.</p>
+      <p class="bag-hint">Every ${UPGRADE_EVERY} levels you grow a little stronger and learn a new skill, given at random. Up to ${SKILL_BAR} are ready at once, each on a key of your choice; on a phone or iPad they are buttons at the bottom middle of the screen. <b>Tap a skill to see all about it.</b></p>
       <p class="shop-msg" role="status">${esc(message)}</p>
-      ${uniqueHtml(c)}
-      ${awakeningHtml(c)}
-      ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
-      <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
-      <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
-      ${bar}
-      ${barLookHtml(game)}
-      <h3 class="bag-sub">Stored</h3>
-      ${stored.length + c.spells.length > 1 ? filterHtml([...new Set(c.spells.map((id) => SPELLS[id]?.element).filter(Boolean))]) : ''}
-      ${kept}
-      ${spellsHtml(game)}
+      <div class="sk-cols">
+        <div class="sk-col">
+          ${uniqueHtml(c)}
+          ${awakeningHtml(c)}
+          ${game.mythic() ? `<h3 class="bag-sub">Mythic weapon</h3><div class="sk-row"><span class="sk-icon">🌟</span><span class="sk-name"><b>${esc(game.mythic().name)}</b><small>${esc(game.mythic().text)} <span class="sk-cost">key ${esc(keyName(codeFor('mythic')))}</span></small></span></div>` : ''}
+          ${beastHtml(c)}
+          <p class="bag-hint">🥋 Secret techniques: ${c.mastered.length} of ${SECRET_IDS.length} learned. Masters in the great cities teach them to those who beat them in a sparring bout.</p>
+          <h3 class="bag-sub">Ready <small>(${c.skillBar.length} of ${SKILL_BAR})</small></h3>
+          ${bar}
+          ${barLookHtml(game, barOff)}
+        </div>
+        <div class="sk-col">
+          <h3 class="bag-sub">Stored</h3>
+          ${stored.length + c.spells.length > 1 ? filterHtml([...new Set(c.spells.map((id) => SPELLS[id]?.element).filter(Boolean))]) : ''}
+          ${kept}
+          ${spellsHtml(game)}
+        </div>
+      </div>
     </div>`;
+  el.querySelector('.bar-look-box')?.addEventListener('toggle', (e) => { barOpen = e.target.open; });
   wireFilter(el);
+}
+
+// A monster race's own power: usable in monster form, asleep (greyed) in humanoid form
+function beastHtml(c) {
+  const p = beastPower(c, true);
+  if (!p) return '';
+  const on = inMonsterForm(c), k = codeFor('beast');
+  return `<h3 class="bag-sub">Monster form power</h3>
+    <div class="sk-row${on ? '' : ' sk-off'}"><span class="sk-icon">${p.icon}</span><span class="sk-name"><b>${esc(p.name)}</b>
+      <small>${esc(p.element)} · ${esc(p.text)} <span class="sk-cost">${on ? `key ${esc(k ? keyName(k) : 'none (Settings → Controls)')}` : 'Asleep: you are in humanoid form'}</span></small></span></div>
+    <p class="bag-hint">It belongs to your monster body and grows stronger with each evolution. Your humanoid form can never use it.</p>`;
 }
 
 // Your Unique Skill: how much of it is let out so far
@@ -148,29 +191,31 @@ function spellsHtml(game) {
   const head = `<h3 class="bag-sub">Spells ${st ? `<small>(${st.spells.length} of ${st.slots} on your staff)</small>` : ''}</h3>
     <p class="bag-hint">You learn a spell in your elements every ${DARK_SPELL_EVERY} levels, given at random.${dark ? ' Your spells are cast in their dark form: stronger, and black with shadow.' : ''} Attach spells to a staff (3, or 5 on a Legendary or Mythic staff), then the attack key casts the chosen one and ${esc(keyName(codeFor('spell')))} changes spell.${st ? '' : ' <b>Hold a staff to attach spells.</b>'}</p>`;
   if (!c.spells.length) return `${head}<p class="bag-hint">No spells yet.</p>`;
-  return head + c.spells.map((id) => {
+  return head + '<div class="sk-grid">' + c.spells.map((id) => {
     const sp = SPELLS[id];
     const on = st?.spells.includes(id);
     const btn = !st ? '' : on
       ? `<button type="button" class="link-button" data-unspell="${id}">Detach</button>`
       : `<button type="button" class="gold-button small" data-spell="${id}" ${st.spells.length >= st.slots ? 'disabled title="Your staff is full: detach one first"' : ''}>Attach</button>`;
     const k = SKILL_CATEGORIES.find((x) => x.id === spellCategory(sp));
-    return `<div class="sk-row" ${rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c))}><span class="sk-icon">${dark ? '🌑' : '✨'}</span><span class="sk-name"><b>${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''} <em class="forged-tag">${k.icon} ${esc(k.name)}</em>${rankTag(spellRank(sp))}</b>
-      <small>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}${descHtml(sp.desc)} <span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span>${elTag(c, sp.element)}</small></span>${btn}</div>`;
-  }).join('');
+    return tileHtml({ key: `p:${id}`, tags: rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c)), icon: dark ? '🌑' : '✨', name: `${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''}`, buttons: btn,
+      info: `<p><em class="forged-tag">${k.icon} ${esc(k.name)}</em>${rankTag(spellRank(sp))}</p><p>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}</p>${sp.desc ? `<p class="sk-desc">${esc(sp.desc)}</p>` : ''}<span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span>${elTag(c, sp.element)}` });
+  }).join('') + '</div>';
 }
 
 // The bar of ready skills. `cooling(id)` is the share of the rest still to go (0 when ready).
 export function renderSkillBar(el, game) {
   const c = game.character;
   const u = uniqueAbility(c), uk = codeFor('unique');
-  const known = game.knownSkills(), myth = game.mythic(), mk = codeFor('mythic');
+  const known = game.knownSkills(), myth = game.mythic(), mk = codeFor('mythic'), beast = game.beast(), bk = codeFor('beast');
   // each button where you put it (Skills window → Skill bar on screen); a hidden one is left off but its key still works
   const button = (id) => {
     if (id === 'unique') return `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
       <span class="sk-icon">${u.icon}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} SP)">
       <span class="sk-icon">${myth.icon}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    if (id === 'beast') return `<button type="button" class="sk-btn sk-beast" data-skill="beast" aria-label="${esc(beast.name)}" title="${esc(beast.name)} (monster form power, ${beast.sp} SP)">
+      <span class="sk-icon">${beast.icon}</span>${bk ? `<kbd>${esc(keyLabel(bk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     const sk = SKILLS[id], b = c.skillBar.find((x) => x.id === id);
     return `<button type="button" class="sk-btn${known.includes(id) ? '' : ' sk-off'}" data-skill="${id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} SP)">
       <span class="sk-icon">${sk.icon}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
@@ -179,22 +224,27 @@ export function renderSkillBar(el, game) {
   el.classList.remove('hidden');
 }
 
+let barOpen = false; // the arranging list is folded away until you open it
 // The Skills window's "Skill bar on screen": move each button left or right, or hide it
-function barLookHtml(game) {
+function barLookHtml(game, off) {
   const c = game.character, list = game.barEntries();
   const about = (id) => {
     if (id === 'unique') { const u = uniqueAbility(c); return { icon: u.icon, name: u.name, sub: 'Unique Skill', key: codeFor('unique') }; }
     if (id === 'mythic') { const m = game.mythic(); return { icon: m.icon, name: m.name, sub: 'Mythic weapon', key: codeFor('mythic') }; }
+    if (id === 'beast') { const b = game.beast(); return { icon: b.icon, name: b.name, sub: 'Monster form power', key: codeFor('beast') }; }
     const sk = SKILLS[id]; return { icon: sk.icon, name: sk.name, sub: `${sk.sp} SP`, key: c.skillBar.find((b) => b.id === id)?.key };
   };
-  return `<h3 class="bag-sub">Skill bar on screen</h3>
-    <p class="bag-hint">Put the buttons at the bottom of the screen in the order you like, or hide any you don't want to see. A hidden skill still works with its key.</p>
+  return `<h3 class="bag-sub bar-look-head">Skill bar on screen
+      <button type="button" class="gold-button small" data-skillbar="${off ? 'on' : 'off'}">${off ? 'Show the skill bar' : 'Hide the skill bar'}</button></h3>
+    <p class="bag-hint">${off ? 'The skill buttons at the bottom of the screen are hidden. Every skill still works with its key.' : 'The skill buttons at the bottom of the screen. Hide them all with the button, or arrange them one by one below.'}</p>
+    <details class="bar-look-box"${barOpen ? ' open' : ''}><summary>Arrange the buttons (${list.length})</summary>
+    <p class="bag-hint">Put the buttons in the order you like, or hide any you don't want to see. A hidden skill still works with its key.</p>
     <div class="bar-look">${list.map((e, i) => { const a = about(e.id); return `
       <div class="sk-row${e.hidden ? ' bl-hidden' : ''}"><span class="sk-icon">${a.icon}</span><span class="sk-name"><b>${esc(a.name)}</b><small>${esc(a.sub)}${a.key ? ` · key ${esc(keyLabel(a.key))}` : ''}${e.hidden ? ' · hidden' : ''}</small></span>
         <span class="bl-btns"><span class="bl-pos">${i + 1}</span>
           <button type="button" class="gold-button small bl-move" data-barmove="${e.id}" data-dir="-1" aria-label="Move ${esc(a.name)} left" ${i === 0 ? 'disabled' : ''}>◀</button>
           <button type="button" class="gold-button small bl-move" data-barmove="${e.id}" data-dir="1" aria-label="Move ${esc(a.name)} right" ${i === list.length - 1 ? 'disabled' : ''}>▶</button>
-          <button type="button" class="link-button" data-barhide="${e.id}">${e.hidden ? 'Show' : 'Hide'}</button></span></div>`; }).join('')}</div>`;
+          <button type="button" class="link-button" data-barhide="${e.id}">${e.hidden ? 'Show' : 'Hide'}</button></span></div>`; }).join('')}</div></details>`;
 }
 
 export function updateSkillBar(el, game, cooling, skillOf) {

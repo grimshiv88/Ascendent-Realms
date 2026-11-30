@@ -25,7 +25,8 @@ function access(row) {
 }
 // The powers in the game itself (fly, can't die, ...) this account has
 const powersOf = (row) => (access(row)?.perms || []).filter((p) => ST.POWER_IDS.includes(p));
-// May this account open the Admin Board at all? (an admin with only game powers has nothing to do there)
-const canBoard = (a) => !!a && (a.owner || a.perms.some((p) => !ST.POWER_IDS.includes(p)));
+// May this account open the Admin Board website? The owner, and only the admins the owner gave the
+// website permission to (giving Teleport or any other power alone never opens the board).
+const canBoard = (a) => !!a && (a.owner || ST.canOpenBoard(a.perms));
 
 module.exports = { ownerEmails, isOwner, staffOf, access, powersOf, canBoard };

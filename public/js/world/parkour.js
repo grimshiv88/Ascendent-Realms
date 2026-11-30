@@ -4,6 +4,7 @@
 //
 //   Climb:  a slope steeper than 45° (CLIFF) is a cliff. Walk into it and you climb, slowly, using
 //           stamina. Run out and you slide back down. (City and castle walls can't be climbed.)
+//           More Stamina, you hold on longer; more Agility and Strength, you climb faster.
 //   Ledge:  Jump in front of a ledge your hands reach (a rock, a platform, the top of a bank), or
 //           reach one while in the air, and you pull yourself up onto it.
 //   Vault:  Jump while moving at a low thing (a fence, a low wall, a rock, up to about hip height)
@@ -13,8 +14,9 @@
 
 export const CLIFF = 1.0; // rise per metre along the ground (1 = 45°) where walking turns into climbing
 export const SPRINT = 1.3; // sprint speed, as a share of running
-// stamina (the dodge roll's pool, combatfeel.js): per second while sprinting or climbing, per move for the others
-export const COST = { sprint: 9, climb: 14, mantle: 12, vault: 8, slide: 10 };
+// stamina (the dodge roll's pool, combatfeel.js): per second while sprinting, per move for the others
+// (climbing's cost and pace grow with your stats: climbCost/climbSpeed in data/game-data.mjs)
+export const COST = { sprint: 9, mantle: 12, vault: 8, slide: 10 };
 export const MANTLE_S = 0.6; // seconds to pull up onto a ledge
 export const VAULT_S = 0.5;
 export const SLIDE_S = 0.8;

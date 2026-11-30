@@ -1,4 +1,5 @@
 // The in-game HUD and the Status Window (laid out like Mohammed's black-and-gold design).
+import { aAn } from './data/words.mjs';
 import { HUNGRY, hungerWord } from './data/hunger.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
 import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, codeFor, codesFor, keyName, clashes, isDefault } from './data/controls.mjs';
@@ -11,17 +12,18 @@ import { fillFlags, flagHtml, countryOptions } from './flag.js';
 import { birthdateWords } from './data/birthdate.mjs';
 import { uniqueAbility, uniqueTier, TIER_NAMES, rankProofs, isAppraisal, RANK_UP_MAX, TRIALS_PER_PROOF, WORK_PER_PROOF } from './data/unique.mjs';
 import { ageOf, CEREMONY_AGE, PARENT_JOBS, parentAlive, visitDue } from './data/birth.mjs';
-import { ageYears, MARRY_AGE, UNDYING_LEVEL, WAIT_FROM_LEVEL, DEATH_WAIT_MS, RENEW_AGE } from './data/life.mjs';
+import { ageYears, MARRY_AGE, UNDYING_LEVEL, WAIT_FROM_LEVEL, DEATH_WAIT_MS, RENEW_AGE, deathWaitOff } from './data/life.mjs';
 import { socialClass, SOCIAL_NAME, PERKS } from './data/standing.mjs';
 // your social class and its perks (data/standing.mjs; c.social is set from the houses you keep)
 const socialText = (c) => { const t = c.social || socialClass(c).tier, p = PERKS[t]; return `${SOCIAL_NAME[t]}${p.shop ? ` <small>(${p.shop}% off in shops, +${p.exp}% EXP)</small>` : ''}`; };
 import { PRIVACY, privacyOf, PARTY_INVITES, partyInvitesOf, SHARE_LOCATION, shareLocationOf } from './data/social.mjs';
 import { gameTime, clockText } from './data/clock.mjs';
+import { SHOW_SECONDS } from './syswin.js';
 import { HERE, KINDS } from './data/weather.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
-import { TITLE_LIST, holdsTitle, wornTitle, progressOf as titleProgress, bonusText } from './data/titles.mjs';
+import { TITLE_LIST, holdsTitle, wornTitles, MAX_WORN, progressOf as titleProgress, bonusText } from './data/titles.mjs';
 import { jobOf } from './data/jobs.mjs';
 import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
@@ -93,7 +95,6 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
         <button type="button" data-open="pets">Pets${codeFor('pets') ? ` <kbd>${esc(keyName(codeFor('pets')))}</kbd>` : ''}</button>
         ${c.secretMenu ? `<button type="button" data-open="cult">${c.secretMenu}</button>` : ''}
         <button type="button" data-open="controls">Controls${codeFor('controls') ? ` <kbd>${esc(keyName(codeFor('controls')))}</kbd>` : ''}</button>
-        <button type="button" data-act="checkpoint" title="Saves where you stand: after a refresh you come back right here">Save checkpoint</button>
         <button type="button" data-signout>Log out</button>
       </div>
     </div>
@@ -157,11 +158,12 @@ function skillsPage(c, open) {
       ${LIFE_GROUPS.map(([g, title]) => `<h3 class="ls-group">${title}</h3><ul class="ls-list">${all.filter((s) => s.group === g).map(row).join('')}</ul>`).join('')}`;
 }
 
-// ---------- the Titles page: every title, how it is earned, its bonus, and the one you wear ----------
+// ---------- the Titles page: every title, how it is earned, its bonus, and the ones you wear (up to 3) ----------
 // `firsts` is who holds each first title ({ id: { name, mine } }), once the server has said
 const TITLE_GROUPS = [['deed', 'Earned by deeds'], ['hidden', 'Hidden'], ['first', 'Firsts of the realm (one holder each)'], ['given', 'Given by the game\'s owner']];
 function titlesPage(c, firsts) {
-  const worn = wornTitle(c);
+  const worn = wornTitles(c), full = worn.length >= MAX_WORN;
+  const wearing = (t) => worn.includes(t);
   const row = (t) => {
     const have = holdsTitle(c, t.id), p = titleProgress(c, t);
     // a hidden title shows nothing until its hidden quest has begun, and its name only once earned
@@ -169,10 +171,11 @@ function titlesPage(c, firsts) {
     const begun = !secret || p.have > 0;
     const holder = t.kind === 'first' && !have ? (firsts ? firsts[t.id]?.name || 'Nobody yet' : '...') : '';
     const pct = Math.round(p.share * 100);
-    return `<li class="tt${have ? ' have' : ''}${worn?.id === t.id ? ' worn' : ''}">
+    return `<li class="tt${have ? ' have' : ''}${wearing(t) ? ' worn' : ''}">
       <span class="tt-name">${secret ? '???' : esc(t.name)}<small>${begun ? esc(t.how) : 'A hidden quest nobody has told you about.'}</small></span>
       <span class="tt-bonus">${secret ? '' : esc(bonusText(t.bonus))}</span>
-      ${have ? (worn?.id === t.id ? '<button type="button" class="link-button" data-wear-title="">Take off</button>' : '<button type="button" class="gold-button small" data-wear-title="' + t.id + '">Wear</button>')
+      ${have ? (wearing(t) ? `<button type="button" class="link-button" data-unwear-title="${t.id}">Take off</button>`
+      : `<button type="button" class="gold-button small" data-wear-title="${t.id}"${full ? ` disabled title="You wear ${MAX_WORN} titles already: take one off first"` : ''}>Wear</button>`)
     : holder ? `<span class="tt-held">Held by <b>${esc(holder)}</b></span>`
       : t.kind === 'given' ? '' : begun ? `<span class="tt-gauge" role="img" aria-label="${pct}% done"><i style="width:${pct}%"></i><em>${num(p.have)} / ${num(p.goal)}</em></span>` : ''}
     </li>`;
@@ -180,8 +183,8 @@ function titlesPage(c, firsts) {
   const held = TITLE_LIST.filter((t) => holdsTitle(c, t.id)).length;
   return `
       <h2>Titles</h2>
-      <p class="ls-sum"><span>Titles held <b>${held}</b> of ${TITLE_LIST.length}</span><span>Wearing <b>${worn ? esc(worn.name) : 'None'}</b></span></p>
-      <p class="ls-hint">Wear one title at a time. It shows under your name for other players, and only the title you wear gives its bonus.</p>
+      <p class="ls-sum"><span>Titles held <b>${held}</b> of ${TITLE_LIST.length}</span><span>Wearing <b>${worn.length}</b> of ${MAX_WORN}: <b>${worn.length ? worn.map((t) => esc(t.name)).join(', ') : 'None'}</b></span></p>
+      <p class="ls-hint">Wear up to ${MAX_WORN} titles at a time. They show under your name for other players, and only the titles you wear give their bonuses. To wear another when all ${MAX_WORN} are on, take one off first.</p>
       ${TITLE_GROUPS.map(([g, name]) => `<h3 class="ls-group">${name}</h3><ul class="tt-list">${TITLE_LIST.filter((t) => t.kind === g).map(row).join('')}</ul>`).join('')}`;
 }
 
@@ -218,7 +221,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
           ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
           ${row('Social class', socialText(c))}
-          ${row('Death', c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
+          ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
           ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', passed away'})</small>`).join(', ')) : ''}
           ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
           ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
@@ -229,7 +232,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
         <dl>
           ${row('LVL', c.level)}
           ${row('Rank', rankFor(c.level))}
-          ${row('Unique', `<span class="sw-unique" title="${esc(uniqueAbility(c).text)}">${esc(c.uniqueSkill.name)}</span> <b class="u-rank u-${esc(uniqueAbility(c).rank)}">${esc(uniqueAbility(c).rank)}</b> <small>(${esc(TIER_NAMES[uniqueTier(c.level)])}${c.child && CLASSES[uniqueAbility(c).fit] ? ` · suits a ${esc(CLASSES[uniqueAbility(c).fit].name)}` : ''})</small>`)}
+          ${row('Unique', `<span class="sw-unique" title="${esc(uniqueAbility(c).text)}">${esc(c.uniqueSkill.name)}</span> <b class="u-rank u-${esc(uniqueAbility(c).rank)}">${esc(uniqueAbility(c).rank)}</b> <small>(${esc(TIER_NAMES[uniqueTier(c.level)])}${c.child && CLASSES[uniqueAbility(c).fit] ? ` · suits ${esc(aAn(CLASSES[uniqueAbility(c).fit].name))}` : ''})</small>`)}
           ${c.uniqueSkill && !isAppraisal(c) ? (() => { const p = rankProofs(c), up = c.uniqueSkill.raised || 0; return row('Rank growth', `${up} of ${RANK_UP_MAX} climbs <small title="Each climb needs one proof: a broken seal (the 2nd and 4th), ${TRIALS_PER_PROOF} guild requests at level 150+, or ${WORK_PER_PROOF} work (merging, forging, brewing, selling, quests)">· seals ${p.seals} · trials ${(c.growth?.trials || 0)} · work ${Math.round(c.growth?.work || 0)}</small>`); })() : ''}
           ${row(isMonster ? 'Next evolution' : 'Next advancement', `??? <small>at Lv ${KEY_LEVELS.find((k) => k > c.level) ?? '—'}</small>`)}
           ${row('Next upgrade', `Lv ${nextUpgrade(c.level)} <small>(stronger, + a new skill)</small>`)}
@@ -266,7 +269,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       </div>
       <hr>
       <dl>
-        ${row('Title', `${wornTitle(c) ? `${esc(wornTitle(c).name)} <small>(${esc(bonusText(wornTitle(c).bonus))})</small>` : 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
+        ${row('Titles', `${wornTitles(c).map((t) => `${esc(t.name)} <small>(${esc(bonusText(t.bonus))})</small>`).join(', ') || 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
         ${row('Elements', c.elements.join(', '))}
         ${row('Skills', c.skills.length ? c.skills.map((id) => esc(SKILLS[id]?.name || id)).join(', ') : 'None yet')}
       </dl>
@@ -452,6 +455,7 @@ export function renderControls(keys = {}) {
 }
 
 // Player settings, kept in this browser
+const sysSeconds = (settings) => Math.max(SHOW_SECONDS.min, Math.min(SHOW_SECONDS.max, Number(settings.sysWinSec) || SHOW_SECONDS.start));
 export function renderSettings(el, settings, accounts = null, cloud = false, passwordMsg = '', keys = {}) {
   el.innerHTML = `
     <div class="status-window settings-window" role="dialog" aria-label="Settings">
@@ -467,6 +471,21 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-view="first" aria-pressed="${settings.view === 'first'}"><b>First person</b><span>You see through your character's eyes, with your arms and weapon in front of you. Look down to see your body.</span></button>
       </div>
       <p class="bag-hint">Switch any time with ${esc(keyName(codeFor('view')))}, or scroll all the way in for first person and back out for third.</p>
+      <h3 class="bag-sub">Your map marks</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-marks="world" aria-pressed="${settings.marks !== 'map'}"><b>Show while moving</b><span>Each place you mark (📍) has a pillar of light in the world with its name and distance, a dot on the compass bar at the top of the screen, and shows on the minimap.</span></button>
+        <button type="button" class="setting-opt" data-marks="map" aria-pressed="${settings.marks === 'map'}"><b>Only on the map</b><span>Your marks show only when you open the world map (M). No pillars of light, no compass bar, nothing on the minimap.</span></button>
+      </div>
+      <h3 class="bag-sub">Coordinates</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-coords="on" aria-pressed="${settings.coords !== 'off'}"><b>Show coordinates</b><span>Under the minimap: X (east), Z (south), Y (height above the sea) and the way you face. The world map shows them too.</span></button>
+        <button type="button" class="setting-opt" data-coords="off" aria-pressed="${settings.coords === 'off'}"><b>Hide coordinates</b><span>A cleaner screen. The world map still shows where you are.</span></button>
+      </div>
+      <h3 class="bag-sub">Awakening rings</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-awaken-rings="on" aria-pressed="${settings.awakenRings !== 'off'}"><b>Show my rings</b><span>Each Awakening Trial you pass puts one ring of light round your body, in your Unique Skill's element colour. Other players always see them.</span></button>
+        <button type="button" class="setting-opt" data-awaken-rings="off" aria-pressed="${settings.awakenRings === 'off'}"><b>Hide my rings</b><span>Your own screen only: other players still see your rings, and your Awakenings keep all their power.</span></button>
+      </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
@@ -480,6 +499,16 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
         <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
       </div>
+      <h3 class="bag-sub">Skill bar on screen</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-skillbar="on" aria-pressed="${settings.skillBar !== 'off'}"><b>Show the skill bar</b><span>Your ready skills as buttons at the bottom of the screen, to tap or click.</span></button>
+        <button type="button" class="setting-opt" data-skillbar="off" aria-pressed="${settings.skillBar === 'off'}"><b>Hide the skill bar</b><span>No skill buttons on the screen. Every skill still works with its key (keys are set in Skills, K).</span></button>
+      </div>
+      <h3 class="bag-sub">Messages</h3>
+      <div class="feel-table">
+        <label class="feel-row"><span class="ctl-name"><b>Blue system windows</b><small>How long a level up, upgrade, new title or hidden quest window stays on screen. Tap one to close it sooner.</small></span>
+          <input type="range" min="${SHOW_SECONDS.min}" max="${SHOW_SECONDS.max}" step="1" value="${sysSeconds(settings)}" data-syswin-time aria-label="Blue system windows, seconds"><output data-syswin-out>${sysSeconds(settings)} s</output></label>
+      </div>
       <h3 class="bag-sub">Camera, mouse and sensitivity</h3>
       <p class="bag-hint">The camera, the mouse, how fast they turn, invert and field of view are in Controls → Sensitivity.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="feel">Sensitivity</button>
@@ -487,7 +516,7 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <p class="bag-hint">Put any action on any key, give it a second key, or leave it with no key. Every window can be opened from there too.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="move">Change keys</button>
       ${keys.prayer ? `<h3 class="bag-sub">Prayer times</h3>
-      <p class="bag-hint">The game pauses for every prayer, from 10 minutes before the Iqama until 10 minutes after it. Times for: <b>${esc(keys.prayer)}</b></p>
+      <p class="bag-hint">The game pauses for every prayer, for 20 minutes, starting 10 minutes after the Athan. Times for: <b>${esc(keys.prayer)}</b></p>
       <button type="button" class="gold-button small" data-prayer-setup>Change where I am</button>` : ''}
       <h3 class="bag-sub">Account</h3>
       ${keys.country !== undefined ? `<label class="country-setting">Where you are from <small>(its flag is on your ID)</small><span class="country-field"><select data-country>${countryOptions(keys.country || '')}</select><span data-country-flag>${flagHtml(keys.country)}</span></span></label>` : ''}
@@ -574,9 +603,9 @@ export function renderLeave(el) {
   el.innerHTML = `
     <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
       <h2>Leave the game?</h2>
-      <p>Your spot is saved: next time you come back right here.</p>
+      <p>Everything is saved on its own. Next time you come back where you left off (outside, if you were in a cave, a Gate or a building).</p>
       <div class="leave-buttons">
-        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-leave>Leave</button>
         <button type="button" class="gold-button" data-close>Keep playing</button>
       </div>
       <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>
@@ -621,7 +650,7 @@ export const HELP_HTML = `
       <div class="sw-row"><dt>Farm animals</dt><dd>Buy a cow, goat, sheep, chicken or turkey at a Farm Stand. Stand on your own land set to Farm, open your bag, pick the animal and press "Let one out here" (6 to a plot). It stays on that plot. When it is ready, ${keyName(codeFor('interact'))} beside it collects its milk, wool or eggs; otherwise it pets or feeds it. Cook eggs at a campfire. Sell the animal and it leaves your land.</dd></div>
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press E by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. E again when ripe to harvest.</dd></div>
       <div class="sw-row"><dt>Pets</dt><dd>${keyName(codeFor('pets'))} opens the Pets window: every horse, donkey, camel, wyvern and dragon you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${keyName(codeFor('interact'))} beside it). Dragons and wyverns can be tamed by offering them raw meat (${keyName(codeFor('interact'))}) again and again, or by wearing them down and using a Dragon Bridle</dd></div>
-      <div class="sw-row"><dt>Riding</dt><dd>Buy a horse, camel or donkey at a Farm Stand or in the Shop, or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('ride'))} beside it gets you on and off. Run to gallop. To feed it, pick hay, grain, a carrot, a cabbage or an apple in your bag, press "Hold in hand", then ${keyName(codeFor('interact'))} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${keyName(codeFor('flyland'))} lands.</dd></div>
+      <div class="sw-row"><dt>Riding</dt><dd>Buy a horse, camel or donkey at a Farm Stand (only farms sell them), or tame a wild horse or camel: stand still with a carrot or apple in your bag and feed it 3 times. ${keyName(codeFor('mount'))} calls it, and ${keyName(codeFor('ride'))} beside it gets you on and off. Run to gallop. To feed it, pick hay, grain, a carrot, a cabbage or an apple in your bag, press "Hold in hand", then ${keyName(codeFor('interact'))} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${keyName(codeFor('flyland'))} lands.</dd></div>
       <div class="sw-row"><dt>Hunger</dt><dd>Eat before the Hunger bar runs out. Hungry: rest stops healing you. Starving: you slowly lose HP and hit softer.</dd></div>
       <div class="sw-row"><dt>Sleep</dt><dd>Z, inside your tent, by a campfire or by a torch (lowers Fatigue; fastest in a tent)</dd></div>
       <div class="sw-row"><dt>Tent</dt><dd>P pitches your tent in front of you (buy one in the shop, or craft it from 8 logs). Press P beside it to pack it up</dd></div>

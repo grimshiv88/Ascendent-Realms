@@ -9,6 +9,7 @@
 //     cracks open, and the hatchling is yours.
 //   - the hatchling follows you (it flutters after you, and flies with you when you fly), puffs
 //     little breaths, and grows; after 45 minutes with you it is a grown beast you can ride.
+import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { BEASTS, lairsNear } from '../data/beasts.mjs';
@@ -145,7 +146,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const parent = angerParent(n.L.id);
     if (parent) { (c().grudges ||= {})[n.L.id] = true; game.touch('bag'); }
     const back = Math.round(EGG_RETURNS / 3600e3);
-    say(parent ? `You take a ${EGGS[n.kind].beast} Egg… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take a ${EGGS[n.kind].beast} Egg from the nest. Set it down somewhere that suits it to hatch it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
+    say(parent ? `You take ${aAn(EGGS[n.kind].beast)} Egg… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take ${aAn(EGGS[n.kind].beast)} Egg from the nest. Set it down somewhere that suits it to hatch it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
     onEvent?.('egg-taken', { kind: n.kind });
   }
 

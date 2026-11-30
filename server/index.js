@@ -26,7 +26,7 @@ const prayer = require('./prayer');
 
 const app = express();
 // (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '80kb' }));
+app.use(express.json({ limit: '256kb' })); // (a long-played character's save is big)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -134,6 +134,7 @@ const cityGates = async () => { const r = await db.get("SELECT data FROM world_s
 app.get('/api/cities', async (req, res) => res.json({ raised: { ...(await cityGates()), ...(await gifts.raidCities()) }, ceremonies: await characters.recentCeremonies() }));
 // a gift from the realm's keepers: the pop-up was seen, it is opened, or a pet order was carried out
 app.post('/api/rift/clear', requireAccount, answer((body, acc) => require('./rifts').clear(acc, body)));
+app.post('/api/rift/buy', requireAccount, answer((body, acc) => require('./rifts').buy(acc, body)));
 app.post('/api/gifts', requireAccount, answer((body, acc) => gifts.act(acc.id, body)));
 
 app.post('/api/character/ceremony', requireAccount, async (req, res) => {
@@ -288,8 +289,9 @@ for (const [route, fn] of [['friends/request', social.request], ['friends/respon
 }
 
 // The admin board (admin.html): the owner (the accounts listed in ADMIN_EMAILS) can do everything;
-// an account the owner gave admin access to can make only the requests its permissions allow
-// (see public/js/data/staff.mjs). Checked here, on the server, for every request.
+// an account the owner gave admin access to can make only the requests its permissions allow, and
+// only if the owner also gave it the website permission (see public/js/data/staff.mjs). Checked here,
+// on the server, for every request.
 const staff = require('./staff');
 const ST = require('../public/js/data/staff.mjs');
 const adminGate = (method, route) => async (req, res, next) => {
@@ -297,15 +299,19 @@ const adminGate = (method, route) => async (req, res, next) => {
   if (!req.account) return res.status(401).json({ error: 'Please sign in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account) });
   const a = staff.access(req.account);
-  if (!staff.canBoard(a)) return res.status(403).json({ error: 'This account is not an admin.' });
+  if (!a) return res.status(403).json({ error: 'This account is not an admin.' });
   if (a.owner) return next();
   const key = `${method} ${route}`;
+  // the board itself only for those the owner gave the website to (a few buttons in the game still work)
+  if (!staff.canBoard(a) && !ST.IN_GAME_ROUTES.includes(key)) return res.status(403).json({ error: 'Only the owner can give you access to the Admin Board website.', noBoard: true });
   const body = req.body || {};
   if (!ST.allowed(a.perms, key, body)) return res.status(403).json({ error: 'Only the owner can do that (or give you permission for it).' });
   // an admin the owner made can't use their powers on the owner, on another admin, or on themselves
   if (ST.ON_A_PLAYER.includes(key)) {
     const target = await db.get('SELECT id, email, email_verified, admin_perms FROM accounts WHERE id = ?', Number(body.id) || 0);
-    if (target && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
+    // (moving themselves to a player or a spot is fine: "Take me there")
+    const self = key === 'POST move' && target?.id === req.account.id;
+    if (target && !self && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
   }
   next();
 };
@@ -324,11 +330,12 @@ app.post('/api/admin/gates', adminGate('POST', 'gates'), async (req, res) => {
 for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.setBirthdate], ['signout', admin.signOutEverywhere], ['delete', admin.remove],
   ['edit', admin.edit], ['move', admin.move], ['ban', admin.ban], ['mute', admin.mute], ['chat/delete', admin.deleteMessage], ['reports/close', admin.closeReport],
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
-  ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['staff', admin.setStaff],
+  ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['deathwait', admin.setDeathWait], ['staff', admin.setStaff],
   ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['worldboss', (body, acc) => worldBosses.admin(body, acc)]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
-    if (route === 'edit' && req.body?.wake === true && !result.error) liveServer?.hub.woke(Number(req.body.id));
+    if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) liveServer?.hub.woke(Number(req.body.id));
+    if (route === 'deathwait') for (const id of result.woken || []) liveServer?.hub.woke(Number(id));
     res.status(result.error ? 400 : 200).json(result);
   });
 }
@@ -337,7 +344,7 @@ const moderation = require('./moderation');
 app.get('/api/admin/monitor', adminGate('GET', 'monitor'), async (req, res) => res.json(await moderation.list()));
 app.post('/api/admin/monitor/seen', adminGate('POST', 'monitor/seen'), async (req, res) => res.json(await moderation.markSeen()));
 app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => moderation.pardon(body, acc)));
-for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['worldbosses', () => worldBosses.board()]]) {
+for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['deathwait', admin.deathWait], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['worldbosses', () => worldBosses.board()]]) {
   app.get(`/api/admin/${route}`, adminGate('GET', route), async (req, res) => {
     const result = await fn(req.query || {}, req.account);
     res.status(result.error ? 400 : 200).json(result);
@@ -378,6 +385,9 @@ app.post('/api/presence', requireAccount, answer(async (body, acc) => {
 }));
 // Dropping things on the ground, and picking them up (see server/drops.js)
 app.post('/api/drops', requireAccount, answer((body, acc) => drops.act(acc, body)));
+// Bridges across the canyons (see server/bridges.js)
+app.get('/api/bridges', requireAccount, answer((body, acc) => require('./bridges').list(acc)));
+app.post('/api/bridges', requireAccount, answer((body, acc) => require('./bridges').act(acc, body)));
 
 // The Colosseum (see server/arena.js): the board, and challenging, answering, coming to fight, blows
 app.get('/api/arena', requireAccount, answer((body, acc) => arena.board(acc)));
@@ -483,7 +493,7 @@ async function liveKill(killer, victim) {
   const c = await characters.load(victim.id);
   if (!c) return null;
   const { deathOutcome } = require('../public/js/data/life.mjs');
-  const r = await characters.startWait(victim.id, c, deathOutcome(c, 'player').waitMs, killer.name, 'player');
+  const r = await characters.startWait(victim.id, c, deathOutcome(c, 'player', await characters.deathWaitAllOff()).waitMs, killer.name, 'player');
   const k = await characters.load(killer.id);
   if (k) { k.pvpKills = (k.pvpKills || 0) + 1; await characters.store(killer.id, k); }
   return r.downUntil;
@@ -507,6 +517,9 @@ function serve(port = Number(process.env.PORT) || 3000) {
     });
     // the owner changed a player's character: their game takes it in at once (see presence.adminChanged)
     presence.hooks.adminChanged = (id, rev) => liveServer.hub.tell(id, { t: 'admin', rev });
+    // an admin moving a player: where they stand now, and the server putting them on the new spot first
+    presence.hooks.standing = (id) => { const p = liveServer.hub.get(id); return p?.placed ? { x: p.x, z: p.z, place: p.place } : null; };
+    presence.hooks.relocate = (id, x, z) => liveServer.hub.relocate(id, x, z);
     // a world boss rises, wakes, falls or flees: every player hears at once (not only at their next chat check)
     worldBosses.setNews((view, what) => liveServer.hub.tellAll({ t: 'boss', b: view, what }));
   }

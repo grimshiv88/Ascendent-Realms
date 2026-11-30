@@ -168,7 +168,7 @@ export function createHost(scene, { groundAt, step, player, onBlow, onFell, floa
   // a foe's blow lands on soldier `s` (creatures.js, through world.js)
   function hurt(s, m) {
     if (s.gone || s.fade) return;
-    const dmg = monsterHit(m.atk, m.level, s.def);
+    const dmg = monsterHit(m.atk, m.level, s.def, s.soul.level);
     s.hp -= dmg;
     s.calm = 0;
     floatText(`-${dmg}`, tmp.set(s.x, s.y + s.height, s.z), 'hurt');

@@ -289,6 +289,145 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
   #loading-screen, .ld-fill { transition-duration: 0.01s; }
 }
 
+/* The dungeon loading screen (dungeonload.js): dark stone walls, a torch on each side, embers rising,
+   the place's name, rank and dangers. A Gate shows its rank letter in a ring of light in the rank's
+   colour. Shut, it is display:none, so its animations cost nothing. */
+#dungeon-load {
+  --dl-glow: #ff9a3a; --dl-rank: #ffd04a; --dl-world: #2a1a10;
+  position: fixed; inset: 0; z-index: 140;
+  display: none; align-items: center; justify-content: center;
+  padding: 16px; overflow: hidden;
+  color: #efe2c4; text-align: center;
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 50%, rgba(0, 0, 0, 0.55), transparent 75%),
+    radial-gradient(circle at 6% 52%, color-mix(in srgb, var(--dl-glow) 30%, transparent), transparent 32%),
+    radial-gradient(circle at 94% 52%, color-mix(in srgb, var(--dl-glow) 30%, transparent), transparent 32%),
+    radial-gradient(ellipse at 50% 50%, transparent 40%, #000 100%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.55) 0 3px, transparent 3px 56px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.4) 0 3px, transparent 3px 112px),
+    linear-gradient(160deg, #2c2620, #17130f 55%, #0c0a08);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+#dungeon-load.open { display: flex; opacity: 1; animation: dl-in 0.3s ease-out; }
+#dungeon-load.out { opacity: 0; }
+@keyframes dl-in { from { opacity: 0; } }
+#dungeon-load.gate {
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--dl-rank) 22%, transparent), transparent 40%),
+    radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--dl-world) 85%, transparent), transparent 75%),
+    radial-gradient(ellipse at 50% 50%, transparent 35%, #000 100%),
+    linear-gradient(170deg, #120c1c, #07050c);
+}
+#dungeon-load.gate .dl-torch { display: none; }
+
+/* a torch on each wall: a wooden haft in an iron bracket and a flickering flame */
+.dl-torch { position: absolute; top: 50%; width: 22px; height: 120px; transform: translateY(-40%); }
+.dl-left { left: max(4vw, 18px); }
+.dl-right { right: max(4vw, 18px); }
+.dl-torch b {
+  position: absolute; left: 7px; top: 36px; width: 8px; height: 84px; border-radius: 2px;
+  background: linear-gradient(90deg, #3a2414, #6a4426 50%, #2a1a0e);
+  box-shadow: 0 10px 0 -2px #2b2b2e, 0 -2px 0 2px #3a3a3e;
+}
+.dl-flame {
+  position: absolute; left: -3px; top: -4px; width: 28px; height: 44px;
+  border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 50% 75%, #fff6d0, var(--dl-glow) 55%, transparent 72%);
+  filter: blur(1px);
+  transform-origin: 50% 90%;
+  animation: dl-flicker 0.9s ease-in-out infinite alternate;
+}
+.dl-flame.dl-inner { left: 5px; top: 12px; width: 12px; height: 24px; background: radial-gradient(ellipse at 50% 70%, #fffbe8, #ffd27a 60%, transparent 75%); animation-duration: 0.55s; }
+.dl-right .dl-flame { animation-delay: -0.4s; }
+@keyframes dl-flicker {
+  0% { transform: scale(1, 1) skewX(0deg); opacity: 0.95; }
+  35% { transform: scale(0.92, 1.08) skewX(4deg); opacity: 1; }
+  70% { transform: scale(1.05, 0.94) skewX(-3deg); opacity: 0.85; }
+  100% { transform: scale(0.97, 1.04) skewX(2deg); opacity: 1; }
+}
+/* embers drifting up from the torches */
+.dl-embers i {
+  position: absolute; bottom: -10px; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--dl-glow); box-shadow: 0 0 6px var(--dl-glow);
+  animation: dl-ember 6s linear infinite; opacity: 0;
+}
+.dl-embers i:nth-child(odd) { left: calc(4vw + 10px); }
+.dl-embers i:nth-child(even) { right: calc(4vw + 10px); }
+.dl-embers i:nth-child(1) { animation-delay: 0s; } .dl-embers i:nth-child(2) { animation-delay: -0.7s; }
+.dl-embers i:nth-child(3) { animation-delay: -1.4s; } .dl-embers i:nth-child(4) { animation-delay: -2.1s; }
+.dl-embers i:nth-child(5) { animation-delay: -2.8s; } .dl-embers i:nth-child(6) { animation-delay: -3.5s; }
+.dl-embers i:nth-child(7) { animation-delay: -4.2s; } .dl-embers i:nth-child(8) { animation-delay: -4.9s; }
+.dl-embers i:nth-child(9) { animation-delay: -5.3s; } .dl-embers i:nth-child(10) { animation-delay: -5.8s; }
+@keyframes dl-ember {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translate(40px, -90vh); opacity: 0; }
+}
+.dl-embers i:nth-child(even) { animation-name: dl-ember-r; }
+@keyframes dl-ember-r {
+  0% { transform: translate(0, 0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translate(-40px, -90vh); opacity: 0; }
+}
+#dungeon-load.gate .dl-embers i { left: 50%; right: auto; background: var(--dl-rank); box-shadow: 0 0 6px var(--dl-rank); }
+
+/* the words in the middle, carved into a darker slab */
+.dl-card {
+  position: relative; width: min(460px, 100%); padding: 22px 22px 20px;
+  border: 1px solid rgba(200, 150, 80, 0.28); border-radius: 6px;
+  background: linear-gradient(180deg, rgba(10, 8, 6, 0.72), rgba(10, 8, 6, 0.86));
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35), 0 18px 50px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 220, 160, 0.08);
+}
+#dungeon-load.gate .dl-card { border-color: color-mix(in srgb, var(--dl-rank) 45%, transparent); }
+.dl-over { margin: 0; font: italic 0.95rem/1.3 Georgia, serif; color: #b9a27a; letter-spacing: 0.04em; }
+.dl-name { margin: 8px 0 2px; font: 700 1.6rem/1.15 'Cinzel', Georgia, serif; letter-spacing: 0.04em; color: #f6e6c0; text-shadow: 0 0 18px color-mix(in srgb, var(--dl-glow) 55%, transparent), 0 2px 0 #000; }
+#dungeon-load.gate .dl-name { text-shadow: 0 0 18px color-mix(in srgb, var(--dl-rank) 60%, transparent), 0 2px 0 #000; }
+.dl-kind { margin: 4px 0 0; font: 0.95rem/1.35 Georgia, serif; color: #d8c49c; }
+.dl-level { margin: 10px 0 0; font: 600 0.95rem/1.3 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: 0.05em; color: #f0d89a; }
+.dl-danger { margin: 6px 0 0; font: 600 0.9rem/1.3 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #c8b08a; }
+.dl-skulls { margin: 0 6px; letter-spacing: 2px; }
+.dl-skulls i { font-style: normal; opacity: 0.22; }
+.dl-skulls i.on { opacity: 1; color: #e8d6b0; }
+.dl-danger[data-d="2"] .on { color: #ffb050; }
+.dl-danger[data-d="3"] .on, .dl-danger[data-d="4"] .on { color: #ff5a3a; text-shadow: 0 0 8px rgba(255, 60, 30, 0.6); }
+.dl-warn { margin: 12px auto 0; padding: 0; max-width: 36ch; list-style: none; text-align: left; font: 0.88rem/1.4 Georgia, serif; color: #d6c3a0; }
+.dl-warn li { position: relative; padding-left: 18px; margin-top: 4px; }
+.dl-warn li::before { content: '\26A0'; position: absolute; left: 0; color: #ff9a50; font-size: 0.8rem; }
+.dl-warn:empty { display: none; }
+/* a thin fuse that burns along while the way down is made */
+.dl-bar { height: 3px; margin: 16px auto 0; width: 70%; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.dl-bar i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, var(--dl-glow), #fff2c0); animation: dl-fuse 1.3s ease-in-out infinite; }
+#dungeon-load.gate .dl-bar i { background: linear-gradient(90deg, transparent, var(--dl-rank), #fff); }
+@keyframes dl-fuse { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.dl-tip { margin: 12px 0 0; font: italic 0.85rem/1.4 Georgia, serif; color: rgba(230, 210, 170, 0.62); }
+
+/* a Gate: its rank letter in a turning ring of light */
+.dl-gate { display: none; position: relative; width: 96px; height: 96px; margin: 12px auto 4px; }
+#dungeon-load.gate .dl-gate { display: block; }
+.dl-gate::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent, var(--dl-rank), transparent 35%, var(--dl-rank) 55%, transparent 75%, var(--dl-rank));
+  -webkit-mask: radial-gradient(closest-side, transparent 72%, #000 74%, #000 98%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 72%, #000 74%, #000 98%, transparent 100%);
+  animation: ld-turn 2.4s linear infinite;
+  filter: drop-shadow(0 0 10px var(--dl-rank));
+}
+.dl-rank { position: absolute; inset: 0; display: grid; place-items: center; font: 700 2.1rem/1 'Cinzel', Georgia, serif; color: var(--dl-rank); text-shadow: 0 0 14px var(--dl-rank); }
+
+@media (max-width: 560px), (max-height: 520px) {
+  .dl-torch { display: none; }
+  .dl-card { padding: 16px 14px; }
+  .dl-name { font-size: 1.25rem; }
+  .dl-gate { width: 72px; height: 72px; margin-top: 6px; }
+  .dl-rank { font-size: 1.6rem; }
+  .dl-warn { font-size: 0.82rem; }
+  .dl-level { font-size: 0.85rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-flame, .dl-embers i, .dl-gate::before, .dl-bar i { animation: none; }
+}
+
 #preview-note {
   position: fixed;
   left: 50%;
@@ -468,7 +607,26 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* World map window */
 .map-window { width: min(1100px, calc(100% - 32px)); max-width: none; }
 .map-window canvas { display: block; width: 100%; height: auto; border: 2px solid #c8921a; }
-.map-note { margin: 10px 0 0; font: 0.85rem Georgia, serif; color: #b9ab8a; }
+.map-note { margin: 10px 0 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
+/* the world map's help: one or two short lines, and the key folded away behind "? Map key" */
+.map-help { margin-top: 8px; font: 0.85rem/1.4 Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
+.map-tip { margin: 0 0 4px; }
+.map-tip b { color: #f2d48a; }
+.map-tip .map-gold { color: #ffd76a; }
+.map-key summary { display: inline-block; padding: 2px 10px; border: 1px solid #7a5a12; border-radius: 12px; color: #f2d48a; cursor: pointer; list-style: none; }
+.map-key summary::-webkit-details-marker { display: none; }
+.map-key ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.map-key li { display: flex; align-items: center; gap: 6px; }
+.map-key i { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; font: 700 10px Georgia, serif; font-style: normal; border-radius: 50%; }
+.map-key p { margin: 4px 0 0; }
+.map-key .k-me { width: 0; height: 0; border-radius: 0; border: 6px solid transparent; border-bottom: 13px solid #e0301f; border-top: 0; }
+.map-key .k-portal { border: 2.5px solid #b98cff; box-sizing: border-box; }
+.map-key .k-town { width: 9px; height: 9px; background: #b98cff; }
+.map-key .k-den { border: 1.5px dashed #e8d048; box-sizing: border-box; color: #e8d048; }
+.map-key .k-danger { width: 30px; border-radius: 3px; background: linear-gradient(90deg, #e8402a 33%, #e8d048 33% 66%, #6fd060 66%); }
+.map-key .k-gold { border-radius: 2px; background: rgba(232, 178, 40, 0.55); border: 2px solid #ffd76a; box-sizing: border-box; }
+.map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
+.map-key .k-pin { font-size: 12px; }
 
 /* EXP bar, points and stat + buttons */
 .hud-bar.exp { height: 10px; }
@@ -680,7 +838,9 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
   border: 2px solid var(--sys);
   box-shadow: 0 0 6px var(--sys), 0 0 28px rgba(61, 155, 255, 0.55), inset 0 0 24px rgba(61, 155, 255, 0.25);
 }
-.system-window::before { content: ''; position: absolute; inset: 7px; border: 1px solid rgba(159, 212, 255, 0.35); pointer-events: none; }
+/* the thin inner line: an outline stays put while the window scrolls (an absolute ::before scrolled away
+   with the content and cut across the item cards) */
+.system-window { outline: 1px solid rgba(159, 212, 255, 0.35); outline-offset: -9px; }
 .sys-close { position: absolute; top: 12px; right: 14px; background: none; border: none; color: var(--sys-hi); font-size: 1.8rem; line-height: 1; cursor: pointer; text-shadow: 0 0 8px var(--sys); }
 .system-window .sw-tab { color: var(--sys-hi); border-color: rgba(61, 155, 255, 0.5); }
 .system-window .sw-tab[aria-pressed="true"] { color: #fff; background: rgba(61, 155, 255, 0.25); border-color: var(--sys); box-shadow: 0 0 10px rgba(61, 155, 255, 0.6); }
@@ -692,6 +852,11 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sys-msg { min-height: 1.3em; margin: 0 0 4px; text-align: center; color: var(--sys-hi); text-shadow: 0 0 6px var(--sys); }
 .sys-msg.bad { color: #ff4a5a; text-shadow: 0 0 6px rgba(255, 60, 80, 0.7); }
 .sys-sub { margin: 16px 0 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(61, 155, 255, 0.45); font: 600 1rem 'Oswald', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sys-hi); text-shadow: 0 0 6px var(--sys); }
+.sys-fold > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; user-select: none; }
+.sys-fold > summary::-webkit-details-marker { display: none; }
+.sys-fold > summary:hover { color: #fff; }
+.sys-fold-arrow { flex: none; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid currentColor; transition: transform 0.15s; align-self: center; }
+.sys-fold:not([open]) .sys-fold-arrow { transform: rotate(-90deg); }
 .sys-sub small { font-size: 0.75rem; color: var(--sys-dim); letter-spacing: 0.04em; text-transform: none; text-shadow: none; }
 .sys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .sys-card { display: flex; flex-direction: column; gap: 3px; padding: 10px; background: linear-gradient(180deg, rgba(20, 40, 80, 0.55), rgba(5, 10, 22, 0.8)); border: 1px solid rgba(61, 155, 255, 0.5); box-shadow: inset 0 0 14px rgba(61, 155, 255, 0.15); transition: box-shadow 0.15s, border-color 0.15s; }
@@ -715,6 +880,13 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sys-name b { font-weight: 500; }
 .sys-name small { font: 0.78rem Georgia, serif; color: var(--sys-dim); letter-spacing: 0; }
 .sys-hint { font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.sys-card small.sys-from { min-height: 0; font-size: 0.72rem; }
+.sys-from.home { color: #8fe0a0; }
+.sys-from.import, .sys-from.rare { color: #ffc27a; }
+.sys-goods { margin: 6px 0 10px; font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.sys-goods summary { cursor: pointer; color: #cfe4ff; }
+.sys-goods p { margin: 4px 0; }
+.sys-goods b { color: #fff; font-weight: 500; }
 @media (max-width: 520px) { .sys-grid { grid-template-columns: repeat(2, 1fr); } .sys-pic { height: 100px; } .sys-title h2 { font-size: 1.5rem; padding: 4px 18px; } }
 
 /* The ☰ menu in the top right */
@@ -740,6 +912,16 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .quest-reward { color: #ffd76a; font-size: 0.9rem; }
 .map-frame { position: relative; }
 .map-frame canvas { touch-action: none; cursor: grab; }
+.map-goto { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
+.map-goto label { display: flex; gap: 6px; align-items: center; flex: 1; }
+.map-goto input { flex: 1; min-width: 0; }
+.map-coords { position: absolute; right: 10px; bottom: 10px; text-align: right; padding: 4px 8px; font: 600 0.78rem/1.35 'Oswald', sans-serif; letter-spacing: 0.03em; color: #f5ebd0; background: rgba(8, 6, 3, 0.72); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums; text-transform: none; }
+.map-coords b, .map-coords span, .map-coords i { display: block; font-weight: 600; font-style: normal; white-space: nowrap; }
+.map-coords span { color: #e8c877; }
+.map-coords i { color: #9fd4ff; }
+.map-coords i:empty { display: none; }
+.map-frame:has(.map-basket:not([hidden])) .map-coords { display: none; } /* (buying land: the basket has that corner) */
+@media (max-width: 700px) { .map-coords { font-size: 0.66rem; padding: 3px 6px; } }
 .map-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .map-zoom button { width: 36px; height: 36px; font: 700 1.3rem/1 'Oswald', sans-serif; color: #f5c84c; background: rgba(8, 6, 3, 0.8); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
 /* your own marks and your friends on the world map */
@@ -800,6 +982,14 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 #minimap .mm-w { left: 4px; top: 50%; transform: translateY(-50%); }
 #hud { z-index: 2; }
 @media (max-width: 700px) { #minimap { width: 135px; height: 135px; top: 60px; } }
+/* your coordinates under the minimap (coords.js); what sits under the minimap moves down to make room */
+#coords { position: absolute; top: 258px; right: max(12px, env(safe-area-inset-right)); z-index: 2; width: 190px; padding: 3px 6px; text-align: center; font: 600 0.74rem/1.3 'Oswald', sans-serif; letter-spacing: 0.03em; color: #f5ebd0; background: rgba(8, 6, 3, 0.66); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 6px; text-shadow: 0 0 3px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+#coords[hidden] { display: none; }
+#coords b, #coords span { display: block; font-weight: 600; white-space: nowrap; }
+#coords span { color: #e8c877; font-size: 0.68rem; }
+body { --coords-h: 40px; }
+body.show-coords .rd, body.show-coords #ascent-badge, body.show-coords.pvp-ground #game::after { translate: 0 var(--coords-h); }
+@media (max-width: 700px) { #coords { top: 197px; width: 135px; font-size: 0.68rem; } #coords span { font-size: 0.62rem; } body { --coords-h: 37px; } }
 /* out past the safe ground, where other players may attack (data/pvp.mjs): a small red sign under the minimap */
 body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
 @media (max-width: 700px) { body.pvp-ground #game::after { top: 199px; width: 135px; } }
@@ -868,8 +1058,35 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260p
 /* on narrow phones the bottom row belongs to the attack and jump buttons, so the skills sit just above it */
 @media (pointer: coarse) and (max-width: 700px) { #skill-bar { bottom: 112px; } }
 
-/* Skills window */
+/* the whole skill bar switched off (Settings or Skills window): skills still work by key */
+#skill-bar.bar-off { display: none; }
+
+/* Skills window: a big wide window, ready skills on the left and stored ones on the right,
+   each column scrolling on its own; one column on phones and narrow tablets */
 .skills-window { text-transform: none; }
+.skills-main { width: min(1180px, 100%); }
+.sk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 26px; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .skills-main { height: min(860px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+  .sk-cols { flex: 1; min-height: 0; }
+  .sk-col { overflow-y: auto; padding-right: 8px; }
+}
+@media (max-width: 899px), (max-height: 559px) { .sk-cols { grid-template-columns: 1fr; } }
+/* each skill is a small tile: picture, name and its button; a tap opens the full info across the row */
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.sk-tile { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; padding: 8px; background: #0d0a05; border: 1px solid #4a3608; border-radius: 6px; cursor: pointer; color: #fff3cf; }
+.sk-tile:hover { border-color: #c8921a; }
+.sk-tile.open { grid-column: 1 / -1; border-color: #f2b51e; cursor: default; }
+.sk-tile .sk-icon { width: 30px; font-size: 1.5rem; }
+.sk-tname { color: #f5c84c; font: 600 1rem 'Oswald', sans-serif; line-height: 1.15; overflow-wrap: anywhere; }
+.sk-tile-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sk-tile-btns .gold-button, .sk-tile-btns .sk-key { flex: 1; min-width: 0; }
+.sk-tile-info { grid-column: 1 / -1; font: 0.9rem Georgia, serif; color: #b9ab8a; border-top: 1px solid #4a3608; padding-top: 6px; }
+.sk-tile-info[hidden], .sk-grid[hidden] { display: none; }
+.sk-tile-info p { margin: 0 0 4px; }
+.sk-tile-info .forged-tag { margin-right: 4px; }
+.bar-look-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bar-look-box summary { cursor: pointer; color: #e6c46a; font: 600 0.95rem 'Oswald', sans-serif; margin: 2px 0 8px; }
 .sk-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .sk-offer { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 12px; background: #0d0a05; border: 1px solid #c8921a; border-radius: 6px; color: #fff3cf; font: inherit; cursor: pointer; }
 .sk-offer:hover { background: #1a1408; }
@@ -1194,7 +1411,9 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .sk-btn.sk-unique { border-color: #c98cff; background: radial-gradient(circle at 40% 35%, #3a1f52, #120818); box-shadow: 0 0 10px rgba(190, 120, 255, 0.45); }
 .sk-unique-row .sk-icon { filter: drop-shadow(0 0 4px #b77cff); }
 .sk-btn.sk-mythic { border-color: #ff5050; background: radial-gradient(circle at 40% 35%, #4a1414, #140505); box-shadow: 0 0 10px rgba(255, 80, 80, 0.45); }
+.sk-btn.sk-beast { border-color: #5fd08a; background: radial-gradient(circle at 40% 35%, #143a22, #051208); box-shadow: 0 0 10px rgba(95, 208, 138, 0.45); }
 .sk-btn.sk-off { filter: grayscale(1) brightness(0.5); }
+.sk-row.sk-off { opacity: 0.55; }
 .gear-skills { margin-top: 10px; padding: 8px 10px; border: 1px solid rgba(242, 181, 30, 0.35); border-radius: 8px; }
 .gear-skills ul { margin: 6px 0; padding-left: 18px; }
 .gear-skills li { margin: 3px 0; }
@@ -1379,6 +1598,11 @@ img.flag[data-flag] { background: #8a8070; }
 .country-field { display: flex; gap: 10px; align-items: center; }
 .country-field select { flex: 1; min-width: 0; }
 .country-setting { display: block; margin: 8px 0 12px; }
+.visa-stamp { display: inline-block; padding: 0 6px; border: 2px solid #8a2f2a; border-radius: 4px; color: #8a2f2a; font-weight: 700; font-size: 0.88em; transform: rotate(-3deg); }
+.visa-office { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid rgba(138, 47, 42, 0.45); border-radius: 6px; }
+.visa-office h3 { margin: 0 0 4px; font-size: 1em; }
+.visa-kind, .visa-why { display: block; margin: 4px 0; }
+.visa-why select { margin-left: 6px; }
 .pass-badge { display: inline-block; padding: 0 7px; border-radius: 4px; font-weight: 700; font-size: 0.92em; color: #fff; }
 .pass-dump { background: #6a5a42; }
 .pass-common { background: #3e6a8a; }
@@ -1474,6 +1698,9 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
   #game:has(#overlay:not(.hidden)) #social-top { display: none; }
   #minimap { width: 115px; height: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
   body.pvp-ground #game::after { width: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 171px); }
+  #coords { top: calc(max(12px, env(safe-area-inset-top)) + 167px); width: 115px; padding: 2px 3px; font-size: 0.62rem; }
+  #coords span { font-size: 0.58rem; }
+  body { --coords-h: 33px; }
 }
 /* A phone on its side: little height, so the chat button sits low on the left (not over the
    status card) and the round buttons shrink a little */
@@ -1581,6 +1808,9 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 #death-screen p { margin: 8px 0; font-size: 18px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
 #death-screen .death-lives { font-size: 22px; color: #fff; }
 #death-screen .death-wait { margin-top: 18px; font-size: 15px; color: #bdbdbd; }
+/* the clock while you wait out a death in the Hall of Rest (deathscreen.js) */
+#rest-clock { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 6px 16px; border-radius: 999px; background: rgba(20, 28, 40, 0.78); border: 1px solid rgba(168, 216, 255, 0.45); color: #e4f0ff; font-size: 15px; pointer-events: none; white-space: nowrap; }
+#rest-clock b { font-variant-numeric: tabular-nums; color: #fff; }
 @keyframes death-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Skills window: the filter (kind, rank, element, name) and rank tags ---------- */
@@ -1940,6 +2170,57 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .ascent-board li { display: flex; gap: 8px; padding: 3px 6px; border-bottom: 1px solid rgba(159, 212, 255, 0.15); }
 .ascent-board li b { flex: 1; }
 .ascent-board li.me { color: #ffe0a0; }
+/* a nation's flag and passport (nationui.js) */
+.nation-flag { display: inline-block; vertical-align: middle; border: 1px solid rgba(0, 0, 0, 0.35); border-radius: 2px; }
+.nation-identity, .flag-preview { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 6px 0; }
+.passport-cover { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 84px; min-height: 112px; padding: 8px 6px; border-radius: 4px 8px 8px 4px; box-shadow: inset 6px 0 0 rgba(0, 0, 0, 0.25); color: #f2d27a; text-align: center; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
+.passport-cover small { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7em; }
+.passport-cover .pc-emblem { font-size: 1.7em; }
+.passport-cover b { font-size: 0.85em; }
+.passport-cover i { font-size: 0.65em; opacity: 0.9; }
+.flag-form label { display: block; margin: 4px 0; }
+.flag-form select { margin-right: 4px; }
+
+/* ---------- guild badges and the badge maker (badgemaker.js, data/badges.mjs) ---------- */
+.badge-svg { display: inline-block; flex: none; vertical-align: middle; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.guild-title { display: inline-flex; align-items: center; gap: 8px; }
+.badge-maker { margin: 8px 0 12px; padding: 10px; background: rgba(0, 0, 0, 0.3); border: 1px solid #4a3608; border-radius: 6px; }
+.bm-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.bm-tabs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.bm-tabs .link-button.on { color: var(--gold-2); text-decoration: underline; }
+.bm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; max-height: 236px; overflow-y: auto; }
+.bm-opt { padding: 2px; background: #0d0a05; border: 2px solid #3a2a08; border-radius: 6px; cursor: pointer; line-height: 0; }
+.bm-opt.on, .bm-opt:hover { border-color: var(--gold-2); }
+.bm-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.bm-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.6); cursor: pointer; }
+.bm-swatch.on { outline: 3px solid var(--gold-2); outline-offset: 1px; }
+.bm-h { margin: 12px 0 4px; font-size: 0.9rem; color: var(--gold-2); }
+.bm-check { display: flex !important; align-items: center; gap: 8px; }
+.bm-rooms { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The compass bar (compassbar.js): across the top, N/E/S/W and degrees, a dot for each map mark */
+.compass-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(440px, calc(100% - 520px)); min-width: 240px; height: 34px; overflow: hidden; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(8, 6, 3, 0.62) 12%, rgba(8, 6, 3, 0.62) 88%, transparent); border-bottom: 1px solid rgba(200, 146, 26, 0.45);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.compass-bar[hidden] { display: none; }
+.cb-scale { position: absolute; left: 0; top: 0; height: 100%; will-change: transform; }
+.cb-scale b, .cb-scale i { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; font-style: normal; text-shadow: 0 0 3px #000; }
+.cb-scale b { font: 700 0.78rem/1 'Cinzel', serif; color: #f5ebd0; }
+.cb-scale b.main { color: #f5c84c; font-size: 0.92rem; }
+.cb-scale i { font: 500 0.6rem/1 'Oswald', sans-serif; color: rgba(245, 235, 208, 0.55); top: 4px; }
+.cb-mid { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-bottom-color: #f5c84c; }
+.cb-marks { position: absolute; inset: 0; }
+.cb-dot { position: absolute; left: 0; top: 17px; display: flex; flex-direction: column; align-items: center; width: 0; will-change: transform; }
+.cb-dot i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #fff, 0 0 6px var(--c); }
+.cb-dot small { font: 600 0.55rem/1 'Oswald', sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; margin-top: 1px; white-space: nowrap; }
+.cb-dot.edge i { border-radius: 2px; clip-path: polygon(100% 50%, 0 0, 0 100%); width: 10px; box-shadow: none; }
+.cb-dot.edge.left i { clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+/* what sits at the top middle moves down out of its way */
+#game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 36px; }
+@media (max-width: 700px), (max-height: 500px) {
+  .compass-bar { top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(12px, env(safe-area-inset-left)); transform: none; width: calc(100% - 175px); min-width: 0; height: 36px; }
+  #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 0; }
+}
+
 /* how far a player is toward founding a nation (Party, Guild and Nation window) */
 .nation-needs { margin: 4px 0 8px 18px; padding: 0; }
 .nation-needs li { margin-bottom: 6px; }

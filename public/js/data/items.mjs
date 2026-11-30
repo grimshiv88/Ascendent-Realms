@@ -9,6 +9,7 @@ import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
+import { buyFactor, stocked, marketLand } from './goods.mjs';
 
 export const ITEMS = {
   // gathered
@@ -180,6 +181,11 @@ export const ITEMS = {
   pumpkin: { name: 'Pumpkin', icon: '🎃', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Feeds a family, or a whole farmyard.' },
   hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass. Feed it to horses, cows, sheep and goats.' },
   grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Chickens, ducks and turkeys peck it up.' },
+  // feed sold in the Shop for horses, donkeys, camels and farm animals (mountFill: how much one fills a
+  // hungry mount, out of 100; feed without it fills 35. A treat counts twice when taming a wild one)
+  oats: { name: 'Oats', icon: '🌾', kind: 'material', feed: true, mountFill: 50, price: 2, text: 'A scoop of rolled oats. A horse, donkey or camel is half full on one. Chickens like them too.' },
+  sugar_cube: { name: 'Sugar Cube', icon: '🧊', kind: 'food', heal: 3, fill: 2, feed: true, treat: true, mountFill: 15, price: 4, text: 'A sweet treat. Horses go soft for it: a wild horse or camel being tamed counts one as two feeds.' },
+  feed_sack: { name: 'Feed Sack', icon: '🧺', kind: 'material', feed: true, mountFill: 100, price: 10, text: 'Oats, bran, dried apple and hay, mixed. One sack fills a hungry horse, donkey or camel right up.' },
   // growing your own (see data/crops.mjs): a packet plants one bed
   seed_carrot: { name: 'Carrot Seeds', icon: '🌱', kind: 'seed', crop: 'carrot', price: 3, text: 'Plant a bed of carrots. Ripe in about 8 minutes.' },
   seed_cabbage: { name: 'Cabbage Seeds', icon: '🌱', kind: 'seed', crop: 'cabbage', price: 4, text: 'Plant a bed of cabbages. Ripe in about 15 minutes.' },
@@ -473,7 +479,7 @@ export function mergeCost(it, plus = 0) {
 // What the shop sells, and the level at which each item unlocks
 export const SHOP = [
   // potions and food
-  ['water_flask', 1], ['apple', 1], ['bread', 1], ['herbal_tea', 1], ['herb', 1], ['honey_cake', 3], ['roast_meat', 4], ['stew', 12], ['torch', 1], ['tent', 1], ['hunting_knife', 1], ['firewood', 1], ['clay', 1], ['sand', 1], ['shovel', 1], ['sp_potion', 2], ['calm_draught', 2], ['poison_potion', 3], ['potion', 5], ['sp_booster', 5],
+  ['water_flask', 1], ['bread', 1], ['herbal_tea', 1], ['herb', 1], ['honey_cake', 3], ['roast_meat', 4], ['stew', 12], ['torch', 1], ['tent', 1], ['hunting_knife', 1], ['firewood', 1], ['clay', 1], ['sand', 1], ['shovel', 1], ['sp_potion', 2], ['calm_draught', 2], ['poison_potion', 3], ['potion', 5], ['sp_booster', 5],
   ['dragon_bridle', 200], ['phoenix_feather', 10], ['swift_potion', 5], ['strength_potion', 6], ['stone_potion', 6], ['fire_oil', 8], ['frost_oil', 8], ['big_potion', 20],
   // weapons
   ['arrow_bundle', 1], ['bait_trap', 1], ['taxidermy_kit', 1], ['hunting_bow', 1], ['longbow', 5], ['composite_bow', 12], ['elven_bow', 20],
@@ -484,8 +490,8 @@ export const SHOP = [
   ['leather_armor', 3], ['mage_hat', 3], ['mage_robe', 5], ['iron_helm', 6], ['iron_boots', 6], ['chainmail', 8],
   ['chain_leggings', 8], ['iron_shield', 8], ['steel_helm', 15], ['steel_plate', 15], ['steel_greaves', 15],
   ['steel_boots', 15], ['tower_shield', 18], ['knight_helm', 25], ['knight_plate', 25],
-  // mounts to ride (also sold at every Farm Stand)
-  ['riding_donkey', 1], ['riding_camel', 1], ['riding_horse', 1],
+  // feed for your horse and farm animals (also at every Farm Stand)
+  ['hay', 1], ['grain', 1], ['oats', 1], ['carrot', 1], ['apple', 1], ['sugar_cube', 1], ['feed_sack', 1],
   // bag upgrades (the Traveller's Pack only turns up now and then: see shopStock)
   ['bag_pouch', 1], ['bag_pack', 1],
 ];
@@ -671,19 +677,21 @@ Object.assign(MARKETS, {
   stall_sweets: { bot: true, name: 'Sweets & Dates', text: 'Honey cakes, dates and fresh berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Halal Roast', text: 'Halal roast meat and cooked poultry, with bread.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press H to call it, then ` beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay and grain straight from the fields, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press H to call it, then ` beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay, grain, oats, sugar cubes and feed sacks for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   tavern: { bot: true, name: 'Tavern', text: 'Halal food, fresh drinks and rooms to rent. No alcohol is served here.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask', 'herbal_tea', 'lentil_soup', 'bread'] },
 });
-// what a market charges for an item, and pays for one
-export const marketPrice = (marketId, id) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1));
-// What a market sells to a character of `level` (its gear changes with the Shop's hourly stock)
-export function marketStock(marketId, level) {
+// what a market charges for an item, and pays for one. `land`: the land it stands in (a market by a
+// waystone knows its own; the city's shops and stalls are told), as goods cost less where they come from
+export const marketPrice = (marketId, id, land = marketLand(marketId)) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1) * buyFactor(id, land));
+// What a market sells to a character of `level` (its gear changes with the Shop's hourly stock).
+// Goods found only in other lands are never stocked (see goods.mjs): players must bring them.
+export function marketStock(marketId, level, land = marketLand(marketId)) {
   const m = MARKETS[marketId];
   if (!m) return [];
-  if (m.items) return m.items.filter((id) => ITEMS[id] && level >= (SHOP.find(([sid]) => sid === id)?.[1] ?? 1) - 5);
+  if (m.items) return m.items.filter((id) => ITEMS[id] && level >= (SHOP.find(([sid]) => sid === id)?.[1] ?? 1) - 5 && stocked(id, land));
   const out = SHOP.filter(([id, lvl]) => m.kinds.includes(ITEMS[id].kind) && (!m.only || m.only({ ...ITEMS[id], id })) && level >= Math.max(1, lvl - 5) && inStock(id)).map(([id]) => id);
-  for (const id of m.extra) if (ITEMS[id] && !out.includes(id)) out.push(id);
+  for (const id of m.extra) if (ITEMS[id] && !out.includes(id) && stocked(id, land)) out.push(id);
   return out;
 }
 
@@ -717,7 +725,8 @@ export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); re
 export const STONES = Object.values(ITEMS).filter((it) => it.kind === 'stone').map((it) => it.id);
 // the chance a slain monster drops a Skill Stone (a little more for stronger monsters), and which one
 export const stoneChance = (level = 1) => Math.min(0.05, 0.012 + level * 0.0001);
-export const randomStone = (rnd = Math.random) => STONES[Math.floor(rnd() * STONES.length)];
+// (only stones whose skill's element `fits` the one who finds it: see fitsElement)
+export const randomStone = (fits = () => true, rnd = Math.random) => { const ok = STONES.filter((id) => fits(SKILLS[ITEMS[id].skill].el)); return ok[Math.floor(rnd() * ok.length)]; };
 
 // Every Mythic weapon has a skill of its own, which nobody can take off it: used with the J key
 // (or the red button on the skill bar) while it is in your hand.

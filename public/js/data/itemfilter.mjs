@@ -1,7 +1,7 @@
 // Searching for items with filters: the kind of item, its rank, its type, the level it can be
 // bought or forged from, where it comes from, and its name. The admin board's item finder and the
 // game's Bag and Shop all filter with this, so an item lands in the same group everywhere.
-import { ITEMS, RANKS, SHOP, MONSTER_SHOP, FORGE } from './items.mjs';
+import { ITEMS, RANKS, SHOP, MONSTER_SHOP, FORGE, MARKETS } from './items.mjs';
 import { SKILLS } from './skills.mjs';
 // the admin board writes prices with this (it can't import modules itself)
 export { moneyWords } from './money.mjs';
@@ -36,7 +36,8 @@ export const ITEM_SOURCES = { shop: 'Sold in shops', forge: 'Forged by a Blacksm
 
 // the lowest level each item is sold from, and the lowest a Blacksmith forges it from
 const lowest = (list) => { const m = {}; for (const [id, lvl] of list) m[id] = Math.min(m[id] ?? Infinity, lvl); return m; };
-const SHOP_LEVEL = lowest([...SHOP, ...MONSTER_SHOP]);
+// (mounts and farm animals are sold only at Farm Stands, from level 1)
+const SHOP_LEVEL = lowest([...SHOP, ...MONSTER_SHOP, ...MARKETS.farm_stand.items.map((id) => [id, 1])]);
 const FORGE_LEVEL = lowest(FORGE);
 
 function groupOf(id, it) {
