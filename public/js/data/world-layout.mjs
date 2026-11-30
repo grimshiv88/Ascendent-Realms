@@ -693,6 +693,17 @@ export const isPrepared = (x, z) => { const k = `${Math.floor(x / PLOT)},${Math.
 export function heightAt(x, z) {
   return sample(x, z, _tmp).h;
 }
+// How far the ground at (x, z) lies below the land as it was before the gorges were cut: 0 away
+// from a gorge, up to 70 m on a deep canyon's floor (for the canyon monsters and the bridges)
+const _gorge = {};
+export function gorgeDepth(x, z) {
+  if (!gorgesOn) return 0;
+  const cut = sample(x, z, _gorge, false).h;
+  gorgesOn = false;
+  const was = sample(x, z, _gorge, false).h;
+  gorgesOn = true;
+  return Math.max(0, was - cut);
+}
 // The height of the ground as it is drawn up close: the land is drawn as triangles between points
 // every SURFACE_STEP metres, so walking on this (not the exact height between those points) keeps
 // feet on the ground you see, without floating or sinking.
@@ -982,6 +993,30 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
   };
   add('mount', 'heart', 36, 160); add('mount', 'peaks', 18, 300); add('mount', 'frost', 12, 200); add('mount', 'warrens', 10, 150);
   add('gorge', 'heart', 8); add('gorge', 'sun', 6); add('gorge', 'warrens', 4);
+})();
+// More caves down in the canyons (2026-11-30): huge ones that run into the canyon walls, so a gorge
+// is worth climbing down into (depths.mjs makes every gorge cave deep, and many Great Caverns).
+// Their own dice and added last, so every cave before them keeps its number.
+(function canyonCaves() {
+  const rnd = seededRnd(20261130);
+  const raw = {};
+  const rawAt = (px, py) => sample((px - ORIGIN_PX.x) * METRES_PER_PX, (py - ORIGIN_PX.y) * METRES_PER_PX, raw, false);
+  const spots = CAVES.map(([x, y]) => [x, y]).concat(PLACES.map((p) => [p.px, p.py]));
+  const add = (region, n) => {
+    const box = regionBox(region);
+    for (let tries = 0, made = 0; made < n && tries < n * 4000; tries++) {
+      const px = box.x0 + rnd() * (box.x1 - box.x0), py = box.y0 + rnd() * (box.y1 - box.y0);
+      if (inlandOf(px, py, region) < 3 || !spots.every((q) => Math.hypot(q[0] - px, q[1] - py) >= 5)) continue;
+      const s0 = rawAt(px, py), h0 = s0.h;
+      if (h0 < 3 || s0.lake > 0.01 || h0 < s0.water + 1.5) continue;
+      gorgesOn = true;
+      const deep = h0 - rawAt(px, py).h;
+      gorgesOn = false;
+      if (deep < 22) continue; // (well down on the floor, under the high walls)
+      spots.push([px, py]); CAVES.push([Math.round(px * 100) / 100, Math.round(py * 100) / 100, Math.round(rnd() * 628) / 100, 'gorge']); made++;
+    }
+  };
+  add('heart', 14); add('sun', 12); add('warrens', 6);
 })();
 for (const p of PLACES) PLACE_POS.push({ ...p, ...toWorld(p.px, p.py) });
 CAVES.forEach(([px, py, facing, kind], i) => PLACE_POS.push({ id: `cave${i}`, name: kind === 'ruin' ? 'Ruined Dungeon' : 'Cave', cave: true, ...(kind ? { [kind]: true } : {}), px, py, facing, ...toWorld(px, py) }));
