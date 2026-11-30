@@ -1,77 +1,73 @@
-// The great walled cities rise in rings, each a level higher than the one round it, like a
-// layered hill: by the walls at the bottom the Dump, then the Common Quarter, then the Noble
-// Quarter, and on top Castle Hill with the plaza, the shrine and the castle. Stone terrace walls
-// hold up each ring, and ramps climb them where the four main roads cross.
+// The great walled cities stand on two levels. The city itself is one broad level: the garden plaza
+// with the shrine in the middle, and round it, all joined by wide streets with no wall between
+// them, the Noble Quarter, then the Common Quarter, then the Dump out by the walls (the further
+// from the middle, the poorer the houses). Above it, north of the plaza, rises Castle Hill: a round
+// hill held up by a stone wall, with the castle and its gardens on top and one great ramp down to
+// the plaza.
 // Shared by the land (world-layout.mjs), the game and the server. No imports, so anything can use it.
 
-export const CITY_R = 280;           // the outer fortress wall (the Dump was made bigger 2026-11-24)
+export const CITY_R = 456;           // the outer fortress wall (the cities were made far bigger 2026-11-30)
 export const INNER_R = CITY_R - 14;  // the inner wall (the moat lies between)
 
-// The rings from the middle out: each stands `y` metres above the city's foot (its gates).
-// `r1` is where the ring's terrace wall stands; the next ring out begins TERRACE metres further.
+// Castle Hill: its middle (metres from the city's middle; x east, z south), how far out its wall
+// stands, and how high its top is above the city
+export const HILL = { x: 0, z: -230, r: 90, y: 14 };
+export const TERRACE = 4;            // how thick the hill's wall is (the ground drops inside it)
+// The quarters of the city level, by how far they reach from the city's middle
 export const TIERS = [
-  { id: 'castle', name: 'Castle Hill', r0: 0, r1: 90, y: 18 },
-  { id: 'noble', name: 'Noble Quarter', r0: 90, r1: 135, y: 12 },
-  { id: 'common', name: 'Common Quarter', r0: 135, r1: 190, y: 6 },
-  { id: 'dump', name: 'The Dump', r0: 190, r1: INNER_R, y: 0 },
+  { id: 'castle', name: 'Castle Hill' },
+  { id: 'noble', name: 'Noble Quarter', r0: 0, r1: 195 },
+  { id: 'common', name: 'Common Quarter', r0: 195, r1: 338 },
+  { id: 'dump', name: 'The Dump', r0: 338, r1: INNER_R },
 ];
-export const TOP_Y = TIERS[0].y;
-export const TERRACE = 4;            // how thick a terrace wall is (the land drops inside it)
 
 // The four main roads run straight out from the middle (angle a: x = sin a, z = cos a; 0 is south)
 export const ROAD_ANGLES = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
-export const ROAD_HALF = 4;          // half a road's width
-export const RAMP_WALL = 4;          // the stone walls either side of a ramp, this thick
-export const RAMP_IN = 10;           // a ramp starts this far inside a terrace wall (on the higher ring)
-export const RAMP_OUT = 12;          // and ends this far outside it (on the lower ring)
-// the ramps: [terrace (index into TIERS), road]; Castle Hill has none on the north road, where
-// the castle stands
-export const RAMPS = [];
-for (let k = 0; k < TIERS.length - 1; k++) for (const road of Object.keys(ROAD_ANGLES)) if (!(k === 0 && road === 'north')) RAMPS.push({ k, road, a: ROAD_ANGLES[road] });
+export const ROAD_HALF = 8;          // half a main road's width
+export const RAMP_WALL = 4;          // the stone walls either side of the ramp, this thick
+// The ramp up Castle Hill, on its south side, facing the plaza: it starts RAMP_IN metres inside the
+// hill's wall (on top) and ends RAMP_OUT metres outside it (in the city). `a` is the way it runs
+// down, from the hill's middle.
+export const RAMP_IN = 30, RAMP_OUT = 36;
+export const RAMP = { a: 0, lo: HILL.r - RAMP_IN, hi: HILL.r + TERRACE + RAMP_OUT };
+// (the ramp's foot, and its top, in metres north of the city's middle)
+export const RAMP_FOOT = -HILL.z - RAMP.hi, RAMP_TOP = -HILL.z - RAMP.lo;
 
-// the height of the rings alone at radius r (no ramps): flat on each ring, dropping across the
-// terrace walls
-export function ringY(r) {
-  for (let k = 0; k < TIERS.length - 1; k++) {
-    const b = TIERS[k].r1;
-    if (r <= b) return TIERS[k].y;
-    if (r < b + TERRACE) return TIERS[k].y + (TIERS[k + 1].y - TIERS[k].y) * ((r - b) / TERRACE);
-  }
-  return TIERS[TIERS.length - 1].y;
+// how far (dx, dz), from the city's middle, is from the hill's middle
+export const hillDist = (dx, dz) => Math.hypot(dx - HILL.x, dz - HILL.z);
+// the height of the hill alone, `d` metres from its middle (no ramp): flat on top, dropping across its wall
+export function hillY(d) {
+  if (d <= HILL.r) return HILL.y;
+  if (d < HILL.r + TERRACE) return HILL.y * (1 - (d - HILL.r) / TERRACE);
+  return 0;
 }
-// the ring a spot is on (by radius)
-export function tierAt(r) {
-  for (const t of TIERS) if (r <= t.r1 + (t === TIERS[TIERS.length - 1] ? 1e9 : TERRACE / 2)) return t;
-  return TIERS[TIERS.length - 1];
+// the quarter (dx, dz) lies in
+export function tierAt(dx, dz) {
+  if (hillDist(dx, dz) <= HILL.r + TERRACE / 2) return TIERS[0];
+  const r = Math.hypot(dx, dz);
+  return TIERS.find((t, i) => i && r <= t.r1) || TIERS[TIERS.length - 1];
 }
-// where (dx, dz) lies along road `a` and across it
+// where (dx, dz) lies along a line at angle `a` and across it
 export const alongRoad = (dx, dz, a) => ({ along: dx * Math.sin(a) + dz * Math.cos(a), lat: dx * Math.cos(a) - dz * Math.sin(a) });
-// the ramp (and how far up it, 0 at the bottom, 1 at the top) that (dx, dz) stands on, if any;
-// `wide` takes in its side walls too
+// Is (dx, dz) on the ramp? { up (0 at the foot, 1 at the top), along (metres from the hill's
+// middle), lat, y }; `wide` takes in its side walls too
 export function rampAt(dx, dz, wide = 0) {
-  for (const R of RAMPS) {
-    const { along, lat } = alongRoad(dx, dz, R.a);
-    if (Math.abs(lat) > ROAD_HALF + wide) continue;
-    const b = TIERS[R.k].r1, lo = b - RAMP_IN, hi = b + TERRACE + RAMP_OUT;
-    if (along < lo || along > hi) continue;
-    return { ramp: R, up: (hi - along) / (hi - lo), along, lat, y: TIERS[R.k + 1].y + (TIERS[R.k].y - TIERS[R.k + 1].y) * (hi - along) / (hi - lo) };
-  }
-  return null;
+  const { along, lat } = alongRoad(dx - HILL.x, dz - HILL.z, RAMP.a);
+  if (Math.abs(lat) > ROAD_HALF + wide || along < RAMP.lo || along > RAMP.hi) return null;
+  const up = (RAMP.hi - along) / (RAMP.hi - RAMP.lo);
+  return { up, along, lat, y: HILL.y * up };
 }
-// How high the ground stands at (dx, dz) from a city's middle, above the city's foot
+// How high the ground stands at (dx, dz) from a city's middle, above the city's level
 export function cityLift(dx, dz) {
-  const r = Math.hypot(dx, dz);
-  if (r > INNER_R) return 0;
+  if (Math.hypot(dx, dz) > INNER_R) return 0;
   const on = rampAt(dx, dz);
-  return on ? on.y : ringY(r);
+  return on ? on.y : hillY(hillDist(dx, dz));
 }
-// The ground as the land draws it (see world-layout.mjs). Where a ramp is built out over a lower
-// ring, the land stays down at that ring's level under it: the ramp's own road is drawn on top at
-// its exact height and its stone walls close the sides. (If the land rose with the ramp there, its
-// coarse triangles poked out past the ramp's foot as patches of grass over the street.)
+// The ground as the land draws it (see world-layout.mjs). Where the ramp is cut into the hill the
+// land goes down with it; where it is built out over the city the land stays at the city's level
+// under it: the ramp's own road is drawn on top and its stone walls close the sides.
 export function cityGround(dx, dz) {
-  const r = Math.hypot(dx, dz);
-  if (r > INNER_R) return 0;
-  const on = rampAt(dx, dz), ring = ringY(r);
-  return on ? Math.min(on.y, ring) : ring;
+  if (Math.hypot(dx, dz) > INNER_R) return 0;
+  const on = rampAt(dx, dz), hill = hillY(hillDist(dx, dz));
+  return on ? Math.min(on.y, hill) : hill;
 }

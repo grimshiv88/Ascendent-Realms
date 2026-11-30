@@ -107,7 +107,7 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'checkpoint', goal: 'Find the checkpoint in the Dump', target: P.checkpoint, near: 14,
       reach: { title: 'The checkpoint', text: 'This waystone in the Dump, by the south road, is where you rise again if you fall. The Dump is the poorest quarter: mind your coins.' } },
     { id: 'grow', child: true, goal: 'Train at your Academy and visit your parents until you turn 7', skip: () => !isChild(c), done: () => ceremonyDue(c) || !isChild(c),
-      after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow up to the shrine at the top of the city: the guards will let you through.' }) },
+      after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow to the shrine in the garden plaza at the middle of the city.' }) },
     { id: 'shrine', child: true, goal: 'Go to the shrine for your Ceremony', target: P.shrine, done: () => !isChild(c), skip: () => !isChild(c) && !c.journey?.seen?.includes('grow'),
       after: () => ({ title: `You are ${esc(aAn(CLASSES[c.cls]?.name || 'grown-up'))}!`, text: 'Your class is revealed and your childhood is over. Now the world beyond the walls is open to you.' }) },
     { id: 'wilds', goal: 'Leave the city by the south gate', target: P.wilds, near: 30, skip: () => isChild(c),

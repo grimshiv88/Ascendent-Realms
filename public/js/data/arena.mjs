@@ -2,7 +2,7 @@
 // Shared by the game (the building, the fight on screen) and the server (who may fight, the HP,
 // every blow, the championship's draw and rounds).
 //
-// The Colosseum stands in the Dump, the outer ring of the Central City by its walls, between the
+// The Colosseum stands in the Dump, the outer quarter of the Central City by its walls, between the
 // south road and the east road, so anyone may walk in and watch (no City Pass is needed down there).
 // Its sand floor is ringed by a wall; the stands rise in rows behind it, and two stairways climb the
 // outside of the great wall to the top row. Four gates lead straight in to the floor.
@@ -24,7 +24,7 @@ import { placesWithPositions } from './world-layout.mjs';
 // ---------- the building ----------
 // where it stands in the Central City: its middle this far from the city's middle, at this angle
 // (x = sin a, z = cos a; 0 is south, PI/2 east)
-export const COLOSSEUM = { city: 'central', a: Math.PI / 4, r: 229 };
+export const COLOSSEUM = { city: 'central', a: Math.PI / 4, r: 404 };
 export const FLOOR_R = 14;        // the sand floor the fights are on
 export const PODIUM_R = 15;       // the wall round the floor (its outer face)
 export const PODIUM_H = 2.6;      // how high that wall stands

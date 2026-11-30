@@ -13,13 +13,14 @@ import { mergeStill, mergeStillSteps, showDetail, freezeStill } from './merge.js
 import { buildHouse, buildTower, buildShack, paved, pavedGeometry, TOWN_TONES, LAYER_LIFT } from './houses.js';
 import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
-import { TIERS, TOP_Y, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMPS, RAMP_IN, RAMP_OUT, RAMP_WALL, ringY, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
-import { cityPlan, knightPosts, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, tierY, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
+import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
+import { cityPlan, knightPosts, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
 import { mentorsIn, mentorRank, knightTitle, RANK_LEVEL } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
+import { plazaGardens, castleGardens, hillCircle, guildTerrace, avenueTrees, dumpBleak } from './citygardens.js';
 
 export { PLAZA_R, INNER_R };
 // the look of the city's own buildings: [wall, roof, awning or banner colour]
@@ -38,7 +39,7 @@ import { JOB_OFFICE_ID, JOB_OFFICE_NAME } from '../data/jobs.mjs';
 // and south), each with a bridge over the moat that can be raised to shut the inner gate.
 export const MOAT = [INNER_R + 0.8, CITY_R - 1]; // right up to both walls: no strip of land to stand on
 export const GATE_ANGLES = [0, Math.PI]; // the gates, along the south-north street (angle as sin = x, cos = z)
-const GATE_HALF = 5; // metres either side of a gate's middle
+const GATE_HALF = ROAD_HALF; // metres either side of a gate's middle (as wide as the main roads)
 export const VILLAGE_WALL = 54; // a village's wooden wall (inside its safe zone)
 export const GUILD_NAME = 'Main Guild Hall';
 export const DARK_GUILD_NAME = 'Dark Guild Hall';
@@ -138,7 +139,7 @@ function doorKeeper() {
     add(b) { if (b.userData.door) doors.push({ hinge: b.userData.door, x: null, z: null, y: 0, open: 0, held: 0 }); },
     // where each door's middle is in the world, worked out once the buildings stand in place
     // (a door's frame never moves, and the door only when it swings: see update)
-    place(d) { d.hinge.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; }); d.hinge.updateWorldMatrix(true, false); d.hinge.localToWorld(v.set((d.hinge.userData.w || 1.3) / 2, 1, 0)); d.x = v.x; d.y = v.y; d.z = v.z; },
+    place(d) { for (const h of [d.hinge, d.hinge.userData.twin]) h?.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; }); d.hinge.updateWorldMatrix(true, false); d.hinge.localToWorld(v.set((d.hinge.userData.w || 1.3) / 2, 1, 0)); d.x = v.x; d.y = v.y; d.z = v.z; },
     // the doors near (x, z), to click or tap
     near(x, z, r) { const out = []; for (const d of doors) { if (d.x === null) this.place(d); if (Math.abs(d.x - x) < r && Math.abs(d.z - z) < r) out.push(d); } return out; },
     // doors further than `far` aren't drawn (like the window frames): each door is a piece of its
@@ -147,7 +148,7 @@ function doorKeeper() {
       for (const d of doors) {
         if (d.x === null) this.place(d);
         const show = Math.hypot(you.x - d.x, you.z - d.z) < far;
-        if (d.hinge.visible !== show) d.hinge.visible = show;
+        if (d.hinge.visible !== show) { d.hinge.visible = show; if (d.hinge.userData.twin) d.hinge.userData.twin.visible = show; }
       }
     },
     // click a door: it swings open and stays open a while (click again to shut it)
@@ -168,6 +169,8 @@ function doorKeeper() {
         if (Math.abs(want - d.open) < 0.01) d.open = want;
         d.hinge.rotation.y = d.open;
         d.hinge.updateMatrix();
+        const twin = d.hinge.userData.twin; // (a great door's other leaf)
+        if (twin) { twin.rotation.y = -d.open; twin.updateMatrix(); }
       }
     },
   };
@@ -253,19 +256,20 @@ function placeFacing(g, b, a, r, d) {
   return { x: x - Math.cos(a) * (d / 2 + 1.6), z: z - Math.sin(a) * (d / 2 + 1.6), rot: b.rotation.y, bx: x, bz: z };
 }
 
-// The gates between the rings: where a ramp climbs through a terrace wall, two stone towers stand
-// on the ramp's walls with an arch between them, the name of the ring above on it (both sides) and
-// an iron portcullis drawn up into the arch. Returns { k, tier, name, a, line } (line: how far out
-// along the road the gate stands; going in past it means going up into `tier`).
-export const GATE_AT = TERRACE + 1; // the gate's line, this far out from the higher ring's edge
+// The gate onto Castle Hill: where the ramp climbs through the hill's wall, two stone towers stand
+// on the ramp's walls with an arch between them, the hill's name on it (both sides) and an iron
+// portcullis drawn up into the arch. `group` is in the hill's own space, (hx, hz) the hill's
+// middle in the world, `y` the ramp's height at the gate. Returns { tier, name, a, line } (line:
+// how far out from the hill's middle the gate stands; going in past it means going up onto the hill).
+export const GATE_AT = TERRACE + 1; // the gate's line, this far out from the hill's edge
 const GATE_LOOK = { iron: new THREE.MeshStandardMaterial({ color: '#2e2c2a', roughness: 0.5, metalness: 0.6 }) };
-function cityGate(fixed, R, T, line, stoneMat, capMat, cx, cz, solid, base) {
+function cityGate(group, T, line, y, stoneMat, capMat, hx, hz, solid, base) {
+  const a = RAMP.a;
   const gg = new THREE.Group();
-  const y = (rampAt(Math.sin(R.a) * line, Math.cos(R.a) * line)?.y ?? ringY(line)) - TOP_Y;
-  gg.position.set(Math.sin(R.a) * line, y, Math.cos(R.a) * line);
-  gg.rotation.y = R.a;
+  gg.position.set(Math.sin(a) * line, y, Math.cos(a) * line);
+  gg.rotation.y = a;
   const add = (geo, m, x, yy, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, yy, z); o.castShadow = true; o.receiveShadow = true; gg.add(o); return o; };
-  const span = ROAD_HALF + RAMP_WALL / 2, H = 7.5;
+  const span = ROAD_HALF + RAMP_WALL / 2, H = 9;
   // the towers on the walls, with battlements
   for (const sx of [-1, 1]) {
     add(stoneBox(RAMP_WALL + 0.4, H, 3), stoneMat, sx * span, H / 2 - 1, 0);
@@ -275,7 +279,7 @@ function cityGate(fixed, R, T, line, stoneMat, capMat, cx, cz, solid, base) {
   add(new THREE.BoxGeometry(ROAD_HALF * 2, 1.6, 2.6), capMat, 0, H - 2.2, 0);
   for (let x = -ROAD_HALF + 0.4; x <= ROAD_HALF - 0.39; x += 0.8) add(new THREE.BoxGeometry(0.12, 1.0, 0.12), GATE_LOOK.iron, x, H - 3.4, 0);
   add(new THREE.BoxGeometry(ROAD_HALF * 2 - 0.4, 0.12, 0.14), GATE_LOOK.iron, 0, H - 3.85, 0);
-  // the ring's name, over the arch on both faces
+  // the hill's name, over the arch on both faces
   const tex = GATE_LOOK[T.id] ??= textTexture(T.name);
   for (const side of [1, -1]) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.2), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
@@ -283,13 +287,13 @@ function cityGate(fixed, R, T, line, stoneMat, capMat, cx, cz, solid, base) {
     sign.rotation.y = side > 0 ? 0 : Math.PI;
     gg.add(sign);
   }
-  fixed.add(gg);
+  group.add(gg);
   // solid as drawn: the towers all the way up, and the arch with the portcullis under it (high
   // over the road: you walk under it, but nobody stands or flies inside it)
-  const put = (lx, r, y0, height, dz = 0) => solid.push({ x: cx + Math.sin(R.a) * (line + dz) + Math.cos(R.a) * lx, z: cz + Math.cos(R.a) * (line + dz) - Math.sin(R.a) * lx, r, kind: 'wall', y: base + y + y0, height });
+  const put = (lx, r, y0, height, dz = 0) => solid.push({ x: hx + Math.sin(a) * (line + dz) + Math.cos(a) * lx, z: hz + Math.cos(a) * (line + dz) - Math.sin(a) * lx, r, kind: 'wall', y: base + y + y0, height });
   for (const sx of [-1, 1]) for (const dx of [-1.1, 0, 1.1]) for (const dz of [-0.4, 0.4]) put(sx * span + dx, 1.1, -1, H + 0.2, dz);
   for (let lx = -ROAD_HALF + 0.5; lx <= ROAD_HALF - 0.5; lx += 1) put(lx, 1.3, H - 3.9, 2.5);
-  return { k: R.k, tier: T.id, name: T.name, a: R.a, road: R.road, line };
+  return { tier: T.id, name: T.name, a, line };
 }
 
 // how far a city's small details (window frames, rails) are drawn: less on phones (quality.js)
@@ -323,54 +327,63 @@ export function* buildCitySteps(place, opts = {}) {
   const doors = doorKeeper();
   const pads = [];
 
-  // how high (x, z) stands above the plaza (the rings drop away from Castle Hill)
+  // how high (x, z) stands above the plaza (Castle Hill and its ramp rise over the city)
   const top = heightAt(cx, cz);
-  // (inside the inner wall exactly, ramps included: the land is drawn lower under a ramp's high end)
-  const yAt = (x, z) => (Math.hypot(x, z) < INNER_R ? cityLift(x, z) - TOP_Y : heightAt(cx + x, cz + z) - top);
-  const ringRel = (id) => tierY(id) - TOP_Y;
+  // (inside the inner wall exactly, the ramp included: the land is drawn lower under its high end)
+  const yAt = (x, z) => (Math.hypot(x, z) < INNER_R ? cityLift(x, z) : heightAt(cx + x, cz + z) - top);
   const plan = cityPlan();
   yield;
 
-  // the paved plaza on Castle Hill
+  // the paved plaza round the shrine
   const paving = paved(PLAZA_R + 6, 0, S.paving, true, 5);
   paving.position.y = 0.03;
   g.add(paving);
-  // the four main roads, from the plaza down to the inner wall, up and down the ramps on the way
-  // (the north road starts in the Noble Quarter: the castle stands at its top)
-  for (const [name, ra] of Object.entries(ROAD_ANGLES)) {
-    const from = name === 'north' ? TIERS[0].r1 + TERRACE : PLAZA_R + 4, to = INNER_R - 1;
-    const pos = [], idx = [];
-    const n = Math.ceil((to - from) / 2);
+  // a strip of street along road `ra` from `from` to `to` metres out, `half` wide either side of
+  // `lat`, lying on the ground as it is (so the north road climbs the ramp)
+  const strip = (ra, from, to, half, lat, y, layer, colour = S.street) => {
+    const pos = [], idx = [], n = Math.ceil((to - from) / 4);
     for (let i = 0; i <= n; i++) {
-      const along = from + (to - from) * (i / n);
-      for (const lat of [-ROAD_HALF, ROAD_HALF]) {
-        const x = Math.sin(ra) * along + Math.cos(ra) * lat, z = Math.cos(ra) * along - Math.sin(ra) * lat;
-        pos.push(x, yAt(Math.sin(ra) * along, Math.cos(ra) * along) + 0.03, z);
-      }
+      const along = from + (to - from) * (i / n), gy = yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+      for (const l of [lat - half, lat + half]) pos.push(Math.sin(ra) * along + Math.cos(ra) * l, gy + y, Math.cos(ra) * along - Math.sin(ra) * l);
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
-    g.add(pavedGeometry(roadGeometry(pos, idx), S.street, 3));
+    g.add(pavedGeometry(roadGeometry(pos, idx), colour, layer));
+  };
+  // the four main roads, broad avenues from the plaza to the inner wall. The north one climbs the
+  // ramp to the castle's gate; behind Castle Hill it runs on from the road round the hill's foot
+  // to the north gate. A lane either side of the ramp leads round to that road.
+  const hillEdge = HILL_ROAD.r + HILL_ROAD.w / 2;
+  for (const [name, ra] of Object.entries(ROAD_ANGLES)) {
+    if (name !== 'north') { strip(ra, PLAZA_R + 4, INNER_R - 1, ROAD_HALF, 0, 0.03, 3); continue; }
+    strip(ra, PLAZA_R + 4, -HILL.z - RAMP.lo + 10, ROAD_HALF, 0, 0.03, 3);
+    strip(ra, -HILL.z + hillEdge - 1, INNER_R - 1, ROAD_HALF, 0, 0.03, 3);
+    for (const side of [-1, 1]) strip(ra, RING_ROADS[0].r, -HILL.z - Math.sqrt(HILL_ROAD.r ** 2 - SIDE_LANE.lat ** 2) + 2, SIDE_LANE.w / 2, side * SIDE_LANE.lat, 0.02, 4);
   }
-  // the ring roads, and the Dump's dirt track. Each lies on the ground as it is, so where it
-  // crosses a ramp it dips down the ramp with it (laid flat at its ring's height, it hung in the
-  // air over the ramp's lower half, a strip of street at the waist of anyone walking down it)
-  for (const R of RING_ROADS) {
-    const n = Math.ceil((2 * Math.PI * R.r) / 1.5), pos = [], idx = [];
+  // a road in a ring `r` round (ox, oz), `w` wide, left out wherever `skip(x, z)` says
+  const ringRoad = (ox, oz, r, w, y, layer, colour, skip) => {
+    const n = Math.ceil((2 * Math.PI * r) / 3), pos = [], idx = [];
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2;
-      for (const r of [R.r - R.w / 2, R.r + R.w / 2]) { const x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, yAt(x, z) + 0.025, z); }
-      if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      for (const q of [r - w / 2, r + w / 2]) pos.push(ox + Math.sin(a) * q, y, oz + Math.cos(a) * q);
+      const am = ((i - 0.5) / n) * Math.PI * 2;
+      if (i && !skip(ox + Math.sin(am) * r, oz + Math.cos(am) * r)) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
-    const m = pavedGeometry(roadGeometry(pos, idx), R.dirt ? '#7a6a52' : S.street, 2);
-    if (R.dirt) m.material = matOf('#76664c', 1); // packed earth, no cobbles
+    return pavedGeometry(roadGeometry(pos, idx), colour, layer);
+  };
+  // the ring roads, and the Dump's dirt tracks: each stops where it meets the road round Castle Hill
+  for (const R of RING_ROADS) {
+    // (and the Dump's at the Colosseum, in the Central City)
+    const m = ringRoad(0, 0, R.r, R.w, 0.025, 2, S.street, (x, z) => hillDist(x, z) < hillEdge - 1 || (R.dirt && underColosseum(place.id, x, z, -1)));
+    if (R.dirt) m.material = matOf(DIRT, 1); // trodden mud, no cobbles
     g.add(m);
   }
+  // the road round the foot of Castle Hill, from one side of the ramp to the other
+  g.add(ringRoad(HILL.x, HILL.z, HILL_ROAD.r, HILL_ROAD.w, 0.02, 1, S.street, (x, z) => !!rampAt(x, z, RAMP_WALL + 0.5)));
 
-  // the ground of each ring: one flat, solid floor per ring at its exact level, from the foot of
-  // the terrace wall below it out to under the next wall (the land itself is sunk out of sight
-  // inside the inner wall, so its coarse slopes never poke out over the streets as grass). Where a
-  // ramp is cut down into a ring, the floor leaves a gap for it (the ramp's road and walls fill it).
-  g.add(yield* ringFloors(S, monster, ringRel));
+  // the ground: one flat, solid floor for the whole city level, lawn in the middle and darker,
+  // trodden earth out in the Dump, and another on top of Castle Hill (the land itself is sunk out
+  // of sight inside the inner wall, so its coarse slopes never poke out over the streets)
+  g.add(yield* cityFloors(S, monster));
   yield;
 
   // buildings and walls never move: they are merged into a few meshes at the end
@@ -379,136 +392,136 @@ export function* buildCitySteps(place, opts = {}) {
   const stoneMat = stoneWallMat(S.wall);
   const capMat = matOf(monster ? S.tones[0][0] : '#a8a090', 0.95);
 
-  // ---------- the terrace walls holding up each ring, and the ramps through them ----------
-  const rampBands = []; // for deckAt: the walkway on top of each terrace wall
-  const wallBase = heightAt(cx, cz); // the city's own height (Castle Hill's) in the world
-  const innerGates = []; // the gates between the rings (see cityGate)
-  for (let k = 0; k < TIERS.length - 1; k++) {
+  // ---------- the wall holding up Castle Hill, and the ramp through it ----------
+  const wallBase = top; // the city's own height in the world
+  const hx = cx + HILL.x, hz = cz + HILL.z;
+  const hillG = new THREE.Group(); // (in the hill's own space: its middle at 0, 0)
+  hillG.position.set(HILL.x, 0, HILL.z);
+  fixed.add(hillG);
+  // how high the ramp's road is, `along` metres from the hill's middle (beyond its ends: the ground there)
+  const rampY = (along) => (along > RAMP.lo && along < RAMP.hi ? HILL.y * (RAMP.hi - along) / (RAMP.hi - RAMP.lo) : hillY(along));
+  const ra = RAMP.a, b = HILL.r, up = HILL.y, face = b + TERRACE;
+  {
     yield;
-    const b = TIERS[k].r1, up = TIERS[k].y - TOP_Y, low = TIERS[k + 1].y - TOP_Y;
-    const face = b + TERRACE;
     const seg = 3;
     const n = Math.round((2 * Math.PI * face) / seg);
-    const ramps = RAMPS.filter((R) => R.k === k);
-    const gap = (a, r, w) => ramps.some((R) => { const { along, lat } = alongRoad(Math.sin(a) * r, Math.cos(a) * r, R.a); return along > 0 && Math.abs(lat) < w; });
+    const gap = (a, r, w) => { const { along, lat } = alongRoad(Math.sin(a) * r, Math.cos(a) * r, ra); return along > 0 && Math.abs(lat) < w; };
     const walkGeo = new THREE.BoxGeometry(seg * (b - 1.5) / face + 0.3, 0.3, TERRACE + 1.5); // (the same for the whole ring)
     for (let i = 0; i < n; i++) {
       if (i % 40 === 39) yield;
       const a = (i / n) * Math.PI * 2;
       if (gap(a, face, ROAD_HALF + 0.5)) continue;
-      // the face of the wall, from the lower ring up past the higher one (a parapet), and the walk on top
+      // the face of the wall, from the city up past the hill's top (a parapet), and the walk on top
       // (every other stretch a hair thicker: where neighbours overlap at the joint their faces never
       // lie in one plane, which made the joints flicker)
-      const h = up - low + 1.1;
+      const h = up + 1.1;
       const w = new THREE.Mesh(stoneBox(seg + 0.25, h + 0.6, 1.2 + (i % 2) * JOINT), stoneMat);
-      w.position.set(Math.sin(a) * (face - 0.4), low - 0.6 + (h + 0.6) / 2, Math.cos(a) * (face - 0.4));
+      w.position.set(Math.sin(a) * (face - 0.4), -0.6 + (h + 0.6) / 2, Math.cos(a) * (face - 0.4));
       w.rotation.y = a;
-      fixed.add(w);
+      hillG.add(w);
       if (!gap(a, b - 1, ROAD_HALF + 0.5)) {
         const walk = new THREE.Mesh(walkGeo, capMat);
         walk.position.set(Math.sin(a) * (b + TERRACE / 2 - 1.75), up - 0.12, Math.cos(a) * (b + TERRACE / 2 - 1.75));
         walk.rotation.y = a;
-        fixed.add(walk);
+        hillG.add(walk);
       }
-      if (i % 2 === 0) { const m = new THREE.Mesh(stoneBox(1.3, 0.6, 1.2), stoneMat); m.position.set(Math.sin(a) * (face - 0.4), up + 1.4, Math.cos(a) * (face - 0.4)); m.rotation.y = a; fixed.add(m); }
+      if (i % 2 === 0) { const m = new THREE.Mesh(stoneBox(1.3, 0.6, 1.2), stoneMat); m.position.set(Math.sin(a) * (face - 0.4), up + 1.4, Math.cos(a) * (face - 0.4)); m.rotation.y = a; hillG.add(m); }
       // solid all along, up to a little over the battlements: too high to jump over, but you can
       // fly over it. Four posts to a stretch, down the middle of the wall and as thick as it, so its
-      // face is smooth on both sides: two big ones on the outer face let you push half into the
-      // parapet from the walk on top, and jerked you back and forth along it
+      // face is smooth on both sides
       for (let q = 0; q < 4; q++) {
         const aq = a + ((q - 1.5) * seg / 4) / face;
-        if (!gap(aq, face, ROAD_HALF + RAMP_WALL + 0.5)) solid.push({ x: cx + Math.sin(aq) * (face - 0.4), z: cz + Math.cos(aq) * (face - 0.4), r: 0.6, kind: 'wall', y: wallBase + low - 1, height: up - low + 4.2 });
+        if (!gap(aq, face, ROAD_HALF + RAMP_WALL + 0.5)) solid.push({ x: hx + Math.sin(aq) * (face - 0.4), z: hz + Math.cos(aq) * (face - 0.4), r: 0.6, kind: 'wall', y: wallBase - 1, height: up + 4.2 });
       }
     }
-    rampBands.push({ r0: b - 3.5, r1: face, y: up });
-    // the ramps: a road climbing between two stone walls, cut into the higher ring and built out
-    // over the lower one
-    for (const R of ramps) {
-      const lo = b - RAMP_IN, hi = b + TERRACE + RAMP_OUT;
-      // the gate into the higher ring, where the ramp climbs through the terrace wall
-      innerGates.push(cityGate(fixed, R, TIERS[k], b + GATE_AT, stoneMat, capMat, cx, cz, solid, wallBase));
-      for (const side of [-1, 1]) {
-        const lat = side * (ROAD_HALF + RAMP_WALL / 2);
-        // where the ramp's wall passes through the terrace wall it stands as high as the terrace
-        // wall, so no notch is left open above the ramp's wall between the terrace and the gate
-        {
-          const a0 = b - 0.5, a1 = b + GATE_AT - 1.4, mid = (a0 + a1) / 2;
-          const w = new THREE.Mesh(stoneBox(RAMP_WALL, up - low + 1.7, a1 - a0), stoneMat);
-          w.position.set(Math.sin(R.a) * mid + Math.cos(R.a) * lat, (low - 0.6 + up + 1.1) / 2, Math.cos(R.a) * mid - Math.sin(R.a) * lat);
-          w.rotation.y = R.a;
-          fixed.add(w);
-        }
-        for (let along = lo, j = 0; along < hi; along += 2, j++) {
-          const mid = along + 1, rY = (rampAt(Math.sin(R.a) * mid, Math.cos(R.a) * mid)?.y ?? ringY(mid)) - TOP_Y, gY = ringY(mid) - TOP_Y;
-          const top2 = Math.max(rY, gY) + 0.9, bot = Math.min(rY, gY) - 0.6;
-          const x = Math.sin(R.a) * mid + Math.cos(R.a) * lat, z = Math.cos(R.a) * mid - Math.sin(R.a) * lat;
-          const w = new THREE.Mesh(stoneBox(RAMP_WALL + (j % 2) * JOINT, top2 - bot, 2.05), stoneMat); // overlapping blocks a hair apart in thickness (see JOINT)
-          w.position.set(x, (top2 + bot) / 2, z);
-          w.rotation.y = R.a;
-          fixed.add(w);
-        }
-        // the wall is solid right through, ends and all: a row of posts every metre along the
-        // road's edge, through the middle and along the outer edge (nobody walks into it, or
-        // sinks into it from its open end)
-        // (from its foot to well over its top: too high to jump, but nothing invisible far above
-        // it, and no dragon slips through the part built out high over the lower ring)
-        for (let along = lo + 0.5; along < hi; along += 1) {
-          let wTop = -Infinity, wBot = Infinity;
-          for (const m of [along - 1, along + 1]) {
-            const rY = rampAt(Math.sin(R.a) * m, Math.cos(R.a) * m)?.y ?? ringY(m), gY = ringY(m);
-            wTop = Math.max(wTop, rY, gY); wBot = Math.min(wBot, rY, gY);
-          }
-          for (const L of [ROAD_HALF + 0.5, ROAD_HALF + 1.6, ROAD_HALF + 2.7, ROAD_HALF + RAMP_WALL - 0.2]) {
-            solid.push({ x: cx + Math.sin(R.a) * along + Math.cos(R.a) * L * side, z: cz + Math.cos(R.a) * along - Math.sin(R.a) * L * side, r: 0.75, kind: 'wall', y: wallBase + wBot - TOP_Y - 0.6, height: wTop - wBot + 3.1 });
-          }
-        }
+    yield;
+  }
+  // the gate onto the hill, where the ramp climbs through the wall
+  const innerGates = [cityGate(hillG, TIERS[0], b + GATE_AT, rampY(b + GATE_AT), stoneMat, capMat, hx, hz, solid, wallBase)];
+  // the ramp: a road climbing between two stone walls, cut into the hill and built out over the city
+  for (const side of [-1, 1]) {
+    const lat = side * (ROAD_HALF + RAMP_WALL / 2);
+    const at = (along) => [Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat];
+    // where the ramp's wall passes through the hill's wall it stands as high as that wall, so no
+    // notch is left open above the ramp's wall between the hill and the gate
+    {
+      const a0 = b - 0.5, a1 = b + GATE_AT - 1.4, [x, z] = at((a0 + a1) / 2);
+      const w = new THREE.Mesh(stoneBox(RAMP_WALL, up + 1.7, a1 - a0), stoneMat);
+      w.position.set(x, (-0.6 + up + 1.1) / 2, z);
+      w.rotation.y = ra;
+      hillG.add(w);
+    }
+    for (let along = RAMP.lo, j = 0; along < RAMP.hi; along += 2, j++) {
+      const mid = along + 1, rY = rampY(mid), gY = hillY(mid), [x, z] = at(mid);
+      const top2 = Math.max(rY, gY) + 0.9, bot = Math.min(rY, gY) - 0.6;
+      const w = new THREE.Mesh(stoneBox(RAMP_WALL + (j % 2) * JOINT, top2 - bot, 2.05), stoneMat); // overlapping blocks a hair apart in thickness (see JOINT)
+      w.position.set(x, (top2 + bot) / 2, z);
+      w.rotation.y = ra;
+      hillG.add(w);
+    }
+    // the wall is solid right through, ends and all: a row of posts every metre along the road's
+    // edge, through the middle and along the outer edge, from its foot to well over its top (too
+    // high to jump, but nothing invisible far above it)
+    for (let along = RAMP.lo + 0.5; along < RAMP.hi; along += 1) {
+      let wTop = -Infinity, wBot = Infinity;
+      for (const m of [along - 1, along + 1]) { const rY = rampY(m), gY = hillY(m); wTop = Math.max(wTop, rY, gY); wBot = Math.min(wBot, rY, gY); }
+      for (const Lw of [ROAD_HALF + 0.5, ROAD_HALF + 1.6, ROAD_HALF + 2.7, ROAD_HALF + RAMP_WALL - 0.2]) {
+        solid.push({ x: hx + Math.sin(ra) * along + Math.cos(ra) * Lw * side, z: hz + Math.cos(ra) * along - Math.sin(ra) * Lw * side, r: 0.75, kind: 'wall', y: wallBase + wBot - 0.6, height: wTop - wBot + 3.1 });
       }
     }
   }
 
   // ---------- the buildings ----------
   // put one up: its middle at (x, z) on its ring, its door facing (fx, fz)
-  const raise = (b, x, z, fx, fz, w, d, y) => {
+  const raise = (b, x, z, fx, fz, w, d) => {
     doors.add(b);
     if (S.decor === 'reeds') stilts(b, w, d); // up on stilts above the mud
     const at = placeAt(fixed, b, x, z, fx, fz, d);
-    b.position.y += y;
     boxColliders(cx + at.bx, cz + at.bz, w, d, at.rot, solid, b.userData.height);
     fixtures(b, cx + at.bx, cz + at.bz, at.rot, b.position.y, solid, pads);
     return at;
   };
   const shopName = (id) => (id === 'guild' ? (monster ? DARK_GUILD_NAME : GUILD_NAME) : id === ESTATE_ID ? ESTATE_NAME : id === BANK_ID ? BANK_NAME : id === JOB_OFFICE_ID ? JOB_OFFICE_NAME : MARKETS[id].name);
-  // the Main Guild Hall on Castle Hill, with its bell tower
+  // the Main Guild Hall in the Common Quarter, by the south road: a great double door in the
+  // middle of its front, its bell tower behind, and a terrace of tables before it (see guildTerrace)
+  const lampSpots = []; // where the lamp posts stand: { x, z, y } (see below)
+  let guildFolk = [];
   {
-    const { x, z, w, d, h } = GUILD_SPOT, len = Math.hypot(x, z), fx = -x / len, fz = -z / len;
+    const { x, z, w, d, h, fx, fz } = GUILD_SPOT;
     const [wall0, roof0, accent] = SHOP_LOOK.guild;
     const [wall, roof] = monster ? S.tones[0] : [wall0, roof0];
-    const b = house(w, d, h, wall, roof, shopName('guild'), { style: 'guild', accent });
-    const at = raise(b, x, z, fx, fz, w, d, 0);
+    const b = house(w, d, h, wall, roof, shopName('guild'), { style: 'guild', accent, doorX: 0, doorW: 5 });
+    const at = raise(b, x, z, fx, fz, w, d);
     shops.push({ id: 'guild', name: shopName('guild'), x: cx + at.x, z: cz + at.z, building: true });
-    const tower = buildTower({ size: 3.6, height: 16, wall: monster ? S.tones[0][0] : '#d8ccb0', roof });
+    const tower = buildTower({ size: 3.6, height: 19, wall: monster ? S.tones[0][0] : '#d8ccb0', roof });
     tower.position.set(x - fx * (d / 2 - 1.5), 0, z - fz * (d / 2 - 1.5));
     fixed.add(tower);
-    solid.push({ x: cx + tower.position.x, z: cz + tower.position.z, r: 2.6, kind: 'wall', height: 16 });
+    solid.push({ x: cx + tower.position.x, z: cz + tower.position.z, r: 2.6, kind: 'wall', height: 19 });
+    guildFolk = guildTerrace({ fixed, solid, lamps: lampSpots, cx, cz, matOf, S, spot: GUILD_SPOT });
   }
   // the city's shops, the Real Estate office and the furniture shops
   plan.shops.forEach((p, i) => {
     const [wall0, roof0, accent] = SHOP_LOOK[p.id];
     const [wall, roof] = monster ? S.tones[i % S.tones.length] : [wall0, roof0];
     const b = house(p.w, p.d, p.h, wall, roof, shopName(p.id), { style: [ESTATE_ID, BANK_ID, JOB_OFFICE_ID].includes(p.id) ? 'guild' : 'shop', accent });
-    const at = raise(b, p.x, p.z, p.fx, p.fz, p.w, p.d, ringRel(p.tier));
+    const at = raise(b, p.x, p.z, p.fx, p.fz, p.w, p.d);
     shops.push({ id: p.id, name: shopName(p.id), x: cx + at.x, z: cz + at.z, building: true });
   });
   // the Academies, each with its class's roof colour; children go in to register and train
-  ACADEMIES.forEach(({ school, x, z, fx, fz, tier }, i) => {
+  ACADEMIES.forEach(({ school, x, z, fx, fz }, i) => {
     const name = SCHOOLS[school].academy;
     const wall = monster ? S.tones[(i + 3) % S.tones.length][0] : '#e4dcc8';
     const b = house(ACADEMY_W, ACADEMY_D, 6.5, wall, SCHOOLS[school].roof, name, { style: 'academy', doorX: 0 });
-    const at = raise(b, x, z, fx, fz, ACADEMY_W, ACADEMY_D, ringRel(tier));
+    const at = raise(b, x, z, fx, fz, ACADEMY_W, ACADEMY_D);
     shops.push({ id: `academy_${school}`, name, school, x: cx + at.x, z: cz + at.z, building: true });
   });
   yield;
-  const open = quarters(g, S, solid, cx, cz, plan, ringRel);
+  const open = quarters(g, S, solid, cx, cz, plan);
+  yield;
+  // the plaza's gardens, and the trees along the main roads
+  plazaGardens({ fixed, solid, cx, cz, matOf, S });
+  yield;
+  avenueTrees({ fixed, solid, lamps: lampSpots, cx, cz, matOf, S });
   yield;
 
   // the Emperors' Castle on top of Castle Hill, north of the plaza, its doors facing the middle of
@@ -522,7 +535,12 @@ export function* buildCitySteps(place, opts = {}) {
     g.add(castle.group);
     shops.push({ id: 'castle', name: "The Emperors' Castle", x: castle.door.x, z: castle.door.z, building: true });
     yield;
+    // its private gardens, round the outside of its walls
+    castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S });
+    yield;
   }
+  // (a monster city has no castle: the Elders' Circle and its great fire stand on the hill)
+  const hillFire = monster ? hillCircle({ fixed, solid, lamps: lampSpots, cx, cz, matOf, S }) : null;
 
   // the houses of the townsfolk: shacks in the Dump, town houses in the Common Quarter, manors
   // in the Noble Quarter; and the houses standing empty, for sale (a sign in front says so, or
@@ -538,11 +556,11 @@ export function* buildCitySteps(place, opts = {}) {
     const w = h.w * k, d = h.d * k, doorX = h.doorX * k;
     const hb = h.style === 'shack' ? buildShack({ w, d, seed: `${place.id}:${key}${h.i}`, doorX, size })
       : buildHouse({ w, d, floors: h.floors, wall: h.style === 'manor' && !monster ? '#ece4d4' : wall, roof, seed: `${place.id}:${key}${h.i}`, doorX, over: 0.1, style: h.style === 'manor' ? 'manor' : 'house', size });
-    const at = raise(hb, h.x, h.z, h.fx, h.fz, w, d, ringRel(h.tier));
+    const at = raise(hb, h.x, h.z, h.fx, h.fz, w, d);
     if (h.tilt) hb.rotation.y += h.tilt;
     // your family's house carries a sign high over its roof, seen across the city
     if (!key && h.i === homeAt) { const sign = homeSign(); sign.position.set(at.bx, hb.position.y + (hb.userData.height || 6) + 2.4, at.bz); g.add(sign); }
-    if (h.style === 'manor') garden(fixed, h, ringRel(h.tier), solid, cx, cz);
+    if (h.style === 'manor') garden(fixed, h, solid, cx, cz);
   };
   // (the Dump's shacks where the Colosseum stands in the Central City were cleared away for it)
   const cleared = (o) => underColosseum(place.id, o.x, o.z, (o.w ? Math.max(o.w, o.d) / 2 : 0) + 2);
@@ -553,20 +571,21 @@ export function* buildCitySteps(place, opts = {}) {
     putHome(h, 'sale');
     const out = h.d / 2 + 2.2, side = (h.doorX > 0 ? -1 : 1) * Math.max(h.w / 2 - 1.1, Math.abs(h.doorX) + 1.9); // (beside the door, never in front of it)
     const sx = h.x + h.fx * out + h.fz * side, sz = h.z + h.fz * out - h.fx * side;
-    saleSigns.set(h.id, houseSign(g, fixed, sx, ringRel(h.tier), sz, h.rot, solid, cx, cz));
+    saleSigns.set(h.id, houseSign(g, fixed, sx, 0, sz, h.rot, solid, cx, cz));
     yield;
   }
-  // the junk piled up in the Dump
-  for (const j of plan.junk) if (!cleared(j)) junkPile(fixed, j, ringRel('dump'), solid, cx, cz);
+  // the junk piled up in the Dump, and its dead trees, puddles and barrel fires
+  for (const j of plan.junk) if (!cleared(j)) junkPile(fixed, j, solid, cx, cz);
+  const fires = dumpBleak({ fixed, solid, cx, cz, matOf, S, placeId: place.id });
 
   // the Colosseum, in the Dump of the Central City between the south and east roads (see arena.mjs)
   yield;
   let colosseum = null;
   if (!monster && place.id === COLOSSEUM.city) {
     const lx = Math.sin(COLOSSEUM.a) * COLOSSEUM.r, lz = Math.cos(COLOSSEUM.a) * COLOSSEUM.r;
-    colosseum = buildColosseum({ fixed, g, lx, lz, turn: COLOSSEUM.a + Math.PI, y: ringRel('dump'), cx, cz, cityY: heightAt(cx, cz), solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races: S.guards });
+    colosseum = buildColosseum({ fixed, g, lx, lz, turn: COLOSSEUM.a + Math.PI, y: 0, cx, cz, cityY: heightAt(cx, cz), solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races: S.guards });
     shops.push({ id: 'colosseum', name: 'The Colosseum', x: colosseum.board.x, z: colosseum.board.z });
-    colosseumBoard(fixed, colosseum.board.x - cx, ringRel('dump'), colosseum.board.z - cz, colosseum.centre.x - cx, colosseum.centre.z - cz, solid, cx, cz, wallBase);
+    colosseumBoard(fixed, colosseum.board.x - cx, 0, colosseum.board.z - cz, colosseum.centre.x - cx, colosseum.centre.z - cz, solid, cx, cz, wallBase);
   }
 
   // the walls: outer fortress wall, moat, inner wall (see walls())
@@ -581,27 +600,32 @@ export function* buildCitySteps(place, opts = {}) {
   yield* mergeStillSteps(fixed, { cell: 120 }); // the city is big: coarse cells keep the draw calls down
   freezeStill(fixed);
 
-  // street lamps round the plaza: an iron post with an arm, a glass lantern under a little iron
-  // roof, glowing warm, and a real glow on the stones around it at night (see lightpool.js: only the
-  // nearest few cast light, so sixteen lamps cost no more than four)
+  // street lamps: round the plaza, along the main roads, by the Guild Hall's terrace and in the
+  // castle's gardens. Each is an iron post with an arm, a glass lantern under a little iron roof,
+  // glowing warm, and a real glow on the stones around it at night (see lightpool.js: only the
+  // nearest few cast light, so all these lamps cost no more than four)
   const lampMat = new THREE.MeshStandardMaterial({ color: S.lamp[0], emissive: S.lamp[1], emissiveIntensity: 1.6 });
   const iron = matOf('#2e2a26', 0.6, { metalness: 0.4 });
   const lampIron = new THREE.Group(); g.add(lampIron); // merged below, posts and glass alike
-  for (let i = 0; i < 16; i++) {
-    const a = ((i + 0.5) / 16) * Math.PI * 2; // between the shop doors
-    const px = Math.cos(a) * (PLAZA_R - 2), pz = Math.sin(a) * (PLAZA_R - 2);
-    const post = new THREE.Group(); post.position.set(px, 0, pz); post.rotation.y = Math.atan2(-px, -pz); lampIron.add(post);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.4, 8), iron); pole.position.y = 1.7; post.add(pole);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 8), iron); base.position.y = 0.15; post.add(base);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.6), iron); arm.position.set(0, 3.3, 0.28); post.add(arm);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.26, 4), iron); roof.position.set(0, 3.12, 0.55); roof.rotation.y = Math.PI / 4; post.add(roof);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.34), iron); cap.position.set(0, 2.42, 0.55); post.add(cap);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.3), lampMat);
-    glass.position.set(px + Math.sin(post.rotation.y) * 0.55, 2.72, pz + Math.cos(post.rotation.y) * 0.55);
+  const LAMP = { pole: new THREE.CylinderGeometry(0.08, 0.12, 3.4, 8), base: new THREE.CylinderGeometry(0.2, 0.24, 0.3, 8), arm: new THREE.BoxGeometry(0.06, 0.06, 0.6),
+    roof: new THREE.ConeGeometry(0.34, 0.26, 4), cap: new THREE.BoxGeometry(0.34, 0.05, 0.34), glass: new THREE.BoxGeometry(0.3, 0.6, 0.3) };
+  for (let i = 0; i < 16; i++) { const a = ((i + 0.5) / 16) * Math.PI * 2; lampSpots.push({ x: Math.cos(a) * (PLAZA_R - 2), z: Math.sin(a) * (PLAZA_R - 2), y: 0, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }); }
+  for (const { x: px, z: pz, y, face = 0 } of lampSpots) {
+    const post = new THREE.Group(); post.position.set(px, y, pz); post.rotation.y = face; lampIron.add(post);
+    const pole = new THREE.Mesh(LAMP.pole, iron); pole.position.y = 1.7; post.add(pole);
+    const base = new THREE.Mesh(LAMP.base, iron); base.position.y = 0.15; post.add(base);
+    const arm = new THREE.Mesh(LAMP.arm, iron); arm.position.set(0, 3.3, 0.28); post.add(arm);
+    const roof = new THREE.Mesh(LAMP.roof, iron); roof.position.set(0, 3.12, 0.55); roof.rotation.y = Math.PI / 4; post.add(roof);
+    const cap = new THREE.Mesh(LAMP.cap, iron); cap.position.set(0, 2.42, 0.55); post.add(cap);
+    const glass = new THREE.Mesh(LAMP.glass, lampMat);
+    glass.position.set(px + Math.sin(face) * 0.55, y + 2.72, pz + Math.cos(face) * 0.55);
     lampIron.add(glass);
-    const glow = new GlowLight(S.lamp[1], 6, 11, 1.6); glow.position.set(glass.position.x, 2.6, glass.position.z); g.add(glow);
+    const glow = new GlowLight(S.lamp[1], 6, 11, 1.6); glow.position.set(glass.position.x, y + 2.6, glass.position.z); g.add(glow);
     solid.push({ x: cx + px, z: cz + pz, r: 0.18, kind: 'wall', height: 3.4 });
   }
+  // (and the Dump's barrel fires: a low, red glow)
+  for (const f of fires) { const glow = new GlowLight('#ff5a1a', 4, 8, 1.6); glow.position.set(f.x, 1.3, f.z); g.add(glow); }
+  if (hillFire) { const glow = new GlowLight('#ff6a20', 9, 22, 1.6); glow.position.set(hillFire.x, hillFire.y + 2.4, hillFire.z); g.add(glow); }
   yield* mergeStillSteps(lampIron);
 
   // two guards at each gate, in plate with spears, who check everyone's ID on the way in
@@ -624,14 +648,14 @@ export function* buildCitySteps(place, opts = {}) {
       solid.push({ x: cx + x, z: cz + z, r: 0.6, kind: 'wall', y: heightAt(cx + x, cz + z), height: 2 });
     }
   }
-  // two guards at each gate between the rings, on the higher side, who read your City Pass on the
+  // two guards at the gate onto Castle Hill, on the higher side, who read your City Pass on the
   // way in (see data/citypass.mjs); they stand at the road's edges and leave the middle open
   innerGates.forEach((G, n) => {
     for (const side of [-1, 1]) {
       const race = guardRaces[(n * 2 + (side > 0 ? 1 : 0) + 1) % guardRaces.length];
       const body = lazyGuard(race, guardGear);
       const along = G.line - 1.6, lat = side * (ROAD_HALF - 0.7);
-      const x = Math.sin(G.a) * along + Math.cos(G.a) * lat, z = Math.cos(G.a) * along - Math.sin(G.a) * lat;
+      const x = HILL.x + Math.sin(G.a) * along + Math.cos(G.a) * lat, z = HILL.z + Math.cos(G.a) * along - Math.sin(G.a) * lat;
       body.position.set(x, yAt(x, z), z);
       body.rotation.y = G.a; // facing out, down the ramp, towards those coming up
       g.add(body);
@@ -713,7 +737,7 @@ export function* buildCitySteps(place, opts = {}) {
           for (let k = 0; k < 6; k++) {
             const a = rnd2() * Math.PI * 2, r = w.range * Math.sqrt(rnd2());
             const nx = w.hx + Math.cos(a) * r, nz = w.hz + Math.sin(a) * r, nd = Math.hypot(nx, nz);
-            // (and on the same ring: never over a terrace wall, never into the shrine)
+            // (and on the same level: never up Castle Hill, never into the shrine)
             if (nd > 11 && Math.abs(yAt(nx, nz) - w.hy) < 0.3) { w.tx = nx; w.tz = nz; break; }
           }
         } else {
@@ -760,6 +784,8 @@ export function* buildCitySteps(place, opts = {}) {
     const a = (i / 6) * Math.PI * 2 + 0.3, r = PLAZA_R - 7;
     addNpc(S.guards[i % S.guards.length], Math.cos(a) * r, Math.sin(a) * r, Math.atan2(Math.cos(a), Math.sin(a)), { kind, title, name: townName(side, rnd) });
   });
+  // folk about the tables in front of the Guild Hall
+  guildFolk.forEach(([x, z], i) => addNpc(S.guards[(i * 2 + 1) % S.guards.length], x, z, GUILD_SPOT.rot + Math.PI, { kind: 'shopper', name: townName(side, rnd), range: 3 }));
 
   // ---------- the markets: stalls along the main roads, each with its seller, and shoppers ----------
   const STALL_LOOK = {
@@ -778,8 +804,7 @@ export function* buildCitySteps(place, opts = {}) {
   plan.stalls.forEach((st, i) => {
     const [colors, goods] = STALL_LOOK[st.id] || STALL_LOOK.stall_greens;
     const { group: sg, solid: parts } = marketStall(MARKETS[st.id].name, colors, goods);
-    const y = ringRel(st.tier);
-    sg.position.set(st.x, y, st.z); sg.rotation.y = st.rot;
+    sg.position.set(st.x, 0, st.z); sg.rotation.y = st.rot;
     market.add(sg);
     const c = Math.cos(st.rot), sn = Math.sin(st.rot);
     const local = (lx, lz) => ({ x: st.x + lx * c + lz * sn, z: st.z - lx * sn + lz * c });
@@ -794,11 +819,11 @@ export function* buildCitySteps(place, opts = {}) {
   });
   // a sign at each end of Market Street, where it meets the south road
   {
-    const r = plan.marketStreet.r + plan.marketStreet.w / 2 + 1.2, y = ringRel('common');
+    const r = plan.marketStreet.r + plan.marketStreet.w / 2 + 1.2;
     const postMat = matOf('#5a3e26', 1);
     for (const dir of [-1, 1]) {
       const a = dir * (11.5 / r);
-      const at = new THREE.Group(); at.position.set(Math.sin(a) * r, y, Math.cos(a) * r); at.rotation.y = a + Math.PI / 2; market.add(at);
+      const at = new THREE.Group(); at.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); at.rotation.y = a + Math.PI / 2; market.add(at);
       for (const x of [-1.25, 1.25]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.4, 0.14), postMat); p.position.set(x, 1.7, 0); at.add(p); }
       const bar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.16), postMat); bar.position.set(0, 3.42, 0); at.add(bar);
       const board = twoFacedSign('Market Street', 2.4, 0.55); board.position.set(0, 3.0, 0); at.add(board);
@@ -810,11 +835,10 @@ export function* buildCitySteps(place, opts = {}) {
   const ballMats = ['#c8402a', '#3a6ab0', '#d8b030'].map((col) => matOf(col, 0.6));
   plan.yards.forEach((Y) => {
     if (cleared(Y)) return;
-    const y = ringRel(Y.tier);
     const patch = new THREE.Mesh(new THREE.CircleGeometry(3.2, 16), dirtMat);
-    patch.rotation.x = -Math.PI / 2; patch.position.set(Y.x, y + 0.03, Y.z); market.add(patch);
+    patch.rotation.x = -Math.PI / 2; patch.position.set(Y.x, 0.03, Y.z); market.add(patch);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), ballMats[Y.seed % 3]);
-    ball.position.set(Y.x + 0.8, y + 0.16, Y.z - 0.5); ball.castShadow = true; market.add(ball);
+    ball.position.set(Y.x + 0.8, 0.16, Y.z - 0.5); ball.castShadow = true; market.add(ball);
     for (let k = 0; k < Y.kids; k++) {
       const a = (k / Y.kids) * Math.PI * 2 + Y.seed;
       const x = Y.x + Math.cos(a) * 1.8, z = Y.z + Math.sin(a) * 1.8;
@@ -824,11 +848,10 @@ export function* buildCitySteps(place, opts = {}) {
   const blanketMats = ['#6a5a48', '#7a4a3a', '#5a5a4a', '#8a7a5a'].map((col) => matOf(col, 1));
   plan.idlers.forEach((I) => {
     if (cleared(I)) return;
-    const y = ringRel(I.tier);
     const race = S.guards[(I.seed * 7 + 3) % S.guards.length];
     const H = bodyHeight(race, 'humanoid');
     const face = I.a + Math.PI / 2 + (I.seed % 2 ? 0.4 : -0.4);
-    const at = new THREE.Group(); at.position.set(I.x, y, I.z); at.rotation.y = face; g.add(at);
+    const at = new THREE.Group(); at.position.set(I.x, 0, I.z); at.rotation.y = face; g.add(at);
     const blanket = new THREE.Mesh(new THREE.PlaneGeometry(I.pose === 'lying' ? 1.1 : 1.2, I.pose === 'lying' ? H + 0.3 : 1.2), blanketMats[I.seed % 4]);
     blanket.rotation.x = -Math.PI / 2; blanket.position.set(0, 0.03, I.pose === 'lying' ? -H / 2 : 0.2); at.add(blanket);
     // built only when you come near (like all townsfolk)
@@ -853,8 +876,8 @@ export function* buildCitySteps(place, opts = {}) {
   yield* mergeStillSteps(market, { cell: 120 });
   // ---------- the checkpoint: the waystone in the Dump where you rise again after a death ----------
   {
-    const C = plan.checkpoint, y = ringRel(C.tier);
-    const cp = new THREE.Group(); cp.position.set(C.x, y, C.z); g.add(cp);
+    const C = plan.checkpoint;
+    const cp = new THREE.Group(); cp.position.set(C.x, 0, C.z); g.add(cp);
     const stoneM = matOf('#8a857a', 0.9), runeM = new THREE.MeshStandardMaterial({ color: '#f5c84c', emissive: '#f5a81c', emissiveIntensity: 1.6, roughness: 0.3 });
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 0.3, 16), stoneM); base.position.y = 0.15; cp.add(base);
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.6, 0.5), stoneM); pillar.position.y = 1.6; cp.add(pillar);
@@ -892,13 +915,13 @@ export function* buildCitySteps(place, opts = {}) {
     if (top !== undefined) return top;
     const pad = padAt(pads, x, z);
     if (pad !== undefined) return cityY + pad;
-    // the walk along the top of a terrace wall, and the ramps (exact, not as the land is drawn)
-    const dx = x - cx, dz = z - cz, r = Math.hypot(dx, dz);
-    if (r > INNER_R) return undefined;
+    // the ramp, and the walk along the top of Castle Hill's wall (exact, not as the land is drawn)
+    const dx = x - cx, dz = z - cz;
+    if (Math.hypot(dx, dz) > INNER_R) return undefined;
     const on = rampAt(dx, dz);
-    if (on) return cityY + on.y - TOP_Y;
-    for (const B of rampBands) if (r > B.r0 && r < B.r1 && !rampAt(dx, dz, RAMP_WALL)) return cityY + B.y;
-    return undefined;
+    if (on) return cityY + on.y;
+    const hd = hillDist(dx, dz);
+    return hd > HILL.r - 3.5 && hd < HILL.r + TERRACE && !rampAt(dx, dz, RAMP_WALL) ? cityY + HILL.y : undefined;
   };
   // in the moat's water (and not on a bridge)
   const inMoat = (x, z) => { const d = Math.hypot(x - cx, z - cz); return d > MOAT[0] && d < MOAT[1] && deckAt(x, z) === undefined; };
@@ -913,7 +936,7 @@ export function* buildCitySteps(place, opts = {}) {
   // ---------- the knights who teach secret techniques (data/mentors.mjs) ----------
   // High-rank soldiers of the city in its guard's armour, the highest rank first. In the Central
   // City they stand guard in the forecourt of the Emperors' Castle (knightPosts); in a monster city,
-  // which has no castle, in a row across the north of the plaza on Castle Hill, facing the shrine.
+  // which has no castle, in a row across the north of the shrine plaza, facing the shrine.
   const RANK_ORDER = Object.keys(RANK_LEVEL);
   const knights = mentorsIn(place.id).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
   const posts = monster ? knights.map((m, i) => ({ x: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 4.5, z: -20, face: 0 })) : knightPosts(knights.length);
@@ -929,10 +952,11 @@ export function* buildCitySteps(place, opts = {}) {
   return { group: g, update, gather, shops, solid, gates, innerGates, npcs, hideNpc, setRaised, deckAt, inMoat, rescue, setOwners, doors, colosseum, centre: { x: cx, z: cz }, checkpoint: { x: cx + plan.checkpoint.x + plan.checkpoint.fx * 3.4, z: cz + plan.checkpoint.z + plan.checkpoint.fz * 3.4 } };
 }
 
-// The rings' floors (see buildCity): grassy lawns on Castle Hill, in the Noble and the Common
-// Quarter, packed earth in the Dump. Built as one polar grid per ring, about 1.5 m a cell round,
-// with the cells over a ramp cut left out.
-const FLOOR_LOOK = { castle: '#5f7d38', noble: '#5a7a34', common: '#667a3c', dump: '#6e5e46' };
+// The city's ground (see buildCitySteps): one floor for the whole city level, a polar grid coloured
+// by quarter (lawn round the plaza and in the Noble and Common Quarters, dark trodden earth in the
+// Dump, each blending into the next), and one on top of Castle Hill with the ramp cut out of it.
+const DIRT = '#544a3c';
+const FLOOR_LOOK = { castle: '#5f7d38', noble: '#5a7a34', common: '#667a3c', dump: '#5e5444' };
 let floorTex = null;
 function floorTexture() {
   if (floorTex) return floorTex;
@@ -948,70 +972,67 @@ function floorTexture() {
   floorTex.colorSpace = THREE.SRGBColorSpace;
   return floorTex;
 }
-function* ringFloors(S, monster, ringRel) {
+let floorMat = null;
+function* cityFloors(S, monster) {
   const group = new THREE.Group();
-  const cut = (k, x, z) => RAMPS.some((R) => {
-    if (R.k !== k) return false;
-    const { along, lat } = alongRoad(x, z, R.a), b = TIERS[k].r1;
-    return Math.abs(lat) < ROAD_HALF + RAMP_WALL / 2 && along > b - RAMP_IN - 0.5 && along < b + TERRACE + 1;
-  });
-  for (const [k, T] of TIERS.entries()) {
-    yield;
-    const r0 = k === 0 ? 0.5 : TIERS[k - 1].r1 + TERRACE - 0.8;
-    const r1 = k === TIERS.length - 1 ? INNER_R + 0.6 : T.r1 + TERRACE - 0.6;
-    // rows: every 2 m near the terrace (where the ramps cut in), wider apart elsewhere
-    const rows = [r0];
-    const fine = k < TIERS.length - 1 ? T.r1 - RAMP_IN - 1 : Infinity;
-    while (rows[rows.length - 1] < r1 - 0.01) { const last = rows[rows.length - 1]; rows.push(Math.min(r1, last + (last >= fine - 0.01 ? 2 : Math.max(4, Math.min(12, fine - last))))); }
-    const n = Math.ceil((2 * Math.PI * r1) / 1.5);
-    const pos = [], uv = [], idx = [];
-    const y = ringRel(T.id);
-    for (const r of rows) for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, x = Math.sin(a) * r, z = Math.cos(a) * r; pos.push(x, y, z); uv.push(x / 6, z / 6); }
+  floorMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, map: floorTexture(), roughness: 1 });
+  // a floor of rings of `n` points at the radii `rows` round (ox, oz), `y` high; `colour(r)` paints
+  // it and `cut(x, z)` leaves a cell out
+  const floor = (ox, oz, y, rows, n, colour, cut) => {
+    const pos = [], uv = [], col = [], idx = [];
+    for (const r of rows) {
+      const c = colour(r);
+      for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, x = ox + Math.sin(a) * r, z = oz + Math.cos(a) * r; pos.push(x, y, z); uv.push(x / 6, z / 6); col.push(c.r, c.g, c.b); }
+    }
     for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) {
       const am = ((i + 0.5) / n) * Math.PI * 2, rm = (rows[j] + rows[j + 1]) / 2;
-      if (cut(k, Math.sin(am) * rm, Math.cos(am) * rm)) continue;
+      if (cut(ox + Math.sin(am) * rm, oz + Math.cos(am) * rm, rows[j + 1] - rows[j])) continue;
       const a = j * (n + 1) + i, b2 = a + 1, c = a + n + 1, d = c + 1;
-      idx.push(a, b2, c, b2, d, c);
-    }
-    // The cells are cut a little short of where each ramp begins (the road dips there), which left a
-    // hole in the grass beside the end of each ramp wall, the sunk land showing through it as a
-    // patch of brighter grass. A strip of floor fills it each side of the road, out under the wall.
-    for (const R of RAMPS) {
-      if (R.k !== k) continue;
-      const lo = T.r1 - RAMP_IN;
-      for (const side of [-1, 1]) {
-        const v = pos.length / 3;
-        for (const along of [lo - 2, lo + 0.5]) for (const lat of [ROAD_HALF, ROAD_HALF + RAMP_WALL]) {
-          const x = Math.sin(R.a) * along + Math.cos(R.a) * lat * side, z = Math.cos(R.a) * along - Math.sin(R.a) * lat * side;
-          pos.push(x, y, z); uv.push(x / 6, z / 6);
-        }
-        // (wound like the rows: the angle grows with the lateral offset, the radius with along)
-        if (side > 0) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); else idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
-      }
+      idx.push(a, c, b2, b2, c, d);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    if (geo.attributes.normal.getY(0) < 0) { for (let q = 0; q < idx.length; q += 3) [idx[q + 1], idx[q + 2]] = [idx[q + 2], idx[q + 1]]; geo.setIndex(idx); geo.computeVertexNormals(); }
-    const color = monster && T.id !== 'dump' ? (S.ground || FLOOR_LOOK[T.id]) : FLOOR_LOOK[T.id];
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, map: floorTexture(), roughness: 1 }));
+    const m = new THREE.Mesh(geo, floorMat);
     m.receiveShadow = true;
     group.add(m);
-  }
+  };
+  // the city level: a row every 6 m, the colour of the quarter it lies in (blended over the 12 m
+  // either side of where two quarters meet); nothing under the middle of Castle Hill
+  const look = (id) => new THREE.Color(monster && id !== 'dump' ? (S.ground || FLOOR_LOOK[id]) : FLOOR_LOOK[id]);
+  const edges = TIERS.slice(1).map((T) => [T.r1, look(T.id)]);
+  const colour = (r) => {
+    const k = edges.findIndex(([r1]) => r < r1 + 12);
+    if (k < 0 || k === edges.length - 1) return edges[edges.length - 1][1];
+    return edges[k][1].clone().lerp(edges[k + 1][1], Math.min(1, Math.max(0, (r - edges[k][0] + 12) / 24)));
+  };
+  const rows = [0.5];
+  while (rows[rows.length - 1] < INNER_R + 0.6) rows.push(Math.min(INNER_R + 0.6, rows[rows.length - 1] + 6));
+  floor(0, 0, 0, rows, 360, colour, (x, z, step) => hillDist(x, z) < HILL.r - step - 6);
+  yield;
+  // Castle Hill's top: rows every 2 m out where the ramp cuts in, wider apart in the middle
+  const top = [0.5], edge = HILL.r + TERRACE - 0.6, fine = HILL.r - RAMP_IN - 1;
+  while (top[top.length - 1] < edge - 0.01) { const last = top[top.length - 1]; top.push(Math.min(edge, last + (last >= fine - 0.01 ? 2 : Math.max(4, Math.min(12, fine - last))))); }
+  const lawn = look('castle');
+  floor(HILL.x, HILL.z, HILL.y, top, Math.ceil((2 * Math.PI * edge) / 1.5), () => lawn, (x, z) => {
+    const { along, lat } = alongRoad(x - HILL.x, z - HILL.z, RAMP.a);
+    return Math.abs(lat) < ROAD_HALF + RAMP_WALL / 2 && along > RAMP.lo - 0.5;
+  });
   return group;
 }
 
 // The open ground of the Common Quarter: the lots kept for Businessmen's shops on the market
 // street, and the children's playground by the west road (see data/citylayout.mjs). Each is laid
 // out in its own space, turned to face the ring road.
-function quarters(g, S, solid, cx, cz, plan, ringRel) {
+function quarters(g, S, solid, cx, cz, plan) {
   const wood = matOf('#7a5a3a', 0.9), dark = matOf('#4a3424', 0.9), sand = matOf('#cdb88a', 1), rope = matOf('#c8b48a', 0.9);
   // a spot in its own space (x along the street, z out towards it), turned onto the ring
   const space = (p) => {
     const sg = new THREE.Group();
-    sg.position.set(p.x, ringRel(p.tier), p.z);
+    sg.position.set(p.x, 0, p.z);
     sg.rotation.y = Math.atan2(Math.sin(p.a), Math.cos(p.a));
     g.add(sg);
     const c = Math.cos(sg.rotation.y), sn = Math.sin(sg.rotation.y);
@@ -1071,10 +1092,10 @@ function quarters(g, S, solid, cx, cz, plan, ringRel) {
 }
 
 // A manor's garden: a low hedge round its sides and back, with trimmed trees at the front corners
-function garden(fixed, h, y, solid, cx, cz) {
+function garden(fixed, h, solid, cx, cz) {
   const hedge = matOf('#3e6a32', 1), trunk = matOf('#5a4030', 0.9), leaf = matOf('#4a7a3a', 1);
   const g = new THREE.Group();
-  g.position.set(h.x, y, h.z);
+  g.position.set(h.x, 0, h.z);
   g.rotation.y = h.rot;
   fixed.add(g);
   const W = h.w + 5, D = h.d + 5, c = Math.cos(h.rot), s = Math.sin(h.rot);
@@ -1148,11 +1169,11 @@ function houseSign(g, fixed, x, y, z, rot, solid, cx, cz) {
 }
 
 // A pile of junk in the Dump: broken crates, an old barrel, planks, a cart wheel
-function junkPile(fixed, j, y, solid, cx, cz) {
+function junkPile(fixed, j, solid, cx, cz) {
   const R = seeded(`junk${j.seed}`);
   const woods = ['#6a5038', '#5a4430', '#7a5c3e'].map((c) => matOf(c, 1)), rust = matOf('#7a4a2a', 0.8);
   const g = new THREE.Group();
-  g.position.set(j.x, y, j.z);
+  g.position.set(j.x, 0, j.z);
   g.rotation.y = R() * 6;
   fixed.add(g);
   const k = j.size;

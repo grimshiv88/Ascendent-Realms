@@ -4,6 +4,7 @@
 import { REGIONS, PLACES, toWorld, sample, heightAt, PLOT, addFixedFlats, isFixedPlot, cityFloorAt } from './world-layout.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { CITY_R } from './citylevels.mjs';
+import { PORTAL_CLEAR } from './citylayout.mjs';
 import { mayEnterCastle } from './interiors.mjs';
 
 // how close you need to stand to use one (metres)
@@ -47,11 +48,11 @@ export function allPortals() {
     if (g && !list.some((p) => Math.hypot(p.x - g.x, p.z - g.z) < 2500)) list.push({ id: `portal${list.length}`, name, region, ...g });
   };
   // one beside every named place (a little off to the side, so it never sits on the spawn)
-  // (a village's stands just outside its wooden wall; a city's in its Civic Quarter, north-east)
+  // (a village's stands just outside its wooden wall; a city's on its Castle Hill)
   // (the Central City's, on Castle Hill beside the castle, is the castle's private portal: see
   // mayUsePrivate below; the city's public one stands outside its south gate, added last)
   for (const p of PLACES) {
-    const w = toWorld(p.px, p.py); const [ox, oz] = p.village ? [76, 0] : p.city ? [56, -52] : HOME_PORTAL;
+    const w = toWorld(p.px, p.py); const [ox, oz] = p.village ? [76, 0] : p.city ? [PORTAL_CLEAR.x, PORTAL_CLEAR.z] : HOME_PORTAL;
     if (p.spawn) {
       const g = { x: Math.round(w.x + ox), z: Math.round(w.z + oz) }; // the city's ground is levelled
       list.push({ id: `portal${list.length}`, name: `${p.name} Castle Portal`, region: p.region, ...g, private: true });

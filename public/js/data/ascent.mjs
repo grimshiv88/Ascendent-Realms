@@ -16,12 +16,12 @@
 // the Lobby.
 //
 // The highest floor each climber has cleared goes on the Climbers' Board for the whole realm.
-import { placesWithPositions, addClearing, addSafeZone, DEPTHS_X } from './world-layout.mjs';
+import { placesWithPositions, addClearing, addSafeZone, DEPTHS_X, CITY_R } from './world-layout.mjs';
 
 export const ASCENT_NAME = 'Tower of Ascent';
 // where it stands: this far from the Central City's middle, at this angle (x = sin a, z = cos a;
 // 0 is south): out on open ground north-west of the walls, between the north and west roads
-export const ASCENT = { city: 'central', a: (225 * Math.PI) / 180, r: 480 };
+export const ASCENT = { city: 'central', a: (225 * Math.PI) / 180, r: CITY_R + 200 };
 export const HALL_R = 26;      // the Lobby's floor, from the middle to the foot of its wall
 export const WALL_T = 2.5;     // how thick the tower's wall is
 export const TOWER_R = HALL_R + WALL_T; // the tower's outside at its foot

@@ -25,8 +25,8 @@ export const BIRTH_CITIES = ['central', 'emberfall', 'ashgrave', 'lumenhollow', 
 export const KIDS_PER_HOUSE = 4;
 
 // ---------- the plan of a city (the same in the game and on the server) ----------
-// Every walled city rises in rings: the Dump by the walls, the Common Quarter, the Noble Quarter and
-// Castle Hill on top (see citylevels.mjs and citylayout.mjs for the whole plan).
+// A walled city is one level of joined quarters (Noble by the middle, then Common, then the Dump by
+// the walls) with Castle Hill above it (see citylevels.mjs and citylayout.mjs for the whole plan).
 export { CASTLE_SPOT, ACADEMY_W, ACADEMY_D } from './citylayout.mjs';
 // The family houses (shacks, town houses and manors). Each: { i, x, z, rot (facing), fx, fz (the
 // way the door faces), w (its front), d, floors, doorX (the door's place along the front), door:

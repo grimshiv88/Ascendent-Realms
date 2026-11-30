@@ -601,7 +601,7 @@ export function sample(x, z, out = {}, withLakes = true) {
     if (d > 0) { h -= d; forest = 0; }
   }
 
-  // the walled cities rise in rings to the castle on top (see citylevels.mjs)
+  // the walled cities are level, but for Castle Hill (see citylevels.mjs)
   for (const c of CITY_FLATS) {
     const dx = x - c.x, dz = z - c.z;
     if (dx * dx + dz * dz < INNER_R * INNER_R) { h = c.flat + cityGround(dx, dz); forest = 0; break; }
@@ -1115,7 +1115,7 @@ for (const [, px, py] of WILD_SITES) { const w = toWorld(px, py); gridAdd(siteGr
 for (const [x, z] of [[-218100, -42320], [-237620, 36720]]) gridAdd(siteGrid, x, z, 425, { x, z, r: 280 });
 
 // Level the ground under the cities for good (it also keeps trees and rocks out); inside the inner
-// wall the rings rise from there (CITY_FLATS)
+// wall Castle Hill rises from there (CITY_FLATS)
 for (const city of PLACES.filter((p) => p.city)) {
   const { x, z } = toWorld(city.px, city.py);
   const flat = Math.round(heightAt(x, z) * 10) / 10;

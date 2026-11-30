@@ -5,8 +5,8 @@
 import { CITY_R, placesWithPositions } from '../data/world-layout.mjs';
 import { MARKETS } from '../data/items.mjs';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS } from '../data/birth.mjs';
-import { TIERS, TERRACE, ROAD_ANGLES, ROAD_HALF } from '../data/citylevels.mjs';
-import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, CASTLE_PLAN } from '../data/citylayout.mjs';
+import { TIERS, TERRACE, ROAD_ANGLES, ROAD_HALF, HILL, RAMP, RAMP_WALL } from '../data/citylevels.mjs';
+import { cityPlan, PLAZA_R, GARDEN_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, CASTLE_PLAN, CASTLE_GARDEN } from '../data/citylayout.mjs';
 import { BANK_NAME } from '../data/economy.mjs';
 import { JOB_OFFICE_ID, JOB_OFFICE_NAME } from '../data/jobs.mjs';
 import { INNER_R, MOAT, GATE_ANGLES, GUILD_NAME, DARK_GUILD_NAME, ESTATE_NAME } from './city.js';
@@ -65,7 +65,7 @@ export function familyMark(ctx, x, y, s = 9) {
 
 // the rings' names, drawn on the ring (at an angle clear of the roads)
 const RING_LABEL_A = Math.PI * 0.75;
-const RING_GROUND = { castle: '#7f9a56', noble: '#7a9450', common: '#6f8f4a', dump: '#7a7458' };
+const RING_GROUND = { castle: '#7f9a56', noble: '#7a9450', common: '#6f8f4a', dump: '#6a6048' };
 
 // place: the city (its x, z are the middle); at(x, z): world metres to canvas pixels; k: canvas
 // pixels per metre; alpha: how strongly to draw it (it fades in as you zoom); labels: with names
@@ -104,23 +104,28 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
   circle(CITY_R, '#8f8676');
   circle(MOAT[1], '#3a6a9a');
   circle(MOAT[0], '#8f8676');
-  // the rings, from the Dump up to Castle Hill, each ringed by its terrace wall
-  for (let i = TIERS.length - 1; i >= 0; i--) {
-    const T = TIERS[i];
-    circle(i === TIERS.length - 1 ? INNER_R : T.r1 + TERRACE, '#9a9282');
-    circle(i === TIERS.length - 1 ? INNER_R : T.r1, RING_GROUND[T.id]);
-  }
+  // the quarters, from the Dump in to the Noble Quarter (one level, no wall between them)
+  for (let i = TIERS.length - 1; i >= 1; i--) circle(i === TIERS.length - 1 ? INNER_R : TIERS[i].r1, RING_GROUND[TIERS[i].id]);
   // the bridges over the moat at the two gates
-  for (const a of GATE_ANGLES) rect(Math.sin(a) * (INNER_R + CITY_R) / 2, Math.cos(a) * (INNER_R + CITY_R) / 2, 8, CITY_R - INNER_R + 2, a, '#a39a88');
-  // the plaza, the ring roads and the four main roads
+  for (const a of GATE_ANGLES) rect(Math.sin(a) * (INNER_R + CITY_R) / 2, Math.cos(a) * (INNER_R + CITY_R) / 2, ROAD_HALF * 2, CITY_R - INNER_R + 2, a, '#a39a88');
+  // the ring roads and the four main roads
   const street = '#b8b0a0';
-  const ringRoad = (r, w, colour) => { const [x, y] = P(0, 0); ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2); ctx.strokeStyle = colour; ctx.lineWidth = Math.max(1, w * k); ctx.stroke(); };
-  for (const R of RING_ROADS) ringRoad(R.r, R.w, R.dirt ? '#9a8a6a' : street);
-  circle(PLAZA_R + 6, '#c8c0ae');
+  const ringRoad = (ox, oz, r, w, colour) => { const [x, y] = P(ox, oz); ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2); ctx.strokeStyle = colour; ctx.lineWidth = Math.max(1, w * k); ctx.stroke(); };
+  for (const R of RING_ROADS) ringRoad(0, 0, R.r, R.w, R.dirt ? '#8a7a5e' : street);
   for (const [name, a] of Object.entries(ROAD_ANGLES)) {
-    const from = name === 'north' ? TIERS[0].r1 : PLAZA_R, mid = (from + INNER_R) / 2;
-    rect(Math.sin(a) * mid, Math.cos(a) * mid, ROAD_HALF * 2, INNER_R - from, a, street);
+    const mid = (PLAZA_R + INNER_R) / 2;
+    rect(Math.sin(a) * mid, Math.cos(a) * mid, ROAD_HALF * 2, INNER_R - PLAZA_R, a, street);
+    if (name === 'north') for (const sd of [-1, 1]) rect(sd * SIDE_LANE.lat, (-RING_ROADS[0].r + HILL.z + HILL.r) / 2, SIDE_LANE.w, HILL.z + HILL.r + RING_ROADS[0].r + 16, 0, street);
   }
+  // Castle Hill, north of the plaza: the road round its foot, its wall, its lawn, and the ramp up to it
+  ringRoad(HILL.x, HILL.z, HILL_ROAD.r, HILL_ROAD.w, street);
+  { const [x, y] = P(HILL.x, HILL.z); for (const [r, c] of [[HILL.r + TERRACE, '#9a9282'], [HILL.r, RING_GROUND.castle]]) { ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); } }
+  rect(HILL.x, HILL.z + (RAMP.lo + RAMP.hi) / 2, (ROAD_HALF + RAMP_WALL) * 2, RAMP.hi - RAMP.lo, 0, '#9a9282');
+  rect(HILL.x, HILL.z + (RAMP.lo - 10 + RAMP.hi) / 2, ROAD_HALF * 2, RAMP.hi - RAMP.lo + 10, 0, street);
+  // the plaza and its gardens
+  circle(GARDEN_R, '#7fa24a');
+  for (const a of Object.values(ROAD_ANGLES)) rect(Math.sin(a) * (PLAZA_R + GARDEN_R) / 2, Math.cos(a) * (PLAZA_R + GARDEN_R) / 2, ROAD_HALF * 2, GARDEN_R - PLAZA_R + 2, a, street);
+  circle(PLAZA_R + 6, '#c8c0ae');
   const plan = cityPlan();
   // open ground: shop lots and the playground
   for (const L of plan.lots) rect(L.x, L.z, L.size, L.size, L.a, '#cfc6b2', '#7a6a4a', 1);
@@ -137,13 +142,14 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
   // the castle and the city's own buildings, outlined in gold
   if (!monster) {
     const { base: B, keep: K, court: C } = CASTLE_PLAN; // (the castle faces south on the map, as it is built)
+    // (its private gardens, round the outside of its walls)
+    { const z1 = CASTLE_SPOT.z + C.z1 + CASTLE_GARDEN, z0 = HILL.z - Math.sqrt((HILL.r - 8) ** 2 - (C.x + CASTLE_GARDEN) ** 2); rect(CASTLE_SPOT.x, (z0 + z1) / 2, (C.x + CASTLE_GARDEN) * 2, z1 - z0, 0, '#6f9a4a', '#3e6a32', 1.4); }
     rect(CASTLE_SPOT.x, CASTLE_SPOT.z + (B.z1 + C.z1) / 2, C.x * 2, C.z1 - B.z1, 0, '#9aa07a', '#8a8274', 1.6);
     rect(CASTLE_SPOT.x, CASTLE_SPOT.z + (B.z0 + B.z1) / 2, B.x * 2, B.z1 - B.z0, 0, '#9a9284', '#ffd76a', 2);
     rect(CASTLE_SPOT.x, CASTLE_SPOT.z + K.z, K.w, K.d, 0, '#3a3e5a', '#ffd76a', 1.2);
   }
   const named = [];
-  const guildA = Math.atan2(-GUILD_SPOT.x, -GUILD_SPOT.z);
-  rect(GUILD_SPOT.x, GUILD_SPOT.z, GUILD_SPOT.w, GUILD_SPOT.d, guildA, '#5a2a24', '#ffd76a', 1.6);
+  rect(GUILD_SPOT.x, GUILD_SPOT.z, GUILD_SPOT.w, GUILD_SPOT.d, GUILD_SPOT.rot, '#5a2a24', '#ffd76a', 1.6);
   named.push([monster ? DARK_GUILD_NAME : GUILD_NAME, GUILD_SPOT.x, GUILD_SPOT.z]);
   for (const p of plan.shops) {
     rect(p.x, p.z, p.w, p.d, p.rot, '#7a4a2a', '#ffd76a', 1.6);
@@ -157,8 +163,10 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
   // names: the rings first; the buildings once they are big enough to read
   if (!labels) { ctx.restore(); return; }
   for (const T of TIERS) {
-    const r = T.id === 'castle' ? 62 : (T.r0 + T.r1) / 2 + TERRACE / 2;
-    label(T.name, Math.sin(RING_LABEL_A) * r, Math.cos(RING_LABEL_A) * r, Math.min(20, Math.max(10, k * 8)), '#ffe9a8');
+    const size = Math.min(20, Math.max(10, k * 8));
+    if (T.id === 'castle') { label(T.name, HILL.x, HILL.z + HILL.r - 14, size, '#ffe9a8'); continue; }
+    const r = (Math.max(T.r0, GARDEN_R) + T.r1) / 2;
+    label(T.name, Math.sin(RING_LABEL_A) * r, Math.cos(RING_LABEL_A) * r, size, '#ffe9a8');
   }
   // Academy Street: its name and how many Academies stand on it, from further out than the
   // Academies' own names (so you can see where they are, and that there are many)
