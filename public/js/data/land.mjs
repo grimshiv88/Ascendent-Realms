@@ -5,6 +5,7 @@ import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlo
 import { harbourNear, HARBOUR_R } from './boats.mjs';
 import { isleLandWhyNot, freePlots } from './discovery.mjs';
 import { nearAscent, GROUNDS_R } from './ascent.mjs';
+import { COUNTRY_PLOTS, largestTerritory } from './building.mjs';
 
 // The charts of the uncharted lands (who named and owns each), kept in step by the game and the server
 let charts = {};
@@ -95,7 +96,7 @@ export function checkPurchase(list, { owned, mine, at, me = buyer }) {
     if (why) return { error: `Plot ${key(p)}: ${why}` };
     if (isRiver(p.ix, p.iz) && plotHeights(p.ix, p.iz).some((h) => h.h < h.water + 0.5)) rivers.push(p); else anchored.add(key(p));
   }
-  const { total, grants } = purchaseCost(list, me);
+  const { total, grants } = purchaseCost(list, me, new Set(mine));
   // river plots join on, one after another, while they touch something already anchored
   let left = rivers;
   for (let grew = true; grew && left.length;) {
@@ -116,12 +117,25 @@ export function plotPrice(ix, iz) {
   for (const p of placesWithPositions()) if (!p.cave) d = Math.min(d, Math.hypot(p.x - cx, p.z - cz));
   return Math.round((60 + 440 * Math.exp(-d / 2500)) / 10) * 10;
 }
+// A nation's land is its Emperor's own: an empty plot inside the borders of a ruler's land (their
+// land lies straight north, south, east and west of it, within NATION_SPAN plots) costs them nothing.
+// `mine`: the keys ("ix,iz") of the buyer's plots. Returns a test (ix, iz) -> inside, or null.
+export const NATION_SPAN = 60;
+export function insideNation(mine) {
+  if (!mine || mine.size < COUNTRY_PLOTS) return null;
+  const plots = [...mine].map((k) => { const [ix, iz] = k.split(',').map(Number); return { ix, iz }; });
+  if (largestTerritory(plots) < COUNTRY_PLOTS) return null;
+  return (ix, iz) => NEIGHBOURS.every(([dx, dz]) => { for (let i = 1; i <= NATION_SPAN; i++) if (mine.has(`${ix + dx * i},${iz + dz * i}`)) return true; return false; });
+}
 // What `me` pays for these plots: the price of each, less the ones that are free on an uncharted
 // land (all of them for an island's Emperor; a mini-continent founder's grant, counted in `grants`)
-export function purchaseCost(list, me = buyer) {
-  let total = 0;
+// and those inside their own nation's borders (`mine`: their plots' keys; `home` counts them)
+export function purchaseCost(list, me = buyer, mine = null) {
+  let total = 0, home = 0;
   const onIsle = {}, grants = {};
+  const inside = insideNation(mine);
   for (const p of list) {
+    if (inside?.(p.ix, p.iz)) { home++; continue; }
     total += plotPrice(p.ix, p.iz);
     sample((p.ix + 0.5) * PLOT, (p.iz + 0.5) * PLOT, tmp);
     if (tmp.isle) (onIsle[tmp.isle] ||= []).push(plotPrice(p.ix, p.iz));
@@ -132,7 +146,7 @@ export function purchaseCost(list, me = buyer) {
     grants[isle] = free;
     total -= prices.sort((a, b) => b - a).slice(0, free).reduce((a, b) => a + b, 0);
   }
-  return { total, grants };
+  return { total, grants, home };
 }
 
 // Clearing and levelling costs more on steep ground; Builders pay half

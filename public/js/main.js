@@ -42,7 +42,7 @@ import { openBuilder as openBuilderView } from './builder.js';
 import { loadSculpts } from './characters/sculpt.js';
 
 const sculptsReady = loadSculpts();
-import { PLOT, REACH, inReach, plotPrice, purchaseCost, setLandCharts, setLandBuyer, MAX_AT_ONCE } from './data/land.mjs';
+import { PLOT, REACH, inReach, plotPrice, purchaseCost, insideNation, setLandCharts, setLandBuyer, MAX_AT_ONCE } from './data/land.mjs';
 import { makeStage } from './characters/stage.js';
 import { buildCharacter, animateCharacter } from './characters/model.js';
 import { wearGear } from './characters/gear.js';
@@ -915,7 +915,8 @@ function startGame(character) {
     drawPanel();
     overlay.classList.remove('hidden');
   }
-  const basketTotal = () => purchaseCost(ui.basket).total;
+  const myKeys = () => new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
+  const basketTotal = () => purchaseCost(ui.basket, undefined, myKeys()).total;
   function updateMapBasket() {
     const bar = overlay.querySelector('.map-basket');
     if (!bar) return;
@@ -1031,7 +1032,7 @@ function startGame(character) {
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
-    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
+    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: (() => { const own = insideNation(myKeys()); return ui.basket.map((p) => (own?.(p.ix, p.iz) ? { ...p, price: 0, nation: true } : { ...p, price: plotPrice(p.ix, p.iz) })); })(), total: basketTotal(),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
     if (name !== 'bag') preview.unmount();

@@ -1,7 +1,8 @@
 // Building on your land: pieces placed on a grid of 4 m cells, storey by storey, and ready-made
 // buildings that are just sets of those pieces. Shared by the game and the server, so both agree on
 // what stands where, what holds it up and what it costs.
-import { PLOT } from './world-layout.mjs';
+import { PLOT, sample, wildLand } from './world-layout.mjs';
+import { outline, shapeSpots } from './shapes.mjs';
 import { isArtifact, ARTIFACT_NO } from './artifacts.mjs';
 import { DISCOVERIES } from './discoveries.mjs';
 
@@ -11,6 +12,7 @@ export const STOREY = 3;               // metres from one floor to the next
 export const SLAB = 0.3;               // how far a foundation stands above the ground
 export const MAX_LEVEL = 7;            // the 8th storey is the highest
 export const MAX_PIECES = 4000;        // per player
+export const RULER_PIECES = 12000;     // a nation's founder builds a whole walled city
 export const COUNTRY_PLOTS = 100;      // own this many plots, all joined up, and you rule a country (castles need one)
 // The size of the biggest piece of joined-up land among these plots ({ ix, iz }): plots join when
 // they share a side
@@ -35,7 +37,21 @@ export function largestTerritory(plots) {
   }
   return best;
 }
-export const isRuler = (plots) => plots.length >= COUNTRY_PLOTS && largestTerritory(plots) >= COUNTRY_PLOTS;
+// Is this plot on an island nation? Only an island's Emperor can take land there (discovery.mjs),
+// so whoever owns a plot on one rules it. Remembered per plot: the ground under a plot never changes.
+const onIsle = new Map();
+export function onIslandNation(p) {
+  const k = `${p.ix},${p.iz}`;
+  if (!onIsle.has(k)) {
+    const s = sample((p.ix + 0.5) * PLOT, (p.iz + 0.5) * PLOT, {}, false);
+    const id = typeof s.isle === 'string' ? s.isle : s.isle?.id;
+    onIsle.set(k, wildLand(id)?.kind === 'island');
+  }
+  return onIsle.get(k);
+}
+// A ruler founded a nation: 100+ joined plots, or an island of their own
+export const isRuler = (plots) => (plots.length >= COUNTRY_PLOTS && largestTerritory(plots) >= COUNTRY_PLOTS) || plots.some(onIslandNation);
+export const RULER_TEXT = `Nation founders only (${COUNTRY_PLOTS}+ joined plots, or an island of your own)`;
 
 // Where a piece sits: on a cell, on a cell's north or west edge, or on a cell's north-west corner.
 // `know` is the discovery a character needs before they can build it (see data/discoveries.mjs).
@@ -183,27 +199,34 @@ function box(w, d, levels, { doors = [[Math.floor(w / 2), d, 'n']], windows = tr
   // stairs and the floor above them can't both be there: leave a hole over the stairs
   return out.filter((p) => !(p.t === 'floor' && out.some((s) => s.t === 'stairs' && s.x === p.x && s.z === p.z && s.l === p.l - 1)));
 }
-function castle() {
-  const W = 10, out = [];
+// W cells across; curtain walls `wallH` storeys with a gate in the south, a corner tower `towerW`
+// cells wide and `towerH` storeys tall at each corner, and a keep `keepW` across and `keepH` high
+function castle({ W = 10, wallH = 3, towerW = 2, towerH = 5, keepW = 4, keepH = 4 } = {}) {
+  const out = [];
   for (let x = 0; x < W; x++) for (let z = 0; z < W; z++) out.push({ t: 'foundation', x, z, l: 0 });
-  // curtain walls, three storeys high, with a gate in the south
-  for (let l = 0; l < 3; l++) {
+  for (let l = 0; l < wallH; l++) {
     for (let i = 0; i < W; i++) {
       out.push({ t: 'wall', x: i, z: 0, l, e: 'n' });
-      out.push({ t: l === 0 && (i === 4 || i === 5) ? 'door' : 'wall', x: i, z: W, l, e: 'n' });
+      out.push({ t: l === 0 && (i === W / 2 - 1 || i === W / 2) ? 'door' : 'wall', x: i, z: W, l, e: 'n' });
       out.push({ t: 'wall', x: 0, z: i, l, e: 'w' });
       out.push({ t: 'wall', x: W, z: i, l, e: 'w' });
     }
   }
-  // four corner towers, five storeys
-  for (const [tx, tz] of [[0, 0], [W - 2, 0], [0, W - 2], [W - 2, W - 2]]) {
-    for (const p of box(2, 2, 5, { doors: [], windows: true, stairsAt: [0, 0] })) out.push({ ...p, x: p.x + tx, z: p.z + tz });
+  const T = W - towerW;
+  for (const [tx, tz] of [[0, 0], [T, 0], [0, T], [T, T]]) {
+    for (const p of box(towerW, towerW, towerH, { doors: [], windows: true, stairsAt: [0, 0] })) out.push({ ...p, x: p.x + tx, z: p.z + tz });
   }
-  // the keep in the middle, four storeys
-  for (const p of box(4, 4, 4, { doors: [[1, 4], [2, 4]], windows: true, stairsAt: [0, 0] })) out.push({ ...p, x: p.x + 3, z: p.z + 3 });
+  const k0 = (W - keepW) / 2, mid = Math.floor(keepW / 2);
+  for (const p of box(keepW, keepW, keepH, { doors: [[mid - 1, keepW], [mid, keepW]], windows: true, stairsAt: [0, 0] })) out.push({ ...p, x: p.x + k0, z: p.z + k0 });
   // one piece per spot (towers and walls overlap at the corners)
   const seen = new Map();
   for (const p of out) seen.set(pieceKey(p), p);
+  return [...seen.values()];
+}
+// three narrow houses side by side, sharing their walls, each with its own door and stairs
+function rowHouses() {
+  const seen = new Map();
+  for (let i = 0; i < 3; i++) for (const p of box(3, 4, 2, { doors: [[1, 4]], stairsAt: [0, 0] })) seen.set(pieceKey({ ...p, x: p.x + i * 3 }), { ...p, x: p.x + i * 3 });
   return [...seen.values()];
 }
 // A straight run of wall `n` cells long along the north edge: `rows` is the piece for each storey
@@ -235,7 +258,13 @@ export const BUILDINGS = {
   tower: { name: 'Watchtower', size: [2, 2], pieces: () => box(2, 2, 4), text: 'Four storeys to see far across your land.' },
   manor: { name: 'Manor', size: [5, 5], pieces: () => box(5, 5, 3, { doors: [[2, 5]] }), text: 'Three grand storeys.' },
   shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
-  castle: { name: 'Castle', size: [10, 10], ruler: true, pieces: castle, text: 'Walls, towers and a keep. Only for rulers of a country.' },
+  // a nation's castle and its city
+  castle: { name: 'Castle', size: [10, 10], ruler: true, pieces: () => castle(), text: 'Walls, towers and a keep. Only for a nation\'s founder.' },
+  great_castle: { name: 'Great castle', size: [16, 16], ruler: true, pieces: () => castle({ W: 16, wallH: 4, towerW: 3, towerH: 7, keepW: 6, keepH: 6 }), text: '64 m across: four-storey walls, seven-storey corner towers and a six-storey keep. Only for a nation\'s founder.' },
+  town_hall: { name: 'Town hall', size: [6, 5], ruler: true, pieces: () => box(6, 5, 3, { doors: [[2, 5], [3, 5]] }), text: 'Where your city is run. Three storeys over the main square. Only for a nation\'s founder.' },
+  market_hall: { name: 'Market hall', size: [6, 4], pieces: () => box(6, 4, 1, { doors: [0, 1, 2, 3, 4, 5].map((x) => [x, 4]), windows: false }), text: 'A long hall open to the street all along its front, for stalls.' },
+  inn: { name: 'Inn', size: [5, 4], pieces: () => box(5, 4, 3, { doors: [[2, 4]] }), text: 'Three storeys: a hall for food and drink below, rooms to rent above.' },
+  row_houses: { name: 'Row of houses', size: [9, 4], pieces: rowHouses, text: 'Three two-storey houses side by side, each with its own door. Quick streets for a new city.' },
   // walls and defences
   fence_run: { name: 'Fence', size: [5, 1], pieces: () => wallRun(5, ['fence']), text: 'A 20 m wooden fence.' },
   railings: { name: 'Iron railings', size: [5, 1], pieces: () => wallRun(5, ['iron_fence']), text: '20 m of tall black railings.' },
@@ -253,7 +282,8 @@ export const BUILDING_GROUPS = [
   ['Homes', ['hut', 'cottage', 'house', 'manor']],
   ['Work', ['shop', 'smithy', 'barn']],
   ['Walls and fences', ['fence_run', 'railings', 'palisade_run', 'fortress_wall', 'castle_wall', 'gatehouse']],
-  ['Towers and forts', ['tower', 'turret', 'fort', 'stone_keep', 'castle']],
+  ['Towers and forts', ['tower', 'turret', 'fort', 'stone_keep']],
+  ['Castle and city', ['castle', 'great_castle', 'town_hall', 'market_hall', 'inn', 'row_houses']],
   ['Special', ['shrine']],
 ];
 
@@ -305,7 +335,76 @@ export function buildingCost(type, cls, how) {
   return Math.round(base * (cls === 'builder' ? 0.7 : READY_MARKUP));
 }
 // how long a hired builder takes: a minute for every 12 pieces, at least 2
-export const hireMinutes = (type) => Math.max(2, Math.ceil(BUILDINGS[type].pieces().length / 12));
+export const minutesFor = (n) => Math.max(2, Math.ceil(n / 12));
+export const hireMinutes = (type) => minutesFor(BUILDINGS[type].pieces().length);
+
+// ---------- walls drawn in a shape ----------
+// A nation's founder picks a shape, presses and pulls it out to the size they want, and a whole wall
+// goes up along it: every storey, battlements on top, a turret at each point and a great gate in the
+// south. It is priced like a ready building, so the bigger it is drawn, the more it costs.
+export const WALL_STYLES = {
+  palisade: { name: 'Palisade', rows: ['palisade'], towers: false, text: 'Sharpened stakes. Cheap and quick.' },
+  fortress: { name: 'Fortress wall', rows: ['stone_wall', 'stone_wall', 'battlement'], towers: true, text: 'Two storeys of stone with battlements and turrets.' },
+  castle: { name: 'Castle wall', rows: ['stone_wall', 'slit_wall', 'stone_wall', 'battlement'], towers: true, text: 'Three storeys with arrow slits, battlements and turrets.' },
+};
+export const WALL_SHAPES = ['square', 'circle', 'triangle', 'pentagon', 'hexagon', 'octagon', 'star'];
+export const MAX_WALL = 2400; // pieces in one drawn wall
+export const WALL_REACH = 300; // cells from where you press to where you let go (1.2 km)
+const okPoint = (p) => p && Number.isFinite(p.u) && Number.isFinite(p.v) && Math.abs(p.u) < 1e6 && Math.abs(p.v) < 1e6;
+// How big a drawn wall is: metres round it and the ground it closes in (m²)
+export function wallSize(kind, a, b) {
+  const pts = outline(kind, a, b);
+  let round = 0, area = 0;
+  for (let i = 1; i < pts.length; i++) {
+    round += Math.hypot(pts[i].u - pts[i - 1].u, pts[i].v - pts[i - 1].v);
+    area += pts[i - 1].u * pts[i].v - pts[i].u * pts[i - 1].v;
+  }
+  return { round: Math.round(round * CELL), area: Math.round(Math.abs(area / 2) * CELL * CELL) };
+}
+// Every piece of a wall drawn as `kind` from a to b, a column at a time: { spot, pieces }
+export function shapedWall(kind, a, b, style) {
+  const st = WALL_STYLES[style];
+  if (!st || !WALL_SHAPES.includes(kind) || !okPoint(a) || !okPoint(b)) return [];
+  const edges = shapeSpots(kind, a, b, 'edge');
+  // the gate: the middle of the southernmost run of wall
+  const south = edges.filter((s) => s.e === 'n');
+  const zMax = Math.max(...south.map((s) => s.z));
+  const row = south.filter((s) => s.z === zMax).sort((p, q) => p.x - q.x);
+  const gate = row[Math.floor(row.length / 2)];
+  const cols = edges.map((s) => ({ spot: s, pieces: st.rows.map((t, l) => ({ t: l === 0 && s === gate ? 'gate' : t, x: s.x, z: s.z, l, e: s.e })) }));
+  if (st.towers) {
+    // turrets at the shape's points; round a circle, one every eight cells or so
+    let pts = outline(kind, a, b).slice(0, -1).map((p) => ({ x: Math.round(p.u), z: Math.round(p.v) }));
+    if (kind === 'circle') { const every = Math.max(1, Math.round(pts.length / Math.max(4, Math.round(edges.length / 8)))); pts = pts.filter((_, i) => i % every === 0); }
+    const seen = new Set();
+    for (const p of pts) {
+      const k = `${p.x},${p.z}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      cols.push({ spot: p, pieces: st.rows.map((_, l) => ({ t: 'wall_tower', x: p.x, z: p.z, l })) });
+    }
+  }
+  return cols;
+}
+// The part of a drawn wall that can go up on these plots: a column whose spot is built on already,
+// or off your levelled land, is left out. { add, left (columns left out), all } or { error }.
+export function fitWall(plots, w) {
+  if (okPoint(w?.a) && okPoint(w?.b) && Math.hypot(w.b.u - w.a.u, w.b.v - w.a.v) > WALL_REACH) return { error: `That wall is too big: pull it out at most ${WALL_REACH * CELL} m.` };
+  const cols = shapedWall(w?.kind, w?.a, w?.b, w?.style);
+  if (!cols.length) return { error: 'Draw the wall on your land: choose a shape, then press and pull.' };
+  const level = new Set(plots.filter((p) => p.flat != null).map((p) => `${p.ix},${p.iz}`));
+  const ground = (ix, iz) => level.has(`${ix},${iz}`);
+  const taken = new Set(plots.flatMap((p) => p.pieces || []).map(pieceKey));
+  const ok = cols.filter((c) => c.pieces.every((p) => !taken.has(pieceKey(p)) && homePlot(p, ground)));
+  const add = ok.flatMap((c) => c.pieces);
+  if (add.length > MAX_WALL) return { error: `That wall is too big: up to ${MAX_WALL} pieces at once. Draw it smaller, or in parts.` };
+  return { add, left: cols.length - ok.length, all: cols.flatMap((c) => c.pieces) };
+}
+// What a drawn wall costs: 'hire' a builder for the fair price, or 'self' (a Builder's 0.7×, anyone else READY_MARKUP×)
+export function wallCost(pieces, cls, how) {
+  const base = piecesPrice(pieces);
+  return how === 'hire' ? base : Math.round(base * (cls === 'builder' ? 0.7 : READY_MARKUP));
+}
 
 // Work out a build on your plots ([{ix, iz, flat, pieces}]): `body` is { add: [pieces], remove: [keys] }
 // or { building: { type, x, z, r, how: 'self' | 'hire' } }. `known` is the discoveries the builder
@@ -316,11 +415,20 @@ export function applyBuild(plots, body, cls, now, known) {
   const ground = (ix, iz) => mine.get(`${ix},${iz}`)?.flat != null;
   const current = plots.flatMap((p) => p.pieces || []);
   let add, cost;
-  const b = body?.building;
-  if (b) {
+  const b = body?.building, w = body?.wall;
+  if (w) {
+    if (!isRuler(plots)) return { error: `Only a nation's founder can raise walls in a shape (own at least ${COUNTRY_PLOTS} plots, all joined up, or an island of your own).` };
+    const fit = fitWall(plots, w);
+    if (fit.error) return fit;
+    if (!fit.add.length) return { error: 'None of that wall is on your own levelled, empty land.' };
+    const how = w.how === 'hire' ? 'hire' : 'self';
+    add = fit.add.map((p) => ({ ...p }));
+    if (how === 'hire') { const u = now + minutesFor(add.length) * 60000; for (const p of add) p.u = u; }
+    cost = wallCost(add, cls, how);
+  } else if (b) {
     if (!BUILDINGS[b.type]) return { error: 'Choose a building.' };
     if (!Number.isInteger(b.x) || !Number.isInteger(b.z) || ![0, 1, 2, 3].includes(b.r)) return { error: 'Choose where it goes.' };
-    if (BUILDINGS[b.type].ruler && !isRuler(plots)) return { error: `Only rulers of a country can build a castle (own at least ${COUNTRY_PLOTS} plots, all joined up).` };
+    if (BUILDINGS[b.type].ruler && !isRuler(plots)) return { error: `Only a nation's founder can build a ${BUILDINGS[b.type].name.toLowerCase()} (own at least ${COUNTRY_PLOTS} plots, all joined up, or an island of your own).` };
     const how = b.how === 'hire' ? 'hire' : 'self';
     add = placeBuilding(b.type, b.x, b.z, b.r);
     if (how === 'hire') { const u = now + hireMinutes(b.type) * 60000; for (const p of add) p.u = u; }
@@ -344,7 +452,8 @@ export function applyBuild(plots, body, cls, now, known) {
     taken.add(pieceKey(p));
   }
   const next = [...kept, ...add];
-  if (next.length > MAX_PIECES) return { error: `That's more than ${MAX_PIECES} pieces.` };
+  const most = isRuler(plots) ? RULER_PIECES : MAX_PIECES;
+  if (next.length > most) return { error: `That's more than ${most} pieces.` };
   if (next.filter((p) => p.t === 'spawn').length > MAX_SPAWNS) return { error: 'You can have only one Spawn Shrine. Take the old one down first.' };
   const homes = new Map();
   for (const p of add) {

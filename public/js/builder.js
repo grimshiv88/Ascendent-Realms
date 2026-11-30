@@ -5,8 +5,9 @@ import { codesFor, actionFor } from './data/controls.mjs';
 import { heightAt, sample, PLOT } from './data/world-layout.mjs';
 import { colourOf } from './world/terrainmap.js';
 import {
-  CELL, STOREY, MAX_LEVEL, PIECES, BUILDINGS, COUNTRY_PLOTS, isRuler, homePlot, pieceKey, placeBuilding, buildingSize,
+  CELL, STOREY, MAX_LEVEL, PIECES, BUILDINGS, isRuler, homePlot, pieceKey, placeBuilding, buildingSize,
   piecesCost, removeCost, buildingCost, hireMinutes, applyBuild, READY_MARKUP, PIECE_GROUPS, BUILDING_GROUPS, buildingNeeds,
+  RULER_TEXT, WALL_STYLES, WALL_SHAPES, fitWall, wallSize, wallCost, minutesFor,
 } from './data/building.mjs';
 import { DISCOVERIES, DISCOVERY_IDS, inSight } from './data/discoveries.mjs';
 import { ITEMS } from './data/items.mjs';
@@ -215,6 +216,7 @@ export function openBuilder(host, opts) {
   let tab = 'ready', choice = 'hut', piece = 'foundation', level = 0, turn = 0;
   let shape = 'one', fill = true; // pieces: one at a time, or dragged out as a shape (floors filled in or not)
   let drag = null;        // a shape being pulled out: { a, b, sig, fit }
+  let walls = false, wallShape = 'square', wallStyle = 'castle'; // a nation's founder drawing walls in a shape (Castle and city)
   let section = { ready: 0, pieces: 0 }; // which section of buildings or pieces is showing
   let plan = [];          // pieces waiting to be paid for
   let removing = new Set(); // keys of built pieces marked to come down
@@ -268,11 +270,24 @@ export function openBuilder(host, opts) {
     $('.bv-tools').innerHTML = `
       ${groups ? `<span class="bv-sections">${groups.map(([name], i) => `<button type="button" class="bv-section${section[tab] === i ? ' on' : ''}" data-section="${i}">${esc(name)}</button>`).join('')}</span>` : ''}
       ${tab === 'pieces' || tab === 'remove' ? `<span class="bv-level">Storey <button type="button" data-bv="down" aria-label="Down a storey" ${level ? '' : 'disabled'}>−</button> <b>${level + 1}</b> <button type="button" data-bv="up" aria-label="Up a storey" ${level < MAX_LEVEL ? '' : 'disabled'}>+</button></span>` : ''}
-      ${tab === 'ready' || tab === 'pieces' ? `<button type="button" data-bv="turn">Turn <kbd>R</kbd></button>` : ''}
+      ${(tab === 'ready' && !walls) || tab === 'pieces' ? `<button type="button" data-bv="turn">Turn <kbd>R</kbd></button>` : ''}
+      ${tab === 'ready' && walls ? `<span class="bv-shapes" role="radiogroup" aria-label="Wall shape">${WALL_SHAPES.map((id) => { const name = SHAPES.find(([k]) => k === id)[2]; return `<button type="button" role="radio" aria-checked="${wallShape === id}" class="bv-shape${wallShape === id ? ' on' : ''}" data-wshape="${id}" title="${name}" aria-label="${name}">${shapeIcon(id)}</button>`; }).join('')}</span>` : ''}
       ${tab === 'pieces' ? `<span class="bv-shapes" role="radiogroup" aria-label="Shape">${SHAPES.map(([id, , name]) => `<button type="button" role="radio" aria-checked="${shape === id}" class="bv-shape${shape === id ? ' on' : ''}" data-shape="${id}" title="${name}" aria-label="${name}">${shapeIcon(id)}</button>`).join('')}${PIECES[piece].on === 'cell' && shape !== 'one' && shape !== 'line' ? `<button type="button" class="bv-shape bv-fill${fill ? ' on' : ''}" data-bv="fill" aria-pressed="${fill}">${fill ? 'Filled' : 'Outline'}</button>` : ''}</span>` : ''}
       ${plan.length || removing.size ? `<span class="bv-plan">Plan: ${plan.length ? `${plan.length} piece${plan.length === 1 ? '' : 's'} · <b>${money((planCost - downCost))}</b>` : ''}${removing.size ? ` ${removing.size} to remove (${money(downCost)})` : ''}${plan.length && removing.size ? ` · total <b>${money(planCost)}</b>` : ''}</span>
         <button type="button" class="gold-button" data-bv="build" ${busy ? 'disabled' : ''}>Build</button>
         <button type="button" data-bv="clear">Clear plan</button>` : ''}`;
+    if (offer?.wall) {
+      const { wall, fit } = offer, size = wallSize(wall.kind, wall.a, wall.b);
+      $('.bv-cards').innerHTML = `
+        <div class="bv-offer">
+          <p><b>${esc(WALL_STYLES[wall.style].name)}</b> in a ${esc(SHAPES.find(([k]) => k === wall.kind)[2].toLowerCase())}: ${sizeText(size)}, ${fit.add.length} pieces.${fit.left ? ` ${fit.left} spot${fit.left === 1 ? ' is' : 's are'} left out (built on, or not your levelled land).` : ''} How do you want it built?</p>
+          <button type="button" class="gold-button" data-bv="hire" ${busy ? 'disabled' : ''}>Hire builders (quest): ${money(wallCost(fit.add, opts.cls, 'hire'))} <small>ready in ${minutesFor(fit.add.length)} min</small></button>
+          <button type="button" class="${builder ? 'gold-button' : ''}" data-bv="self" ${busy ? 'disabled' : ''}>${builder ? 'Build it now (Builder price)' : 'Build it now yourself'}: ${money(wallCost(fit.add, opts.cls, 'self'))}</button>
+          <button type="button" data-bv="cancel">Cancel</button>
+          <p class="bv-hint">The bigger you draw it, the more it costs. Nothing is paid until you choose.</p>
+        </div>`;
+      return;
+    }
     if (offer) {
       const b = BUILDINGS[offer.type];
       const self = buildingCost(offer.type, opts.cls, 'self'), hire = buildingCost(offer.type, opts.cls, 'hire');
@@ -286,8 +301,16 @@ export function openBuilder(host, opts) {
         </div>`;
       return;
     }
-    if (tab === 'ready') {
-      $('.bv-cards').innerHTML = BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => {
+    if (tab === 'ready' && walls) {
+      $('.bv-cards').innerHTML = `<button type="button" class="bv-card" data-walls="off"><b>‹ Back</b><small>To the castle and city buildings</small></button>${Object.entries(WALL_STYLES).map(([id, w]) => {
+        const lacks = [...new Set(w.rows.map((t) => PIECES[t].know).filter((k) => k && !known.includes(k)))];
+        return `<button type="button" class="bv-card${wallStyle === id ? ' on' : ''}" data-wstyle="${id}" ${lacks.length ? 'disabled' : ''}><b>${esc(w.name)}</b>
+          <span>Hire: ${money(wallCost(w.rows.map((t) => ({ t })), opts.cls, 'hire'))} per 4 m</span><small>${lacks.length ? lockText(lacks, known) : esc(w.text)}</small></button>`;
+      }).join('')}`;
+    } else if (tab === 'ready') {
+      const cityWalls = BUILDING_GROUPS[section.ready][0] === 'Castle and city'
+        ? `<button type="button" class="bv-card" data-walls="on" ${ruler() ? '' : 'disabled'}><b>🏰 Walls in a shape</b><small>${ruler() ? 'Pick a shape and pull it out as big as you want round your city. The price grows with its size.' : RULER_TEXT}</small></button>` : '';
+      $('.bv-cards').innerHTML = cityWalls + BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => {
         const lacks = buildingNeeds(id).filter((k) => !known.includes(k));
         const locked = (b.ruler && !ruler()) || lacks.length > 0;
         const [w, d] = b.size;
@@ -295,7 +318,7 @@ export function openBuilder(host, opts) {
           <b>${esc(b.name)}</b><small>${w * CELL} × ${d * CELL} m</small>
           <span>Hire: ${money(buildingCost(id, opts.cls, 'hire'))}</span>
           <span>${builder ? 'Builder' : 'Yourself'}: ${money(buildingCost(id, opts.cls, 'self'))}</span>
-          <small>${lacks.length ? lockText(lacks, known) : locked ? `Rulers only (${COUNTRY_PLOTS}+ joined plots)` : esc(b.text)}</small></button>`;
+          <small>${lacks.length ? lockText(lacks, known) : locked ? RULER_TEXT : esc(b.text)}</small></button>`;
       }).join('');
     } else if (tab === 'pieces') {
       // a piece you haven't discovered is locked; one you can't even picture yet has no name
@@ -384,6 +407,7 @@ export function openBuilder(host, opts) {
     requestAnimationFrame(() => {
       shapeQueued = false;
       if (!drag) return;
+      if (walls) { dragWall(); return; }
       const spots = shapeSpots(shape, drag.a, drag.b, PIECES[piece].on, fill);
       const sig = spots.map((q) => `${q.x},${q.z}${q.e || ''}`).join(';');
       if (sig === drag.sig) return;
@@ -398,7 +422,44 @@ export function openBuilder(host, opts) {
       say(`${SHAPES.find(([id]) => id === shape)[2]}: ${drag.fit.ok.length} ${PIECES[piece].name.toLowerCase()} piece${drag.fit.ok.length === 1 ? '' : 's'} (${money(cost)}). Let go to add ${drag.fit.ok.length === 1 ? 'it' : 'them'} to the plan.${drag.fit.why ? ` ${drag.fit.why}` : ''}`);
     });
   }
+  // a wall being pulled out: only its ground storey is drawn while you pull (a whole city wall is
+  // thousands of pieces); the full wall shows once you let go
+  const wallOf = (d) => ({ kind: wallShape, style: wallStyle, a: d.a, b: d.b });
+  const sizeText = ({ round, area }) => `${round.toLocaleString()} m round, closing in ${area >= 10000 ? `${(area / 10000).toFixed(1)} ha` : `${area.toLocaleString()} m²`}`;
+  function dragWall() {
+    const fit = fitWall(mineOf(), wallOf(drag));
+    const sig = fit.error || `${fit.add.length}/${fit.all.length}:${fit.all.filter((p) => !p.l).map((p) => `${p.x},${p.z}${p.e || ''}`).join(';')}`;
+    if (sig === drag.sig) return;
+    drag.sig = sig;
+    drag.fit = fit;
+    if (ghostGroup) scene.remove(ghostGroup);
+    ghostGroup = new THREE.Group();
+    if (!fit.error) {
+      const ok = new Set(fit.add.map(pieceKey));
+      const ground = fit.all.filter((p) => !p.l);
+      ghostGroup.add(buildPieces(ground.filter((p) => ok.has(pieceKey(p))), flatOf, { look: LOOKS.ok }));
+      ghostGroup.add(buildPieces(ground.filter((p) => !ok.has(pieceKey(p))), flatOf, { look: LOOKS.bad }));
+    }
+    scene.add(ghostGroup);
+    if (fit.error) { say(fit.error); return; }
+    const w = wallOf(drag);
+    say(`${WALL_STYLES[wallStyle].name}, ${SHAPES.find(([k]) => k === wallShape)[2].toLowerCase()}: ${sizeText(wallSize(w.kind, w.a, w.b))}. ${fit.add.length} pieces · hire ${money(wallCost(fit.add, opts.cls, 'hire'))}. Let go to see the price and choose.${fit.left ? ` Red spots are left out.` : ''}`);
+  }
+  function dropWall() {
+    const d = drag;
+    drag = null;
+    drawGhost(null);
+    const fit = d?.fit;
+    if (!fit || fit.error || !fit.add.length) { say(fit?.error || 'None of that wall is on your own levelled, empty land. Draw it over your land.'); return; }
+    const r = check({ wall: { ...wallOf(d), how: 'hire' } });
+    if (r.error) { say(r.error); return; }
+    offer = { wall: wallOf(d), fit };
+    drawGhost(fit.add, true);
+    drawPanel();
+    say('Here is your wall. Hire builders or build it now, or cancel and draw it again.');
+  }
   function dropShape() {
+    if (walls) { dropWall(); return; }
     const fit = drag?.fit;
     drag = null;
     drawGhost(null);
@@ -420,7 +481,7 @@ export function openBuilder(host, opts) {
   }
 
   function hoverAt(e) {
-    if (offer || busy || tab === 'discover') return;
+    if (offer || busy || tab === 'discover' || (tab === 'ready' && walls)) return;
     if (tab === 'remove') { hover = pickBuilt(e); drawGhost(hover ? [hover] : null, false); return; }
     const s = spotAt(e);
     if (!s) { drawGhost(null); return; }
@@ -490,7 +551,7 @@ export function openBuilder(host, opts) {
   }
   const pts = new Map();
   let downAt = null, pinch = 0, twist = null, moved = 0;
-  const drawing = () => tab === 'pieces' && shape !== 'one' && !offer && !busy;
+  const drawing = () => ((tab === 'pieces' && shape !== 'one') || (tab === 'ready' && walls)) && !offer && !busy;
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button]); downAt = [e.clientX, e.clientY]; moved = 0;
@@ -541,8 +602,11 @@ export function openBuilder(host, opts) {
   root.addEventListener('click', (e) => {
     const t = (a) => e.target.closest(`[${a}]`)?.getAttribute(a);
     let v;
-    if ((v = t('data-tab'))) { tab = v; hover = null; offer = null; drawGhost(null); say(v === 'ready' ? 'Pick a building, then tap your land to place it.' : v === 'pieces' ? 'Start with foundations on levelled land, then walls, then floors or a roof.' : v === 'discover' ? 'Nobody starts out knowing how to make everything. Each discovery needs the ones before it, some building behind you, and materials for the experiment.' : ''); drawPanel(); return; }
-    if ((v = t('data-section')) != null) { section[tab] = Number(v); cards.scrollLeft = 0; drawPanel(); return; }
+    if ((v = t('data-tab'))) { tab = v; hover = null; offer = null; walls = false; drawGhost(null); say(v === 'ready' ? 'Pick a building, then tap your land to place it.' : v === 'pieces' ? 'Start with foundations on levelled land, then walls, then floors or a roof.' : v === 'discover' ? 'Nobody starts out knowing how to make everything. Each discovery needs the ones before it, some building behind you, and materials for the experiment.' : ''); drawPanel(); return; }
+    if ((v = t('data-section')) != null) { section[tab] = Number(v); walls = false; offer = null; drawGhost(null); cards.scrollLeft = 0; drawPanel(); return; }
+    if ((v = t('data-walls'))) { walls = v === 'on'; offer = null; hover = null; drawGhost(null); drawPanel(); say(walls ? 'Pick a shape and a kind of wall, then press on your land and pull it out as big as you want. A great gate goes in the south side.' : 'Pick a building, then tap your land to place it.'); return; }
+    if ((v = t('data-wshape'))) { wallShape = v; drawPanel(); say(`${SHAPES.find(([k]) => k === v)[2]}: press where its middle goes${v === 'square' ? ' (a corner, for a square)' : ''} and pull.`); return; }
+    if ((v = t('data-wstyle'))) { wallStyle = v; drawPanel(); return; }
     if ((v = t('data-pick'))) { choice = v; hover = null; drawPanel(); return; }
     if ((v = t('data-discover'))) {
       const r = opts.discover(v, builtPieces().length);
@@ -561,8 +625,14 @@ export function openBuilder(host, opts) {
       case 'clear': plan = []; removing = new Set(); drawPlan(); drawBuilt(); drawPanel(); say('Plan cleared.'); break;
       case 'build': commit({ add: plan, remove: [...removing] }, 'Built!'); break;
       case 'cancel': offer = null; drawGhost(null); drawPanel(); break;
-      case 'hire': commit({ building: { ...offer, how: 'hire' } }, `A builder took the job. It will be ready in ${hireMinutes(offer.type)} minutes.`); break;
-      case 'self': commit({ building: { ...offer, how: 'self' } }, `Your ${BUILDINGS[offer.type].name} is built!`); break;
+      case 'hire':
+        if (offer.wall) commit({ wall: { ...offer.wall, how: 'hire' } }, `Builders took the job. Your wall will be ready in ${minutesFor(offer.fit.add.length)} minutes.`);
+        else commit({ building: { ...offer, how: 'hire' } }, `A builder took the job. It will be ready in ${hireMinutes(offer.type)} minutes.`);
+        break;
+      case 'self':
+        if (offer.wall) commit({ wall: { ...offer.wall, how: 'self' } }, `Your ${WALL_STYLES[offer.wall.style].name.toLowerCase()} is built!`);
+        else commit({ building: { ...offer, how: 'self' } }, `Your ${BUILDINGS[offer.type].name} is built!`);
+        break;
       default:
     }
   });

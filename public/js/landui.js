@@ -23,11 +23,11 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <button type="button" class="land-purpose" data-land-pick="${id}" aria-pressed="${choice === id}" style="--pc:${p.color}">
         <b>${p.name}${current === id ? ' <small>(now)</small>' : ''}</b><span>${esc(p.text)}</span></button>`).join('')}</div>`;
   let body;
-  const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, or from a founder's grant, is free)
+  const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, inside your own nation, or from a founder's grant, is free)
   if (!owned && basket.length) {
     const n = basket.length;
     body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
-      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${money(p.price)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
+      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${p.nation ? 'your nation, free' : money(p.price)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
       <p class="sys-hint">Tap more squares on the grid, or on the Map (M), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand. Steep land can be bought too, but you must flatten it before you build on it.</p>
       <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
       <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : total ? `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}` : `Take ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}: free for you here`}</button>
