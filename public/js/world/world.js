@@ -940,10 +940,26 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   floatLayer.className = 'floaters';
   canvas.parentElement.appendChild(floatLayer);
   const floaters = [];
+  // The words are drawn over the picture, so the land can't hide them: a blow far off, or behind a
+  // hill, would print a number over empty grass. Only what you could see happen gets its words.
+  const FLOAT_FAR = 90, seeTo = new THREE.Vector3();
+  function seenFrom(at) {
+    const c = camera.position, d = c.distanceTo(at);
+    if (d > FLOAT_FAR) return false;
+    if (depth || inside || d < 6) return true;
+    for (let i = 1; i < 8; i++) {
+      seeTo.lerpVectors(c, at, i / 8);
+      if (surfaceAt(seeTo.x, seeTo.z) > seeTo.y + 0.3) return false;
+    }
+    return true;
+  }
+  // big numbers short and readable: 2201970 is 2.2M, 48250 is 48.3K
+  const shortNum = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : `${+(n / 1e3).toFixed(1)}K`);
   function floatText(text, at, kind = '') {
+    if (!seenFrom(at)) return;
     const el = document.createElement('div');
     el.className = `floater ${kind}`;
-    el.textContent = text;
+    el.textContent = String(text).replace(/\d{5,}/g, (d) => shortNum(+d));
     floatLayer.appendChild(el);
     // (numbers pop in and drift a little to one side, so several blows don't print over each other)
     const num = kind === 'dmg' || kind === 'crit' || kind === 'hurt';
@@ -5983,6 +5999,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hold(why, on) {
       if (on === stoppedFor.has(why)) return;
       if (on) stoppedFor.add(why); else stoppedFor.delete(why);
+      if (on) { for (const f of floaters) f.el.remove(); floaters.length = 0; } // (no numbers left hanging over a stopped world)
       if (why === 'prayer' && on) prayerSafeNow(true); // (and it stays on after, until you move)
       keys.clear();
     },
