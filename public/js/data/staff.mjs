@@ -3,8 +3,13 @@
 // the permissions the owner ticks for them: some are powers on the Admin Board, some are powers in
 // the game itself (flying, not dying, ...).
 
-// Powers on the Admin Board
+// Opening the Admin Board website is its own permission, which only the owner gives. Without it an
+// admin can't open the board at all, whatever else is ticked: someone given only Teleport (or any
+// other power) just has that power in the game.
+export const WEBSITE = 'website';
+// Powers on the Admin Board (each needs the website permission too)
 export const BOARD_PERMS = [
+  [WEBSITE, 'Open the Admin Board website', 'Sign in to this board. Without this, nothing else here works for them and they never see the board: their game powers still work in the game.'],
   ['mute', 'Mute players', 'Stop a player chatting for a while.'],
   ['ban', 'Ban players', 'Ban a player for some days (up to the most days you allow). Only you can ban forever.'],
   ['kick', 'Sign players out', 'Sign a player out on every device.'],
@@ -39,6 +44,12 @@ export function cleanStaff(v) {
   const banDays = Number.isFinite(n) ? Math.min(BAN_DAYS_MAX, Math.max(1, n)) : BAN_DAYS_DEFAULT;
   return { perms, banDays };
 }
+
+// May this admin open the Admin Board website? (the owner always may)
+export const canOpenBoard = (perms) => Array.isArray(perms) && perms.includes(WEBSITE);
+// Requests the game itself makes (not the board), allowed without the website permission but still
+// needing their own permission: breaking a sleeping world boss's seal from the button by its seal.
+export const IN_GAME_ROUTES = ['POST worldboss'];
 
 // Which permission each Admin Board request needs. A request not listed here is for the owner alone
 // (passwords, birth dates, deleting accounts, past lives, the log, and giving admin access).
