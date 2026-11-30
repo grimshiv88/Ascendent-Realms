@@ -75,14 +75,16 @@ export function found(s, me, rawName, level, now = Date.now(), { dark = false, b
 }
 
 // ---------- nations ----------
-// A player whose land holds 100 or more plots, all joined up, can found a nation and name it,
-// becoming its Emperor. `territory` is the size of their biggest joined-up piece of land. Every
+// A player whose land holds 100 or more plots, all joined up, or who has claimed an uncharted island,
+// can found a nation and name it, becoming its Emperor. `territory` is the size of their biggest
+// joined-up piece of land, `isles` how many islands they claimed (every one of them, whatever its own
+// name, is part of this one nation: discovery.mjs). Every
 // passport they held is given up: they then design their nation's own flag and passport.
 export const nationOf = (s, name) => (s.nations || []).find((n) => same(n.emperor, name)) || null;
-export function foundNation(s, me, rawName, territory, now = Date.now()) {
+export function foundNation(s, me, rawName, territory, isles = 0, now = Date.now()) {
   s.nations ||= [];
   if (nationOf(s, me)) return { error: 'You already rule a nation.' };
-  if (territory < COUNTRY_PLOTS) return { error: `A nation needs ${COUNTRY_PLOTS} plots of land, all joined up. Your biggest joined-up land is ${territory} plots.` };
+  if (territory < COUNTRY_PLOTS && !isles) return { error: `A nation needs ${COUNTRY_PLOTS} plots of land, all joined up, or an island you claimed. Your biggest joined-up land is ${territory} plots.` };
   const check = checkGuildName(s, rawName, s.nations, 'nation');
   if (check.error) return check;
   // an Emperor carries only their own nation's passport, which they design next (nations.mjs)

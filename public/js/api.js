@@ -1717,12 +1717,16 @@ async function previewTerritory(name) {
   const B = await import('./data/building.mjs');
   return B.largestTerritory(previewLand.all().filter((p) => p.owner === name));
 }
+async function previewIsles(name) {
+  const D = await import('./data/discovery.mjs');
+  return D.islesOf(previewCharts.all(), name).length;
+}
 async function previewGroupsView(d, name) {
   const G = await import('./data/groups.mjs');
   const info = (n) => { const c = previewSocial.find(n)?.character; return c ? { level: c.level, cls: c.cls } : null; };
   d.groups ||= G.emptyGroups();
   if (G.npcWork(d.groups)) { d.groups.t = Date.now(); previewSocial.save(d); } // (the Hall's hired recruiters at work)
-  return { ...G.view(d.groups, name, info), territory: await previewTerritory(name) };
+  return { ...G.view(d.groups, name, info), territory: await previewTerritory(name), isles: await previewIsles(name) };
 }
 export async function groupsList() {
   if (await isPreviewMode()) {
@@ -1747,7 +1751,7 @@ export async function groupsAct(body) {
     else if (body.action === 'respond') r = G.respond(d.groups, me.username, body.id, body.accept === true);
     else if (body.action === 'leave') r = G.leave(d.groups, me.username, kind);
     else if (['remove', 'lead', 'disband'].includes(body.action)) r = G.manage(d.groups, me.username, kind, body.action, body.name);
-    else if (body.action === 'nation') r = G.foundNation(d.groups, me.username, body.name, await previewTerritory(me.username));
+    else if (body.action === 'nation') r = G.foundNation(d.groups, me.username, body.name, await previewTerritory(me.username), await previewIsles(me.username));
     else if (body.action === 'rename-nation') {
       r = G.renameNation(d.groups, me.username, body.name, me.character?.coins || 0);
       if (r.need) throw poor(r.error, r.need);

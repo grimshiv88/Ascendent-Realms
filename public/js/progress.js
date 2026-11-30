@@ -1,7 +1,7 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
 import { isArtifact, settleBag } from './data/artifacts.mjs';
-import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS, weekFee } from './data/boats.mjs';
+import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS as BOAT_DAY, weekFee } from './data/boats.mjs';
 import { startFound, surveyTime, mayChart } from './data/discovery.mjs';
 import { wildLand } from './data/world-layout.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
@@ -647,8 +647,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const fee = !days ? F.buy : days >= 7 ? weekFee(F.day) : F.day * days;
       if (c.coins < fee) return poor(fee);
       c.coins -= fee;
-      if (had) had.until = days ? Math.max(had.until, now) + days * DAY_MS : 0;
-      else c.berths.push({ h: harbourId, id, until: days ? now + days * DAY_MS : 0 });
+      if (had) had.until = days ? Math.max(had.until, now) + days * BOAT_DAY : 0;
+      else c.berths.push({ h: harbourId, id, until: days ? now + days * BOAT_DAY : 0 });
       changed('coins');
       return 'ok';
     },
@@ -662,7 +662,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const fee = days >= 7 ? weekFee(SKIPPER_DAY) : SKIPPER_DAY * days;
       if (c.coins < fee) return poor(fee);
       c.coins -= fee;
-      c.skipper = Math.max(cleanSkipper(c.skipper, now), now) + days * DAY_MS;
+      c.skipper = Math.max(cleanSkipper(c.skipper, now), now) + days * BOAT_DAY;
       changed('coins');
       return 'ok';
     },

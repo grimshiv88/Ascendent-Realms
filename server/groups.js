@@ -9,6 +9,10 @@ const { RACES } = require('../public/js/data/game-data.mjs');
 const isMonster = async (id) => { const c = id && await characters.load(id); return c ? RACES[c.race]?.side === 'monster' : null; };
 const { largestTerritory } = require('../public/js/data/building.mjs');
 const territory = async (id) => largestTerritory(await db.all('SELECT ix, iz FROM lands WHERE account_id = ?', id));
+// how many uncharted islands this player claimed (each is enough to found a nation)
+const charts = require('./charts');
+const { islesOf } = require('../public/js/data/discovery.mjs');
+const isles = async (name) => islesOf(await charts.load(), name).length;
 
 const load = async () => { const r = await db.get("SELECT data FROM world_state WHERE key = 'groups'"); return r ? JSON.parse(r.data) : G.emptyGroups(); };
 const save = (s) => db.run("INSERT INTO world_state (key, data) VALUES ('groups', ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data", JSON.stringify(s));
@@ -33,7 +37,8 @@ const view = async (s, me) => { const name = (await account(me)).username; retur
 async function list(me) {
   const s = await load();
   if (G.npcWork(s)) await save(s);
-  return { ...(await view(s, me)), territory: await territory(me) };
+  const name = (await account(me))?.username;
+  return { ...(await view(s, me)), territory: await territory(me), isles: await isles(name) };
 }
 // body: { action: 'invite'|'respond'|'leave'|'remove'|'lead'|'disband'|'found', kind, name, id, accept }
 async function act(me, body = {}) {
@@ -56,7 +61,7 @@ async function act(me, body = {}) {
     case 'respond': r = G.respond(s, name, body.id, body.accept === true); break;
     case 'leave': r = G.leave(s, name, kind); break;
     case 'remove': case 'lead': case 'disband': r = G.manage(s, name, kind, body.action, body.name); break;
-    case 'nation': r = G.foundNation(s, name, body.name, await territory(me)); break;
+    case 'nation': r = G.foundNation(s, name, body.name, await territory(me), await isles(name)); break;
     case 'rename-nation': {
       const c = await characters.load(me);
       if (!c) return { error: 'No character yet.' };

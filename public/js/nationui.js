@@ -1,9 +1,10 @@
 // The Nations window: every nation, your passports, and (for citizens and ministers) the inside of
 // a nation's government. Rules in data/nations.mjs.
-import { POSTS, OFFICE_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, roleName, CHANGE_FEE, FLAG_COLOURS, FLAG_PATTERNS, EMBLEMS } from './data/nations.mjs';
+import { POSTS, OFFICE_FEE, CAPITAL_FEE, PASSPORT_FEE_MAX, MARKET_MAX, TARIFF_MAX, SPREAD_MAX, NOTE_MIN, NOTE_MAX, roleName, CHANGE_FEE, FLAG_COLOURS, FLAG_PATTERNS, EMBLEMS } from './data/nations.mjs';
 import { money } from './data/money.mjs';
 import { VISAS, PURPOSES } from './data/visas.mjs';
 import { RACES } from './data/game-data.mjs';
+import { landNameHere, emperorIsles } from './data/land.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coin = (n) => (n ? money(n) : 'nothing');
@@ -113,12 +114,13 @@ function borderDesk(n, v, g) {
 }
 
 function nationPage(n, v, here) {
-  const g = n.gov, can = g?.can || {};
+  const g = n.gov, can = g?.can || {}, isles = emperorIsles(n.emperor);
   const post = (p) => `<div class="sk-row"><span class="sk-icon">📜</span><span class="sk-name"><b>${POSTS[p].name}</b><small>${n.posts[p] ? esc(n.posts[p]) : 'Nobody yet'} · ${POSTS[p].text}</small></span></div>`;
   let out = `<button type="button" class="link-button" data-nation-pick="">← All nations</button>
     ${n.role === 'emperor' ? '' : n.flag ? `<div class="nation-identity">${flagSvg(n.flag, 90)}${passportCover(n)}</div>` : `<p class="bag-hint">${esc(n.name)} has not raised a flag or issued a passport of its own yet${n.role === 'emperor' ? '' : ', so it gives no passports'}.</p>`}
     <p class="bag-hint"><b>${esc(n.name)}</b>, ruled by Emperor <b>${esc(n.emperor)}</b>. ${n.citizens} citizen${n.citizens === 1 ? '' : 's'}.
-    ${n.office ? `The Head Office is in its castle (${wayTo(here, n.seat)}). Government business is done there in person.` : 'It has no Head Office yet, so it has no government.'}</p>
+    ${n.office ? `Its capital, with the Head Office in its castle, is on <b>${esc(landNameHere(n.seat.x, n.seat.z))}</b> (${wayTo(here, n.seat)}). Government business is done there in person.` : 'It has no Head Office yet, so it has no government.'}
+    ${isles.length ? `Its islands: ${isles.map((i) => `<b>${esc(i.name)}</b>`).join(', ')}.` : ''}</p>
     ${Object.keys(POSTS).map(post).join('')}
     <p class="bag-hint">Passport fee <b>${coin(n.fees.passport)}</b> · ${n.open ? 'open borders (pay and it is yours)' : 'passports need the Interior Minister\'s approval'} · market tax on trades on its land <b>${n.fees.market}%</b> for citizens, <b>${n.fees.tariff}%</b> for foreigners.
     ${n.deals.filter((d) => d.on).length ? `Trade deals: ${n.deals.filter((d) => d.on).map((d) => `${esc(d.with)} (${d.rate}%)`).join(', ')}.` : ''}</p>`;
@@ -151,8 +153,9 @@ function nationPage(n, v, here) {
     <p class="bag-hint">In the vault: <b>${coin(g.vault)}</b>${g.reserve ? ` · backing the notes: ${money(g.reserve)} · free to spend: <b>${coin(g.free)}</b>` : ''}. Passport fees, market taxes, the Treasury's share on notes and gifts all come here.</p>
     <details><summary>Ledger (${g.log.length})</summary>${g.log.map((l) => `<p class="bag-hint"><small>${new Date(l.at).toLocaleDateString()}</small> <b>${esc(l.who)}</b>: ${esc(l.text)}</p>`).join('') || '<p class="bag-hint">Nothing yet.</p>'}</details>`;
 
-  if (can.emperor && !n.office) out += `<h3 class="bag-sub">Head Office</h3><p class="bag-hint">Build a Castle on your land (Builder View, Towers and forts), stand inside it, and open the Head Office there. It costs ${money(OFFICE_FEE)}. If the castle is ever pulled down, open the office again in a new one.</p>${btn('office', `Open the Head Office (${money(OFFICE_FEE)})`)}`;
+  if (can.emperor && !n.office) out += `<h3 class="bag-sub">Head Office</h3><p class="bag-hint">Build a Castle on your land (Builder View, Towers and forts), stand inside it, and open the Head Office there. It costs ${money(OFFICE_FEE)}. This castle is your nation's capital.</p>${btn('office', `Open the Head Office (${money(OFFICE_FEE)})`)}`;
   if (!n.office) return out;
+  if (can.emperor) out += `<h3 class="bag-sub">The capital</h3><p class="bag-hint">To move the capital to another of your castles, on any of your lands or islands, stand inside it and pay ${money(CAPITAL_FEE)}. The Head Office, and all government business, moves with it.</p>${btn('office', `Move the capital here (${money(CAPITAL_FEE)})`)}`;
   const others = v.nations.filter((o) => o.id !== n.id && o.office && !n.deals.some((d) => d.withId === o.id));
   const people = g.people.map((p) => `<option>${esc(p)}</option>`).join('');
 

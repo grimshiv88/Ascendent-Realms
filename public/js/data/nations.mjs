@@ -39,6 +39,7 @@ export const NOTE_MIN = 1, NOTE_MAX = 10000; // what one note may be worth, in C
 export const NOTE_STEP = 0.1;              // the value moves at most this share in a day
 export const MINISTER_PAY_SHARE = 0.25;    // a minister pays out at most this share of the free vault at a time
 export const CHANGE_FEE = 100 * GOLD;     // changing the flag (here) or the nation's name (groups.mjs) once set: a great deal
+export const CAPITAL_FEE = CHANGE_FEE;     // moving the capital (the Head Office) to another castle: as much again
 export const VISA_DAY_FEE_MAX = GOLD;      // what a nation may charge for each day of its visa
 export const VISA_ASKS_MAX = 50, BANS_MAX = 100;
 export const SEAT_REACH = 45;              // metres from the middle of the castle
@@ -256,15 +257,20 @@ export function act(s, me, body, ctx) {
 
   switch (body.op) {
     // --- the Emperor ---
+    // The Head Office is the nation's capital. Opening it the first time costs OFFICE_FEE; moving it
+    // to another castle, on any of the Emperor's lands or islands, costs CAPITAL_FEE, whether or not
+    // the old castle still stands (rebuilt where it stood, it is the capital again by itself).
     case 'office': {
       if (role !== 'emperor') return { error: 'Only the Emperor can open the Head Office.' };
-      if (open) return { error: 'Your Head Office is already open.' };
       const seat = castleAround(ctx.keys, ctx.at);
+      const again = !!n.seat && seat?.x === n.seat.x && seat?.z === n.seat.z;
+      if (open && (!seat || again)) return { error: seat ? 'Your capital is already here.' : 'To move your capital, stand inside another finished Castle of yours.' };
       if (!seat) return { error: 'Stand inside your finished Castle to open the Head Office there. Build one first in the Builder View (Castle and city).' };
-      if ((stop = pay(OFFICE_FEE))) return stop;
+      const moving = !!n.seat && !again, cost = moving ? CAPITAL_FEE : OFFICE_FEE;
+      if ((stop = pay(cost))) return stop;
       n.seat = seat;
-      note(n, me, 'Opened the Head Office', now);
-      return { ok: true, delta: -OFFICE_FEE, text: `The Head Office of ${n.name} is open. Appoint your ministers.` };
+      note(n, me, moving ? 'Moved the capital to another castle' : 'Opened the Head Office', now);
+      return { ok: true, delta: -cost, text: moving ? `The capital of ${n.name} has moved here. It cost ${moneyWords(cost)}.` : `The Head Office of ${n.name} is open. Appoint your ministers.` };
     }
     case 'appoint': {
       const post = String(body.post);
