@@ -4,7 +4,7 @@
 //   - the end: their technique is yours (won), or they send you off to train (lost)
 import { MENTOR, BOUT, BOUT_MS, BOUT_REACH, boutLevel, mentorAnswer, mentorLevel } from './data/mentors.mjs';
 import { SKILLS } from './data/skills.mjs';
-import { affinity } from './data/elements.mjs';
+import { fitsElement } from './data/elements.mjs';
 import { what, rankTag } from './skillsui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
   let bout = null; // { npc, m, hp, max, handle, ends }
   const answer = (m) => {
     const c = game.character;
-    return mentorAnswer(m, c, { known: c.mastered || [], lost: c.mentorLost, el: SKILLS[m.teaches].el, opposite: (el) => affinity(c, el) === 'opposite' });
+    return mentorAnswer(m, c, { known: c.mastered || [], lost: c.mentorLost, el: SKILLS[m.teaches].el, fits: (el) => fitsElement(c, el) });
   };
 
   // ---------- the bout's bars ----------
@@ -61,7 +61,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
     if (won) {
       const sk = SKILLS[m.teaches];
       game.learnSecret(m.teaches);
-      text = `${m.name} yields and bows. "You have earned it." You learned the secret technique ${sk.name}! Open Skills (K) to make it ready on a key.`;
+      text = `${m.name} yields and bows. "You have earned it." You learned the secret technique ${sk.name}! Open Skills ({key:skills}) to make it ready on a key.`;
       say(`Secret technique learned: ${sk.name}`, 'exp');
     } else if (won === false) game.lostToMentor(m.id);
     if (text) showArea(text);

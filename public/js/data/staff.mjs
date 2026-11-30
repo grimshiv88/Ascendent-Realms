@@ -3,8 +3,13 @@
 // the permissions the owner ticks for them: some are powers on the Admin Board, some are powers in
 // the game itself (flying, not dying, ...).
 
-// Powers on the Admin Board
+// Opening the Admin Board website is its own permission, which only the owner gives. Without it an
+// admin can't open the board at all, whatever else is ticked: someone given only Teleport (or any
+// other power) just has that power in the game.
+export const WEBSITE = 'website';
+// Powers on the Admin Board (each needs the website permission too)
 export const BOARD_PERMS = [
+  [WEBSITE, 'Open the Admin Board website', 'Sign in to this board. Without this, nothing else here works for them and they never see the board: their game powers still work in the game.'],
   ['mute', 'Mute players', 'Stop a player chatting for a while.'],
   ['ban', 'Ban players', 'Ban a player for some days (up to the most days you allow). Only you can ban forever.'],
   ['kick', 'Sign players out', 'Sign a player out on every device.'],
@@ -12,7 +17,7 @@ export const BOARD_PERMS = [
   ['reports', 'Handle reports', 'See players\' reports and close them.'],
   ['support', 'Answer Support messages', 'Read and answer what players write to the Support Team on the website.'],
   ['announce', 'Announcements', 'Show a message across the top of everyone\'s screen.'],
-  ['move', 'Move players', 'Carry a player to a place.'],
+  ['move', 'Move players', 'Carry a player to a place, to coordinates or to another player (and yourself to a player).'],
   ['heal', 'Heal players', 'Heal a player fully and mend their bones.'],
   ['edit', 'Change characters', 'Levels, coins, stats, items, skills, race and class, childhood, gifts and pets.'],
   ['world', 'Run the world', 'City bridges, monster attacks, bringing back dragons, thrones, land, caves and houses, health numbers, sect leaders.'],
@@ -24,6 +29,7 @@ export const GAME_POWERS = [
   ['speed', 'Run fast', 'Walk and run three times as fast.'],
   ['teleport', 'Teleport', 'Tap any place on the world map to go there at once.'],
   ['weather', 'Call the weather', 'Call rain, a thunderstorm, snow, a blizzard, a sandstorm, ashfall, fog, heat or a tornado where they stand, for everyone there, for 5 minutes; or clear the sky.'],
+  ['reveal', 'See hidden places', 'Every hidden place shows on their map and minimap: the uncharted islands and lands, dens and monster villages where they truly are, caves, Dungeons, Monster Towers and Camps, the Merfolk\'s cities, and every town\'s name.'],
   ['radar', 'Dragon radar', 'A radar of every dragon and wyvern: where each one is, how far, and whether it is alive or slain.'],
 ];
 export const ALL_PERMS = [...BOARD_PERMS, ...GAME_POWERS].map(([id]) => id);
@@ -39,16 +45,22 @@ export function cleanStaff(v) {
   return { perms, banDays };
 }
 
+// May this admin open the Admin Board website? (the owner always may)
+export const canOpenBoard = (perms) => Array.isArray(perms) && perms.includes(WEBSITE);
+// Requests the game itself makes (not the board), allowed without the website permission but still
+// needing their own permission: breaking a sleeping world boss's seal from the button by its seal.
+export const IN_GAME_ROUTES = ['POST worldboss'];
+
 // Which permission each Admin Board request needs. A request not listed here is for the owner alone
 // (passwords, birth dates, deleting accounts, past lives, the log, and giving admin access).
 export const ROUTE_PERMS = {
   // looking
   'GET stats': 'any', 'GET accounts': 'any', 'GET online': 'any', 'GET player': 'any', 'GET catalogue': 'any', 'GET me': 'any',
-  'GET chat': 'chat', 'GET reports': 'reports', 'GET monitor': 'reports', 'POST monitor/seen': 'reports', 'POST monitor/pardon': 'ban', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET sects': 'world', 'GET skills': 'edit',
+  'GET chat': 'chat', 'GET reports': 'reports', 'GET monitor': 'reports', 'POST monitor/seen': 'reports', 'POST monitor/pardon': 'ban', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET deathwait': 'world', 'GET sects': 'world', 'GET skills': 'edit',
   // doing
   'POST mute': 'mute', 'POST ban': 'ban', 'POST signout': 'kick', 'POST chat/delete': 'chat', 'POST reports/close': 'reports',
   'POST announce': 'announce', 'POST move': 'move', 'POST edit': 'edit', 'POST skip/childhood': 'edit',
-  'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST sects': 'world',
+  'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST deathwait': 'world', 'POST sects': 'world',
   // gifts and pets (Change characters), monster attacks and bringing back the great beasts (Run the world)
   'GET gifts': 'edit', 'POST gift': 'edit', 'POST gift/unsend': 'edit', 'POST pet': 'edit',
   'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world', 'GET worldbosses': 'world', 'POST worldboss': 'world',

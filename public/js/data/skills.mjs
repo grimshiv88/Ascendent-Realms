@@ -13,7 +13,7 @@
 // and stat 'matk' for buffs to magic.
 import { SKILL_DESC } from './descriptions.mjs';
 import { EXTRA_SKILLS } from './skills-extra.mjs';
-import { affinity } from './elements.mjs';
+import { affinity, fitsElement } from './elements.mjs';
 import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
 import { SECRET_SKILLS } from './mentors.mjs';
 const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it', drain: 'drain its life' };
@@ -247,9 +247,6 @@ export const UPGRADE_EVERY = 25;
 export const UPGRADE_STATS = 2; // added to every stat
 export const SKILL_BAR = 6;     // skills you can have ready at once; the rest are kept in storage
 export const DEFAULT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
-// keys the game already uses, so a skill can't take them
-export const RESERVED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight',
-  'KeyF', 'KeyU', 'KeyJ', 'KeyZ', 'KeyT', 'KeyC', 'KeyI', 'KeyB', 'KeyQ', 'KeyH', 'KeyM', 'KeyO', 'KeyL', 'KeyR', 'KeyK', 'KeyP', 'KeyG', 'KeyV', 'Escape', 'Tab', 'Enter'];
 export const keyLabel = (code) => (code || '').replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
 
 // A new skill, given at random (players don't choose). Only skills of a rank you have reached can
@@ -258,8 +255,8 @@ export const keyLabel = (code) => (code || '').replace(/^Key/, '').replace(/^Dig
 // ones next; and dearer skills (more SP) are a little rarer still.
 export function randomSkill(c, rnd = Math.random) {
   const known = new Set(c.skills || []);
-  // (never one in the element opposite yours: you could not call on it)
-  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && !SKILLS[id].secret && !SKILLS[id].mastery && affinity(c, SKILLS[id].el) !== 'opposite');
+  // (only skills of your own elements, or of no element: see fitsElement)
+  const unknown = Object.keys(SKILLS).filter((id) => !known.has(id) && !SKILLS[id].social && !SKILLS[id].secret && !SKILLS[id].mastery && fitsElement(c, SKILLS[id].el));
   if (!unknown.length) return null;
   let pool = unknown.filter((id) => rankInfo(SKILLS[id].rank).from <= (c.level || 1));
   if (!pool.length) { const low = Math.min(...unknown.map((id) => rankIndex(SKILLS[id].rank))); pool = unknown.filter((id) => rankIndex(SKILLS[id].rank) === low); }

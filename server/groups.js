@@ -29,7 +29,12 @@ async function infoFor(s, me) {
 }
 const view = async (s, me) => { const name = (await account(me)).username; return G.view(s, name, await infoFor(s, name)); };
 
-async function list(me) { return { ...(await view(await load(), me)), territory: await territory(me) }; }
+// (the Hall's hired recruiters do their work whenever anyone looks)
+async function list(me) {
+  const s = await load();
+  if (G.npcWork(s)) await save(s);
+  return { ...(await view(s, me)), territory: await territory(me) };
+}
 // body: { action: 'invite'|'respond'|'leave'|'remove'|'lead'|'disband'|'found', kind, name, id, accept }
 async function act(me, body = {}) {
   const s = await load();
@@ -52,18 +57,32 @@ async function act(me, body = {}) {
     case 'leave': r = G.leave(s, name, kind); break;
     case 'remove': case 'lead': case 'disband': r = G.manage(s, name, kind, body.action, body.name); break;
     case 'nation': r = G.foundNation(s, name, body.name, await territory(me)); break;
-    case 'rename-nation': r = G.renameNation(s, name, body.name); break;
+    case 'rename-nation': {
+      const c = await characters.load(me);
+      if (!c) return { error: 'No character yet.' };
+      r = G.renameNation(s, name, body.name, c.coins);
+      if (r.ok) { c.coins -= r.cost; await characters.store(me, c); coins = c.coins; }
+      break;
+    }
     case 'found': {
       const c = await characters.load(me);
       if (!c) return { error: 'No character yet.' };
       if (c.coins < G.GUILD_FEE) return { error: `You need ${moneyWords(G.GUILD_FEE)} to found a guild.`, need: G.GUILD_FEE };
-      r = G.found(s, name, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster' });
+      r = G.found(s, name, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster', badge: body.badge });
       if (r.ok) { c.coins -= G.GUILD_FEE; await characters.store(me, c); coins = c.coins; }
       break;
     }
-    default: return { error: 'Do what?' };
+    default: {
+      if (!G.GUILD_ACTIONS.includes(body.action)) return { error: 'Do what?' };
+      // badges, recruiters, join requests and guild rooms (data/groups.mjs guildAct)
+      const c = await characters.load(me);
+      if (!c) return { error: 'No character yet.' };
+      r = G.guildAct(s, name, body, { coins: c.coins, level: c.level || 1, cls: c.cls, monster: RACES[c.race]?.side === 'monster' });
+      if (r.ok && r.cost) { c.coins -= r.cost; await characters.store(me, c); coins = c.coins; }
+    }
   }
   if (r.error) return r;
+  G.npcWork(s);
   await save(s);
   return { ok: true, ...(coins !== undefined ? { coins } : {}), ...(await view(s, me)), territory: await territory(me) };
 }

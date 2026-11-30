@@ -4,10 +4,12 @@ import { PURPOSES, PURPOSE_FEE, prepareCost, clearCost, PLOT, REACH, plotSpread,
 import { THEMES, SIZES, cavePrice, caveOres, strongCave } from './data/depths.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
+import { MAX_RENT_WEEKS } from './data/land.mjs';
 import { cityPlan, HOUSE_PRICE, ESTATE_ID } from './data/citylayout.mjs';
 import { CITY_R } from './data/citylevels.mjs';
 import { drawCityPlan, MINE_FILL } from './world/cityplan.js';
 import { underColosseum } from './data/arena.mjs';
+import { keyOrName } from './data/controls.mjs';
 import { TIERS } from './data/citylevels.mjs';
 import { socialClass, SOCIAL_NAME, UPKEEP, PERKS, PREPAY_WEEKS, WEEK_MS, KEEP_TO_RISE_MS } from './data/standing.mjs';
 
@@ -15,7 +17,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '
 
 // `plot` is { ix, iz, owned, why, river } (the one last tapped); `choice` is the purpose picked on the
 // cards; `basket` the plots chosen to buy together [{ix, iz, price}]
-export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [] } = {}) {
+// Plots in the basket may carry `nation` (inside your own nation: free, and `zone` says how you
+// marked it) or `offer` (another nation's Emperor sells or rents it out: { mode, price, by }).
+// `lease`: the plot is one you rent ({ by, until, price }). `weeks`, `zoneMode`: what is picked.
+const ZONE_WORDS = { closed: 'not for sale', sale: 'for sale', rent: 'for rent' };
+export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [], toward = null, lease = null, weeks = 1, zoneMode = 'sale' } = {}) {
   const c = game.character;
   const owned = plot.owned;
   const mine = owned?.mine;
@@ -23,19 +29,40 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <button type="button" class="land-purpose" data-land-pick="${id}" aria-pressed="${choice === id}" style="--pc:${p.color}">
         <b>${p.name}${current === id ? ' <small>(now)</small>' : ''}</b><span>${esc(p.text)}</span></button>`).join('')}</div>`;
   let body;
-  const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, or from a founder's grant, is free)
-  if (!owned && basket.length) {
-    const n = basket.length;
-    body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
-      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${money(p.price)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
-      <p class="sys-hint">Tap more squares on the grid, or on the Map (M), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand. Steep land can be bought too, but you must flatten it before you build on it.</p>
+  const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, inside your own nation, or from a founder's grant, is free)
+  const chip = (p) => (p.nation ? `your nation · ${ZONE_WORDS[p.zone?.mode || 'closed']}${p.zone?.price ? ` ${money(p.zone.price)}${p.zone.mode === 'rent' ? '/week' : ''}` : ''}`
+    : p.offer ? `${money(p.offer.price)}${p.offer.mode === 'rent' ? ' a week' : ''} · ${esc(p.offer.by)}'s nation` : money(p.price));
+  const weekPicker = (attr) => `<div class="land-actions">${Array.from({ length: MAX_RENT_WEEKS }, (_, i) => i + 1).map((w) => `<button type="button" class="sys-button${w === weeks ? '' : ' ghost'}" data-land-weeks="${w}" aria-pressed="${w === weeks}">${w} week${w === 1 ? '' : 's'}</button>`).join('')}</div>${attr}`;
+  const renting = basket.length && basket.every((p) => p.offer?.mode === 'rent');
+  if (!owned && renting) {
+    const n = basket.length, rentTotal = basket.reduce((a, p) => a + p.offer.price, 0) * weeks;
+    body = `<p class="sys-top">Chosen to rent: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> ${money(rentTotal / weeks)} a week <span>·</span> You have <b>${money(c.coins)}</b></p>
+      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${chip(p)}</small> ×</button>`).join('')}</div>
+      <p class="sys-hint">This land belongs to its nation's Emperor, who rents it out. It is yours to use and build on while you pay. When your time runs out, the land goes back to the nation with whatever you built on it, so rent more weeks before then (up to ${MAX_RENT_WEEKS} weeks ahead).</p>
+      <h3 class="sys-sub">For how long?</h3>${weekPicker('')}
       <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
-      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : total ? `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}` : `Take ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}: free for you here`}</button>
+      <div class="land-actions"><button type="button" class="sys-button" data-land-rent ${busy ? 'disabled' : ''}>${c.coins < rentTotal ? 'Not enough coins' : `Rent ${n === 1 ? 'it' : `all ${n}`} for ${weeks} week${weeks === 1 ? '' : 's'}: ${money(rentTotal)}`}</button>
         <button type="button" class="sys-button ghost" data-land-clear ${busy ? 'disabled' : ''}>Clear</button></div>`;
+  } else if (!owned && basket.length) {
+    const n = basket.length;
+    const someRent = basket.some((p) => p.offer?.mode === 'rent');
+    const ours = basket.every((p) => p.nation);
+    body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
+      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${chip(p)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
+      <p class="sys-hint">Tap more squares on the grid, or on the Map (${esc(keyOrName('map'))}), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand. Steep land can be bought too, but you must flatten it before you build on it.</p>
+      <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
+      ${someRent ? '<p class="sys-msg bad">Some of these plots are only for rent. Take them out to buy the rest, or choose only them to rent.</p>' : ''}
+      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy || someRent ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : total ? `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}` : `Take ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}: free for you here`}</button>
+        <button type="button" class="sys-button ghost" data-land-clear ${busy ? 'disabled' : ''}>Clear</button></div>
+      ${ours ? `<h3 class="sys-sub">Your nation's land</h3>
+        <p class="sys-hint">As its Emperor, this land is yours. Nobody else can take any of it until you put it up for sale or for rent, at your own price. The coins come to you.</p>
+        <div class="land-actions">${Object.entries(ZONE_WORDS).map(([m, w]) => `<button type="button" class="sys-button${zoneMode === m ? '' : ' ghost'}" data-zone-mode="${m}" aria-pressed="${zoneMode === m}">${w[0].toUpperCase() + w.slice(1)}</button>`).join('')}</div>
+        ${zoneMode === 'closed' ? '' : `<label class="land-price">${zoneMode === 'rent' ? 'Rent for one plot, a week' : 'Price for one plot'} (Silver) <input type="number" min="0.01" step="1" value="${zoneMode === 'rent' ? 5 : 50}" data-zone-price></label>`}
+        <div class="land-actions"><button type="button" class="sys-button" data-land-zone ${busy ? 'disabled' : ''}>Mark ${n === 1 ? 'it' : `all ${n}`} ${ZONE_WORDS[zoneMode]}</button></div>` : ''}`;
   } else if (!owned && plot.why) {
     body = `<p class="sys-msg bad">${esc(plot.why)}</p><p class="sys-hint">Green squares on the grid can be bought. Grey ones can't; red ones belong to someone else; gold ones are yours.</p>`;
   } else if (!owned) {
-    body = `<p class="sys-hint">Tap squares on the grid, or on the Map (M), to choose land to buy. You can buy up to ${REACH} m from where you stand.</p>`;
+    body = `<p class="sys-hint">Tap squares on the grid, or on the Map (${esc(keyOrName('map'))}), to choose land to buy. You can buy up to ${REACH} m from where you stand.</p>`;
   } else if (!mine) {
     body = `<p class="sys-top">Owned by <b>${esc(owned.owner)}</b> <span>·</span> ${PURPOSES[owned.purpose]?.name || 'Land'}</p>`;
   } else if (chosenMine.length > 1) {
@@ -46,7 +73,7 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
     const btn = (how, price, label) => `<button type="button" class="sys-button${how === 'clear' ? ' ghost' : ''}" data-land-prepare-all="${how}" ${busy ? 'disabled' : ''}>${c.coins < price ? `Needs ${money(price)}` : `${label} for ${money(price)}`}</button>`;
     body = `<p class="sys-top">Your land <span>·</span> <b>${n} plots chosen</b></p>
       <div class="land-basket">${chosenMine.map((p) => `<button type="button" class="land-chip" data-land-unpick-mine="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${Number.isFinite(p.flat) ? 'flat' : p.cleared ? 'cleared' : ''}</small> ×</button>`).join('')}</div>
-      <p class="sys-hint">Tap more of your squares on the grid to add them, or hold the mouse (or your finger) still for a moment and then sweep it over them. On the Map (M), hold still and drag to choose a whole box of them. Side by side, flattened plots take the same level.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
+      <p class="sys-hint">Tap more of your squares on the grid to add them, or hold the mouse (or your finger) still for a moment and then sweep it over them. On the Map (${esc(keyOrName('map'))}), hold still and drag to choose a whole box of them. Side by side, flattened plots take the same level.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
       <h3 class="sys-sub">Clear and flatten</h3>
       ${toFlat.length ? `<div class="land-actions">${toClear.length ? btn('clear', clearAll, `Clear ${toClear.length}`) : ''}${btn('flatten', flatAll, `Flatten ${toFlat.length}`)}</div>` : '<p class="sys-hint">✓ All of them are cleared and flattened.</p>'}
       <div class="land-actions"><button type="button" class="sys-button ghost" data-land-mine-none>Choose just one</button></div>`;
@@ -55,6 +82,9 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
     const level = Number.isFinite(owned.flat), cleared = level || owned.cleared;
     const btn = (how, price, label) => `<button type="button" class="sys-button${how === 'clear' ? ' ghost' : ''}" data-land-prepare="${how}" ${busy ? 'disabled' : ''}>${c.coins < price ? `Needs ${money(price)}` : `${label} for ${money(price)}`}</button>`;
     body = `<p class="sys-top">Your land <span>·</span> <b>${PURPOSES[owned.purpose]?.name}</b></p>
+      ${lease ? `<h3 class="sys-sub">Rented from ${esc(lease.by)}</h3>
+        <p class="sys-hint">Yours until <b>${new Date(lease.until).toLocaleString()}</b>, at ${money(lease.price)} a week. When the time runs out the land goes back to the nation, with whatever stands on it.</p>
+        ${weekPicker(`<div class="land-actions"><button type="button" class="sys-button" data-land-rent-more ${busy ? 'disabled' : ''}>Rent ${weeks} more week${weeks === 1 ? '' : 's'}: ${money(lease.price * weeks)}</button></div>`)}` : ''}
       <h3 class="sys-sub">Clear and flatten</h3>
       ${level ? '<p class="sys-hint">✓ Cleared and flattened, ready to build on. Its edges slope gently down (or up) to the land around it.</p>'
         : `<p class="sys-hint">${cleared ? '✓ Cleared of trees, rocks and grass. The ground keeps its shape.' : '<b>Clear</b> takes away the trees, rocks and grass; the ground keeps its shape.'}
@@ -69,6 +99,7 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <button type="button" class="sys-close" data-close aria-label="Close">×</button>
       <div class="sys-title"><span class="sys-bang">!</span><h2>Land</h2></div>
       <p class="sys-top">Plot ${plot.ix}, ${plot.iz} <span>·</span> ${PLOT} × ${PLOT} m</p>
+      ${toward ? `<p class="sys-hint">Toward a nation of your own: <b>${toward.have} of ${toward.need}</b> plots joined up${toward.have ? '' : ' (or claim an uncharted island you find at sea)'}. <span class="nation-meter"><i style="width:${Math.min(100, (toward.have / toward.need) * 100)}%"></i></span></p>` : ''}
       <p class="sys-msg${/need|not|already|can't|cannot|only|too/i.test(message) ? ' bad' : ''}" role="status">${esc(message)}</p>
       ${body}
     </div>`;

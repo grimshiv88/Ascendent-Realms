@@ -30,6 +30,10 @@ export function createPowers(host, have, { apply, say, weather }) {
   const setOpen = (v) => { panel.hidden = !v; toggle.setAttribute('aria-expanded', String(v)); };
   toggle.addEventListener('click', () => setOpen(panel.hidden));
   $('.pw-close').addEventListener('click', () => setOpen(false));
+  // a click or tap anywhere outside the panel (and its crown button) closes it
+  document.addEventListener('pointerdown', (e) => {
+    if (!panel.hidden && !panel.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
+  }, true);
   function show() {
     toggle.classList.toggle('on', Object.values(on).some(Boolean));
     // on touch screens a Fly down button shows while flying (the Jump button goes up)
@@ -43,7 +47,7 @@ export function createPowers(host, have, { apply, say, weather }) {
     keep(on);
     show();
     const name = list.find(([p]) => p === id)[1];
-    say(`${name}: ${on[id] ? 'on' : 'off'}${id === 'fly' && on.fly ? `. ${keyName(codeFor('flyup'))} to rise, ${codeFor('flydown') ? keyName(codeFor('flydown')) : `${keyName(codeFor('run'))} (pick a Fly down key in Settings → Controls)`} to go down.` : id === 'teleport' && on.teleport ? '. Open the map (M) and tap where to go.' : id === 'radar' && on.radar ? '. Tap the radar to change its range.' : ''}`);
+    say(`${name}: ${on[id] ? 'on' : 'off'}${id === 'fly' && on.fly ? `. ${keyName(codeFor('flyup'))} to rise, ${codeFor('flydown') ? keyName(codeFor('flydown')) : `${keyName(codeFor('run'))} (pick a Fly down key in Settings → Controls)`} to go down.` : id === 'teleport' && on.teleport ? '. Open the map (M) and tap where to go.' : id === 'radar' && on.radar ? '. Tap the radar to change its range.' : id === 'reveal' && on.reveal ? '. Every hidden place is on your map (M) and minimap.' : ''}`);
   });
   panel.addEventListener('click', (e) => {
     const kind = e.target.closest('[data-sky]')?.dataset.sky;

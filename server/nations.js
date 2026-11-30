@@ -36,8 +36,8 @@ async function noble(me, c) {
 
 // The view of the nations, with the name on the land of each nation at war (a plot carries its
 // owner's character name, which can differ from the Emperor's username), for the war-zone sign
-async function seen(name, isNoble) {
-  const v = N.view(await read(), name, Date.now(), isNoble);
+async function seen(name, race, isNoble) {
+  const v = N.view(await read(), name, Date.now(), race, isNoble);
   v.lords = {};
   for (const id of new Set(v.wars.flatMap((w) => w.sides.flat()))) {
     const emperor = v.nations.find((n) => n.id === id)?.emperor;
@@ -50,7 +50,8 @@ async function seen(name, isNoble) {
 async function list(me) {
   const name = await username(me);
   if (!name) return { error: 'Please sign in again.' };
-  return { ok: true, ...(await seen(name, await noble(me, await characters.load(me)))) };
+  const c = await characters.load(me);
+  return { ok: true, ...(await seen(name, c?.race || null, await noble(me, c))) };
 }
 
 // body: { op, nation, ... } (see data/nations.mjs)
@@ -62,10 +63,10 @@ async function act(me, body = {}) {
   if (!target) return { error: 'There is no such nation.' };
   const keys = await builtBy(target.emperor);
   const isNoble = await noble(me, c);
-  const r = await change((s) => N.act(s, name, body, { now: Date.now(), coins: c.coins, at: c.location, keys, noble: isNoble }));
+  const r = await change((s) => N.act(s, name, body, { now: Date.now(), coins: c.coins, at: c.location, keys, race: c.race, noble: isNoble }));
   if (r.error) return r;
   if (r.delta) { c.coins += r.delta; await characters.store(me, c); }
-  return { ok: true, text: r.text, coins: c.coins, ...(await seen(name, isNoble)) };
+  return { ok: true, text: r.text, coins: c.coins, ...(await seen(name, c.race, isNoble)) };
 }
 
 // The nation (one with a government) whose land this spot ({ x, z } out in the world) is, as its id

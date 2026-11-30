@@ -25,15 +25,16 @@ import { keyName, codeFor } from '../data/controls.mjs';
 import { petOf, petStats, tintAll } from '../data/pets.mjs';
 
 const keyOf = (id) => keyName(codeFor(id));
-const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'the Ride button in your bag');
+const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'Get on / off in the Pets, mounts & ships window');
 
 const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
 // A horse, donkey or camel gets hungry as you ride it (galloping most): full (100) lasts about 8 minutes
 // of galloping or 40 of walking. Below HUNGRY it won't gallop, only trot. Each mouthful of hay, grain,
-// a carrot, an apple or another vegetable fills it by FEED_FILL. (Dragons and wyverns hunt for themselves.)
+// a carrot, an apple or another vegetable fills it by FEED_FILL; oats, sugar cubes and feed sacks by their
+// own mountFill (data/items.mjs). (Dragons and wyverns hunt for themselves.)
 const HUNGER_RUN = 100 / 480, HUNGER_WALK = 100 / 2400, HUNGRY = 15, FEED_FILL = 35, FEED_REACH = 4;
-const MOUNT_FOOD = ['hay', 'grain', 'carrot', 'apple'];
+const MOUNT_FOOD = ['hay', 'oats', 'grain', 'carrot', 'apple']; // (picked first, cheapest first, when you hold nothing out)
 
 export function createRiding({ scene, game, say, getPos, getHeading, groundAt, canRide, riderHeight = () => 1.8, riderLegs = () => null }) {
   let horse = null;   // { item, id, a, m, root, x, z, heading, saddle, come, pet, down, leave }
@@ -109,9 +110,9 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     const name = horse.a.name.toLowerCase();
     if (horse.fed >= 95) { say(`Your ${name} is full (${Math.round(horse.fed)}%) and won't eat now. Ride it a while and it will be hungry again`, 'note'); return 'full'; }
     const food = foodFor(prefer);
-    if (!food) { say(`You have nothing to feed your ${name}. Hay, grain, carrots, cabbages and apples are sold at any Farm Stand`, 'hurt'); return 'food'; }
+    if (!food) { say(`You have nothing to feed your ${name}. Hay, oats, feed sacks, carrots and apples are sold in the Shop and at any Farm Stand`, 'hurt'); return 'food'; }
     game.giveAway(food);
-    horse.fed = Math.min(100, horse.fed + FEED_FILL);
+    horse.fed = Math.min(100, horse.fed + (ITEMS[food].mountFill || FEED_FILL));
     warned = 0;
     remember();
     say(`You feed your ${name} ${ITEMS[food].name.toLowerCase()}. ${horse.fed >= 95 ? 'It is full' : `It is ${Math.round(horse.fed)}% full`}`, 'exp');
@@ -139,7 +140,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     mount();
     return 'on';
   }
-  // H (or Call in the bag): your mount comes to you. It never puts you on its back
+  // H (or Call it in the Pets, mounts & ships window): your mount comes to you. It never puts you on its back
   function callFor(want = null) {
     if (fallen()) return 'no';
     if (riding) { say(flying ? `You are flying on it: ${landHint()}` : `You are on it. ${onOffKey()} gets you off`, 'note'); return 'riding'; }
@@ -272,7 +273,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       if (!horse.beast && speed > 0.5) {
         horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Feed it (${onOffKey()} beside it with food in your bag, or Feed it in your bag): hay, grain, carrots or apples`, 'hurt'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too hungry to ${horse.id === 'donkey' ? 'trot' : 'gallop'}. Feed it (${onOffKey()} beside it with food in your bag, or Feed it in the Pets, mounts & ships window): hay, grain, carrots or apples`, 'hurt'); }
         else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is getting hungry. Feed it hay, grain, a carrot or an apple soon`, 'note'); }
       }
       saveT -= dt;

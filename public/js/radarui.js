@@ -8,6 +8,8 @@
 // Tap the radar to open it big: zoom with the mouse wheel, a pinch or the + and − buttons, drag to
 // look around, ◎ to come back to yourself; close it with ✕ or Esc.
 
+import { closeKey } from './data/controls.mjs';
+
 const SMALL_SPAN = 15000; // the small radar: metres from the middle to the edge
 const MIN_SPAN = 200, MAX_SPAN = 150000; // how far the big radar zooms in and out
 const STORE = 'ar.radar.span', SHOW_STORE = 'ar.radar.show';
@@ -180,7 +182,7 @@ export function createRadar(host, { read, onOpen }) {
   box.querySelector('.rd-disc').addEventListener('click', () => open(true));
   big.querySelector('.rd-close').addEventListener('click', () => open(false));
   big.addEventListener('click', (e) => { if (e.target === big) open(false); }); // (a tap outside the box)
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !big.hidden) { e.stopPropagation(); open(false); } }, true);
+  addEventListener('keydown', (e) => { if (closeKey(e) && !big.hidden) { e.stopPropagation(); open(false); } }, true);
   // zoom by `k` (above 1: zoom out) keeping the world under (cx, cy) (canvas pixels from the middle) still
   function zoom(k, cx = 0, cy = 0) {
     const R = bigCanvas.clientWidth / 2 - 3;

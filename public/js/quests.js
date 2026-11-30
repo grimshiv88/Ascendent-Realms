@@ -17,6 +17,8 @@ import { KINDS, BY_REGION, GOBLIN_LINE } from './world/creatures.js';
 import { CARD_RANKS, rankIndex, rankHard, rankForLevel, CARD_FEE, mayTake } from './data/guildcard.mjs';
 import { money } from './data/money.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost } from './data/hire.mjs';
+import { escortsNear, escortPay, legByKey, merchantOf, guardsOf, stopName, cargoOf, dangerOf, ESCORT_SHARE, ESCORT_R } from './data/caravans.mjs';
+import { withKeys, keyOrName } from './data/controls.mjs';
 
 export const BOARD = 4;
 export const QUESTS_PER_DAY = 3;
@@ -67,13 +69,13 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
     // a den is a Monster Camp (beat its chief), a Monster Village (beat every monster in it) or a cave
     // (beat the boss at the bottom)
     const need = Math.min(6, Math.round(between(2, 3) * Math.sqrt(k)));
-    return { type: 'clear', what: 'den', need, have: 0, title: `Clear ${need} Monster Dens`, text: `Clear ${need} monster dens: beat the chief of a Monster Camp, every monster in a Monster Village, or the boss at the bottom of a cave. They show on your map (M).`, reward: rewardFor(c, need * 1.3) };
+    return { type: 'clear', what: 'den', need, have: 0, title: `Clear ${need} Monster Dens`, text: `Clear ${need} monster dens: beat the chief of a Monster Camp, every monster in a Monster Village, or the boss at the bottom of a cave. They show on your map ({key:map}).`, reward: rewardFor(c, need * 1.3) };
   }
   if (type === 'towers') {
     // a Monster Tower is a big climb: only offered from level 10, and never more than 3 at once
     if (c.level < 10) return makeQuest(c, here, 'dens', hard);
     const need = Math.min(3, between(1, 2) + Math.floor(c.level / 200));
-    return { type: 'clear', what: 'tower', need, have: 0, title: `Conquer ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`}`, text: `Climb ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`} and beat the Warden on the roof. Towers show on your map (M); green and yellow ones suit your level.`, reward: rewardFor(c, need * 2.5) };
+    return { type: 'clear', what: 'tower', need, have: 0, title: `Conquer ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`}`, text: `Climb ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`} and beat the Warden on the roof. Towers show on your map ({key:map}); green and yellow ones suit your level.`, reward: rewardFor(c, need * 2.5) };
   }
   if (type === 'bosses') {
     const need = Math.min(8, Math.round(between(2, 3) * Math.sqrt(k)));
@@ -108,7 +110,7 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
   const d = Math.hypot(p.x - here.x, p.z - here.z);
   const name = p.cave ? `the cave in ${regionName(sample(p.x, p.z, {}).region)}` : p.name;
   const dir = compass(p.x - here.x, p.z - here.z);
-  return { type: 'explore', place: { x: Math.round(p.x), z: Math.round(p.z), r: p.cave ? 25 : 60 }, need: 1, have: 0, title: `Explore: ${p.cave ? 'A hidden cave' : p.name}`, text: `Travel to ${name}, about ${(d / 1000).toFixed(1)} km to the ${dir}. It shows on your map (M).`, reward: rewardFor(c, 0.8 + d / 2500) };
+  return { type: 'explore', place: { x: Math.round(p.x), z: Math.round(p.z), r: p.cave ? 25 : 60 }, need: 1, have: 0, title: `Explore: ${p.cave ? 'A hidden cave' : p.name}`, text: `Travel to ${name}, about ${(d / 1000).toFixed(1)} km to the ${dir}. It shows on your map ({key:map}).`, reward: rewardFor(c, 0.8 + d / 2500) };
 }
 
 function compass(dx, dz) {
@@ -182,7 +184,7 @@ function questCards(game, board) {
         : `<button type="button" class="sys-button ghost" data-quest-drop="${i}" ${at}>Give up</button>`;
     return `<div class="quest${q.accepted ? ' on' : ''}${done ? ' done' : ''}">
       <div class="quest-head"><b>${esc(q.title)}</b>${q.accepted ? `<span class="quest-count">${have} / ${q.need}</span>` : ''}</div>
-      <p>${esc(q.text)}</p>
+      <p>${esc(withKeys(q.text))}</p>
       ${q.accepted ? `<div class="quest-bar"><span style="width:${(have / q.need) * 100}%"></span></div>` : ''}
       <div class="quest-foot"><span class="quest-reward">Reward: ${esc(reward)}</span>${action}</div>
     </div>`;
@@ -211,7 +213,7 @@ export function renderQuests(el, game, tabsHtml, message = '') {
 // The Main Guild Hall: every guild's requests are posted here. One guild request at a time.
 // The Main Guild Hall counter: your Hunter's Guild Card, guild requests, the Bounty Board, and the
 // way to the meeting rooms and to parties and guilds. `bounty` is { board, message } from the guild.
-export function renderGuild(el, game, message = '', bounty = null) {
+export function renderGuild(el, game, message = '', bounty = null, at = null) {
   const c = game.character;
   const mins = nextIn(c, 'guild');
   const card = c.guildCard;
@@ -220,7 +222,7 @@ export function renderGuild(el, game, message = '', bounty = null) {
     ? `<p class="sys-hint">To take guild requests you need a <b>Hunter's Guild Card</b>. Ask for one here, then go to the Assessment Room (the glowing crystal in the back left corner) to have your level and stats read.</p>
        <button type="button" class="gold-button small" data-card-request>Ask for a Hunter Card · ${money(CARD_FEE)}</button>`
     : card.pending
-      ? '<p class="sys-hint">Your card is waiting. Go to the <b>Assessment Room</b> in the back left corner and press E at the crystal to have it read.</p>'
+      ? `<p class="sys-hint">Your card is waiting. Go to the <b>Assessment Room</b> in the back left corner and press ${esc(keyOrName('use_talk'))} at the crystal to have it read.</p>`
       : `<div class="guild-card"><span class="gc-rank">${rank.id}</span><span><b>${esc(c.name)}</b><small>Rank ${rank.id} · ${rank.name} hunter · read at level ${card.level}</small></span></div>
          <p class="sys-hint">You can take requests of rank ${rank.id} and below.${rankForLevel(c.level).id !== rank.id ? ' <b>You have grown since your card was read:</b> touch the crystal again to raise its rank.' : ''}</p>`;
   const board = bounty?.board || [];
@@ -247,6 +249,8 @@ export function renderGuild(el, game, message = '', bounty = null) {
         <button type="submit" class="gold-button small">Post bounty</button>
       </form>
       ${bounty?.message ? `<p class="sys-msg">${esc(bounty.message)}</p>` : ''}
+      <h3 class="sys-sub">Caravan escorts</h3>
+      ${escortHtml(game, at)}
       <h3 class="sys-sub">Hire a bodyguard</h3>
       ${guardHtml(game)}
       <h3 class="sys-sub">Change your class or race</h3>
@@ -285,6 +289,32 @@ function cartographerHtml(c) {
   const fresh = sites.filter((v) => v !== 2).length, drawn = sites.length - fresh;
   return `<p class="sys-hint">Caves, Dungeons, Monster Towers, Monster Camps and the cities under the sea are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
     <button type="button" class="gold-button small" data-guild-draw ${fresh ? '' : 'disabled'}>${fresh ? `Draw my ${fresh} new find${fresh === 1 ? '' : 's'} on my map` : 'Nothing new to draw'}</button>`;
+}
+
+// Merchants hire hunters through the Guild to guard their caravans on the road (data/caravans.mjs).
+// Your own escort job, or the caravans setting out from towns near here within the hour.
+function escortHtml(game, at) {
+  const c = game.character, t = now();
+  const mins = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'now' : m < 60 ? `in ${m} min` : `in ${(m / 60).toFixed(1)} h`; };
+  const e = c.caravan?.escort;
+  if (e) {
+    const L = legByKey(e.key, t);
+    if (!L) return '';
+    const M = merchantOf(L.route, L.k);
+    const where = t < L.depart ? `It waits outside ${esc(stopName(L.from))} and sets out ${mins(L.depart - t)}: be there (a pillar of light marks it).` : e.joined ? `You are with it on the road to ${esc(stopName(L.to))}.` : 'It has set out: catch it up quickly (the pillar of light marks it)!';
+    return `<p class="sys-hint">You are escorting <b>${esc(M.name)}'s caravan</b> from ${esc(stopName(L.from))} to ${esc(stopName(L.to))}. ${where} Pay at the far end: <b>${money(e.pay.coins)} · ${e.pay.exp.toLocaleString()} EXP</b>, more if you fight for it.</p>
+      <button type="button" class="sys-button ghost" data-escort-drop>Give up the escort</button>`;
+  }
+  const list = at ? escortsNear(at.x, at.z, t) : [];
+  const rows = list.map((L) => {
+    const M = merchantOf(L.route, L.k), G = guardsOf(L.route), pay = escortPay(L, c.level, expToNext(c.level, c.race));
+    const km = (L.route.len / 1000).toFixed(1), hrs = Math.round(L.route.travel / 60000);
+    return `<div class="bounty"><b>${esc(M.name)} · ${esc(stopName(L.from))} → ${esc(stopName(L.to))}</b>
+      <span>${km} km (about ${hrs} min on the road) · sets out ${mins(L.depart - t)} · carries ${esc(cargoOf(L).words)} · ${G.n} ${esc(G.name)}s already hired · monsters about level ${dangerOf(L.route)}</span>
+      <span>Pay: ${money(pay.coins)} · ${pay.exp.toLocaleString()} EXP <button type="button" class="gold-button small" data-escort="${esc(L.key)}" ${c.guildCard?.rank ? '' : 'disabled'}>${c.guildCard?.rank ? 'Take the escort' : 'Needs a Guild Card'}</button></span></div>`;
+  }).join('');
+  return `<p class="sys-hint">Merchants drive caravans between the towns, villages and harbours to sell their goods, and hire hunters through the Guild to guard them from monsters on the road. Take an escort: be at the wagon when it sets out, stay with it (within ${ESCORT_R} m) for at least ${Math.round(ESCORT_SHARE * 100)}% of the road, and the merchant pays you when it arrives. Beat any monsters that attack it for a bigger reward. If the wagon is lost, there is no pay.</p>
+    <div class="quest-list">${rows || '<p class="sys-hint">No caravans set out from the towns near here within the hour.</p>'}</div>`;
 }
 
 // hunters for hire, to guard you on a trip (see data/hire.mjs)

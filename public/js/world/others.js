@@ -37,21 +37,19 @@ const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) 
 const WALK = 3.4; // (the walking speed the leg swing is timed to, as in world.js)
 
 // Their name, and under it the title they wear (data/titles.mjs) in smaller gold letters
-function nameTag(name, title = '') {
+// (`titles`: the names of the titles they wear, one line each under the name)
+function nameTag(name, titles = []) {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = title ? 76 : 48;
+  c.width = 256; c.height = 48 + titles.length * 26;
   const g = c.getContext('2d');
   g.textAlign = 'center';
   g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.85)';
   g.font = 'bold 24px Cinzel, Georgia, serif';
   g.strokeText(name, 128, 32);
   g.fillStyle = '#9fd8ff'; g.fillText(name, 128, 32);
-  if (title) {
-    g.font = 'italic 600 18px Cinzel, Georgia, serif';
-    g.lineWidth = 4;
-    g.strokeText(title, 128, 62);
-    g.fillStyle = '#f5c84c'; g.fillText(title, 128, 62);
-  }
+  g.font = 'italic 600 18px Cinzel, Georgia, serif';
+  g.lineWidth = 4; g.fillStyle = '#f5c84c';
+  titles.forEach((t, i) => { g.strokeText(t, 128, 62 + i * 26, 250); g.fillText(t, 128, 62 + i * 26, 250); });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
@@ -90,8 +88,9 @@ function makeBody(b, name) {
   const worn = {};
   for (const [slot, g] of Object.entries(b.gear || {})) if (ITEMS[g.id]) worn[slot] = { ...ITEMS[g.id], plus: g.plus || 0, inl: g.inl || null };
   wearGear(body, worn);
-  const tag = nameTag(name, TITLES[b.title]?.name);
-  tag.position.y = (body.userData.height || 1.8) + 0.35 + (b.title ? 0.1 : 0);
+  const titles = (b.titles || []).map((id) => TITLES[id]?.name).filter(Boolean);
+  const tag = nameTag(name, titles);
+  tag.position.y = (body.userData.height || 1.8) + 0.35 + titles.length * 0.1;
   body.add(tag);
   return body;
 }
@@ -273,6 +272,8 @@ export function createOthers(scene, hooks = {}) {
     },
     // they attacked or cast: show the move on their body (a newer one replaces it)
     act(id, a) { const o = seen.get(id); if (o) o.act = { t: 0, dur: 0.6, ...a }; },
+    // the boats other players are sailing close by (solid: see hullBlocks in boats.js)
+    someBoat(test) { for (const o of seen.values()) if (o.pet?.boat && test(o.pet.root)) return true; return false; },
     entry: (id) => seen.get(id), // (their whole record: body, pose, act)
     // where the players standing within r metres of (x, z) are, to bump into (not ones lying down or riding)
     near(x, z, r) {

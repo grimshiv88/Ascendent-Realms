@@ -9,6 +9,7 @@
 //     cracks open, and the hatchling is yours.
 //   - the hatchling follows you (it flutters after you, and flies with you when you fly), puffs
 //     little breaths, and grows; after 45 minutes with you it is a grown beast you can ride.
+import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { BEASTS, lairsNear } from '../data/beasts.mjs';
@@ -145,7 +146,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const parent = angerParent(n.L.id);
     if (parent) { (c().grudges ||= {})[n.L.id] = true; game.touch('bag'); }
     const back = Math.round(EGG_RETURNS / 3600e3);
-    say(parent ? `You take a ${EGGS[n.kind].beast} Egg… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take a ${EGGS[n.kind].beast} Egg from the nest. Set it down somewhere that suits it to hatch it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
+    say(parent ? `You take ${aAn(EGGS[n.kind].beast)} Egg… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take ${aAn(EGGS[n.kind].beast)} Egg from the nest. Set it down somewhere that suits it to hatch it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
     onEvent?.('egg-taken', { kind: n.kind });
   }
 
@@ -169,7 +170,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const e = { kind: id, x, z, warm: 0, sinceTurn: 0, needTurn: false, crack: 0 };
     eggs().push(e);
     game.touch('bag');
-    say(`You set the ${EGGS[id].beast} Egg down. To hatch it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks (E beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
+    say(`You set the ${EGGS[id].beast} Egg down. To hatch it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks ({key:use_animal} beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
     return true;
   }
   const eggNear = (x, z, r = 2.5) => eggs().find((e) => Math.hypot(e.x - x, e.z - z) < r) || null;
@@ -185,7 +186,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       lastLook = null; return;
     }
     lastLook = { e, at: performance.now() };
-    say(`${E.beast} Egg: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. (E again to pick it up)`, 'note');
+    say(`${E.beast} Egg: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. ({key:use_animal} again to pick it up)`, 'note');
   }
   function hatch(e) {
     eggs().splice(eggs().indexOf(e), 1);
@@ -213,7 +214,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
         e.warm = Math.min(E.secs, e.warm + dt);
         e.sinceTurn += dt;
         if (e.warm >= E.secs) say(`The ${E.beast} Egg is cracking! It is about to hatch`, 'exp');
-        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Egg rocks: turn it (E beside it), or it won't warm any more`, 'note'); }
+        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Egg rocks: turn it ({key:use_animal} beside it), or it won't warm any more`, 'note'); }
       } else if (d < 12 && !e.needTurn && !heatOk(e) && t - sayT > 45) { sayT = t; say(`The ${E.beast} Egg is cold. It needs ${HEAT[E.heat]}`, 'note'); }
       m.userData.tick(t, { rock: e.needTurn ? 1 : 0, crack: e.warm >= E.secs ? 1 : 0 });
     }

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
-import { sample, toWorld, PLACES, safeZoneAt } from '../data/world-layout.mjs';
-import { EVOLUTIONS, APPEARANCE, rollKillExp } from '../data/game-data.mjs';
+import { sample, toWorld, PLACES, safeZoneAt, outsideZone, gorgeDepth } from '../data/world-layout.mjs';
+import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
 import { strengthOf } from '../data/butchery.mjs';
@@ -17,6 +17,7 @@ import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
+import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
 // [name, body to build, level range, aggressive?, speed m/s, drops [item, chance, min, max]]
@@ -101,6 +102,9 @@ const MAX_ANIMALS = 12;       // wild animals around you at once
 const MAX_SEA = 6;            // creatures of the sea around you at once
 const SHY_RANGE = 10, SHY_RUN = 20; // shy animals bolt when you come this close (further when you run)
 const SPAWN_MIN = 45, SPAWN_MAX = 110, DESPAWN = 190;
+// Down in the canyons: packs on the gorge floors near you (seen from the rim too), each a strong
+// leader well above the land's level with weaker ones round it. `deep`: metres below the old land.
+export const CANYON = { every: 5, packs: 2, deep: 15, near: [35, 120], lead: [1.4, 1.8], weak: [0.5, 0.8], size: [2, 4] };
 const NOTICE = 30;            // aggressive monsters notice you this far away by day (night: further)
 const STALK = 55;             // ...and creep towards you from this far
 const AMBUSH_EVERY = [70, 140]; // seconds between ambush attempts while you travel through goblin land
@@ -146,13 +150,27 @@ function plate(name, level, showLevel = true) {
 // How much a monster's blow takes off you. Defence takes off a share of the hit (never all of it),
 // measured against the monster's level, so armour stays useful at every level without making
 // strong monsters harmless.
-export function monsterHit(atk, level, def) {
+// `you`: the level of whoever it hits (you, your pet, a soldier); a foe far above them hits harder
+export function monsterHit(atk, level, def, you = level) {
   const k = 50 + 5 * level;
-  return Math.max(1, Math.round(atk * (0.85 + Math.random() * 0.3) * k / (k + Math.max(0, def))));
+  return Math.max(1, Math.round(atk * (0.85 + Math.random() * 0.3) * k / (k + Math.max(0, def)) * gapBoost(you, level)));
 }
+// The level gap: a foe far above whoever fights it barely feels their blows and hits them much
+// harder, so a level 150 can't bring down a level 500 alone. How big a gap counts grows with level
+// (10 levels above is a lot at level 10, little at level 300). A foe at or below you: no change.
+const gapOver = (you, foe) => Math.max(0, (foe || 1) - (you || 1)) / (10 + (you || 1) * 0.15);
+export const gapShrink = (you, foe) => { const g = gapOver(you, foe); return 1 / (1 + g * g); };
+export const gapBoost = (you, foe) => Math.min(20, 1 + gapOver(you, foe));
 // EXP for a kill: a small fraction of a level, more for higher levels and for evolved monsters
 // (a Hobgoblin is worth more than a goblin of the same level)
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
+
+// The safe zones (towns, waystones, harbours) are for players: no monster spawns in one, walks into
+// one or fights there. Only those that live there or are there on purpose may be inside: a monster
+// city's royals, sparring partners, farm animals, grazing animals, the sea's and the sky's creatures,
+// and anything under the ground or up a tower's floors.
+export const keptOut = (kind, m) => !(kind.royal || kind.sea || kind.beast || (kind.animal && !kind.aggressive)
+  || m.practice || m.farm || m.pen || m.depth || m.ghost || m.site === 'ascent');
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
 export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
@@ -174,6 +192,38 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     tmpP.x = m.x; tmpP.z = m.z; tmpP.y = m.y;
     pushOut(tmpP, m.radius * 0.8);
     m.x = tmpP.x; m.z = tmpP.z;
+  }
+  // How steep the ground is under each square metre (see data/footing.mjs): nothing walks up or
+  // down a cliff, where its body would sink into the rock face
+  const footing = createFooting(sample);
+  const tmpF = {};
+  // Is `m` stuck inside the rock (a cave's wall underground, a cliff face, or deep in something
+  // solid)? Looked at once a second; one found so is moved to the nearest open ground round it
+  // (a monster on a castle's or tower's floor keeps to its floor, so is left alone)
+  function inRock(m, x = m.x, z = m.z) {
+    const s = sample(x, z, tmpF);
+    if (m.depth) return s.h <= s.water + 0.2; // (underground the walls count as deep water)
+    if (s.h <= s.water - 0.6 && !m.kind.sea) return false; // (in the water is not in the rock)
+    return footing.steepAt(x, z) > BAD_STEEP || !!blockedAt?.(x, z, 0.05, m.y);
+  }
+  function free(m, dt) {
+    if (m.floorY != null || m.storey || m.ghost || m.kind.sea || m.kind.beast || m.life?.asleep) return;
+    if ((m.freeT = (m.freeT ?? Math.random()) - dt) > 0) return;
+    m.freeT = 1;
+    if (!inRock(m)) { m.rockT = 0; return; }
+    if ((m.rockT = (m.rockT || 0) + 1) < 2) return; // (two looks in a row: not just brushing past)
+    const cave = !!isInsideCave?.(m.x, m.z), r = m.radius * 0.8;
+    const at = findFree(m.x, m.z, (x, z) => {
+      const s = sample(x, z, tmpF);
+      if (s.h <= s.water + 0.3 || footing.steepAt(x, z) > STEEP || !!isInsideCave?.(x, z) !== cave) return false;
+      if (!m.kind.royal && keptOut(m.kind, m) && safeZoneAt(x, z)) return false;
+      return !blockedAt?.(x, z, r, feet(x, z, s.h, s.h)) && (!m.depth || !inRock(m, x + r, z) && !inRock(m, x - r, z) && !inRock(m, x, z + r) && !inRock(m, x, z - r));
+    });
+    if (!at) return;
+    const s = sample(at.x, at.z, tmpF);
+    m.x = at.x; m.z = at.z; m.y = feet(at.x, at.z, s.h, s.h);
+    m.rockT = 0; m.stuck = 0; m.slope = undefined;
+    m.roam = null; // (it roams round its new spot from now on)
   }  const list = [];
   const tmp = {};
   const feet = (x, z, fromY, h) => (groundAt ? groundAt(x, z, fromY) : h);
@@ -229,8 +279,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // needs 5 or more hits to beat even the frailest unarmoured player of its level (see monsterHit);
     // a boss has far more HP and hits twice as hard
     // (a Great Cavern's boss: `bossHp` times the HP and `bossHit` times the blows of other bosses)
-    const maxHp = Math.round((8 + level * 3.5) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
-    const atk = Math.round((7 + level * 0.75) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
+    const maxHp = Math.round(monsterHp(level) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
+    const atk = Math.round(monsterAtk(level) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
     const m = {
       kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
       atk, def: 1 + level, speed: kind.speed * nature.spd, radius: Math.max(0.4, h * 0.3), height: h,
@@ -257,10 +307,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(extra.title || a.name, level, fierce);
     tag.sprite.visible = fierce;
     scene.add(body, tag.sprite);
-    const maxHp = Math.max(1, Math.round((fierce ? (8 + level * 3.5) * (a.hp / 50) : a.hp) * strengthOf(grow) * nature.hp));
+    const maxHp = Math.max(1, Math.round((fierce ? monsterHp(level) * (a.hp / 50) : a.hp) * strengthOf(grow) * nature.hp));
     const m = {
       kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
-      atk: Math.round((7 + level * 0.75) * (a.atk || 1) * nature.str), def: fierce ? 1 + level : 0, speed: a.speed * nature.spd,
+      atk: Math.round(monsterAtk(level) * (a.atk || 1) * nature.str), def: fierce ? 1 + level : 0, speed: a.speed * nature.spd,
       radius: Math.max(0.12, Math.min(a.len * grow * 0.3, 0.9)), height: h, grow, state: 'wander', timer: 0, attackCd: 0,
       angry: fierce, hurt: 0, dead: 0, fleeT: 0, ...extra,
     };
@@ -280,10 +330,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(b.name, level);
     scene.add(body, tag.sprite);
     const spirit = b.shape === 'spirit';
-    const maxHp = Math.round((8 + level * 3.5) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1) * nature.hp); // (the King of the Wild Dragons is as strong as the Monster Kings)
+    const maxHp = Math.round(monsterHp(level) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1) * nature.hp); // (the King of the Wild Dragons is as strong as the Monster Kings)
     const m = {
       kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
-      atk: Math.round((7 + level * 0.75) * (b.boss ? 2 : 1.5) * nature.str), def: 1 + level, speed: b.fly * nature.spd,
+      atk: Math.round(monsterAtk(level) * (b.boss ? 2 : 1.5) * nature.str), def: 1 + level, speed: b.fly * nature.spd,
       radius: (spirit ? b.height * 0.16 : b.len * 0.16) * nature.size, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
       keep: true, boss: !!b.boss, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
     };
@@ -371,7 +421,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const pAir = p.flying ? Math.max(0, (p.y ?? 0) - groundH(p.x, p.z)) : 0; // (how high you fly)
     // (one whose egg you stole hunts you down whenever it sees you, far from its lair too)
     const grudge = !!(m.lair && p.grudges?.[m.lair.id]);
-    const sees = !p.dead && !p.underground && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
+    const sees = !p.dead && !p.underground && !p.zone && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
     // (the King of the Wild Dragons never strikes first: he only fights once you have struck him)
     const calmKing = b.king && !m.angry;
     // (one you set free, or brought back to life, leaves you be unless you strike it; one that has
@@ -580,10 +630,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(extra.title || d.name, level, fierce && !extra.noHit);
     tag.sprite.visible = fierce;
     scene.add(body, tag.sprite);
-    const maxHp = Math.max(1, Math.round(fierce ? (8 + level * 3.5) * (d.hp / 50) * (d.boss ? 6 : 1) : d.hp));
+    const maxHp = Math.max(1, Math.round(fierce ? monsterHp(level) * (d.hp / 50) * (d.boss ? 6 : 1) : d.hp));
     const m = {
       kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp,
-      atk: Math.round((7 + level * 0.75) * (d.atk || 1)), def: fierce ? 1 + level : 0, speed: d.speed,
+      atk: Math.round(monsterAtk(level) * (d.atk || 1)), def: fierce ? 1 + level : 0, speed: d.speed,
       radius: Math.min(d.len * 0.3, 3), height: body.userData.height, boss: !!d.boss, state: 'wander', timer: 0, attackCd: 0,
       angry: d.temper === 'fierce', hurt: 0, dead: 0, fleeT: 0, turn: rand(2, 6), leap: -1, base: y, dy: 0, ...extra,
     };
@@ -619,7 +669,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       return;
     }
     const afloat = !p.dead && (p.swim || p.boat);
-    const prey = afloat && (p.swim || d.boats) && (d.temper === 'fierce' || (m.angry && d.fights)); // (`fights`: gentle until it is struck)
+    const prey = afloat && !p.zone && (p.swim || d.boats) && (d.temper === 'fierce' || (m.angry && d.fights)); // (`fights`: gentle until it is struck)
     const reach = m.radius + (d.boats ? 5 : 1.6);
     const hunting = prey && dist < (d.notice || 30);
     // how far under the surface it swims: a hunter goes down after a diver; the folk of an
@@ -688,7 +738,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
     if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone, built land or a portal's hall
-    return { x, z, y: feet(x, z, s.h, s.h), region: s.look, s: { ...s } };
+    const y = feet(x, z, s.h, s.h);
+    if (footing.steepAt(x, z) > STEEP || blockedAt?.(x, z, 1, y)) return null; // (nor on a cliff face, or in a rock, tree or wall)
+    return { x, z, y, region: s.look, s: { ...s } };
   }
 
   // A pack's monsters are made one a frame (each body takes 10-45 ms to build: five at once was a
@@ -710,6 +762,30 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         later(() => {
           const q = i ? spot(at.x, at.z, rand(2, 5)) : at;
           if (q) share(make(pick.id, i ? levelFor(q.x, q.z) : level, q.x, q.y, q.z, pick.stage ? { stage: pick.stage, title: pick.title } : {}));
+        });
+      }
+      return;
+    }
+  }
+
+  // A canyon pack on the gorge floor near you (at most CANYON.packs at once)
+  let canyonTimer = 3, canyonPacks = 0;
+  function spawnCanyon(p) {
+    const packs = new Set(list.filter((m) => m.canyon && !m.dead).map((m) => m.canyon));
+    if (packs.size >= CANYON.packs) return;
+    for (let tries = 0; tries < 6; tries++) {
+      const at = spot(p.x, p.z, rand(...CANYON.near));
+      if (!at || gorgeDepth(at.x, at.z) < CANYON.deep) continue;
+      const kinds = kindsAt(at.x, at.z, at.region);
+      if (!kinds?.length) return;
+      const pack = ++canyonPacks, base = levelFor(at.x, at.z);
+      const n = 1 + Math.round(rand(...CANYON.size));
+      for (let i = 0; i < n; i++) {
+        later(() => {
+          const level = Math.max(1, Math.min(499, Math.round(base * (i ? rand(...CANYON.weak) : rand(...CANYON.lead)))));
+          const pick = evolveFor(pickOne(kinds), level);
+          const q = i ? spot(at.x, at.z, rand(3, 9)) : at;
+          if (q) share(make(pick.id, level, q.x, q.y, q.z, { canyon: pack, ...(pick.stage ? { stage: pick.stage, title: pick.title } : {}) }));
         });
       }
       return;
@@ -842,7 +918,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (Math.hypot(g.x - m.x, g.z - m.z) > 20) { m.x = g.x; m.z = g.z; m.y = g.y; }
     let d = g.h - m.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); m.heading += d * k;
     const speed = Math.hypot(m.x - was.x, m.z - was.z) / Math.max(dt, 1e-3);
-    if (m.state !== 'lurk' && g.mode === 1 && !p.dead) {
+    if (m.state !== 'lurk' && g.mode === 1 && !p.dead && !p.zone) {
       const reach = m.radius + p.radius + 0.6;
       m.attackCd -= dt;
       if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) { m.attackCd = 1.6; m.lunge = 0.3; onHitPlayer(m); }
@@ -875,20 +951,28 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   // ---------- finding the way ----------
   // Is the step from `m` along heading `h` blocked? Monsters stay out of the water, caves they
   // weren't in, the safe zones round the waystones, land with buildings on it or that belongs to a
-  // nation, and walls, fences, trees and rocks. Gives back what is in the way (true: the land
-  // itself), or null with the spot it would step to in `to`.
-  const to = { x: 0, z: 0, y: 0 };
+  // nation, walls, fences, trees and rocks, and cliffs (ground steeper than 45°: only players climb).
+  // Underground its whole body keeps out of the rock, not only its middle. Gives back what is in
+  // the way (true: the land itself), or null with the spot it would step to in `to`.
+  const to = { x: 0, z: 0, y: 0, slope: 0 };
+  const tmpN = {};
   function blockedTo(m, h, step) {
     const nx = m.x + Math.sin(h) * step, nz = m.z + Math.cos(h) * step;
     const s = sample(nx, nz, tmp);
     if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
       || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))
       || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall)
+    if (m.depth) {
+      const r = m.radius * 0.8, q = sample(nx + Math.sin(h) * r, nz + Math.cos(h) * r, tmpN);
+      if (q.h <= q.water + 0.2) return true;
+    }
+    const slope = m.floorY != null || m.storey ? 0 : footing.steepAt(nx, nz);
+    if (!stepOk(m.slope ??= footing.steepAt(m.x, m.z), slope)) return true;
     const wall = wallAhead(m, nx, nz, h);
     if (wall) return wall;
     const ny = feet(nx, nz, m.y, s.h);
     if (m.floorY != null && Math.abs(ny - m.floorY) > 1.2) return true; // (it keeps to its own floor)
-    to.x = nx; to.z = nz; to.y = ny;
+    to.x = nx; to.z = nz; to.y = ny; to.slope = slope;
     return null;
   }
   // Walk `m` towards heading `want`. When something is in the way (a tree, a wall, water) it tries a
@@ -903,7 +987,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const hit = blockedTo(m, want + k, speed * dt);
       if (!hit) {
         if (k) m.side = Math.sign(k);
-        m.x = to.x; m.z = to.z; m.y = to.y;
+        m.x = to.x; m.z = to.z; m.y = to.y; m.slope = to.slope;
         turnTo(m, want + k, 9, dt);
         m.stuck = 0;
         return speed;
@@ -943,6 +1027,33 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     r.tx = r.x; r.tz = r.z; r.left = 20; // (nowhere better: back to where it started)
   }
+  // ---------- village folk (see mobvillage.js) ----------
+  // `m.life`: { spots: where it works or sits ({ x, z, face, work }), bed: the door of its hut (none
+  // for those that keep watch at night) }. By day it walks from spot to spot, working at each a while
+  // (a swing of the axe or the ladle); at night it goes to its hut and is out of sight and reach until
+  // morning, or until the village is roused (world.js wakes it).
+  function folkLife(m, dt, night) {
+    const L = m.life;
+    if (L.asleep) { if (!night) wakeFolk(m); return 0; }
+    const goal = night && L.bed && !m.angry ? L.bed : L.spots[L.i ??= Math.floor(Math.random() * L.spots.length)]; // (once roused, nobody goes to bed)
+    const dx = goal.x - m.x, dz = goal.z - m.z;
+    if (Math.hypot(dx, dz) > 0.9 && !(m.stuck > 3)) { L.want = Math.atan2(dx, dz); return m.speed * 0.4; }
+    m.stuck = 0;
+    if (goal === L.bed) {
+      L.asleep = true; m.noHit = true; m.body.visible = false; m.tag.sprite.visible = false;
+      return 0;
+    }
+    if (goal.face != null) turnTo(m, goal.face, 3, dt);
+    if (goal.work && (L.swing = (L.swing ?? 1) - dt) <= 0) { L.swing = rand(1.1, 1.8); m.lunge = 0.3; }
+    if ((L.wait = (L.wait ?? rand(8, 20)) - dt) <= 0) { L.wait = rand(8, 20); L.i = Math.floor(Math.random() * L.spots.length); }
+    return 0;
+  }
+  function wakeFolk(m) {
+    if (!m.life?.asleep) return;
+    m.life.asleep = false; m.noHit = false; m.body.visible = true;
+    m.tag.sprite.visible = m.hp < m.maxHp;
+  }
+
   // ---------- guards ----------
   // A guard goes no further than GUARD_REACH from its post after anyone. A Royal Guard turns on an
   // outsider (anyone who isn't a monster) who comes within GUARD_WARN of it. Left in peace for 5 to
@@ -964,16 +1075,21 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   function update(dt, t) {
     const p = getPlayer();
+    p.zone = !p.underground && !p.dead && !!safeZoneAt(p.x, p.z); // (in a town or by a waystone: no monster comes for you there)
     if (toMake.length) toMake.shift()();
     spawnTimer -= dt;
     nowT = t;
     const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast && !m.kind.sea);
     // night brings more monsters, and every one of them hunts
     const night = isNight();
-    if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead) {
+    // (never underground or indoors: a cave or a Gate brings its own monsters, and the wilds' level
+    // there, far past the map's edge, is the top one, 499)
+    if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead && !p.underground) {
       spawnTimer = night ? 1 : 1.5;
       spawn(p);
     }
+    canyonTimer -= dt;
+    if (canyonTimer <= 0 && !p.dead && !p.underground) { canyonTimer = CANYON.every; spawnCanyon(p); }
     // the wild animals of the land: herds of deer, rabbits in the grass, wolves in the woods
     animalTimer -= dt;
     if (animalTimer <= 0 && !p.dead && !p.underground) {
@@ -992,7 +1108,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const g of lavaLakes.values()) g.userData.tick(t);
     if (falls.length) stepFalls(dt, t, p);
     // ambushes only catch you while you're on the move and away from shelter
-    if (p.moving && !p.safe && !p.dead) {
+    if (p.moving && !p.safe && !p.dead && !p.underground) {
       ambushTimer -= dt;
       if (ambushTimer <= 0) { ambushTimer = rand(...AMBUSH_EVERY); ambush(p); }
     }
@@ -1000,6 +1116,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const bodies = list.filter((m) => m.death && m.death.left > 0 && !m.death.harvested);
     if (bodies.length > 20) bodies.sort((a, b) => a.death.left - b.death.left)[0].death.left = 0;
     const folk = getOthers() || [];
+    const folkOut = folk.filter((o) => !o.dead && !safeZoneAt(o.x, o.z)); // (the players a monster may go for)
     for (const m of [...list]) {
       let dx = p.x - m.x, dz = p.z - m.z;
       let dist = Math.hypot(dx, dz);
@@ -1033,8 +1150,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       let speed = 0;
       // one of yours goes for whichever player is nearest (their own game takes the bites: see stepGhost)
       let other = null;
-      if (m.nid && folk.length && !m.kind.animal) {
-        for (const o of folk) { if (o.dead) continue; const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < dist - 1) { dist = d; dx = o.x - m.x; dz = o.z - m.z; other = o; } }
+      if (m.nid && folkOut.length && !m.kind.animal) {
+        for (const o of folkOut) { const d = Math.hypot(o.x - m.x, o.z - m.z); if (d < dist - 1) { dist = d; dx = o.x - m.x; dz = o.z - m.z; other = o; } }
       }
       // a foe that a Soulbinder's soldier struck turns on that soldier while it stands near (host.js)
       if (m.vs) {
@@ -1044,7 +1161,15 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       }
       // (a monster on a tower's floor only comes for you when you're on the same floor)
       const otherFloor = m.storey && !other && Math.abs((p.y ?? m.y) - m.y) > 3.5;
-      const hidden = (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor; // a torch or a campfire keeps you hidden (but not from monsters attacking a town)
+      // a monster that finds itself in a safe zone (pushed in by a blow, or sent there) heads straight
+      // back out and fights nobody on the way (looked at twice a second)
+      if ((m.zoneT = (m.zoneT ?? Math.random() * 0.5) - dt) <= 0) {
+        m.zoneT = 0.5;
+        m.inZone = m.floorY == null && keptOut(m.kind, m) ? safeZoneAt(m.x, m.z) : null;
+      }
+      // a torch or a campfire keeps you hidden (but not from monsters attacking a town); a safe zone
+      // keeps you from all of them (but a monster city's royals, in their own city)
+      const hidden = (p.praying && !other) || (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal);
       // lurkers wait without moving until you walk into them (or hit one)
       if (m.state === 'lurk') {
         if (!p.dead && (dist < 13 || m.hurtBy)) spring(m.pack);
@@ -1062,7 +1187,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
       const baited = m.kind.animal || m.lure ? lureMove(m, dt, p, dist, dx, dz) : -1;
       let want = m.heading;
-      if (baited >= 0) {
+      if (m.inZone) {
+        m.state = 'wander';
+        const out = outsideZone(m.inZone, m.x, m.z);
+        want = Math.atan2(out.x - m.x, out.z - m.z);
+        speed = m.speed;
+      } else if (baited >= 0) {
         m.state = 'wander';
         speed = baited;
       } else if (stalk) {
@@ -1087,6 +1217,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         m.state = 'wander';
         const hx = m.post.x - m.x, hz = m.post.z - m.z, hd = Math.hypot(hx, hz);
         if (hd > 0.8) { want = Math.atan2(hx, hz); speed = Math.min(m.speed * 0.8, hd * 2); } else turnTo(m, m.guard.heading, 3, dt);
+      } else if (m.life) {
+        // one of a village's folk going about its day (see folkLife)
+        m.state = 'wander';
+        speed = folkLife(m, dt, night);
+        want = m.life.want ?? m.heading;
       } else if (m.leash && Math.hypot(m.leash.x - m.x, m.leash.z - m.z) > m.leash.r) {
         // (monsters attacking a town keep close to it: back they go)
         m.state = 'wander';
@@ -1103,6 +1238,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.stun > 0) { m.stun -= dt; speed = 0; }
       if (speed > 0) speed = walk(m, want, speed, dt);
       unstick(m);
+      free(m, dt);
       if (m.crashT > 0) m.crashT -= dt;
       m.hurt = Math.max(0, m.hurt - dt);
       m.lunge = Math.max(0, (m.lunge || 0) - dt);
@@ -1188,8 +1324,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const s = sample(nx, nz, tmp);
       const out = m.pen && (Math.abs(nx - m.pen.x) > m.pen.hw || Math.abs(nz - m.pen.z) > m.pen.hd);
       const wall = !(s.h <= s.water + 0.1 || out) && wallAhead(m, nx, nz);
-      const blocked = s.h <= s.water + 0.1 || out || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z)) || !!wall;
-      if (!blocked) { m.x = nx; m.z = nz; m.y = feet(nx, nz, m.y, s.h); }
+      const slope = footing.steepAt(nx, nz), cliff = !stepOk(m.slope ??= footing.steepAt(m.x, m.z), slope); // (no deer up a cliff face)
+      const blocked = s.h <= s.water + 0.1 || out || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z)) || !!wall || cliff;
+      if (!blocked) { m.x = nx; m.z = nz; m.y = feet(nx, nz, m.y, s.h); m.slope = slope; }
       else if (m.pen && out) { m.heading = Math.atan2(m.pen.x - m.x, m.pen.z - m.z) + (Math.random() - 0.5); m.walking = true; m.timer = 2; }
       else {
         // running flat out into it: a crash (it may break a fence), then it reels back and turns
@@ -1199,6 +1336,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     if (m.crashT > 0) m.crashT -= dt;
     unstick(m);
+    free(m, dt);
     m.hurt = Math.max(0, m.hurt - dt);
     m.body.position.set(m.x, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.03 : 0), m.z);
     m.body.rotation.y = m.heading;
@@ -1324,6 +1462,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     slainIn: (lairId) => Math.max(0, (slain.get(lairId) || 0) - nowT),
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
     revive(lairIds) { let n = 0; for (const id of lairIds) if ((slain.get(id) || 0) > nowT) { slain.delete(id); n++; } beastTimer = 0; return n; },
+    wakeFolk,
     calm() { for (const m of list) { m.angry = false; m.state = 'wander'; m.timer = 4; } },
     // the living grazing animal nearest (x, z) within r metres (to feed or pet)
     animalNear(x, z, r) {
@@ -1331,12 +1470,15 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       for (const m of list) { if (m.dead || !m.kind.animal || m.kind.aggressive) continue; const d = Math.hypot(m.x - x, m.z - z) - m.radius; if (d < bd) { bd = d; best = m; } }
       return best;
     },
-    clear() { toMake.length = 0; for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
+    clear() { footing.clear(); toMake.length = 0; for (const m of [...list]) remove(m); for (const g of lavaLakes.values()) scene.remove(g); lavaLakes.clear(); for (const f of falls) scene.remove(f.g); falls.length = 0; },
     // put a monster somewhere on purpose (cave guards, cave dwellers, bosses)
     // (`extra.y`: stand on the floor at that height, such as a floor of a castle's keep; it then keeps
     //  to that floor, and only fights someone on it)
     debugSea: () => list.filter((m) => m.kind.sea).map((m) => ({ id: m.kind.seaId, lv: m.level, hp: m.hp, dead: +(+m.dead).toFixed(1), x: Math.round(m.x), z: Math.round(m.z), y: +m.y.toFixed(2) })),
     spawnAt(kindId, level, x, z, extra = {}) {
+      // (one sent somewhere in a safe zone stands just outside it instead)
+      const zone = extra.y == null && KINDS[kindId] && keptOut(KINDS[kindId], extra) && safeZoneAt(x, z);
+      if (zone) ({ x, z } = outsideZone(zone, x, z, 4 + Math.random() * 6));
       const s = sample(x, z, tmp);
       const y = KINDS[kindId]?.sea ? s.water + KINDS[kindId].sea.ride : feet(x, z, extra.y ?? s.h, s.h);
       const m = make(kindId, Math.max(1, level), x, y, z, extra);

@@ -4,6 +4,7 @@ import { placesWithPositions, sample, heightAt, DEPTHS_X } from './world-layout.
 import { ITEMS } from './items.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { dangerAt } from './sites.mjs';
+import { landOres } from './goods.mjs';
 const oreRank = (id) => ITEMS[id]?.rank || 0;
 
 // What lives in each kind of cave, what can be mined there (with how often each ore turns up),
@@ -64,6 +65,7 @@ export const SIZES = {
   great: { name: 'Great', chambers: 12, price: 25000 },
 };
 export const GREAT_CHANCE = 0.08, GREAT_FROM = 8000; // (metres from Central City)
+export const GORGE_GREAT = 0.3; // (the share of the caves down in the canyons that are Great Caverns)
 export const greatCave = (cave) => cave?.size === 'great';
 // how much bigger a Great Cavern's chambers are, how much further each drops, and how much more ore each holds
 export const GREAT = { room: 1.6, drop: 1.8, veins: 2, bossHp: 3, bossHit: 1.5, bossLevel: 25, monsters: 1.5 };
@@ -92,8 +94,9 @@ export const STRONG_LEVEL = 60;
 const caveStrength = (cave) => Math.max(cave.level || 0, cave.danger || 0);
 export const strongCave = (cave) => !!cave && (greatCave(cave) || (cave.dungeon && caveStrength(cave) >= STRONG_LEVEL));
 // the ores a cave's chamber can hold, `deep` (0-1) being how far down it is
+// (in the cave's own land: its rich ores turn up twice as often, ores of other lands never; see goods.mjs)
 export function caveOres(cave, deep = 1) {
-  const all = THEMES[cave.theme].ores;
+  const all = landOres(THEMES[cave.theme].ores, cave.land);
   const common = all.filter(([id]) => oreRank(id) < RARE_RANK);
   if (!strongCave(cave) || deep < 0.5) return common;
   return [...common, ...all.filter(([id]) => oreRank(id) >= RARE_RANK).map(([id, n]) => [id, n * 0.5])];
@@ -116,7 +119,7 @@ export function allCaves() {
   if (caches) return caches;
   const tmp = {};
   caches = placesWithPositions().filter((p) => p.cave).map((p, i) => {
-    const region = sample(p.x, p.z, tmp).region;
+    const { region, look } = sample(p.x, p.z, tmp);
     let theme = BY_REGION[region] || 'goblin';
     const rnd = seeded(i + 7);
     if (theme === 'goblin' && i % 3 === 0) theme = 'slime'; // a third of the Heartland's caves are slime grottos
@@ -126,7 +129,8 @@ export function allCaves() {
     if (p.mount || p.gorge) { const r = rnd(); size = r < 0.3 ? 'small' : r < 0.65 ? 'medium' : 'deep'; } // (the newer caves: of every size, wherever they are)
     if (dungeon) size = p.ruin ? 'deep' : BIGGER[size];
     if (far >= GREAT_FROM && seeded(i * 7 + 101)() < GREAT_CHANCE) size = 'great'; // (its own dice, so the other caves stay as they were)
-    return { id: p.id, index: i, place: p, theme, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
+    if (p.gorge && size !== 'great') size = seeded(i * 13 + 5)() < GORGE_GREAT ? 'great' : 'deep'; // (down in a canyon: huge, running deep into its walls)
+    return { id: p.id, index: i, place: p, theme, land: look || region, size, dungeon, ruin: !!p.ruin, level: Math.round(wildLevelAt(p.x, p.z)), danger: dangerAt(p.x, p.z), name: size === 'great' ? GREAT_NAME[theme] : p.ruin ? RUIN_NAME[theme] : dungeon ? DUNGEON_NAME[theme] : THEMES[theme].name };
   });
   // the nearest cave to the spawn is always a small goblin den, to learn on
   const first = caches.reduce((a, b) => (Math.hypot(b.place.x, b.place.z) < Math.hypot(a.place.x, a.place.z) ? b : a));
@@ -144,7 +148,12 @@ export const caveFloorLevel = (cave) => Math.round((cave.danger || 0) * (cave.du
 // Laid out far beyond the edge of the map so nothing up top gets in the way.
 // Off the true way down run false routes: side tunnels that look just the same and also go deep,
 // through chamber after chamber, only to end in rock. Dungeons have more of them, and longer.
+// A Gate's dungeon (see rifts.mjs) runs straight ON into its world, not down: level ground, wide ways
+// you can walk side by side in, bigger rooms (Mohammed, 2026-11-30). `turn`: how far each leg may bend.
+export const GATE_WAY = { tunnel: 10, room: 1.35, turn: 0.6, drop: 0 };
+const wayOf = (cave) => (cave.rift ? GATE_WAY : null);
 export function caveLayout(cave) {
+  const GW = wayOf(cave);
   const rnd = seeded(cave.index * 31 + 3);
   const n = SIZES[cave.size].chambers;
   // far past the edge of the world (beyond DEPTHS_X, where the land answers for the depths), past
@@ -155,16 +164,16 @@ export function caveLayout(cave) {
   const G = greatCave(cave) ? GREAT : null;
   for (let i = 0; i < n; i++) {
     const boss = i === n - 1;
-    const r = (boss ? 13 : 7 + rnd() * 4) * (G ? G.room : 1);
+    const r = (boss ? 13 : 7 + rnd() * 4) * (G ? G.room : 1) * (GW ? GW.room : 1);
     if (i > 0) {
-      a += (rnd() - 0.5) * 2.2;
+      a += (rnd() - 0.5) * (GW ? GW.turn : 2.2);
       const len = chambers[i - 1].r + r + 10 + rnd() * 12;
       x += Math.cos(a) * len; z += Math.sin(a) * len;
-      y -= (4 + rnd() * 4) * (G ? G.drop : 1); // ever deeper (a Great Cavern far deeper)
+      y -= GW ? GW.drop : (4 + rnd() * 4) * (G ? G.drop : 1); // ever deeper (a Great Cavern far deeper; a Gate goes on, not down)
     }
     chambers.push({ x, z, y, r, boss });
   }
-  const tunnels = chambers.slice(1).map((c, i) => ({ a: chambers[i], b: c, w: 3.6 }));
+  const tunnels = chambers.slice(1).map((c, i) => ({ a: chambers[i], b: c, w: GW ? GW.tunnel : 3.6 }));
   const branches = falseRoutes(cave, chambers, tunnels);
   const secrets = secretRooms(cave, chambers, branches, tunnels);
   const hazards = dangers(cave, tunnels, branches);
@@ -201,7 +210,7 @@ function secretRooms(cave, chambers, branches, tunnels) {
     for (const o of others()) if (o !== at && Math.hypot(c.x - o.x, c.z - o.z) < c.r + o.r + 8) ok = false;
     for (let k = 0.15; k <= 1 && ok; k += 0.1) {
       const px = at.x + (c.x - at.x) * k, pz = at.z + (c.z - at.z) * k;
-      for (const t of tunnels) if (t.a !== at && t.b !== at && segDist(px, pz, t.a, t.b) < 6) ok = false;
+      for (const t of tunnels) if (t.a !== at && t.b !== at && segDist(px, pz, t.a, t.b) < 6 + (wayOf(cave) ? (GATE_WAY.tunnel - 3.6) / 2 : 0)) ok = false;
       for (const o of others()) if (o !== at && Math.hypot(px - o.x, pz - o.z) < o.r + 4) ok = false;
     }
     if (!ok) continue;
@@ -243,17 +252,18 @@ function segDist(px, pz, a, b) {
 function falseRoutes(cave, chambers, tunnels) {
   const rnd = seeded(cave.index * 53 + 11); // its own dice, so the true way stays the same
   const big = cave.dungeon;
+  const GW = wayOf(cave), pad = GW ? (GW.tunnel - 3.6) / 2 : 0; // (wider ways keep further apart)
   const out = [];
   const all = () => [...chambers, ...out];
   // a new chamber (and the tunnel to it) must keep well clear of every other one, so false
   // routes never join up and make a short cut
   const fits = (from, c) => {
-    for (const o of all()) if (o !== from && Math.hypot(c.x - o.x, c.z - o.z) < c.r + o.r + 9) return false;
-    for (const t of tunnels) if (segDist(c.x, c.z, t.a, t.b) < c.r + 6) return false;
+    for (const o of all()) if (o !== from && Math.hypot(c.x - o.x, c.z - o.z) < c.r + o.r + 9 + pad * 2) return false;
+    for (const t of tunnels) if (segDist(c.x, c.z, t.a, t.b) < c.r + 6 + pad * 2) return false;
     for (let s = 0.2; s <= 0.8; s += 0.1) {
       const px = from.x + (c.x - from.x) * s, pz = from.z + (c.z - from.z) * s;
-      for (const o of all()) if (o !== from && Math.hypot(px - o.x, pz - o.z) < o.r + 5) return false;
-      for (const t of tunnels) if (t.a !== from && t.b !== from && segDist(px, pz, t.a, t.b) < 7) return false;
+      for (const o of all()) if (o !== from && Math.hypot(px - o.x, pz - o.z) < o.r + 5 + pad) return false;
+      for (const t of tunnels) if (t.a !== from && t.b !== from && segDist(px, pz, t.a, t.b) < 7 + pad * 2) return false;
     }
     return true;
   };
@@ -263,15 +273,15 @@ function falseRoutes(cave, chambers, tunnels) {
     for (let k = 0; k < left; k++) {
       let made = null;
       for (let tries = 0; tries < 8 && !made; tries++) {
-        const r = 6 + rnd() * 4;
+        const r = (6 + rnd() * 4) * (GW ? GW.room : 1);
         const d = dir + (rnd() - 0.5) * (1.2 + tries * 0.5);
         const len = at.r + r + 10 + rnd() * 14;
-        const c = { x: at.x + Math.cos(d) * len, z: at.z + Math.sin(d) * len, y: at.y - (4 + rnd() * 5), r, false: true };
+        const c = { x: at.x + Math.cos(d) * len, z: at.z + Math.sin(d) * len, y: at.y - (GW ? GW.drop : 4 + rnd() * 5), r, false: true };
         if (fits(at, c)) { made = c; dir = d; }
       }
       if (!made) return;
       out.push(made);
-      tunnels.push({ a: at, b: made, w: 3.6 });
+      tunnels.push({ a: at, b: made, w: GW ? GW.tunnel : 3.6 });
       // in a dungeon a false route can split again, so even turning back is a guess
       if (k === forkAt) grow(made, dir + (rnd() < 0.5 ? 1 : -1) * (0.9 + rnd() * 0.6), 1 + Math.floor(rnd() * 3), -1);
       at = made;

@@ -16,15 +16,24 @@
 //     held its passport for NOBLE_WAIT_MS). See "Alliances and war" below.
 //   - The nation's army: soldiers recruited from its own people, paid a wage every day from the
 //     vault and given arms and armour bought from it. See "The army" below.
+//   - A new nation has no flag and no passport of its own: its Emperor designs both (colours,
+//     pattern, emblem, passport cover, a motto) before it gives a single passport. Founding a
+//     nation means giving up every other passport you held (see groups.mjs foundNation).
+//   - A nation with a government may close its land to foreigners: they then need its visa to
+//     walk onto it. The Emperor or the Minister of the Interior sets the rules (visas needed, the
+//     fee for each day, approving every one or letting them through at once), decides on each
+//     request, takes visas back, and may ban a whole race, the holders of another nation's
+//     passport, or one player. A ban keeps them out even with a visa.
 //
 // Everything lives on the nation records inside the groups state ({ nations, deals, pacts, wars,
 // truces, next }), and
 // each act changes that state in place. Money is counted in Copper.
 import { cleanText } from './social.mjs';
 import { moneyWords, SILVER, GOLD } from './money.mjs';
-import { CELL, placeBuilding, pieceKey } from './building.mjs';
-import { ITEMS } from './items.mjs';
+import { CELL, BUILDINGS, placeBuilding, pieceKey, buildingSize } from './building.mjs';
 import { RACES } from './game-data.mjs';
+import { ITEMS } from './items.mjs';
+import { VISAS, PURPOSES } from './visas.mjs';
 
 export const MAX_PASSPORTS = 2;
 export const OFFICE_FEE = 5 * GOLD;        // opening the Head Office in a castle
@@ -36,6 +45,9 @@ export const SPREAD_MAX = 5;               // % the Treasury keeps when it sells
 export const NOTE_MIN = 1, NOTE_MAX = 10000; // what one note may be worth, in Copper
 export const NOTE_STEP = 0.1;              // the value moves at most this share in a day
 export const MINISTER_PAY_SHARE = 0.25;    // a minister pays out at most this share of the free vault at a time
+export const CHANGE_FEE = 100 * GOLD;     // changing the flag (here) or the nation's name (groups.mjs) once set: a great deal
+export const VISA_DAY_FEE_MAX = GOLD;      // what a nation may charge for each day of its visa
+export const VISA_ASKS_MAX = 50, BANS_MAX = 100;
 export const SEAT_REACH = 45;              // metres from the middle of the castle
 const DAY = 24 * 3600 * 1000;
 const LOG_KEEP = 30;
@@ -47,6 +59,40 @@ export const POSTS = {
   foreign: { name: 'Minister of Foreign Affairs', text: 'Alliances with other nations, declaring war, and making peace.' },
   marshal: { name: 'Marshal', text: 'The army: recruits soldiers from the nation\'s people, buys their arms and armour, and can name one of them General.' },
 };
+
+// ---------- the flag and the passport ----------
+// No religious symbols: emblems are beasts, tools, buildings and the land.
+export const FLAG_COLOURS = {
+  crimson: '#a3222a', scarlet: '#d8342c', orange: '#de7a26', gold: '#e0b030', white: '#f3efe4', silver: '#a9aeb5',
+  black: '#1c1c1f', brown: '#6b4a2b', forest: '#2e6b3a', emerald: '#2fa36b', sky: '#5a9bd4', navy: '#1f3263', purple: '#5b3a85',
+};
+export const FLAG_PATTERNS = {
+  plain: 'Plain', halves: 'Two bands', bands: 'Three bands', pales: 'Three stripes, upright', diagonal: 'Split corner to corner',
+  border: 'Bordered', chevron: 'Chevron at the pole', saltire: 'Diagonal cross',
+};
+export const EMBLEMS = {
+  none: { name: 'None', icon: '' }, lion: { name: 'Lion', icon: '🦁' }, eagle: { name: 'Eagle', icon: '🦅' }, dragon: { name: 'Dragon', icon: '🐉' },
+  wolf: { name: 'Wolf', icon: '🐺' }, horse: { name: 'Horse', icon: '🐎' }, tree: { name: 'Tree', icon: '🌳' }, castle: { name: 'Castle', icon: '🏰' },
+  swords: { name: 'Crossed swords', icon: '⚔️' }, crown: { name: 'Crown', icon: '👑' }, mountain: { name: 'Mountain', icon: '⛰️' },
+  wave: { name: 'Wave', icon: '🌊' }, sun: { name: 'Sun', icon: '☀️' }, key: { name: 'Key', icon: '🗝️' }, anvil: { name: 'Hammer and pick', icon: '⚒️' },
+  wheat: { name: 'Wheat', icon: '🌾' }, shield: { name: 'Shield', icon: '🛡️' },
+};
+// the parts of a flag/passport design in a request, checked: { flag, cover, motto } or { error }
+export function checkDesign(body) {
+  const cols = [body?.c1, body?.c2, body?.c3].map(String);
+  if (!FLAG_PATTERNS[body?.pattern]) return { error: 'Choose a pattern for the flag.' };
+  if (!cols.every((c) => FLAG_COLOURS[c])) return { error: 'Choose the flag\'s colours.' };
+  if (cols[0] === cols[1]) return { error: 'The flag needs two different colours at least.' };
+  if (!EMBLEMS[body?.emblem]) return { error: 'Choose an emblem (or none).' };
+  if (!FLAG_COLOURS[body?.cover]) return { error: 'Choose a colour for the passport cover.' };
+  const motto = String(body?.motto || '').trim().replace(/\s+/g, ' ');
+  if (motto.length > 40) return { error: 'A motto is at most 40 letters.' };
+  if (motto && cleanText(motto) !== motto) return { error: 'Choose a cleaner motto.' };
+  return { flag: { pattern: body.pattern, colours: cols, emblem: body.emblem }, cover: body.cover, motto };
+}
+const sameFlag = (a, b) => !!a && !!b && a.pattern === b.pattern && a.emblem === b.emblem && a.colours.join() === b.colours.join();
+// does the nation have its own flag and passport yet?
+export const designed = (n) => !!(n.flag && n.cover);
 
 const low = (s) => String(s || '').trim().toLowerCase();
 const same = (a, b) => low(a) === low(b);
@@ -65,6 +111,10 @@ export function gov(n) {
   n.log ||= [];
   n.since ||= {};
   n.army ||= { soldiers: [], paidTo: 0, general: null, muster: 0, kit: null };
+  n.entry ||= { need: false, fee: 0, auto: false };
+  n.bans ||= { races: [], nations: [], players: [] };
+  n.visas ||= {};
+  n.visaAsks ||= [];
   return n;
 }
 export const nationById = (s, id) => { const n = (s.nations || []).find((x) => x.id === Number(id)); return n ? gov(n) : null; };
@@ -79,22 +129,31 @@ const may = (n, name, post) => { const r = roleOf(n, name); return r === 'empero
 export const envoy = (n, name, noble, now = Date.now()) => may(n, name, 'foreign') || (!!noble && roleOf(n, name) === 'citizen' && now - (n.since?.[low(name)] || 0) >= NOBLE_WAIT_MS);
 
 // ---------- the castle ----------
-// The Head Office opens in a Castle (the ruler's ready-made building) standing whole on the
-// Emperor's land. `keys` is the set of pieceKey()s of everything the Emperor has built.
-const CASTLE = [0, 1, 2, 3].map((r) => placeBuilding('castle', 0, 0, r));
-const stands = (keys, x, z, r) => CASTLE[r].every((p) => keys.has(pieceKey({ ...p, x: p.x + x, z: p.z + z })));
-export const seatStands = (keys, seat) => !!seat && stands(keys, seat.x, seat.z, seat.r);
-// the castle a player standing at `at` ({ x, z } in metres) is inside, as { x, z, r }, or null
+// The Head Office opens in a Castle or a Great castle (the ruler's ready-made buildings) standing
+// whole on the Emperor's land. `keys` is the set of pieceKey()s of everything the Emperor has built.
+// A seat is { x, z, r, t, s } (t: which castle, s: its size; seats saved before Great castles have
+// neither: a 'castle' of its usual size then).
+const SEATS = ['castle', 'great_castle'];
+const CASTLES = Object.fromEntries(SEATS.map((t) => [t, BUILDINGS[t].sizes.map((_, s) => [0, 1, 2, 3].map((r) => placeBuilding(t, 0, 0, r, s)))]));
+const seatSize = (t, s) => (Number.isInteger(s) && CASTLES[t]?.[s] ? s : BUILDINGS[t]?.def ?? 0);
+const stands = (keys, x, z, r, t = 'castle', s) => !!CASTLES[t] && CASTLES[t][seatSize(t, s)][r].every((p) => keys.has(pieceKey({ ...p, x: p.x + x, z: p.z + z })));
+export const seatStands = (keys, seat) => !!seat && stands(keys, seat.x, seat.z, seat.r, seat.t, seat.s);
+// the castle a player standing at `at` ({ x, z } in metres) is inside, as { x, z, r, t, s }, or null
 export function castleAround(keys, at) {
   if (!Number.isFinite(at?.x) || !Number.isFinite(at?.z)) return null;
   const cx = Math.floor(at.x / CELL), cz = Math.floor(at.z / CELL);
-  for (let x = cx - 9; x <= cx; x++) for (let z = cz - 9; z <= cz; z++) {
-    if (!keys.has(pieceKey({ t: 'foundation', x, z, l: 0 }))) continue;
-    for (let r = 0; r < 4; r++) if (stands(keys, x, z, r)) return { x, z, r };
+  for (const t of SEATS) {
+    for (let s = CASTLES[t].length - 1; s >= 0; s--) {
+      const n = buildingSize(t, 0, s)[0] - 1;
+      for (let x = cx - n; x <= cx; x++) for (let z = cz - n; z <= cz; z++) {
+        if (!keys.has(pieceKey({ t: 'foundation', x, z, l: 0 }))) continue;
+        for (let r = 0; r < 4; r++) if (stands(keys, x, z, r, t, s)) return { x, z, r, t, s };
+      }
+    }
   }
   return null;
 }
-export const seatCentre = (seat) => ({ x: (seat.x + 5) * CELL, z: (seat.z + 5) * CELL });
+export const seatCentre = (seat) => { const t = seat.t || 'castle', h = buildingSize(t, 0, seatSize(t, seat.s))[0] / 2; return { x: (seat.x + h) * CELL, z: (seat.z + h) * CELL }; };
 // a player whose place isn't known (never saved) is given the benefit of the doubt, as at the Bank
 const atSeat = (at, seat) => { const c = seatCentre(seat); return !Number.isFinite(at?.x) || Math.hypot(at.x - c.x, at.z - c.z) < SEAT_REACH; };
 
@@ -122,6 +181,34 @@ function checkName(raw, what) {
 function note(n, who, text, now) {
   n.log.push({ at: now, who, text });
   if (n.log.length > LOG_KEEP) n.log.splice(0, n.log.length - LOG_KEEP);
+}
+
+// ---------- entering a nation's land ----------
+// Why `name` (of race `race`) is kept off the nation's land: 'race', 'nation', 'player', or null
+export function banOf(s, n, name, race) {
+  gov(n);
+  if (isCitizen(n, name)) return null;
+  if (n.bans.players.some((p) => same(p, name))) return 'player';
+  if (race && n.bans.races.includes(race)) return 'race';
+  if (passportsOf(s, name).some((o) => n.bans.nations.includes(o.id))) return 'nation';
+  return null;
+}
+export const visaOf = (n, name, now = Date.now()) => { const v = gov(n).visas[low(name)]; return v && v.until > now ? v : null; };
+// May `name` walk onto the nation's land? 'citizen', 'free', 'visa' (they hold one), or, when
+// not, 'banned' or 'need' (a visa)
+export function entryOf(s, n, name, race, now = Date.now()) {
+  gov(n);
+  if (isCitizen(n, name)) return 'citizen';
+  if (!n.seat) return 'free'; // (no government, no border guards)
+  if (banOf(s, n, name, race)) return 'banned';
+  if (!n.entry.need) return 'free';
+  return visaOf(n, name, now) ? 'visa' : 'need';
+}
+function stampNationVisa(n, ask, now) {
+  const old = visaOf(n, ask.name, now);
+  n.visas[low(ask.name)] = { name: ask.name, kind: ask.kind, purpose: ask.purpose, until: Math.max(old?.until || 0, now) + VISAS[ask.kind].days * DAY };
+  // visas long run out are forgotten
+  for (const [k, v] of Object.entries(n.visas)) if (v.until < now - DAY) delete n.visas[k];
 }
 
 // ---------- trade deals ----------
@@ -340,7 +427,7 @@ export function act(s, me, body, ctx) {
       if (role !== 'emperor') return { error: 'Only the Emperor can open the Head Office.' };
       if (open) return { error: 'Your Head Office is already open.' };
       const seat = castleAround(ctx.keys, ctx.at);
-      if (!seat) return { error: 'Stand inside your finished Castle to open the Head Office there. Build one first in the Builder View (Towers and forts).' };
+      if (!seat) return { error: 'Stand inside your finished Castle to open the Head Office there. Build one first in the Builder View (Castle and city).' };
       if ((stop = pay(OFFICE_FEE))) return stop;
       n.seat = seat;
       note(n, me, 'Opened the Head Office', now);
@@ -363,6 +450,72 @@ export function act(s, me, body, ctx) {
       n.posts[post] = who;
       note(n, me, `Appointed ${who} as ${POSTS[post].name}`, now);
       return { ok: true, text: `${who} is now ${POSTS[post].name}.` };
+    }
+
+    // the flag, the passport cover and the motto: the Emperor's to design, from anywhere
+    case 'design': {
+      if (role !== 'emperor') return { error: 'Only the Emperor designs the flag and the passport.' };
+      const d = checkDesign(body);
+      if (d.error) return d;
+      const copy = s.nations.find((x) => x !== n && sameFlag(x.flag, d.flag));
+      if (copy) return { error: `That is the flag of ${copy.name}. Make yours your own.` };
+      const first = !designed(n);
+      if (!first && (stop = pay(CHANGE_FEE))) return stop;
+      n.flag = d.flag; n.cover = d.cover; n.motto = d.motto;
+      note(n, me, first ? 'Raised the flag and issued the first passports' : 'Changed the flag and the passport', now);
+      return { ok: true, delta: first ? 0 : -CHANGE_FEE, text: first ? `The flag of ${n.name} is raised, and its passport is ready.` : `The new flag and passport are in use. The change cost ${moneyWords(CHANGE_FEE)}.` };
+    }
+
+    // --- the Minister of the Interior: who may come onto the land ---
+    case 'entry': {
+      if ((stop = needPost('interior'))) return stop;
+      const fee = whole(body.fee);
+      if (!(fee >= 0 && fee <= VISA_DAY_FEE_MAX)) return { error: `A visa costs 0 to ${moneyWords(VISA_DAY_FEE_MAX)} for each day.` };
+      n.entry = { need: body.need === true, fee, auto: body.auto === true };
+      note(n, me, n.entry.need ? `Foreigners need a visa: ${moneyWords(fee) || 'free'} a day, ${n.entry.auto ? 'given at once' : 'each one approved'}` : 'Foreigners may come in without a visa', now);
+      return { ok: true, text: n.entry.need ? 'Foreigners now need a visa to come onto your land.' : 'Your land is open to visitors.' };
+    }
+    case 'ban': {
+      if ((stop = needPost('interior'))) return stop;
+      const list = { race: 'races', nation: 'nations', player: 'players' }[body.kind];
+      if (!list) return { error: 'Ban whom?' };
+      let v = body.kind === 'nation' ? Number(body.value) : String(body.value || '').trim();
+      if (body.kind === 'race' && !RACES[v]) return { error: 'Choose a race.' };
+      if (body.kind === 'nation' && (!nationById(s, v) || v === n.id)) return { error: 'Choose another nation.' };
+      if (body.kind === 'player') {
+        if (!/^[A-Za-z0-9_]{2,16}$/.test(v)) return { error: 'Write the player\'s name.' };
+        if (isCitizen(n, v)) return { error: 'They hold your passport. Take it back first.' };
+      }
+      const label = body.kind === 'race' ? RACES[v].name : body.kind === 'nation' ? `holders of the ${nationById(s, v).name} passport` : v;
+      if (body.on === false) {
+        n.bans[list] = n.bans[list].filter((x) => (body.kind === 'player' ? !same(x, v) : x !== v));
+        note(n, me, `Lifted the ban on ${label}`, now);
+        return { ok: true, text: `${label} may come again.` };
+      }
+      if (n.bans[list].some((x) => (body.kind === 'player' ? same(x, v) : x === v))) return { error: 'Already banned.' };
+      if (Object.values(n.bans).flat().length >= BANS_MAX) return { error: `A nation keeps at most ${BANS_MAX} bans.` };
+      n.bans[list].push(v);
+      if (body.kind === 'player') { delete n.visas[low(v)]; n.visaAsks = n.visaAsks.filter((a) => !same(a.name, v)); }
+      note(n, me, `Banned ${label} from the land`, now);
+      return { ok: true, text: `${label[0].toUpperCase()}${label.slice(1)} may not come onto your land, visa or not.` };
+    }
+    case 'visa-decide': {
+      if ((stop = needPost('interior'))) return stop;
+      const ask = n.visaAsks.find((a) => same(a.name, body.name));
+      if (!ask) return { error: 'That request has gone.' };
+      n.visaAsks = n.visaAsks.filter((a) => a !== ask);
+      if (body.accept === true) { stampNationVisa(n, ask, now); n.vault += ask.paid; }
+      else if (ask.paid) n.due[low(ask.name)] = (n.due[low(ask.name)] || 0) + ask.paid; // the fee goes back
+      note(n, me, `${body.accept === true ? 'Gave' : 'Declined'} a visa for ${ask.name}`, now);
+      return { ok: true, text: body.accept === true ? `${ask.name} has a visa.` : `${ask.name}'s visa is declined${ask.paid ? ' and the fee is waiting for them to collect' : ''}.` };
+    }
+    case 'visa-revoke': {
+      if ((stop = needPost('interior'))) return stop;
+      const v = visaOf(n, body.name, now);
+      if (!v) return { error: 'They hold no visa.' };
+      delete n.visas[low(v.name)];
+      note(n, me, `Took back the visa of ${v.name}`, now);
+      return { ok: true, text: `${v.name}'s visa is cancelled.` };
     }
 
     // --- the Minister of Finance ---
@@ -604,6 +757,7 @@ export function act(s, me, body, ctx) {
     // --- anyone ---
     case 'apply': {
       if ((stop = needOffice())) return stop;
+      if (!designed(n)) return { error: `${n.name} has no passport of its own yet. Its Emperor must design its flag and passport first.` };
       if (role) return { error: 'You already hold this passport.' };
       const foe = foeOf(s, n, me, now);
       if (foe) return { error: `You hold the passport of ${foe.name}, at war with ${n.name}.` };
@@ -618,11 +772,36 @@ export function act(s, me, body, ctx) {
       return grant(n, me, ctx.coins, now);
     }
     case 'take': {
+      if (!designed(n)) return { error: `${n.name} has no passport of its own yet.` };
       if (!n.passed.some((a) => same(a, me))) return { error: 'You have no approved passport waiting here.' };
       const foe = foeOf(s, n, me, now);
       if (foe) return { error: `You hold the passport of ${foe.name}, at war with ${n.name}.` };
       if (count >= MAX_PASSPORTS) return { error: `Nobody holds more than ${MAX_PASSPORTS} passports. Give one up first.` };
       return grant(n, me, ctx.coins, now);
+    }
+    // a visa to come onto the land, asked for from anywhere (the nation's embassy desk)
+    case 'visa-apply': {
+      if (!n.seat) return { error: `${n.name} has no government to give visas yet.` };
+      if (role) return { error: 'You hold its passport: you need no visa.' };
+      const ban = banOf(s, n, me, ctx.race);
+      if (ban) return { error: { player: `${n.name} has banned you from its land.`, race: `${n.name} lets none of your race onto its land.`, nation: `${n.name} lets no holder of your passport onto its land.` }[ban] };
+      if (!n.entry.need) return { error: `${n.name} asks no visa: walk on in.` };
+      if (!VISAS[body.kind]) return { error: 'Choose a visa.' };
+      if (n.visaAsks.some((a) => same(a.name, me))) return { error: 'Your request is already waiting.' };
+      const old = visaOf(n, me, now);
+      if (old && old.until > now + VISAS.long.days * DAY) return { error: 'Your visa still has more than 30 days left.' };
+      const fee = n.entry.fee * VISAS[body.kind].days;
+      if ((stop = pay(fee))) return stop;
+      const ask = { name: me, race: ctx.race || null, kind: body.kind, purpose: PURPOSES[body.purpose] ? body.purpose : 'visit', paid: fee, at: now };
+      if (n.entry.auto) {
+        stampNationVisa(n, ask, now);
+        n.vault += fee;
+        note(n, me, `Took a visa${fee ? ` (fee ${moneyWords(fee)})` : ''}`, now);
+        return { ok: true, delta: -fee, text: `Your visa for ${n.name} is stamped: ${VISAS[body.kind].days} day${VISAS[body.kind].days > 1 ? 's' : ''}.` };
+      }
+      if (n.visaAsks.length >= VISA_ASKS_MAX) return { error: 'The visa desk has too many requests waiting. Come back later.' };
+      n.visaAsks.push(ask);
+      return { ok: true, delta: -fee, text: `Your request is with ${n.name}. If it is declined, the fee comes back to you here.` };
     }
     case 'renounce': {
       if (role === 'emperor') return { error: 'An Emperor can\'t give up their own nation\'s passport.' };
@@ -699,6 +878,21 @@ function grant(n, me, coins, now) {
   note(n, me, `Took a passport${fee ? ` (fee ${moneyWords(fee)})` : ''}`, now);
   return { ok: true, delta: -fee, text: `You now hold the passport of ${n.name}.` };
 }
+// Founding a nation: the founder gives up every passport they held, to carry only their own.
+// Returns the names of the nations whose passport they gave up.
+export function giveUpPassports(s, me, now = Date.now()) {
+  const left = [];
+  for (const raw of s.nations || []) {
+    const n = gov(raw);
+    n.asks = n.asks.filter((a) => !same(a, me));
+    n.passed = n.passed.filter((a) => !same(a, me));
+    if (same(n.emperor, me) || !n.citizens.some((c) => same(c, me))) continue;
+    leave(n, me);
+    note(n, me, 'Gave up their passport to found a nation of their own', now);
+    left.push(n.name);
+  }
+  return left;
+}
 function leave(n, who) {
   n.citizens = n.citizens.filter((c) => !same(c, who));
   delete n.since[low(who)];
@@ -708,8 +902,8 @@ function leave(n, who) {
 // ---------- what one player is shown ----------
 // Every nation with what anyone may know of it, and, for the nations whose passport the player
 // holds, the inside of the government (the vault and its ledger, the citizens, requests waiting).
-// `noble`: the player is of the Noble class (they may then speak for their nations abroad).
-export function view(s, me, now = Date.now(), noble = false) {
+// `race`: the player's race (for the visa rules); `noble`: the player is of the Noble class (they may then speak for their nations abroad).
+export function view(s, me, now = Date.now(), race = null, noble = false) {
   const names = new Map((s.nations || []).map((n) => [n.id, n.name]));
   const wars = (s.wars || []).filter((w) => liveWar(w, now));
   return {
@@ -719,11 +913,12 @@ export function view(s, me, now = Date.now(), noble = false) {
     nations: (s.nations || []).map((raw) => {
       const n = gov(raw), role = roleOf(n, me);
       const out = {
-        id: n.id, name: n.name, emperor: n.emperor, role, office: !!n.seat, seat: n.seat ? seatCentre(n.seat) : null,
+        id: n.id, name: n.name, emperor: n.emperor, role, flag: n.flag || null, cover: n.cover || null, motto: n.motto || '', office: !!n.seat, seat: n.seat ? seatCentre(n.seat) : null,
         posts: { ...n.posts }, citizens: n.citizens.length + 1, open: !!n.open, fees: { ...n.fees },
         cur: n.cur ? { name: n.cur.name, value: n.cur.value } : null,
         notes: n.held[low(me)] || 0, due: n.due[low(me)] || 0,
         asked: n.asks.some((a) => same(a, me)), passed: n.passed.some((a) => same(a, me)),
+        entry: { need: n.entry.need, fee: n.entry.fee, auto: n.entry.auto, mine: entryOf(s, n, me, race, now), visa: visaOf(n, me, now), asked: n.visaAsks.some((a) => same(a.name, me)) },
         deals: (s.deals || []).filter((d) => d.a === n.id || d.b === n.id).map((d) => ({ id: d.id, with: names.get(d.a === n.id ? d.b : d.a) || '?', withId: d.a === n.id ? d.b : d.a, rate: d.rate, on: d.state === 'on', mine: d.a === n.id })),
         pacts: (s.pacts || []).filter((p) => p.a === n.id || p.b === n.id).map((p) => ({ id: p.id, with: names.get(p.a === n.id ? p.b : p.a) || '?', withId: p.a === n.id ? p.b : p.a, on: p.state === 'on', mine: p.a === n.id })),
         wars: wars.filter((w) => sides(s, w).flat().includes(n.id)).map((w) => {
@@ -740,7 +935,7 @@ export function view(s, me, now = Date.now(), noble = false) {
           vault: n.vault, reserve: reserveOf(n), free: freeVault(n), people: [...n.citizens], log: n.log.slice().reverse(),
           range: n.cur ? valueRange(n.cur, now) : null,
           can: { emperor: role === 'emperor', appoint: role === 'emperor' || role === 'pm', finance: may(n, me, 'finance'), interior: may(n, me, 'interior'), foreign: envoy(n, me, noble, now), army: may(n, me, 'marshal') },
-          ...(may(n, me, 'interior') ? { asks: [...n.asks] } : {}),
+          ...(may(n, me, 'interior') ? { asks: [...n.asks], visaAsks: n.visaAsks.map((a) => ({ ...a })), visas: Object.values(n.visas).filter((v) => v.until > now), bans: { races: [...n.bans.races], nations: [...n.bans.nations], players: [...n.bans.players] } } : {}),
           army: { list: n.army.soldiers.map((sd) => ({ ...sd, level: soldierLevel(sd), wage: wageOf(n.army, sd) })), general: n.army.general, muster: n.army.muster, kit: n.army.kit, wages: wages(n.army) },
         };
       }

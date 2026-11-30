@@ -158,7 +158,18 @@ async function report(acc, body = {}, now = Date.now(), isAdmin = false, others 
 // The message only says "look again": the game then loads its character from the server as itself.
 // On the game's own server (server/live), index.js sets hooks.adminChanged to tell the player's open
 // connection at once.
-const hooks = { adminChanged: null };
+// hooks.standing(id) -> { x, z, place } | null and hooks.relocate(id, x, z): the same server's live
+// world, for an admin moving players (server/admin.js move)
+const hooks = { adminChanged: null, standing: null, relocate: null };
+
+// Where a player stands right now, out in the open: { x, z, live } or null when they are not playing,
+// or are inside a cave, a Gate or a building (the caller then uses their saved spot: its mouth or door)
+async function standing(accountId, now = Date.now()) {
+  const live = hooks.standing?.(accountId);
+  if (live) return live.place === 'out' ? { x: live.x, z: live.z, live: true } : null;
+  const r = await db.get('SELECT x, z, place, at FROM presence WHERE account_id = ?', accountId);
+  return r && r.place === 'out' && now - r.at < P.GONE_MS ? { x: r.x, z: r.z, live: true } : null;
+}
 async function adminChanged(accountId, rev) {
   await db.run('UPDATE presence SET admin_rev = ? WHERE account_id = ?', rev, accountId).catch(() => {});
   hooks.adminChanged?.(accountId, rev);
@@ -176,4 +187,4 @@ async function adminChanged(accountId, rev) {
 // Signing out or closing the game: gone at once instead of after a few seconds
 const leave = (acc) => db.run('DELETE FROM presence WHERE account_id = ?', acc.id).then(() => ({ ok: true }));
 
-module.exports = { liveConfig, report, leave, adminChanged, hooks, online, today, onlineCount, whereIs };
+module.exports = { liveConfig, report, leave, adminChanged, hooks, standing, online, today, onlineCount, whereIs };
