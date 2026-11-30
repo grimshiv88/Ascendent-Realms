@@ -462,12 +462,19 @@ export const rankOf = (it, plus = 0) => Math.min(RANKS.length - 1, (it.rank || 0
 export const evolvedName = (it, plus = 0) => (it.kind === 'weapon' && evolveStage(plus) ? `${STAGE_NAMES[evolveStage(plus)]} ${it.name}` : it.name);
 
 // What a hit can do to a foe. Weapons of higher rank have one built in; coatings add one for a while.
-// poison/burn/bleed hurt a foe each second; frost slows it; drain heals you by part of the damage.
+// poison/burn/bleed/wither hurt a foe each second; frost and soak slow it; shock, quake and gust stun
+// it for a moment; dazzle makes its blows miss; drain heals you. How they play out: data/ailments.mjs.
 export const EFFECTS = {
   poison: { name: 'Poison', icon: '☠️', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
   burn: { name: 'Burn', icon: '🔥', dot: 0.2, secs: 4, text: 'set the foe burning for 4 s' },
   bleed: { name: 'Bleed', icon: '🩸', dot: 0.1, secs: 5, text: 'make the foe bleed for 5 s' },
-  frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s' },
+  frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s (enough frost freezes it solid)' },
+  shock: { name: 'Shock', icon: '⚡', stun: 0.7, text: 'stun the foe for a moment' },
+  soak: { name: 'Soak', icon: '💧', slow: 0.75, secs: 5, text: 'soak the foe: slower, quicker to freeze, shocked for longer, and its burning goes out' },
+  quake: { name: 'Knockdown', icon: '💫', stun: 1.2, text: 'knock the foe off its feet for a moment' },
+  gust: { name: 'Gust', icon: '🌀', stun: 0.4, slow: 0.6, secs: 2, text: 'throw the foe off balance so it staggers' },
+  dazzle: { name: 'Dazzle', icon: '✨', miss: 0.5, secs: 4, text: 'dazzle the foe: half its blows miss for 4 s' },
+  wither: { name: 'Wither', icon: '🌑', dot: 0.15, secs: 6, text: 'wither the foe for 6 s' },
   drain: { name: 'Life Drain', icon: '🩸', heal: 0.08, text: 'heal you by 8% of the damage', always: 'every hit heals you by 8% of the damage' },
 };
 // the effect a weapon gains when it first evolves, if it had none
