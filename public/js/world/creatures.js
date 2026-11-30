@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
-import { sample, toWorld, PLACES, safeZoneAt } from '../data/world-layout.mjs';
+import { sample, toWorld, PLACES, safeZoneAt, gorgeDepth } from '../data/world-layout.mjs';
 import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
@@ -98,6 +98,9 @@ const MAX_ANIMALS = 12;       // wild animals around you at once
 const MAX_SEA = 6;            // creatures of the sea around you at once
 const SHY_RANGE = 10, SHY_RUN = 20; // shy animals bolt when you come this close (further when you run)
 const SPAWN_MIN = 45, SPAWN_MAX = 110, DESPAWN = 190;
+// Down in the canyons: packs on the gorge floors near you (seen from the rim too), each a strong
+// leader well above the land's level with weaker ones round it. `deep`: metres below the old land.
+export const CANYON = { every: 5, packs: 2, deep: 15, near: [35, 120], lead: [1.4, 1.8], weak: [0.5, 0.8], size: [2, 4] };
 const NOTICE = 30;            // aggressive monsters notice you this far away by day (night: further)
 const STALK = 55;             // ...and creep towards you from this far
 const AMBUSH_EVERY = [70, 140]; // seconds between ambush attempts while you travel through goblin land
@@ -720,6 +723,30 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
   }
 
+  // A canyon pack on the gorge floor near you (at most CANYON.packs at once)
+  let canyonTimer = 3, canyonPacks = 0;
+  function spawnCanyon(p) {
+    const packs = new Set(list.filter((m) => m.canyon && !m.dead).map((m) => m.canyon));
+    if (packs.size >= CANYON.packs) return;
+    for (let tries = 0; tries < 6; tries++) {
+      const at = spot(p.x, p.z, rand(...CANYON.near));
+      if (!at || gorgeDepth(at.x, at.z) < CANYON.deep) continue;
+      const kinds = kindsAt(at.x, at.z, at.region);
+      if (!kinds?.length) return;
+      const pack = ++canyonPacks, base = levelFor(at.x, at.z);
+      const n = 1 + Math.round(rand(...CANYON.size));
+      for (let i = 0; i < n; i++) {
+        later(() => {
+          const level = Math.max(1, Math.min(499, Math.round(base * (i ? rand(...CANYON.weak) : rand(...CANYON.lead)))));
+          const pick = evolveFor(pickOne(kinds), level);
+          const q = i ? spot(at.x, at.z, rand(3, 9)) : at;
+          if (q) share(make(pick.id, level, q.x, q.y, q.z, { canyon: pack, ...(pick.stage ? { stage: pick.stage, title: pick.title } : {}) }));
+        });
+      }
+      return;
+    }
+  }
+
   // An ambush: a pack crouches in hiding on the way ahead of you and springs out when you come close
   let ambushTimer = rand(...AMBUSH_EVERY);
   let packs = 0;
@@ -1005,6 +1032,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       spawnTimer = night ? 1 : 1.5;
       spawn(p);
     }
+    canyonTimer -= dt;
+    if (canyonTimer <= 0 && !p.dead && !p.underground) { canyonTimer = CANYON.every; spawnCanyon(p); }
     // the wild animals of the land: herds of deer, rabbits in the grass, wolves in the woods
     animalTimer -= dt;
     if (animalTimer <= 0 && !p.dead && !p.underground) {

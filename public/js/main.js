@@ -1444,10 +1444,11 @@ function startGame(character) {
   async function walkBuild() {
     if (ui.walk) { ui.walk.stop(); return; }
     if (world?.underground) { showArea(world.indoors ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
+    if (world?.gapAhead() || world?.bridgeHere()?.mine) { bridgeBuild(); return; } // (at a canyon's edge: a bridge across it)
     let list;
     try { list = (await api.landList()).plots || []; } catch (err) { showArea(err.message); return; }
     setLands(list);
-    if (!list.some((p) => p.mine)) { showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it."); return; }
+    if (!list.some((p) => p.mine)) { showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it. (At the edge of a canyon you can build a bridge across it.)"); return; }
     closePanel();
     ui.walk = world.startWalkBuild(document.body, {
       plots: list,
@@ -1465,6 +1466,32 @@ function startGame(character) {
       onClose: () => { ui.walk = null; },
     });
   }
+  // A bridge across the canyon in front of you (see world/bridgebuild.js): anyone can build one, on
+  // nobody's land or their own, and everyone can cross it
+  function bridgeBuild() {
+    if (ui.walk) { ui.walk.stop(); return; }
+    if (world?.underground) { showArea('Come up to the surface to build a bridge.'); return; }
+    closePanel();
+    ui.walk = world.startBridgeBuild(document.body, {
+      cls: character.cls,
+      coins: () => character.coins,
+      known: () => game.known(),
+      mine: () => bridges.filter((b) => b.mine),
+      async build(body) {
+        await game.saveNow(); // so the server charges from your latest coins
+        takeBridges(await api.bridgeAct({ action: 'build', ...body, at: standing() }));
+      },
+      async remove(id) { takeBridges(await api.bridgeAct({ action: 'remove', id })); },
+      onClose: () => { ui.walk = null; },
+    });
+  }
+  let bridges = [];
+  function takeBridges(r) {
+    if (r.coins != null) { game.setCoins(r.coins); drawHud(); }
+    bridges = r.bridges || [];
+    world?.setBridges(bridges);
+  }
+  const loadBridges = () => api.bridgeList().then(takeBridges).catch(() => {});
   async function openBuilder() {
     if (ui.walk) { ui.walk.stop(); return; }
     if (ui.builder) { ui.builder.close(); return; }
@@ -1491,9 +1518,11 @@ function startGame(character) {
       },
       onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
+      onBridge: () => bridgeBuild(),
     });
     if (ui.builder) world?.hold('builder', true);
-    if (!ui.builder) showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here.");
+    else if (world?.gapAhead()) bridgeBuild(); // (no land, but at a canyon's edge: a bridge across it)
+    else showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here. (At the edge of a canyon you can build a bridge across it.)");
   }
   // actions the menu and the Controls window can run, like their keys do
   function runAct(act) {
@@ -2626,6 +2655,8 @@ function startGame(character) {
   tellSwaps(game.elementSwaps());
   loadOil();
   setInterval(loadOil, 120000); // derricks' tanks fill, and others put new ones up
+  loadBridges();
+  setInterval(loadBridges, 180000); // (others build bridges too)
   api.kingsList().then((r) => { takeCourts(r.courts); world.setCourts(r.courts); }).catch(() => {});
   setInterval(() => api.kingsList().then((r) => takeCourts(r.courts)).catch(() => {}), 60000);
   loadCult(); // a cult's offer, a mission, or news that you were stripped

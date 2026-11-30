@@ -1943,6 +1943,44 @@ export async function dropAct(body) {
   return out;
 }
 
+// ---------- bridges across the canyons (see data/bridges.mjs, server/bridges.js) ----------
+// The preview page keeps everyone's bridges in this browser and the shared cloud document
+const previewBridges = {
+  all() { try { return JSON.parse(storage.get('ar.preview.bridges')) || []; } catch { return []; } },
+  save(list) { storage.set('ar.preview.bridges', JSON.stringify(list)); cloudPush('world/bridges', { bridges: list }); },
+};
+const bridgeView = (list, name) => list.map((b) => ({ ...b, mine: b.by === name || undefined }));
+export async function bridgeList() {
+  if (!(await isPreviewMode())) return request('api/bridges');
+  if (cloud) { const snap = await cloud.doc('world/bridges').get().catch(() => null); if (snap?.exists) storage.set('ar.preview.bridges', JSON.stringify(snap.data().bridges || [])); }
+  return updatePreviewAccount((acc) => ({ ok: true, bridges: bridgeView(previewBridges.all(), acc.character.name) }));
+}
+// body: { action: 'build', kind, x1, z1, x2, z2, at } or { action: 'remove', id } -> { bridges, coins? }
+export async function bridgeAct(body) {
+  if (!(await isPreviewMode())) return request('api/bridges', { method: 'POST', body });
+  const B = await import('./data/bridges.mjs');
+  const { knownOf } = await import('./data/discoveries.mjs');
+  return updatePreviewAccount((acc) => {
+    const c = acc.character;
+    let list = previewBridges.all();
+    if (body.action === 'remove') {
+      if (!list.some((b) => b.id === body.id && b.by === c.name)) throw new Error('That is not your bridge.');
+      list = list.filter((b) => b.id !== body.id);
+    } else {
+      const plan = B.planBridge(body, { cls: c.cls, known: knownOf(c) });
+      if (plan.error) throw new Error(plan.error);
+      if (list.filter((b) => b.by === c.name).length >= B.MAX_MINE) throw new Error(`You already have ${B.MAX_MINE} bridges. Take one down first.`);
+      const owner = (ix, iz) => previewLand.all().find((p) => p.ix === ix && p.iz === iz)?.owner ?? null;
+      if (!B.endsFree(plan.bridge, c.name, owner)) throw new Error('One end is on someone else\'s land.');
+      if (c.coins < plan.cost) throw poor(`You need ${moneyWords(plan.cost)}.`, plan.cost);
+      c.coins -= plan.cost;
+      list.push({ id: `p${Date.now().toString(36)}`, ...plan.bridge, by: c.name });
+    }
+    previewBridges.save(list);
+    return { ok: true, coins: c.coins, bridges: bridgeView(list, c.name) };
+  });
+}
+
 // Prayer times where you are, from the server's live source (null in the preview page, which has no
 // server: the game then works them out itself, see data/prayer.mjs)
 export async function prayerTimes({ lat, lon }, country) {

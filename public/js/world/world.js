@@ -26,6 +26,9 @@ import { buildCave } from './caves.js';
 import { createCreatures, KINDS, monsterHit, gapShrink, GOBLIN_LINE } from './creatures.js';
 import { buildMobVillage } from './mobvillage.js';
 import { startWalkBuild } from './buildwalk.js';
+import { startBridgeBuild } from './bridgebuild.js';
+import { createBridges } from './bridges.js';
+import { farSide } from '../data/bridges.mjs';
 import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLAGE_SIZES, SPOT, pickSize, newVillage, villageName, villageCleared, villageLoot, folkRole, hutsStanding } from '../data/mobvillages.mjs';
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
@@ -704,6 +707,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
   let harbours = null, sailing = null; // the harbours on every coast, and your boat (see harbour.js, boats.js)
+  let bridges = null; // the bridges across the canyons (see bridges.js)
   let myFarmPlots = []; // your own plots set to Farm, where you can dig beds
   let runningNow = false; // (the run key held, for the animals to notice)
   applyQuality(quality);
@@ -736,6 +740,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // a harbour's quay, piers and slipway
       const quay = harbours?.deckAt(x, z);
       if (quay !== undefined && quay > g && quay <= Math.max(g, fromY) + 0.8) g = quay;
+      // a bridge's deck (a little more step up onto its ends, where a canyon's rim is rough)
+      const deck = bridges?.deckAt(x, z);
+      if (deck !== undefined && deck > g && deck <= Math.max(g, fromY) + 1.2) g = deck;
       // the floors, galleries, stairs and wall walks of the Monster Kings' castles
       for (const q of castles) { const top = q.built?.floorAt?.(x, z, Math.max(g, fromY) + 0.8); if (top > g) g = top; }
       // the floors and stairs of the Monster Towers
@@ -1284,6 +1291,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
   oil = createOil({ scene, colliders, groundAt: (x, z) => groundAt(x, z, 1e4), getPos: () => pos });
   harbours = createHarbours({ scene, colliders });
+  bridges = createBridges({ scene, colliders });
   // ---------- growing your own and riding (see crops.js, riding.js) ----------
   if (game) {
     crops = createCrops({
@@ -3907,6 +3915,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
 
   let walkBuild = null; // building from your character (see buildwalk.js)
+  let bridgeBuild = null; // building a bridge across a gap (see bridgebuild.js)
+  // a gap to bridge just ahead of where you look (a canyon's edge in front of you)
+  function gapAhead() {
+    if (depth || inside || sailing?.aboard) return false;
+    return !!farSide(pos.x, pos.z, Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z));
+  }
+  // standing at a canyon's edge: a word on building a bridge, now and then (checked every few seconds)
+  let hintAt = -1e9, hintCheck = 0;
+  function bridgeHint(t) {
+    if (t - hintCheck < 3 || t - hintAt < 600 || bridgeBuild || walkBuild) return;
+    hintCheck = t;
+    if (bridges.near(pos.x, pos.z, 30) || !gapAhead()) return;
+    hintAt = t;
+    say(`A canyon! Shift + ${keyName(codeFor('builder'))} builds a bridge across it.`, 'note');
+  }
   const stoppedFor = new Set(); // why the world is stopped: 'builder' (the Builder View covers it), 'prayer'
   let lastFrame = 0;
   renderer.setAnimationLoop((now) => {
@@ -4493,6 +4516,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         checkHorseGuide();
         oil?.update(pos.x, pos.z);
         harbours.update(pos.x, pos.z);
+        bridges.update(pos.x, pos.z);
+        bridgeHint(t);
         tendVillages();
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
@@ -4621,6 +4646,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     wildfire?.tick(dt, t, outside ? weather.rain : 0);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
+    bridgeBuild?.update();
     sky.follow(camera, t, air.flash);
     if (outside) hemi.intensity = hemiBase + air.flash * 3; // (lightning lights the land for a moment)
 
@@ -5063,6 +5089,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return walkBuild;
     },
     get walkBuilding() { return !!walkBuild; },
+    // Bridges: everyone's (from the server), building one across the gap ahead, and the one you are at
+    setBridges(list) { bridges?.setList(list); },
+    bridgeHere: () => bridges?.near(pos.x, pos.z) || null,
+    startBridgeBuild(host, opts) {
+      if (bridgeBuild) return bridgeBuild;
+      bridgeBuild = startBridgeBuild(scene, host, {
+        ...opts,
+        at: () => ({ x: pos.x, z: pos.z, heading: Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z) }),
+        nearMine: () => { const b = bridges?.near(pos.x, pos.z); return b?.mine ? b : null; },
+        onClose() { bridgeBuild = null; opts.onClose?.(); },
+      });
+      return bridgeBuild;
+    },
+    // is there a gap to bridge just ahead of you? (for the hint at a canyon's edge)
+    gapAhead,
     debugSlayVillage(id) { for (const m of creatures.list.filter((q) => q.village === id && !q.dead)) { creatures.wakeFolk(m); finishHit(m, creatures.hit(m, m.hp)); } },
     debugUse: () => interact(),
     // hunting (the choice shown for a body, a campfire from Firewood)
@@ -5410,6 +5451,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       oil?.dispose();
       sailing?.dispose();
       harbours.dispose();
+      bridges.dispose();
       stickEl.remove();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
