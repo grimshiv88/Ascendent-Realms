@@ -1788,7 +1788,7 @@ export async function nationsList() {
     const N = await import('./data/nations.mjs');
     await previewSocial.sync();
     const me = previewMe();
-    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, me.username, Date.now(), me.character?.race || null) };
+    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, me.username, Date.now(), me.character?.race || null, me.character?.social === 'noble') };
   }
   return request('api/nations');
 }
@@ -1800,12 +1800,13 @@ export async function nationsAct(body) {
     const me = previewMe(), d = previewSocial.load();
     const target = d.groups && N.nationById(d.groups, body.nation);
     if (!target) throw new Error('There is no such nation.');
-    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor), race: me.character?.race || null });
+    const noble = me.character?.social === 'noble'; // (the social class the game worked out from the houses kept)
+    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor), race: me.character?.race || null, noble });
     if (r.error) throw poor(r.error, r.need ?? null);
     d.groups.t = Date.now();
     previewSocial.save(d);
     const coins = updatePreviewAccount((acc) => { acc.character.coins += r.delta || 0; return acc.character.coins; });
-    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username, Date.now(), me.character?.race || null) };
+    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username, Date.now(), me.character?.race || null, noble) };
   }
   return request('api/nations', { method: 'POST', body });
 }

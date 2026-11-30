@@ -126,7 +126,8 @@ export function startLive({ url, key }, myId, onMove, onState = () => {}, onAct 
 //   onFix(spot)     the server did not accept your move: you are back at { x, y, z }
 //   onState(state, why)  'on', 'off', or 'bye' (the server closed the connection and says why)
 //   onFight(m)      a fight between players (see data/pvp.mjs): m.t is 'hit' (your blow landed),
-//                   'hurt' (a player hit you), 'dead' (a player slew you), 'kill' or 'nofight'
+//                   'hurt' (a player hit you), 'dead' (a player slew you), 'kill', 'nofight' or
+//                   'war' (a slaying counted in a war between nations: m.text)
 //   onAdmin()       the game's owner just changed your character (main.js adminTake asks the server for it)
 //   onBoss(m)       a world boss rose, woke, fell or fled: m.b is the boss (see data/worldbosses.mjs)
 //   onWeather(list) the weather an admin has called, for everyone (see data/weathercall.mjs)
@@ -160,7 +161,7 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
         case 'w': onWeather(m.l); break;
         case 'boss': if (m.b) onBoss(m); break;
         case 'fix': if ([m.x, m.y, m.z].every(Number.isFinite)) { lastSent = null; onFix(m); } break;
-        case 'hit': case 'hurt': case 'dead': case 'kill': case 'nofight': onFight(m); break;
+        case 'hit': case 'hurt': case 'dead': case 'kill': case 'nofight': case 'war': onFight(m); break;
         case 'pong': if (Number.isFinite(m.n)) setServerNow(m.n + (performance.now() - (Number(m.c) || 0)) / 2); break;
         case 'hi':
           me = m.me; signedIn = true; tries = 0; lastSent = null; bodySent = ''; lastHp = null;

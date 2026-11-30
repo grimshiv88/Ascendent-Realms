@@ -64,6 +64,9 @@ for (const [race, b] of Object.entries(ROYAL_RACES)) {
   KINDS[`floorboss_${race}`] = { name: 'Floor Boss', body: { race, form: 'monster', stage: 4, ...b }, levels: [500, 999], aggressive: true, speed: 3.4, royal: true, drops: [...loot, ['knight_blade', 0.3, 1, 1], ['steel_plate', 0.25, 1, 1]] };
   KINDS[`guard_${race}`] = { name: 'Royal Guard', body: { race, form: 'monster', stage: 3, ...b }, levels: [400, 600], aggressive: false, speed: 3, royal: true, watch: true, drops: [['big_potion', 0.6, 1, 2], ['gold_ore', 0.5, 1, 3]] };
 }
+// A nation's soldiers (see data/nations.mjs, the army): they stand guard round its castle, and in a
+// war they turn on players of the enemy's side (world.js setGarrisons)
+for (const race of ['elf', 'dwarf', 'hobbit', 'giant', 'beastkin']) KINDS[`soldier_${race}`] = { name: 'Soldier', body: { race, form: 'humanoid' }, levels: [10, 400], aggressive: false, speed: 3.2, royal: true, drops: [] };
 export const BY_REGION = {
   heart: ['slime', 'slime', 'goblin'], warrens: ['goblin', 'hobgoblin', 'hobgoblin', 'slime'], peaks: ['drake'],
   fae: ['wisp', 'wisp', 'slime'], mire: ['lizard', 'lizard', 'serpent'], frost: ['frostslime'], sun: ['sandlizard'],
