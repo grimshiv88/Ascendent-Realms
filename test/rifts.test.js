@@ -110,3 +110,34 @@ test('a break marches from its Gate to the edge of its town in half an hour', ()
   assert.equal(G.MARCH_MINUTES, 30);
   assert.ok(G.SOLDIERS(true) > G.SOLDIERS(false));
 });
+
+test('every game places the Gates the same, whatever plots it has levelled and whenever it learns them', () => {
+  const { execFileSync } = require('node:child_process');
+  const at = Date.UTC(2026, 11, 3, 12), back = 24 * 3600 * 1000;
+  // one fresh game works the Gates out straight away; another first levels the ground at every
+  // spot the first found (and round them), far above and below the land, then works them out
+  const run = (levelFirst) => JSON.parse(execFileSync(process.execPath, ['-e', `
+    const G = require('./public/js/data/rifts.mjs'), L = require('./public/js/data/world-layout.mjs');
+    const spots = ${levelFirst ? 'JSON.parse(process.argv[1])' : '[]'};
+    const plots = [];
+    for (const s of spots) for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+      const p = L.plotOf(s.x + dx * L.PLOT, s.z + dz * L.PLOT);
+      plots.push({ ...p, flat: s.y + ((dx + dz) % 2 ? 40 : -40) });
+    }
+    L.setPreparedPlots(plots);
+    console.log(JSON.stringify(G.riftsAround(${at}, ${back}).map((g) => [g.id, g.rank, g.town, Math.round(g.x), Math.round(g.z)])));
+  `, ...(levelFirst ? [JSON.stringify(levelFirst)] : [])], { cwd: require('node:path').join(__dirname, '..') }).toString());
+  const plain = run(null);
+  assert.ok(plain.length > 10);
+  const levelled = run(plain.map(([, , , x, z]) => ({ x, z, y: L.heightAt(x, z) })));
+  assert.deepEqual(levelled, plain);
+});
+
+test('the levelled plots change the ground you walk on, but not the land as the world made it', () => {
+  const x = 3456, z = -2345, was = L.naturalSample(x, z, {}).h;
+  const p = L.plotOf(x, z);
+  L.setPreparedPlots([{ ...p, flat: was + 30 }]);
+  assert.ok(Math.abs(L.sample(x, z, {}).h - (was + 30)) < 0.01);
+  assert.equal(L.naturalSample(x, z, {}).h, was);
+  L.setPreparedPlots([]);
+});

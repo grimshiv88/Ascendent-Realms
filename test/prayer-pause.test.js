@@ -1,0 +1,29 @@
+// The prayer pause starts 10 minutes AFTER the Athan, never before it (public/js/data/prayer.mjs). Run with: npm test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../public/js/data/prayer.mjs');
+
+const MIN = 60000;
+const dubai = { lat: 25.2, lon: 55.27 };
+const now = Date.UTC(2026, 10, 30, 8, 9); // 12:09 in Dubai, about 2 minutes before Dhuhr
+const list = P.pauses(P.calculatedDays(now, dubai.lat, dubai.lon, 'ae'));
+
+test('every pause begins 10 minutes after its Athan and lasts 20 minutes', () => {
+  assert.ok(list.length >= 15);
+  for (const p of list) {
+    assert.equal(p.start - p.athan, 10 * MIN, p.prayer);
+    assert.equal(p.end - p.start, 20 * MIN, p.prayer);
+  }
+});
+
+test('in Dubai, 2 minutes before the Dhuhr Athan the game is not paused or about to pause', () => {
+  const dhuhr = list.find((p) => p.prayer === 'dhuhr' && p.athan > now);
+  const dubaiClock = new Date(dhuhr.athan + 4 * 3600000).toISOString().slice(11, 16);
+  assert.equal(dubaiClock, '12:11'); // the UAE timetable (Awqaf) for 30 November
+  assert.equal(P.pauseAt(list, now), null);
+  const next = P.nextPause(list, now);
+  assert.equal(next.start, dhuhr.athan + 10 * MIN);
+  assert.ok(next.start - now > P.WARN_MIN * MIN); // so no "pauses in 2 minutes" warning yet
+  assert.equal(P.pauseAt(list, dhuhr.athan + 9 * MIN), null);
+  assert.equal(P.pauseAt(list, dhuhr.athan + 10 * MIN)?.prayer, 'dhuhr');
+});

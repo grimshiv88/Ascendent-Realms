@@ -15,10 +15,14 @@
 //   - A Guild Master can BUY an open Gate for their guild (GATE_PRICE, by rank). Then only that
 //     guild's members may go in and close it; if they fail, it still breaks. Open Gates are marked
 //     on the map and minimap, with their rank and who holds them.
-import { placesWithPositions, sample, safeZoneAt, safeRadius, WORLD_BOUNDS, CITY_R } from './world-layout.mjs';
+import { placesWithPositions, naturalSample, safeZoneAt, safeRadius, WORLD_BOUNDS, CITY_R } from './world-layout.mjs';
 import { raidable } from './raids.mjs';
 import { startDistance } from './sites.mjs';
 import { seeded } from './birth.mjs';
+import { now as clockNow } from './clock.mjs';
+// (the harbours are safe ground too: loaded here, before any Gate is placed, so every game and the
+// server place each Gate the same way whatever else they loaded first)
+import './boats.mjs';
 
 export const RIFT_RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
 // each rank: its monsters' levels, how long it stays open (minutes), its dungeon's size (depths.mjs
@@ -98,12 +102,12 @@ function spotNear(town, rnd) {
     const a = rnd() * Math.PI * 2, r = RIFT_FROM + rnd() * (RIFT_TO - RIFT_FROM);
     const x = town.x + Math.cos(a) * r, z = town.z + Math.sin(a) * r;
     if (x < WORLD_BOUNDS.minX + 500 || x > WORLD_BOUNDS.maxX - 500 || z < WORLD_BOUNDS.minZ + 500 || z > WORLD_BOUNDS.maxZ - 500) continue;
-    const s = sample(x, z, tmp);
+    const s = naturalSample(x, z, tmp);
     if (s.h < s.water + 0.6 || s.lake || s.forest > 0.7) continue; // (dry, open ground: not in a lake or a thick wood)
     if (safeZoneAt(x, z)) continue;
     if (towns().some((p) => Math.hypot(p.x - x, p.z - z) < (p.city ? CITY_R + 400 : 500))) continue;
     // (a steep slope is no place for a Gate)
-    const e = sample(x + 3, z, {}).h, n = sample(x, z + 3, {}).h;
+    const e = naturalSample(x + 3, z, {}).h, n = naturalSample(x, z + 3, {}).h;
     if (Math.abs(e - s.h) > 1.6 || Math.abs(n - s.h) > 1.6) continue;
     return { x, z, y: s.h };
   }
@@ -153,18 +157,18 @@ export function slotRifts(slot) {
 const slotOf = (t) => Math.floor((t - EPOCH) / SLOT_MS);
 const LONGEST = Math.max(...Object.values(RANK).map((r) => r.open)) * 60000 + SLOT_MS;
 // Every Gate that had opened by `now` and broke no more than `back` ms ago (open ones and fresh breaks)
-export function riftsAround(now = Date.now(), back = 0) {
+export function riftsAround(now = clockNow(), back = 0) {
   const out = [];
   for (let s = slotOf(now - LONGEST - back); s <= slotOf(now); s++) for (const g of slotRifts(s)) if (g.opens <= now && g.breaks > now - back) out.push(g);
   return out;
 }
-export const riftById = (id, now = Date.now()) => Number(id) >= ID_BASE && slotRifts(Math.floor((Number(id) - ID_BASE) / 4)).find((g) => g.id === Number(id) && g.opens <= now + 60000) || null;
-export const riftOpen = (g, cleared, now = Date.now()) => !!g && g.opens <= now && g.breaks > now && !cleared?.[g.id];
+export const riftById = (id, now = clockNow()) => Number(id) >= ID_BASE && slotRifts(Math.floor((Number(id) - ID_BASE) / 4)).find((g) => g.id === Number(id) && g.opens <= now + 60000) || null;
+export const riftOpen = (g, cleared, now = clockNow()) => !!g && g.opens <= now && g.breaks > now && !cleared?.[g.id];
 export const riftName = (g) => `${g.rank}-Rank Gate`;
 
 // Buying a Gate for a guild. `owners`: { id: { guild, name } } (the guild's id and name).
 // May `guild` ({ id, name, mine }: the buyer's guild, `mine` when they are its Guild Master) buy `g`?
-export function canBuy(g, cleared, owners, guild, now = Date.now()) {
+export function canBuy(g, cleared, owners, guild, now = clockNow()) {
   if (!g || !riftOpen(g, cleared, now)) return { error: 'That Gate is not open.' };
   if (owners?.[g.id]) return { error: `The guild ${owners[g.id].name} has already bought that Gate.` };
   if (!guild) return { error: 'Only a guild can buy a Gate. Found or join one first.' };
@@ -191,13 +195,13 @@ export const breakRaid = (g) => ({
 });
 // the breaks whose monsters have reached their town, still going on or talked about (`cleared`: the
 // Gates closed in time, by id)
-export function breakRaids(cleared, now = Date.now(), newsMs = 2 * 3600 * 1000) {
+export function breakRaids(cleared, now = clockNow(), newsMs = 2 * 3600 * 1000) {
   return riftsAround(now, MARCH_MS + BREAK_MINUTES * 60000 + newsMs).filter((g) => g.breaks + MARCH_MS <= now && !cleared?.[g.id]).map(breakRaid);
 }
 
 // A break on the march: where its monsters are now, on the straight way from the Gate to the edge of
 // their town (`t`: how far along, 0 to 1), or null when it isn't marching
-export function marchAt(g, now = Date.now()) {
+export function marchAt(g, now = clockNow()) {
   if (!g || now < g.breaks || now >= g.breaks + MARCH_MS) return null;
   const town = towns().find((p) => p.id === g.town);
   if (!town) return null;
@@ -220,7 +224,7 @@ export function riftWhere(g) {
   return `${(Math.hypot(dx, dz) / 1000).toFixed(1)} km ${dir} of ${t.name}`;
 }
 export const timeLeft = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-export const openText = (g, now = Date.now()) => `🌀 A ${riftName(g)} has opened ${riftWhere(g)}! Inside: ${WORLDS[g.world]?.name || 'a cavern'}. Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
+export const openText = (g, now = clockNow()) => `🌀 A ${riftName(g)} has opened ${riftWhere(g)}! Inside: ${WORLDS[g.world]?.name || 'a cavern'}. Its monsters are Lv ${RANK[g.rank].lv[0]}-${RANK[g.rank].lv[1]}. Close it within ${timeLeft(g.breaks - now)} or it breaks.`;
 export const breakText = (g) => `💥 Dungeon Break! The ${riftName(g)} ${riftWhere(g)} has broken. Its monsters are marching on ${g.townName} and reach it in ${MARCH_MINUTES} minutes. Soldiers ride out of ${g.townName} to meet them: help them, and fewer will reach the town.`;
 export const boughtText = (g, guild) => `🏴 The guild ${guild} has bought the ${riftName(g)} ${riftWhere(g)}. Only its members may go in.`;
 export const closedText = (g, by) => `✨ The ${riftName(g)} ${riftWhere(g)} was closed${by ? ` by ${by}` : ''}.`;
