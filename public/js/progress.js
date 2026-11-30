@@ -10,7 +10,7 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
-import { ITEMS, shopStock, stockOf, weaponLevel, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -138,6 +138,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
     c.mount ??= null; // where you left your mount: { item, x, z, fed }
+    c.chosenMount ??= null; // the mount the Mount key calls (picked in the Pets, mounts & ships window)
     c.bagExtra = Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra || 0)); // slots added by bag upgrades
     c.pets ??= {}; // each pet's own record, by its item id (data/pets.mjs)
     c.boat = cleanBoatOut(c.boat); // the boat you have on the water: { id, x, z, h, hire } (data/boats.mjs)
@@ -288,7 +289,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
   });
@@ -349,8 +350,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     changed('bag');
     return true;
   }
-  // a weapon held from before the level rule (or evolved past your level) goes back in the bag
-  { const w = c.equipped?.weapon && entry(c.equipped.weapon); if (w && c.level < weaponLevel(ITEMS[w.id], w.plus || 0)) c.equipped.weapon = null; }
+  // gear worn from before the level rule (or evolved past your level) goes back in the bag
+  for (const [slot] of SLOTS) { const g = c.equipped?.[slot] && entry(c.equipped[slot]); if (g && c.level < gearLevel(ITEMS[g.id], g.plus || 0)) c.equipped[slot] = null; }
 
   return {
     character: c,
@@ -448,13 +449,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return out;
     },
 
-    // Put on or take off. A weapon can't be taken up below the level it needs ('level'; see weaponLevel)
+    // Put on or take off. Gear can't be put on below the level it needs ('level'; see gearLevel)
     equip(key) {
       const e = entry(key);
       const it = e && ITEMS[e.id];
       if (!isGear(it)) return;
       const slot = slotOf(it);
-      if (c.equipped[slot] !== e.uid && c.level < weaponLevel(it, e.plus || 0)) { onEvent?.('weapon-level', { name: it.name, need: weaponLevel(it, e.plus || 0) }); return 'level'; }
+      if (c.equipped[slot] !== e.uid && c.level < gearLevel(it, e.plus || 0)) { onEvent?.('gear-level', { name: it.name, need: gearLevel(it, e.plus || 0), weapon: it.kind === 'weapon' }); return 'level'; }
       c.equipped[slot] = c.equipped[slot] === e.uid ? null : e.uid;
       // (what an artifact added to your HP and SP goes when it comes off)
       const now = stats();
@@ -1030,13 +1031,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('bag');
       return n;
     },
-    // Anyone can have a city smith make a forge-only piece (up to Rare) at a market with a forge:
-    // bring the materials and pay for the labour. A hired smith's work is always Plain.
-    commissions: (market) => (MARKETS[market]?.forge ? Object.values(ITEMS).filter((it) => it.forged && (it.rank || 0) <= 3 && c.level >= forgeLevel(it.id)).sort((a, b) => forgeLevel(a.id) - forgeLevel(b.id)) : []),
-    commission(id, market) {
-      const it = this.commissions(market).find((x) => x.id === id);
+    // Made to order: at a market with a forge, anyone can ask the smith for any design of their
+    // own side's gear, at the rank and level they want (up to Legendary, and no more than a few
+    // levels above their own). The price is fair for what was asked: all coins, or fewer coins
+    // with the materials brought (items.mjs orderCost). A hired smith's work is always Plain.
+    orderDesigns: (market) => (MARKETS[market]?.forge ? orderDesigns(c) : []),
+    // the highest level you may ask for
+    orderTop: () => orderTop(c.level),
+    order(design, rank, level, parts, market) {
+      const it = MARKETS[market]?.forge ? orderFor(c, design, rank, level) : null;
       if (!it) return 'pick';
-      const cost = commissionCost(it);
+      const cost = orderCost(it, parts), id = it.id;
       if (c.coins < cost.coins) return poor(cost.coins);
       if (!cost.needs.every(([n, k]) => count(n) >= k)) return 'parts';
       if (used() >= bagSlots()) return 'full';
@@ -1537,8 +1542,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return ready;
     },
     // ---------- skills ----------
-    // Skills from Skill Stones set in the gear you're wearing (Rare and better gear holds 3, Legendary
-    // and Mythic 5)
+    // Skills from Skill Stones set in the gear you're wearing (Refined and better gear holds 3, Exalted
+    // and better 5)
     gearSkills() {
       const out = [];
       for (const [slot] of SLOTS) {

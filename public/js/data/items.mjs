@@ -11,7 +11,7 @@ import { EGG_ITEMS } from './eggs.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
-export const ITEMS = {
+const CATALOGUE = {
   // gathered
   log: { name: 'Log', icon: '🪵', kind: 'material', price: 3, text: 'Wood from a young tree. Used for crafting and building.' },
   // furniture for a home (kind 'furniture'), from the furniture shops: rough from the Dump's junk
@@ -54,9 +54,9 @@ export const ITEMS = {
   lizard_scale: { name: 'Lizard Scale', icon: '🟢', kind: 'material', price: 8, text: 'A hard green scale.' },
   serpent_fang: { name: 'Serpent Fang', icon: '🦷', kind: 'material', price: 14, text: 'Still slightly venomous.' },
   shark_tooth: { name: 'Shark Tooth', icon: '🦈', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
-  sea_scale: { name: 'Sea Serpent Scale', icon: '🐉', kind: 'material', rank: 3, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
-  pearl: { name: 'Pearl', icon: '⚪', kind: 'material', rank: 3, price: 220, text: 'Grown in the deep. The creatures of the open sea swallow them.' },
-  kraken_ink: { name: 'Kraken Ink', icon: '🖤', kind: 'material', rank: 5, price: 900, text: 'Black as a night with no stars. It never dries out.' },
+  sea_scale: { name: 'Sea Serpent Scale', icon: '🐉', kind: 'material', rank: 4, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
+  pearl: { name: 'Pearl', icon: '⚪', kind: 'material', rank: 4, price: 220, text: 'Grown in the deep. The creatures of the open sea swallow them.' },
+  kraken_ink: { name: 'Kraken Ink', icon: '🖤', kind: 'material', rank: 8, price: 900, text: 'Black as a night with no stars. It never dries out.' },
   fae_dust: { name: 'Fae Dust', icon: '✨', kind: 'material', price: 12, text: 'Glittering dust from a wisp.' },
   drake_horn: { name: 'Drake Horn', icon: '🦴', kind: 'material', price: 40, text: 'A young drake\'s horn. Prized by smiths.' },
   frost_core: { name: 'Frost Core', icon: '❄️', kind: 'material', price: 25, text: 'A cold heart from a frost slime.' },
@@ -66,10 +66,10 @@ export const ITEMS = {
   wyvern_fang: { name: 'Wyvern Fang', icon: '🦷', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
   star_scale: { name: 'Star Scale', icon: '✨', kind: 'material', price: 4000, text: 'A scale of Astrazhar, King of the Wild Dragons. Tiny stars still drift inside it.' },
   // the world bosses' own prizes (data/worldbosses.mjs): always to the fighter who did most, now and then to another
-  tyrant_tusk: { name: "Tyrant's Tusk", icon: '🦷', kind: 'material', rank: 4, price: 3000, text: 'A tusk of Gorrath the Goblin Tyrant, as long as a sword. Blacksmiths prize it.' },
-  serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 5, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
-  rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 5, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
-  titan_ember: { name: 'Titan Ember', icon: '🔥', kind: 'material', rank: 6, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Titan. It still burns.' },
+  tyrant_tusk: { name: "Tyrant's Tusk", icon: '🦷', kind: 'material', rank: 6, price: 3000, text: 'A tusk of Gorrath the Goblin Tyrant, as long as a sword. Blacksmiths prize it.' },
+  serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 8, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
+  rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 8, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
+  titan_ember: { name: 'Titan Ember', icon: '🔥', kind: 'material', rank: 10, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Titan. It still burns.' },
   cosmic_heart: { name: 'Cosmic Heart', icon: '🌌', kind: 'material', price: 25000, text: 'The heart of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
   spirit_pearl: { name: 'Spirit Pearl', icon: '🫧', kind: 'material', price: 9000, text: 'The glowing heart of the Spirit King of the great lake. There is only ever one at a time.' },
   // mined in the depths; rank shows how rare each one is
@@ -78,18 +78,18 @@ export const ITEMS = {
   steel_ingot: { name: 'Steel Ingot', icon: '🧱', kind: 'material', price: 40, text: 'Iron smelted hard in a Blacksmith\'s forge (2 Iron Ore and a bundle of Firewood). Every piece above Common is built on steel.' },
   crystal_shard: { name: 'Crystal Shard', icon: '🔷', kind: 'material', rank: 2, price: 22, text: 'A shard of the glowing crystal that lights the caves.' },
   silver_ore: { name: 'Silver Ore', icon: '🩶', kind: 'material', rank: 2, price: 30, text: 'Bright ore that monsters seem to fear. Four of them mint a Silver coin.' },
-  gold_ore: { name: 'Gold Ore', icon: '🪙', kind: 'material', rank: 3, price: 120, text: 'Heavy, soft and valuable. Each one mints a Silver coin; a hundred of them, a Gold coin.' },
-  emerald: { name: 'Emerald', icon: '💚', kind: 'material', rank: 3, price: 90, text: 'A green gem from the damp hollows of the Mire.' },
-  sapphire: { name: 'Sapphire', icon: '💙', kind: 'material', rank: 3, price: 110, text: 'A deep blue gem, cold to the touch.' },
-  ruby: { name: 'Ruby', icon: '❤️', kind: 'material', rank: 4, price: 180, text: 'A blood-red gem that glows faintly in the dark. Found only deep in high-level Dungeons.' },
+  gold_ore: { name: 'Gold Ore', icon: '🪙', kind: 'material', rank: 4, price: 120, text: 'Heavy, soft and valuable. Each one mints a Silver coin; a hundred of them, a Gold coin.' },
+  emerald: { name: 'Emerald', icon: '💚', kind: 'material', rank: 4, price: 90, text: 'A green gem from the damp hollows of the Mire.' },
+  sapphire: { name: 'Sapphire', icon: '💙', kind: 'material', rank: 4, price: 110, text: 'A deep blue gem, cold to the touch.' },
+  ruby: { name: 'Ruby', icon: '❤️', kind: 'material', rank: 6, price: 180, text: 'A blood-red gem that glows faintly in the dark. Found only deep in high-level Dungeons.' },
   // the Order of the Dawn's gift to those who become Light: it can't be sold or traded
   // a gift sent by the realm's keepers (Admin Board): it waits in the bag until you open it
   gift_box: { name: 'Gift', icon: '🎁', kind: 'gift', price: 0, bound: true, text: 'A gift from the keepers of the realm, tied with a ribbon. Open it to see what is inside.' },
   dawn_book: { name: 'Book of the Dawn', icon: '📖', kind: 'material', price: 0, bound: true, text: 'A worn holy book. Kept in your bag, it stops Dark Side spells that hit you. Its level is your Intelligence: the whole hit when that reaches the spell\'s strength, part of it otherwise.' },
-  moonstone: { name: 'Moonstone', icon: '🌙', kind: 'material', rank: 5, price: 450, text: 'Found only in the deepest chambers of high-level Dungeons. Said to hold moonlight.' },
-  diamond: { name: 'Diamond', icon: '💎', kind: 'material', rank: 5, price: 800, text: 'The hardest stone there is. Set into an edge, it never dulls. Found only deep in high-level Dungeons: drake lairs, warrens and glimmer caves.' },
-  orichalcum: { name: 'Orichalcum', icon: '🔶', kind: 'material', rank: 6, price: 1500, text: 'A legendary red-gold metal, lighter than steel and harder than diamond. Found only in the deepest chambers of high-level Dungeons.' },
-  dragonite: { name: 'Dragonite', icon: '🐲', kind: 'material', rank: 5, price: 600, text: 'Ore fused by dragon fire. Only high-level drake Dungeons hold it.' },
+  moonstone: { name: 'Moonstone', icon: '🌙', kind: 'material', rank: 8, price: 450, text: 'Found only in the deepest chambers of high-level Dungeons. Said to hold moonlight.' },
+  diamond: { name: 'Diamond', icon: '💎', kind: 'material', rank: 8, price: 800, text: 'The hardest stone there is. Set into an edge, it never dulls. Found only deep in high-level Dungeons: drake lairs, warrens and glimmer caves.' },
+  orichalcum: { name: 'Orichalcum', icon: '🔶', kind: 'material', rank: 10, price: 1500, text: 'A legendary red-gold metal, lighter than steel and harder than diamond. Found only in the deepest chambers of high-level Dungeons.' },
+  dragonite: { name: 'Dragonite', icon: '🐲', kind: 'material', rank: 8, price: 600, text: 'Ore fused by dragon fire. Only high-level drake Dungeons hold it.' },
   // food and potions
   torch: { name: 'Torch', icon: '🔥', kind: 'material', price: 12, text: 'Stand it in the ground with {key:torch}; press {key:torch} beside it to pick it back up. In the dark caves, T lights it in your hand instead. Its light keeps monsters away at night, and lets you sleep ({key:sleep}) beside it.' },
   tent: { name: 'Tent', icon: '⛺', kind: 'material', price: 60, text: 'Pitch it anywhere ({key:tent}, or from your bag) and sleep inside it ({key:sleep}) to clear your Fatigue. Monsters leave you alone near it. Pack it up again when you move on.' },
@@ -132,12 +132,12 @@ export const ITEMS = {
   chain_leggings: { name: 'Chain Leggings', icon: '👖', kind: 'armour', slot: 'legs', rank: 2, def: 8, price: 220, look: { color: '#9aa0a8', metal: true }, text: 'Chainmail for the legs.' },
   iron_shield: { name: 'Iron Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 2, def: 9, price: 260, look: { color: '#8f949c', metal: true }, text: 'A round iron shield.' },
   steel_helm: { name: 'Steel Helm', icon: '⛑️', kind: 'armour', slot: 'head', rank: 3, def: 12, price: 600, look: { color: '#c0c6ce', metal: true }, text: 'Polished steel.' },
-  steel_plate: { name: 'Steel Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 3, def: 22, price: 1100, look: { color: '#c0c6ce', metal: true }, text: 'Full steel breastplate.' },
+  steel_plate: { name: 'Steel Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 4, def: 22, price: 1100, look: { color: '#c0c6ce', metal: true }, text: 'Full steel breastplate.' },
   steel_greaves: { name: 'Steel Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 3, def: 15, price: 800, look: { color: '#c0c6ce', metal: true }, text: 'Steel leg plates.' },
   steel_boots: { name: 'Steel Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 3, def: 9, price: 500, look: { color: '#c0c6ce', metal: true }, text: 'Steel sabatons.' },
-  tower_shield: { name: 'Tower Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 3, def: 18, price: 1200, look: { color: '#b0b6be', metal: true }, text: 'A wall you can carry.' },
-  knight_helm: { name: 'Knight\'s Helm', icon: '👑', kind: 'armour', slot: 'head', rank: 4, def: 20, mdef: 5, price: 1800, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed and plumed.' },
-  knight_plate: { name: 'Knight\'s Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 4, def: 34, mdef: 8, price: 3000, look: { color: '#d9c27a', metal: true }, text: 'Armour of the realm\'s knights.' },
+  tower_shield: { name: 'Tower Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 4, def: 18, price: 1200, look: { color: '#b0b6be', metal: true }, text: 'A wall you can carry.' },
+  knight_helm: { name: 'Knight\'s Helm', icon: '👑', kind: 'armour', slot: 'head', rank: 5, def: 20, mdef: 5, price: 1800, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed and plumed.' },
+  knight_plate: { name: 'Knight\'s Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 5, def: 34, mdef: 8, price: 3000, look: { color: '#d9c27a', metal: true }, text: 'Armour of the realm\'s knights.' },
   // Central City food hall and tavern: all halal. Meals heal and give a short buff.
   lentil_soup: { name: 'Lentil Soup', icon: '🥣', kind: 'food', heal: 60, rest: 10, price: 18, text: 'Warm and filling. Restores 60 HP and eases Fatigue a little.' },
   falafel_wrap: { name: 'Falafel Wrap', icon: '🌯', kind: 'food', heal: 90, buff: { stat: 'speed', pct: 10, minutes: 5 }, price: 30, text: 'Restores 90 HP and +10% speed for 5 minutes.' },
@@ -204,8 +204,8 @@ export const ITEMS = {
   watering_can: { name: 'Watering Can', icon: '🪣', kind: 'material', price: 8, text: 'Fill it at a river, lake, well or trough ({key:use_farm}), then water a bed ({key:use_farm}) to make it grow faster.' },
   watering_can_full: { name: 'Watering Can (full)', icon: '🪣', kind: 'material', price: 8, text: 'Full of water. {key:use_farm} by a growing bed waters it: it grows half as fast again.' },
   // mounts (see data/mounts.mjs): the animal is yours while you keep this in your bag
-  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press {key:mount} (or Call it in the Pets, mounts & ships window, {key:pets}) and it trots over; the Get on / off key (` at first) beside it to get on, run to gallop, the same key to get off.' },
-  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} (or Call it in the Pets, mounts & ships window, {key:pets}) and it trots over; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
+  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, run to gallop, and the same key again gets you off.' },
+  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
   // farm animals of your own (data/livestock.mjs): let one out on your Farm land from the bag
   stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A milking cow of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm animals). It gives 2 Fresh Milk every 20 minutes: press the use key beside it.' },
@@ -217,7 +217,7 @@ export const ITEMS = {
   egg: { name: 'Egg', icon: '🥚', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A fresh egg. Cook it over a campfire ({key:use_farm} by the fire).' },
   boiled_egg: { name: 'Boiled Egg', icon: '🥚', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A hard-boiled egg. Restores 15 HP.' },
   wool: { name: 'Wool', icon: '🧶', kind: 'material', price: 6, text: 'Soft wool, shorn from your own sheep. Sells at any market.' },
-  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press {key:mount} (or Call it in the Pets, mounts & ships window, {key:pets}) and it comes; the Get on / off key (` at first) beside it to get on, the same key to get off.' },
+  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press {key:mount} and it comes (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
   tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🐉', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
@@ -265,23 +265,23 @@ export const ITEMS = {
   tempered_sword: { name: 'Tempered Sword', icon: '🗡️', kind: 'weapon', type: 'sword', model: 'iron_sword', power: 14, speed: 0.52, chop: 1, rank: 2, price: 300, forged: true, text: 'Iron folded and quenched until it rings.' },
   iron_waraxe: { name: 'Iron War Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 16, speed: 0.7, chop: 2.5, rank: 2, price: 340, forged: true, text: 'A broad iron head that bites deep.' },
   iron_cuirass: { name: 'Iron Cuirass', icon: '🦺', kind: 'armour', slot: 'body', rank: 2, def: 15, price: 420, forged: true, look: { color: '#7d838c', metal: true }, text: 'Riveted iron plates.' },
-  runed_sword: { name: 'Runed Steel Sword', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'steel_sword', power: 27, speed: 0.5, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 1300, forged: true, text: 'Steel etched with sharpening runes.' },
-  steel_warhammer: { name: 'Steel Warhammer', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 31, speed: 0.8, chop: 1.8, rank: 3, effect: { id: 'frost', chance: 0.15 }, price: 1400, forged: true, text: 'Heavy enough to stagger a troll.' },
-  runed_plate: { name: 'Runed Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 3, def: 28, mdef: 6, price: 1800, forged: true, look: { color: '#a9b4c4', metal: true }, text: 'Steel plate with warding runes.' },
-  runeblade: { name: 'Runeblade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', power: 46, speed: 0.48, chop: 1.1, rank: 4, effect: { id: 'drain', chance: 1 }, price: 5200, forged: true, text: 'Its runes drink a little life with every cut.' },
-  titan_axe: { name: 'Titan Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 54, speed: 0.75, chop: 4, rank: 4, effect: { id: 'bleed', chance: 0.3 }, price: 6000, forged: true, text: 'Made for giants; a strong arm can swing it.' },
-  runic_aegis: { name: 'Runic Aegis', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 4, def: 30, mdef: 12, price: 5500, forged: true, look: { color: '#8fa8d8', metal: true }, text: 'A shield that hums when spells come near.' },
-  diamond_edge: { name: 'Diamond Edge', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', metal: 'diamond', ore: 'diamond', power: 50, speed: 0.47, chop: 1.2, rank: 4, effect: { id: 'bleed', chance: 0.35 }, price: 6500, forged: true, text: 'Steel with a cutting edge of set diamonds. It never dulls.' },
-  orichalcum_blade: { name: 'Orichalcum Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', metal: 'orichalcum', ore: 'orichalcum', power: 84, speed: 0.45, chop: 1.3, rank: 5, effect: { id: 'burn', chance: 0.4 }, price: 26000, forged: true, text: 'Red-gold and feather-light. It glows like a coal when it bites.' },
-  orichalcum_plate: { name: 'Orichalcum Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 5, def: 64, mdef: 24, ore: 'orichalcum', price: 27000, forged: true, look: { color: '#d9773a', metal: true }, text: 'Armour of the legendary red-gold metal: light as leather, harder than any steel.' },
-  sunforged_glaive: { name: 'Sunforged Glaive', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 78, speed: 0.62, chop: 1.4, rank: 5, effect: { id: 'burn', chance: 0.4 }, price: 22000, forged: true, text: 'Forged in dragon fire; the blade never cools.' },
-  dragonscale_plate: { name: 'Dragonscale Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 5, def: 60, mdef: 20, price: 24000, forged: true, look: { color: '#7a2a24', metal: true }, text: 'Scales of an elder dragon set in steel.' },
-  dragonscale_helm: { name: 'Dragonscale Helm', icon: '⛑️', kind: 'armour', slot: 'head', rank: 5, def: 34, mdef: 12, price: 15000, forged: true, look: { color: '#7a2a24', metal: true }, text: 'Horned, and hot to the touch.' },
+  runed_sword: { name: 'Runed Steel Sword', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'steel_sword', power: 27, speed: 0.5, chop: 1, rank: 4, effect: { id: 'bleed', chance: 0.25 }, price: 1300, forged: true, text: 'Steel etched with sharpening runes.' },
+  steel_warhammer: { name: 'Steel Warhammer', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 31, speed: 0.8, chop: 1.8, rank: 4, effect: { id: 'frost', chance: 0.15 }, price: 1400, forged: true, text: 'Heavy enough to stagger a troll.' },
+  runed_plate: { name: 'Runed Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 4, def: 28, mdef: 6, price: 1800, forged: true, look: { color: '#a9b4c4', metal: true }, text: 'Steel plate with warding runes.' },
+  runeblade: { name: 'Runeblade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', power: 46, speed: 0.48, chop: 1.1, rank: 6, effect: { id: 'drain', chance: 1 }, price: 5200, forged: true, text: 'Its runes drink a little life with every cut.' },
+  titan_axe: { name: 'Titan Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 54, speed: 0.75, chop: 4, rank: 6, effect: { id: 'bleed', chance: 0.3 }, price: 6000, forged: true, text: 'Made for giants; a strong arm can swing it.' },
+  runic_aegis: { name: 'Runic Aegis', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 6, def: 30, mdef: 12, price: 5500, forged: true, look: { color: '#8fa8d8', metal: true }, text: 'A shield that hums when spells come near.' },
+  diamond_edge: { name: 'Diamond Edge', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', metal: 'diamond', ore: 'diamond', power: 50, speed: 0.47, chop: 1.2, rank: 6, effect: { id: 'bleed', chance: 0.35 }, price: 6500, forged: true, text: 'Steel with a cutting edge of set diamonds. It never dulls.' },
+  orichalcum_blade: { name: 'Orichalcum Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', metal: 'orichalcum', ore: 'orichalcum', power: 84, speed: 0.45, chop: 1.3, rank: 9, effect: { id: 'burn', chance: 0.4 }, price: 26000, forged: true, text: 'Red-gold and feather-light. It glows like a coal when it bites.' },
+  orichalcum_plate: { name: 'Orichalcum Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 9, def: 64, mdef: 24, ore: 'orichalcum', price: 27000, forged: true, look: { color: '#d9773a', metal: true }, text: 'Armour of the legendary red-gold metal: light as leather, harder than any steel.' },
+  sunforged_glaive: { name: 'Sunforged Glaive', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 78, speed: 0.62, chop: 1.4, rank: 8, effect: { id: 'burn', chance: 0.4 }, price: 22000, forged: true, text: 'Forged in dragon fire; the blade never cools.' },
+  dragonscale_plate: { name: 'Dragonscale Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 8, def: 60, mdef: 20, price: 24000, forged: true, look: { color: '#7a2a24', metal: true }, text: 'Scales of an elder dragon set in steel.' },
+  dragonscale_helm: { name: 'Dragonscale Helm', icon: '⛑️', kind: 'armour', slot: 'head', rank: 7, def: 34, mdef: 12, price: 15000, forged: true, look: { color: '#7a2a24', metal: true }, text: 'Horned, and hot to the touch.' },
   // bows: they shoot from far away, but each shot uses an Arrow
   hunting_bow: { name: 'Hunting Bow', icon: '🏹', kind: 'weapon', type: 'bow', power: 4, speed: 0.9, chop: 0.3, rank: 0, price: 35, text: 'A simple bow of bent ash. Shoots an Arrow up to 30 m.' },
   longbow: { name: 'Longbow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'longbow', power: 9, speed: 1.0, chop: 0.3, rank: 1, price: 110, text: 'Taller than its archer. Slow to draw, but it shoots far.' },
   composite_bow: { name: 'Composite Bow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'composite_bow', power: 15, speed: 0.85, chop: 0.3, rank: 2, price: 360, text: 'Horn, wood and sinew glued together: short, strong and quick.' },
-  elven_bow: { name: 'Elven Warbow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'elven_bow', power: 28, speed: 0.8, chop: 0.3, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 1500, text: 'A pale curved bow with silver tips. Its arrows bite deep.' },
+  elven_bow: { name: 'Elven Warbow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'elven_bow', power: 28, speed: 0.8, chop: 0.3, rank: 4, effect: { id: 'bleed', chance: 0.25 }, price: 1500, text: 'A pale curved bow with silver tips. Its arrows bite deep.' },
   wooden_club: { name: 'Wooden Club', icon: '🏏', kind: 'weapon', type: 'club', power: 4, speed: 0.6, chop: 1.5, rank: 0, price: 20, text: 'A heavy stick. Better than fists.' },
   rusty_sword: { name: 'Rusty Sword', icon: '🗡️', kind: 'weapon', type: 'sword', power: 6, speed: 0.55, chop: 1, rank: 0, price: 40, text: 'Old, but still sharp enough.' },
   hand_axe: { name: 'Hand Axe', icon: '🪓', kind: 'weapon', type: 'axe', power: 8, speed: 0.65, chop: 3, rank: 1, price: 90, text: 'Chops young trees in one or two swings.' },
@@ -291,50 +291,57 @@ export const ITEMS = {
   iron_mace: { name: 'Iron Mace', icon: '🔨', kind: 'weapon', type: 'mace', power: 14, speed: 0.75, chop: 1.6, rank: 2, price: 260, text: 'Slow, crushing blows.' },
   steel_sword: { name: 'Steel Sword', icon: '⚔️', kind: 'weapon', type: 'sword', power: 19, speed: 0.5, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.2 }, price: 650, text: 'Well balanced steel.' },
   war_axe: { name: 'War Axe', icon: '🪓', kind: 'weapon', type: 'axe', power: 24, speed: 0.7, chop: 4, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 950, text: 'Fells trees and foes alike.' },
-  crystal_staff: { name: 'Crystal Staff', icon: '🔮', kind: 'weapon', type: 'staff', power: 26, speed: 0.6, chop: 0.8, magic: true, rank: 4, effect: { id: 'frost', chance: 0.3 }, price: 1800, text: 'A staff topped with a singing crystal.' },
-  knight_blade: { name: 'Knight\'s Blade', icon: '⚔️', kind: 'weapon', type: 'sword', power: 32, speed: 0.5, chop: 1, rank: 4, effect: { id: 'drain', chance: 1 }, price: 2200, text: 'Forged for the realm\'s knights.' },
+  crystal_staff: { name: 'Crystal Staff', icon: '🔮', kind: 'weapon', type: 'staff', power: 26, speed: 0.6, chop: 0.8, magic: true, rank: 5, effect: { id: 'frost', chance: 0.3 }, price: 1800, text: 'A staff topped with a singing crystal.' },
+  knight_blade: { name: 'Knight\'s Blade', icon: '⚔️', kind: 'weapon', type: 'sword', power: 32, speed: 0.5, chop: 1, rank: 5, effect: { id: 'drain', chance: 1 }, price: 2200, text: 'Forged for the realm\'s knights.' },
   iron_spear: { name: 'Iron Spear', icon: '🔱', kind: 'weapon', type: 'spear', power: 10, speed: 0.6, chop: 0.6, rank: 2, price: 140, text: 'A long ash shaft with an iron head. Keeps foes at a distance.' },
-  steel_glaive: { name: 'Steel Glaive', icon: '🔱', kind: 'weapon', type: 'spear', power: 22, speed: 0.65, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.2 }, price: 1000, text: 'A curved blade on a long pole: the longest, widest reach in the shop.' },
-  dragonbone_sword: { name: 'Dragonbone Sword', icon: '🐉', kind: 'weapon', type: 'sword', power: 60, speed: 0.5, chop: 1.2, rank: 5, effect: { id: 'burn', chance: 0.35 }, price: 15000, text: 'Carved from an ancient dragon\'s bone.' },
+  steel_glaive: { name: 'Steel Glaive', icon: '🔱', kind: 'weapon', type: 'spear', power: 22, speed: 0.65, chop: 1, rank: 4, effect: { id: 'bleed', chance: 0.2 }, price: 1000, text: 'A curved blade on a long pole: the longest, widest reach in the shop.' },
+  dragonbone_sword: { name: 'Dragonbone Sword', icon: '🐉', kind: 'weapon', type: 'sword', power: 60, speed: 0.5, chop: 1.2, rank: 7, effect: { id: 'burn', chance: 0.35 }, price: 15000, text: 'Carved from an ancient dragon\'s bone.' },
   // Workshop pieces: only a Blacksmith at their own anvil can forge these (see FORGE_WORKSHOP), and
   // merging two pieces of the same sub-category can make them too (see merges.mjs).
   woodsman_hatchet: { name: 'Woodsman\'s Hatchet', icon: '🪓', kind: 'weapon', type: 'axe', model: 'hand_axe', power: 5, speed: 0.65, chop: 2.5, rank: 0, price: 35, workshop: true, text: 'A small axe for kindling and young trees.' },
-  bearded_axe: { name: 'Bearded Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 34, speed: 0.7, chop: 3.5, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 1400, workshop: true, text: 'Its long lower edge hooks shields aside.' },
-  dragonbite_axe: { name: 'Dragonbite Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 82, speed: 0.75, chop: 4.5, rank: 5, effect: { id: 'burn', chance: 0.35 }, price: 22000, workshop: true, text: 'Its edge stays hot long after the forge.' },
-  emberfang: { name: 'Emberfang', icon: '🗡️', kind: 'weapon', type: 'sword', model: 'dragonbone_sword', power: 70, speed: 0.5, chop: 1.2, rank: 5, effect: { id: 'burn', chance: 0.45 }, price: 20000, workshop: true, text: 'A blade quenched in dragon fire.' },
-  winged_spear: { name: 'Winged Spear', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 44, speed: 0.62, chop: 1.2, rank: 4, effect: { id: 'bleed', chance: 0.3 }, price: 4500, workshop: true, text: 'Steel wings below the point stop a foe from closing in.' },
+  bearded_axe: { name: 'Bearded Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 34, speed: 0.7, chop: 3.5, rank: 4, effect: { id: 'bleed', chance: 0.25 }, price: 1400, workshop: true, text: 'Its long lower edge hooks shields aside.' },
+  dragonbite_axe: { name: 'Dragonbite Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 82, speed: 0.75, chop: 4.5, rank: 8, effect: { id: 'burn', chance: 0.35 }, price: 22000, workshop: true, text: 'Its edge stays hot long after the forge.' },
+  emberfang: { name: 'Emberfang', icon: '🗡️', kind: 'weapon', type: 'sword', model: 'dragonbone_sword', power: 70, speed: 0.5, chop: 1.2, rank: 8, effect: { id: 'burn', chance: 0.45 }, price: 20000, workshop: true, text: 'A blade quenched in dragon fire.' },
+  winged_spear: { name: 'Winged Spear', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 44, speed: 0.62, chop: 1.2, rank: 6, effect: { id: 'bleed', chance: 0.3 }, price: 4500, workshop: true, text: 'Steel wings below the point stop a foe from closing in.' },
   bronze_dirk: { name: 'Bronze Dirk', icon: '🔪', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 6, speed: 0.36, chop: 0.6, rank: 1, price: 50, workshop: true, text: 'A short bronze blade.' },
   steel_stiletto: { name: 'Steel Stiletto', icon: '🔪', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 16, speed: 0.33, chop: 0.6, rank: 3, effect: { id: 'poison', chance: 0.25 }, price: 800, workshop: true, text: 'Thin enough to find any gap in armour.' },
-  venom_fang: { name: 'Venom Fang', icon: '🔪', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 30, speed: 0.32, chop: 0.6, rank: 4, effect: { id: 'poison', chance: 0.4 }, price: 3500, workshop: true, text: 'A hollow blade that carries poison.' },
-  shadow_kris: { name: 'Shadow Kris', icon: '🔪', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 52, speed: 0.3, chop: 0.6, rank: 5, effect: { id: 'drain', chance: 1 }, price: 16000, workshop: true, text: 'A wavy dark blade that drinks from every cut.' },
+  venom_fang: { name: 'Venom Fang', icon: '🔪', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 30, speed: 0.32, chop: 0.6, rank: 5, effect: { id: 'poison', chance: 0.4 }, price: 3500, workshop: true, text: 'A hollow blade that carries poison.' },
+  shadow_kris: { name: 'Shadow Kris', icon: '🔪', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 52, speed: 0.3, chop: 0.6, rank: 7, effect: { id: 'drain', chance: 1 }, price: 16000, workshop: true, text: 'A wavy dark blade that drinks from every cut.' },
   knotted_club: { name: 'Knotted Club', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 7, speed: 0.62, chop: 1.5, rank: 1, price: 45, workshop: true, text: 'Hard oak with knots left on for weight.' },
   studded_club: { name: 'Studded Club', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 12, speed: 0.64, chop: 1.6, rank: 2, price: 200, workshop: true, text: 'Iron studs hammered into the head.' },
   spiked_cudgel: { name: 'Spiked Cudgel', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 22, speed: 0.66, chop: 1.7, rank: 3, effect: { id: 'frost', chance: 0.15 }, price: 800, workshop: true, text: 'Steel spikes through a heavy head.' },
-  ogre_club: { name: 'Ogre Club', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 42, speed: 0.7, chop: 2, rank: 4, effect: { id: 'frost', chance: 0.25 }, price: 4000, workshop: true, text: 'Big enough for an ogre, bound in iron.' },
-  earthshaker: { name: 'Earthshaker', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 68, speed: 0.72, chop: 2.2, rank: 5, effect: { id: 'frost', chance: 0.35 }, price: 18000, workshop: true, text: 'The ground shakes where it lands.' },
-  flanged_mace: { name: 'Flanged Mace', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 45, speed: 0.76, chop: 1.8, rank: 4, effect: { id: 'frost', chance: 0.2 }, price: 5000, workshop: true, text: 'Steel flanges that crack plate.' },
-  dawn_hammer: { name: 'Dawn Hammer', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 74, speed: 0.78, chop: 2, rank: 5, effect: { id: 'burn', chance: 0.35 }, price: 21000, workshop: true, text: 'Its head glows like the rising sun.' },
+  ogre_club: { name: 'Ogre Club', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 42, speed: 0.7, chop: 2, rank: 6, effect: { id: 'frost', chance: 0.25 }, price: 4000, workshop: true, text: 'Big enough for an ogre, bound in iron.' },
+  earthshaker: { name: 'Earthshaker', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 68, speed: 0.72, chop: 2.2, rank: 7, effect: { id: 'frost', chance: 0.35 }, price: 18000, workshop: true, text: 'The ground shakes where it lands.' },
+  flanged_mace: { name: 'Flanged Mace', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 45, speed: 0.76, chop: 1.8, rank: 6, effect: { id: 'frost', chance: 0.2 }, price: 5000, workshop: true, text: 'Steel flanges that crack plate.' },
+  dawn_hammer: { name: 'Dawn Hammer', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 74, speed: 0.78, chop: 2, rank: 8, effect: { id: 'burn', chance: 0.35 }, price: 21000, workshop: true, text: 'Its head glows like the rising sun.' },
   ash_staff: { name: 'Ash Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 7, speed: 0.6, chop: 0.7, magic: true, rank: 1, price: 70, workshop: true, text: 'Straight ash wood. Channels magic: uses MATK.' },
   runed_staff: { name: 'Runed Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 16, speed: 0.6, chop: 0.8, magic: true, rank: 3, effect: { id: 'burn', chance: 0.2 }, price: 900, workshop: true, text: 'Runes burned down its length. Uses MATK.' },
-  starwood_staff: { name: 'Starwood Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 46, speed: 0.6, chop: 0.8, magic: true, rank: 5, effect: { id: 'drain', chance: 0.35 }, price: 20000, workshop: true, text: 'Wood from a tree struck by a falling star. Uses MATK.' },
+  starwood_staff: { name: 'Starwood Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 46, speed: 0.6, chop: 0.8, magic: true, rank: 8, effect: { id: 'drain', chance: 0.35 }, price: 20000, workshop: true, text: 'Wood from a tree struck by a falling star. Uses MATK.' },
   studded_leggings: { name: 'Studded Leggings', icon: '👖', kind: 'armour', slot: 'legs', rank: 1, def: 5, price: 110, workshop: true, look: { color: '#5e4430' }, text: 'Leather with iron studs.' },
-  knight_greaves: { name: 'Knight\'s Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 4, def: 24, mdef: 5, price: 2400, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed leg plates.' },
-  dragonscale_greaves: { name: 'Dragonscale Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 5, def: 42, mdef: 14, price: 17000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'Dragon scales over steel.' },
+  knight_greaves: { name: 'Knight\'s Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 5, def: 24, mdef: 5, price: 2400, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed leg plates.' },
+  dragonscale_greaves: { name: 'Dragonscale Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 7, def: 42, mdef: 14, price: 17000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'Dragon scales over steel.' },
   studded_boots: { name: 'Studded Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 1, def: 3, price: 70, workshop: true, look: { color: '#4a3020' }, text: 'Boots with iron toe caps.' },
-  knight_sabatons: { name: 'Knight\'s Sabatons', icon: '🥾', kind: 'armour', slot: 'feet', rank: 4, def: 14, mdef: 4, price: 1500, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Jointed steel shoes, trimmed in gold.' },
-  dragonscale_boots: { name: 'Dragonscale Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 5, def: 26, mdef: 10, price: 12000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'Light, and they never burn.' },
+  knight_sabatons: { name: 'Knight\'s Sabatons', icon: '🥾', kind: 'armour', slot: 'feet', rank: 5, def: 14, mdef: 4, price: 1500, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Jointed steel shoes, trimmed in gold.' },
+  dragonscale_boots: { name: 'Dragonscale Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 7, def: 26, mdef: 10, price: 12000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'Light, and they never burn.' },
   buckler: { name: 'Buckler', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 1, def: 6, price: 110, workshop: true, look: { color: '#8a6a4a' }, text: 'A small round shield for the fist.' },
-  dragonscale_shield: { name: 'Dragonscale Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 5, def: 46, mdef: 16, price: 20000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'One great scale, rimmed in dragonite.' },
+  dragonscale_shield: { name: 'Dragonscale Shield', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 8, def: 46, mdef: 16, price: 20000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'One great scale, rimmed in dragonite.' },
 };
+// ITEMS is the catalogue above, plus every piece a smith has made to order: those are not listed
+// (so no shop, filter or codex shows them) but are looked up by their id, which says what was asked
+// for: the design, the rank and the level (see made, further down).
+export const ITEMS = new Proxy(CATALOGUE, {
+  get: (all, id) => all[id] ?? (typeof id === 'string' && id.includes('~') ? made(id) : undefined),
+  has: (all, id) => id in all || (typeof id === 'string' && id.includes('~') && !!made(id)),
+});
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
-// Skill Stones: each holds one skill. Set into a Rare or better piece of gear, it lets whoever
+// Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
   if (sk.secret || sk.mastery) continue; // (a hidden class's own skill, or a master's technique, is never held in a stone)
-  ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} How to use it: open a Rare or better weapon or armour piece in your Bag, press Set in beside this stone, then put ${sk.name} on a key in the Skills window. It works while you wear that piece, and Take out gives the stone back.` };
+  ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} How to use it: open a Refined or better weapon or armour piece in your Bag, press Set in beside this stone, then put ${sk.name} on a key in the Skills window. It works while you wear that piece, and Take out gives the stone back.` };
 }
 // Monster gear, sold only to monster players at the Dark Market: made for claws, tusks, tails and
 // hides. It is cut to fit the monster form, and when its wearer takes humanoid form it reshapes to fit
@@ -375,9 +382,9 @@ Object.assign(ITEMS, {
   skull_maul: { name: 'Skull Maul', human: 'Skull-Headed Maul', icon: '💀', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 14, speed: 0.75, chop: 1.6, rank: 2, price: 260, beast: true, text: 'A skull of something huge on a stout pole.' },
   serrated_fang: { name: 'Serrated Fang', human: 'Sawtooth Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'steel_sword', power: 19, speed: 0.5, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 650, beast: true, text: 'Teeth along the whole edge.' },
   troll_cleaver: { name: 'Troll Cleaver', human: 'War Cleaver', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 24, speed: 0.7, chop: 4, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 950, beast: true, text: 'Made for a troll\'s grip.' },
-  wyrm_glaive: { name: 'Wyrmtooth Glaive', human: 'Wyrmtooth Glaive', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 22, speed: 0.65, chop: 1, rank: 3, effect: { id: 'poison', chance: 0.25 }, price: 1000, beast: true, text: 'A wyrm\'s tooth on a pole; the tip still weeps venom.' },
-  spirit_totem: { name: 'Spirit Totem', human: 'Spirit Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 26, speed: 0.6, chop: 0.8, magic: true, rank: 4, effect: { id: 'drain', chance: 0.3 }, price: 1800, beast: true, text: 'The spirits in it whisper back. Uses MATK.' },
-  warlord_fang: { name: 'Warlord\'s Fang', human: 'Warlord\'s Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', power: 32, speed: 0.5, chop: 1, rank: 4, effect: { id: 'drain', chance: 1 }, price: 2200, beast: true, text: 'Carried by the warlords of the monster races.' },
+  wyrm_glaive: { name: 'Wyrmtooth Glaive', human: 'Wyrmtooth Glaive', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 22, speed: 0.65, chop: 1, rank: 4, effect: { id: 'poison', chance: 0.25 }, price: 1000, beast: true, text: 'A wyrm\'s tooth on a pole; the tip still weeps venom.' },
+  spirit_totem: { name: 'Spirit Totem', human: 'Spirit Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 26, speed: 0.6, chop: 0.8, magic: true, rank: 5, effect: { id: 'drain', chance: 0.3 }, price: 1800, beast: true, text: 'The spirits in it whisper back. Uses MATK.' },
+  warlord_fang: { name: 'Warlord\'s Fang', human: 'Warlord\'s Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', power: 32, speed: 0.5, chop: 1, rank: 5, effect: { id: 'drain', chance: 1 }, price: 2200, beast: true, text: 'Carried by the warlords of the monster races.' },
   hide_cap: { name: 'Hide Hood', human: 'Hide Cap', icon: '🧢', kind: 'armour', rank: 0, slot: 'head', def: 2, price: 25, beast: true, look: { color: '#5a4a32' }, text: 'Rough hide, cut around horns and ears.' },
   hide_wrap: { name: 'Hide Wrap', human: 'Hide Jerkin', icon: '👕', kind: 'armour', rank: 0, slot: 'body', def: 3, price: 30, beast: true, look: { color: '#6a5236' }, text: 'Wrapped around a body of any shape.' },
   foot_wraps: { name: 'Foot Wraps', human: 'Hide Boots', icon: '🥾', kind: 'armour', rank: 0, slot: 'feet', def: 2, price: 25, beast: true, look: { color: '#4a3a26' }, text: 'For claws, hooves and paws.' },
@@ -391,12 +398,12 @@ Object.assign(ITEMS, {
   claw_boots: { name: 'Clawed Boots', human: 'Spiked Boots', icon: '🥾', kind: 'armour', rank: 2, slot: 'feet', def: 5, price: 120, beast: true, look: { color: '#3a3a3a', metal: true }, text: 'Iron caps for claws.' },
   tortoise_shield: { name: 'Tortoise Shield', human: 'Shell Shield', icon: '🛡️', kind: 'armour', rank: 2, slot: 'shield', def: 9, price: 260, beast: true, look: { color: '#5a6a3a' }, text: 'The shell of a great tortoise.' },
   horned_helm: { name: 'Horned Helm', human: 'Horned Helm', icon: '⛑️', kind: 'armour', rank: 3, slot: 'head', def: 12, price: 600, beast: true, look: { color: '#5a5048', metal: true }, text: 'Black iron, with room for horns.' },
-  drake_plate: { name: 'Drakehide Plate', human: 'Drakehide Plate', icon: '🦺', kind: 'armour', rank: 3, slot: 'body', def: 22, price: 1100, beast: true, look: { color: '#6a2a24', metal: true }, text: 'Drake hide over iron plates.' },
+  drake_plate: { name: 'Drakehide Plate', human: 'Drakehide Plate', icon: '🦺', kind: 'armour', rank: 4, slot: 'body', def: 22, price: 1100, beast: true, look: { color: '#6a2a24', metal: true }, text: 'Drake hide over iron plates.' },
   drake_greaves: { name: 'Drakehide Greaves', human: 'Drakehide Greaves', icon: '👖', kind: 'armour', rank: 3, slot: 'legs', def: 15, price: 800, beast: true, look: { color: '#6a2a24', metal: true }, text: 'They bend where a monster\'s legs bend.' },
   drake_boots: { name: 'Drakehide Boots', human: 'Drakehide Boots', icon: '🥾', kind: 'armour', rank: 3, slot: 'feet', def: 9, price: 500, beast: true, look: { color: '#6a2a24', metal: true }, text: 'Soft drake hide over iron soles.' },
-  bulwark_shell: { name: 'Bulwark Shell', human: 'Bulwark Shield', icon: '🛡️', kind: 'armour', rank: 3, slot: 'shield', def: 18, price: 1200, beast: true, look: { color: '#4a4a3a', metal: true }, text: 'A wall of shell and iron.' },
-  warlord_crown: { name: 'Warlord\'s Crown', human: 'Warlord\'s Helm', icon: '👑', kind: 'armour', rank: 4, slot: 'head', def: 20, mdef: 5, price: 1800, beast: true, look: { color: '#8a6a2a', metal: true }, text: 'Iron and gold, with a ring of fangs.' },
-  warlord_harness: { name: 'Warlord\'s Harness', human: 'Warlord\'s Plate', icon: '🦺', kind: 'armour', rank: 4, slot: 'body', def: 34, mdef: 8, price: 3000, beast: true, look: { color: '#8a6a2a', metal: true }, text: 'Worn by the war chiefs of the monster races.' },
+  bulwark_shell: { name: 'Bulwark Shell', human: 'Bulwark Shield', icon: '🛡️', kind: 'armour', rank: 4, slot: 'shield', def: 18, price: 1200, beast: true, look: { color: '#4a4a3a', metal: true }, text: 'A wall of shell and iron.' },
+  warlord_crown: { name: 'Warlord\'s Crown', human: 'Warlord\'s Helm', icon: '👑', kind: 'armour', rank: 5, slot: 'head', def: 20, mdef: 5, price: 1800, beast: true, look: { color: '#8a6a2a', metal: true }, text: 'Iron and gold, with a ring of fangs.' },
+  warlord_harness: { name: 'Warlord\'s Harness', human: 'Warlord\'s Plate', icon: '🦺', kind: 'armour', rank: 5, slot: 'body', def: 34, mdef: 8, price: 3000, beast: true, look: { color: '#8a6a2a', metal: true }, text: 'Worn by the war chiefs of the monster races.' },
 });
 for (const [id, it] of Object.entries(ITEMS)) it.id = id;
 
@@ -421,11 +428,11 @@ const BOW_RANGE = { longbow: 45, composite_bow: 38, elven_bow: 50, horn_warbow: 
 const LONGER = { steel_sword: 0.15, knight_blade: 0.3, dragonbone_sword: 0.5, war_axe: 0.4, crystal_staff: 0.3, steel_glaive: 0.5, nightfall: 0.5, scalebreaker_pike: 0.5, hordebreaker: 0.3 };
 export function weaponReach(it) {
   const r = { ...(REACH[it?.type] || REACH.fist) };
-  const extra = LONGER[it?.id] || 0;
+  const extra = LONGER[it?.base || it?.id] || 0;
   r.reach += extra;
   r.arc += extra * 0.4;
   if (extra >= 0.3) r.hits += 1;
-  if (r.range) r.range = BOW_RANGE[it?.id] || r.range;
+  if (r.range) r.range = BOW_RANGE[it?.base || it?.id] || r.range;
   return r;
 }
 export function reachText(it) {
@@ -435,30 +442,100 @@ export function reachText(it) {
   return `Reach ${r.reach.toFixed(1)} m · ${width} swing${r.hits > 1 ? ` (up to ${r.hits} foes)` : ''}${r.sharp > 1 ? ` · sharp: +${Math.round((r.sharp - 1) * 100)}% damage` : ''}`;
 }
 
-// Weapon ranks, from plain to legendary. Merging evolves a weapon: every 3 upgrades it climbs a rank.
+// Gear ranks, from plain to mythic. `levels` is the band of levels a piece of that rank needs
+// (see gearLevel); `tier` is which of the seven great steps of the craft it belongs to (the metal
+// it is forged from, what merging it costs, how clean an edge it cuts).
 export const RANKS = [
-  { name: 'Basic', color: '#8a8a80' }, { name: 'Common', color: '#b9b9b9' }, { name: 'Uncommon', color: '#62c462' }, { name: 'Rare', color: '#4a9cff' },
-  { name: 'Epic', color: '#b562ff' }, { name: 'Legendary', color: '#ffae2e' }, { name: 'Mythic', color: '#ff5050' },
+  { name: 'Basic', color: '#8a8a80', tier: 0, levels: [1, 1] }, { name: 'Common', color: '#b9b9b9', tier: 1, levels: [2, 9] },
+  { name: 'Uncommon', color: '#62c462', tier: 2, levels: [10, 19] }, { name: 'Refined', color: '#3fc1b0', tier: 3, levels: [20, 34] },
+  { name: 'Rare', color: '#4a9cff', tier: 3, levels: [35, 54] }, { name: 'Heroic', color: '#7a7cff', tier: 4, levels: [55, 79] },
+  { name: 'Epic', color: '#b562ff', tier: 4, levels: [80, 119] }, { name: 'Exalted', color: '#ff62c0', tier: 5, levels: [120, 179] },
+  { name: 'Legendary', color: '#ffae2e', tier: 5, levels: [180, 299] }, { name: 'Celestial', color: '#a8f0ff', tier: 5, levels: [300, 449] },
+  { name: 'Mythic', color: '#ff5050', tier: 6, levels: [500, 500] },
 ];
-// The level a weapon needs before you may buy it or take it up, by its rank: each rank has a band of
-// levels and a dearer weapon of that rank sits higher in its band (Basic weapons are all level 1,
-// so everyone starts with one they can hold). Legendary weapons need level 150
-// to 300; Mythic ones 500. An evolved weapon needs at least what its new rank needs. Artifacts keep
+// the ranks by name: RANK.RARE and so on
+export const RANK = Object.fromEntries(RANKS.map((r, i) => [r.name.toUpperCase(), i]));
+export const tierOf = (rank) => RANKS[Math.min(RANKS.length - 1, rank || 0)].tier;
+// The level a weapon, armour piece or shield needs before you may buy it or put it on. Every piece
+// has its own: the pieces of a rank are spread over that rank's band of levels, the cheapest at the
+// bottom and dearer ones higher up (Basic pieces are all level 1, so everyone starts with gear
+// they can use; clothes worn for looks need no level). A piece made to order carries the level
+// that was asked for. An evolved weapon needs at least what its new rank needs. Artifacts keep
 // their own level (data/artifacts.mjs), which is checked before they will go with you at all.
-export const WEAPON_LEVELS = [[1, 1], [2, 8], [8, 18], [20, 45], [50, 100], [150, 300], [500, 500]];
-const WEAPON_PRICES = WEAPON_LEVELS.map((_, r) => {
-  const ps = Object.values(ITEMS).filter((it) => it.kind === 'weapon' && !it.artifact && (it.rank || 0) === r).map((it) => Math.log(Math.max(1, it.price)));
-  return ps.length ? [Math.min(...ps), Math.max(...ps)] : [0, 0];
-});
-export function weaponLevel(it, plus = 0) {
-  if (it?.kind !== 'weapon' || it.artifact) return 1;
-  const r = it.rank || 0, [lo, hi] = WEAPON_LEVELS[r], [pa, pb] = WEAPON_PRICES[r];
-  const own = Math.round(lo + (hi - lo) * (pb > pa ? (Math.log(Math.max(1, it.price)) - pa) / (pb - pa) : 0));
-  return Math.max(own, WEAPON_LEVELS[rankOf(it, plus)][0]);
+export const isGear = (it) => it && (it.kind === 'weapon' || it.kind === 'armour');
+const levelled = (it) => isGear(it) && !it.artifact && !it.fashion;
+const OWN_LEVEL = new Map();
+for (const kind of ['weapon', 'armour']) {
+  RANKS.forEach(({ levels: [lo, hi] }, r) => {
+    const group = Object.values(ITEMS).filter((it) => it.kind === kind && levelled(it) && (it.rank || 0) === r);
+    const prices = [...new Set(group.map((it) => it.price))].sort((x, y) => x - y);
+    // (a rank with only a few pieces leaves the top of its band free)
+    const steps = prices.length - 1 >= hi - lo ? prices.length - 1 : prices.length;
+    for (const it of group) OWN_LEVEL.set(it.id, Math.round(lo + (hi - lo) * prices.indexOf(it.price) / steps));
+  });
+}
+export function gearLevel(it, plus = 0) {
+  if (!levelled(it)) return 1;
+  return Math.max(it.lvl ?? OWN_LEVEL.get(it.id) ?? 1, RANKS[rankOf(it, plus)].levels[0]);
+}
+
+// ---------- made to order ----------
+// A city smith makes any design at the rank and level you ask for (progress.js order). What comes
+// out is the design's look and handling with the strength of that level, at a fair price for it:
+//  - strength follows the level: a weapon's power, an armour piece's defence, by these curves
+//    (they run through the catalogue's own pieces), shaped by the kind of weapon or the slot;
+//  - the worth follows the level too, so asking for more always costs more;
+//  - a design keeps its own effect only at its own rank or above.
+// Its id is `design~rank~level`; nothing else is stored, so two orders for the same thing stack.
+const POWER_AT = (level) => 4 + 1.6 * level ** 0.7, DEF_AT = (level) => 3 + 2.3 * level ** 0.57, WORTH_AT = (level) => 12 * level ** 1.35;
+const WEAPON_SHAPE = { sword: 1, axe: 1.1, mace: 1.08, club: 1, spear: 0.95, bow: 0.9, dagger: 0.75, staff: 0.75 };
+const SLOT_SHAPE = { body: [1, 0.8], shield: [0.85, 0.7], legs: [0.68, 0.55], head: [0.58, 0.45], feet: [0.42, 0.35] }; // [defence, worth]
+export const ORDER = { coins: 1.3, labour: 0.25, maxRank: RANKS.length - 3, ahead: 10 }; // (up to Legendary; up to 10 levels above you)
+export const madeId = (design, rank, level) => `${design}~${rank}~${level}`;
+// a design a smith will work from: any catalogue weapon, armour piece or shield but artifacts and clothes
+export const isDesign = (it) => levelled(it) && !it.base;
+const MADE = new Map();
+function made(id) {
+  if (MADE.has(id)) return MADE.get(id);
+  const m = /^([a-z_]+)~(\d{1,2})~(\d{1,3})$/.exec(id), base = m && CATALOGUE[m[1]], rank = Number(m?.[2]), level = Number(m?.[3]), band = RANKS[rank]?.levels;
+  let it;
+  if (isDesign(base) && rank > 0 && rank < RANKS.length - 1 && level >= band[0] && level <= band[1]) {
+    const { forged, workshop, ore, effect, ...design } = base;
+    it = { ...design, id, base: base.id, model: base.model || base.id, rank, lvl: level };
+    if (effect && rank >= (base.rank || 0)) it.effect = effect;
+    if (base.kind === 'weapon') {
+      const shape = WEAPON_SHAPE[base.type] || 1;
+      it.power = Math.round(POWER_AT(level) * shape);
+      it.price = Math.round(WORTH_AT(level) * shape / 5) * 5;
+    } else {
+      const [guard, worth] = SLOT_SHAPE[base.slot], d = DEF_AT(level) * guard, magic = (base.mdef || 0) > (base.def || 0);
+      it.def = Math.round(d * (magic ? 0.3 : 1));
+      if (base.mdef) it.mdef = Math.round(d * (magic ? 0.85 : Math.min(0.4, base.mdef / base.def)));
+      it.price = Math.round(WORTH_AT(level) * worth / 5) * 5;
+    }
+    it.text = `${base.text} Made to order by a city smith, for level ${level}.`;
+  }
+  MADE.set(id, it);
+  return it;
+}
+// Who may ask for what: any design of your own side's gear, at a rank up to Legendary and a level
+// no more than a few above your own
+export const orderTop = (level) => Math.min(RANKS[ORDER.maxRank].levels[1], level + ORDER.ahead);
+export const orderDesigns = (c) => Object.values(CATALOGUE).filter((it) => isDesign(it) && !it.beast === (c?.side !== 'monster'));
+export const orderFor = (c, design, rank, level) => (rank <= ORDER.maxRank && level <= orderTop(c.level) && orderDesigns(c).includes(CATALOGUE[design]) && made(madeId(design, rank, level))) || null;
+// What a smith asks for an order: the piece's worth and a third more, for the metal and the work.
+// Bring the materials yourself (the metal of its rank, iron for the steel, the fittings and the
+// firewood: see commissionCost) and what they are worth comes off the price, down to the labour alone.
+export function orderCost(it, parts = false) {
+  const round = (coins) => Math.max(5, Math.round(coins / 5) * 5), full = it.price * ORDER.coins;
+  if (!parts) return { coins: round(full), needs: [] };
+  const { needs } = commissionCost(it);
+  return { coins: round(Math.max(it.price * ORDER.labour, full - needs.reduce((sum, [id, n]) => sum + CATALOGUE[id].price * n, 0))), needs };
 }
 const STAGE_NAMES = ['', 'Honed', 'Awakened', 'Ascended'];
 export const evolveStage = (plus = 0) => (plus >= 9 ? 3 : plus >= 6 ? 2 : plus >= 3 ? 1 : 0);
-export const rankOf = (it, plus = 0) => Math.min(RANKS.length - 1, (it.rank || 0) + (it.kind === 'weapon' ? evolveStage(plus) : 0));
+// each evolution carries a weapon up two ranks
+export const rankOf = (it, plus = 0) => Math.min(RANKS.length - 1, (it.rank || 0) + (it.kind === 'weapon' ? evolveStage(plus) * 2 : 0));
 export const evolvedName = (it, plus = 0) => (it.kind === 'weapon' && evolveStage(plus) ? `${STAGE_NAMES[evolveStage(plus)]} ${it.name}` : it.name);
 
 // What a hit can do to a foe. Weapons of higher rank have one built in; coatings add one for a while.
@@ -497,15 +574,15 @@ export function effectText(it, plus = 0) {
 // Merging gets dearer as a weapon climbs: coins and monster parts, more for each rank and upgrade
 const MERGE_PARTS = [null, null, 'goblin_ear', 'lizard_scale', 'serpent_fang', 'frost_core', 'drake_horn'];
 export function mergeCost(it, plus = 0) {
-  const r = rankOf(it, plus);
+  const r = tierOf(rankOf(it, plus));
   const coins = Math.round(25 * Math.max(1, r) ** 2 * (plus + 1));
   const part = MERGE_PARTS[r];
   return { coins, needs: part ? [[part, Math.ceil((plus + 1) / 2) + r]] : [] };
 }
 
-// What the shop sells, and the level at which each item unlocks (a weapon: the level it needs, see weaponLevel)
-const withWeaponLevels = (list) => list.map(([id, lvl]) => [id, ITEMS[id].kind === 'weapon' ? weaponLevel(ITEMS[id]) : lvl]);
-export const SHOP = withWeaponLevels([
+// What the shop sells, and the level at which each item unlocks (gear: the level it needs, see gearLevel)
+const withGearLevels = (list) => list.map(([id, lvl]) => [id, isGear(ITEMS[id]) ? gearLevel(ITEMS[id]) : lvl]);
+export const SHOP = withGearLevels([
   // potions and food
   ['water_flask', 1], ['bread', 1], ['herbal_tea', 1], ['herb', 1], ['honey_cake', 3], ['roast_meat', 4], ['stew', 12], ['torch', 1], ['tent', 1], ['hunting_knife', 1], ['firewood', 1], ['clay', 1], ['sand', 1], ['shovel', 1], ['sp_potion', 2], ['calm_draught', 2], ['poison_potion', 3], ['potion', 5], ['sp_booster', 5],
   ['dragon_bridle', 200], ['phoenix_feather', 10], ['swift_potion', 5], ['strength_potion', 6], ['stone_potion', 6], ['fire_oil', 8], ['frost_oil', 8], ['big_potion', 20],
@@ -527,7 +604,7 @@ export const SHOP = withWeaponLevels([
 ]);
 
 // The Dark Market: the monster players' shop (food and potions as in the Shop, all halal; the gear is monster gear)
-export const MONSTER_SHOP = withWeaponLevels([
+export const MONSTER_SHOP = withGearLevels([
   ...SHOP.filter(([id]) => !['weapon', 'armour'].includes(ITEMS[id].kind)),
   ['bone_club', 1], ['fang_knife', 1], ['sinew_bow', 1], ['horn_warbow', 12], ['claw_hatchet', 3], ['shaman_totem', 3], ['tusk_spear', 6], ['crude_cleaver', 5], ['skull_maul', 8],
   ['serrated_fang', 12], ['troll_cleaver', 15], ['wyrm_glaive', 16], ['spirit_totem', 20], ['warlord_fang', 20],
@@ -597,7 +674,6 @@ export const restockIn = (now = Date.now()) => Math.ceil((STOCK_MS - (now % STOC
 // a piece of monster gear's name in its wearer's form
 export const formName = (it, form) => (it.beast && form === 'humanoid' && it.human ? it.human : it.name);
 export const SLOTS = [['weapon', 'Weapon'], ['head', 'Head'], ['body', 'Body'], ['legs', 'Legs'], ['feet', 'Feet'], ['shield', 'Shield']];
-export const isGear = (it) => it && (it.kind === 'weapon' || it.kind === 'armour');
 export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
 // Plain gear (no upgrade, forging marks, name, skills, spells or coating) is all alike, so pieces of the
 // same kind stack: they show as one "2x" in the bag and share one bag space, as stackable things do.
@@ -653,10 +729,11 @@ export function categoryOf(it) {
   return { cat: 'Material', sub: it.rank != null ? 'Ore' : null };
 }
 
-// Forging. A Blacksmith unlocks a rank of gear at each class advancement: Basic from the start,
-// Common at level 20, Uncommon at 50, Rare at 100, Epic at 200, Legendary at 500. Mythic is never
+// Forging. A Blacksmith unlocks the ranks of gear as they level: Basic from the start, Common at
+// level 20, Uncommon at 50, Refined at 75, Rare at 100, Heroic at 150, Epic at 200, Exalted at 350,
+// Legendary at 500 and Celestial at 700. Mythic is never
 // forged; only the Kings hold those. What a smith can make: everything in the shop plus the forge-only pieces.
-export const FORGE_RANK_LEVEL = [1, 20, 50, 100, 200, 500, Infinity];
+export const FORGE_RANK_LEVEL = [1, 20, 50, 75, 100, 150, 200, 350, 500, 700, Infinity];
 // metal for each rank (iron for Basic and Common up to dragonite for Legendary). Forging with a better metal
 // than needed makes the piece stronger: +1 for each step up, at most +2 (diamond and orichalcum are
 // the best there are). Pieces made of one metal of their own (copper gear, the diamond and
@@ -679,9 +756,8 @@ export const FORGE_WORKSHOP = Object.values(ITEMS).filter((it) => it.workshop)
 export const workshopLevel = (id) => FORGE_WORKSHOP.find(([f]) => f === id)?.[1] ?? forgeLevel(id);
 // What forging `it` with `ore` takes (the rank's own metal when left out): real materials, never
 // coins. The metal, Steel Ingots for every rank above Common, what the piece is fitted with (a hide for a
-// grip or straps, logs for a haft) and firewood for the fire. `coins` is only what a city smith
-// charges for the labour when they make it for you (see commission in progress.js).
-const oreTier = (it) => Math.min(Math.max(0, (it.rank || 0) - 1), 4);
+// grip or straps, logs for a haft) and firewood for the fire.
+const oreTier = (it) => Math.min(Math.max(0, tierOf(it.rank) - 1), 4);
 // Steel is smelted at a forge: two Iron Ore and one Firewood make one Steel Ingot
 export const SMELT = { ore: 'iron_ore', n: 2, fuel: 'firewood', makes: 'steel_ingot' };
 const FITTINGS = { sword: ['animal_hide', 1], dagger: ['animal_hide', 1], axe: ['log', 1], mace: ['log', 1], club: ['log', 2], spear: ['log', 2], staff: ['log', 2],
@@ -692,16 +768,16 @@ export function forgeCost(it, ore = null) {
   if (it.ore ? ore && ore !== it.ore : tier < r) return null;
   const bonus = it.ore ? 0 : Math.min(FORGE_MAX_BONUS, tier - r);
   const metal = it.ore || FORGE_ORES[tier];
-  return { coins: Math.round((it.price * 0.45 * (1 + r * 0.6) * (1 + bonus * 0.25)) / 5) * 5 || 5, bonus, ore: metal,
+  return { bonus, ore: metal,
     needs: [[metal, it.ore ? (it.ore === 'copper_ore' ? 4 : 2 + r) : 2 + r * 2], ...(r >= 1 ? [['steel_ingot', 1 + r]] : []),
       FITTINGS[it.kind === 'weapon' ? it.type : it.slot] || ['animal_hide', 1], ['firewood', 1 + Math.floor(r / 2)]] };
 }
-// What a city smith asks to make `it` for you: the same materials, but Iron Ore in place of the
-// Steel Ingots (the smith smelts it), and coins for the labour
-export function commissionCost(it) {
+// The materials a city smith needs to make `it` for you: as forgeCost, but Iron Ore in place of
+// the Steel Ingots (the smith smelts it)
+function commissionCost(it) {
   const cost = forgeCost(it), needs = new Map();
   for (const [id, n] of cost.needs) { const [as, k] = id === SMELT.makes ? [SMELT.ore, n * SMELT.n] : [id, n]; needs.set(as, (needs.get(as) || 0) + k); }
-  return { coins: cost.coins, needs: [...needs] };
+  return { needs: [...needs] };
 }
 // the metals a piece can be forged with: its own, then up to two better ones
 export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(it), oreTier(it) + 1 + FORGE_MAX_BONUS));
@@ -724,7 +800,7 @@ export const MARKETS = {
 // The Central City's shops are run by the city (bots), not players: everything costs more there
 // and they buy for less. Every dish and drink is halal.
 export const BOT_MARKUP = 1.4, BOT_BUY_SHARE = 0.7;
-const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (ITEMS[id].rank || 0) <= 1 && !ITEMS[id].fashion).map(([id]) => id);
+const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (ITEMS[id].rank || 0) <= RANK.COMMON && !ITEMS[id].fashion).map(([id]) => id);
 Object.assign(MARKETS, {
   // the Pearl Trader of an underwater city (data/seacities.mjs)
   merfolk: { name: 'The Pearl Grotto', text: 'The Merfolk trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
@@ -748,7 +824,7 @@ Object.assign(MARKETS, {
   stall_sweets: { bot: true, name: 'Sweets & Dates', text: 'Honey cakes, dates and fresh berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Halal Roast', text: 'Halal roast meat and cooked poultry, with bread.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:ride} beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay, grain, oats, sugar cubes and feed sacks for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fresh vegetables, hay, grain, oats, sugar cubes and feed sacks for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Butcher', text: 'Halal meat, cut and cooked. Bring a hunted animal (drag it here) and he will prepare it for you. Snare traps, arrows and taxidermy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   // the stalls in the Lobby of the Tower of Ascent (data/ascent.mjs LOBBY_STALLS), run by the tower
   tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Potions and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion'] },
@@ -763,9 +839,9 @@ Object.assign(MARKETS, {
 export const marketPrice = (marketId, id, land = marketLand(marketId)) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1) * buyFactor(id, land));
 // What a market sells to a character of `level` (its gear changes with the Shop's stock, every 30
 // minutes, and is their own when `who` says whose: see stockOf). Its specialities unlock 5 levels
-// early, but never a weapon: no one buys a weapon below the level it needs (weaponLevel).
+// early, but never gear: no one buys a weapon or armour below the level it needs (gearLevel).
 // Goods found only in other lands are never stocked (see goods.mjs): players must bring them.
-const earlyLevel = (id, lvl) => (ITEMS[id].kind === 'weapon' ? lvl : Math.max(1, lvl - 5));
+const earlyLevel = (id, lvl) => (isGear(ITEMS[id]) ? lvl : Math.max(1, lvl - 5));
 export function marketStock(marketId, level, land = marketLand(marketId), who = null) {
   const m = MARKETS[marketId];
   if (!m) return [];
@@ -783,7 +859,7 @@ export const RECIPES = [
 ];
 
 // The weapon each class starts with in the bag
-// (all Basic, so a level 1 character can hold it: see weaponLevel)
+// (all Basic, so a level 1 character can hold it: see gearLevel)
 export const STARTER_ITEMS = {
   swordsman: [['rusty_sword', 1]], assassin: [['crude_dagger', 1]], tank: [['wooden_club', 1]], mage: [['willow_staff', 1]],
   healer: [['willow_staff', 1]], blacksmith: [['copper_hatchet', 1]], builder: [['copper_hatchet', 1]], farmer: [['copper_hatchet', 1]],
@@ -801,8 +877,8 @@ export const brewHerbs = (id) => (ITEMS[id].brewOnly ? 6 : ITEMS[id].price >= 15
 export const brewSeconds = (id) => (ITEMS[id].brewOnly ? 90 : 20);
 
 // ---------- skills on gear ----------
-// Rare and Epic gear holds up to 3 skills (from Skill Stones), Legendary and Mythic up to 5
-export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); return r >= 5 ? 5 : r >= 3 ? 3 : 0; };
+// Refined to Epic gear holds up to 3 skills (from Skill Stones), Exalted and above up to 5
+export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); return r >= RANK.EXALTED ? 5 : r >= RANK.REFINED ? 3 : 0; };
 export const STONES = Object.values(ITEMS).filter((it) => it.kind === 'stone').map((it) => it.id);
 // the chance a slain monster drops a Skill Stone (a little more for stronger monsters), and which one
 export const stoneChance = (level = 1) => Math.min(0.05, 0.012 + level * 0.0001);
@@ -822,7 +898,7 @@ const MYTHIC_ARTS = {
   staff: { type: 'bolt', mult: 7, reach: 36, magic: true, names: ['Star Fall', 'Eye of the Storm', 'Arcane Cataclysm', 'Moon Collapse'] },
 };
 const EFFECT_ELEMENT = { burn: 'Fire', frost: 'Water', poison: 'Nature', drain: 'Dark', bleed: 'Light' };
-export const isMythic = (it, plus = 0) => it?.kind === 'weapon' && rankOf(it, plus) >= 6;
+export const isMythic = (it, plus = 0) => it?.kind === 'weapon' && rankOf(it, plus) >= RANK.MYTHIC;
 export function mythicSkill(it, plus = 0) {
   if (!isMythic(it, plus)) return null;
   const art = MYTHIC_ARTS[it.type] || MYTHIC_ARTS.sword;

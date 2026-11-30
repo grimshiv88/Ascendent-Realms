@@ -44,6 +44,25 @@ export function homeMark(ctx, x, y, s = 8) {
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
+// Your family's house (where you were born, and where your parents live): set once your character
+// is known (main.js), drawn on the world map, the minimap and the compass bar as "Home"
+let FAMILY = null;
+export function setFamilyHome(spot) { FAMILY = spot || null; }
+export const familyHomeSpot = () => FAMILY;
+export const HOME_FILL = '#ff7a8a';
+// a rose-red house with a white heart on it: the mark for your family's house
+export function familyMark(ctx, x, y, s = 9) {
+  ctx.fillStyle = HOME_FILL; ctx.strokeStyle = '#3a0d14'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - s, y + s * 0.8); ctx.lineTo(x - s, y - s * 0.1); ctx.lineTo(x, y - s); ctx.lineTo(x + s, y - s * 0.1); ctx.lineTo(x + s, y + s * 0.8);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  const r = s * 0.24, hy = y + s * 0.12;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x - r, hy, r, Math.PI, 0); ctx.arc(x + r, hy, r, Math.PI, 0);
+  ctx.lineTo(x, hy + r * 2.4); ctx.closePath(); ctx.fill();
+}
+
 // the rings' names, drawn on the ring (at an angle clear of the roads)
 const RING_LABEL_A = Math.PI * 0.75;
 const RING_GROUND = { castle: '#7f9a56', noble: '#7a9450', common: '#6f8f4a', dump: '#7a7458' };

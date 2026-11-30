@@ -11,13 +11,13 @@ import { allWonders } from './data/wonders.mjs';
 import { ascentPlace, ASCENT_NAME } from './data/ascent.mjs';
 import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
-import { allSites, campAway } from './data/sites.mjs';
+import { allSites, campAway, siteLevels } from './data/sites.mjs';
 import { RANK, riftName, timeLeft, MARCH_MS } from './data/rifts.mjs';
 import { now as clockNow } from './data/clock.mjs';
 import { allFarms, standOf, butcherOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
-import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
+import { drawCityPlan, myHomeSpots, homeMark, familyHomeSpot, familyMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
 import { where, xz, readXZ } from './coords.js';
 
@@ -104,7 +104,7 @@ function siteMarks() {
   if (markList && Date.now() - markAt < 2000) return markList;
   caveMarks ||= allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: c.danger, den: isDen(c) }));
   markAt = Date.now();
-  return (markList = [...caveMarks, ...allSites().filter((s) => !campAway(s)).map((s) => ({ id: s.id, x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, floors: s.floors }))]);
+  return (markList = [...caveMarks, ...allSites().filter((s) => !campAway(s)).map((s) => ({ id: s.id, x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, top: siteLevels(s)[1], floors: s.floors }))]);
 }
 
 // ---------- what your map shows (data/discovery.mjs) ----------
@@ -296,6 +296,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         <div class="map-coords" aria-live="off"><b></b><span></span><i></i></div><button type="button" class="map-coords-toggle" aria-pressed="true" title="Show or hide your coordinates">X·Z</button>
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
+          ${pins && familyHomeSpot() ? '<button type="button" data-map-tool="home" title="Show your family\'s house on the map and put a pillar of light over it">🏠 Home</button>' : ''}
           ${pins ? '<button type="button" data-map-tool="mark" aria-pressed="false" title="Tap this, then tap the map to mark a place">📍 Mark a place</button>' : ''}
           ${pals ? `<button type="button" data-map-tool="friends" aria-pressed="${mapShowsFriends()}" title="Show or hide your friends on the map">👥 Friends: ${mapShowsFriends() ? 'ON' : 'OFF'}</button>` : ''}
         </div>` : ''}
@@ -315,6 +316,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
             <li><i class="k-den">?</i>A den hides in here</li>
             <li><i class="k-danger"></i>Edge colour: too strong, close, easy</li>
             <li><i class="k-gold"></i>Yours</li>
+            ${familyHomeSpot() ? '<li><i class="k-home"></i>Home: your family\'s house</li>' : ''}
             ${pals ? '<li><i class="k-pal"></i>Friend</li>' : ''}
             ${pins ? '<li><i class="k-pin">📍</i>Your marks (only you see them)</li>' : ''}
           </ul>
@@ -611,6 +613,17 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hm.name, x, y - 13);
       ctx.fillStyle = '#ffd76a'; ctx.fillText(hm.name, x, y - 13);
     }
+    // your family's house: at every zoom, so you can always find your way home
+    const fam = familyHomeSpot();
+    if (fam) {
+      const q = toMap(fam.x, fam.z);
+      const [x, y] = toCanvas(q.x, q.y);
+      if (x > -60 && y > -30 && x < W + 60 && y < H + 30) {
+        familyMark(ctx, x, y, 10);
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText('Home', x, y - 15);
+        ctx.fillStyle = '#ffd0d6'; ctx.fillText('Home', x, y - 15);
+      }
+    }
     ctx.restore();
     // portals: on a portal's map, the ones you can go to glow and carry their names
     ctx.save();
@@ -713,7 +726,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       siteMark(ctx, x, y, m.kind, m.lv, myLevel(), view.zoom < 2 ? 1.1 : 1.6);
       const named = m.kind === 'cave' ? view.zoom >= 8 : m.kind === 'tower' ? view.zoom >= 3 : view.zoom >= 5;
       if (!named) continue;
-      const label = `${m.name}${m.floors ? ` (${m.floors} floors)` : ''} · Lv ${m.lv}`;
+      const label = `${m.name}${m.floors ? ` (${m.floors} floors)` : ''} · Lv ${m.lv}${m.top ? `-${m.top}` : ''}`; // (a stronghold: its monsters up to its chief or Warden)
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, x, y - 21);
       ctx.fillStyle = '#f5ebd0'; ctx.fillText(label, x, y - 21);
     }
@@ -893,7 +906,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   const toolsEl = el.querySelector('.map-tools');
   const editEl = el.querySelector('.map-pin-edit');
   const listsEl = el.querySelector('.map-lists');
-  const centreOn = (x, z) => { const q = toMap(x, z); view.follow = false; view.cx = q.x; view.cy = q.y; if (view.zoom < 12) view.zoom = 12; saveView(); };
+  const centreOn = (x, z, zoom = 12) => { const q = toMap(x, z); view.follow = false; view.cx = q.x; view.cy = q.y; if (view.zoom < zoom) view.zoom = zoom; clampView(); saveView(); };
   let noteText = '';
   const note = (t) => { noteText = t; drawLists(); };
   function setMarking(on) {
@@ -981,6 +994,19 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   toolsEl?.addEventListener('click', (e) => {
     const tool = e.target.closest('[data-map-tool]')?.dataset.mapTool;
     if (tool === 'mark') { setMarking(!marking); if (marking) { picked = null; drawPinEdit(); } }
+    // Home: the map goes to your family's house, and a "Home" mark there leads you to it (a pillar of
+    // light, a dot on the compass bar; it clears itself when you get there, like any mark)
+    if (tool === 'home') {
+      const fam = familyHomeSpot();
+      if (!fam) return;
+      centreOn(fam.x, fam.z, 1200); // (close enough to see the streets round it)
+      const list = pins.list();
+      const near = list.find((m) => Math.hypot(m.x - fam.x, m.z - fam.z) < 10);
+      const who = fam.parents.length ? ` ${fam.parents.join(' and ')} live there.` : '';
+      if (near) note(`Your family's house in ${fam.area}: follow your "${near.name}" mark.${who}`);
+      else if (list.length >= MAX_MAP_MARKS) note(`Your family's house in ${fam.area} is the rose-red house.${who} (Your marks are full, so no pillar of light: remove one to get it.)`);
+      else { pins.save([...list, { id: Math.random().toString(36).slice(2, 10), x: Math.round(fam.x * 10) / 10, z: Math.round(fam.z * 10) / 10, name: 'Home', colour: MARK_COLOURS[0] }]); note(`Your family's house in ${fam.area}: a pillar of light now stands over it.${who}`); }
+    }
     if (tool === 'friends') {
       view.friends = !mapShowsFriends(); saveView();
       const b = e.target.closest('button');
@@ -1134,6 +1160,8 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.fillRect(x, y, w, w); ctx.strokeRect(x, y, w, w);
       }
       for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
+      const fam = familyHomeSpot(); // (your family's house: on the rim when it is far, pointing the way home)
+      if (fam) { const [x, y, edge] = rim(fam.x, fam.z); familyMark(ctx, x, y, edge ? 6 : 7); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
       for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); } // (every open Gate: a far one sits on the rim, pointing the way)
       for (const g of extra.marching?.() || []) { const [x, y, edge] = rim(g.at.x, g.at.z); marchMark(ctx, x, y, g, edge ? 0.6 : 0.8); }
