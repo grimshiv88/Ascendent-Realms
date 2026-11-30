@@ -23,6 +23,7 @@ import { BEASTS } from '../data/beasts.mjs';
 import { buildBeast, animateBeast, makeBreath } from './beasts.js';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { petOf, petStats, tintAll } from '../data/pets.mjs';
+import { inTower } from '../data/ascent.mjs';
 
 const keyOf = (id) => keyName(codeFor(id));
 const onOffKey = () => (codeFor('ride') ? keyOf('ride') : 'Get on / off in the Pets, mounts & ships window');
@@ -362,7 +363,9 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     if (d > stop) {
       s = horse.air > 3 ? Math.min(horse.m.fly * 0.85, (d - stop) * 1.2 + 4) : Math.min(horse.m.run, (d - stop) * 1.5 + 1);
       horse.heading += turn * Math.min(1, dt * 4);
-      horse.x += Math.sin(horse.heading) * s * dt; horse.z += Math.cos(horse.heading) * s * dt;
+      const nx = horse.x + Math.sin(horse.heading) * s * dt, nz = horse.z + Math.cos(horse.heading) * s * dt;
+      if (inTower(nx, nz)) s = 0; // (no animal may enter the Tower of Ascent: it waits at the door)
+      else { horse.x = nx; horse.z = nz; }
     } else if (g || d > 1) horse.heading += turn * Math.min(1, dt * (g ? 4 : 1.5)); // (it faces its foe, or you)
     return s;
   }

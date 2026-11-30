@@ -74,6 +74,8 @@ export const WORLDS = {
   ice: { name: 'Frozen Waste', open: true, sky: '#cfe4f4', fog: '#c4dcee', fogD: 0.009, light: '#eef6ff', ground: '#8aa0b8', hemi: 1.3, sun: 1.6, floor: '#dfeaf2', wall: '#a8c4dc', props: 'ice', also: ['frostslime'] },
   swamp: { name: 'Mist Swamp', open: true, sky: '#8a9a7a', fog: '#7a8a6a', fogD: 0.014, light: '#e8f2d4', ground: '#4a5434', hemi: 1.9, sun: 1.4, floor: '#5e6640', wall: '#3e4630', props: 'swamp', also: ['lizard'] },
   lava: { name: 'Lava Depths', open: false, sky: '#2a0e08', fog: '#3a140a', fogD: 0.009, light: '#ffc49a', ground: '#ff6a2a', hemi: 2.4, floor: '#5a4038', wall: '#4a3430', props: 'lava', also: ['drake'] },
+  // (the Tower of Ascent's own floors, see ascent.mjs floorWorld: never a Gate's world)
+  halls: { name: 'Stone Halls', open: false, sky: '#191b22', fog: '#22252e', fogD: 0.009, light: '#f2ead8', ground: '#5a5648', hemi: 2.5, floor: '#7c7a74', wall: '#5c5a58', props: 'torches', also: [] },
   crystal: { name: 'Crystal Halls', open: false, sky: '#1a1630', fog: '#2a2448', fogD: 0.008, light: '#e8e0ff', ground: '#6a5aaa', hemi: 2.4, floor: '#6a6290', wall: '#544e7a', props: 'crystals', also: [] },
 };
 // the worlds that suit each theme's monsters (a goblin Gate never opens onto a frozen waste)
