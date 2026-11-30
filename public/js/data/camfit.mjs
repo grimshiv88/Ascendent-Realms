@@ -51,3 +51,23 @@ export function fitCam(from, dir, want, cast) {
   }
   return { dist, rise, tight };
 }
+
+// Riding a big mount (a dragon, a wyvern, a horse): the camera never ends up inside its body or
+// wings. The mount is kept as a box in its own space (`lo`..`hi`, see riding.js camFrame), and
+// `from` and `dir` are the camera's line in that space (`dir` not made unit length, so `t` is still
+// metres in the world). If the camera's place, `len` along the line, is inside the box, it is moved
+// back along the same line to where the line comes out of the box, plus `gap`; otherwise `len`.
+export const MOUNT_GAP = 0.8;
+export function outOfMount(from, dir, len, lo, hi, gap = MOUNT_GAP) {
+  const o = [from.x, from.y, from.z], d = [dir.x, dir.y, dir.z];
+  let t0 = -Infinity, t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return len; continue; }
+    let u = (lo[a] - o[a]) / d[a], v = (hi[a] - o[a]) / d[a];
+    if (u > v) { const w = u; u = v; v = w; }
+    if (u > t0) t0 = u;
+    if (v < t1) t1 = v;
+  }
+  if (t0 > t1 || len < t0 || len > t1) return len; // (the camera's place is outside it already)
+  return t1 + gap;
+}
