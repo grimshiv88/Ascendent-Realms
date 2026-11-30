@@ -10,8 +10,10 @@ const MAX_LOOK = 400000;              // squares looked at before he gives up ("
 const OUT = 170;                      // how far out to sea from a harbour's quay the open water starts (m)
 const STEPS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
 
-// which squares a boat of each kind can sail through (0 unknown, 1 open water, 2 not): kept for the
-// whole game, since the sea doesn't change
+// which squares a boat of each kind can sail through (0 unknown, 1 open water near land, 3 open water
+// far out, 2 not): kept for the whole game, since the sea doesn't change. He keeps well out to sea
+// where he can, where she goes fastest (a square near land costs more to cross).
+const FAR = 1500, NEAR_COST = 1.6;
 const known = {};
 const sea = {};
 function openFor(id) {
@@ -21,11 +23,12 @@ function openFor(id) {
     if (!k[i]) {
       const x = W.minX + ((i % COLS) + 0.5) * CELL, z = W.minZ + (Math.floor(i / COLS) + 0.5) * CELL;
       seaAt(x, z, sea);
-      k[i] = sea.depth >= B.draft + 0.8 && (!B.shore || sea.open < B.shore) ? 1 : 2;
+      k[i] = sea.depth >= B.draft + 0.8 && (!B.shore || sea.open < B.shore) ? (sea.open >= FAR ? 3 : 1) : 2;
     }
-    return k[i] === 1;
+    return k[i] !== 2;
   };
 }
+const costOf = (id, i) => (known[id][i] === 3 ? 1 : NEAR_COST);
 // a square found blocked while sailing (a spit of land the 1 km grid missed): never tried again
 export function markBlocked(id, x, z) {
   const i = cellOf(x, z);
@@ -115,7 +118,7 @@ export function planCourse(id, x, z, h, { leaving = null, berth = null } = {}) {
         if (shut.has(j) || !open(j)) continue;
         // (no cutting a corner of land diagonally)
         if (dc && dr && (!open(r * COLS + nc) || !open(nr * COLS + c))) continue;
-        const ng = gi + cost;
+        const ng = gi + cost * costOf(id, j);
         if (ng < (g.get(j) ?? Infinity)) { g.set(j, ng); came.set(j, i); push([ng + hOf(j), j]); }
       }
     }

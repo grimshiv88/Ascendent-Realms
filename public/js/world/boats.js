@@ -1,6 +1,7 @@
 // Boats (rules in data/boats.mjs): the four hulls, drawn plank by plank, and sailing them.
-//   - Board your boat with the Open key beside it; you take the helm (or the oars of a Rowboat).
-//     Forward sets the sail, Run sets every sail, back takes the way off her and then backs her;
+//   - Board your boat with the Open key beside it: onto her deck, to walk about it (up her stairs
+//     to her castles) like ground that moves with her; at her wheel or tiller the Open key takes the
+//     helm (a Rowboat: you sit straight down at her oars). Forward sets the sail, Run sets every sail, back takes the way off her and then backs her;
 //     left and right put the rudder over. A boat is heavy: she gathers way slowly, carries it a
 //     long time, and only answers her rudder while she is moving.
 //   - Sails work with the wind (the same wind that moves the trees): fastest with it on the beam
@@ -10,7 +11,7 @@
 //   - Open again (or Get on / off) puts you ashore, onto a pier, or over the side to swim.
 import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
-import { BOATS, HIRE_MS, seaAt, windShare, boatItem, cleanBoatOut } from '../data/boats.mjs';
+import { BOATS, HIRE_MS, seaAt, windShare, seaShare, boatItem, cleanBoatOut } from '../data/boats.mjs';
 import { WORLD_BOUNDS } from '../data/world-layout.mjs';
 import { mergeStill } from './merge.js';
 import { WIND } from './trees.js';
@@ -73,6 +74,7 @@ function mats() {
 // ---------- the hull ----------
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // a line through points [[s, y], …], for the sheer (the top edge of the hull, stern to bow)
 function lineAt(pts, s) {
   for (let i = 1; i < pts.length; i++) {
@@ -312,7 +314,7 @@ const BUILD = {
     const r = rudder(root, rig, M, H, 0.75, 0.6);
     spar(r, M.spar, [0, H.top(0) + 0.12, -0.1], [0, 1.02, 1.5], 0.035, 0.03, 6);
     box(root, M.iron, 0.3, 0.08, 0.5, 0, 0.8, H.z(0.93)); // an anchor lashed on the foredeck
-    return { H, helm: [0.42, 0.22, H.z(0.13)], cam: 4, eye: 1.2 };
+    return { H, helm: [0.42, 0.22, H.z(0.13)], cam: 4, eye: 1.2, deck: { floors: [[0.03, 0.6, 0.22], [0.6, 0.975, 0.74]], stairs: [], posts: [[0, mz, 0.11]] } };
   },
 
   cog(root, rig, M) {
@@ -330,8 +332,10 @@ const BUILD = {
     part(root, deckGeo(H, 0.27, 0.82, main, 14), M.deck);
     part(root, deckGeo(H, 0.82, 0.975, fore, 6), M.deck);
     // the fronts of the two castles, each with a door, and steps up to them
+    const stairs = [];
     const front = (s, y0, y1, face) => {
       const w = H.breadthAt(s, y1) * 2;
+      stairs.push({ x: w * 0.26, w: 1, s, face, y0, y1, d0: 0.2, d1: 1.76 });
       box(root, M.oak, w, y1 - y0, 0.12, 0, (y0 + y1) / 2, H.z(s));
       box(root, M.tar, 0.9, Math.min(1.5, y1 - y0 - 0.1), 0.05, -w * 0.2, y0 + Math.min(1.5, y1 - y0 - 0.1) / 2, H.z(s) + face * 0.08);
       for (let i = 0; i < 5; i++) box(root, M.pine, 1, 0.06, 0.26, w * 0.26, y0 + (i + 1) * (y1 - y0) / 6, H.z(s) + face * (0.2 + (5 - i) * 0.26));
@@ -339,7 +343,8 @@ const BUILD = {
     front(0.27, main, aft, 1); front(0.82, main, fore, -1);
     // a hatch amidships, barrels and a coil of rope
     box(root, M.pine, 2.2, 0.22, 2.6, 0, main + 0.11, H.z(0.6));
-    for (const [x, s] of [[-1.9, 0.36], [-1.4, 0.4], [1.8, 0.7]]) part(root, new THREE.CylinderGeometry(0.34, 0.3, 0.9, 10), M.oak, x, main + 0.45, H.z(s));
+    const barrels = [[-1.9, 0.36], [-1.4, 0.4], [1.8, 0.7]];
+    for (const [x, s] of barrels) part(root, new THREE.CylinderGeometry(0.34, 0.3, 0.9, 10), M.oak, x, main + 0.45, H.z(s));
     part(root, new THREE.TorusGeometry(0.4, 0.08, 5, 14), M.rope, 1.6, main + 0.08, H.z(0.42)).rotation.x = Math.PI / 2;
     // the mast and its great square sail
     const top = squareMast(root, rig, M, { z: H.z(0.53), foot: main, h: 17.5, r: 0.26, yards: [[13.4, 11.5, 9.6]], cloth: M.sail, nest: 14.8 });
@@ -354,7 +359,7 @@ const BUILD = {
     // an anchor at the bow
     spar(root, M.iron, [H.side(0.9, 1)[0] + 0.06, H.top(0.9) - 0.2, H.z(0.9)], [H.side(0.9, 1)[0] + 0.1, H.top(0.9) - 1.5, H.z(0.9)], 0.05, 0.05, 5);
     box(root, M.iron, 0.08, 0.1, 0.9, H.side(0.9, 1)[0] + 0.1, H.top(0.9) - 1.5, H.z(0.9));
-    return { H, helm: [0, aft, H.z(0.13)], cam: 13, eye: 3 };
+    return { H, helm: [0, aft, H.z(0.13)], cam: 13, eye: 3, deck: { floors: [[0.005, 0.27, aft], [0.27, 0.82, main], [0.82, 0.975, fore]], stairs, posts: [[0, H.z(0.53), 0.26], ...barrels.map(([x, s]) => [x, H.z(s), 0.34])] } };
   },
 
   galleon(root, rig, M) {
@@ -372,8 +377,10 @@ const BUILD = {
     part(root, deckGeo(H, 0.14, 0.32, quarter, 8), M.deck);
     part(root, deckGeo(H, 0.32, 0.79, main, 16), M.deck);
     part(root, deckGeo(H, 0.79, 0.965, fore, 6), M.deck);
+    const stairs = [];
     const front = (s, y0, y1, face, mat = M.blue) => {
       const w = H.breadthAt(s, y1) * 2;
+      for (const sd of [1, -1]) stairs.push({ x: sd * w * 0.4, w: 1.1, s, face, y0, y1, d0: 0.2, d1: 2.16 });
       box(root, mat, w, y1 - y0, 0.14, 0, (y0 + y1) / 2, H.z(s));
       for (const x of [-w * 0.22, w * 0.22]) box(root, M.tar, 0.95, Math.min(1.7, y1 - y0 - 0.15), 0.05, x, y0 + Math.min(1.7, y1 - y0 - 0.15) / 2, H.z(s) + face * 0.09);
       for (const sd of [1, -1]) for (let i = 0; i < 6; i++) box(root, M.pine, 1.1, 0.07, 0.28, sd * w * 0.4, y0 + (i + 1) * (y1 - y0) / 7, H.z(s) + face * (0.2 + (6 - i) * 0.28));
@@ -392,7 +399,8 @@ const BUILD = {
     // hatches, a ship's boat on the main deck, barrels
     box(root, M.pine, 2.8, 0.25, 3.2, 0, main + 0.12, H.z(0.42));
     box(root, M.pine, 2.4, 0.25, 2.4, 0, main + 0.12, H.z(0.66));
-    for (const [x, s] of [[-3, 0.36], [-2.4, 0.39], [3, 0.72], [2.9, 0.37]]) part(root, new THREE.CylinderGeometry(0.38, 0.33, 1, 10), M.oak, x, main + 0.5, H.z(s));
+    const barrels = [[-3, 0.36], [-2.4, 0.39], [3, 0.72], [2.9, 0.37]];
+    for (const [x, s] of barrels) part(root, new THREE.CylinderGeometry(0.38, 0.33, 1, 10), M.oak, x, main + 0.5, H.z(s));
     // three masts: fore and main with a course and a topsail each, the mizzen with a lateen
     const fm = squareMast(root, rig, M, { z: H.z(0.72), foot: main, h: 25, r: 0.34, yards: [[12.5, 14, 8.2], [21, 10, 7.2]], nest: 13.4 });
     const mm = squareMast(root, rig, M, { z: H.z(0.5), foot: main, h: 30, r: 0.4, yards: [[14.5, 17, 10], [24.5, 12, 8.6]], nest: 15.6 });
@@ -428,7 +436,9 @@ const BUILD = {
       spar(root, M.iron, [x, H.top(0.88) - 0.4, H.z(0.88)], [x, H.top(0.88) - 2.6, H.z(0.88)], 0.07, 0.07, 5);
       box(root, M.iron, 0.1, 0.14, 1.4, x, H.top(0.88) - 2.6, H.z(0.88));
     }
-    return { H, helm: [0, quarter, H.z(0.27) - 0.75], cam: 26, eye: 5 };
+    return { H, helm: [0, quarter, H.z(0.27) - 0.75], cam: 26, eye: 5, deck: {
+      floors: [[0.004, 0.14, poop], [0.14, 0.32, quarter], [0.32, 0.79, main], [0.79, 0.965, fore]], stairs,
+      posts: [[0, H.z(0.72), 0.34], [0, H.z(0.5), 0.4], [0, mzz, 0.26], [0, H.z(0.27) + 0.22, 0.3], ...barrels.map(([x, s]) => [x, H.z(s), 0.38])] } };
   },
 };
 
@@ -456,6 +466,8 @@ export function buildBoat(id) {
   root.rotation.order = 'YXZ';
   const rig = { yards: [], sails: [], booms: [], jibs: [], oars: [], flags: [], rudder: null, wheel: null, lateen: null };
   const info = BUILD[id](root, rig, mats());
+  // (her sails and yards swing about: the camera is never stopped by them, they turn see-through instead)
+  for (const g of [...rig.yards, ...rig.booms, ...rig.jibs, ...rig.sails, ...rig.flags, rig.lateen]) if (g) g.userData.noCam = true;
   mergeStill(root);
   root.userData.boat = { id, rig, ...info, helm: new THREE.Vector3(...info.helm), set: -1 };
   setSails(root, 0);
@@ -504,7 +516,10 @@ const FOAM = 36;                 // patches of foam in her wake
 export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBoard }) {
   let boat = null;    // { id, hire, x, z, h, v, yaw, root, spec, info, wetSaid }
   let aboard = false;
+  let steering = false; // at her helm (or her oars), not walking about her deck
   const helmAt = new THREE.Vector3();
+  const dp = new THREE.Vector3(); // where you stand on her deck, in her own measure (bow +z, waterline y 0)
+  let lastH = 0;                  // her heading when you last turned with her
   let said = 0, saveT = 0, checkT = 0;
   const sea = {}, sea2 = {};
   const key = (id) => keyName(codeFor(id));
@@ -545,6 +560,7 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     if (!boat) return;
     scene.remove(boat.root);
     boat.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    for (const c of new Set(boat.cloth.map((c) => c.m.material))) c.dispose();
     boat = null; aboard = false;
     puffs.length = 0; foam.visible = false;
   }
@@ -553,7 +569,15 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     drop();
     const root = buildBoat(id);
     scene.add(root);
-    boat = { id, hire, x, z, h, v: 0, yaw: 0, root, spec: BOATS[id], info: root.userData.boat };
+    boat = { id, hire, x, z, h, v: 0, yaw: 0, root, spec: BOATS[id], info: root.userData.boat, cloth: [] };
+    // her sails get cloth of their own, to turn see-through when the camera looks through them (clearView)
+    const own = new Map();
+    for (const g of [...boat.info.rig.sails, boat.info.rig.lateen]) g?.traverse((m) => {
+      if (!m.isMesh) return;
+      if (!own.has(m.material)) own.set(m.material, m.material.clone());
+      m.material = own.get(m.material);
+      boat.cloth.push({ m, k: 1 });
+    });
     place(0, 0);
     remember();
     return boat;
@@ -580,21 +604,73 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     return Math.abs(q.across) < boat.spec.beam / 2 + reach && Math.abs(q.along) < boat.spec.len / 2 + reach;
   }
 
+  // ---------- her deck: walked on like ground that moves with her ----------
+  // How high her deck is at (x, z) of her own measure, or null where nobody can stand: over the side,
+  // against a mast or a barrel. Her stairs are slopes up from one deck to the next.
+  function deckAt(x, z) {
+    const d = boat.info.deck, H = boat.info.H;
+    if (!d) return null;
+    for (const st of d.stairs) {
+      const k = (z - H.z(st.s)) * st.face;
+      if (Math.abs(x - st.x) < st.w / 2 && k > 0 && k < st.d1) return st.y0 + (st.y1 - st.y0) * clamp01((st.d1 - k) / (st.d1 - st.d0));
+    }
+    const s = z / H.len + 0.5, f = d.floors.find(([s0, s1]) => s >= s0 && s <= s1);
+    if (!f || Math.abs(x) > H.breadthAt(s, f[2]) - 0.4) return null;
+    for (const [px, pz, r] of d.posts) if ((x - px) ** 2 + (z - pz) ** 2 < (r + 0.3) ** 2) return null;
+    return f[2];
+  }
+  // a step across her deck (dx, dz in the world): sliding along the rail or a mast, never off her,
+  // and up or down only a stair's step at a time (the breaks between her decks are walls)
+  function deckStep(dx, dz) {
+    const s = Math.sin(boat.h), c = Math.cos(boat.h);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    const to = (x, z) => { const y = deckAt(x, z); if (y === null || Math.abs(y - dp.y) > 0.6) return false; dp.set(x, y, z); return true; };
+    return to(dp.x + lx, dp.z + lz) || to(dp.x + lx, dp.z) || to(dp.x, dp.z + lz);
+  }
+  // where on her deck to stand, coming aboard from (x, z): on her deck beside you
+  function deckFrom(x, z) {
+    const q = onPlan(x, z), B = boat.spec;
+    for (let i = 0; i <= 12; i++) {
+      const lz = THREE.MathUtils.clamp(q.along, -B.len * 0.4, B.len * 0.4) * (1 - i / 12);
+      for (let j = 0; j < 6; j++) {
+        const lx = Math.sign(q.across || 1) * Math.max(0, B.beam / 2 - 0.6 - j * 0.5), y = deckAt(lx, lz);
+        if (y !== null) return dp.set(lx, y, lz);
+      }
+    }
+    return dp.copy(boat.info.helm);
+  }
+  const wheel = () => (boat.id === 'rowboat' ? 'oars' : boat.info.rig.wheel ? 'wheel' : 'tiller');
+
   function board() {
     const why = canBoard();
     if (why) { say(why, 'note'); return false; }
     aboard = true;
-    boat.v = 0; boat.yaw = 0;
-    const B = boat.spec, w = compass(windTo() + Math.PI);
-    say(boat.id === 'rowboat'
+    boat.v = 0; boat.yaw = 0; lastH = boat.h;
+    const B = boat.spec, p = getPos();
+    // a Rowboat: you sit straight down at her oars. A boat with a deck: you step onto it
+    steering = !boat.info.deck;
+    if (steering) dp.copy(boat.info.helm); else deckFrom(p.x, p.z);
+    say(steering
       ? `You sit down at the oars of the ${B.name}, your back to the bow as rowers do. Forward rows, Run rows hard, back backs the oars; left and right turn her. ${key('interact')} gets you out`
-      : `You take the helm of the ${B.name}. Forward sets the sail, Run sets every sail, back slows her; left and right put the rudder over. The wind is from the ${w}: she sails slowest straight into it. ${key('interact')} gets you off`, 'exp');
+      : `You step aboard the ${B.name}. Walk about her deck as you like; to sail her, go to the ${wheel()} at her stern and press ${key('interact')}`, 'exp');
     return true;
+  }
+  // take her helm (you walk to it), or let it go and walk about her deck again
+  function takeHelm() {
+    if (!aboard || steering) return;
+    steering = true; dp.copy(boat.info.helm); lastH = boat.h;
+    const w = compass(windTo() + Math.PI);
+    say(`You take the ${wheel()} of the ${boat.spec.name}. Forward sets the sail, Run sets every sail, back slows her; left and right put the rudder over. The wind is from the ${w}: she sails slowest straight into it. Out on the open sea, away from land, she flies along. ${key('interact')} lets go of the ${wheel()}`, 'exp');
+  }
+  function leaveHelm() {
+    if (!aboard || !steering || !boat.info.deck) return;
+    steering = false; lastH = boat.h;
+    say(`You let go of the ${wheel()}. ${course ? 'The skipper sails her on' : 'She loses way, little by little'}`, 'note');
   }
   // Step off: onto the nearest dry ground or pier beside her, or over the side into the water
   function leave(quiet = false) {
     if (!aboard) return null;
-    aboard = false; course = null;
+    aboard = false; steering = false; course = null;
     boat.v = 0; boat.yaw = 0;
     remember();
     const B = boat.spec, s = Math.sin(boat.h), c = Math.cos(boat.h);
@@ -615,25 +691,31 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     return best || { x: boat.x + c * (B.beam / 2 + 0.9), y: null, z: boat.z - s * (B.beam / 2 + 0.9) };
   }
 
-  // At the helm, every frame: fz sets the sail (or the stroke), fx the rudder, `run` everything
-  // she has. Gives where you stand at the helm, or null when you are no longer aboard.
+  // Aboard, every frame: fz sets the sail (or the stroke), fx the rudder, `run` everything she has
+  // (from you at her helm, from the skipper, or nothing: she loses way). Out on the open sea she
+  // goes many times faster than near land (seaShare). Gives where you stand on her, and her
+  // heading, or null when you are no longer aboard.
   const st = { wind: 0, heading: 0, speed: 0, rudder: 0, sail: 0, row: 0 };
-  function steer(dt, t, fx, fz, run) {
+  function steer(dt, t, fx, fz, run, cap = Infinity) {
     if (!aboard) return null;
     const B = boat.spec, oars = boat.id === 'rowboat';
     const wind = windTo();
     const draw = oars ? 1 : windShare(wind - boat.h) * (0.8 + 0.2 * WIND.uWind.value);
-    const want = fz > 0.05 ? (run ? B.full : B.cruise) * draw * Math.min(1, fz) : fz < -0.05 ? (boat.v > 0.4 ? 0 : -B.cruise * (oars ? 0.6 : 0.25)) : 0;
-    // she gathers way slowly, and loses it faster when you take the sail off her (or back the oars)
-    boat.v += (want - boat.v) * Math.min(1, dt * WAY[boat.id] * (Math.abs(want) < Math.abs(boat.v) ? (fz < -0.05 ? 2.2 : 0.55) : 1));
-    // the rudder only bites while she moves; oars can turn a boat that is standing still
+    const k = seaShare(seaAt(boat.x, boat.z, sea).open), full = Math.min(cap, lerp(B.full, B.sea, k)), cruise = Math.min(full, lerp(B.cruise, B.sea * 0.6, k));
+    const want = fz > 0.05 ? (run ? full : cruise) * draw * Math.min(1, fz) : fz < -0.05 ? (boat.v > 0.4 ? 0 : -B.cruise * (oars ? 0.6 : 0.25)) : 0;
+    // she gathers way slowly, and loses it faster when you take the sail off her (or back the oars);
+    // coming in from the open sea she shortens sail quickly to her harbour speed
+    if (boat.v > full * 1.02) boat.v += (full - boat.v) * Math.min(1, dt * 1.5);
+    else boat.v += (want - boat.v) * Math.min(1, dt * WAY[boat.id] * (Math.abs(want) < Math.abs(boat.v) ? (fz < -0.05 ? 2.2 : 0.55) : 1));
+    // the rudder only bites while she moves; oars can turn a boat that is standing still (and out at
+    // sea, flying along, she answers it more, or she would need kilometres to come round)
     const bite = oars ? Math.max(0.55, Math.min(1, Math.abs(boat.v) / 2)) : Math.min(1, Math.abs(boat.v) / (B.cruise * 0.45));
-    boat.yaw += (-fx * B.turn * bite * (boat.v < -0.05 && !oars ? -1 : 1) - boat.yaw) * Math.min(1, dt * 2.2);
+    boat.yaw += (-fx * B.turn * (1 + 2 * k) * bite * (boat.v < -0.05 && !oars ? -1 : 1) - boat.yaw) * Math.min(1, dt * 2.2);
     boat.h += boat.yaw * dt;
     const s = Math.sin(boat.h), c = Math.cos(boat.h);
     let nx = boat.x + s * boat.v * dt, nz = boat.z + c * boat.v * dt;
     // what is ahead of her stem (or astern, going backwards): shallows, a pier, the swell of the open sea
-    const dir = boat.v >= 0 ? 1 : -1, lead = B.len * 0.46 * dir;
+    const dir = boat.v >= 0 ? 1 : -1, lead = (B.len * 0.46 + Math.abs(boat.v) * dt) * dir;
     seaAt(nx + s * lead, nz + c * lead, sea);
     const midDepth = seaAt(nx, nz, sea2).depth;
     let stop = null;
@@ -645,20 +727,50 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     boat.z = THREE.MathUtils.clamp(nz, WORLD_BOUNDS.minZ + 60, WORLD_BOUNDS.maxZ - 60);
     // she heels out of a turn and away from the wind in her sails, and lifts her bow as she gathers way
     const press = oars ? 0 : -Math.sin(wind - boat.h) * 0.05 * boat.info.set * Math.min(1, Math.abs(boat.v) / B.cruise + 0.3);
-    place(t, dt, THREE.MathUtils.clamp(boat.yaw * boat.v * 0.012 + press, -0.16, 0.16), -Math.min(0.03, Math.abs(boat.v) / B.full * 0.03));
-    st.wind = wind; st.heading = boat.h; st.speed = boat.v; st.rudder = THREE.MathUtils.clamp(fx, -1, 1);
+    place(t, dt, THREE.MathUtils.clamp(boat.yaw * Math.min(boat.v, B.full) * 0.012 + press, -0.16, 0.16), -Math.min(0.03, Math.abs(boat.v) / B.full * 0.03));
+    st.wind = wind; st.heading = boat.h; st.speed = Math.min(boat.v, B.full); st.rudder = THREE.MathUtils.clamp(fx, -1, 1);
     st.sail = fz > 0.05 ? (run ? 1 : 0.6) : boat.v > 0.5 ? 0.25 : 0; st.row = oars ? Math.min(1, Math.abs(boat.v) / B.full + (Math.abs(fz) > 0.05 || Math.abs(fx) > 0.05 ? 0.25 : 0)) : 0;
     boat.stroke = trim(boat.root, t, dt, st);
     wake(dt);
-    deckPoint(boat.info.helm, helmAt);
+    if (steering) dp.copy(boat.info.helm);
+    deckPoint(dp, helmAt);
     return { x: helmAt.x, y: helmAt.y, z: helmAt.z, heading: boat.h };
+  }
+  // walking on her deck: a step of (dx, dz) in the world, taken in short steps; where you are then
+  function walk(dx, dz) {
+    const n = Math.min(40, Math.ceil(Math.hypot(dx, dz) / 0.25));
+    for (let i = 0; i < n; i++) if (!deckStep(dx / n, dz / n)) break;
+    deckPoint(dp, helmAt);
+    return helmAt;
+  }
+  // how far she has turned since you last turned with her (you and the camera turn as she does)
+  function turned() { const d = boat ? boat.h - lastH : 0; if (boat) lastH = boat.h; return d; }
+  // The camera's line from you to it passes through one of her sails (or the camera is in it):
+  // that sail turns see-through, so you are never looking at a wall of canvas
+  const ray = new THREE.Ray(), sb = new THREE.Box3(), rv = new THREE.Vector3();
+  function clearView(from, cam, dt) {
+    if (!boat || !boat.root.visible) return;
+    const len = from.distanceTo(cam);
+    ray.origin.copy(from); ray.direction.copy(cam).sub(from).normalize();
+    for (const c of boat.cloth) {
+      if (!c.m.visible || !c.m.parent?.visible) continue;
+      if (!c.m.geometry.boundingBox) c.m.geometry.computeBoundingBox();
+      sb.copy(c.m.geometry.boundingBox).applyMatrix4(c.m.matrixWorld).expandByScalar(0.3);
+      const hit = sb.containsPoint(cam) || (ray.intersectBox(sb, rv) && rv.distanceTo(from) < len);
+      const k = c.k + ((hit ? 0.22 : 1) - c.k) * Math.min(1, dt * 8);
+      if (Math.abs(k - c.k) < 0.001 && (k === 1 || k < 0.23)) continue;
+      c.k = k > 0.995 ? 1 : k;
+      const mat = c.m.material, see = c.k < 1;
+      if (mat.transparent !== see) { mat.transparent = see; mat.depthWrite = !see; mat.needsUpdate = true; }
+      mat.opacity = c.k;
+    }
   }
   function wake(dt) {
     const B = boat.spec, sp = Math.abs(boat.v);
     for (let i = puffs.length - 1; i >= 0; i--) { puffs[i].age += dt; if (puffs[i].age >= puffs[i].life) puffs.splice(i, 1); }
     puffT -= dt * sp;
     if (sp > 0.8 && puffT <= 0 && puffs.length < FOAM) {
-      puffT = B.len * 0.16;
+      puffT = Math.max(B.len * 0.16, sp * 0.12);
       const s = Math.sin(boat.h), c = Math.cos(boat.h), side = (puffs.length % 2 ? 1 : -1) * B.beam * 0.28, back = -B.len * 0.48 * Math.sign(boat.v);
       puffs.push({ x: boat.x + s * back + c * side, z: boat.z + c * back - s * side, y: boat.root.position.y, age: 0, life: 3 + B.len * 0.12, r: B.beam * 0.3, a: Math.min(0.55, 0.15 + sp / B.full * 0.4) });
     }
@@ -669,7 +781,7 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
   // ---------- a skipper at the helm (the course: data/seaways.mjs) ----------
   let course = null; // { to (harbour), slot ({ x, z } of her berth there), plan, pts, i, stuck, tries }
   function sailTo(h, slot, leaving) {
-    course = boat ? { to: h, slot, plan: planCourse(boat.id, boat.x, boat.z, h, { leaving, berth: slot }), pts: null, i: 0, stuck: 0, tries: 0 } : null;
+    course = boat ? { to: h, slot, plan: planCourse(boat.id, boat.x, boat.z, h, { leaving, berth: slot }), pts: null, i: 0, stuck: 0, tries: 0, back: 0, lead: leaving ? 2 : 0 } : null;
   }
   // Every frame while he has the helm: what he does with it, { fx, fz, run } as steer takes them, or
   // { end: 'here' | 'none' | 'stuck' } when the voyage is over (null: no voyage)
@@ -683,25 +795,44 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
       if (r !== 'done') return HOLD; // (still plotting it)
       c.pts = c.plan.points; c.i = 0;
     }
-    const B = boat.spec, n = c.pts.length, inHarbour = c.i >= n - 3 || c.i < 2;
+    const B = boat.spec, n = c.pts.length, home = Math.hypot(c.slot.x - boat.x, c.slot.z - boat.z);
+    const inHarbour = c.i < c.lead || c.i >= n - 3; // (on her way out of a harbour, or into one)
+    // (a turn of the course counts as reached once she is within her turning circle of it: else she
+    // would go round and round it)
+    const k = seaShare(seaAt(boat.x, boat.z, sea2).open), wide = Math.abs(boat.v) / (B.turn * (1 + 2 * k));
     let p = c.pts[c.i], d = Math.hypot(p.x - boat.x, p.z - boat.z);
-    while (c.i < n - 1 && d < (inHarbour ? Math.max(10, B.len * 0.6) : 90)) { p = c.pts[++c.i]; d = Math.hypot(p.x - boat.x, p.z - boat.z); }
+    while (c.i < n - 1 && d < (inHarbour ? Math.max(10, B.len * 0.6) : Math.max(90, wide * 1.3))) { p = c.pts[++c.i]; d = Math.hypot(p.x - boat.x, p.z - boat.z); }
     if (c.i === n - 1 && d < Math.max(4, B.len * 0.3)) {
       if (Math.abs(boat.v) < 0.3) { course = null; return { end: 'here' }; }
       return { fx: 0, fz: -1, run: false };
     }
     const dh = Math.atan2(Math.sin(Math.atan2(p.x - boat.x, p.z - boat.z) - boat.h), Math.cos(Math.atan2(p.x - boat.x, p.z - boat.z) - boat.h));
-    // aground on something the chart missed: mark it, and plot a new course from here
-    if (Math.abs(boat.v) < 0.2 && Math.abs(dh) < 0.8) c.stuck += dt; else c.stuck = 0;
-    if (c.stuck > 4) {
-      if (++c.tries > 3) { course = null; return { end: 'stuck' }; }
-      if (!inHarbour) markBlocked(boat.id, boat.x + Math.sin(boat.h) * 600, boat.z + Math.cos(boat.h) * 600);
-      c.plan = planCourse(boat.id, boat.x - Math.sin(boat.h) * 30, boat.z - Math.cos(boat.h) * 30, c.to, { berth: c.slot });
-      c.pts = null; c.stuck = 0;
-      return { fx: 0, fz: -1, run: false }; // (backing her off)
+    // aground (on something the chart missed, or come up against the shore): back her off, turning
+    // her stern away, then mark the place and plot a new course from there
+    if (c.back > 0) {
+      c.back -= dt;
+      if (c.back <= 0) c.plan = planCourse(boat.id, boat.x, boat.z, c.to, { berth: c.slot }), c.pts = null, c.lead = 0;
+      return { fx: dh > 0 ? 1 : -1, fz: -1, run: false };
     }
-    const slow = inHarbour || Math.abs(dh) > 1;
-    return { fx: THREE.MathUtils.clamp(-dh * 2, -1, 1), fz: Math.abs(dh) > 1.4 ? 0.3 : slow ? 0.45 : 1, run: !slow };
+    if (Math.abs(boat.v) < 0.2) c.stuck += dt; else c.stuck = 0;
+    if (c.stuck > (Math.abs(dh) < 0.8 ? 4 : inHarbour ? 20 : 8)) {
+      if (++c.tries > 4) { course = null; return { end: 'stuck' }; }
+      if (!inHarbour && Math.abs(dh) < 0.8) markBlocked(boat.id, boat.x + Math.sin(boat.h) * 600, boat.z + Math.cos(boat.h) * 600);
+      c.stuck = 0; c.back = 3 + B.len * 0.1;
+      return { fx: 0, fz: -1, run: false };
+    }
+    // (slow in the harbours, at each end; out at sea as fast as she goes, and slower only to come round)
+    const slow = c.i < c.lead || home < 350 || Math.abs(dh) > 1;
+    // and she slows in time for a sharp turn ahead, so as not to run on past it (onto the land)
+    let cap = Infinity;
+    const q = c.pts[c.i + 1];
+    if (q) {
+      const a = Math.abs(wrap(Math.atan2(q.x - p.x, q.z - p.z) - Math.atan2(p.x - boat.x, p.z - boat.z)));
+      if (a > 0.25) cap = lerp(B.sea, B.full, Math.min(1, a / 1.2)) + d * 1.2;
+    }
+    // coming in to her berth she slows as she nears it, to stop where she should
+    if (c.i >= n - 2) cap = Math.min(cap, 0.6 + home * 0.08);
+    return { fx: THREE.MathUtils.clamp(-dh * 2, -1, 1), fz: Math.abs(dh) > 1.4 ? 0.3 : slow ? 0.45 : 1, run: !slow, cap };
   }
 
   // every frame while she is not being sailed: lying to her mooring, rocking; a hire running out
@@ -735,7 +866,11 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
 
   return {
     get aboard() { return aboard; },
-    steer, tick, launch, leave,
+    get steering() { return aboard && steering; },
+    steer, tick, launch, leave, walk, turned, clearView, takeHelm, leaveHelm,
+    // walking her deck, near enough to her helm to take it
+    nearHelm: () => aboard && !steering && dp.distanceTo(boat.info.helm) < 1.8,
+    helmName: () => (boat ? wheel() : null), // (her wheel, her tiller, or her oars)
     // the Open key: step aboard beside her, or off her
     interact() {
       if (aboard) return 'leave';
@@ -756,9 +891,8 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     voyage: () => (course ? { to: course.to, plotting: !course.pts } : null),
     hull: () => boat?.root || null, // (her model, to bump into: see hullBlocks)
     out: () => (boat ? { id: boat.id, hire: boat.hire, x: boat.x, z: boat.z, h: boat.h, aboard, speed: boat.v } : null),
-    near: () => nearBoat(),
     // at the helm: how you sit or stand, and how far back the camera goes
-    seat: () => (aboard ? { sit: !!boat.info.sit, astern: !!boat.info.astern, stroke: boat.stroke || 0, rowing: st.row > 0.02, cam: boat.info.cam, eye: boat.info.eye, wheel: !!boat.info.rig.wheel } : null),
+    seat: () => (aboard && steering ? { sit: !!boat.info.sit, astern: !!boat.info.astern, stroke: boat.stroke || 0, rowing: st.row > 0.02, cam: boat.info.cam, eye: boat.info.eye, wheel: !!boat.info.rig.wheel } : null),
     // for players close by: your boat while you are aboard her
     seen: () => (aboard ? { k: `b:${boat.id}`, x: boat.x, y: boat.root.position.y, z: boat.z, h: boat.h, air: 0, s: Math.round(boat.info.set * 10) / 10 } : null),
     dispose() { drop(); scene.remove(foam); foamGeo.dispose(); foam.material.dispose(); },

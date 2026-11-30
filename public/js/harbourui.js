@@ -2,14 +2,14 @@
 // one back), the Harbour Master (hire a boat by the hour, put your own in the water, have it brought
 // round from where you left it, berths in the marina, a skipper) and, at sea, your skipper (pick a
 // harbour and he sails you there). The rules are in data/boats.mjs.
-import { BOATS, BOAT_IDS, HARBOURS, boatItem, buildFee, fetchFee, berth, harbourById, harbourLand, SELL_SHARE, BERTH_FEES, SKIPPER_DAY, weekFee } from './data/boats.mjs';
+import { BOATS, BOAT_IDS, HARBOURS, boatItem, buildFee, fetchFee, berth, harbourById, harbourLand, SELL_SHARE, BERTH_FEES, SKIPPER_DAY, weekFee, voyageMins } from './data/boats.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const mins = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const needsText = (id) => BOATS[id].build.needs.map(([it, n]) => `${n} ${ITEMS[it].name}`).join(', ');
-const spec = (B) => `${B.len} m long · up to ${Math.round(B.full * 3.6)} km/h${B.shore ? ' · stays near the coast' : ' · crosses open sea'} · level ${B.level}`;
+const spec = (B) => `${B.len} m long · up to ${Math.round(B.sea * 3.6)} km/h at sea${B.shore ? ' · stays near the coast' : ' · crosses open sea'} · level ${B.level}`;
 // how far the boat you left out lies from this harbour's berth for it, in kilometres
 const away = (h, out) => { const b = berth(h, out.id); return Math.hypot(out.x - b.x, out.z - b.z) / 1000; };
 const until = (ms) => { const d = Math.floor(ms / 86400000); return d ? `${d} day${d > 1 ? 's' : ''} ${Math.floor((ms % 86400000) / 3600000)} h` : mins(ms); };
@@ -20,10 +20,10 @@ const launchButtons = (ids) => (ids.length ? `<p class="sys-top">Your boats asho
 // At sea with a skipper: where to? (`d.harbour`: the harbour you are at, if any)
 function skipperBody(game, out, voyage) {
   const here = out ? HARBOURS.map((h) => ({ h, km: Math.hypot(h.x - out.x, h.z - out.z) / 1000 })).sort((a, b) => a.km - b.km) : [];
-  const B = out && BOATS[out.id];
-  const eta = (km) => { const m = Math.round(km * 1000 * 1.25 / B.full / 60); return m >= 60 ? `about ${Math.floor(m / 60)} h ${m % 60} min` : `about ${Math.max(1, m)} min`; };
-  return `<p class="sys-hint">Pick a harbour and your skipper sails you there, to your own berth if you have one in its marina. Move or steer at any time to take the helm yourself. He is hired for ${until(game.skipper() - Date.now())} more.</p>
-    ${voyage ? `<p class="sys-top">${voyage.plotting ? 'Plotting a course' : 'Sailing'} for <b>${esc(voyage.to.name)}</b>.</p><div class="land-actions"><button type="button" class="sys-button ghost" data-harbour="helm">Take the helm yourself</button></div>` : ''}
+  const eta = (km) => { const m = Math.round(voyageMins(out.id, km)); return m >= 60 ? `about ${Math.floor(m / 60)} h ${m % 60} min` : `about ${Math.max(1, m)} min`; };
+  return `<p class="sys-hint">Pick a harbour and your skipper sails you there, to your own berth if you have one in its marina. Walk about the deck while he sails, or take the helm yourself. He is hired for ${until(game.skipper() - Date.now())} more.</p>
+    ${voyage ? `<p class="sys-top">${voyage.plotting ? 'Plotting a course' : 'Sailing'} for <b>${esc(voyage.to.name)}</b>.</p>` : ''}
+    <div class="land-actions"><button type="button" class="sys-button ghost" data-harbour="helm">Take the helm yourself</button></div>
     <div class="land-actions">${here.filter((q) => q.km > 0.4).map((q) => `<button type="button" class="sys-button" data-harbour="sail:${q.h.id}">${esc(q.h.name)} <span>·</span> ${esc(harbourLand(q.h))} <span>·</span> ${q.km.toFixed(0)} km, ${eta(q.km)}</button>`).join('')}</div>
     <div class="land-actions"><button type="button" class="sys-button ghost" data-harbour="stepoff">Step off the boat</button></div>`;
 }
@@ -45,7 +45,7 @@ function berthsBody(game, h) {
     <p class="sys-hint">A boat with a berth here lies tied up in the marina whenever you are not out in her: walk up to her and press Use to step aboard. Sail her back in beside her berth and step off, and she is tied up again.</p>
     ${rows || '<p class="sys-hint">Buy a boat from the Shipwright first.</p>'}
     <p class="sys-top">A skipper ${sk ? `<span>·</span> hired for ${until(sk - now)} more` : ''}</p>
-    <p class="sys-hint">He sails your boat for you: at the helm, press Use, pick a harbour, and he takes you there.</p>
+    <p class="sys-hint">He sails your boat for you: walk up to the helm, press Use, pick a harbour, and he takes you there while you walk about the deck.</p>
     <div class="land-actions"><button type="button" class="sys-button ghost" data-harbour="skipper-day">Hire him for a day · ${money(SKIPPER_DAY)}</button>
       <button type="button" class="sys-button ghost" data-harbour="skipper-week">For a week · ${money(weekFee(SKIPPER_DAY))}</button></div>`;
 }
@@ -139,10 +139,10 @@ export function harbourAct(v, game, world, d) {
   }
   if (act.startsWith('skipper-')) {
     const r = game.skipperHire(act === 'skipper-week' ? 7 : 1);
-    return r === 'ok' ? ok('Your skipper comes aboard whenever you sail. At the helm, press Use (F) to tell him where to go') : no(r);
+    return r === 'ok' ? ok('Your skipper comes aboard whenever you sail. Walk up to the helm and press Use (F) to tell him where to go') : no(r);
   }
-  if (act === 'sail') { const to = harbourById(id), r = world.sailTo(id); return r === 'ok' ? { ...ok(`Course set for ${to.name}. Sit back: he has the helm`), close: true } : no(r); }
-  if (act === 'helm') { world.takeHelm(); return ok('The helm is yours'); }
+  if (act === 'sail') { const to = harbourById(id), r = world.sailTo(id); return r === 'ok' ? { ...ok(`Course set for ${to.name}. He has the helm: walk about the deck as you like`), close: true } : no(r); }
+  if (act === 'helm') { world.takeHelm(); return { ...ok('The helm is yours'), close: true }; }
   if (act === 'stepoff') { world.stepOffBoat(); return { ...ok(''), close: true }; }
   if (act === 'hire') {
     const until = game.boatHire(id);

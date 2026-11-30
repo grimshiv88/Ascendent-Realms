@@ -15,20 +15,30 @@ import { REGIONS, toWorld, sample, addFixedFlats, addSafeZone, PLOT } from './wo
 
 // Sizes in metres, speeds in metres per second (you run 8 on foot, a horse gallops 15).
 // `cruise` is its speed with the sail half set (or rowing steadily), `full` with every sail set
-// (hold Run). `draft` is how deep the hull sits: it runs aground in water shallower than that.
+// (hold Run), near land. `sea`: her speed under full sail out on the open sea, more than about 600 m
+// from land, where she can fly along (she shortens sail again as she comes in to a coast). `draft` is how deep the hull sits: it runs aground in water shallower than that.
 // `shore`: a Rowboat is swamped by the swell further than this from land.
 // `build`: what the Shipwright needs from you to build it yourself, his fee, and the minutes it takes.
 export const BOATS = {
-  rowboat: { name: 'Rowboat', icon: '🛶', len: 4.6, beam: 1.5, draft: 0.22, cruise: 3.2, full: 5, turn: 1.3, price: 250, level: 1, hire: 12, shore: 1500,
+  rowboat: { name: 'Rowboat', icon: '🛶', len: 4.6, beam: 1.5, draft: 0.22, cruise: 4, full: 7, sea: 12, turn: 1.3, price: 250, level: 1, hire: 12, shore: 1500,
     build: { needs: [['log', 15]], fee: 60, mins: 2 }, text: 'A small open boat with two oars. For rivers, lakes and the coast: the swell of the open sea would swamp it.' },
-  sailboat: { name: 'Sailboat', icon: '⛵', len: 8.6, beam: 2.8, draft: 0.55, cruise: 6.5, full: 11, turn: 0.8, price: 2200, level: 10, hire: 90,
+  sailboat: { name: 'Sailboat', icon: '⛵', len: 8.6, beam: 2.8, draft: 0.55, cruise: 9, full: 16, sea: 200, turn: 0.8, price: 2200, level: 10, hire: 90,
     build: { needs: [['log', 60], ['sailcloth', 2], ['steel_ingot', 2]], fee: 600, mins: 10 }, text: 'One mast, one sail and a tiller. The smallest boat that can cross the sea to another continent.' },
-  cog: { name: 'Merchant Cog', icon: '🚢', len: 19, beam: 6, draft: 1.3, cruise: 9, full: 15, turn: 0.42, price: 14000, level: 30, hire: 500,
+  cog: { name: 'Merchant Cog', icon: '🚢', len: 19, beam: 6, draft: 1.3, cruise: 11, full: 20, sea: 280, turn: 0.42, price: 14000, level: 30, hire: 500,
     build: { needs: [['log', 300], ['sailcloth', 8], ['steel_ingot', 12]], fee: 4000, mins: 30 }, text: 'A broad trading ship with a great square sail and castles fore and aft. As fast as a galloping horse with the wind behind it.' },
-  galleon: { name: 'Great Galleon', icon: '⛴️', len: 36, beam: 9, draft: 2.4, cruise: 12, full: 20, turn: 0.26, price: 70000, level: 60, hire: 2000,
+  galleon: { name: 'Great Galleon', icon: '⛴️', len: 36, beam: 9, draft: 2.4, cruise: 13, full: 24, sea: 380, turn: 0.26, price: 70000, level: 60, hire: 2000,
     build: { needs: [['log', 900], ['sailcloth', 24], ['steel_ingot', 40]], fee: 20000, mins: 120 }, text: 'Three masts and a high stern: the greatest ship on the sea, and the fastest. It needs deep water.' },
 };
 export const BOAT_IDS = Object.keys(BOATS);
+// How fast she may go `open` metres from the nearest land: her harbour speeds near a coast, rising to
+// her sea speed from 60 m out to 600 m out. (k: how far she is into the open sea, 0…1)
+export const seaShare = (open) => { const k = Math.min(1, Math.max(0, (open - 60) / 540)); return k * k * (3 - 2 * k); };
+// About how long a voyage of `km` (in a straight line) takes her, in minutes: the way by sea is about
+// a quarter longer, and the first and last few kilometres are sailed slowly
+export function voyageMins(id, km) {
+  const B = BOATS[id], m = km * 1000 * 1.25, slow = Math.min(m, 3000);
+  return (slow / B.full + (m - slow) / B.sea) / 60;
+}
 export const boatItem = (id) => `boat_${id}`;           // the item that makes it yours
 export const BUILDER_FEE = 0.7;                         // a Builder pays this share of the Shipwright's fee
 export const SELL_SHARE = 0.5;                          // the Shipwright buys a boat back for half
