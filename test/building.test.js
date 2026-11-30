@@ -116,14 +116,30 @@ test('a ready building: pick the design, then its material, then its size; the p
   }
 });
 
-test('a barn you build is a resting place for pets; hand-placed pieces never count as one', () => {
+test('barns, stables and dragon roosts are resting places for the right pets; hand-placed pieces never count', () => {
+  const P = require('../public/js/data/pets.mjs');
+  // the resting places on plot 0,0 once the build is done
+  const rests = (r) => B.restsOn(B.restPlaces([...r.byPlot].map(([k, pieces]) => ({ ix: +k.split(',')[0], iz: +k.split(',')[1], pieces }))), 0, 0);
   const plots = land(3);
-  const r = B.applyBuild(plots, { building: { type: 'barn', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL);
-  assert.ok(!r.error, r.error);
-  const withBarn = [...r.byPlot.values()].map((pieces) => ({ pieces }));
-  assert.ok(withBarn.some((p) => B.restPlaceOn(p) === 'Barn'));
-  const house = B.applyBuild(plots, { building: { type: 'house', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL);
-  assert.ok([...house.byPlot.values()].every((pieces) => B.restPlaceOn({ pieces }) === null));
-  const faked = B.applyBuild(plots, { add: [{ t: 'foundation', x: 1, z: 1, l: 0, b: 'barn' }] }, 'warrior', 0, ALL);
-  assert.ok([...faked.byPlot.values()].every((pieces) => B.restPlaceOn({ pieces }) === null));
+  for (const type of ['barn', 'stable', 'kennel', 'dragon_roost']) {
+    for (let s = 0; s < B.BUILDINGS[type].sizes.length; s++) {
+      const r = B.applyBuild(plots, { building: { type, x: 1, z: 1, r: s % 4, s, how: 'self' } }, 'warrior', 0, ALL);
+      assert.ok(!r.error, `${type} ${s}: ${r.error}`);
+    }
+  }
+  const roost = rests(B.applyBuild(plots, { building: { type: 'dragon_roost', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL));
+  assert.strictEqual(roost.beast.name, 'Dragon Roost');
+  assert.ok(!roost.steed);
+  // (the medium roost is 6 x 5 cells from cell 1,1: its middle is at cell 4, 3.5)
+  assert.deepStrictEqual([roost.beast.x, roost.beast.z], [4 * B.CELL, 3.5 * B.CELL]);
+  const stable = rests(B.applyBuild(plots, { building: { type: 'stable', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL));
+  const place = { x: 0, z: 0, rests: { ...roost, ...stable }, isle: null };
+  assert.strictEqual(P.petPlace(place, 'tamed_fire_dragon').label, 'Dragon Roost');
+  assert.strictEqual(P.petPlace(place, 'riding_horse').label, 'Stable');
+  assert.strictEqual(P.petPlace({ x: 0, z: 0, rests: stable, isle: 'Driftwood Islet' }, 'tamed_peak_wyvern').label, 'Driftwood Islet');
+  assert.strictEqual(P.petPlace({ x: 0, z: 0, rests: {}, isle: null }, 'riding_horse').to, 'your property');
+  const house = rests(B.applyBuild(plots, { building: { type: 'house', x: 1, z: 1, r: 0, how: 'self' } }, 'warrior', 0, ALL));
+  assert.deepStrictEqual(house, {});
+  const faked = B.applyBuild(plots, { add: [{ t: 'foundation', x: 1, z: 1, l: 0, b: 'dragon_roost' }] }, 'warrior', 0, ALL);
+  assert.deepStrictEqual(rests(faked), {});
 });
