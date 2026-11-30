@@ -440,6 +440,22 @@ export const RANKS = [
   { name: 'Basic', color: '#8a8a80' }, { name: 'Common', color: '#b9b9b9' }, { name: 'Uncommon', color: '#62c462' }, { name: 'Rare', color: '#4a9cff' },
   { name: 'Epic', color: '#b562ff' }, { name: 'Legendary', color: '#ffae2e' }, { name: 'Mythic', color: '#ff5050' },
 ];
+// The level a weapon needs before you may buy it or take it up, by its rank: each rank has a band of
+// levels and a dearer weapon of that rank sits higher in its band (Basic weapons are all level 1,
+// so everyone starts with one they can hold). Legendary weapons need level 150
+// to 300; Mythic ones 500. An evolved weapon needs at least what its new rank needs. Artifacts keep
+// their own level (data/artifacts.mjs), which is checked before they will go with you at all.
+export const WEAPON_LEVELS = [[1, 1], [2, 8], [8, 18], [20, 45], [50, 100], [150, 300], [500, 500]];
+const WEAPON_PRICES = WEAPON_LEVELS.map((_, r) => {
+  const ps = Object.values(ITEMS).filter((it) => it.kind === 'weapon' && !it.artifact && (it.rank || 0) === r).map((it) => Math.log(Math.max(1, it.price)));
+  return ps.length ? [Math.min(...ps), Math.max(...ps)] : [0, 0];
+});
+export function weaponLevel(it, plus = 0) {
+  if (it?.kind !== 'weapon' || it.artifact) return 1;
+  const r = it.rank || 0, [lo, hi] = WEAPON_LEVELS[r], [pa, pb] = WEAPON_PRICES[r];
+  const own = Math.round(lo + (hi - lo) * (pb > pa ? (Math.log(Math.max(1, it.price)) - pa) / (pb - pa) : 0));
+  return Math.max(own, WEAPON_LEVELS[rankOf(it, plus)][0]);
+}
 const STAGE_NAMES = ['', 'Honed', 'Awakened', 'Ascended'];
 export const evolveStage = (plus = 0) => (plus >= 9 ? 3 : plus >= 6 ? 2 : plus >= 3 ? 1 : 0);
 export const rankOf = (it, plus = 0) => Math.min(RANKS.length - 1, (it.rank || 0) + (it.kind === 'weapon' ? evolveStage(plus) : 0));
@@ -480,8 +496,9 @@ export function mergeCost(it, plus = 0) {
   return { coins, needs: part ? [[part, Math.ceil((plus + 1) / 2) + r]] : [] };
 }
 
-// What the shop sells, and the level at which each item unlocks
-export const SHOP = [
+// What the shop sells, and the level at which each item unlocks (a weapon: the level it needs, see weaponLevel)
+const withWeaponLevels = (list) => list.map(([id, lvl]) => [id, ITEMS[id].kind === 'weapon' ? weaponLevel(ITEMS[id]) : lvl]);
+export const SHOP = withWeaponLevels([
   // potions and food
   ['water_flask', 1], ['bread', 1], ['herbal_tea', 1], ['herb', 1], ['honey_cake', 3], ['roast_meat', 4], ['stew', 12], ['torch', 1], ['tent', 1], ['hunting_knife', 1], ['firewood', 1], ['clay', 1], ['sand', 1], ['shovel', 1], ['sp_potion', 2], ['calm_draught', 2], ['poison_potion', 3], ['potion', 5], ['sp_booster', 5],
   ['dragon_bridle', 200], ['phoenix_feather', 10], ['swift_potion', 5], ['strength_potion', 6], ['stone_potion', 6], ['fire_oil', 8], ['frost_oil', 8], ['big_potion', 20],
@@ -500,17 +517,17 @@ export const SHOP = [
   ['bag_pouch', 1], ['bag_pack', 1],
   // storage chests to set down on your own land (data/chests.mjs)
   ['wood_chest', 1], ['iron_chest', 5], ['strongbox', 15],
-];
+]);
 
 // The Dark Market: the monster players' shop (food and potions as in the Shop, all halal; the gear is monster gear)
-export const MONSTER_SHOP = [
+export const MONSTER_SHOP = withWeaponLevels([
   ...SHOP.filter(([id]) => !['weapon', 'armour'].includes(ITEMS[id].kind)),
   ['bone_club', 1], ['fang_knife', 1], ['sinew_bow', 1], ['horn_warbow', 12], ['claw_hatchet', 3], ['shaman_totem', 3], ['tusk_spear', 6], ['crude_cleaver', 5], ['skull_maul', 8],
   ['serrated_fang', 12], ['troll_cleaver', 15], ['wyrm_glaive', 16], ['spirit_totem', 20], ['warlord_fang', 20],
   ['hide_cap', 1], ['hide_wrap', 1], ['foot_wraps', 1], ['fur_leggings', 2], ['bone_shield', 2], ['scale_harness', 3], ['bone_mask', 6], ['shaman_mantle', 5],
   ['claw_boots', 6], ['scale_mail', 8], ['chitin_greaves', 8], ['tortoise_shield', 8], ['horned_helm', 15], ['drake_plate', 15], ['drake_greaves', 15],
   ['drake_boots', 15], ['bulwark_shell', 18], ['warlord_crown', 25], ['warlord_harness', 25],
-];
+]);
 // the shop a character buys from: monster players get the Dark Market
 export const shopFor = (c) => (c?.side === 'monster' ? MONSTER_SHOP : SHOP);
 
@@ -519,21 +536,54 @@ export const BAG_SLOTS = 30, BAG_MAX = 60;
 // a character's bag size: the 30 slots plus every bag upgrade bought (see bagExtra)
 export const bagSlotsOf = (c) => BAG_SLOTS + Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, Number(c?.bagExtra) || 0));
 
-// The Shop's stock changes every hour, the same for everyone. Common things (food, potions, tools,
-// Basic and Common gear) are always there; Uncommon and better gear is in stock 3 hours in 5, and
-// the Traveller's Pack 1 hour in 10.
-export const STOCK_MS = 3600 * 1000;
-const RARE_STOCK = 0.6, PACK_STOCK = 0.1;
-const stockRoll = (id, period) => {
+// The Shop's stock changes every 30 minutes, and each player's is their own: rolled from their name,
+// so two players never see quite the same shelves. Everyday things (food, potions, tools, feed) are
+// always there. Gear is picked for your level: pieces near your level are in stock 2 times in 3,
+// older ones below it only 1 in 5, and a few pieces a little above your level show (locked) so you
+// can see what is coming. At least two weapons you can use are always on the shelf. The Traveller's
+// Pack turns up 1 time in 10.
+export const STOCK_MS = 30 * 60 * 1000;
+const NEAR_STOCK = 0.65, OLD_STOCK = 0.2, AHEAD_STOCK = 0.3, AHEAD_LEVELS = 15, PACK_STOCK = 0.1, MIN_WEAPONS = 2;
+const hashOf = (text) => {
   let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  h = Math.imul(h ^ period, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+const stockRoll = (id, period, seed = 0) => {
+  let h = Math.imul(hashOf(id) ^ seed, 2654435761) ^ period;
+  h = Math.imul(h, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
-export const alwaysStocked = (id) => id !== 'bag_pack' && (!isGear(ITEMS[id]) || (ITEMS[id].rank || 0) <= 1);
-export function inStock(id, now = Date.now()) {
+// whose stock: { seed, level } (no one: the old shared roll, as the markets' tests use)
+export const stockOf = (c) => ({ seed: hashOf(String(c?.name || '')), level: c?.level || 1 });
+export const alwaysStocked = (id) => id !== 'bag_pack' && !isGear(ITEMS[id]);
+// how likely a piece is on the shelf for a player of `level` when it unlocks at `need`
+const near = (need, level) => level - need <= Math.max(5, Math.round(level * 0.3));
+const stockChance = (id, need, level) => {
+  if (id === 'bag_pack') return PACK_STOCK;
+  if (need > level) return need - level <= AHEAD_LEVELS ? AHEAD_STOCK : 0;
+  return near(need, level) ? NEAR_STOCK : OLD_STOCK;
+};
+const SHOP_NEED = new Map([...MONSTER_SHOP, ...SHOP]);
+const shopNeed = (id) => SHOP_NEED.get(id) ?? 1;
+export function inStock(id, now = Date.now(), who = null) {
   if (alwaysStocked(id)) return true;
-  return stockRoll(id, Math.floor(now / STOCK_MS)) < (id === 'bag_pack' ? PACK_STOCK : RARE_STOCK);
+  const level = who?.level ?? shopNeed(id);
+  return stockRoll(id, Math.floor(now / STOCK_MS), who?.seed || 0) < stockChance(id, shopNeed(id), level);
+}
+// A player's Shop just now: [id, level it unlocks] for everything on their shelves, the locked
+// pieces a little above their level included (see stockChance)
+export function shopStock(c, now = Date.now()) {
+  const who = stockOf(c), list = shopFor(c);
+  const out = list.filter(([id, lvl]) => (lvl <= who.level || isGear(ITEMS[id])) && inStock(id, now, who));
+  // never a shelf without good weapons you can use: the best ones up to your level fill the gap
+  const usable = out.filter(([id, lvl]) => ITEMS[id].kind === 'weapon' && lvl <= who.level && near(lvl, who.level)).length;
+  if (usable < MIN_WEAPONS) {
+    const more = list.filter(([id, lvl]) => ITEMS[id].kind === 'weapon' && lvl <= who.level && !out.some(([o]) => o === id))
+      .sort((a, b) => b[1] - a[1]).slice(0, MIN_WEAPONS - usable);
+    out.push(...more);
+  }
+  return out;
 }
 // minutes until the stock changes
 export const restockIn = (now = Date.now()) => Math.ceil((STOCK_MS - (now % STOCK_MS)) / 60000);
@@ -698,13 +748,16 @@ Object.assign(MARKETS, {
 // what a market charges for an item, and pays for one. `land`: the land it stands in (a market by a
 // waystone knows its own; the city's shops and stalls are told), as goods cost less where they come from
 export const marketPrice = (marketId, id, land = marketLand(marketId)) => Math.round(ITEMS[id].price * (MARKETS[marketId]?.bot ? BOT_MARKUP : 1) * buyFactor(id, land));
-// What a market sells to a character of `level` (its gear changes with the Shop's hourly stock).
+// What a market sells to a character of `level` (its gear changes with the Shop's stock, every 30
+// minutes, and is their own when `who` says whose: see stockOf). Its specialities unlock 5 levels
+// early, but never a weapon: no one buys a weapon below the level it needs (weaponLevel).
 // Goods found only in other lands are never stocked (see goods.mjs): players must bring them.
-export function marketStock(marketId, level, land = marketLand(marketId)) {
+const earlyLevel = (id, lvl) => (ITEMS[id].kind === 'weapon' ? lvl : Math.max(1, lvl - 5));
+export function marketStock(marketId, level, land = marketLand(marketId), who = null) {
   const m = MARKETS[marketId];
   if (!m) return [];
-  if (m.items) return m.items.filter((id) => ITEMS[id] && level >= (SHOP.find(([sid]) => sid === id)?.[1] ?? 1) - 5 && stocked(id, land));
-  const out = SHOP.filter(([id, lvl]) => m.kinds.includes(ITEMS[id].kind) && (!m.only || m.only({ ...ITEMS[id], id })) && level >= Math.max(1, lvl - 5) && inStock(id)).map(([id]) => id);
+  if (m.items) return m.items.filter((id) => ITEMS[id] && level >= earlyLevel(id, SHOP.find(([sid]) => sid === id)?.[1] ?? 1) && stocked(id, land));
+  const out = SHOP.filter(([id, lvl]) => m.kinds.includes(ITEMS[id].kind) && (!m.only || m.only({ ...ITEMS[id], id })) && level >= earlyLevel(id, lvl) && inStock(id, Date.now(), who && { ...who, level })).map(([id]) => id);
   for (const id of m.extra) if (ITEMS[id] && !out.includes(id) && stocked(id, land)) out.push(id);
   return out;
 }
@@ -717,10 +770,11 @@ export const RECIPES = [
 ];
 
 // The weapon each class starts with in the bag
+// (all Basic, so a level 1 character can hold it: see weaponLevel)
 export const STARTER_ITEMS = {
-  swordsman: [['rusty_sword', 1]], assassin: [['iron_dagger', 1]], tank: [['wooden_club', 1]], mage: [['oak_staff', 1]],
-  healer: [['oak_staff', 1]], blacksmith: [['hand_axe', 1]], builder: [['hand_axe', 1]], farmer: [['hand_axe', 1]],
-  businessman: [['wooden_club', 1]], potion_maker: [['oak_staff', 1], ['herb', 5]],
+  swordsman: [['rusty_sword', 1]], assassin: [['crude_dagger', 1]], tank: [['wooden_club', 1]], mage: [['willow_staff', 1]],
+  healer: [['willow_staff', 1]], blacksmith: [['copper_hatchet', 1]], builder: [['copper_hatchet', 1]], farmer: [['copper_hatchet', 1]],
+  businessman: [['wooden_club', 1]], potion_maker: [['willow_staff', 1], ['herb', 5]],
 };
 
 // Brewing: only the Potion Maker class brews. Each potion needs herbs and a few coins (far less
