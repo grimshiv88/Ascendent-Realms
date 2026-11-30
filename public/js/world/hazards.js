@@ -7,6 +7,7 @@
 // clock). A bolt aimed at one player and a rockslide are passed on to the players near them, so
 // they see it and must get clear of it too.
 import * as THREE from 'three';
+import { setLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { riverDistance } from '../data/world-layout.mjs';
 import { KINDS, RAIN_OUT, CHILL, LIGHTNING, WINDFALL, ROCKSLIDE, FLOOD, QUICKSAND, TWISTER, paceIn, strikesIn, twistersNear, quicksandNear, weatherAt } from '../data/weather.mjs';
 import { BREAKABLE } from './scenery.js';
@@ -225,7 +226,7 @@ export function createHazards({ scene, fx, sound, colliders, land, felling, wild
 
   // ---------- quicksand ----------
   const PATCHES = 24;
-  const sandMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), PATCHES);
+  const sandMesh = new THREE.InstancedMesh(flatDisc(1, 20, 0.25), setLayer(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }), 2), PATCHES);
   sandMesh.count = 0;
   sandMesh.frustumCulled = false;
   sandMesh.receiveShadow = true;
@@ -265,7 +266,7 @@ export function createHazards({ scene, fx, sound, colliders, land, felling, wild
 
   // ---------- floods ----------
   const floodMat = new THREE.MeshStandardMaterial({ color: '#6a583a', roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0, depthWrite: false });
-  const flood = new THREE.Mesh(new THREE.PlaneGeometry(360, 360).rotateX(-Math.PI / 2), floodMat);
+  const flood = new THREE.Mesh(flatPlane(360, 360, 8), floodMat); // (in squares: one huge quad drew its depth unevenly)
   flood.visible = false;
   flood.renderOrder = 2;
   scene.add(flood);

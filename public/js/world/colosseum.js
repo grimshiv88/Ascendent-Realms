@@ -4,6 +4,7 @@
 // climb the outside of the great wall to the top row. Townsfolk sit in the stands and cheer.
 // Everything is built in the Colosseum's own turn: angle 0 faces the middle of the city.
 import * as THREE from 'three';
+import { onLayer, flatPlane, flatDisc } from './depthlayer.js';
 import {
   FLOOR_R, PODIUM_R, ROWS, ROW_D, ROW0_Y, ROW_RISE, TOP_Y, WALL_R0, WALL_R1, WALL_H, GATE_HALF, GATE_H, GATES,
   RAMP_R0, RAMP_R1, RAMP_A0, RAMP_A1, LANDING_A1,
@@ -83,13 +84,13 @@ export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid
   const put = (r, a, rad, height, y0 = 0) => { const w = world(r, a); solid.push({ x: w.x, z: w.z, r: rad, kind: 'wall', height, y: footY + y0 }); };
 
   // ---------- the sand floor and the wall round it ----------
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_R + 0.3, 64), sand);
-  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.05; floor.receiveShadow = true;
+  const floor = new THREE.Mesh(flatDisc(FLOOR_R + 0.3, 64), onLayer(sand, 1));
+  floor.position.y = 0.05; floor.receiveShadow = true;
   col.add(floor);
   // sand all the way out under the gates' tunnels too
   for (const ga of GATES) {
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(GATE_HALF * 2, WALL_R1 + 2 - FLOOR_R), sand);
-    lane.rotation.x = -Math.PI / 2; lane.rotation.z = ga;
+    const lane = new THREE.Mesh(flatPlane(GATE_HALF * 2, WALL_R1 + 2 - FLOOR_R), onLayer(sand, 2));
+    lane.rotation.y = ga;
     const mid = (FLOOR_R + WALL_R1 + 2) / 2;
     lane.position.set(Math.sin(ga) * mid, 0.056, Math.cos(ga) * mid); // a hair over the floor where they overlap lane.receiveShadow = true;
     col.add(lane);

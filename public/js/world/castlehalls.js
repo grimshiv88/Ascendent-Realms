@@ -4,6 +4,7 @@
 // wing, the Inner Court where the royal family trains, the Throne Hall, and up on the third floor
 // the Crown Room. Everything still is joined into a few meshes afterwards (see interiors.js).
 import * as THREE from 'three';
+import { onLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { ITEMS } from '../data/items.mjs';
 import { CASTLE_ROOMS } from '../data/interiors.mjs';
 import * as P from '../data/castleplan.mjs';
@@ -92,10 +93,9 @@ export function buildCastleHalls(k) {
   // ---------- small pieces ----------
   // a flat floor (tiles `tile` metres across, if it is the marble)
   function flat(x0, x1, z0, z1, y, m) {
-    const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+    const geo = flatPlane(x1 - x0, z1 - z0);
     if (m === marble) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * (x1 - x0)) / 3, (uv.getY(i) * (z1 - z0)) / 3); }
-    const f = new THREE.Mesh(geo, m);
-    f.rotation.x = -Math.PI / 2;
+    const f = new THREE.Mesh(geo, onLayer(m, 1)); // (over the hall's stone floor: depthlayer.js)
     f.position.set((x0 + x1) / 2, y + 0.012, (z0 + z1) / 2);
     add(f);
   }
@@ -176,7 +176,7 @@ export function buildCastleHalls(k) {
     lamp(x + Math.sin(ry) * 1.2, y + 1, z + Math.cos(ry) * 1.2, 12, 10, true);
     block(x - Math.cos(ry) * 0.8, z + Math.sin(ry) * 0.8, 0.7, y, 2); block(x + Math.cos(ry) * 0.8, z - Math.sin(ry) * 0.8, 0.7, y, 2);
   }
-  const rug = (x, y, z, w, d, m = red) => { box(w + 0.3, 0.02, d + 0.3, gold, x, y, z); box(w, 0.035, d, m, x, y, z); };
+  const rug = (x, y, z, w, d, m = red) => { box(w + 0.3, 0.02, d + 0.3, onLayer(gold, 2), x, y, z); box(w, 0.035, d, onLayer(m, 3), x, y, z); }; // (over the floor, layer 1)
   // the castle's people (built when you can see where they stand)
   const GUARD = { weapon: ITEMS.iron_spear, head: ITEMS.knight_helm, body: ITEMS.knight_plate };
   const KNIGHT = { weapon: ITEMS.knight_blade, body: ITEMS.knight_plate };
@@ -339,7 +339,7 @@ export function buildCastleHalls(k) {
       box(0.6, 0.45, 3, white, s * 15.2, 0, mid - 6); block(s * 15.2, mid - 6.8, 0.45, 0, 0.6); block(s * 15.2, mid - 5.2, 0.45, 0, 0.6);
       for (const dz of [-0.7, 0.7]) k.seats.push({ x: OX + s * 15.2, z: OZ + mid - 6 + dz, y: 0, heading: -s * Math.PI / 2 });
     }
-    const ring = new THREE.Mesh(new THREE.CircleGeometry(6, 40), sand); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.03, mid); add(ring);
+    const ring = new THREE.Mesh(flatDisc(6, 40), onLayer(sand, 2)); ring.position.set(0, 0.03, mid); add(ring);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(6, 0.1, 6, 40), white); rim.rotation.x = Math.PI / 2; rim.position.set(0, 0.06, mid); add(rim);
     plaque('Royal Training Ring', 0, 5.2, C.z0 + 0.2, 0, 4.6);
     chandelier(0, 11.5, mid, 2.4, 90, 50);
@@ -395,7 +395,7 @@ export function buildCastleHalls(k) {
     servants(r, y, cx, cz) { table(cx - 2.5, cz, y, 0.9, 4); for (const dx of [2.2, 4.4]) bed(cx + dx, y, r.z0 + 2.1, navy); hearth(cx - 3, y, r.z0 + 0.5, 0); },
     training(r, y) {
       const R = P.TRAIN_RING;
-      const ring = new THREE.Mesh(new THREE.CircleGeometry(R.r, 36), sand); ring.rotation.x = -Math.PI / 2; ring.position.set(R.x, y + 0.03, R.z); add(ring);
+      const ring = new THREE.Mesh(flatDisc(R.r, 36), onLayer(sand, 2)); ring.position.set(R.x, y + 0.03, R.z); add(ring);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(R.r, 0.09, 6, 36), red); rim.rotation.x = Math.PI / 2; rim.position.set(R.x, y + 0.06, R.z); add(rim);
       for (const dx of [-10.5, -8.6]) dummy(r.x0 + 13.33 + dx + 0.6, y, r.z1 - 1.4);
       weaponRack(r.x0 + 4, y, r.z1 - 0.4, Math.PI); weaponRack(r.x0 + 0.4, y, (r.z0 + r.z1) / 2, Math.PI / 2);
