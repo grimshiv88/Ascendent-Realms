@@ -1,5 +1,6 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
+import { aAn } from './data/words.mjs';
 import { STOCK_ITEMS, PER_PLOT } from './data/livestock.mjs';
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
@@ -408,7 +409,7 @@ function mergeBook(game, a) {
   const line = (x, y, r) => `<li${have.has(x) && have.has(y) ? ' class="have"' : ''}>${ITEMS[x].icon} ${esc(ITEMS[x].name)} + ${ITEMS[y].icon} ${esc(ITEMS[y].name)} → <b>${esc(ITEMS[r.makes].name)}</b>${r.kind === 'new' ? ' <em class="forged-tag">new</em>' : r.kind === 'same' ? ' +1' : ' +1'}</li>`;
   if (a) {
     const list = mergesWith(a.id).map((r) => line(a.id, r.with, r)).join('');
-    return `<details class="merge-book" open><summary>What a ${esc(ITEMS[a.id].name)} merges with <small>(${ladderName(subOf(ITEMS[a.id])).sub})</small></summary><ul>${list}</ul></details>`;
+    return `<details class="merge-book" open><summary>What ${esc(aAn(ITEMS[a.id].name))} merges with <small>(${ladderName(subOf(ITEMS[a.id])).sub})</small></summary><ul>${list}</ul></details>`;
   }
   const byLadder = Object.entries(LADDERS).map(([sub, ids]) => {
     const rows = [];

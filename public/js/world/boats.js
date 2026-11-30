@@ -8,6 +8,7 @@
 //   - She rides on the swell, heels in a turn, leaves a wake, and goes aground where the water is
 //     shallower than her hull is deep.
 //   - Open again (or Get on / off) puts you ashore, onto a pier, or over the side to swim.
+import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { BOATS, HIRE_MS, seaAt, windShare, boatItem, cleanBoatOut } from '../data/boats.mjs';
 import { WORLD_BOUNDS } from '../data/world-layout.mjs';
@@ -637,7 +638,7 @@ export function createSailing({ scene, game, say, getPos, standAt, pierAt, canBo
     let stop = null;
     if (sea.depth < B.draft + 0.05 || midDepth < B.draft + 0.05) stop = `The ${B.name} touches bottom: the water here is too shallow for her (she needs ${B.draft < 1 ? `${Math.round(B.draft * 100)} cm` : `${B.draft} m`}). Back her off`;
     else if (pierAt(nx + s * lead, nz + c * lead, B.beam * 0.3)) stop = 'She comes up against the pier';
-    else if (B.shore && sea.open > B.shore && sea.open > seaAt(boat.x + s * lead, boat.z + c * lead, sea2).open) stop = `The swell out here would swamp a ${B.name}. Keep within ${B.shore / 1000} km of the shore, or take a bigger boat`;
+    else if (B.shore && sea.open > B.shore && sea.open > seaAt(boat.x + s * lead, boat.z + c * lead, sea2).open) stop = `The swell out here would swamp ${aAn(B.name)}. Keep within ${B.shore / 1000} km of the shore, or take a bigger boat`;
     if (stop) { if (Math.abs(boat.v) > 0.3 || Math.abs(fz) > 0.05) tell(stop, 'note', 6); boat.v = 0; nx = boat.x; nz = boat.z; }
     boat.x = THREE.MathUtils.clamp(nx, WORLD_BOUNDS.minX + 60, WORLD_BOUNDS.maxX - 60);
     boat.z = THREE.MathUtils.clamp(nz, WORLD_BOUNDS.minZ + 60, WORLD_BOUNDS.maxZ - 60);

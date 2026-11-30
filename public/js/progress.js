@@ -2,7 +2,8 @@
 // Every change is saved to the server a moment later.
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
-import { startFound } from './data/discovery.mjs';
+import { startFound, surveyTime, mayChart } from './data/discovery.mjs';
+import { wildLand } from './data/world-layout.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
@@ -15,7 +16,7 @@ import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
-import { deathOutcome, applyRise } from './data/life.mjs';
+import { deathOutcome, applyRise, setDeathWaitForAll } from './data/life.mjs';
 import { PERKS, SOCIAL_SKILL } from './data/standing.mjs';
 import { HIDDEN_CLASSES, perkOf, bumpTally, GIANT_GAP, BRINK_SHARE } from './data/hiddenclasses.mjs';
 import { DISCOVERIES, knownOf, discoverCheck } from './data/discoveries.mjs';
@@ -123,6 +124,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
   function settle(first) {
     // the admins' health and healing numbers, sent with the character (see TUNING)
     if (c.tuning) { setTuning(c.tuning); delete c.tuning; }
+    // the death wait switched off for everyone by an admin (data/life.mjs)
+    if ('deathWaitAllOff' in c) { setDeathWaitForAll(c.deathWaitAllOff); delete c.deathWaitAllOff; }
     c.inventory ||= [];
     c.equipped = { ...Object.fromEntries(SLOTS.map(([s]) => [s, null])), ...(c.equipped || {}) };
     c.boosts ||= [];
@@ -1019,6 +1022,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Discovery (data/discovery.mjs). Each answers true the first time only.
     findLand(region) { if (c.found.lands.includes(region)) return false; c.found.lands.push(region); changed('found'); return true; },
     findIsle(id) { if (c.found.isles[id]) return false; c.found.isles[id] = 1; changed('found'); return true; },
+    // Stay alive on an uncharted land you found (see surveyTime): `secs` more of it. Gives the
+    // seconds still to go (0 the moment it is long enough to chart), or -1 once it was already.
+    // (Saved every 15 seconds of it, so it is not lost on a reload.)
+    surveyIsle(id, secs) {
+      const w = wildLand(id), had = c.found.isles[id];
+      if (!w || !had || mayChart(c.found, w)) return -1;
+      const now = Math.min(surveyTime(w), had + secs);
+      c.found.isles[id] = now;
+      if (Math.floor(now / 15) !== Math.floor(had / 15) || now >= surveyTime(w)) changed('found');
+      return surveyTime(w) - now;
+    },
     findTown(id) { if (c.found.towns[id]) return false; c.found.towns[id] = 1; changed('found'); return true; },
     findSite(id) { if (c.found.sites[id]) return false; c.found.sites[id] = 1; changed('found'); return true; },
     forgetSite(id) { if (c.found.sites[id]) { delete c.found.sites[id]; changed('found'); } }, // (a beaten camp packs up and moves away)
@@ -1313,6 +1327,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // A death: what it costs (see data/life.mjs). You are healed at the shrine (the wait before
     // you may play again is started by the server: see main.js died)
     die(cause) {
+      // a land not yet surveyed must be stayed on again from the start
+      for (const id of Object.keys(c.found.isles)) { const w = wildLand(id); if (w && !mayChart(c.found, w)) c.found.isles[id] = 1; }
       const out = deathOutcome(c, cause);
       applyRise(c, out);
       c.injury = null; // the shrine mends broken bones too

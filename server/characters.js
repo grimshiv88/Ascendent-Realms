@@ -43,7 +43,12 @@ async function tuning() {
   const r = await db.get("SELECT data FROM world_state WHERE key = 'tuning'");
   return cleanTuning(r ? JSON.parse(r.data) : {});
 }
-const withTuning = async (c) => (c ? { ...c, tuning: await tuning() } : c);
+// The death wait switched off for everyone by an admin (data/life.mjs)
+async function deathWaitAllOff() {
+  const r = await db.get("SELECT data FROM world_state WHERE key = 'death_wait'");
+  return !!(r && JSON.parse(r.data).off);
+}
+const withTuning = async (c) => (c ? { ...c, tuning: await tuning(), deathWaitAllOff: await deathWaitAllOff() } : c);
 
 async function load(accountId) {
   const row = await db.get('SELECT data FROM characters WHERE account_id = ?', accountId);
@@ -195,7 +200,7 @@ async function died(accountId, body = {}, now = Date.now()) {
   const character = await load(accountId);
   if (!character) return { error: 'No character yet.' };
   const cause = DEATH_CAUSES.includes(body.cause) ? body.cause : 'monster';
-  const out = deathOutcome(character, cause);
+  const out = deathOutcome(character, cause, await deathWaitAllOff());
   return { ok: true, ...(await startWait(accountId, character, out.waitMs, typeof body.by === 'string' ? body.by.slice(0, 40) : '', cause, now)) };
 }
 async function startWait(accountId, character, waitMs, by, cause, now = Date.now()) {
@@ -519,4 +524,4 @@ async function top(limit = 10) {
     .slice(0, limit);
 }
 
-module.exports = { tuning, withTuning, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
+module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
