@@ -4,7 +4,7 @@
 import { BRIDGE_KINDS, BRIDGE_IDS, farSide, planBridge, bridgeCost, MAX_MINE } from '../data/bridges.mjs';
 import { buildBridge, GHOST } from './bridges.js';
 import { money } from '../data/money.mjs';
-import { actionFor, codeFor, keyName } from '../data/controls.mjs';
+import { actionFor, codeFor, keyName, closeKey } from '../data/controls.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -81,7 +81,7 @@ export function startBridgeBuild(scene, host, opts) {
   });
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea')) return;
-    const k = e.code === 'Escape' ? 'close' : actionFor(e.code, { building: true }) === 'b_place' ? 'build' : null;
+    const k = closeKey(e) ? 'close' : actionFor(e.code, { building: true }) === 'b_place' ? 'build' : null;
     if (!k) return;
     e.preventDefault(); e.stopImmediatePropagation();
     act(k);

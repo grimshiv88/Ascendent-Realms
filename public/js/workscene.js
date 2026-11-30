@@ -7,6 +7,7 @@ import { wearGear } from './characters/gear.js';
 import { buildWork } from './world/work.js';
 import { ageOf } from './data/birth.mjs';
 import { awakenLook } from './data/awakening.mjs';
+import { closeKey } from './data/controls.mjs';
 
 let running = null;
 // kind: 'smith' | 'brew'; opts go to buildWork (pieces, result). Calls onDone when it ends or
@@ -62,7 +63,7 @@ export function playWork(kind, character, worn, opts = {}, onDone = () => {}) {
     if (t > work.length + 0.6) stop();
   });
   el.querySelector('.work-skip').addEventListener('click', stop);
-  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') stop(); });
+  el.addEventListener('keydown', (e) => { if (closeKey(e)) stop(); });
   running = stop;
   return stop;
 }

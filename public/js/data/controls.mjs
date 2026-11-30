@@ -1,7 +1,8 @@
 // The keys the game listens to. Every action can be put on any key (or a mouse button), with a main
 // key and a second key, and on a gamepad button (the third slot); any of them can be left empty. The choice is saved with the
 // player's account (and in this browser), so it follows them to any computer.
-// Only Esc can't be taken: it always opens the menu, so nobody can lock themselves out.
+// No key is fixed: even closing windows (Esc at first) can be moved. Each window also has its ×, and
+// the ☰ menu, so nobody can lock themselves out.
 
 // The tabs of the Controls screen, each with its own icon (drawn in status.js)
 export const CATEGORIES = [
@@ -11,13 +12,17 @@ export const CATEGORIES = [
   ['feel', 'Sensitivity'],
   ['fly', 'Flying & riding'],
   ['world', 'Actions'],
+  ['use', 'Use key'],
   ['windows', 'Windows'],
+  ['choices', 'Pop-up choices'],
   ['build', 'Building'],
+  ['forge', 'Forging'],
   ['admin', 'Admin'],
 ];
 
 // [action, name, [main key, second key], tab, what it does]
-// Actions in the 'build' group only work while you build, so they may share keys with the rest.
+// Some actions only work in one place (see CONTEXT below: building, a pop-up's choices, the forge,
+// a window on a gamepad), so they may share keys with the rest.
 // Fly up shares the Jump key on purpose (you can't jump in the air), so the two never clash.
 export const CONTROLS = [
   ['forward', 'Walk forward', ['KeyW', 'ArrowUp'], 'move', 'Tap twice quickly to walk on your own (auto-walk).'],
@@ -35,8 +40,8 @@ export const CONTROLS = [
   ['beast', 'Monster form power', ['Mouse4', 'Minus'], 'combat', 'Monster races only: your race\'s own power (Dragon Breath, Engulf, Tail Sweep...). It works only in your full monster form, never in humanoid form.'],
   ['lockon', 'Lock on to a foe', ['Mouse3', 'Tab'], 'combat', 'The camera holds on the nearest foe in front of you and your blows aim at it. Press again to let go.'],
   ['useitem', 'Use the item in hand (hotbar)', ['Mouse2', null], 'combat', 'Eats or drinks the food or potion picked on the hotbar, holds a torch, or puts on (or takes off) armour there.'],
-  ['hotnext', 'Hotbar: next slot', [null, null], 'combat', 'The mouse wheel does this too (Ctrl + wheel zooms the camera).'],
-  ['hotprev', 'Hotbar: slot before', [null, null], 'combat', 'The mouse wheel does this too.'],
+  ['hotnext', 'Hotbar: next slot', [null, null], 'combat', 'The mouse wheel zooms the camera; Controls → Sensitivity can make it move along the hotbar instead.'],
+  ['hotprev', 'Hotbar: slot before', [null, null], 'combat'],
   ['hot1', 'Hotbar slot 1', [null, null], 'combat'],
   ['hot2', 'Hotbar slot 2', [null, null], 'combat'],
   ['hot3', 'Hotbar slot 3', [null, null], 'combat'],
@@ -57,20 +62,30 @@ export const CONTROLS = [
   ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or spell name.'],
   ['flyup', 'Fly up / climb', ['Space', null], 'fly', 'On a dragon or wyvern, or with the admin Fly power.'],
   ['flydown', 'Fly down / dive', [null, null], 'fly', 'Pick any key you like. Until you do, Run (Shift) dives.'],
-  ['interact', 'Use: talk / open / pick up / get on', ['KeyF', 'KeyE'], 'world', 'A prompt on screen says what it does where you stand. With nothing in front of you it swings your weapon.'],
+  ['interact', 'Use: talk / open / pick up / get on', ['KeyF', 'KeyE'], 'world', 'A prompt on screen says what it does where you stand. With nothing in front of you it swings your weapon. Each thing it does can have its own key instead: see the Use key tab.'],
   ['chat', 'Open chat', ['Enter', null], 'world', 'Works while the mouse turns the camera: it frees the mouse and puts you in the chat box. Send or press Esc to go back to the game.'],
   ['sleep', 'Sleep / wake', ['KeyZ', null], 'world'],
   ['torch', 'Torch', ['KeyT', null], 'world'],
   ['tent', 'Pitch / pack tent', ['KeyP', null], 'world'],
   ['portal', 'Use a portal', ['KeyG', null], 'world'],
   ['land', 'Land grid', ['KeyL', null], 'world'],
+  // The Use key does all of these, whichever is in front of you. Give one its own key (or button) and
+  // that key does it instead: the Use key then leaves it alone (on that keyboard or pad).
+  ['use_board', 'Get on a mount or boat', [null, null], 'use', 'Get on your horse, donkey, camel or other mount beside you, board your boat, or step off it.'],
+  ['use_body', 'Cut up / collect from a body', [null, null], 'use', 'Cut up a monster\'s body for bone and hide, open a hunted animal\'s body (drag, cut up, bait, taxidermy), drag one to a Butcher, or bind a soul.'],
+  ['use_animal', 'Feed, pet and tame animals', [null, null], 'use', 'Feed or pet an animal or your mount, collect milk, wool or eggs, turn or pick up an egg, tame a worn-out beast, offer meat to a dragon, or use a Phoenix Feather on a fallen pet.'],
+  ['use_farm', 'Farm and cook', [null, null], 'use', 'Plant, water, dig and harvest beds; cook raw meat by a campfire, or put your campfire out.'],
+  ['use_pickup', 'Pick up', [null, null], 'use', 'Things lying on the ground, your torches, and your tent.'],
+  ['use_open', 'Open chests and doors', [null, null], 'use', 'Chests, doors, tower doors and meeting rooms.'],
+  ['use_talk', 'Talk, trade and go in', [null, null], 'use', 'Talk to people, open shops, stalls, stands and the bank, go into buildings, use counters and your anvil.'],
+  ['use_sit', 'Sit down / stand up / bed', [null, null], 'use', 'Chairs, benches, the Colosseum\'s stands, and your bed at the tavern.'],
   ['status', 'Status', ['KeyC', null], 'windows'],
   ['bag', 'Bag', ['KeyI', null], 'windows'],
   ['shop', 'Shop', ['KeyB', null], 'windows'],
   ['smith', 'Blacksmith', ['KeyN', null], 'windows'],
   ['quests', 'Quests', ['KeyQ', null], 'windows'],
   ['skills', 'Skills', ['KeyK', null], 'windows'],
-  ['pets', 'Pets', ['Digit0', null], 'windows', 'Your pets: their stats, levels, skills and orders.'],
+  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, horses, farm animals and boats: their stats, levels, skills and orders, and calling, feeding and launching them.'],
   ['groups', 'Party and guild', ['KeyY', null], 'windows'],
   ['trade', 'Trade with a player', ['Digit9', null], 'windows', 'Swap items and coins with a player standing next to you.'],
   ['map', 'World map', ['KeyM', null], 'windows'],
@@ -78,12 +93,34 @@ export const CONTROLS = [
   ['settings', 'Settings', ['KeyO', null], 'windows'],
   ['controls', 'Controls (change keys)', [null, null], 'windows'],
   ['help', 'Key guide', ['Slash', null], 'windows'],
+  ['close', 'Close the window / free the mouse', ['Escape', null], 'windows', 'Closes the window that is open and lets the mouse go. With nothing open and the mouse free, it asks whether to leave the game. (While the mouse is caught, the browser always lets it go on Esc too.)'],
+  ['ui_press', 'Gamepad in a window: press', [null, null], 'windows', 'With a window open, presses the button the gamepad is on.'],
+  ['ui_back', 'Gamepad in a window: close', [null, null], 'windows', 'With a window open, closes it.'],
+  ['ui_up', 'Gamepad in a window: up', [null, null], 'windows', 'With a window open, moves to the button above.'],
+  ['ui_down', 'Gamepad in a window: down', [null, null], 'windows', 'With a window open, moves to the button below.'],
+  ['ui_left', 'Gamepad in a window: left', [null, null], 'windows', 'With a window open, moves left (or turns a slider down).'],
+  ['ui_right', 'Gamepad in a window: right', [null, null], 'windows', 'With a window open, moves right (or turns a slider up).'],
+  // the numbered choices on a small pop-up card (a hunted animal's body, taxidermy, seeds to plant)
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted animal: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted animal: Cut it up. Taxidermy and seeds: the second one.' : n === 3 ? 'A hunted animal: Set it as bait.' : n === 4 ? 'A hunted animal: Taxidermy.' : '']),
   ['builder', 'Builder View', ['KeyV', null], 'build', 'Shift + this key builds walking around instead.'],
   ['walkbuild', 'Build walking around', [null, null], 'build'],
   ['b_place', 'Place a piece (building)', ['KeyE', null], 'build', 'Only while you build.'],
   ['b_turn', 'Turn a piece (building)', ['KeyR', null], 'build', 'Only while you build.'],
   ['b_up', 'Storey up (building)', ['PageUp', null], 'build', 'Only while you build.'],
   ['b_down', 'Storey down (building)', ['PageDown', null], 'build', 'Only while you build.'],
+  // the anvil and the grinding wheel (Blacksmith forging); they only work at the forge
+  ['fa_go', 'Anvil: start / take the piece', ['Enter', null], 'forge'],
+  ['fa_hit', 'Anvil: strike / plunge', ['Space', null], 'forge', 'Strikes where the mouse points; at the quench, plunges the piece.'],
+  ['fa_light', 'Anvil: light hits', ['Digit1', null], 'forge'],
+  ['fa_strong', 'Anvil: strong hits', ['Digit2', null], 'forge'],
+  ['fa_fire', 'Anvil: back into the fire', ['KeyR', null], 'forge'],
+  ['fa_water', 'Anvil: water quench', ['KeyQ', null], 'forge'],
+  ['fa_oil', 'Anvil: oil quench', ['KeyE', null], 'forge'],
+  ['fg_grind', 'Wheel: grind (hold)', ['Space', null], 'forge'],
+  ['fg_heavy', 'Wheel: heavy grind (hold)', [null, null], 'forge', 'Until you pick a key, hold Shift with the grind key.'],
+  ['fg_dip', 'Wheel: dip to cool', ['KeyF', null], 'forge'],
+  ['fg_strop', 'Wheel: strop', ['KeyQ', null], 'forge'],
+  ['fg_finish', 'Wheel: finish', ['Enter', null], 'forge'],
   ['powers', 'Admin powers panel', [null, null], 'admin', 'For accounts the owner gave powers to.'],
   ['radar', 'Dragon radar range', [null, null], 'admin', 'For accounts with the Dragon radar power.'],
 ];
@@ -97,6 +134,7 @@ const PAD_DEFAULTS = {
   spell: 'Pad4', unique: 'Pad5', run: 'Pad6', attack: 'Pad7', map: 'Pad8', bag: 'Pad9',
   autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', mount: 'Pad12', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
   b_place: 'Pad2', b_turn: 'Pad3', b_up: 'Pad12', b_down: 'Pad13',
+  ui_press: 'Pad0', ui_back: 'Pad1', ui_up: 'Pad12', ui_down: 'Pad13', ui_left: 'Pad14', ui_right: 'Pad15',
 };
 export const PAD_SLOT = 2; // the gamepad's slot of an action: [main key, second key, gamepad button]
 const SLOTS = [0, 1, PAD_SLOT];
@@ -111,12 +149,19 @@ let padStyle = 'xbox', padInUse = false;
 export function usePad(inUse, style = padStyle) { padInUse = inUse; padStyle = PAD_NAMES[style] ? style : 'xbox'; }
 
 const DEFAULTS = Object.fromEntries(CONTROLS.map(([id, , k]) => [id, [...k, PAD_DEFAULTS[id] || null]]));
-// keys no action can take
-export const FIXED_KEYS = ['Escape'];
-const BUILD = new Set(CONTROLS.filter((c) => c[3] === 'build' && c[0].startsWith('b_')).map((c) => c[0]));
+// Where an action works: 'play' (walking about), or only while building, on a pop-up card's choices,
+// at the anvil, at the grinding wheel, or in a window on a gamepad. Actions of different places may
+// share a key.
+const CONTEXT = (id) => (/^b_/.test(id) ? 'build' : /^pick\d$/.test(id) ? 'card' : /^fa_/.test(id) ? 'anvil' : /^fg_/.test(id) ? 'grind' : /^ui_/.test(id) ? 'menu' : 'play');
+const CTX = Object.fromEntries(CONTROLS.map(([id]) => [id, CONTEXT(id)]));
+export const contextOf = (id) => CTX[id];
+// the things the Use key does, each of which can have its own key (the 'use' tab)
+export const USE_PARTS = CONTROLS.filter((c) => c[3] === 'use').map((c) => c[0]);
+// gamepad-only rows (working a window): they have no keyboard boxes
+export const PAD_ONLY = new Set(CONTROLS.filter((c) => /^ui_/.test(c[0])).map((c) => c[0]));
 // two actions may share a key without it being a clash
-const SHARES = [['jump', 'flyup'], ['ride', 'flyland'], ['interact', 'slide']]; // (Land works in the air, Get off on the ground; Slide only while running)
-const canShare = (a, b) => (BUILD.has(a) !== BUILD.has(b)) || SHARES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+const SHARES = [['jump', 'flyup'], ['ride', 'flyland'], ['interact', 'slide'], ...USE_PARTS.map((u) => ['interact', u])]; // (Land works in the air, Get off on the ground; Slide only while running; a Use part on the Use key's own key is the Use key)
+const canShare = (a, b) => (CTX[a] !== CTX[b]) || SHARES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
 const STORE = 'ar-keys';
 let keys = clean({});
@@ -136,7 +181,7 @@ function clean(saved) {
     if (typeof v === 'string' || v === null) v = [v, DEFAULTS[id][1]];
     if (!Array.isArray(v)) v = DEFAULTS[id];
     if (v.length <= PAD_SLOT) v = [v[0], v[1], DEFAULTS[id][PAD_SLOT]];
-    out[id] = SLOTS.map((i) => (typeof v[i] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v[i]) && !FIXED_KEYS.includes(v[i]) && isPad(v[i]) === (i === PAD_SLOT) ? v[i] : null));
+    out[id] = SLOTS.map((i) => (typeof v[i] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v[i]) && isPad(v[i]) === (i === PAD_SLOT) && (i === PAD_SLOT || !PAD_ONLY.has(id)) ? v[i] : null));
   }
   return out;
 }
@@ -171,12 +216,29 @@ export const allKeys = () => keys;
 export const codeFor = (id) => { const k = keys[id]; return !k ? null : (padInUse && k[PAD_SLOT]) || k[0] || k[1] || k[PAD_SLOT] || null; };
 export const codesFor = (id) => keys[id] || [null, null, null];
 export const isDefault = (id) => SLOTS.every((i) => keys[id][i] === DEFAULTS[id][i]);
-// the action a key does while playing (building keys only while building)
-export function actionFor(code, { building = false } = {}) {
+// the action a key does while playing (building keys only while building; ctx: 'card', 'anvil',
+// 'grind' or 'menu' for the other places)
+export function actionFor(code, { building = false, ctx = building ? 'build' : 'play' } = {}) {
   if (!code) return null;
-  for (const [id, k] of Object.entries(keys)) if (k.includes(code) && BUILD.has(id) === building) return id;
+  for (const [id, k] of Object.entries(keys)) if (k.includes(code) && CTX[id] === ctx) return id;
   return null;
 }
+// does this Use part have a key of its own, on the keyboard (or, pad = true, on the gamepad)? Then
+// the Use key leaves it alone there
+export const ownKey = (id, pad = false) => !!keys[id] && (pad ? !!keys[id][PAD_SLOT] : !!(keys[id][0] || keys[id][1]));
+// the key to show for a Use part: its own, else the Use key's
+export const useCodeFor = (id) => (id && ownKey(id, padInUse) ? codeFor(id) : codeFor('interact'));
+// "Press X" for any action: its key's name, or the action's name when it has none (a Use part with
+// no key of its own: the Use key's)
+export const keyOrName = (id) => { const c = USE_PARTS.includes(id) ? useCodeFor(id) : codeFor(id); return c ? keyName(c) : `${CONTROL[id]?.name || id} (no key)`; };
+// the Close key (Esc at first) pressed? In a text box, Esc always leaves it, and a Close key that
+// types a letter types it instead
+export function closeKey(e) {
+  const typing = !!e.target?.closest?.('input, textarea, [contenteditable]');
+  return typing ? e.key === 'Escape' || (keyIs(e.code, 'close') && e.key?.length !== 1) : keyIs(e.code, 'close');
+}
+// text with {key:action} in it, each shown as that action's key now (for hints written as data)
+export const withKeys = (text) => String(text ?? '').replace(/\{key:([a-z_0-9]+)\}/g, (_, id) => keyOrName(id));
 // is this one of the action's keys? (for actions that share a key, such as Get on / off and Land)
 export const keyIs = (code, id) => !!code && !!keys[id] && keys[id].includes(code);
 // is this key held for the action? (keys = the Set of keys down)
@@ -201,10 +263,10 @@ export function clashes() {
 }
 
 // Put a key on one slot of an action. how: 'swap' (the other action gets your old key), 'take'
-// (the other action loses it) or 'both' (keep both, a clash). Returns false for a key nobody may use
-// (and for a gamepad button on a keyboard slot, or a key on the gamepad slot).
+// (the other action loses it) or 'both' (keep both, a clash). Returns false for a gamepad button on a
+// keyboard slot, or a key on the gamepad slot (or a key on a gamepad-only row).
 export function setKey(id, code, slot = 0, how = 'swap') {
-  if (!(id in DEFAULTS) || (code && (FIXED_KEYS.includes(code) || isPad(code) !== (slot === PAD_SLOT)))) return false;
+  if (!(id in DEFAULTS) || (code && (isPad(code) !== (slot === PAD_SLOT) || (PAD_ONLY.has(id) && slot !== PAD_SLOT)))) return false;
   if (code && how !== 'both') {
     let give = how === 'swap' ? keys[id][slot] : null; // (only the first clash gets your old key)
     for (let c = clashFor(id, code, slot); c; c = clashFor(id, code, slot)) { keys[c.id][c.slot] = give; give = null; }

@@ -42,7 +42,7 @@ export function createHotbar(host, game, { use }) {
     if (game.character.hotPick === i) use(); else game.pickHot(i);
     draw();
   });
-  // the wheel moves along the bar a step at a time (a trackpad's many small turns add up first)
+  // the wheel (when Sensitivity → Mouse wheel says so) moves along the bar a step at a time (a trackpad's many small turns add up first)
   let wheel = 0;
   return {
     draw,
