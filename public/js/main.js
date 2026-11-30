@@ -25,7 +25,7 @@ import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear, isPlainGear, isOwned } from './data/items.mjs';
+import { ITEMS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -408,6 +408,7 @@ function startGame(character) {
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
+      if (type === 'weapon-level') world?.say(`The ${data.name} needs level ${data.need} to wield`, 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
       if (type === 'rank-due') climbRank();
@@ -1037,6 +1038,14 @@ function startGame(character) {
     overlay.scrollTop = keepSelf;
     for (const [cls, top] of keep) { const n = cls && overlay.getElementsByClassName(cls.split(' ')[0])[0]; if (n) n.scrollTop = top; }
   }
+  // an open Shop keeps its countdown right, and shows the new stock the moment it changes (every 30 min)
+  let stockPeriod = Math.floor(Date.now() / STOCK_MS);
+  setInterval(() => {
+    const p = Math.floor(Date.now() / STOCK_MS), open = !overlay.classList.contains('hidden') && ['shop', 'market'].includes(overlay.dataset.panel);
+    if (open && p !== stockPeriod) drawPanel();
+    else if (open) { const n = overlay.querySelector('[data-restock]'); if (n) n.textContent = restockIn(); }
+    stockPeriod = p;
+  }, 10000);
   function drawPanelNow() {
     const name = overlay.dataset.panel;
     if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen, firsts: ui.firsts });
@@ -1453,7 +1462,7 @@ function startGame(character) {
     setInterval(() => { const on = !!world?.hasDragon; if (drag.classList.contains('hidden') === on) drag.classList.toggle('hidden', !on); }, 600);
   }
 
-  const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.', gone: 'That has just sold out. The stock changes every hour.', max: 'Your bag is as big as it can get (60 slots).' };
+  const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.', gone: 'That has just sold out. The stock changes every 30 minutes.', max: 'Your bag is as big as it can get (60 slots).' };
   // buying from the Shop or a market: what you bought, and where it went, said in the window and on screen
   function buyFrom(id, market) {
     const coinsBefore = game.character.coins, r = game.buy(id, market);
