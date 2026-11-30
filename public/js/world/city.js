@@ -14,9 +14,9 @@ import { buildHouse, buildTower, buildShack, paved, pavedGeometry, TOWN_TONES, L
 import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
 import { TIERS, TOP_Y, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMPS, RAMP_IN, RAMP_OUT, RAMP_WALL, ringY, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
-import { cityPlan, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, tierY, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
+import { cityPlan, knightPosts, PLAZA_R, GUILD_SPOT, RING_ROADS, ESTATE_ID, BANK_ID, tierY, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
-import { mentorsIn, mentorQuarter } from '../data/mentors.mjs';
+import { mentorsIn, mentorRank, knightTitle, RANK_LEVEL } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
@@ -538,8 +538,10 @@ export function* buildCitySteps(place, opts = {}) {
     const w = h.w * k, d = h.d * k, doorX = h.doorX * k;
     const hb = h.style === 'shack' ? buildShack({ w, d, seed: `${place.id}:${key}${h.i}`, doorX, size })
       : buildHouse({ w, d, floors: h.floors, wall: h.style === 'manor' && !monster ? '#ece4d4' : wall, roof, seed: `${place.id}:${key}${h.i}`, doorX, over: 0.1, style: h.style === 'manor' ? 'manor' : 'house', size });
-    raise(hb, h.x, h.z, h.fx, h.fz, w, d, ringRel(h.tier));
+    const at = raise(hb, h.x, h.z, h.fx, h.fz, w, d, ringRel(h.tier));
     if (h.tilt) hb.rotation.y += h.tilt;
+    // your family's house carries a sign high over its roof, seen across the city
+    if (!key && h.i === homeAt) { const sign = homeSign(); sign.position.set(at.bx, hb.position.y + (hb.userData.height || 6) + 2.4, at.bz); g.add(sign); }
     if (h.style === 'manor') garden(fixed, h, ringRel(h.tier), solid, cx, cz);
   };
   // (the Dump's shacks where the Colosseum stands in the Central City were cleared away for it)
@@ -640,9 +642,11 @@ export function* buildCitySteps(place, opts = {}) {
 
   // townsfolk: families at their doors, and merchants and businessmen round the plaza
   const npcs = [];
-  const addNpc = (race, x, z, faceA, info) => {
+  // (`gear`: the armour and weapon they wear, for the city's soldiers)
+  const addNpc = (race, x, z, faceA, { gear, ...info }) => {
     const body = lazyCharacter(() => {
       const b = buildCharacter({ race, form: 'humanoid', look: info.look || {} });
+      if (gear) wearGear(b, gear);
       if (info.small) b.scale.setScalar(0.58);
       return b;
     }, bodyHeight(race, 'humanoid') * (info.small ? 0.58 : 1));
@@ -650,7 +654,7 @@ export function* buildCitySteps(place, opts = {}) {
     body.rotation.y = faceA;
     g.add(body);
     // your own parents carry a sign over their heads, so you can find them in a crowd
-    if (info.mine) { const sign = parentSign(); sign.position.y = (body.userData.height || 1.8) + 0.55; body.add(sign); }
+    if (info.mine) { const sign = parentSign(info.name); sign.position.y = (body.userData.height || 1.8) + 0.55; body.add(sign); }
     const npc = { ...info, x: cx + x, z: cz + z };
     npcs.push(npc);
     // townsfolk stroll about near their spot: parents in front of their house, traders round the plaza
@@ -906,51 +910,15 @@ export function* buildCitySteps(place, opts = {}) {
     return { x: cx + Math.sin(ga) * d, z: cz + Math.cos(ga) * d };
   };
 
-  // ---------- the masters who teach secret techniques (data/mentors.mjs) ----------
-  // Each stands on a round training mat beside a ring road of the quarter that fits their rank (the
-  // plaza for Castle Hill): the first clear spot round the ring from a place of their own, away from
-  // the main roads, the ramps, the shop doors, anything solid and the other townsfolk.
-  const mats = new THREE.Group(); g.add(mats);
-  const matMat = matOf('#b89a6a', 0.95), rimMat = matOf('#6a4a2a', 0.9);
-  const MAT_R = 2.2;
-  // what is in the way round each ring, as a ring of narrow slices (so a city's many thousand solids
-  // are looked at once, not once for every spot tried)
-  const BIN = 0.01, BINS = Math.ceil((Math.PI * 2) / BIN), rings = new Map();
-  const slice = (a) => ((Math.floor(a / BIN) % BINS) + BINS) % BINS;
-  const block = (taken, a, half) => { for (let b = a - half; b <= a + half; b += BIN / 2) taken[slice(b)] = 1; };
-  const ringTaken = (r) => {
-    if (rings.has(r)) return rings.get(r);
-    const taken = new Uint8Array(BINS);
-    for (const o of solid) {
-      const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz), reach = (o.r || 0.5) + MAT_R + 0.6;
-      if (Math.abs(d - r) < reach) block(taken, Math.atan2(dx, dz), reach / r);
-    }
-    for (const o of [...npcs, ...shops]) { const dx = o.x - cx, dz = o.z - cz; if (Math.abs(Math.hypot(dx, dz) - r) < 7) block(taken, Math.atan2(dx, dz), 7 / r); }
-    rings.set(r, taken);
-    return taken;
-  };
-  for (const m of mentorsIn(place.id)) {
-    const road = RING_ROADS.find((rr) => rr.tier === mentorQuarter(m));
-    const r = road ? road.r - road.w / 2 + 1.2 : 17, taken = ringTaken(r);
-    const a0 = seeded(`${place.id}:${m.id}`)() * Math.PI * 2;
-    let at = null;
-    for (let k = 0; k < 600 && !at; k++) {
-      const a = a0 + k * 0.011, x = Math.sin(a) * r, z = Math.cos(a) * r;
-      if (taken[slice(a)] || rampAt(x, z, RAMP_WALL + 6)) continue;
-      // (the main roads only cross the rings below the plaza)
-      if (road && Object.values(ROAD_ANGLES).some((ra) => Math.abs(Math.sin(a - ra)) * r < ROAD_HALF + 9 && Math.cos(a - ra) > 0)) continue;
-      at = { x, z, a };
-    }
-    if (!at) continue;
-    block(taken, at.a, 7 / r);
-    const y = heightAt(cx + at.x, cz + at.z) - heightAt(cx, cz);
-    const mat = new THREE.Mesh(new THREE.CylinderGeometry(MAT_R, MAT_R, 0.06, 24), matMat); mat.position.set(at.x, y + 0.07, at.z); mats.add(mat);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(MAT_R, 0.07, 6, 32), rimMat); rim.rotation.x = Math.PI / 2; rim.position.set(at.x, y + 0.11, at.z); mats.add(rim);
-    // (on the road's inner edge, facing out across it)
-    addNpc(m.race, at.x, at.z, at.a, { kind: 'mentor', mentor: m.id, name: m.name, title: m.title, still: true });
-  }
-  mergeStill(mats);
-  // a master steps off the mat for a sparring bout (their bout self fights you instead)
+  // ---------- the knights who teach secret techniques (data/mentors.mjs) ----------
+  // High-rank soldiers of the city in its guard's armour, the highest rank first. In the Central
+  // City they stand guard in the forecourt of the Emperors' Castle (knightPosts); in a monster city,
+  // which has no castle, in a row across the north of the plaza on Castle Hill, facing the shrine.
+  const RANK_ORDER = Object.keys(RANK_LEVEL);
+  const knights = mentorsIn(place.id).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
+  const posts = monster ? knights.map((m, i) => ({ x: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 4.5, z: -20, face: 0 })) : knightPosts(knights.length);
+  knights.forEach((m, i) => addNpc(m.race, posts[i].x, posts[i].z, posts[i].face, { kind: 'mentor', mentor: m.id, name: m.name, title: knightTitle(m), still: true, gear: guardGear }));
+  // a knight steps off their post for a sparring bout (their bout self fights you instead)
   const hideNpc = (npc, on) => { const w = walkers.find((q) => q.npc === npc); if (w) w.body.visible = !on; };
 
   // the houses for sale: show who owns each (`owners`: house id -> owner's name)
@@ -1004,6 +972,22 @@ function* ringFloors(S, monster, ringRel) {
       if (cut(k, Math.sin(am) * rm, Math.cos(am) * rm)) continue;
       const a = j * (n + 1) + i, b2 = a + 1, c = a + n + 1, d = c + 1;
       idx.push(a, b2, c, b2, d, c);
+    }
+    // The cells are cut a little short of where each ramp begins (the road dips there), which left a
+    // hole in the grass beside the end of each ramp wall, the sunk land showing through it as a
+    // patch of brighter grass. A strip of floor fills it each side of the road, out under the wall.
+    for (const R of RAMPS) {
+      if (R.k !== k) continue;
+      const lo = T.r1 - RAMP_IN;
+      for (const side of [-1, 1]) {
+        const v = pos.length / 3;
+        for (const along of [lo - 2, lo + 0.5]) for (const lat of [ROAD_HALF, ROAD_HALF + RAMP_WALL]) {
+          const x = Math.sin(R.a) * along + Math.cos(R.a) * lat * side, z = Math.cos(R.a) * along - Math.sin(R.a) * lat * side;
+          pos.push(x, y, z); uv.push(x / 6, z / 6);
+        }
+        // (wound like the rows: the angle grows with the lateral offset, the radius with along)
+        if (side > 0) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); else idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1472,23 +1456,33 @@ export function buildVillage(place) {
   return { group: g, update: (t, you) => { centre.update(t); doors.update(you, t); for (const b of guards) if (isShown(b)) animateCharacter(b, t, 0); }, shops, solid, market: centre.market, deckAt, doors };
 }
 
-// The sign over your parents' heads: a heart and "Your parent", always facing you
-let signTex = null;
-function parentSign() {
-  if (!signTex) {
+// A sign that always faces you and shows through walls: a heart, a line of words and a smaller
+// line under it (made once for each text)
+const signTexes = new Map();
+function heartSign(text, sub, w, h) {
+  const key = `${text}|${sub}`;
+  let tex = signTexes.get(key);
+  if (!tex) {
     const c = document.createElement('canvas');
-    c.width = 256; c.height = 64;
+    c.width = 384; c.height = sub ? 112 : 64;
     const x = c.getContext('2d');
     x.fillStyle = 'rgba(30, 20, 14, 0.72)';
-    x.beginPath(); x.roundRect(4, 8, 248, 48, 22); x.fill();
-    x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#ff7a8a'; x.fillText('\u2665', 44, 33);
-    x.fillStyle = '#ffe9c8'; x.fillText('Your parent', 142, 33);
-    signTex = new THREE.CanvasTexture(c);
-    signTex.colorSpace = THREE.SRGBColorSpace;
+    x.beginPath(); x.roundRect(4, 6, 376, c.height - 12, 24); x.fill();
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    const y = sub ? 40 : 33;
+    x.font = 'bold 30px sans-serif'; x.fillStyle = '#ff7a8a'; x.fillText('\u2665', 44, y);
+    x.fillStyle = '#ffe9c8'; x.fillText(text, 206, y, 300);
+    if (sub) { x.font = '24px sans-serif'; x.fillStyle = '#ffd0d6'; x.fillText(sub, 192, 80, 340); }
+    tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    signTexes.set(key, tex);
   }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, depthTest: false, transparent: true }));
-  s.scale.set(1.6, 0.4, 1);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  s.scale.set(w, h, 1);
   s.renderOrder = 10;
   return s;
 }
+// over your parents' heads: "Your parent" and their name, so you can find them in a crowd
+const parentSign = (name) => heartSign('Your parent', name || '', 2.1, 0.62);
+// high over your family's house
+const homeSign = () => heartSign('Your home', 'Your family lives here', 6.3, 1.84);

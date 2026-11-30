@@ -17,7 +17,10 @@ import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
+import { inTower } from '../data/ascent.mjs';
 import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
+import { mobWeapon, armedAtk, weaponDropChance } from '../data/mobweapons.mjs';
+import { holdSharedWeapon } from '../characters/gear.js';
 import { BLOW_TIME, BLOW_LANDS, blowStyle, blowShove, poseBlow } from './mobstrike.js';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
@@ -291,6 +294,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     return { id: kindId, stage: want, title: names?.[want] ? `Wild ${names[want]}` : kind.name };
   }
 
+  // Who may carry a weapon: two-legged bodies with hands, but not a wisp, the practice fighters,
+  // the Masters or the soldiers (they fight as they are)
+  const armable = (kind, kindId, kb, body) => !kind.mentor && !kindId.startsWith('soldier_') && kindId !== 'gladiator' && kindId !== 'warden'
+    && kb.race !== 'fairy' && !!body.userData.rig?.arms?.length && !!body.userData.rig.legs?.length;
+
   function make(kindId, level, x, y, z, extra = {}) {
     const kind = KINDS[kindId];
     if (kind.animal) return makeAnimal(kindId, level, x, y, z, extra);
@@ -303,6 +311,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kb.race].skin[0], nature);
     const body = buildCharacter({ race: kb.race, form: kb.form, stage, look });
     joinCrowd(bakeCharacter(body));
+    // a monster with hands and two legs carries a weapon as good as its level allows (mobweapons.mjs)
+    const weapon = armable(kind, kindId, kb, body) ? mobWeapon(kindId, level, nature.seed || extra.seed || 0, !!(extra.boss || kind.royal || stage >= 2)) : null;
+    if (weapon) holdSharedWeapon(body, weapon);
     body.position.set(x, y, z);
     const h = body.userData.height;
     const tag = plate(extra.title || kind.name, level);
@@ -313,9 +324,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // a boss has far more HP and hits twice as hard
     // (a Great Cavern's boss: `bossHp` times the HP and `bossHit` times the blows of other bosses)
     const maxHp = Math.round(monsterHp(level) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
-    const atk = Math.round(monsterAtk(level) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
+    const bare = Math.round(monsterAtk(level) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
+    const atk = weapon ? armedAtk(bare, weapon) : bare;
     const m = {
-      kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
+      kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed, weapon,
       atk, def: 1 + level, speed: kind.speed * nature.spd, radius: Math.max(0.4, h * 0.3), height: h,
       state: 'wander', timer: 0, attackCd: 0, angry: kind.aggressive, hurt: 0, dead: 0, ...extra,
     };
@@ -725,7 +737,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       speed = d.speed * (dist > 9 ? 1 : 0.8);
       if (m.leap < 0 && Math.random() < dt * 0.25) m.leap = 0;
     }
-    if (m.slow > 0) { m.slow -= dt; speed *= 0.5; }
+    if (m.slow > 0) { m.slow -= dt; speed *= m.slowBy ?? 0.5; }
     // (the folk of a city turn back when they stray from it)
     if (m.leash && !hunting && !(m.fleeT > 0) && Math.hypot(m.x - m.leash.x, m.z - m.leash.z) > m.leash.r) want = Math.atan2(m.leash.x - m.x, m.leash.z - m.z);
     // wandering: a new way to go now and then
@@ -770,7 +782,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   function spot(px, pz, d, a = Math.random() * Math.PI * 2) {
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
-    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone, built land or a portal's hall
+    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone (the Tower of Ascent's door is one), built land or a portal's hall
     const y = feet(x, z, s.h, s.h);
     if (footing.steepAt(x, z) > STEEP || blockedAt?.(x, z, 1, y)) return null; // (nor on a cliff face, or in a rock, tree or wall)
     return { x, z, y, region: s.look, s: { ...s } };
@@ -994,7 +1006,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const s = sample(nx, nz, tmp);
     if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
       || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))
-      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall)
+      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z)) || (inTower(nx, nz) && !inTower(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall, or the Tower of Ascent)
     if (m.depth) {
       const r = m.radius * 0.8, q = sample(nx + Math.sin(h) * r, nz + Math.cos(h) * r, tmpN);
       if (q.h <= q.water + 0.2) return true;
@@ -1263,8 +1275,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         speed = roam(m, dt);
         want = m.roam.want;
       }
-      // frost slows a monster to half speed for a while
-      if (m.slow > 0) { m.slow -= dt; speed *= 0.5; }
+      // frost slows a monster to half speed for a while (soaked: three quarters; data/ailments.mjs)
+      if (m.slow > 0) { m.slow -= dt; speed *= m.slowBy ?? 0.5; }
       // a pinned monster (a skill or spell that holds it) can't move or strike until it breaks free
       if (m.stun > 0) { m.stun -= dt; speed = 0; }
       if (speed > 0) speed = walk(m, want, speed, dt);
@@ -1476,6 +1488,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const [id, chance, min, max] of m.kind.drops) {
       if (Math.random() < chance) drops.push([id, min + Math.floor(Math.random() * (max - min + 1))]);
     }
+    // now and then the weapon it carried (rarer weapons less often)
+    if (m.weapon && Math.random() < weaponDropChance(m.weapon, m.boss)) drops.push([m.weapon, 1]);
     return { exp: monsterExp(m.level, m.stage), coins: 1 + m.level + Math.floor(Math.random() * (m.level / 2 + 2)), drops, name: m.title || m.kind.name, kind: m.kindId, level: m.level };
   }
 
@@ -1483,7 +1497,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   const tagList = [];
   function tags() {
     tagList.length = 0;
-    for (const m of list) if (m.tag?.sprite.visible) tagList.push({ sprite: m.tag.sprite, foot: m.body?.position.y ?? m.y, far: m.kind.beast ? 400 : m.boss ? 150 : 90 });
+    for (const m of list) if (m.tag?.sprite.visible) tagList.push({ sprite: m.tag.sprite, icons: m.ailIcon || null, foot: m.body?.position.y ?? m.y, far: m.kind.beast ? 400 : m.boss ? 150 : 90 });
     return tagList;
   }
 
@@ -1515,6 +1529,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const m = make(kindId, Math.max(1, level), x, y, z, extra);
       if (extra.y != null) m.floorY = y;
       if (extra.boss) { const k = extra.bossHp ? 1.9 : 1.45; m.body.scale.multiplyScalar(k); m.height *= k; m.radius *= k; }
+      if (extra.shared) share(m); // (the players beside you see it and fight it too: a floor of the Tower of Ascent)
       return m;
     },
     // an animal drawn to bait at (x, z): it comes from 50 to 75 m away (`snare`: a trap waits there)

@@ -30,28 +30,29 @@ export const KINDS = {
 // and what it carries), how often fog lies (`fog`, more at dawn), how fierce the midday heat is
 // (`heat`), whether it is always cold, and how readily tornadoes form (`twist`).
 export const CLIMATES = {
-  forest: { rain: 0.24, storm: 0.3, fog: 0.1 },
-  hills: { rain: 0.24, storm: 0.3, fog: 0.1 },
-  lakeland: { rain: 0.26, storm: 0.25, fog: 0.16 },
-  plains: { rain: 0.2, storm: 0.4, fog: 0.06, twist: 1 },
-  jungle: { rain: 0.42, storm: 0.35, fog: 0.14 },
-  darkwood: { rain: 0.26, storm: 0.2, fog: 0.3 },
-  highland: { rain: 0.26, storm: 0.35, fog: 0.14 },
-  volcanic: { rain: 0.08, storm: 0.5, dust: 0.22, carries: 'ash', fog: 0.04, heat: 0.5 },
-  steppe: { rain: 0.14, storm: 0.4, dust: 0.1, twist: 0.8 },
-  badlands: { rain: 0.07, storm: 0.6, dust: 0.2, heat: 0.8, twist: 0.6 },
-  fae: { rain: 0.2, storm: 0, fog: 0.3 },
-  swamp: { rain: 0.36, storm: 0.3, fog: 0.34 },
-  icefield: { rain: 0.34, storm: 0.35, fog: 0.1, cold: true },
-  desert: { rain: 0.03, storm: 0.5, dust: 0.24, heat: 1, twist: 0.7 },
-  oasis: { rain: 0.06, storm: 0.3, dust: 0.1, heat: 0.7 },
-  sea: { rain: 0.26, storm: 0.4, fog: 0.12 },
+  forest: { rain: 0.09, storm: 0.3, fog: 0.1 },
+  hills: { rain: 0.09, storm: 0.3, fog: 0.1 },
+  lakeland: { rain: 0.1, storm: 0.25, fog: 0.16 },
+  plains: { rain: 0.08, storm: 0.4, fog: 0.06, twist: 1 },
+  jungle: { rain: 0.18, storm: 0.35, fog: 0.14 },
+  darkwood: { rain: 0.1, storm: 0.2, fog: 0.3 },
+  highland: { rain: 0.1, storm: 0.35, fog: 0.14 },
+  volcanic: { rain: 0.04, storm: 0.5, dust: 0.22, carries: 'ash', fog: 0.04, heat: 0.5 },
+  steppe: { rain: 0.06, storm: 0.4, dust: 0.1, twist: 0.8 },
+  badlands: { rain: 0.03, storm: 0.6, dust: 0.2, heat: 0.8, twist: 0.6 },
+  fae: { rain: 0.08, storm: 0, fog: 0.3 },
+  swamp: { rain: 0.15, storm: 0.3, fog: 0.34 },
+  icefield: { rain: 0.14, storm: 0.35, fog: 0.1, cold: true },
+  desert: { rain: 0.015, storm: 0.5, dust: 0.24, heat: 1, twist: 0.7 },
+  oasis: { rain: 0.03, storm: 0.3, dust: 0.1, heat: 0.7 },
+  sea: { rain: 0.1, storm: 0.4, fog: 0.12 },
 };
 // the weather where this player stands, for the screen to show (set by the world each frame)
 export const HERE = { kind: 'clear' };
 export const SNOW_LINE = 620;   // metres: above this, rain falls as snow in any land
 const FRONT_M = 6500;           // how wide a weather front is, about
 const FRONT_MIN = 13;           // real minutes for the weather over one spot to change by itself
+const RAIN_MIN = 10;            // (rain comes and goes faster than that: short showers, long dry spells)
 const DRIFT = [4, 3];           // metres a second the fronts drift (down the prevailing wind)
 
 // ---------- smooth chance, the same for everyone ----------
@@ -71,12 +72,12 @@ function noise3(x, y, z, seed) {
   return lo * (1 - fz) + hi * fz;
 }
 // a front: a value that changes smoothly from place to place and from minute to minute
-function front(seed, x, z, ms) {
-  const s = ms / 1000, u = (x - DRIFT[0] * s) / FRONT_M, v = (z - DRIFT[1] * s) / FRONT_M, w = ms / 60000 / FRONT_MIN;
+function front(seed, x, z, ms, mins = FRONT_MIN) {
+  const s = ms / 1000, u = (x - DRIFT[0] * s) / FRONT_M, v = (z - DRIFT[1] * s) / FRONT_M, w = ms / 60000 / mins;
   return noise3(u, v, w, seed) * 0.65 + noise3(u * 2.3, v * 2.3, w * 2.3, seed + 50) * 0.35;
 }
 // How much of the time a front's value lies below `v` (0 to 1), measured once from the front itself:
-// with it, "rain 0.24" means just that, rain 24% of the time
+// with it, "rain 0.09" means just that, rain 9% of the time
 const SPREAD = (() => {
   const all = [];
   for (let i = 0; i < 4096; i++) all.push(front(9, i * 7919.37, i * 4273.11, i * 311111.7));
@@ -118,9 +119,9 @@ export function weatherFor(biome, h, x, z, ms = realmNow(), out = {}) {
   const c = CLIMATES[biome] || CLIMATES.sea;
   let cold = !!c.cold || (h > SNOW_LINE && biome !== 'volcanic');
   const hour = gameTime(ms).hour;
-  const wet = share(front(1, x, z, ms));
+  const wet = share(front(1, x, z, ms, RAIN_MIN));
   let fall = ramp(wet, 1 - c.rain, c.rain * 0.5);
-  let gather = ramp(wet, 1 - c.rain - 0.1, 0.1); // (the clouds come in before the rain)
+  let gather = ramp(wet, 1 - c.rain - 0.05, 0.05); // (the clouds come in just before the rain)
   let severe = c.storm && fall > 0.35 ? ramp(share(front(2, x, z, ms)), 1 - c.storm, 0.1) * ramp(fall, 0.35, 0.3) : 0;
   let dust = c.dust ? ramp(share(front(3, x, z, ms)), 1 - c.dust, c.dust * 0.5) * (1 - fall) : 0;
   let carries = c.carries || 'sand';

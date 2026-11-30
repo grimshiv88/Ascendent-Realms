@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ITEMS } from '../data/items.mjs';
 import { wearArmour } from './armour.js';
+import { bakeCharacter } from './crowd.js';
 
 const cache = new Map();
 function mat(color, metal, props) {
@@ -362,24 +363,39 @@ export function wearGear(character, worn) {
   rig.root.traverse((o) => { if (o.userData.under) o.visible = !covered[o.userData.under]; });
   const H = rig.H || character.userData.height;
   const tag = (o) => { o.userData.gear = true; return o; };
-  const scale = H / 1.8;
 
-  if (worn.weapon) {
-    const w = tag(weaponModel(worn.weapon, worn.weapon.plus));
-    w.scale.setScalar(Math.max(0.55, scale));
-    w.position.y = -H * 0.045;
-    // a spear or staff stands up from the fist; a blade sits so that, with the arm in its ready pose
-    // (see world.js), it points straight ahead, and it follows the arm through an overhead slash
-    const type = worn.weapon.type || ITEMS[worn.weapon.id || worn.weapon.entry?.id]?.type;
-    w.userData.weapon = type || 'blade';
-    w.rotation.x = type === 'spear' || type === 'staff' ? -0.85 : 1.2;
-    // a bow is gripped across the fist: carried level at your side, and upright, string towards
-    // you, when the arm comes up to shoot
-    if (type === 'bow') { w.rotation.set(0.2, 0, Math.PI); w.position.y = -H * 0.03; }
-    // a sword or dagger is held as a fighter holds it: edge up and down (not lying flat), the point
-    // raised a little in front, ready to cut
-    if (type === 'sword' || type === 'dagger') w.rotation.set(0.7, 0, Math.PI / 2);
-    rig.arms[0].hand.add(w);
-  }
+  if (worn.weapon) holdWeapon(rig, H, tag(weaponModel(worn.weapon, worn.weapon.plus)), worn.weapon);
   wearArmour(rig, worn, tag);
+}
+
+// Put weapon model `w` (for `item`) in the right fist of a body `H` tall.
+function holdWeapon(rig, H, w, item) {
+  w.scale.setScalar(Math.max(0.55, H / 1.8));
+  w.position.y = -H * 0.045;
+  // a spear or staff stands up from the fist; a blade sits so that, with the arm in its ready pose
+  // (see world.js), it points straight ahead, and it follows the arm through an overhead slash
+  const type = item.type || ITEMS[item.id || item.entry?.id]?.type;
+  w.userData.weapon = type || 'blade';
+  w.rotation.x = type === 'spear' || type === 'staff' ? -0.85 : 1.2;
+  // a bow is gripped across the fist: carried level at your side, and upright, string towards
+  // you, when the arm comes up to shoot
+  if (type === 'bow') { w.rotation.set(0.2, 0, Math.PI); w.position.y = -H * 0.03; }
+  // a sword or dagger is held as a fighter holds it: edge up and down (not lying flat), the point
+  // raised a little in front, ready to cut
+  if (type === 'sword' || type === 'dagger') w.rotation.set(0.7, 0, Math.PI / 2);
+  rig.arms[0].hand.add(w);
+}
+
+// A monster's weapon (data/mobweapons.mjs): each kind of weapon is built and joined into a few
+// meshes once, and every monster holding one shares those meshes (no new shapes per monster)
+const shared = new Map();
+export function holdSharedWeapon(character, id) {
+  const rig = character.userData.rig;
+  if (!rig?.arms || !rig.legs || !ITEMS[id]) return;
+  if (!shared.has(id)) shared.set(id, bakeCharacter(weaponModel(ITEMS[id])));
+  const w = shared.get(id).clone();
+  w.userData.gear = true;
+  holdWeapon(rig, rig.H || character.userData.height, w, ITEMS[id]);
+  // its arm hangs at its side (no ready pose), so the point is tipped up and forward off the ground
+  if (ITEMS[id].type !== 'spear') w.rotation.x -= 0.6;
 }

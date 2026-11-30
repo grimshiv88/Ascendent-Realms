@@ -8,6 +8,7 @@
 // kind: bolt (one foe at range), burst (a foe and those around it), nova (everything round you),
 // beam (up to three foes in a line). power multiplies MATK; effect is a chance of an EFFECTS id.
 import { SPELL_DESC } from './descriptions.mjs';
+import { ELEMENT_FX, ELEMENT_CHANCE } from './elements.mjs';
 export const SPELLS = {
   fire_bolt: { name: 'Fire Bolt', element: 'Fire', level: 1, kind: 'bolt', power: 1.3, sp: 4, cd: 1.2, effect: { id: 'burn', chance: 0.2 } },
   flame_burst: { name: 'Flame Burst', element: 'Fire', level: 20, kind: 'burst', power: 1.5, sp: 10, cd: 4, effect: { id: 'burn', chance: 0.35 } },
@@ -103,8 +104,8 @@ export const spellPower = (sp, c) => sp.power * (darkSpells(c) ? DARK_SPELL_POWE
 
 export const SPELL_EVERY = { mage: 10, other: 20 };
 export const spellEvery = (cls) => (cls === 'mage' ? SPELL_EVERY.mage : SPELL_EVERY.other);
-// how many spells a staff holds: 3, or 5 for a Legendary or Mythic staff (rank index 5 and 6)
-export const staffSlots = (rank) => (rank >= 5 ? 5 : 3);
+// how many spells a staff holds: 3, or 5 for an Exalted or better staff (rank index 7 and up)
+export const staffSlots = (rank) => (rank >= 7 ? 5 : 3);
 export const KIND_TEXT = { bolt: 'one foe at range', burst: 'a foe and those round it', nova: 'everything round you', beam: 'up to three foes in a line',
   heal: 'heals you', ward: 'guards you (+DEF)', empower: 'strengthens your magic (+MATK)' };
 // the spells that work on yourself, not on a foe
@@ -123,7 +124,7 @@ export function spellCategory(sp) {
   if (sp.stun) return 'control';
   return 'attack';
 }
-const EFFECT_WORDS = { burn: 'set foes burning', poison: 'poison foes', bleed: 'make foes bleed', frost: 'slow foes', drain: 'drain life' };
+const EFFECT_WORDS = { burn: 'set foes burning', poison: 'poison foes', bleed: 'make foes bleed', frost: 'slow and freeze foes', drain: 'drain life', shock: 'shock foes', soak: 'soak foes', quake: 'knock foes down', gust: 'stagger foes', dazzle: 'dazzle foes', wither: 'wither foes' };
 // what a spell does, in words
 export function spellText(sp) {
   if (sp.kind === 'heal') return `Restore ${sp.pct}% of your HP`;
@@ -131,7 +132,9 @@ export function spellText(sp) {
   if (sp.kind === 'empower') return `+${sp.pct}% MATK for ${sp.secs} s`;
   let t = `${sp.power}× MATK to ${KIND_TEXT[sp.kind]}`;
   if (sp.stun) t += `, pins them for ${sp.stun} s`;
-  if (sp.effect) t += `, ${sp.effect.chance >= 1 ? 'always' : `${Math.round(sp.effect.chance * 100)}% chance to`} ${EFFECT_WORDS[sp.effect.id] || sp.effect.id}`;
+  // (one with no effect of its own carries its element's: data/elements.mjs)
+  const fx = sp.effect || (ELEMENT_FX[sp.element] && { id: ELEMENT_FX[sp.element], chance: ELEMENT_CHANCE });
+  if (fx) t += `, ${fx.chance >= 1 ? 'always' : `${Math.round(fx.chance * 100)}% chance to`} ${EFFECT_WORDS[fx.id] || fx.id}`;
   return t;
 }
 

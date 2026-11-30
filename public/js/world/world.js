@@ -10,7 +10,7 @@ import { createLand } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
-import { CAM_GAP, fitCam, roomAlong } from '../data/camfit.mjs';
+import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -37,24 +37,25 @@ import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLA
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
 import { tickWind } from './trees.js';
-import { codeFor, actionFor, keyName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
+import { codeFor, actionFor, keyName, keyOrName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
 const ANY_PART = () => true; // (every Use part: the on-screen prompt, and taps)
 import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
-import { allPortals, nearestPortal } from '../data/portals.mjs';
+import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
 import { perkOf } from '../data/hiddenclasses.mjs';
 import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
-import { CELL, STOREY } from '../data/building.mjs';
+import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
-import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
-import { SIGHT, SITE_NEAR, isDen, landNameAt, townNear, mayChart } from '../data/discovery.mjs';
-import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
+import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveLevel, greatCave, GREAT } from '../data/depths.mjs';
+import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
+import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
+import { ASCENT_NAME, HALL_H, inTower, floorCave, floorPlan, floorCoins, floorLevel as towerLevel, isBossFloor, FAKE_CHEST, chestCoins } from '../data/ascent.mjs';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
@@ -66,12 +67,14 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
+import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
-import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
+import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from '../data/elements.mjs';
+import { BREATH_FX } from '../data/ailments.mjs';
+import { createAilments } from './ailmentfx.js';
 import { fightingGround } from '../data/pvp.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
@@ -381,9 +384,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     } else {
       const T = s.theme;
-      built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 6 - 1), x, null, z));
+      built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 4 - 2), x, null, z)); // (about the camp's own level, the one on the map)
       const [x, z] = built.chief;
-      const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
+      const c = put(T.chief, campChiefLevel(s), x, null, z, { boss: true, title: `Chief of the ${s.name}` });
       c.onDeath = reward(`The chief of the ${s.name}`);
     }
   }
@@ -531,7 +534,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
-    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
+    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.press(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
     for (const e of colliders.near(pos.x, pos.z, 12)) if (e.kind === 'chest') list.push([e.x, (e.y ?? g(e.x, e.z)) + 0.6, e.z, e.r + 1.6, () => openChest(e)]);
     if (!inside && !depth) { const box = storeNear(pos.x, pos.z, 3); if (box) { const p = lastLands.find((q) => (q.pieces || []).includes(box.piece)); list.push([(box.piece.x + 0.5) * CELL, storeyY(p.flat, box.piece.l) + 0.5, (box.piece.z + 0.5) * CELL, 2.4, () => onEvent?.('storechest', box)]); } }
     const r = canvas.getBoundingClientRect();
@@ -688,7 +691,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    const now = performance.now(), secs = Math.min(1, (now - lastDiscover) / 1000);
+    const now = performance.now(), secs = Math.min(5, (now - lastDiscover) / 1000); // (real time, so a slow frame rate doesn't slow the survey; a long pause counts as 5 s)
     lastDiscover = now;
     surveyLeft = -1;
     if (s.isle) {
@@ -716,7 +719,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const cave = caveById(s.place.id);
     const kind = cave && THEMES[cave.theme].guards;
     if (!kind || !creatures || !game?.bossHome(cave.id)) return;
-    const lvl = Math.max(game.character.level, caveFloorLevel(cave));
+    const lvl = caveLevel(cave);
     s.built.guardSpots.forEach((g, i) => {
       if (i === 2 && Math.random() < 0.5) return;
       creatures.spawnAt(kind, lvl + Math.round(Math.random() * 2 - 1), g.x, g.z, { guard: { heading: g.heading }, keep: true, site: s.place.id, angry: true, title: `${KINDS[kind].name} Guard` });
@@ -774,6 +777,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
+  // in the tower's doorway or its Lobby (not over its roofs)
+  const inLobby = () => !!ascent?.built && !depth && !inside && pos.y < ascent.built.F + HALL_H && inTower(pos.x, pos.z);
   let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
@@ -791,10 +796,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function groundAt(x, z, fromY = pos?.y ?? -Infinity) {
     // underground, the cave floor is exact; up top, the ground as drawn (see surfaceAt)
     let g = inside?.built.standAt ? inside.built.standAt(x, z, fromY) : depth || inside ? heightAt(x, z) : surfaceAt(x, z);
+    // (the dais stands on the ground under the waystone as it is drawn: in a great city that is the
+    // plaza on Castle Hill, about 18 m above the place's average height, so place.y left you in it)
     for (const s of sites) {
       if (!s.built || s.place.cave) continue;
-      if (Math.hypot(x - s.place.x, z - s.place.z) < 7.4) g = Math.max(g, s.place.y + 0.45);
+      const d = Math.hypot(x - s.place.x, z - s.place.z);
+      if (d < 8.3) g = Math.max(g, (s.baseY ??= heightAt(s.place.x, s.place.z)) + (d < 7.3 ? 0.45 : 0.2));
     }
+    // a portal stone's round dais, 15 cm above the hall's floor
+    for (const q of portals) if (q.built && Math.hypot(x - q.p.x, z - q.p.z) < 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
     // built foundations and floors are solid: you stand on the highest one you can step up to
     if (!depth && !inside) {
       const tops = solidTops.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
@@ -944,11 +954,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- day and night ----------
   // A day of the realm is DAY_MINUTES real minutes (data/clock.mjs). The sun crosses the sky, low and
-  // golden at dawn and dusk; at night a dim moon lights the land. A mist lies low at dawn.
+  // golden at dawn and dusk; at night a bright moon lights the land, enough to see the paths and creatures by. A mist lies low at dawn.
   let night = false, daylight = 1, warm = 0, mist = 0, mistGround = null, timeShift = 0;
-  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#7f98d8');
+  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#a4b8ec');
   const HEMI_SKY = [new THREE.Color('#9db0e6'), new THREE.Color('#dfeaff'), new THREE.Color('#ffc9a0')]; // night, day, dawn and dusk
-  const HEMI_GROUND = [new THREE.Color('#3a4660'), new THREE.Color('#4a5a30')];
+  const HEMI_GROUND = [new THREE.Color('#56648a'), new THREE.Color('#4a5a30')];
   const GLOW = [new THREE.Color(0.05, 0.07, 0.12), new THREE.Color(0.16, 0.13, 0.08), new THREE.Color(0.6, 0.25, 0.06)]; // moon, high sun, low sun
   const MIST = 0.002; // the thickest the dawn mist gets (per metre, at the ground)
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
@@ -971,11 +981,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight).lerp(LOW_SUN, warm * daylight * 0.8);
     // (under the weather's clouds the sun is dimmed, and the haze no longer glows toward it)
     const air = weatherFx.look;
-    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up) * (1 - air.dim);
+    sun.intensity = (0.9 + daylight * 1.9) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = hemiBase = (1.05 - daylight * 0.25 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
-    renderer.toneMappingExposure = (0.6 + daylight * 0.4) * (1 - air.dim * 0.4);
+    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    renderer.toneMappingExposure = (0.85 + daylight * 0.15) * (1 - air.dim * 0.4);
     glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
     // some days are mistier than others (the same for everyone)
@@ -1188,6 +1198,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
   const skillFx = createSkillFx(scene);
+  // frozen, burning, shocked...: what an element does to a monster it hits, and how it looks (ailmentfx.js)
+  const ailments = createAilments(scene, camera, {
+    onHurt(m, id, dps) {
+      floatText(`${EFFECTS[id]?.icon || ''} ${dps}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), id === 'poison' ? 'exp' : 'hurt');
+      finishHit(m, creatures.hit(m, dps, howOf({ dot: id })), { unarmed: false });
+    },
+    onWords: (m, text) => floatText(text, new THREE.Vector3(m.x, m.y + m.height + 0.6, m.z), 'crit'),
+  });
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
@@ -1270,6 +1288,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (riding?.flying && !breath && !m.kind.beast && !m.kind.ranged && pos.y > m.y + m.height + 0.6) return;
       // rolled out of the way
       if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
+      // dazzled by Light: half its blows miss (data/ailments.mjs)
+      if (m.miss > 0 && Math.random() < m.miss) { floatText('Missed!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       fight.shake(breath ? 0.45 : 0.3);
       fight.fought(clock.elapsedTime);
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
@@ -1287,8 +1307,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   for (const s of sites) if (s.built && s.place.cave) postGuards(s); // caves built before the monsters existed
   // the Tower of Ascent and its endless climb (see ascent.js)
   ascent = createAscent({
-    scene, colliders, hud: canvas.parentElement, creatures: () => creatures, game: () => game, say, onEvent: (type, data) => onEvent?.(type, data),
-    place(x, z, h) { pos.set(x, groundAt(x, z), z); velY = 0; heading = h; yaw = h + Math.PI; snapCam = true; },
+    scene, colliders, hud: canvas.parentElement, say, onEvent: (type, data) => onEvent?.(type, data),
   });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
@@ -1333,7 +1352,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
   let riftGuild = null; // (your guild's id: a Gate a guild bought lets in only its members)
   const rifts = createRifts({
-    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
+    scene, say, getPos: () => (depth ? depth.back : inside ? inside.back : pos), inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
     onEnter(g) {
       // (you come back out a few steps in front of it, facing away)
       const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
@@ -1423,7 +1442,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       groundAt: (x, z) => groundAt(x, z, pos.y),
       riderHeight: () => bodyH,
       riderLegs: () => { const l = avatar?.userData.rig?.legs?.[0]; return l?.thighLen ? l.thighLen + (l.shinLen || 0) : null; },
-      canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : null),
+      canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : inLobby() ? 'No animal may enter the Tower of Ascent' : null),
     });
     riding.restore();
     // your boat (see boats.js): sailed from its helm, left lying where you step off it
@@ -1603,7 +1622,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dead) return;
     // an admin who can't die: brought back to their feet instead
     if (powers.nodeath) { game?.heal(1); if (cause === 'drown' || cause === 'fall') say('Death passes you by.', 'note'); return; }
-    if (cause !== 'age' && ascent?.fell()) return; // (a fall in the Tower of Ascent costs no life)
+    if (cause !== 'age' && depth?.cave.tower) { towerFall(); return; } // (a fall in the Tower of Ascent costs no life)
     dead = true;
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
@@ -1677,6 +1696,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   const nearTorch = (x, z, r) => (game?.character.torches || []).some((q) => Math.hypot(q.x - x, q.z - z) < r);
   let safeHere = false, safeChecked = -1;
+  // Are you on built ground (a city's rings, a castle's or tower's floors, a portal hall, a quay, a
+  // bridge, foundations, ground levelled for good)? Rain never floods it: the flood's flat sheet of
+  // water lay in the same plane as the stone floors and flickered through them (see hazards.js)
+  let builtHere = false, builtChecked = -1;
+  const onBuiltGround = () => cityFloorAt(pos.x, pos.z) || isFixedPlot(Math.floor(pos.x / PLOT), Math.floor(pos.z / PLOT)) || inPortalHall(pos.x, pos.z, 1)
+    || groundAt(pos.x, pos.z, pos.y) > surfaceAt(pos.x, pos.z) + 0.05;
   const CALM = { pace: 1, driftX: 0, driftZ: 0, sunk: 0, water: -Infinity, stuck: false };
   // Standing in a lit campfire burns you, a little every half second, until you step out (jump over
   // it and it can't). Inside a city's walls it can't kill you: it leaves you at 1 HP at worst.
@@ -1846,9 +1871,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // what to beware of
   function downInfo(cave, rift) {
     const me = game.character.level || 1;
-    const lvl = rift ? rift.level : Math.max(me, caveFloorLevel(cave));
+    if (cave.tower) {
+      const plan = floorPlan(cave.tower), gap = plan.level - me;
+      return {
+        world: cave.world, over: depth ? 'Rising to' : 'The Teleporter takes you to', name: `Floor ${cave.tower}`, kind: `${ASCENT_NAME} · ${plan.boss ? 'Floor Boss' : 'Maze'}`,
+        level: `Monsters about Lv ${plan.level}${plan.boss ? ` · Boss Lv ${plan.boss[1]}` : ''} · You: Lv ${me}`,
+        danger: Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (plan.boss ? 1 : 0)),
+        warn: [gap > 20 && 'Its monsters are far above your level!', 'A maze: wrong turns end in rock. Watch the floor for trap plates, and jump the chasms.',
+          plan.boss ? 'The Rising Gate is sealed until the Floor Boss is beaten.' : 'Find the Rising Gate to reach the next floor.', 'The shaft of light where you arrive takes you back to the Lobby.'].filter(Boolean).slice(0, 3),
+      };
+    }
+    const lvl = rift ? rift.level : caveLevel(cave);
     const great = greatCave(cave), T = THEMES[cave.theme];
-    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave, lvl) : 0;
+    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave) : 0;
     const gap = lvl - me;
     const danger = Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (great ? 1 : 0) + (cave.dungeon && !rift ? 1 : 0));
     const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
@@ -1871,12 +1906,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // `rift`: a Gate's dungeon (see rifts.js): its monsters are the Gate's own level, whoever you are,
   // and its boss is always there (each Gate opens once)
+  // (in the Tower of Ascent a Rising Gate takes you from one floor straight to the next)
   async function openDepths(cave, back, rift = null) {
-    if (!game || veiled || depth) return;
+    if (!game || veiled || (depth && !(cave.tower && depth.cave.tower))) return;
     veiled = true; keys.clear(); autoWalk = false; speedNow = 0;
     try {
       await downScreen.show(downInfo(cave, rift));
-      if (game && !dead && !depth) goDown(cave, back, rift);
+      if (game && !dead && (!depth || cave.tower)) { if (depth) leaveDepths(true, true); goDown(cave, back, rift); }
     } finally {
       await downScreen.hide(); // (lifted even if building went wrong, so you are never stuck behind it)
       veiled = false;
@@ -1893,7 +1929,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
-    const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
+    if (cave.tower) { beginFloor(built); return; }
+    const lvl = rift ? rift.level : caveLevel(cave); // (the cave's own level, the one on the map, whoever you are)
     const T = built.theme;
     // (a Gate's world adds monsters of its own: frost slimes on the ice, sand lizards in the desert...)
     const kinds = rift && built.world?.also.length ? [...T.kinds, ...built.world.also] : T.kinds;
@@ -1917,7 +1954,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (!game.bossHome(cave.id)) { built.openChest(); return; }
         // a Great Cavern's boss is bigger, with far more HP, and hits harder
         const G = greatCave(cave) ? GREAT : null;
-        const boss = creatures.spawnAt(T.boss, bossLevel(cave, lvl), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
+        const boss = creatures.spawnAt(T.boss, bossLevel(cave), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
         boss.onDeath = () => {
           built.unlockChest();
           game.clearCave(cave.id);
@@ -1942,8 +1979,91 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch ({key:torch}) to see far.', 'note');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
-  function leaveDepths() {
-    const { built, back } = depth;
+  // ---------- a floor of the Tower of Ascent (data/ascent.mjs): its monsters, its Rising Gate, a fall ----------
+  // Climbers on the same floor share its monsters and its boss (the copies of creatures.js): the
+  // first to arrive brings them, in the rooms of the maze (never the one you arrive in, or the ones
+  // next to it), and whoever comes after meets those instead of their own. So a floor waits a
+  // moment before its monsters come, to hear whether someone is already there. On a boss floor the
+  // Floor Boss stands in its hall, and the Rising Gate is sealed until it falls, in anyone's game.
+  // Its chest is there the first time you beat it.
+  function beginFloor(built) {
+    const n = built.cave.tower, boss = isBossFloor(n);
+    depth.floor = { wait: 2 + Math.random() * 2, checkT: 0, filled: false, shared: false, bossDown: !boss, first: n > (game.character.ascent?.best || 0) };
+    if (boss) { built.gate.set(false); if (!depth.floor.first) built.openChest(); }
+    for (const e of built.floorChests) e.fake = Math.random() < FAKE_CHEST.chance;
+    applyDark();
+    ascent.badge(`${ASCENT_NAME} · Floor ${n} · ${boss ? 'Beat the Floor Boss' : 'Find the Rising Gate'}`);
+    say(boss ? `Floor ${n}: a Floor Boss waits at the end of the maze!` : `Floor ${n}: monsters about level ${towerLevel(n)}. Find the Rising Gate`, boss ? 'hurt' : 'area');
+    onEvent?.('depths', { cave: built.cave });
+  }
+  function bossBeaten() {
+    const F = depth.floor, n = depth.cave.tower;
+    F.bossDown = true;
+    depth.built.gate.set(true);
+    if (F.first) depth.built.unlockChest();
+    say(`The Boss of Floor ${n} is beaten! The Rising Gate is open${F.first ? ', and its chest is yours' : ''}`, 'exp');
+    onEvent?.('cleared', { what: 'tower' });
+    ascent.badge(`${ASCENT_NAME} · Floor ${n} · The Rising Gate is open`);
+  }
+  function fillFloor() {
+    const { built, floor: F } = depth, n = built.cave.tower, plan = floorPlan(n), L = built.layout;
+    F.filled = true;
+    const rooms = L.chambers.filter((c) => !c.boss && c.steps > 1);
+    const extra = { keep: true, depth: true, shared: true };
+    for (const [kind, level] of F.shared ? [] : plan.foes) {
+      const c = rooms[Math.floor(Math.random() * rooms.length)], a = Math.random() * Math.PI * 2, r = c.r * 0.5 * Math.random();
+      creatures.spawnAt(kind, Math.max(1, level + Math.round(Math.random() * 2 - 1)), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { ...extra, title: `${ASCENT_NAME} · Floor ${n}` });
+    }
+    if (plan.boss && !F.bossDown) creatures.spawnAt(...plan.boss, L.gate.x, L.gate.z, { ...extra, boss: true, angry: true, title: `Boss of Floor ${n}` }).onDeath = bossBeaten;
+  }
+  function tickFloor(dt) {
+    const F = depth.floor, n = depth.cave.tower;
+    if ((F.checkT -= dt) > 0) return;
+    F.checkT = 0.5; F.wait -= 0.5;
+    const theirs = creatures.list.filter((m) => m.ghost && m.title?.endsWith(`Floor ${n}`));
+    if (theirs.length) { F.shared = true; F.wait = 6; }
+    if (!F.bossDown && theirs.some((m) => m.dead && m.title === `Boss of Floor ${n}`)) bossBeaten();
+    // nobody else's monsters here: yours come (if the others have left a boss floor before its boss fell, its boss)
+    if (!F.filled && F.wait <= 0 && (!F.shared || !F.bossDown)) fillFloor();
+  }
+  // a chest in a dead end of the maze: treasure, or a trap that bites
+  function openFloorChest(e) {
+    if (e.open) { say('The chest is empty', 'note'); return; }
+    depth.built.openSecret(e);
+    if (e.fake) {
+      const dmg = Math.max(1, Math.round(game.stats().hp * FAKE_CHEST.hurt));
+      floatText(`-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+      say('The chest snaps shut on your hand. It was a trap!', 'hurt');
+      lastHurt = clock.elapsedTime;
+      if (game.damage(dmg)) defeated({ kind: { name: 'a trap chest' } }, 'trap');
+      return;
+    }
+    const n = depth.cave.tower, c = game.character, coins = chestCoins(n, depth.floor.first);
+    const items = depth.floor.first ? [[c.level >= 20 ? 'big_potion' : 'potion', 1]] : [];
+    for (const [id, k] of items) game.addItem(id, k);
+    game.gainCoins(coins);
+    say(`Treasure! +${money(coins)}`, 'exp');
+    onEvent?.('chest', { coins, items: items.map(([id]) => ITEMS[id].name) });
+  }
+  // you stepped into the open Rising Gate: the floor is cleared (coins, your best floor), and the next one is built
+  function riseFloor() {
+    const n = depth.cave.tower, c = game.character, first = n > (c.ascent?.best || 0);
+    game.gainCoins(floorCoins(n));
+    if (first) { c.ascent = { best: n, at: Date.now() }; game.touch('ascent'); }
+    say(`Floor ${n} cleared! +${money(floorCoins(n))}`, 'exp');
+    onEvent?.('ascent-cleared', { floor: n, first });
+    openDepths(floorCave(n + 1), depth.back);
+  }
+  // you fell on a floor: no life is lost, you wake in the Lobby with half your health
+  function towerFall() {
+    const n = depth.cave.tower;
+    leaveDepths(true);
+    game.heal(Math.ceil(game.stats().hp * 0.5));
+    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life`, 'hurt');
+  }
+  // (`quiet`: carried out of the tower, or going `on` to its next floor)
+  function leaveDepths(quiet = false, on = false) {
+    const { built, back, cave } = depth;
     creatures.removeWhere((m) => m.depth);
     colliders.remove(built.solid);
     scene.remove(built.group);
@@ -1951,13 +2071,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setUnderground(null);
     depth = null;
     others.clear();
-    pos.set(back.x, heightAt(back.x, back.z), back.z);
+    pos.set(back.x, back.y ?? heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
     scene.fog.density = quality.fog;
     scene.background = null;
     sky.setVisible(true);
     applyTime();
-    say('Back in the daylight', 'note');
+    if (cave.tower && !on) { ascent.badge(''); onEvent?.('ascent-end'); }
+    if (!quiet) say(cave.tower ? 'Back in the Lobby of the tower' : 'Back in the daylight', 'note');
     onEvent?.('surface');
   }
   // ---------- inside a building ----------
@@ -2208,10 +2329,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function openChest(e) {
     if (e.village) { openVillageChest(e); return; }
     if (e.secret) { openSecretChest(e); return; }
+    if (e.floor) { openFloorChest(e); return; }
     if (e.open) { say('The chest is empty', 'note'); return; }
     if (!e.unlocked) { say('Locked tight. Beat the boss to open it', 'hurt'); return; }
     const c = game.character;
-    const loot = chestLoot(depth.cave, c.cls, c.level);
+    // (a Floor Boss's chest in the Tower of Ascent: as rich as its floor is high)
+    const loot = chestLoot(depth.cave.tower ? lootCave({ region: 'heart', kind: 'tower', level: towerLevel(depth.cave.tower) }) : depth.cave, c.cls, c.level);
     for (const [id, n] of loot.items) game.addItem(id, n);
     game.gainCoins(loot.coins);
     depth.built.openChest();
@@ -2249,7 +2372,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const ok = Math.random() < Math.min(0.95, BEAST_TAME[id] + (m.trust || 0) * OFFER_BRIDLE);
     if (creatures.tame(m, ok)) {
       beastIsYours(m);
-      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
+      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
     } else say(`The ${name} throws off the bridle and tears it apart! It takes to the sky again…`, 'hurt');
   }
   // a thing lying at your feet goes into your bag (the server says whether you got there first)
@@ -2343,7 +2466,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.trust < need) { say(`The ${name} eats, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it meat again ({key:use_animal}), or strike it and lose its trust`, 'exp'); return; }
     creatures.tame(m, true);
     beastIsYours(m);
-    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
+    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
   }
   // What the use key (F) does where you stand: [what the prompt on screen says, do it, which Use part
   // it is], or null. The first that fits wins, in this order (the prompt and the key always agree).
@@ -2402,9 +2525,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const bed = ok('use_farm') && crops?.useLabelFirst();
     if (bed) return [bed, () => crops.interactFirst(), 'use_farm'];
     if (ok('use_animal')) {
-      // food in your hand beside your own horse, donkey or camel (or on its back): feed it that
+      // food it eats in your hand, on foot beside your own hungry mount: feed it that (never while you
+      // ride it: Mohammed saw "Feed your horse" all the time in the saddle)
       const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
-      if (mine && mine.fed != null && (mine.riding || (!mine.coming && Math.hypot(mine.x - pos.x, mine.z - pos.z) < 3.5))) {
+      if (mine && !mine.riding && !mine.coming && mine.fed < 95 && Math.hypot(mine.x - pos.x, mine.z - pos.z) < (riding.companion() ? riding.companion().reach + 1 : 3.5)) {
         return [`Feed your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
       }
       const stock = livestock?.useLabel();
@@ -2414,8 +2538,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (farm && ok(farm[1])) return [farm[0], () => husbandry.interact(), farm[1]];
     const nest = ok('use_animal') && !riding?.riding && hatchery?.useLabel();
     if (nest) return [nest, () => hatchery.interact(), 'use_animal'];
-    const mt = ok('use_board') && !riding?.riding && riding?.mount();
-    if (mt && !mt.riding && !mt.coming && Math.hypot(mt.x - pos.x, mt.z - pos.z) < 3) return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, () => riding.ride(), 'use_board'];
     const worn = ok('use_animal') && !riding?.riding && creatures.downedNear(pos.x, pos.z, 4);
     if (worn) return [`Tame the ${worn.kind.name.toLowerCase()}`, () => tameBeast(worn), 'use_animal'];
     const dig = ok('use_farm') && crops?.useLabel();
@@ -2676,28 +2798,84 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const BREATH_HOW = { fire: 'fire', frost: 'frost', storm: 'shock' };
   let petCalm = 0, petSweep = 0, petRoar = 0, petDown = null; // (petDown: { item, name, t } while a fallen pet can still be revived)
   const petTop = (c) => new THREE.Vector3(c.x, c.y + (c.beast ? c.len * 0.25 : 1.8), c.z);
-  function dragonHit(foe, c, mult = 1) {
+  // `fxPower`: how strongly its breath's element takes hold (the rider's steady breath lands in many small bites)
+  function dragonHit(foe, c, mult = 1, fxPower = mult) {
     const st = petStats(c.item, c.pet);
     let dmg = (st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3) * gapShrink(c.pet.level, foe.level);
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
     floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
+    const r = creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
+    if (foe === huntOn) { if (r) preyDown(foe, c); return; } // (its own meal: nothing for you, no EXP for it)
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
-    finishHit(foe, creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt'));
+    finishHit(foe, r);
+    // frost slows and then freezes, fire burns, a storm shocks (data/ailments.mjs)
+    if (BREATH_FX[c.breath]) applyEffect(foe, BREATH_FX[c.breath], dmg, fxPower, c.pet.level);
   }
   const alive = (m) => m && !m.dead && m.hp > 0 && creatures.list.includes(m);
+  // ---------- a dragon or wyvern left to itself hunts when it is hungry (riding.js prowl) ----------
+  // Told to stay, or waiting on your land, it looks round its spot every HUNT_EVERY seconds for the
+  // weakest wild creature within HUNT_R metres (never above its own level), outside every safe zone:
+  // never a player, another player's pet, a farm animal, a town's folk, a boss, a royal or another
+  // great beast. It kills it, eats it where it lies (the body is gone after), and goes back to its spot.
+  const HUNT_R = 70, HUNT_EVERY = 3;
+  let huntOn = null, huntHome = null, huntT = 0, huntMeal = null;
+  function preyFor(c) {
+    let best = null, bestS = Infinity;
+    for (const m of creatures.list) {
+      const k = m.kind;
+      if (m.dead || m.hp <= 0 || m.level > c.pet.level || m.farm || m.pen || m.practice || m.friend || m.ghost || m.wb || m.noHit
+        || m.boss || m.chief || m.depth || m.tamed || m.fedT > 0 || m.inZone || k.royal || k.beast || k.sea) continue;
+      const d = Math.hypot(m.x - huntHome.x, m.z - huntHome.z);
+      if (d > HUNT_R) continue;
+      const score = (m.level / Math.max(1, c.pet.level)) * 40 + d; // (the weakest first, then the nearest)
+      if (score < bestS && !safeZoneAt(m.x, m.z)) { bestS = score; best = m; }
+    }
+    return best;
+  }
+  function preyDown(m, c) {
+    huntOn = null; huntMeal = m;
+    const fill = Math.round(Math.max(15, Math.min(60, 15 + (m.height || 1) * 20)));
+    riding.eat(fill);
+    floatText('Eating…', petTop(c), 'note');
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and eats it`, 'note');
+  }
+  // What it hunts now (a foe for dragonFight), 'busy' while it eats or goes back to its spot, or null
+  function huntStep(dt, c) {
+    const rec = c.pet, left = rec.order === 'stay' || rec.at?.x != null;
+    if (!c.beast || !left) { huntOn = null; huntHome = null; return null; }
+    if (riding.eating) { riding.setGoal(null); return 'busy'; }
+    if (huntMeal) { const meal = huntMeal; huntMeal = null; creatures.removeWhere((q) => q === meal); }
+    if (huntOn && (!alive(huntOn) || Math.hypot(huntOn.x - huntHome.x, huntOn.z - huntHome.z) > HUNT_R + 30)) huntOn = null; // (gone, or ran too far)
+    if (!huntOn && (huntT -= dt) <= 0) {
+      huntT = HUNT_EVERY;
+      const st = petStats(c.item, rec);
+      if (riding.prowl() && (rec.hp ?? st.maxHp) > st.maxHp * 0.6) {
+        huntHome ??= rec.at?.x != null ? { x: rec.at.x, z: rec.at.z } : { x: c.x, z: c.z };
+        huntOn = preyFor(c);
+      }
+    }
+    if (huntOn) return huntOn;
+    if (huntHome) {
+      if (Math.hypot(c.x - huntHome.x, c.z - huntHome.z) > 3) { riding.setGoal({ x: huntHome.x, z: huntHome.z, r: 2, air: 0, hunt: true }); return 'busy'; }
+      huntHome = null;
+    }
+    return null;
+  }
   const foesNear = (c, r, not) => creatures.list.filter((o) => o !== not && alive(o) && !o.farm && (!o.kind.animal || o.kind.aggressive) && Math.hypot(o.x - c.x, o.z - c.z) - o.radius < r);
   function dragonFight(dt) {
     dragonCd -= dt;
     if (petDown) { petDown.t -= dt; if (petDown.t <= 0) losePet(); return; }
     const c = riding?.fighter();
-    if (!c) return;
-    if (c.riding) { riding.setGoal(null); return; }
+    if (!c || c.riding) { huntOn = null; huntHome = null; if (c) riding.setGoal(null); return; }
     const rec = c.pet, has = (id) => rec.skills.includes(id);
     if (sicOn && (!alive(sicOn) || Math.hypot(sicOn.x - pos.x, sicOn.z - pos.z) > 120)) sicOn = null;
     if (lastFoe && (!alive(lastFoe.m) || clock.elapsedTime - lastFoe.at > 25 || Math.hypot(lastFoe.m.x - pos.x, lastFoe.m.z - pos.z) > 60)) lastFoe = null;
-    const foe = sicOn || (rec.order === 'fight' && lastFoe?.m) || null;
+    let foe = sicOn || (rec.order === 'fight' && lastFoe?.m) || null;
+    if (foe) huntOn = null;
+    else { const h = huntStep(dt, c); if (h === 'busy') return; foe = h; }
+    const hunting = !!foe && foe === huntOn;
     if (!foe || dead) {
       // (one waiting on your land keeps to its place there)
       riding.setGoal(rec.at?.x != null ? { x: rec.at.x, z: rec.at.z, r: 2, air: 0 } : null);
@@ -2711,18 +2889,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     petCalm = 0; petSweep -= dt; petRoar -= dt;
     const reach = c.breath ? Math.max(9, c.len * 0.7) : c.reach + (foe.radius || 1);
     const foeAir = foe.air || 0;
-    riding.setGoal({ x: foe.x, z: foe.z, r: reach - 1, air: foeAir > 4 ? foeAir : undefined });
+    riding.setGoal({ x: foe.x, z: foe.z, r: reach - 1, air: foeAir > 4 ? foeAir : undefined, hunt: hunting });
     const d = Math.hypot(foe.x - c.x, foe.z - c.z);
     if (d > reach + 2 || Math.abs((foe.y + foe.height * 0.5) - (c.y + 2)) > 25) return;
     if (dragonCd <= 0) {
       dragonCd = c.breath ? 2.2 : 1.4;
       riding.breathe(() => ({ x: foe.x, y: foe.y + foe.height * 0.5, z: foe.z }), 1.2);
-      const also = has('trample') ? foesNear(c, 3, foe) : [];
+      const also = has('trample') && !hunting ? foesNear(c, 3, foe) : [];
       dragonHit(foe, c);
       for (const o of also) dragonHit(o, c, 0.6);
     }
-    if (has('tail_sweep') && petSweep <= 0) { petSweep = 8; for (const o of foesNear(c, c.len * 0.6, null)) dragonHit(o, c, 0.7); }
-    if (has('roar') && petRoar <= 0) {
+    if (has('tail_sweep') && petSweep <= 0 && !hunting) { petSweep = 8; for (const o of foesNear(c, c.len * 0.6, null)) dragonHit(o, c, 0.7); }
+    if (has('roar') && petRoar <= 0 && !hunting) {
       petRoar = 20;
       floatText('ROAR!', petTop(c), 'crit');
       for (const o of foesNear(c, 15, null)) if (!o.kind.beast && !o.boss) o.stun = Math.max(o.stun || 0, 2);
@@ -2811,13 +2989,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function petList() {
     return MOUNT_ITEMS.filter((item) => game.has(item)).map((item) => {
       const rec = petOf(game.character, item), m = out(item);
-      return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
+      return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', doing: m?.doing || null, left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
-  // your plots of land nearest you, for a pet to wait on
+  // your plots of land nearest you, for a pet to wait on, each named for where it is: the barn (or
+  // other resting place) you built there, else the island it is on, else just "Property"
   function petPlaces() {
-    return myPlots.map((p) => ({ x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT, label: `your ${p.purpose && p.purpose !== 'none' ? `${p.purpose} ` : ''}land` }))
-      .map((p) => ({ ...p, d: Math.hypot(p.x - pos.x, p.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4);
+    return myPlots.map((p) => ({ p, x: (p.ix + 0.5) * PLOT, z: (p.iz + 0.5) * PLOT }))
+      .map((q) => ({ ...q, d: Math.hypot(q.x - pos.x, q.z - pos.z) })).sort((a, b) => a.d - b.d).slice(0, 4)
+      .map(({ p, x, z, d }) => {
+        const isle = sample(x, z, tmpS).isle, rest = restPlaceOn(p);
+        const label = rest || (wildLand(isle)?.kind === 'island' ? isleName(charts, isle) : 'Property');
+        return { x, z, d, label, to: rest ? `your ${rest.toLowerCase()}` : label === 'Property' ? 'your property' : label };
+      });
   }
   // Home (it rests there until you call it) or one of your plots (it waits there, and you find it
   // there when you visit). Returns a line to show.
@@ -2828,11 +3012,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const rec = petOf(game.character, item), name = ITEMS[item].name.toLowerCase();
     const place = where === 'home' ? null : petPlaces()[Number(where)];
     if (where !== 'home' && !place) return 'You own no land yet. Buy a plot (L shows the land grid) and it can wait there';
-    rec.at = place ? { x: place.x, z: place.z, label: place.label } : 'home';
+    rec.at = place ? { x: place.x, z: place.z, label: place.to } : 'home';
     game.touch('bag');
     // (already near that plot: it walks over and waits there; otherwise it goes off that way)
     if (out(item) && !(place && place.d < 150)) riding.sendOff(place);
-    return place ? `Your ${name} goes to ${place.label} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
+    return place ? `Your ${name} goes to ${place.to} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
   }
   function petSetOrder(item, order) {
     if (!game?.has(item) || !ORDERS[order]) return null;
@@ -3006,7 +3190,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const off = Math.hypot(from.x + (aimTo.x - from.x) * k - m.x, from.y + (aimTo.y - from.y) * k - cy, from.z + (aimTo.z - from.z) * k - m.z);
         if (off < m.radius + m.height * 0.4 + 1.2 + k * 2) hits.push(m);
       }
-      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22);
+      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22, 0.6);
       // fire sets what it reaches alight (frost and lightning don't)
       lightT -= 0.3;
       if (lightT <= 0 && aim.ground && (c.breath === 'fire' || c.breath === 'cosmic') && Math.hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) < breathReach(c)) {
@@ -3266,33 +3450,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const c = game.character;
     return (night ? perk.night || 1 : 1) * (m.level > c.level ? perk.above || 1 : 1) * (c.hp < maxHp * (perk.brinkAt || 0) ? perk.brink || 1 : 1);
   }
-  // Poison, burn and bleed hurt each second; frost slows; drain heals you
   // pin a foe in place: it can't move or strike for a while (bosses shake it off in half the time)
   function pinFoe(m, secs) {
     m.stun = Math.max(m.stun || 0, m.boss || m.chief ? secs / 2 : secs);
   }
-  function applyEffect(m, id, dmg, power) {
+  // A blow's effect: drain heals you; the rest (burn, poison, frost, shock...) ails the foe, as
+  // strongly as the level gap allows (data/ailments.mjs). `level`: the attacker's (yours, or your dragon's)
+  function applyEffect(m, id, dmg, power, level = game.character.level) {
     const fx = EFFECTS[id];
+    if (!fx || m.dead || m.hp <= 0) return;
     if (fx.heal) { game.heal(Math.max(1, Math.round(dmg * fx.heal * power))); return; }
-    if (fx.slow) { m.slow = fx.secs * power; return; }
-    m.dots ||= {};
-    m.dots[id] = { dps: Math.max(1, Math.round(dmg * fx.dot * power)), left: fx.secs, tick: 1 };
+    ailments.apply(m, id, { dmg, power, level });
   }
-  function tickEffects(dt) {
-    for (const m of creatures.list) {
-      if (m.dead || !m.dots) continue;
-      for (const [id, d] of Object.entries(m.dots)) {
-        d.tick -= dt; d.left -= dt;
-        if (d.tick <= 0) {
-          d.tick += 1;
-          floatText(`${d.dps}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), id === 'poison' ? 'exp' : 'hurt');
-          finishHit(m, creatures.hit(m, d.dps, howOf({ dot: id })), { unarmed: false });
-          if (m.dead || m.hp <= 0) break;
-        }
-        if (d.left <= 0) delete m.dots[id];
-      }
-    }
-  }
+  // a skill's or spell's own effect, or else its element's (a Fire skill can burn, a Lightning one shock...)
+  const effectOf = (own, el) => own || (ELEMENT_FX[el] ? { id: ELEMENT_FX[el], chance: ELEMENT_CHANCE } : null);
   // `blow`: set when the blow was your own ({ unarmed }), so a kill can count for your deeds
   function finishHit(m, reward, blow = null) {
     if (m.caravanFoe && !m.caravanHelped) { m.caravanHelped = true; caravans.helped(m); } // (you are defending a caravan)
@@ -3423,7 +3594,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // ATK or MATK, and carries its element's effect (a freeze slows every foe it hits; a devouring blow heals you)
     const skHow = howOf({ skill: sk, weapon: game.weapon() });
     let hitFoe = (m, mult, magic) => damageMonster(m, mult, magic, skHow);
-    if (!sk.unique && (sk.effect || sk.hold || sk.stun || sk.drain)) {
+    const skFx = sk.unique ? null : effectOf(sk.effect, sk.el);
+    if (!sk.unique && (skFx || sk.hold || sk.stun || sk.drain)) {
       // the wider book of skills (data/skills.mjs): burns and poisons, slows, pins, and life drain
       hitFoe = (m, mult, magic) => {
         const hp = m.hp;
@@ -3432,7 +3604,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (m.dead || m.hp <= 0) return;
         if (sk.hold) m.slow = Math.max(m.slow || 0, sk.hold);
         if (sk.stun) pinFoe(m, sk.stun);
-        if (sk.effect && Math.random() < sk.effect.chance) applyEffect(m, sk.effect.id, Math.max(1, hp - m.hp), 1);
+        if (skFx && Math.random() < skFx.chance) applyEffect(m, skFx.id, Math.max(1, hp - m.hp), 1);
       };
     }
     if (sk.unique) {
@@ -3550,10 +3722,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         foes = foesAt(pos.x, pos.z, heading, SPELL_REACH, 0.25).slice(0, 3);
         to = foes.length ? at(foes[foes.length - 1]) : ahead(SPELL_REACH);
       }
+      const spFx = effectOf(sp.effect, sp.element);
       for (const m of foes) {
         const hp = m.hp;
         damageMonster(m, spellPower(sp, c) * elementPower(c, sp.element), true, howOf({ spell: sp }));
-        if (sp.effect && !m.dead && m.hp > 0 && Math.random() < sp.effect.chance) applyEffect(m, sp.effect.id, Math.max(1, hp - m.hp), 1);
+        if (spFx && Math.random() < spFx.chance) applyEffect(m, spFx.id, Math.max(1, hp - m.hp), 1);
         if (sp.stun && !m.dead && m.hp > 0) pinFoe(m, sp.stun);
       }
       // the Dark Side's spells come out black with shadow (the Dark element's look)
@@ -3650,7 +3823,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (may.ok) {
       if (inner.nodded !== G || t - inner.asked > 20) {
         inner.nodded = G; inner.asked = t;
-        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the shrine, young one."' }[may.how], 'exp');
+        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', summons: 'Guard: "A summons from the guard. Go on up, you are expected."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the shrine, young one."' }[may.how], 'exp');
       }
       return;
     }
@@ -3938,12 +4111,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
     else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
-    if (act === 'mount' && !e.repeat && game && riding?.callFor() === 'none') guideToStand();
-    // Get on / off and Land share a key at first (both can be changed in Controls): in the air it lands
-    if (!e.repeat && game && riding && !windowOpen?.()) {
-      if (sailing.aboard) { if (keyIs(e.code, 'ride')) stepOff(); }
-      else if (keyIs(e.code, 'flyland') && riding.flying) riding.startLanding();
-      else if (keyIs(e.code, 'ride') && riding.ride() === 'none') guideToStand();
+    // the Mount key, the same for every mount: call the chosen one, get on beside it, get off (in the air, land)
+    if (act === 'mount' && !e.repeat && game && riding && !windowOpen?.()) {
+      if (sailing.aboard) stepOff();
+      else if (riding.press() === 'none') guideToStand();
     }
     if (act === 'dragon' && !e.repeat) commandDragon();
     if (act === 'spell' && !e.repeat) nextSpell();
@@ -3996,14 +4167,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   promptEl.className = 'use-prompt hidden';
   promptEl.innerHTML = '<kbd></kbd><span></span>';
   canvas.parentElement.appendChild(promptEl);
-  promptEl.addEventListener('click', (e) => { e.preventDefault(); promptEl.blur(); interact(); });
+  promptEl.addEventListener('click', (e) => { e.preventDefault(); promptEl.blur(); if (promptWas.endsWith('|mount')) riding?.press(); else interact(); });
   let promptAt = -1, promptWas = '';
+  // beside the mount the Mount key would get you on: that key's prompt (the Use key never mounts)
+  function mountPrompt() {
+    const mt = riding && !riding.riding && riding.mount();
+    if (!mt || mt.coming || mt.item !== riding.chosen() || Math.hypot(mt.x - pos.x, mt.z - pos.z) > 3) return null;
+    return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, null, 'mount'];
+  }
   function showPrompt(t) {
     if (t - promptAt < 0.2) return;
     promptAt = t;
-    const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere();
-    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : keyName(useCodeFor(use?.[2]));
-    const text = use ? `${key}|${use[0]}` : '';
+    const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere() || mountPrompt();
+    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : use?.[2] === 'mount' ? keyOrName('mount') : keyName(useCodeFor(use?.[2]));
+    const text = use ? `${key}|${use[0]}|${use[2]}` : '';
     if (text === promptWas) return;
     promptWas = text;
     promptEl.classList.toggle('hidden', !use);
@@ -4207,6 +4384,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!(e.r > 0)) return false;
     const base = (e.y ?? groundAt(e.x, e.z)) + (e.lift || 0);
     if (py - base >= (e.height || 8)) return false;
+    // (a solid that starts overhead, like the stone over a doorway or a spire above a hall, is not in the way down here)
+    if (e.y != null && !e.camOnly && py < base - 0.5) return false;
     if (e.camOnly) return py > base - 0.2 && Math.hypot(px - e.x, pz - e.z) < e.r;
     return Math.hypot(px - e.x, pz - e.z) < Math.min(e.r * (e.kind === 'wall' ? 1.2 : 4), 3.5);
   };
@@ -4232,6 +4411,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let wasSwimming = false; // (the swim pose is showing)
   const tmpS = {};
   const v3 = new THREE.Vector3();
+  // Riding a dragon, a wyvern or a horse: the camera's place `p` is never inside its body or wings. If
+  // it is, it goes back along the line from `focus` (or along `dir`, right at `focus`) to just outside.
+  const mInv = new THREE.Matrix4(), mFrom = new THREE.Vector3(), mDir = new THREE.Vector3(), mTip = new THREE.Vector3();
+  function offMount(p, focus, dir) {
+    const f = riding?.camFrame();
+    if (!f) return;
+    mDir.subVectors(p, focus);
+    let len = mDir.length();
+    if (len > 1e-3) mDir.divideScalar(len); else { mDir.copy(dir); len = 0; }
+    f.obj.updateWorldMatrix(true, false); // (where it is this frame, not where it was last drawn)
+    mInv.copy(f.obj.matrixWorld).invert();
+    mFrom.copy(focus).applyMatrix4(mInv);
+    mTip.copy(focus).add(mDir).applyMatrix4(mInv).sub(mFrom); // (not unit length: the answer stays in metres)
+    const t = outOfMount(mFrom, mTip, len, f.lo, f.hi);
+    if (t !== len) p.copy(focus).addScaledVector(mDir, t);
+  }
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -4377,8 +4572,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight);
     HERE.kind = weather.kind;
     if (t - safeChecked > 1) { safeChecked = t; safeHere = outside && !!safeZoneAt(pos.x, pos.z); }
+    if (t - builtChecked > 0.3) { builtChecked = t; builtHere = outside && !!onBuiltGround(); }
     const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
-      pos, outdoors: outside, safe: safeHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
+      pos, outdoors: outside, safe: safeHere, built: builtHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
     }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
     felling?.update(dt); // (trees coming down, and the wood they leave)
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
@@ -4715,6 +4911,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rig.root.position.z = 0;
     // in the saddle you get off to go in, sit, sleep, or when you are knocked down
     if (riding?.riding && (inside || depth || sitting || sleeping || dead || collapsed > 0)) riding.dismount(true);
+    else if (riding?.riding && inLobby()) { riding.dismount(true); say('No animal may enter the Tower of Ascent. Your mount waits at the door', 'note'); }
     if (onBoat && (sleeping || dead || collapsed > 0)) sailing.leave(true); // (you lie where you fell, on her deck)
     const onHorse = !!riding?.riding;
     animateCharacter(avatar, t, onHorse ? 0 : airborne ? 0.3 : speedNow / WALK * 1.6);
@@ -4867,7 +5064,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
     caravans.tick(dt, t);
-    tickEffects(dt);
+    ailments.update(dt, t, alive);
     tickArrows(dt);
     skillFx.update(dt);
     rifts.tick(dt);
@@ -4881,6 +5078,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const d = Math.hypot(pos.x - depth.built.exit.x, pos.z - depth.built.exit.z);
       if (d > 4) depth.leftExit = true;
       else if (depth.leftExit && d < 1.4 && !dead) leaveDepths();
+      // a tower floor's Rising Gate, once open, takes you up
+      if (depth?.cave.tower) tickFloor(dt);
+      const up = depth?.built.gate;
+      if (up?.open && !dead && !veiled && Math.hypot(pos.x - up.x, pos.z - up.z) < up.r) riseFloor();
     } else {
       // the shaft at the back of a cave leads down
       for (const s of sites) {
@@ -4914,7 +5115,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastArea > 0.5) {
       lastArea = t;
       let here;
-      if (depth) here = `${depth.cave.name} · ${Math.max(0, Math.round(-pos.y))} m down`;
+      if (depth) here = depth.cave.tower ? depth.cave.name : `${depth.cave.name} · ${Math.max(0, Math.round(-pos.y))} m down`;
       else if (inside) here = inside.shop.name;
       else {
         updateSites(pos.x, pos.z, true);
@@ -4928,7 +5129,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const near = sites.find((s) => !s.place.cave && Math.hypot(pos.x - s.place.x, pos.z - s.place.z) < 400);
         const caveHere = sites.find((s) => s.built?.inside?.(pos.x, pos.z));
         const spot = discover();
-        const land = landNameAt(spot, charts) + isleHint(spot);
+        const land = landNameAt(spot, charts), hint = caveHere ? '' : isleHint(spot);
         here = caveHere ? caveById(caveHere.place.id)?.name || 'A cave' : near ? `${regionName(near.place.region)} · ${near.place.name}` : land;
         // a King's castle, or one of the wonders of the realm
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
@@ -4940,6 +5141,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         }
         const port = harbourNear(pos.x, pos.z, 260);
         if (port) here = `${regionName(port.region)} · ${port.name}`;
+        here += hint; // (on an uncharted island: whether it can be claimed, and how long is left)
         // beside the Shipwright, the Harbour Master or your boat: what the Open key does there
         const keeper = sailing?.aboard ? null : harbours.at(pos.x, pos.z)?.who || (sailing?.near() ? 'boat' : null);
         if (keeper !== atKeeper) { atKeeper = keeper; if (keeper) say(`Press ${keyName(codeFor('interact'))}: ${keeper === 'boat' ? `board your ${BOATS[sailing.out().id].name}` : keeper === 'wright' ? 'Shipwright (buy or build a boat)' : 'Harbour Master (launch or hire a boat, berths, a skipper)'}`, 'note'); }
@@ -5001,6 +5203,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
       if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
       cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z) - 0.2); }
+    if (!eyes && !inside) { offMount(cam, focus, dir); cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5); }
     const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (eyes) {
@@ -5023,6 +5226,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const len = v3.length();
         if (len > 0.05) { v3.divideScalar(len); const t = roomAlong(focus, v3, len + CAM_GAP, castCam); if (t < len + CAM_GAP) camera.position.copy(focus).addScaledVector(v3, Math.max(0, t - CAM_GAP)); }
       }
+      offMount(camera.position, focus, dir); // (nor through your own mount on the way)
       // so close that your own head would fill the view: it is hidden, as in first person
       if (rig.head) rig.head.visible = camera.position.distanceTo(v3.set(pos.x, pos.y + bodyH * 0.92, pos.z)) > 0.7;
       // (risen up a wall, it looks out ahead of you, over your head: straight down at you would spin the view)
@@ -5111,10 +5315,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // (in a cave or a Gate: just outside its mouth; in a building: by its door; climbing the Tower of
   // Ascent: at the tower's door, as a climb ends when you leave; anywhere else: right where you stand)
   const outAt = (b, h = 0) => ({ x: b.x, y: heightAt(b.x, b.z), z: b.z, heading: b.heading ?? h });
-  const here = () => (depth ? outAt(depth.back)
+  const here = () => (depth?.cave.tower && ascent.built ? outAt(ascent.built.door) : depth ? outAt(depth.back)
     : inside ? outAt(inside.back)
-      : ascent?.climbing() && ascent.built ? outAt(ascent.built.door)
-        : { x: pos.x, y: pos.y, z: pos.z, heading });
+      : { x: pos.x, y: pos.y, z: pos.z, heading });
   const saveNow = () => onSaveLocation?.(here());
   // Leaving the game (closing the tab, refreshing, going back): where you stand is saved at once,
   // and the browser asks first ("Leave site?": browsers only allow their own plain question there).
@@ -5507,9 +5710,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = heading + Math.PI;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), away: () => Math.hypot(m.x - pos.x, m.z - pos.z) };
     },
-    // a master's sparring bout (data/mentors.mjs): the master steps off their mat and their bout self
+    // a master's sparring bout (data/mentors.mjs): the master steps off their post and their bout self
     // fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it
-    // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the mat
+    // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the post
     spar(npc, level, { hp = 1, hit = 1, race, onStrike, onYield }) {
       const city = builtCities().find((q) => q.built.npcs.includes(npc));
       if (!city || inside || depth) return null;
@@ -5599,6 +5802,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the skipper: sail to a harbour, give you the helm back, the voyage now; and stepping off
     sailTo, takeHelm: () => { sailing?.stopCourse(); sailing?.takeHelm(); }, voyage: () => sailing?.voyage() || null,
     stepOffBoat: () => { if (sailing?.aboard) stepOff(); },
+    chosenMount: () => riding?.chosen() || null,
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),
@@ -5662,7 +5866,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
-    debugGround: (x, z, fromY) => groundAt(x, z, fromY),
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
@@ -5698,6 +5901,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const pits = L.tunnels.filter((t) => t.chasm).map((t) => { const dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, l = Math.hypot(dx, dz), u = t.a.r + (l - t.a.r - t.b.r) * t.chasm.at; return { x: t.a.x + dx / l * u, z: t.a.z + dz / l * u, dir: Math.atan2(dx, dz) }; });
       return { pits, traps: b.traps.map((t) => ({ x: t.x, z: t.z, kind: t.kind })), cracks: b.cracks.map((c) => ({ x: c.x, z: c.z, ux: c.ux, uz: c.uz })), hp: game.character.hp };
     },
+    // the tower floor you are on (for tests): its Rising Gate, chests and monsters; `slay`: its monsters all fall
+    debugTower(slay = false) {
+      if (!depth?.cave.tower) return null;
+      if (slay) for (const m of creatures.list.filter((q) => q.depth && !q.dead)) finishHit(m, creatures.hit(m, m.hp));
+      const b = depth.built;
+      return { floor: depth.cave.tower, gate: { x: b.gate.x, z: b.gate.z, open: b.gate.open }, start: b.start, chests: b.floorChests.map((e) => ({ x: e.x, z: e.z, fake: e.fake, open: e.open })), mobs: creatures.list.filter((m) => m.depth && !m.dead).length, ...depth.floor };
+    },
     debugCam(at, look, showSelf = false) { camOverride = at ? [at, look, showSelf] : null; if (!at) avatar.visible = true; },
     debugMove(x, z, h) { pos.set(x, groundAt(x, z), z); if (h !== undefined) { heading = h; yaw = h + Math.PI; } },
     debugMonsters: () => creatures.list.filter((m) => !m.dead).map((m) => ({ n: m.title || m.kind.name, x: m.x, y: m.y, z: m.z, g: surfaceAt(m.x, m.z), by: m.body.position.y })),
@@ -5707,8 +5917,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     teleport,
     moveTo,
     // ---------- the Tower of Ascent (see ascent.js and data/ascent.mjs) ----------
-    ascentStart: (from, best) => !!ascent?.start(from, best),
-    ascentClimbing: () => !!ascent?.climbing(),
+    // the Teleporter takes you to floor `n` (main.js has asked the server it may): false if you have left it
+    ascentStart(n) {
+      const b = ascent?.built;
+      if (!b || depth || inside || dead || !b.atTeleporter(pos.x, pos.z)) return false;
+      openDepths(floorCave(n), { ...b.arrive, y: b.F });
+      return true;
+    },
     // the beam of light when the game's owner changes you (see skillfx.js blessing)
     blessing: () => skillFx.blessing(() => pos, bodyH),
     get atPortal() { return atPortal; },

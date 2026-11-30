@@ -14,9 +14,11 @@
 // The best tool you have is used: a butcher's or hunting knife in your bag, or the blade in your
 // hand. All of it is halal meat; animals whose meat is not halal give none (data/animals.mjs).
 
+import { tierOf } from './items.mjs';
+
 // the share of the meat each kind of tool keeps at a perfect edge
 export const BLADE_FIT = { knife: 1, dagger: 0.95, sword: 0.85, axe: 0.7 };
-// how good a weapon's edge is, by its rank (0 Basic .. 5 Mythic); each upgrade (+1) adds a little
+// how good a weapon's edge is, by its rank's tier (items.mjs tierOf: 0 Basic .. 5 Exalted to Celestial); each upgrade (+1) adds a little
 export const RANK_EDGE = [0.55, 0.65, 0.75, 0.85, 0.95, 1.05];
 export const PLUS_EDGE = 0.02, DIAMOND_EDGE = 0.1;
 // knives kept in your bag just for cutting up game
@@ -46,7 +48,7 @@ export function fullMeat(a, grow = 1) {
 // the share of the meat a tool keeps: 0 (no blade) .. 1 (nothing wasted)
 export function weaponShare(w) {
   if (!w || !(w.type in BLADE_FIT) || w.type === 'knife') return 0;
-  const edge = (RANK_EDGE[Math.max(0, Math.min(5, w.rank || 0))] || 0.55) + (w.plus || 0) * PLUS_EDGE + (w.metal === 'diamond' ? DIAMOND_EDGE : 0);
+  const edge = (RANK_EDGE[Math.min(5, tierOf(w.rank))] || 0.55) + (w.plus || 0) * PLUS_EDGE + (w.metal === 'diamond' ? DIAMOND_EDGE : 0);
   return Math.max(0.2, Math.min(1, BLADE_FIT[w.type] * edge));
 }
 // the best tool you have: { share, name, knife } or null when you have no blade at all

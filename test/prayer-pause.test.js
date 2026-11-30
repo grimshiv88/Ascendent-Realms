@@ -8,13 +8,17 @@ const dubai = { lat: 25.2, lon: 55.27 };
 const now = Date.UTC(2026, 10, 30, 8, 9); // 12:09 in Dubai, just before Dhuhr (12:10)
 const list = P.pauses(P.calculatedDays(now, dubai.lat, dubai.lon, 'ae'));
 
-test('every pause begins 10 minutes after its Athan and lasts 20 minutes', () => {
+test('pauses run 10 minutes either side of the Iqama: 10 after the Athan, but 5 before it for Maghrib', () => {
   assert.ok(list.length >= 15);
   for (const p of list) {
-    assert.equal(p.start - p.athan, 10 * MIN, p.prayer);
+    const maghrib = p.prayer === 'maghrib';
+    assert.equal(p.iqama - p.athan, (maghrib ? 5 : 20) * MIN, p.prayer);
+    assert.equal(p.start - p.athan, (maghrib ? -5 : 10) * MIN, p.prayer);
     assert.equal(p.end - p.start, 20 * MIN, p.prayer);
-    assert.equal(p.iqama - p.athan, 20 * MIN, p.prayer); // the Iqama 20 minutes after the Athan, in the middle of the pause
   }
+  const m = list.find((p) => p.prayer === 'maghrib' && p.athan > now);
+  const clock = (ms) => new Date(ms + 4 * 3600000).toISOString().slice(11, 16);
+  assert.deepEqual([clock(m.start), clock(m.athan), clock(m.iqama), clock(m.end)], ['17:27', '17:32', '17:37', '17:47']);
 });
 
 test('in Dubai, 2 minutes before the Dhuhr Athan the game is not paused or about to pause', () => {

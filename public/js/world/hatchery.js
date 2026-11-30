@@ -9,6 +9,7 @@
 //     cracks open, and the hatchling is yours.
 //   - the hatchling follows you (it flutters after you, and flies with you when you fly), puffs
 //     little breaths, and grows; after 45 minutes with you it is a grown beast you can ride.
+import { inTower } from '../data/ascent.mjs';
 import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
@@ -255,7 +256,9 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     let speed = 0;
     if (d > 3) { speed = Math.min(P.flying || d > 20 ? 70 : 9, (d - 2.5) * 1.6); pet.heading = Math.atan2(dx, dz); }
     else if (d > 0.5) pet.heading += Math.atan2(Math.sin(Math.atan2(dx, dz) - pet.heading), Math.cos(Math.atan2(dx, dz) - pet.heading)) * Math.min(1, dt * 2);
-    pet.x += Math.sin(pet.heading) * speed * dt; pet.z += Math.cos(pet.heading) * speed * dt;
+    const nx = pet.x + Math.sin(pet.heading) * speed * dt, nz = pet.z + Math.cos(pet.heading) * speed * dt;
+    if (inTower(nx, nz)) speed = 0; // (no animal may enter the Tower of Ascent: it waits at the door)
+    else { pet.x = nx; pet.z = nz; }
     const wantAir = P.flying ? pAir + 2 : d > 20 ? 2.5 : 0;
     pet.air += (wantAir - pet.air) * Math.min(1, dt * 3);
     pet.root.position.set(pet.x, landAt(pet.x, pet.z) + pet.air, pet.z);
@@ -287,7 +290,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       game.addItem(`tamed_${kind}`, 1);
       game.touch('bag');
       onGrown?.(`tamed_${kind}`, x, z, h);
-      say(`Your ${BEASTS[kind].name.toLowerCase()} is grown! It is big enough to fly you now: press ${keyName(codeFor('ride'))} beside it to climb on`, 'exp');
+      say(`Your ${BEASTS[kind].name.toLowerCase()} is grown! It is big enough to fly you now: press ${keyName(codeFor('mount'))} beside it to climb on`, 'exp');
     }
   }
 

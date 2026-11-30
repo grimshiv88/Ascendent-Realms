@@ -62,9 +62,9 @@ const UNIQUE_HOW = { devour: 'devour', freeze: 'frost', sweep: null, strike: nul
 const WEAPON_HOW = { sword: 'slash', dagger: 'pierce', axe: 'slash', hatchet: 'slash', spear: 'pierce', hammer: 'blunt', mace: 'blunt', staff: 'blunt', bow: 'pierce' };
 
 // the kind of blow: from a skill, a spell, a Unique Skill (its kind, then its element), a weapon,
-// or a lasting effect (burn, poison, bleed, frost)
+// or a lasting effect (burn, poison, bleed, frost, wither)
 export function howOf({ skill = null, spell = null, element = null, weapon = null, dot = null } = {}) {
-  if (dot) return { burn: 'fire', poison: 'poison', bleed: 'bleed', frost: 'frost' }[dot] || 'bleed';
+  if (dot) return { burn: 'fire', poison: 'poison', bleed: 'bleed', frost: 'frost', wither: 'dark' }[dot] || 'bleed';
   if (spell) return SPELL_HOW[spell.id] || ELEMENT_HOW[spell.element] || 'arcane';
   if (skill?.how) return skill.how; // (monster-form powers, data/beastpower.mjs)
   if (skill?.unique) return UNIQUE_HOW[skill.kind] || ELEMENT_HOW[skill.element] || (weapon ? WEAPON_HOW[weapon.type] || 'slash' : 'blunt');
