@@ -827,13 +827,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
   // looking, how fast the wheel zooms, how fast a gamepad's stick turns, and how wide the camera
-  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll, the red edge when hurt)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
+  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll, the red edge when hurt,
+  // and what tapping forward twice does: 'walk' auto-walk, 'roll' a dodge roll forward, 'off' nothing)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true, hurtGlow: true, tapForward: 'walk' };
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
     feel.turn = n(f.turn, 0.3, 3, 1); feel.pad = n(f.pad, 0.1, 4, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
     feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false; feel.hurtGlow = f.hurtGlow !== false;
+    feel.tapForward = f.tapForward === 'roll' || f.tapForward === 'off' ? f.tapForward : 'walk';
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
   setFeel(view?.feel);
@@ -3594,6 +3596,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Auto-walk: tap forward (W or ↑) twice quickly and you keep walking on your own; tap forward
   // or back again to stop
   let autoWalk = false, lastForward = 0;
+  // forward tapped (a key, or the touch / pad stick pushed forward): stops auto-walk; twice quickly
+  // starts auto-walk or rolls forward, as chosen in Controls → Sensitivity
+  function forwardTap() {
+    const now = performance.now();
+    if (autoWalk) { autoWalk = false; lastForward = 0; say('Auto-walk off', 'note'); return; }
+    if (now - lastForward >= 320 || feel.tapForward === 'off') { lastForward = now; return; }
+    lastForward = 0;
+    if (feel.tapForward === 'roll') rollWant = 'forward';
+    else { autoWalk = true; say('Auto-walk on: tap forward or back to stop', 'note'); }
+  }
+  let stickFwd = false; // (the touch or pad stick is pushed forward: each push counts as a tap)
 
   // ---------- lock-on ----------
   // Middle mouse (or Tab): the camera holds on the nearest foe in front of you, you face it and
@@ -3636,7 +3649,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function faceLock() { if (lockOn) heading = Math.atan2(lockOn.x - pos.x, lockOn.z - pos.z); }
 
   // ---------- the dodge roll ----------
-  // Alt (or tapping left, right or back twice): a quick roll the way you are moving, or back if you
+  // Alt (or tapping left, right or back twice, or forward twice if chosen in Controls): a quick roll the way you are moving, or back if you
   // stand still. For most of it nothing can hit you. It costs stamina, which comes back on its own.
   const ROLL_TIME = 0.5, ROLL_SAFE = 0.36, ROLL_COST = 25, ROLL_SPEED = 8.5;
   let rollT = -1, rollDir = 0, rollWant = null, rolled = false, tiredSaid = -9;
@@ -3644,8 +3657,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function startRoll(want, fx, fz, t) {
     if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || sailing?.aboard || rollT >= 0 || windowOpen?.()) return; // (not at a ship's helm)
     if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too out of breath to roll', 'note'); } return; }
-    const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'back' ? 0 : fx;
-    const iz = want === 'back' ? -1 : want === 'input' ? fz : 0;
+    const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'input' ? fx : 0;
+    const iz = want === 'back' ? -1 : want === 'forward' ? 1 : want === 'input' ? fz : 0;
     if (Math.hypot(ix, iz) < 0.1) rollDir = heading + Math.PI; // standing still: back, away from what's in front
     else {
       const cx = -Math.sin(yaw), cz = -Math.cos(yaw); // (the way the camera faces, as you walk)
@@ -3666,12 +3679,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a key the game uses doesn't also do what the browser would (F5 reloading, Tab, Space scrolling...)
     if (act && act !== 'chat' && !windowOpen?.() && !e.ctrlKey && !e.metaKey) e.preventDefault();
     if (act === 'autowalk' && !e.repeat) { autoWalk = !autoWalk; lastForward = 0; say(autoWalk ? 'Auto-walk on' : 'Auto-walk off', 'note'); }
-    if (!e.repeat && act === 'forward') {
-      const now = performance.now();
-      if (autoWalk) { autoWalk = false; lastForward = 0; say('Auto-walk off', 'note'); }
-      else if (now - lastForward < 320) { autoWalk = true; lastForward = 0; say('Auto-walk on: tap forward or back to stop', 'note'); }
-      else lastForward = now;
-    }
+    if (!e.repeat && act === 'forward') forwardTap();
     if (!e.repeat && autoWalk && act === 'back') { autoWalk = false; say('Auto-walk off', 'note'); }
     // tap Run twice quickly and hold it the second time: sprint
     if (!e.repeat && keyIs(e.code, 'run')) { const now = performance.now(); sprintOn = now - sprintTap < 320; sprintTap = now; }
@@ -4103,6 +4111,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (held('right')) fx += 1;
       fx += stick.x + sticks.lx; fz -= stick.y + sticks.ly;
     }
+    const push = -(stick.y + sticks.ly);
+    if (!stickFwd && push > 0.7) { stickFwd = true; if (!dead && !resting()) forwardTap(); } else if (stickFwd && push < 0.3) stickFwd = false;
     // sitting: any move gets you up; until then you stay in the chair
     if (sitting) {
       if (Math.abs(fx) > 0.3 || Math.abs(fz) > 0.3) standUp();

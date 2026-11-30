@@ -365,7 +365,11 @@ const FEEL = [
   ['zoom', 'Zoom speed', 20, 400, 10, '%', 'How fast the mouse wheel and the Camera closer / further keys zoom.'],
   ['fov', 'Field of view', 45, 100, 1, '°', 'How wide the camera sees. Wider shows more around you; narrower looks closer.'],
 ];
-export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
+export const FEEL_DEFAULT = { mouse: 1, touch: 1, turn: 1, pad: 1, zoom: 1, fov: 60, invertY: false, shake: true, hudFade: true, tapDodge: true, hurtGlow: true, tapForward: 'walk' };
+// choices of more than two: [setting, name, about, [[value, label], ...]]
+const FEEL_PICKS = [
+  ['tapForward', 'Tap forward twice', 'What tapping forward twice quickly does (the forward key, or pushing the touch or gamepad stick forward twice).', [['walk', 'Auto-walk'], ['roll', 'Roll forward'], ['off', 'Nothing']]],
+];
 // on / off choices under the sliders: [setting, name, about, on label, off label]
 const FEEL_FLAGS = [
   ['shake', 'Screen shake', 'The camera shakes a little when you land a blow or get hit.', 'On', 'Off'],
@@ -403,6 +407,8 @@ function feelPanel(settings = {}) {
     <div class="feel-table">${rows}
       <div class="feel-row"><span class="ctl-name"><b>Invert up / down</b><small>Moving the mouse or a finger up looks down, like a plane's stick.</small></span>
         <span class="feel-flip"><button type="button" class="setting-chip" data-feel-invert="off" aria-pressed="${!f.invertY}">Normal</button><button type="button" class="setting-chip" data-feel-invert="on" aria-pressed="${!!f.invertY}">Inverted</button></span></div>
+      ${FEEL_PICKS.map(([k, name, about, opts]) => `<div class="feel-row"><span class="ctl-name"><b>${esc(name)}</b><small>${esc(about)}</small></span>
+        <span class="feel-flip">${opts.map(([v, label]) => `<button type="button" class="setting-chip" data-feel-pick="${k}" data-pick="${v}" aria-pressed="${f[k] === v}">${label}</button>`).join('')}</span></div>`).join('')}
       ${FEEL_FLAGS.map(([k, name, about, on, off]) => `<div class="feel-row"><span class="ctl-name"><b>${esc(name)}</b><small>${esc(about)}</small></span>
         <span class="feel-flip"><button type="button" class="setting-chip" data-feel-flag="${k}" data-flag-on="1" aria-pressed="${!!f[k]}">${on}</button><button type="button" class="setting-chip" data-feel-flag="${k}" data-flag-on="0" aria-pressed="${!f[k]}">${off}</button></span></div>`).join('')}
     </div>
