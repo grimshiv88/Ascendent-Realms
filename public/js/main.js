@@ -2848,7 +2848,9 @@ function startGame(character) {
   createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // your coordinates and the way you face, under the minimap (Settings → Coordinates)
   coordsHud?.stop();
-  coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
+  // (made here if the page has none, so an older index.html can't stop the game from starting)
+  const coordsEl = $('coords') || $('minimap').insertAdjacentElement('afterend', Object.assign(document.createElement('div'), { id: 'coords', hidden: true }));
+  coordsHud = createCoords(coordsEl, () => world?.position(), () => !$('minimap').classList.contains('hidden'));
   coordsHud.show(settings.coords !== 'off');
   // reach a place you marked (within 25 m: a mark put down on the map is only as exact as a tap) and
   // its mark is done: it goes (checked once a second). Only a mark you have been 50 m away from: one
