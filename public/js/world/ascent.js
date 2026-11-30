@@ -60,7 +60,7 @@ const skyWindows = () => cached('skyw', () => {
   const rows = fading(512, 0.3).map((g, i) => (i % 10 === 4 ? g * 0.85 : 0));
   const t = fadeTex(rows);
   t.magFilter = THREE.NearestFilter;
-  return new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, alphaMap: t, depthWrite: false });
+  return new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, alphaMap: t, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); // (drawn just in front of the stone, so the two never flicker from far off)
 });
 // a soft white bank of cloud (one picture for all of them)
 const cloudMat = (flat = false) => cached('cloud' + flat, () => {
@@ -91,7 +91,7 @@ function buildAscent(at) {
   // the plinth (down into the slope) and broad steps up to the door if the ground falls away
   const P = TOWER_R + 5, plinthLow = Math.min(-1.5, ground.low - F - 1.5);
   B.box(wall2M, 0, plinthLow, 0, 2 * P, -plinthLow, 2 * P);
-  B.box(trimM, 0, -0.5, 0, 2 * P + 0.6, 0.5, 2 * P + 0.6);
+  B.box(trimM, 0, -0.56, 0, 2 * P + 0.6, 0.5, 2 * P + 0.6); // (its top a little under the plinth's: two tops at one height flickered from the air)
   B.floor(-P, P, -P, P, 0, -plinthLow);
   let steps = 0;
   let outside = heightAt(cx, cz + P + 6) - F;
