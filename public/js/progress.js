@@ -1,7 +1,7 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
 import { isArtifact, settleBag } from './data/artifacts.mjs';
-import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS, weekFee } from './data/boats.mjs';
+import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS as BOAT_DAY, weekFee } from './data/boats.mjs';
 import { startFound, surveyTime, mayChart } from './data/discovery.mjs';
 import { wildLand } from './data/world-layout.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
@@ -10,7 +10,7 @@ import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
-import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopStock, stockOf, weaponLevel, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -349,6 +349,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     changed('bag');
     return true;
   }
+  // a weapon held from before the level rule (or evolved past your level) goes back in the bag
+  { const w = c.equipped?.weapon && entry(c.equipped.weapon); if (w && c.level < weaponLevel(ITEMS[w.id], w.plus || 0)) c.equipped.weapon = null; }
 
   return {
     character: c,
@@ -446,11 +448,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return out;
     },
 
+    // Put on or take off. A weapon can't be taken up below the level it needs ('level'; see weaponLevel)
     equip(key) {
       const e = entry(key);
       const it = e && ITEMS[e.id];
       if (!isGear(it)) return;
       const slot = slotOf(it);
+      if (c.equipped[slot] !== e.uid && c.level < weaponLevel(it, e.plus || 0)) { onEvent?.('weapon-level', { name: it.name, need: weaponLevel(it, e.plus || 0) }); return 'level'; }
       c.equipped[slot] = c.equipped[slot] === e.uid ? null : e.uid;
       // (what an artifact added to your HP and SP goes when it comes off)
       const now = stats();
@@ -544,10 +548,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Shop: buying needs the level and the coins; selling pays less than the shop asks
     // buy from the ordinary shop, or from a market (by its id) when standing at one
     buy(id, market = null) {
-      const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
-      if (market ? !marketStock(market, c.level, this.landOf(market)).includes(id) : c.level < unlock) return 'locked';
-      if (!market && !inStock(id)) return 'gone';
+      const row = !market && shopStock(c).find(([sid]) => sid === id);
+      if (market ? !marketStock(market, c.level, this.landOf(market), stockOf(c)).includes(id) : row && c.level < row[1]) return 'locked';
+      if (!market && !row) return 'gone';
       const price = this.priceOf(id, market);
       if (it.bagSlots && bagSlots() >= BAG_MAX) return 'max';
       if (c.coins < price) return poor(price);
@@ -647,8 +651,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const fee = !days ? F.buy : days >= 7 ? weekFee(F.day) : F.day * days;
       if (c.coins < fee) return poor(fee);
       c.coins -= fee;
-      if (had) had.until = days ? Math.max(had.until, now) + days * DAY_MS : 0;
-      else c.berths.push({ h: harbourId, id, until: days ? now + days * DAY_MS : 0 });
+      if (had) had.until = days ? Math.max(had.until, now) + days * BOAT_DAY : 0;
+      else c.berths.push({ h: harbourId, id, until: days ? now + days * BOAT_DAY : 0 });
       changed('coins');
       return 'ok';
     },
@@ -662,7 +666,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const fee = days >= 7 ? weekFee(SKIPPER_DAY) : SKIPPER_DAY * days;
       if (c.coins < fee) return poor(fee);
       c.coins -= fee;
-      c.skipper = Math.max(cleanSkipper(c.skipper, now), now) + days * DAY_MS;
+      c.skipper = Math.max(cleanSkipper(c.skipper, now), now) + days * BOAT_DAY;
       changed('coins');
       return 'ok';
     },
@@ -769,7 +773,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // A drink ordered at the tavern counter: paid now, brought to you by the waiter (see serve)
     order(id, market) {
       const it = ITEMS[id];
-      if (!it || !marketStock(market, c.level, this.landOf(market)).includes(id)) return 'locked';
+      if (!it || !marketStock(market, c.level, this.landOf(market), stockOf(c)).includes(id)) return 'locked';
       const price = marketPrice(market, id, this.landOf(market));
       if (c.coins < price) return poor(price);
       c.coins -= price;

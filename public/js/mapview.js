@@ -14,7 +14,7 @@ import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
 import { RANK, riftName, timeLeft, MARCH_MS } from './data/rifts.mjs';
 import { now as clockNow } from './data/clock.mjs';
-import { allFarms, standOf } from './data/farms.mjs';
+import { allFarms, standOf, butcherOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
@@ -42,6 +42,15 @@ export const mapShowsFriends = () => view.friends !== false;
 const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch {} };
 
 // your position: a small arrow, the same size at every zoom, with a ring so it's easy to find
+// the mark for a farm's Butcher (on the world map, the minimap and the tutorial's city map)
+export function butcherMark(ctx, x, y, r) {
+  ctx.save();
+  ctx.fillStyle = '#a8322a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = Math.max(1.5, r / 4);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.font = `${Math.round(r * 1.3)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff'; ctx.fillText('🥩', x, y + r / 9);
+  ctx.restore();
+}
 function drawMe(ctx, x, y, heading, size, t) {
   const ring = (t / 1400) % 1;
   ctx.save();
@@ -484,6 +493,17 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         if (view.zoom < ZOOM_SMALL) continue; // (its name only close in, where it is clear of the town's)
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Farm Stand · horses', x, y - 13);
         ctx.fillStyle = '#d8f5c0'; ctx.fillText('Farm Stand · horses', x, y - 13);
+      }
+      // and the farm's Butcher (meat), beside it: its mark shows from as far out as the Farm Stand's
+      for (const f of allFarms()) {
+        const b = butcherOf(f), m = toMap(b.x, b.z);
+        const [x, y] = toCanvas(m.x, m.y);
+        if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, f)) continue;
+        butcherMark(ctx, x, y, 9);
+        if (view.zoom < ZOOM_SMALL) continue;
+        ctx.font = '600 13px Cinzel, Georgia, serif';
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Butcher · meat', x, y + 24);
+        ctx.fillStyle = '#ffd0c0'; ctx.fillText('Butcher · meat', x, y + 24);
       }
       // every harbour (its anchor shows from far out, to sail for; its name once you zoom in)
       for (const hb of HARBOURS) {
@@ -1045,6 +1065,15 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         anchorMark(ctx, x, y, 7);
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hb.name, x, y - 11);
         ctx.fillStyle = '#cfe6ff'; ctx.fillText(hb.name, x, y - 11);
+      }
+      // the Butcher on each farm near you (meat)
+      for (const f of allFarms()) {
+        if (Math.abs(f.x - p.x) > SPAN / 2 + 30 || Math.abs(f.z - p.z) > SPAN / 2 + 30) continue;
+        const b = butcherOf(f), [x, y] = at(b.x, b.z);
+        butcherMark(ctx, x, y, 6);
+        ctx.font = '600 11px Cinzel, Georgia, serif';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Butcher', x, y - 10);
+        ctx.fillStyle = '#ffd0c0'; ctx.fillText('Butcher', x, y - 10);
       }
       for (const m of siteMarks()) {
         const [x, y] = at(m.x, m.z);

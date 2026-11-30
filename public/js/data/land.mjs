@@ -3,7 +3,7 @@
 // Shared by the game and the server, so both agree on what can be bought and what it costs.
 import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlot, CITY_R, setPreparedPlots, UNCHARTED, wildLand } from './world-layout.mjs';
 import { harbourNear, HARBOUR_R } from './boats.mjs';
-import { isleLandWhyNot, freePlots } from './discovery.mjs';
+import { isleLandWhyNot, freePlots, landNameAt, islesOf } from './discovery.mjs';
 import { nearAscent, GROUNDS_R } from './ascent.mjs';
 import { COUNTRY_PLOTS, largestTerritory } from './building.mjs';
 import { GOLD } from './money.mjs';
@@ -11,6 +11,10 @@ import { GOLD } from './money.mjs';
 // The charts of the uncharted lands (who named and owns each), kept in step by the game and the server
 let charts = {};
 export function setLandCharts(c) { charts = c || {}; }
+// the name of the land at a spot in metres (a continent, or the name its finder gave an island)
+export const landNameHere = (x, z) => landNameAt(sample(x, z, {}), charts);
+// the islands an Emperor claimed, by the names they gave them (all part of their one nation)
+export const emperorIsles = (emperor) => islesOf(charts, emperor);
 // In the game: the name of the character doing the buying (the server passes it with each purchase)
 let buyer = null;
 export function setLandBuyer(name) { buyer = name; }

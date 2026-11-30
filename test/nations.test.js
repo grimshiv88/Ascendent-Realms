@@ -429,3 +429,36 @@ test('a nation can close its land: visas asked for, approved or declined, and ba
   assert.ok(act('Ada', { op: 'visa-revoke', nation: a.id, name: 'Di' }).ok);
   assert.equal(N.entryOf(s, a, 'Di', 'dwarf', act.now), 'need');
 });
+
+test('the Emperor moves the capital to another castle for CAPITAL_FEE', () => {
+  const s = G.emptyGroups();
+  G.foundNation(s, 'Ada', 'Northmark', 100);
+  const n = s.nations[0];
+  const both = new Set([...castle(10, 10), ...castle(300, 300)]);
+  const ctx = (o) => ({ now: 1, coins: 200 * GOLD, at: inside(10, 10), keys: both, ...o });
+  assert.equal(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx()).delta, -N.OFFICE_FEE);
+  assert.match(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx()).error, /already here/);
+  assert.match(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ at: { x: 9000, z: 9000 } })).error, /another finished Castle/);
+  assert.equal(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ at: inside(300, 300), coins: 5 })).need, N.CAPITAL_FEE);
+  const r = N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ at: inside(300, 300) }));
+  assert.equal(r.delta, -N.CAPITAL_FEE);
+  assert.equal(n.seat.x, 300);
+  // pulling the old castle down doesn't make a move cheap
+  const onlyOld = castle(10, 10);
+  assert.equal(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ keys: onlyOld })).delta, -N.CAPITAL_FEE);
+  assert.equal(n.seat.x, 10);
+  // and a capital castle rebuilt where it stood is the capital again, for nothing
+  assert.match(N.act(s, 'Ada', { op: 'office', nation: n.id }, ctx({ keys: onlyOld })).error, /already here/);
+});
+
+test('a claimed island is enough to found the nation all your islands belong to', () => {
+  const D = require('../public/js/data/discovery.mjs');
+  const s = G.emptyGroups();
+  assert.match(G.foundNation(s, 'Ada', 'Northmark', 3).error, /an island you claimed/);
+  assert.ok(G.foundNation(s, 'Ada', 'Northmark', 3, 1).ok);
+  const charts = {};
+  const c = { name: 'Ada', found: { isles: { i1: 9999, i2: 9999 } } };
+  assert.ok(D.chartLand(charts, c, { isle: 'i1', how: 'claim', name: 'Greenhold' }).ok);
+  assert.ok(D.chartLand(charts, c, { isle: 'i2', how: 'claim', name: 'Ashpeak' }).ok);
+  assert.deepEqual(D.islesOf(charts, 'ada').map((i) => i.name), ['Greenhold', 'Ashpeak']);
+});

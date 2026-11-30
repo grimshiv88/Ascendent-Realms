@@ -11,6 +11,7 @@ import { renderCastlePlan } from './castleplan.js';
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
 import * as api from './api.js';
+import { chestWindow } from './chestui.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
@@ -24,7 +25,7 @@ import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml } from './bag.js';
-import { ITEMS, isGear, isPlainGear, isOwned } from './data/items.mjs';
+import { ITEMS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -58,7 +59,7 @@ import { renderGroups } from './groupsui.js';
 import { guildHall } from './guildhallui.js';
 import { maker, makerClick, startDraft } from './badgemaker.js';
 import { renderNations, nationRequest } from './nationui.js';
-import { CHANGE_FEE } from './data/nations.mjs';
+import { CHANGE_FEE, CAPITAL_FEE } from './data/nations.mjs';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
@@ -320,7 +321,7 @@ function startGame(character) {
         game.setCoins(r.coins);
         const w = wildLand(isle), called = r.charts[isle].name;
         return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
-          : w.kind === 'island' ? `${called} is your nation. Land on it is free for you: stand on it, open the land grid and take what you need.`
+          : w.kind === 'island' ? `${called} is yours, part of the nation you rule (found one in the Party, Guild and Nation window if you have none yet). Land on it is free for you: stand on it, open the land grid and take what you need.`
           : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
       },
     },
@@ -407,6 +408,7 @@ function startGame(character) {
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
+      if (type === 'weapon-level') world?.say(`The ${data.name} needs level ${data.need} to wield`, 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
       if (type === 'rank-due') climbRank();
@@ -751,6 +753,8 @@ function startGame(character) {
 
   // Land: L shows the grid of plots around you; tap one to see it in the Land window
   // everyone's plots go to the world; yours are kept for the map
+  // storage chests on your own land (chestui.js)
+  const chestsUi = () => chestWindow({ game, popup: showItemPop, say: showArea, setLands });
   // A display stand (anyone's): see what's on it; at your own, a Blacksmith puts their work on it
   // or takes it back
   function showStand(st, message = '') {
@@ -1052,6 +1056,14 @@ function startGame(character) {
     overlay.scrollTop = keepSelf;
     for (const [cls, top] of keep) { const n = cls && overlay.getElementsByClassName(cls.split(' ')[0])[0]; if (n) n.scrollTop = top; }
   }
+  // an open Shop keeps its countdown right, and shows the new stock the moment it changes (every 30 min)
+  let stockPeriod = Math.floor(Date.now() / STOCK_MS);
+  setInterval(() => {
+    const p = Math.floor(Date.now() / STOCK_MS), open = !overlay.classList.contains('hidden') && ['shop', 'market'].includes(overlay.dataset.panel);
+    if (open && p !== stockPeriod) drawPanel();
+    else if (open) { const n = overlay.querySelector('[data-restock]'); if (n) n.textContent = restockIn(); }
+    stockPeriod = p;
+  }, 10000);
   function drawPanelNow() {
     const name = overlay.dataset.panel;
     if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen, firsts: ui.firsts });
@@ -1468,7 +1480,7 @@ function startGame(character) {
     setInterval(() => { const on = !!world?.hasDragon; if (drag.classList.contains('hidden') === on) drag.classList.toggle('hidden', !on); }, 600);
   }
 
-  const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.', gone: 'That has just sold out. The stock changes every hour.', max: 'Your bag is as big as it can get (60 slots).' };
+  const SHOP_SAYS = { ok: 'Bought. It is in your bag.', locked: 'You need a higher level for that.', coins: 'Not enough coins.', full: 'Your bag is full.', gone: 'That has just sold out. The stock changes every 30 minutes.', max: 'Your bag is as big as it can get (60 slots).' };
   // buying from the Shop or a market: what you bought, and where it went, said in the window and on screen
   function buyFrom(id, market) {
     const coinsBefore = game.character.coins, r = game.buy(id, market);
@@ -1731,7 +1743,7 @@ function startGame(character) {
     if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
     if ((v = t('data-nation-op')) != null) {
       const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
-      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
+      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.office ? `Moving the capital to this castle costs ${money(CAPITAL_FEE)}. Go ahead?` : 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
       if (sure && !confirm(sure)) return;
       ui.nationBusy = true; drawPanel();
       (async () => {
@@ -1945,6 +1957,7 @@ function startGame(character) {
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
     if (t('data-torch') != null) { closePanel(); world?.placeTorch(true); return; }
+    if ((v = t('data-chest-place')) != null) { closePanel(); if (world) chestsUi().place(v, world.cellHere()); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok' && overlay.dataset.panel !== 'pets') closePanel(); else drawPanel(); return; }
@@ -2429,6 +2442,7 @@ function startGame(character) {
       if (type === 'outdoors') $('minimap').classList.remove('hidden');
       if (type === 'castle') { ui.roomsCastle = true; ui.roomPick = null; ui.roomMsg = ''; loadRooms(); openPanel('rooms'); }
       if (type === 'stand') showStand(data);
+      if (type === 'storechest') chestsUi().open(data);
       if (type === 'anvil') {
         // your own anvil: the Blacksmith window, with the workshop pieces to forge too (Blacksmiths only)
         openPanel('smith');

@@ -11,7 +11,7 @@ const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR } = require('../public/js/data/mentors.mjs');
-const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX } = require('../public/js/data/items.mjs');
+const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, weaponLevel } = require('../public/js/data/items.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
@@ -320,6 +320,9 @@ async function saveProgress(accountId, p) {
     const v = p.equipped?.[slot];
     equipped[slot] = typeof v === 'string' && inventory.some((s) => s.uid === v) ? v : null;
   }
+  // a weapon can't be held below the level it needs (data/items.mjs weaponLevel): it goes back in the bag
+  const held = equipped.weapon && inventory.find((s) => s.uid === equipped.weapon);
+  if (held && (fields.level ?? character.level) < weaponLevel(ITEMS[held.id], held.plus || 0)) equipped.weapon = null;
   const boosts = Array.isArray(p.boosts)
     ? p.boosts.slice(0, 10).filter((b) => int(b?.until, 0, 1e15) !== null
       && (b.stat === undefined ? int(b?.sp, 0, 1e6) !== null : ['atk', 'def', 'speed'].includes(b.stat) && int(b.pct, 0, 200) !== null))

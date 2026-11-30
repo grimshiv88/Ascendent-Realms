@@ -141,6 +141,15 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
     const r = T.id === 'castle' ? 62 : (T.r0 + T.r1) / 2 + TERRACE / 2;
     label(T.name, Math.sin(RING_LABEL_A) * r, Math.cos(RING_LABEL_A) * r, Math.min(20, Math.max(10, k * 8)), '#ffe9a8');
   }
+  // Academy Street: its name and how many Academies stand on it, from further out than the
+  // Academies' own names (so you can see where they are, and that there are many)
+  if (k >= 0.8 && k < 3.5 && academies.length) {
+    let sx = 0, sz = 0;
+    for (const [, x, z] of academies) { sx += x; sz += z; }
+    sx /= academies.length; sz /= academies.length;
+    const out = 1 + Math.max(14, 40 / k) / Math.hypot(sx, sz);
+    label(`Academy Street · ${academies.length} Academies`, sx * out, sz * out, Math.min(15, Math.max(10, k * 5)), '#ffe48a');
+  }
   if (k >= 2.5) {
     const size = Math.min(16, Math.max(10, k * 4));
     for (const [name, x, z] of named) label(name, x, z, size);
