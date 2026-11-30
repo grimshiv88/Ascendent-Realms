@@ -38,16 +38,16 @@
       <button type="button" class="link-button story-link" data-go="story">Game Story (solo)</button>
     </section>
 
-    <!-- Choose a server first: an official one from the list, by a friend's code, or any -->
+    <!-- Choose a server first: any official server, or a friend's server by its code -->
     <section id="servers" class="panel hidden" aria-labelledby="servers-heading">
       <h2 id="servers-heading">Choose your server</h2>
-      <p class="hint">Each server is its own world, with its own players, lands and Kings. Pick one close to you, or the one your friends play on. <b>You stay on the server you join: it can't be changed later.</b></p>
+      <p class="hint">Each server is its own world, with its own players, lands and Kings. <b>You stay on the server you join: it can't be changed later.</b></p>
       <button class="gold-button" type="button" id="server-any">Join any server</button>
-      <form id="server-code-form" novalidate>
-        <label>Have a server code from a friend?<span class="server-code"><input name="code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="GULF-1"><button class="gold-button small" type="submit">Join</button></span></label>
-        <p class="error" role="alert"></p>
+      <button class="link-button" type="button" id="server-code-open">Join server with code</button>
+      <form id="server-code-form" class="hidden" novalidate>
+        <label>Server code<span class="server-code"><input name="code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="GULF-1"><button class="gold-button small" type="submit">Join</button></span></label>
       </form>
-      <div id="server-list" aria-live="polite"></div>
+      <p class="error" id="server-error" role="alert"></p>
       <button class="link-button" type="button" data-go="choose">Back</button>
     </section>
 
