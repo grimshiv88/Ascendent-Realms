@@ -2375,3 +2375,13 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .tut-map { display: block; width: 220px; height: 220px; margin: 10px auto 0; border: 1px solid var(--gold-3); border-radius: 6px; }
 @media (max-width: 700px), (max-height: 560px) { .tut-map { width: 140px; height: 140px; margin-top: 6px; } }
 .tut-card { max-height: calc(100% - 110px); overflow-y: auto; }
+
+/* Made to order at a forge: the form (piece, design, rank, level, how you pay) and the smith's quote */
+.order-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; font: 0.85rem Georgia, serif; color: var(--sys-dim); }
+.order-form label { display: flex; align-items: center; gap: 6px; }
+.order-form select, .order-form input[type="number"] { padding: 4px 6px; border: 1px solid rgba(61, 155, 255, 0.5); border-radius: 0; background: #050b16; color: #dcecff; font: inherit; }
+.order-form input[type="number"] { width: 5.5em; }
+.order-form .order-pay { flex-basis: 100%; }
+.order-quote { border-color: var(--rank); }
+.order-quote .sys-name small { display: block; }
+.sys-lv { display: block; margin: 2px 0; font: 0.78rem Georgia, serif; color: var(--sys-dim); }

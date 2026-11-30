@@ -4,11 +4,11 @@
 //
 // Each sub-category is a ladder, weakest first. Merging two pieces:
 //  - the same piece twice: that piece, one + stronger, keeping both pieces' upgrades (up to +10);
-//  - two pieces of about the same strength (within one rank): the next piece up the ladder, a new
+//  - two pieces of about the same strength (no more than one tier apart): the next piece up the ladder, a new
 //    item, keeping half of their upgrades;
 //  - a weak piece melted into a much stronger one: the stronger piece, one + stronger.
 // Mythic pieces never come out of a merge: only the Kings hold those.
-import { ITEMS, isGear, MAX_PLUS, categoryOf } from './items.mjs';
+import { ITEMS, RANK, tierOf, isGear, MAX_PLUS, categoryOf } from './items.mjs';
 
 // which ladder an item is on: 'weapon:sword', 'armour:head', ... (monster gear has its own: 'weapon:sword:beast')
 export const subOf = (it) => { const k = it?.kind === 'weapon' ? `weapon:${it.type}` : it?.kind === 'armour' ? `armour:${it.slot}` : null; return k && it.beast ? `${k}:beast` : k; };
@@ -16,7 +16,7 @@ const strength = (it) => (it.kind === 'weapon' ? it.power : (it.def || 0) + (it.
 
 export const LADDERS = {};
 for (const it of Object.values(ITEMS)) {
-  if (!isGear(it) || (it.rank || 0) >= 6) continue;
+  if (!isGear(it) || (it.rank || 0) >= RANK.MYTHIC) continue;
   (LADDERS[subOf(it)] ||= []).push(it.id);
 }
 for (const list of Object.values(LADDERS)) {
@@ -34,14 +34,21 @@ for (const list of Object.values(LADDERS)) {
       const lo = ITEMS[list[i]], hi = ITEMS[list[j]];
       let entry;
       if (i === j) entry = { makes: hi.id, kind: 'same' };
-      else if ((hi.rank || 0) - (lo.rank || 0) <= 1 && j + 1 < list.length) entry = { makes: list[j + 1], kind: 'new' };
+      else if (tierOf(hi.rank) - tierOf(lo.rank) <= 1 && j + 1 < list.length) entry = { makes: list[j + 1], kind: 'new' };
       else entry = { makes: hi.id, kind: 'up' };
       MERGES.set(pairKey(lo.id, hi.id), entry);
     }
   }
 }
 export const MERGE_COUNT = MERGES.size;
-export const recipeFor = (aId, bId) => MERGES.get(pairKey(aId, bId)) || null;
+// A piece made to order (items.mjs made) is on no ladder: two alike make that piece, one + stronger,
+// and with any other piece of its sub-category the weaker is melted into the stronger
+function madeMerge(aId, bId) {
+  const a = ITEMS[aId], b = ITEMS[bId];
+  if (!(a?.base || b?.base) || !subOf(a) || subOf(a) !== subOf(b) || Math.max(a.rank || 0, b.rank || 0) >= RANK.MYTHIC) return null;
+  return aId === bId ? { makes: aId, kind: 'same' } : { makes: strength(a) >= strength(b) ? aId : bId, kind: 'up' };
+}
+export const recipeFor = (aId, bId) => MERGES.get(pairKey(aId, bId)) || madeMerge(aId, bId);
 
 // What merging two bag entries ({ id, plus }) makes: { id, plus, kind } or null if they don't merge.
 export function mergeOutcome(a, b) {
