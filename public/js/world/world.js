@@ -23,7 +23,7 @@ import { GUILD_HALL_LEVEL } from '../data/guildcard.mjs';
 import { buildInterior } from './interiors.js';
 import { mayEnterCastle, castleDay } from '../data/interiors.mjs';
 import { buildCave } from './caves.js';
-import { createCreatures, KINDS, monsterHit, GOBLIN_LINE } from './creatures.js';
+import { createCreatures, KINDS, monsterHit, gapShrink, GOBLIN_LINE } from './creatures.js';
 import { buildMobVillage } from './mobvillage.js';
 import { startWalkBuild } from './buildwalk.js';
 import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLAGE_SIZES, SPOT, pickSize, newVillage, villageName, villageCleared, villageLoot, folkRole, hutsStanding } from '../data/mobvillages.mjs';
@@ -57,10 +57,10 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
+import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -87,6 +87,7 @@ import { createRaids } from './raids.js';
 import { createWorldBosses } from './worldbosses.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
+import { createBreakMarch } from './breakmarch.js';
 import { riftCave, riftName, RIFT_RANKS, CLEAR_EXP } from '../data/rifts.mjs';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
@@ -352,7 +353,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     q.guard = guard;
     // a boss on each floor of the keep, keeping the stair up sealed until it falls
     S.bosses.forEach((b, i) => {
-      const hp = Math.round((8 + b.level * 3.5) * (7 + i));
+      const hp = Math.round(monsterHp(b.level) * (7 + i));
       const boss = creatures.spawnAt(`floorboss_${race}`, b.level, x + b.x, z + b.z, extra({ y: q.c.flat + b.y, angry: true, boss: true, stage: i < 2 ? 4 : 5, leash: { x: x + b.x, z: z + b.z, r: 24 }, title: b.title, maxHp: hp, hp }));
       boss.onDeath = () => {
         const solid = q.built?.unseal(b.floor);
@@ -625,7 +626,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
+    if (s.isle) { if (s.coast > -SIGHT && !wildLand(s.isle).known && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
     // a town's name goes on your map when you get there
     towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));
@@ -1090,7 +1091,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
-    onHitAlly: (m, s) => host.hurt(s, m),
+    onHitAlly: (m, s) => (s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)),
     onNet: (k, a) => share({ k, ...a }),
     getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
@@ -1171,10 +1172,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       fight.shake(breath ? 0.45 : 0.3);
       fight.fought(clock.elapsedTime);
-      if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
+      if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
-      const dmg = Math.round(monsterHit(m.atk, m.level, s.def * buffed('def')) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1));
+      const dmg = Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1));
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
@@ -1190,7 +1191,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
-  raids = createRaids({ creatures, say, getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
+  raids = createRaids({ creatures, say, beatenBefore: (id) => breakMarch.beatenBefore(id), getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
   // ---------- world bosses (see worldbosses.js): sealed at their lairs until 10 to 30 players come ----------
   const worldBosses = createWorldBosses({
     scene, creatures, say,
@@ -1217,18 +1218,26 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
   });
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
+  let riftGuild = null; // (your guild's id: a Gate a guild bought lets in only its members)
   const rifts = createRifts({
-    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1,
+    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
     onEnter(g) {
       // (you come back out a few steps in front of it, facing away)
       const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
       openDepths(riftCave(g), { x: g.x + (dx / d) * 6, z: g.z + (dz / d) * 6, heading: Math.atan2(dx, dz) }, g);
     },
   });
+  // a broken Gate's monsters on the march to their town, and the town's soldiers out to meet them
+  const breakMarch = createBreakMarch(scene, {
+    creatures, say, floatText, groundAt: (x, z) => groundAt(x, z, pos.y + 1.5),
+    getPos: () => ({ x: pos.x, z: pos.z }), inWorld: () => !inside && !depth && !dead,
+  });
   // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
   function checkRift() {
     const g = depth?.rift;
-    if (!g || depth.closed || rifts.stillOpen(g.id)) return;
+    if (!g || depth.closed) return;
+    if (!rifts.allowed(g)) { leaveDepths(); const who = rifts.open().find((x) => x.id === g.id)?.owner; say(`${who ? `The guild ${who}` : 'A guild'} has bought this Gate. You are sent back out.`, 'hurt'); return; }
+    if (rifts.stillOpen(g.id)) return;
     const by = rifts.closedBy(g.id);
     leaveDepths();
     say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
@@ -2182,7 +2191,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       guard.heading = Math.atan2(dx, dz);
       if (guard.swing === 0) {
         guard.swing = 1.1;
-        const dmg = Math.round(guardHit(guard.tier) * (0.85 + Math.random() * 0.3));
+        const dmg = Math.max(1, Math.round(guardHit(guard.tier) * (0.85 + Math.random() * 0.3) * gapShrink(BODYGUARDS[guard.tier].level, m.level)));
         floatText(`-${dmg}`, new THREE.Vector3(m.x, (m.y ?? heightAt(m.x, m.z)) + m.height, m.z), 'hit');
         finishHit(m, creatures.hit(m, dmg, 'slash'));
       }
@@ -2200,7 +2209,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     groundAt: (x, z) => groundAt(x, z, pos.y + 1.5),
     step: stepFollower,
     player: () => ({ x: pos.x, z: pos.z, heading, foe: lastFoe?.m || null }),
-    onBlow(m, dmg) {
+    onBlow(m, dmg, s) {
+      dmg = Math.max(1, Math.round(dmg * gapShrink(s.soul.level, m.level)));
       floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
       finishHit(m, creatures.hit(m, dmg, 'slash'));
     },
@@ -2328,7 +2338,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const petTop = (c) => new THREE.Vector3(c.x, c.y + (c.beast ? c.len * 0.25 : 1.8), c.z);
   function dragonHit(foe, c, mult = 1) {
     const st = petStats(c.item, c.pet);
-    let dmg = st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3;
+    let dmg = (st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3) * gapShrink(c.pet.level, foe.level);
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
@@ -2383,7 +2393,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (foe.petCd > 0) return;
     foe.petCd = 2.4;
     const st = petStats(c.item, rec);
-    const dmg = monsterHit(foe.atk, foe.level, st.def);
+    const dmg = monsterHit(foe.atk, foe.level, st.def, rec.level);
     rec.hp = (rec.hp ?? st.maxHp) - dmg;
     floatText(`-${dmg}`, petTop(c), 'hurt');
     if (rec.hp <= 0) petFell(c, foe);
@@ -2886,6 +2896,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const perk = perkOf(game.character.cls), fists = !w && !useMagic && perk.fists;
     let dmg = (fists ? s.atk * perk.fists : w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk') * hiddenEdge(perk, m, s.hp);
     dmg = dmg * (0.9 + Math.random() * 0.2) - m.def * 0.5;
+    // a foe far above your level barely feels your blows (world bosses are for a crowd: not there)
+    const shrink = m.wb ? 1 : gapShrink(game.character.level, m.level);
+    dmg *= shrink;
+    if (shrink < 0.3 && !m.gapSaid) { m.gapSaid = true; say(`Your blows barely scratch the level ${m.level} ${m.title || m.kind.name}. It is far too strong for you`, 'hurt'); }
     const crit = Math.random() < 0.1 + Math.min(character.stats.dex * 0.002, 0.25);
     if (crit) dmg *= 1.6;
     dmg = Math.max(1, Math.round(dmg));
@@ -3064,8 +3078,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     faceLock();
     const reachNear = bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8);
     const look = { p: pos.clone(), h: bodyH, heading };
-    // a Unique Skill hits with whichever is stronger, ATK or MATK, and carries its element's effect
-    // (a freeze slows every foe it hits; a devouring blow heals you)
+    // a Unique Skill (and a monster-form power, data/beastpower.mjs) hits with whichever is stronger,
+    // ATK or MATK, and carries its element's effect (a freeze slows every foe it hits; a devouring blow heals you)
     const skHow = howOf({ skill: sk, weapon: game.weapon() });
     let hitFoe = (m, mult, magic) => damageMonster(m, mult, magic, skHow);
     if (!sk.unique && (sk.effect || sk.hold || sk.stun || sk.drain)) {
@@ -3088,6 +3102,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (sk.drain) game.heal(Math.max(1, Math.round(dmg * sk.drain)));
         if (m.dead || m.hp <= 0) return;
         if (sk.hold) m.slow = Math.max(m.slow || 0, sk.hold);
+        if (sk.stun) pinFoe(m, sk.stun);
         if (sk.effect) applyEffect(m, sk.effect, Math.max(1, hp - m.hp), 1 + sk.tier * 0.3);
       };
     }
@@ -4231,7 +4246,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (velY > 0 && rise < pos.y + velY * dt) velY = 0; // (bumped your head)
       pos.y = rise;
       if (pos.y <= ground) {
-        // landing hard hurts: past a 4 m drop, more the further you fell (water breaks the fall)
+        // landing hard hurts: past a safe height that grows with level, Agility and Stamina (water breaks the fall)
         const fell = fallFrom - ground;
         pos.y = ground; velY = 0; airborne = false;
         // (how much a fall hurts, and whether a bone breaks: see game.fall)
@@ -4428,6 +4443,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     tickArrows(dt);
     skillFx.update(dt);
     rifts.tick(dt);
+    breakMarch.tick(dt, t, rifts.marching());
     checkRift();
     if (depth) {
       tickNests(dt);
@@ -4868,9 +4884,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     flyDown(on) { flyDown = !!on; },
     // monster attacks on the towns (the list from the server, every few seconds)
     setRaids(list) { raids.set(list); setCityGates(); },
-    setRifts(cleared) { rifts.set(cleared); },
+    setRifts(cleared, owners) { rifts.set(cleared, owners); },
+    setRiftGuild(id) { riftGuild = id ?? null; },
+    riftBought: (id, owner) => rifts.markBought(id, owner),
     riftClosed,
     openRifts: () => rifts.open(),
+    marchingRifts: () => rifts.marchingNow(),
     debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
@@ -5374,6 +5393,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       raids?.dispose();
       worldBosses.dispose();
       rifts.dispose();
+      breakMarch.dispose();
       creatures.clear();
       others.clear();
       skillFx.clear();

@@ -10,6 +10,7 @@
 // your full HP), and if that runs out, the time runs out, or you run from the fight, the trial is
 // lost and you may try again after a short rest. Awakenings are kept when you start a life again,
 // but only work once you are back at their level.
+import { monsterHp, monsterAtk } from './game-data.mjs';
 export const AWAKEN_LEVELS = [30, 75, 150, 300, 750];
 export const AWAKENINGS = AWAKEN_LEVELS.length;
 export const AWAKEN_NAMES = ['', 'First Awakening', 'Second Awakening', 'Third Awakening', 'Fourth Awakening', 'Final Awakening'];
@@ -46,8 +47,8 @@ export function wardenFor(c) {
   const n = awakeningsPassed(c), level = (c.level || 1) + 2 + n * 2;
   return {
     level,
-    hp: Math.round((8 + level * 3.5) * (4 + n)),
-    atk: Math.round((7 + level * 0.75) * (1.4 + n * 0.1)),
+    hp: Math.round(monsterHp(level) * (4 + n)),
+    atk: Math.round(monsterAtk(level) * (1.4 + n * 0.1)),
   };
 }
 

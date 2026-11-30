@@ -24,6 +24,7 @@ export const GAME_POWERS = [
   ['speed', 'Run fast', 'Walk and run three times as fast.'],
   ['teleport', 'Teleport', 'Tap any place on the world map to go there at once.'],
   ['weather', 'Call the weather', 'Call rain, a thunderstorm, snow, a blizzard, a sandstorm, ashfall, fog, heat or a tornado where they stand, for everyone there, for 5 minutes; or clear the sky.'],
+  ['reveal', 'See hidden places', 'Every hidden place shows on their map and minimap: the uncharted islands and lands, dens and monster villages where they truly are, caves, Dungeons, Monster Towers and Camps, the Merfolk\'s cities, and every town\'s name.'],
   ['radar', 'Dragon radar', 'A radar of every dragon and wyvern: where each one is, how far, and whether it is alive or slain.'],
 ];
 export const ALL_PERMS = [...BOARD_PERMS, ...GAME_POWERS].map(([id]) => id);
