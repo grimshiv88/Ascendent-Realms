@@ -49,13 +49,15 @@ test.after(async () => {
 async function freePlots(n) {
   const { whyNot } = await import('../public/js/data/land.mjs');
   await require('../server/land').refresh();
+  const owned = new Set((await db.all('SELECT ix, iz FROM lands')).map((r) => `${r.ix},${r.iz}`));
   const out = [];
-  for (let ix = 300; out.length < n && ix < 2000; ix++) if (!whyNot(ix, 900, () => true, 'nobody')) out.push({ ix, iz: 900 });
+  for (let ix = 300; out.length < n && ix < 2000; ix++) if (!owned.has(`${ix},900`) && !whyNot(ix, 900, () => true, 'nobody')) out.push({ ix, iz: 900 });
   assert.equal(out.length, n, 'no free land found');
   return out;
 }
 
 test('the owner gives plots, sees them, and takes them back; the player is told', { skip }, async () => {
+  const logFrom = (await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM admin_log')).n;
   const plots = await freePlots(3);
   let r = await land({ id: ids[A], act: 'give', kind: 'plots', plots, purpose: 'farm' });
   assert.equal(r.status, 200, r.error);
@@ -91,7 +93,7 @@ test('the owner gives plots, sees them, and takes them back; the player is told'
   r = await land({ id: ids[A], act: 'take', kind: 'plots', all: true });
   assert.equal(r.status, 400);
   // all of it is in the Log
-  const logs = await db.all("SELECT action, detail FROM admin_log WHERE target = ? AND action IN ('give land', 'take land') ORDER BY id", A);
+  const logs = await db.all("SELECT action, detail FROM admin_log WHERE id > ? AND target = ? AND action IN ('give land', 'take land') ORDER BY id", logFrom, A);
   assert.deepEqual(logs.map((l) => l.action), ['give land', 'take land', 'take land']);
 });
 
