@@ -4,7 +4,7 @@ import { allSeaCities } from './data/seacities.mjs';
 import { drawWorldMap, warmWorldMap, LAND_NAMES, sectionNames } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
 import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
-import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
+import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, landArea, landRiches, surveyed, surveyTime, mayChart, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
 import { allPortals, portalsFrom, portalLevel } from './data/portals.mjs';
 import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
@@ -890,12 +890,15 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (!mine.length) return '';
     const fresh = mine.filter((w) => !charts[w.id]);
     const row = (w) => {
-      const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across`;
+      const c = charts[w.id], size = `${landWord(w)}, about ${landSize(w)} km across (${landArea(w)} km²)`;
       if (c) return `<li><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${esc(c.name)}</button><small>${size} · charted by ${esc(c.by)}${c.owner ? ` · the nation of ${esc(c.owner)}` : c.founder ? ` · founded by ${esc(c.founder)}` : ' · on everyone\'s map'}</small></li>`;
-      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it</small>
+      // (it can be charted only once you have stayed alive on it long enough: see surveyTime)
+      if (!mayChart(found, w)) return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size} · only you know of it · set foot on it and stay alive there to chart it: ${Math.floor(surveyed(found, w) / 60)} of ${Math.ceil(surveyTime(w) / 60)} min${surveyed(found, w) > 1 ? '' : ' (dying starts it over)'}</small></li>`;
+      const riches = landRiches(w);
+      return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">An uncharted ${landWord(w)}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
         <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] || '')}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
         <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation: land on it is free for you, and no one else can take any' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land, and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
-        <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
+        <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you by its size and what it holds, and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
     };
     return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary>Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
       <ul>${mine.map(row).join('')}</ul>

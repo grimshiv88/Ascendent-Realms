@@ -36,5 +36,19 @@ test('a few islands are on every map from the start; the rest are found, then ch
   assert.equal(D.isleLandWhyNot(k.id, {}, 'Someone'), null);
   const c = { name: 'Finder', found: { ...found, isles: { [k.id]: 1, [h.id]: 1 } } };
   assert.ok(D.chartLand({}, c, { isle: k.id, how: 'sell', name: 'Mine Now' }).error);
+  assert.ok(D.chartLand({}, c, { isle: h.id, how: 'sell', name: 'Fresh Find' }).error, 'not before it was surveyed');
+  c.found.isles[h.id] = D.surveyTime(h);
   assert.ok(D.chartLand({}, c, { isle: h.id, how: 'sell', name: 'Fresh Find' }).ok);
+});
+
+test('the Guild pays more for a bigger land, and a land must be stayed on longer the bigger it is', async () => {
+  const { W, D } = await load();
+  const isles = W.WILD_LANDS.filter((w) => w.kind === 'island' && w.biome === 'forest').sort((a, b) => D.landArea(a) - D.landArea(b));
+  const small = isles[0], big = isles[isles.length - 1];
+  assert.ok(D.landArea(big) > D.landArea(small) * 4);
+  assert.ok(D.chartReward(big) > D.chartReward(small) * 2);
+  assert.ok(D.surveyTime(big) > D.surveyTime(small));
+  for (const m of W.WILD_LANDS.filter((w) => w.kind === 'continent')) assert.ok(D.chartReward(m) > Math.max(...W.WILD_LANDS.filter((w) => w.kind === 'island').map(D.chartReward)));
+  // a find kept over a reload is cleaned to whole seconds, never past the survey
+  assert.equal(D.cleanFound({ isles: { [big.id]: 1e9 } }).isles[big.id], D.surveyTime(big));
 });
