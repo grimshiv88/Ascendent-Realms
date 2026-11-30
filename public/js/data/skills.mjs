@@ -13,10 +13,10 @@
 // and stat 'matk' for buffs to magic.
 import { SKILL_DESC } from './descriptions.mjs';
 import { EXTRA_SKILLS } from './skills-extra.mjs';
-import { affinity, fitsElement } from './elements.mjs';
+import { affinity, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from './elements.mjs';
 import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
 import { SECRET_SKILLS } from './mentors.mjs';
-const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it', drain: 'drain its life' };
+const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it bleed', frost: 'slow it (enough frost freezes it)', drain: 'drain its life', shock: 'shock it', soak: 'soak it', quake: 'knock it down', gust: 'stagger it', dazzle: 'dazzle it', wither: 'wither it' };
 const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'MATK' };
 export const SKILLS = {
   power_strike: { name: 'Power Strike', icon: '💥', type: 'strike', mult: 2, sp: 8, cd: 4, text: 'One heavy blow: double damage.', rank: 'basic', cls: ['swordsman', 'blacksmith', 'businessman', 'any'] },
@@ -228,7 +228,9 @@ export function skillDetails(s) {
     dash: `rush ${s.dist} m and strike for ${pow}`, heal: `restore ${s.pct}% of your HP`, buff: `+${s.pct}% ${STAT_WORDS[s.stat] || s.stat} for ${s.secs} s` }[s.type] || '';
   if (s.stun) t += `, pins it for ${s.stun} s`;
   if (s.hold) t += `, slows it for ${s.hold} s`;
-  if (s.effect) t += `, ${s.effect.chance >= 1 ? 'always' : `${Math.round(s.effect.chance * 100)}% chance to`} ${EFFECT_WORDS[s.effect.id] || s.effect.id}`;
+  // (a blow with no effect of its own carries its element's: data/elements.mjs)
+  const fx = s.effect || (s.mult && ELEMENT_FX[s.el] && { id: ELEMENT_FX[s.el], chance: ELEMENT_CHANCE });
+  if (fx) t += `, ${fx.chance >= 1 ? 'always' : `${Math.round(fx.chance * 100)}% chance to`} ${EFFECT_WORDS[fx.id] || fx.id}`;
   if (s.drain) t += `, heals you ${Math.round(s.drain * 100)}% of the damage`;
   return t ? t[0].toUpperCase() + t.slice(1) : '';
 }

@@ -269,6 +269,7 @@ export function createHazards({ scene, fx, sound, colliders, land, felling, wild
   flood.visible = false;
   flood.renderOrder = 2;
   scene.add(flood);
+  const FLOOD_PACE = 0.5; // metres a second the flood's surface moves to its level
   let soak = 0, channel = null, channelAt = 0, channelSeen = -100, toldFlood = false, toldRising = false;
   // the low channel you are in, if any: a gorge or gully (ground that rises steeply on both sides)
   // or a river's banks. Gives the height of its bed and the way the water runs.
@@ -294,7 +295,10 @@ export function createHazards({ scene, fx, sound, colliders, land, felling, wild
     soak = Math.max(0, Math.min(1, soak + (now.rain >= FLOOD.from ? dt / FLOOD.after : -dt / 90)));
     const k = soak * soak * (3 - 2 * soak);
     out.water = -Infinity;
-    if (k < 0.02 || !s.outdoors) { flood.visible = false; if (k < 0.02) { toldFlood = false; toldRising = false; } return; }
+    // (built ground, a city's rings, a castle's floors, a portal hall, a quay, never floods: the
+    // flat sheet lay in the plane of the stone floors and flickered through them, and you swam on
+    // dry flagstones. Mohammed, 2026-11-30)
+    if (k < 0.02 || !s.outdoors || s.built) { flood.visible = false; channel = null; if (k < 0.02) { toldFlood = false; toldRising = false; } return; }
     if (t - channelAt > 0.3) {
       channelAt = t;
       const c = s.safe ? null : findChannel(s.pos);
@@ -304,7 +308,10 @@ export function createHazards({ scene, fx, sound, colliders, land, felling, wild
     if (!channel) { flood.visible = false; return; }
     const level = channel.bed + FLOOD.rise * k;
     flood.visible = true;
-    flood.position.set(s.pos.x, flood.position.y + (level - flood.position.y) * (Math.abs(level - flood.position.y) > 6 ? 1 : Math.min(1, dt * 2)), s.pos.z);
+    // the water rises and falls at a steady pace (easing in, it crept for a long time a hair from
+    // its mark and flickered through any floor lying there)
+    const gap = level - flood.position.y;
+    flood.position.set(s.pos.x, Math.abs(gap) > 6 ? level : flood.position.y + Math.sign(gap) * Math.min(Math.abs(gap), dt * FLOOD_PACE), s.pos.z);
     floodMat.opacity = Math.min(0.86, k * 2);
     if (t - channelSeen > 0.5) return; // (you climbed out: the water stays where it was)
     out.water = flood.position.y;
@@ -330,7 +337,7 @@ export function createHazards({ scene, fx, sound, colliders, land, felling, wild
     if (rained.length) fields.water(rained);
   }
 
-  // Call every frame. `s`: { pos, outdoors, safe (in a town), dead, flying, swimming, riding, helm,
+  // Call every frame. `s`: { pos, outdoors, safe (in a town), built (on built ground: no flood), dead, flying, swimming, riding, helm,
   // speed, jump (the Jump key is down) }. Gives { pace, driftX, driftZ (metres a second the wind or
   // water carries you), sunk (0 to 1 into quicksand), stuck, water (the flood's surface) }.
   function tick(dt, t, ms, s, { fog, fields, campfires }) {

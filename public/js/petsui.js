@@ -8,7 +8,7 @@
 import { ITEMS } from './data/items.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf } from './data/pets.mjs';
-import { keyName, codeFor } from './data/controls.mjs';
+import { keyName, keyOrName, codeFor } from './data/controls.mjs';
 import { HOST_ORDERS, REST_SECS, KILLS_PER_LEVEL } from './data/host.mjs';
 import { LIVESTOCK, PER_PLOT, MAX_STOCK, readyAt } from './data/livestock.mjs';
 import { BOATS, BOAT_IDS, boatItem, harbourById } from './data/boats.mjs';
@@ -100,7 +100,8 @@ export const PET_TABS = [['pets', 'Pets & mounts'], ['farm', 'Farm animals'], ['
 
 // `pets`: world.pets(); `places`: world.petPlaces(); `names`: what you named them; `freeing`: the pet you are about to set free;
 // `tab`: which part is open; `herd`: world.herd(); `ships`: { out: world.boatOut(), harbour: world.harbourHere(), dist: world.distTo }
-export function renderPets(el, game, { pets = [], places = [], names = {}, message = '', freeing = null, host = null, tab = 'pets', herd = [], ships = {} } = {}) {
+export function renderPets(el, game, { pets = [], places = [], names = {}, message = '', freeing = null, host = null, tab = 'pets', herd = [], ships = {}, chosen = null } = {}) {
+  const mountKey = esc(keyOrName('mount'));
   const feathers = game.count(REVIVE_ITEM);
   const cards = pets.map(({ item, rec, st, where, left, doing }) => {
     const it = ITEMS[item], m = MOUNTS[mountOf(item)], n = st.nature, beast = isBeastPet(item);
@@ -135,6 +136,9 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       <h4>Skills</h4>
       <ul class="pet-skills">${rec.skills.map((s) => `<li><b>${PET_SKILLS[s].icon} ${esc(PET_SKILLS[s].name)}</b> ${esc(PET_SKILLS[s].text)}</li>`).join('')}</ul>
       <p class="sys-hint">${next ? `Next: ${esc(PET_SKILLS[next].name)}, in ${toSkill} more level${toSkill === 1 ? '' : 's'}. It earns EXP from every kill it helps with.` : 'It has learned every skill of its kind.'}</p>
+      ${chosen === item
+    ? `<p class="pet-chosen">★ Your chosen mount: <b>${mountKey}</b> calls it, gets you on beside it, and off again.</p>`
+    : fallen ? '' : `<button type="button" class="gold-button small pet-choose" data-mount-pick="${item}">★ Choose this one for ${mountKey}</button>`}
       ${fallen ? '' : `<h4>Orders</h4>
       <div class="pet-orders">${Object.keys(ORDERS).map(order).join('')}</div>
       <div class="pet-actions">
@@ -151,7 +155,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     </section>`;
   }).join('');
   const babies = hatchlingsHtml(game);
-  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold hay, oats or carrots in your hand (from the bag) and a hungry horse eats them first. Left standing on grass, a horse, donkey or camel grazes by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby when it is hungry.</p>
+  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold hay, oats or carrots in your hand (from the bag) and a hungry horse eats them first. Left standing on grass, a horse, donkey or camel grazes by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby when it is hungry. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
       ${host ? hostHtml(host, freeing) : ''}
       ${cards}${babies}
       ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a horse, a donkey or a camel at a Farm Stand, feed a wild horse or camel three times, or tame a wyvern or dragon: offer it raw meat again and again, or wear it down and use a Dragon Bridle.</p>'}`;

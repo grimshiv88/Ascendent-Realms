@@ -17,6 +17,11 @@ export const OPPOSITE = {
   Light: 'Dark', Dark: 'Light',
   Lightning: 'Nature', Nature: 'Lightning',
 };
+// What each element does to a foe it hits (an EFFECTS id, data/items.mjs; how it plays out:
+// data/ailments.mjs). A skill or spell of an element with no effect of its own has ELEMENT_CHANCE
+// of this one. Steel and Gold have none.
+export const ELEMENT_FX = { Fire: 'burn', Water: 'soak', Lightning: 'shock', Nature: 'poison', Earth: 'quake', Wind: 'gust', Light: 'dazzle', Dark: 'wither' };
+export const ELEMENT_CHANCE = 0.2;
 export const OWN_POWER = 1.2;
 export const OTHER_POWER = 0.6;
 

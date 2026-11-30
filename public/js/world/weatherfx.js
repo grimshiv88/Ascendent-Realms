@@ -251,7 +251,7 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
     veil.setRGB(0, 0, 0);
     for (const [c, w] of parts) { veil.r += c[0] * w; veil.g += c[1] * w; veil.b += c[2] * w; sum += w; }
     if (sum > 0) veil.multiplyScalar(1 / sum); else veil.setRGB(...VEIL.rain);
-    veil.multiplyScalar(0.07 + 0.93 * daylight);
+    veil.multiplyScalar(0.2 + 0.8 * daylight);
     look.haze = hazeIn(now);
     look.cloud = now.overcast;
     look.murk = Math.min(1, look.haze / 0.012);
