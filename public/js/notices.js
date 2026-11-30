@@ -9,7 +9,7 @@ const MAX_SHOWN = 3;
 const READ_MIN = 4000, READ_MAX = 10000, PER_CHAR = 60; // ms
 const FADE = 400;
 
-export const readTime = (text) => Math.max(READ_MIN, Math.min(READ_MAX, 2500 + String(text).length * PER_CHAR));
+const readTime = (text) => Math.max(READ_MIN, Math.min(READ_MAX, 2500 + String(text).length * PER_CHAR));
 
 export function createNotices(host) {
   const box = document.createElement('div');

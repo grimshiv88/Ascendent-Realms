@@ -195,7 +195,7 @@ export function view(s, me, info = () => null, now = Date.now()) {
   const label = (i) => (i.kind === 'party' ? `${i.from}'s party` : s.guilds.find((x) => x.id === i.group)?.name || 'a guild');
   return {
     party: p ? { leader: p.leader, members: people(p.members), mine: same(p.leader, me), pending: s.invites.filter((i) => i.kind === 'party' && i.group === p.id).map((i) => i.to) } : null,
-    guild: g ? { name: g.name, dark: !!g.dark, master: g.master, members: people(g.members), mine: same(g.master, me), pending: s.invites.filter((i) => i.kind === 'guild' && i.group === g.id).map((i) => i.to) } : null,
+    guild: g ? { id: g.id, name: g.name, dark: !!g.dark, master: g.master, members: people(g.members), mine: same(g.master, me), pending: s.invites.filter((i) => i.kind === 'guild' && i.group === g.id).map((i) => i.to) } : null,
     invites: s.invites.filter((i) => same(i.to, me)).map((i) => ({ id: i.id, kind: i.kind, from: i.from, label: label(i) })),
     nation: nationOf(s, me) ? { name: nationOf(s, me).name } : null,
     hall: hallView(s, me, g, now),
