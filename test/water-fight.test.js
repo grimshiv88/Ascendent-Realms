@@ -18,3 +18,13 @@ test('jumping in water: a lower hop when wading, a bob up when swimming', () => 
   assert.ok(wade > 0 && wade < 1, 'a wading jump is lower but still a jump');
   assert.ok(bob > 0 && bob < 0.6, 'a swimmer bobs up a little, not a leap');
 });
+
+test('in the water you tire a bit faster', async () => {
+  const src = readFileSync(new URL('../public/js/world/combatfeel.js', import.meta.url), 'utf8');
+  const cost = Number(src.match(/WET_COST = ([\d.]+)/)[1]), back = Number(src.match(/WET_BACK = ([\d.]+)/)[1]);
+  assert.ok(cost > 1 && cost <= 1.5, 'stamina costs a bit more');
+  assert.ok(back < 1 && back >= 0.4, 'and comes back a bit slower');
+  const world = readFileSync(new URL('../public/js/world/world.js', import.meta.url), 'utf8');
+  assert.ok(world.includes('fight.setWet(swimming)'));
+  assert.match(world, /const BREATH = \d+/, 'diving still has a breath limit');
+});
