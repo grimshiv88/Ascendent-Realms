@@ -61,7 +61,7 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
       const body = soldierBody(at.town, i);
       const s = {
         body, ally: true, townSoldier: true, x, z, y: groundAt(x, z), heading: at.heading + Math.PI,
-        maxHp: Math.round((8 + lv * 3.5) * 2.2), atk: Math.round(7 + lv * 0.75), def: 1 + lv, speed: 3.4,
+        level: lv, maxHp: Math.round((8 + lv * 3.5) * 2.2), atk: Math.round(7 + lv * 0.75), def: 1 + lv, speed: 3.4,
         radius: 0.5, height: body.userData.height, target: null, lookT: Math.random() * LOOK_EVERY, swing: 0,
       };
       s.hp = s.maxHp;
@@ -160,7 +160,7 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
   // a monster's blow lands on a town soldier (creatures.js onHitAlly, through world.js)
   function hurt(s, m) {
     if (s.gone || s.fall) return;
-    const dmg = monsterHit(m.atk, m.level, s.def);
+    const dmg = monsterHit(m.atk, m.level, s.def, s.level);
     s.hp -= dmg;
     floatText(`-${dmg}`, tmp.set(s.x, s.y + s.height, s.z), 'hurt');
     if (s.hp <= 0) { s.fall = s.fade = 0.001; if (m.vs === s) m.vs = null; } // (fade: creatures.js stops going for it)
