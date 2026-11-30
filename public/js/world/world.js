@@ -758,23 +758,42 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let airborne = false;
   let fallFrom = 0; // the height a fall started from
   let depth = null; // { cave, built, back, leftExit } while you're underground
-  // Underground a monster's tag shows only when it is close and in plain sight: never through rock,
-  // round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
-  // (Checked a few times a second per monster, not every frame.)
+  // A monster's tag shows only when it is in plain sight. Underground: close, and never through
+  // rock, round a bend or past a cracked wall, so tags can't give away which tunnel is the true way.
+  // Above ground: no hill and no wall, roof or tower between the camera and it. (Tags are drawn over
+  // everything, so without this they showed through walls.) Checked a few times a second per
+  // monster, not every frame.
   const CAVE_TAG_RANGE = 28;
-  const caveSight = new WeakMap(); // sprite -> { at, ok }
-  function caveTags(list, t) {
+  const tagSight = new WeakMap(); // sprite -> { at, ok }
+  const sightDir = new THREE.Vector3(), sightTo = new THREE.Vector3();
+  // nothing solid on the line from the camera to `at` (hills, and the big pieces of buildings)
+  function inSight(at) {
+    const c = camera.position, len = c.distanceTo(at);
+    if (len < 1) return true;
+    for (let i = 1; i < 8; i++) {
+      sightTo.lerpVectors(c, at, i / 8);
+      if (surfaceAt(sightTo.x, sightTo.z) > sightTo.y + 0.3) return false;
+    }
+    sightDir.subVectors(at, c).divideScalar(len);
+    return castCam(c, sightDir, len) >= len - 0.6;
+  }
+  function seenTags(list, t) {
     const out = [];
     for (const g of list) {
       const p = g.sprite.position;
-      if (Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
-      let c = caveSight.get(g.sprite);
-      if (!c) caveSight.set(g.sprite, (c = { at: -1, ok: false }));
-      if (t - c.at > 0.25) { c.at = t; c.ok = depth.built.sees(pos.x, pos.z, p.x, p.z); }
+      if (depth && Math.hypot(p.x - pos.x, p.z - pos.z) > CAVE_TAG_RANGE) continue;
+      let c = tagSight.get(g.sprite);
+      if (!c) tagSight.set(g.sprite, (c = { at: t - Math.random() * 0.25, ok: false, first: true })); // (spread out over the frames)
+      if (c.first || t - c.at > 0.25) {
+        c.at = t; c.first = false;
+        c.ok = depth ? depth.built.sees(pos.x, pos.z, p.x, p.z) : inside ? true : inSight(p);
+      }
       if (c.ok) out.push(g);
+      else g.sprite.visible = false, hiddenTags.push(g.sprite); // (back on after the frame: the game owns `visible`)
     }
     return out;
   }
+  const hiddenTags = [];
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
@@ -942,16 +961,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const floaters = [];
   // The words are drawn over the picture, so the land can't hide them: a blow far off, or behind a
   // hill, would print a number over empty grass. Only what you could see happen gets its words.
-  const FLOAT_FAR = 90, seeTo = new THREE.Vector3();
+  const FLOAT_FAR = 90;
   function seenFrom(at) {
     const c = camera.position, d = c.distanceTo(at);
     if (d > FLOAT_FAR) return false;
-    if (depth || inside || d < 6) return true;
-    for (let i = 1; i < 8; i++) {
-      seeTo.lerpVectors(c, at, i / 8);
-      if (surfaceAt(seeTo.x, seeTo.z) > seeTo.y + 0.3) return false;
-    }
-    return true;
+    if (d < 4 || inside) return true;
+    return depth ? depth.built.sees(pos.x, pos.z, at.x, at.z) : inSight(at); // (no hill, wall or rock in the way)
   }
   // big numbers short and readable: 2201970 is 2.2M, 48250 is 48.3K
   const shortNum = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : `${+(n / 1e3).toFixed(1)}K`);
@@ -5345,7 +5360,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, canvas.clientWidth, canvas.clientHeight, depth ? caveTags(creatures.tags(), t) : creatures.tags());
+    placeTags(camera, canvas.clientWidth, canvas.clientHeight, seenTags(creatures.tags(), t));
     const outdoors = !depth && !inside;
     if (outdoors) {
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
@@ -5360,6 +5375,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
     restoreTags();
+    for (const sp of hiddenTags) sp.visible = true;
+    hiddenTags.length = 0;
 
     // floating text rises and fades
     const w = canvas.clientWidth, h = canvas.clientHeight;
