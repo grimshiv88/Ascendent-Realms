@@ -1,6 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { aAn } from './data/words.mjs';
-import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
@@ -19,7 +19,7 @@ import { createCoords } from './coords.js';
 import { createCompassBar } from './compassbar.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord, surveyTime, chartReward } from './data/discovery.mjs';
-import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
+import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, HUD_FLAGS, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
@@ -636,8 +636,12 @@ function startGame(character) {
   // the Unique Skill is used like a skill, at the strength its tier allows
   const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
     : id === 'beast' ? (game.beast() || { cd: 1, sp: 0, name: racePower(character.race)?.name || 'Monster power' }) : SKILLS[id]);
-  // Elves are gifted with skills: ready sooner and cheaper in SP
-  const skillOf = (id) => { const sk = rawSkill(id); return sk && RACES[character.race]?.skillGift ? { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) } : sk; };
+  // Elves are gifted with skills: ready sooner and cheaper in SP. In deep water every skill rests longer.
+  const skillOf = (id) => {
+    let sk = rawSkill(id);
+    if (sk && RACES[character.race]?.skillGift) sk = { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) };
+    return sk && world?.swimming ? { ...sk, cd: sk.cd * WATER_FIGHT } : sk;
+  };
   const cooling = (id) => Math.max(0, (readyAt[id] || 0) - performance.now()) / (skillOf(id).cd * 1000);
   function trySkill(id) {
     const sk = skillOf(id);
@@ -1921,7 +1925,7 @@ function startGame(character) {
     if ((v = t('data-store')) != null) { game.storeSkill(v); ui.skillMsg = `${SKILLS[v].name} stored.`; drawPanel(); return; }
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
-    if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
+    if (t('data-torch') != null) { closePanel(); world?.placeTorch(true); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }
@@ -2083,7 +2087,8 @@ function startGame(character) {
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if ((v = t('data-feel-flag')) != null) { const on = e.target.closest('[data-flag-on]').getAttribute('data-flag-on') === '1'; settings.feel = { ...FEEL_DEFAULT, ...settings.feel, [v]: on }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
-    if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
+    if ((v = t('data-feel-pick')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, [v]: t('data-pick') }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
+    if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT, ...Object.fromEntries(HUD_FLAGS.map((k) => [k, settings.feel?.[k] !== false])) }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-awaken-rings')) != null) { settings.awakenRings = v; saveSettings(); world?.setAwakenRings(v); drawPanel(); return; }
@@ -2316,8 +2321,8 @@ function startGame(character) {
         if (realmTime().night) missionStep('night');
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
-      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Pitch dark: light a torch (T). '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
-      if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out. ${world?.holding ? '' : 'Pitch dark: light a torch (T).'}`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch (T) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
       if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
       if (type === 'practice-tip') { showArea(data); return; }
