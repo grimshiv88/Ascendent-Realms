@@ -43,6 +43,8 @@ import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifesk
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
 
+// A new level gives back only a little health and SP (a part of the full amount), not all of it
+const LEVEL_HEAL = 0.15;
 const uid = () => `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 // Hand out one waiting skill at random, ready on the first free key if the bar has room
@@ -1235,8 +1237,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
           if (!key) for (const k of Object.keys(c.stats)) c.stats[k] += UPGRADE_STATS;
           onEvent?.('upgrade', { level: c.level, evolution: key, skill: got });
         }
-        c.hp = stats().hp;
-        c.sp = stats().sp;
+        const s = stats();
+        c.hp = Math.min(s.hp, c.hp + s.hp * LEVEL_HEAL);
+        c.sp = Math.min(s.sp, c.sp + s.sp * LEVEL_HEAL);
       }
       if (levels) { onEvent?.('level', c.level); checkTitles(); }
       changed('exp');
