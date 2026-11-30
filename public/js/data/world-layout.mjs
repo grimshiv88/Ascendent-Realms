@@ -1,5 +1,5 @@
 import { CITY_R, INNER_R, cityGround } from './citylevels.mjs';
-import { SEA_ISLES } from './isles.mjs';
+import { SEA_ISLES, SUNK } from './isles.mjs';
 const CITY_FLATS = []; // each walled city's middle and the level of its foot (filled in below)
 // The world's layout, shared by the 3D terrain, the in-game map and the map draft page.
 // Map coordinates are pixels on the 1600 × 1000 map, where 1 pixel = 400 metres (the world is
@@ -43,6 +43,9 @@ export const REGIONS = [
 // (hills, cone = a volcano, crag = sharp peaks, flat = low sand, atoll = a ring round a lagoon,
 // range = a spine of mountains through forest); `high`: its greatest height in metres.
 export const UNCHARTED = 'uncharted';
+// The lands charted in this browser (preview saves): a thinned-out island that was charted before it
+// sank stays up, so nobody loses a land they own
+const CHARTED_HERE = (() => { try { return new Set(Object.keys(JSON.parse(globalThis.localStorage?.getItem('ar.preview.charts') || '{}'))); } catch { return new Set(); } })();
 export const WILD_LANDS = [
   ['m1', 'continent', 1452, 752, 40, 71, [1.3, 0.8], 'heart', 'jungle', 'range', 1100],
   ['m2', 'continent', 1400, 46, 24, 72, [1.6, 0.7], 'frost', 'icefield', 'range', 900],
@@ -69,7 +72,8 @@ export const WILD_LANDS = [
   ['i20', 'island', 1555, 40, 4, 100, [0.9, 1.1], 'frost', 'icefield', 'cone', 350],
 ].map(([id, kind, px, py, r, seed, stretch, look, biome, shape, high]) => ({ id, kind, px, py, r, seed, stretch, look, biome, shape, high }))
   // and the many islands of the open sea (isles.mjs); `known` ones are on every map from the start
-  .concat(SEA_ISLES.map(([px, py, r, sx, sy, look, biome, shape, high, name], i) => ({ id: `i${21 + i}`, kind: 'island', px, py, r, seed: 101 + i, stretch: [sx, sy], look, biome, shape, high, ...(name ? { known: true, name } : {}) })));
+  .concat(SEA_ISLES.map(([px, py, r, sx, sy, look, biome, shape, high, name], i) => ({ id: `i${21 + i}`, kind: 'island', px, py, r, seed: 101 + i, stretch: [sx, sy], look, biome, shape, high, ...(name ? { known: true, name } : {}) }))
+    .filter((w, i) => !SUNK.has(i) || CHARTED_HERE.has(w.id)));
 export const wildLand = (id) => WILD_LANDS.find((w) => w.id === id) || null;
 
 // Named sections inside each continent, each with its own kind of land (biome). Inspired by the
