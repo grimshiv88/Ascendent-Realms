@@ -33,14 +33,34 @@ export const GRANT_PLOTS = 100;  // free plots for the founder of a mini-contine
 export const ISLE_NAME = 24;     // the longest name a land can be given
 export const MAX_NATION_ISLES = 1; // island nations one character may hold
 
-// What the Guild pays for the chart of an uncharted land: more for a bigger one
-export const chartReward = (w) => (w.kind === 'continent' ? 6000 : Math.round((300 + w.r * w.r * 20) / 50) * 50);
 export const landWord = (w) => (w.kind === 'continent' ? 'mini-continent' : 'island');
+// how much ground it has, in square kilometres
+export const landArea = (w) => Math.round(Math.PI * (w.r * w.stretch[0] * METRES_PER_PX / 1000) * (w.r * w.stretch[1] * METRES_PER_PX / 1000));
+// What a land holds besides its ground, by the land it is like: [what the Guild says of it, how much more its chart is worth]
+const RICHES = {
+  volcanic: ['ore and gems in its rock', 1.35], highland: ['ore in its crags', 1.25], badlands: ['ore in its crags', 1.2], icefield: ['ore under the ice', 1.15],
+  jungle: ['timber and wild fruit', 1.2], forest: ['good timber', 1.15], darkwood: ['dark timber', 1.1], plains: ['good farmland', 1.15],
+  oasis: ['fresh water and a lagoon', 1.1], fae: ['glowing herbs', 1.25], desert: ['sand and little else', 0.9], swamp: ['reeds and marsh herbs', 0.95],
+};
+export const landRiches = (w) => RICHES[w.biome]?.[0] || '';
+// What the Guild pays for the chart of an uncharted land: by its size (a price for each square
+// kilometre on top of a starting sum) and by what it holds
+export function chartReward(w) {
+  const km2 = landArea(w), rich = RICHES[w.biome]?.[1] || 1;
+  const base = w.kind === 'continent' ? 4000 + km2 * 6 : 250 + km2 * 55;
+  return Math.round(base * rich / 50) * 50;
+}
+// Before a land can be charted, its finder must set foot on it and stay alive there this long
+// (seconds): longer for a bigger land. Dying before then means starting over.
+export const surveyTime = (w) => (w.kind === 'continent' ? 900 : Math.min(600, 120 + landArea(w) * 10));
+// how far a character got (seconds), and whether they may chart it yet
+export const surveyed = (found, w) => Math.min(Number(found?.isles?.[w.id]) || 0, surveyTime(w));
+export const mayChart = (found, w) => surveyed(found, w) >= surveyTime(w);
 // how far across it is, in kilometres (for the chart)
 export const landSize = (w) => Math.round(w.r * 2 * METRES_PER_PX * Math.max(...w.stretch) / 100) / 10;
 
 // ---------- what one character knows ----------
-// found: { lands: [region id], isles: { id: 1 }, towns: { place id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
+// found: { lands: [region id], isles: { id: seconds stayed alive on it }, towns: { place id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
 const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id)]));
 let siteIds = null;
 const LAND_IDS = new Set(PLACES.map((p) => p.region));
@@ -48,7 +68,8 @@ const TOWN_IDS = new Set(PLACES.map((p) => p.id));
 export function cleanFound(f) {
   const out = { lands: [], isles: {}, towns: {}, sites: {} };
   for (const id of Array.isArray(f?.lands) ? f.lands : []) if (LAND_IDS.has(id) && !out.lands.includes(id)) out.lands.push(id);
-  for (const id of Object.keys(f?.isles && typeof f.isles === 'object' ? f.isles : {})) if (wildLand(id)) out.isles[id] = 1;
+  // (an island's value is how many seconds its finder has stayed alive on it: see surveyTime)
+  for (const [id, v] of Object.entries(f?.isles && typeof f.isles === 'object' ? f.isles : {})) { const w = wildLand(id); if (w) out.isles[id] = Math.max(1, Math.min(surveyTime(w), Math.round(Number(v)) || 1)); }
   for (const id of Object.keys(f?.towns && typeof f.towns === 'object' ? f.towns : {})) if (TOWN_IDS.has(id)) out.towns[id] = 1;
   const ids = SITE_IDS();
   for (const [id, v] of Object.entries(f?.sites && typeof f.sites === 'object' ? f.sites : {})) if (ids.has(id)) out.sites[id] = v === 2 ? 2 : 1;
@@ -106,6 +127,7 @@ export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
   if (!w) return { error: 'There is no such land.' };
   if (w.known) return { error: `${w.name} is on every map already.` };
   if (!c?.found?.isles?.[isle]) return { error: 'You have not found that land yet.' };
+  if (!mayChart(c.found, w)) return { error: `Set foot on it and stay alive there for ${Math.ceil(surveyTime(w) / 60)} minutes before you chart it.` };
   if (charts[isle]) return { error: `${charts[isle].name} is on the map already: ${charts[isle].by} charted it first.` };
   if (how !== 'claim' && how !== 'sell') return { error: 'Choose what to do with it.' };
   const n = checkLandName(name);

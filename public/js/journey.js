@@ -7,6 +7,7 @@
 //
 // Progress is kept on the character (`character.journey`: { seen: [step ids], off }), so it carries
 // on after a reload or on another device. It never says what a character will become later on.
+import { aAn } from './data/words.mjs';
 import { PLACES, toWorld } from './data/world-layout.mjs';
 import { cityPlan, ESTATE_ID, BANK_ID } from './data/citylayout.mjs';
 import { CITY_R } from './data/citylevels.mjs';
@@ -106,7 +107,7 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'grow', child: true, goal: 'Train at your Academy and visit your parents until you turn 7', skip: () => !isChild(c), done: () => ceremonyDue(c) || !isChild(c),
       after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow up to the shrine at the top of the city: the guards will let you through.' }) },
     { id: 'shrine', child: true, goal: 'Go to the shrine for your Ceremony', target: P.shrine, done: () => !isChild(c), skip: () => !isChild(c) && !c.journey?.seen?.includes('grow'),
-      after: () => ({ title: `You are a ${esc(CLASSES[c.cls]?.name || 'grown-up')}!`, text: 'Your class is revealed and your childhood is over. Now the world beyond the walls is open to you.' }) },
+      after: () => ({ title: `You are ${esc(aAn(CLASSES[c.cls]?.name || 'grown-up'))}!`, text: 'Your class is revealed and your childhood is over. Now the world beyond the walls is open to you.' }) },
     { id: 'wilds', goal: 'Leave the city by the south gate', target: P.wilds, near: 30, skip: () => isChild(c),
       reach: { title: 'The wilds', text: `Beyond the walls monsters roam, and nights are dangerous away from the light. <b>Hunt your first monster: a goblin or a slime.</b> ${fightTip(c.cls)}` } },
     { id: 'hunt', goal: 'Defeat a goblin or a slime', skip: () => isChild(c), event: 'kill',
@@ -114,7 +115,7 @@ function buildSteps(c, P, game, getWorld) {
     // a horse: the Farm Stand on the city's farm, buying one, and the first ride
     { id: 'stand', goal: 'Get a horse: go to the Farm Stand on the farm outside the city', target: P.stand, near: 6,
       skip: () => isChild(c) || !P.stand, done: () => ownsMount(),
-      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with vegetables, hay, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Camel</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)} (the Shop in your bag sells them too). No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or an apple in your bag, and when one walks up, feed it (${key('interact')}) 3 times.` } },
+      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with vegetables, hay, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Camel</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)}. No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or an apple in your bag, and when one walks up, feed it (${key('interact')}) 3 times.` } },
     { id: 'ride', goal: `Buy a horse or a donkey (or tame one), then press ${keyName(codeFor('mount'))} to ride`,
       get target() { return ownsMount() ? null : P.stand; },
       skip: () => isChild(c) || !P.stand, done: () => !!getWorld()?.riding?.(),

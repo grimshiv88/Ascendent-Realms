@@ -492,8 +492,6 @@ export const SHOP = [
   ['steel_boots', 15], ['tower_shield', 18], ['knight_helm', 25], ['knight_plate', 25],
   // feed for your horse and farm animals (also at every Farm Stand)
   ['hay', 1], ['grain', 1], ['oats', 1], ['carrot', 1], ['apple', 1], ['sugar_cube', 1], ['feed_sack', 1],
-  // mounts to ride (also sold at every Farm Stand)
-  ['riding_donkey', 1], ['riding_camel', 1], ['riding_horse', 1],
   // bag upgrades (the Traveller's Pack only turns up now and then: see shopStock)
   ['bag_pouch', 1], ['bag_pack', 1],
 ];
