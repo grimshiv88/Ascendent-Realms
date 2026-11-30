@@ -36,9 +36,9 @@ export const ITEMS = {
   tapestry: { name: 'Tapestry', icon: '🖼️', kind: 'furniture', price: 500, text: 'A woven scene of the realm\'s old wars.' },
   gilded_mirror: { name: 'Gilded Mirror', icon: '🪞', kind: 'furniture', price: 600, text: 'A tall mirror in a gold frame.' },
   // storage chests (data/chests.mjs): set one down on your own land and keep things in it
-  wood_chest: { name: 'Wooden Chest', icon: '📦', kind: 'furniture', chest: 20, price: 300, text: 'A plain pine chest with a lid and a latch: 20 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
-  iron_chest: { name: 'Iron-bound Chest', icon: '🧰', kind: 'furniture', chest: 40, price: 1500, text: 'Oak bound with iron bands and a stout lock: 40 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
-  strongbox: { name: 'Great Strongbox', icon: '🗄️', kind: 'furniture', chest: 80, price: 6000, text: 'A great iron-plated box that takes two to lift: 80 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
+  wood_chest: { name: 'Wooden Chest', icon: '📦', kind: 'furniture', chest: 20, price: 60, text: 'A plain pine chest with a lid and a latch: 20 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
+  iron_chest: { name: 'Iron-bound Chest', icon: '🧰', kind: 'furniture', chest: 40, price: 120, text: 'Oak bound with iron bands and a stout lock: 40 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
+  strongbox: { name: 'Great Strongbox', icon: '🗄️', kind: 'furniture', chest: 80, price: 200, text: 'A great iron-plated box that takes two to lift: 80 spaces. Set it down on a floor or foundation on your own land; only you can open it.' },
   grand_wardrobe: { name: 'Grand Wardrobe', icon: '🚪', kind: 'furniture', price: 1000, text: 'Dark wood inlaid with silver.' },
 
   berries: { name: 'Wild Berries', icon: '🫐', kind: 'food', heal: 15, price: 3, text: 'Sweet berries from a bush. Restores 15 HP.' },
