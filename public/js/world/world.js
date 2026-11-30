@@ -65,7 +65,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -119,6 +119,9 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
 const SWIM = 0.45;  // share of walking speed while swimming
+const SWIM_BOB = 0.35; // how far above the floating height holding Jump lifts a swimmer
+const WADE_JUMP = 0.5; // how much lower a jump is from water up to the chest
+const SWIM_TIRE = 2.5, SWIM_TIRED = 0.65; // stamina a second while swimming along; your pace once it runs out
 const TURN = 9;     // how quickly you turn to face where you're going
 const STEER = 1.2;  // radians a second you curve while walking forward and pressing left or right
 const STEER_RUN = 0.9;
@@ -843,13 +846,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let camFollow = view?.camFollow !== 'off';
   // Controls → Sensitivity: how fast the mouse, a finger and the keys turn the camera, upside-down
   // looking, how fast the wheel zooms, how fast a gamepad's stick turns, and how wide the camera
-  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll, the red edge when hurt)
-  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, tapDodge: true, hurtGlow: true };
+  // sees (field of view, in degrees) (and the fight's feel: screen shake, the status card fading out of a fight, tap twice to roll, the red edge when hurt,
+  // and what tapping forward twice does: 'walk' auto-walk, 'roll' a dodge roll forward, 'off' nothing)
+  const feel = { mouse: 1, touch: 1, invertY: false, zoom: 1, turn: 1, pad: 1, fov: 60, shake: true, hudFade: true, staminaFade: true, tapDodge: true, hurtGlow: true, tapForward: 'walk' };
+  // (hudFade and staminaFade are set in Settings: does the status panel / stamina bar fade when not needed)
   function setFeel(f = {}) {
     const n = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
     feel.mouse = n(f.mouse, 0.1, 4, 1); feel.touch = n(f.touch, 0.1, 4, 1); feel.zoom = n(f.zoom, 0.2, 4, 1);
     feel.turn = n(f.turn, 0.3, 3, 1); feel.pad = n(f.pad, 0.1, 4, 1); feel.fov = n(f.fov, 45, 100, 60); feel.invertY = !!f.invertY;
-    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.tapDodge = f.tapDodge !== false; feel.hurtGlow = f.hurtGlow !== false;
+    feel.shake = f.shake !== false; feel.hudFade = f.hudFade !== false; feel.staminaFade = f.staminaFade !== false; feel.tapDodge = f.tapDodge !== false; feel.hurtGlow = f.hurtGlow !== false;
+    feel.tapForward = f.tapForward === 'roll' || f.tapForward === 'off' ? f.tapForward : 'walk';
     if (camera.fov !== feel.fov) { camera.fov = feel.fov; camera.updateProjectionMatrix(); }
   }
   setFeel(view?.feel);
@@ -1048,14 +1054,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inTent) { const tn = game.character.tent; pos.x = tn.x; pos.z = tn.z; }
     say(inTent ? 'You crawl into your tent to sleep… (move to wake)' : 'You lie down to sleep… (move to wake)', 'note');
   }
-  function placeTorch() {
+  // `stand`: always stand one in the ground (the Bag's button), never take it in hand
+  function placeTorch(stand = false) {
     if (!game || dead) return;
-    // underground, T lights a torch in your hand (or puts it out)
-    if (depth) { setHolding(!holding); return; }
+    // underground, T lights a torch in your hand (or puts it out); a lit one is put out anywhere
+    if (depth || (holding && !stand)) { setHolding(!holding); return; }
     if (inside) { say('The lamps are lit in here', 'note'); return; }
     // standing by one of your torches, T picks it back up
     const took = game.takeTorch(pos.x, pos.z);
     if (took !== 'none') { say(took === 'ok' ? 'Torch picked up' : 'Your bag is full', took === 'ok' ? 'note' : 'hurt'); drawTorches(); return; }
+    // at night T lights one in your hand to carry (Mohammed, 2026-11-30); by day it stands one in the
+    // ground (the Bag's "Place here" still does that at night)
+    if (!stand && (night || daylight < 0.35)) { setHolding(true); return; }
     const r = game.placeTorch(pos.x + Math.sin(heading) * 1.2, pos.z + Math.cos(heading) * 1.2);
     say(r === 'ok' ? 'Torch placed' : r === 'none' ? 'You have no torches. The shop sells them.' : 'You can only keep 10 torches lit', r === 'ok' ? 'note' : 'hurt');
     if (r === 'ok') drawTorches();
@@ -1729,19 +1739,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (heldFood && !game?.has(heldFood)) holdFood(null);
     return heldFood;
   }
-  // the dark: no sun, no sky, black fog; only torches, crystals and a faint glow around you
+  // a cave's gloom: no sun or sky, but never pitch black (Mohammed, 2026-11-30: caves were far too
+  // dark). A dim cold light shows the walls, the floor and the monsters near you; a torch still lights
+  // far more, and the crystals and ore veins glow through the dark.
   function applyDark() {
     if (depth?.built.world) { applyGateWorld(depth.built.world); return; }
     sun.intensity = 0;
-    hemi.intensity = 0.03;
-    plainHemi();
+    hemi.intensity = 0.9;
+    hemi.color.set('#b8c4d8');
+    hemi.groundColor.set('#4a4038');
     renderer.toneMappingExposure = 1.1;
-    scene.fog.color.set('#000000');
-    scene.fog.density = 0.05;
+    scene.fog.color.set('#16140f');
+    scene.fog.density = 0.022;
     scene.environment = null;
     stillAir();
-    scene.background = new THREE.Color('#000000');
-    lantern.intensity = 0.35;
+    scene.background = new THREE.Color('#16140f');
+    lantern.intensity = 4;
     sky.setVisible(false);
   }
   // the world beyond a Gate (data/rifts.mjs WORLDS) is lit, never pitch dark: an even light from
@@ -1781,7 +1794,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
     const warn = [];
     if (gap > 20) warn.push('Its monsters are far above your level!');
-    if (!holding && !lit) warn.push(game.count('torch') ? 'Pitch dark below. Light a torch (T).' : 'Pitch dark below, and you have no torch! The shop sells them.');
+    if (!holding && !lit) warn.push(game.count('torch') ? 'Dark below. Light a torch (T) to see far.' : 'Dark below, and you have no torch! The shop sells them.');
     if (cave.dungeon) warn.push('Chasms to jump, traps in the floor, and secret rooms behind cracked walls.');
     warn.push(rift ? 'Beat its boss in the last hall to close the Gate before it breaks.' : 'Some tunnels are false routes that go deep and end in rock.');
     if (!rift && !boss) warn.push('Its boss is beaten for now: the chest waits open.');
@@ -1866,7 +1879,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       creatures.spawnAt(kinds[Math.floor(Math.random() * kinds.length)], lvl + Math.round(Math.random() * 2 - 2), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { keep: true, depth: true });
     }
     applyDark();
-    say(holding || built.world ? `${cave.name}` : 'Pitch dark. Light a torch (T)', holding || built.world ? 'note' : 'hurt');
+    say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch (T) to see far.', 'note');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
   function leaveDepths() {
@@ -2510,7 +2523,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let sheathed = false;
   let sheathSaidAt = -10;
   const sayPutAway = () => { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('Weapons stay put away inside the city walls', 'note'); } };
-  function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed && !swimming; }); }
+  function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed; }); }
   function checkSheathed() {
     const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onFloor(pos.x, pos.z);
     if (now === sheathed) return;
@@ -2911,13 +2924,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (rollT >= 0) return; // (mid-roll)
     if (sheathed) { sayPutAway(); return; }
     faceLock();
-    if (swimming) { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('You can\'t fight while swimming. Get out of the water first', 'note'); } return; }
     const w = game?.weapon();
     // a bow needs an arrow for every shot
     if (w?.type === 'bow' && !game.has('arrow')) { cooldown = 0.6; say('No arrows. Buy a Bundle of 10 Arrows at a shop or market', 'hurt'); return; }
     comboStep = meleeNow() && comboStep < 3 && sinceSwing < COMBO_WINDOW ? comboStep + 1 : 1;
     const c = comboNow();
-    cooldown = (w || FIST).speed * c.time;
+    cooldown = (w || FIST).speed * c.time * (swimming ? WATER_FIGHT : 1); // (slower in the water)
     attackT = 0;
     swingDone = false;
     if (comboStep > 1) floatText(`${c.name}${comboStep === 3 ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH + 0.35, 0)), 'crit');
@@ -3380,7 +3392,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       share({ k: 'self', el: look, heal: sp.kind === 'heal' });
       c.sp = Math.max(0, c.sp - cost);
       game.touch('sp');
-      spellReady[sp.id] = clock.elapsedTime + sp.cd;
+      spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor(sp.kind === 'heal' ? { type: 'heal' } : { type: 'buff', stat: 'def' }), t: 0, dur: 0.8 };
       say(spellName(sp, c), 'exp');
       return;
@@ -3415,7 +3427,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       share({ k: 'spell', el: look, f: vec(from), t: to ? vec(to) : null });
       c.sp = Math.max(0, c.sp - cost);
       game.touch('sp');
-      spellReady[sp.id] = clock.elapsedTime + sp.cd;
+      spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor({ type: 'bolt' }), t: 0, dur: 0.6 };
       say(spellName(sp, c), 'exp');
       return;
@@ -3674,9 +3686,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- input ----------
   const NO_STICKS = { lx: 0, ly: 0, rx: 0, ry: 0 };
   const keys = new Set();
-  // Auto-walk: tap forward (W or ↑) twice quickly and you keep walking on your own; tap forward
-  // or back again to stop
+  // Auto-walk: tap forward twice quickly (W, ↑, or the touch / pad stick pushed forward twice) and
+  // you keep walking on your own; tap forward or back again to stop. In Controls → Sensitivity the
+  // double tap can roll forward instead, or do nothing.
   let autoWalk = false, lastForward = 0;
+  function forwardTap() {
+    const now = performance.now();
+    if (autoWalk) { autoWalk = false; lastForward = 0; say('Auto-walk off', 'note'); return; }
+    if (now - lastForward >= 320 || feel.tapForward === 'off') { lastForward = now; return; }
+    lastForward = 0;
+    if (feel.tapForward === 'roll') rollWant = 'forward';
+    else { autoWalk = true; say('Auto-walk on: tap forward or back to stop', 'note'); }
+  }
+  let stickFwd = false; // (the touch or pad stick is pushed forward: each push counts as a tap)
 
   // ---------- lock-on ----------
   // Middle mouse (or Tab): the camera holds on the nearest foe in front of you, you face it and
@@ -3719,7 +3741,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function faceLock() { if (lockOn) heading = Math.atan2(lockOn.x - pos.x, lockOn.z - pos.z); }
 
   // ---------- the dodge roll ----------
-  // Alt (or tapping left, right or back twice): a quick roll the way you are moving, or back if you
+  // Alt (or tapping left, right or back twice, or forward twice if chosen in Controls): a quick roll the way you are moving, or back if you
   // stand still. For most of it nothing can hit you. It costs stamina, which comes back on its own.
   const ROLL_TIME = 0.5, ROLL_SAFE = 0.36, ROLL_COST = 25, ROLL_SPEED = 8.5;
   let rollT = -1, rollDir = 0, rollWant = null, rolled = false, tiredSaid = -9;
@@ -3727,8 +3749,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function startRoll(want, fx, fz, t) {
     if (!game || dead || resting() || sitting || swimming || airborne || riding?.riding || sailing?.aboard || rollT >= 0 || windowOpen?.()) return; // (not at a ship's helm)
     if (!fight.useStamina(ROLL_COST, t)) { if (t - tiredSaid > 2) { tiredSaid = t; say('Too out of breath to roll', 'note'); } return; }
-    const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'back' ? 0 : fx;
-    const iz = want === 'back' ? -1 : want === 'input' ? fz : 0;
+    const ix = want === 'left' ? -1 : want === 'right' ? 1 : want === 'input' ? fx : 0;
+    const iz = want === 'back' ? -1 : want === 'forward' ? 1 : want === 'input' ? fz : 0;
     if (Math.hypot(ix, iz) < 0.1) rollDir = heading + Math.PI; // standing still: back, away from what's in front
     else {
       const cx = -Math.sin(yaw), cz = -Math.cos(yaw); // (the way the camera faces, as you walk)
@@ -3749,12 +3771,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a key the game uses doesn't also do what the browser would (F5 reloading, Tab, Space scrolling...)
     if (act && act !== 'chat' && !windowOpen?.() && !e.ctrlKey && !e.metaKey) e.preventDefault();
     if (act === 'autowalk' && !e.repeat) { autoWalk = !autoWalk; lastForward = 0; say(autoWalk ? 'Auto-walk on' : 'Auto-walk off', 'note'); }
-    if (!e.repeat && act === 'forward') {
-      const now = performance.now();
-      if (autoWalk) { autoWalk = false; lastForward = 0; say('Auto-walk off', 'note'); }
-      else if (now - lastForward < 320) { autoWalk = true; lastForward = 0; say('Auto-walk on: tap forward or back to stop', 'note'); }
-      else lastForward = now;
-    }
+    if (!e.repeat && act === 'forward') forwardTap();
     if (!e.repeat && autoWalk && act === 'back') { autoWalk = false; say('Auto-walk off', 'note'); }
     // tap Run twice quickly and hold it the second time: sprint
     if (!e.repeat && keyIs(e.code, 'run')) { const now = performance.now(); sprintOn = now - sprintTap < 320; sprintTap = now; }
@@ -4044,7 +4061,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you up. You hold your breath for BREATH seconds; after that the sea takes your health. Near an
   // underwater city's Pearl Lantern the water is full of air and you breathe freely.
   const BREATH = 60, DIVE_SPEED = 4, DEEP_BLUE = new THREE.Color('#0f4a66');
-  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0;
+  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0, bob = 0;
   const breathBar = document.createElement('div');
   breathBar.id = 'breath';
   breathBar.setAttribute('aria-hidden', 'true');
@@ -4058,7 +4075,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     breathBar.style.display = v < 0 ? 'none' : 'block';
     if (v >= 0) { breathBar.firstChild.style.width = `${v * 2}%`; breathBar.classList.toggle('low', v < 13); }
   }
-  let wasSwimming = false, weaponWet = false; // (the swim pose is showing; the weapon is hidden for it)
+  let wasSwimming = false; // (the swim pose is showing)
   const tmpS = {};
   const v3 = new THREE.Vector3();
 
@@ -4186,6 +4203,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (held('right')) fx += 1;
       fx += stick.x + sticks.lx; fz -= stick.y + sticks.ly;
     }
+    const push = -(stick.y + sticks.ly);
+    if (!stickFwd && push > 0.7) { stickFwd = true; if (!dead && !resting()) forwardTap(); } else if (stickFwd && push < 0.3) stickFwd = false;
     if (prayerSafe && !stoppedFor.has('prayer') && (Math.abs(fx) > 0.3 || Math.abs(fz) > 0.3 || held('jump') || held('attack'))) {
       prayerSafeNow(false);
       say('Welcome back. You can be hurt again.', 'note');
@@ -4224,6 +4243,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // sprinting uses stamina; when it runs out you drop back to a run (tap Run twice again to sprint)
     sprinting = sprintOn && fz > 0.3 && !aloftNow && !riding?.riding && !swimming && !climbing && !slide && !feat;
     if (sprinting && !fight.useStamina(COST.sprint * dt, t)) { sprinting = sprintOn = false; }
+    // swimming tires you: moving through the water uses a little stamina, and with none left you swim slower
+    fight.setWet(swimming);
+    const swimPace = !swimming ? 1 : speedNow > 0.5 && !dead && !riding?.riding && !fight.useStamina(SWIM_TIRE * dt, t) ? SWIM_TIRED : 1;
     const amount = Math.min(1, Math.hypot(fx, fz));
     let target = 0;
     flyLift = 0;
@@ -4257,7 +4279,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (Math.abs(fz) > 0.05) {
         const h = aboutFace ? backHeading : heading; // turning round: walk the new way straight away
         move.set(Math.sin(h) * Math.sign(fz), 0, Math.cos(h) * Math.sign(fz));
-        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
       }
       if (!look) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
@@ -4285,7 +4307,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
     }
     if (sprinting) target *= SPRINT;
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
@@ -4399,7 +4421,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!dead && !riding?.riding) dive += ((flyDownHeld() || flyDown ? 1 : 0) - (held('jump') || riseFor > 0 ? 1 : 0)) * DIVE_SPEED * dt;
       dive = Math.max(0, Math.min(dive, floatAt - ground - 0.4)); // (no deeper than the sea bed)
       ground = floatAt - dive;
-    } else dive = 0;
+      // at the top, holding Jump bobs you up out of the water, chest high, as you kick (and climbs a bank)
+      const bobTo = dive === 0 && !dead && !riding?.riding && (held('jump') || riseFor > 0) ? SWIM_BOB + Math.sin(t * 9) * 0.08 : 0;
+      bob += (bobTo - bob) * Math.min(1, dt * 6);
+      ground += bob;
+    } else { dive = 0; bob = 0; }
     // holding your breath
     const under = dive > 1 && !dead;
     if (under && !seaCities.airAt(pos.x, pos.z) && !(game?.boostPct('breath') > 0)) {
@@ -4455,7 +4481,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
     else if ((jumpPress || jumpQueued) && !airborne && !atHelm && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
-    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
+    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) {
+      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9));
+      // standing in water you can still jump, only lower the deeper it is (half as high when it is nearly deep enough to swim)
+      if (water > ground + 0.15) velY *= 1 - WADE_JUMP * Math.min(1, (water - ground) / (bodyH * 0.7));
+      airborne = true; fallFrom = pos.y;
+    }
     jumpQueued = false; jumpPress = false;
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
@@ -4544,7 +4575,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         avatar.position.y -= bodyH * 0.12 * w;
       }
     }
-    if (swimming !== weaponWet) { weaponWet = swimming; showWeapon(); }
     // at the helm: sitting at the oars (your back to the bow, pulling with each stroke), or standing
     // with your hands on the tiller or the wheel
     const helm = sailing?.seat() || null;
@@ -4576,7 +4606,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Attacks
     cooldown = Math.max(0, cooldown - dt);
     if (attackT >= 0) {
-      const dur = Math.max(0.25, (game?.weapon() || FIST).speed * 0.8) * comboNow().time;
+      const dur = Math.max(0.25, (game?.weapon() || FIST).speed * 0.8) * comboNow().time * (swimming ? WATER_FIGHT : 1);
       attackT += dt;
       const k = attackT / dur;
       poseAttack(rig, Math.min(1, k), !!game?.weapon());
@@ -5160,7 +5190,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     get swimming() { return swimming; },
     get flying() { return !!riding?.flying; },
     get flyer() { return !!riding?.flyer(); },
-    position: () => ({ x: pos.x, y: pos.y, z: pos.z, heading }),
+    position: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, look: yaw + Math.PI }), // (look: the way the camera faces)
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
       const place = placeNow();

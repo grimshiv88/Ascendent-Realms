@@ -102,6 +102,33 @@ test('a jump to a portal or a town is allowed; admins with powers are not checke
   assert.ok(w.hub.move(admin, { x: 70000, y: 0, z: 0, h: 0, s: 0, p: '', pl: 'out' }));
 });
 
+test('an admin moving a player: the server puts them there, old steps are let go quietly, play goes on from there', () => {
+  const w = world();
+  const a = w.add(1), b = w.add(2, { x: 8000, z: 300 });
+  w.hub.relocate(1, 8001, 300);
+  assert.equal(a.p.x, 8001);
+  w.ticks();
+  assert.ok(b.got.some((m) => m.t === 'in' && m.p.some((p) => p.id === 1)), 'seen at once where they were moved');
+  w.wait(100);
+  assert.equal(w.hub.move(a.p, { x: 1, y: 0, z: 0, h: 0, s: 0, p: '', pl: 'out' }), false, 'a step from the old spot');
+  assert.equal(a.last('fix'), undefined, 'not put back, no strike');
+  assert.equal(a.p.strikes.length, 0);
+  w.wait(100);
+  assert.ok(w.hub.move(a.p, { x: 8002, y: 0, z: 300, h: 0, s: 2, p: '', pl: 'out' }), 'their game follows');
+  // in a cave when moved: coming out at the new spot is fine
+  const c = w.add(3);
+  w.wait(100);
+  w.hub.move(c.p, { x: 3, y: -40, z: 3, h: 0, s: 0, p: '', pl: 'cave:deep' });
+  w.hub.relocate(3, -6000, 900);
+  w.wait(100);
+  assert.ok(w.hub.move(c.p, { x: -6000, y: 0, z: 900, h: 0, s: 0, p: '', pl: 'out' }));
+  // not connected: the spot they left is forgotten, so coming back in starts where they were moved to
+  w.hub.leave(3);
+  w.hub.relocate(3, 100, 100);
+  const again = w.add(3, { x: 100, z: 100 });
+  assert.equal(again.p.x, 100);
+});
+
 test('coming out of a cave far from where you went in is refused unless time allows it', () => {
   const w = world();
   const a = w.add(1);

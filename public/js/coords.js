@@ -10,6 +10,13 @@ export function facing(heading = 0) {
 }
 const n = (v) => String(Math.round(v || 0)).replace('-', '−');
 export const xz = (p) => `X ${n(p.x)} · Z ${n(p.z)}`;
+// Coordinates typed or pasted ("X 1200 · Z −340", or just two numbers, X then Z) -> { x, z } or null
+export function readXZ(text) {
+  const v = String(text || '').replace(/[−–]/g, '-');
+  const nums = v.match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
+  const x = Number(v.match(/x\s*(-?[\d.]+)/i)?.[1] ?? nums[0]), z = Number(v.match(/z\s*(-?[\d.]+)/i)?.[1] ?? nums[nums.length - 1]);
+  return nums.length >= 2 && Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+}
 export const where = (p) => {
   const f = facing(p.heading);
   return { line: xz(p), more: `Y ${n(p.y)} · ${f.name} ${f.deg}°` };

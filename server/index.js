@@ -289,8 +289,9 @@ for (const [route, fn] of [['friends/request', social.request], ['friends/respon
 }
 
 // The admin board (admin.html): the owner (the accounts listed in ADMIN_EMAILS) can do everything;
-// an account the owner gave admin access to can make only the requests its permissions allow
-// (see public/js/data/staff.mjs). Checked here, on the server, for every request.
+// an account the owner gave admin access to can make only the requests its permissions allow, and
+// only if the owner also gave it the website permission (see public/js/data/staff.mjs). Checked here,
+// on the server, for every request.
 const staff = require('./staff');
 const ST = require('../public/js/data/staff.mjs');
 const adminGate = (method, route) => async (req, res, next) => {
@@ -298,15 +299,19 @@ const adminGate = (method, route) => async (req, res, next) => {
   if (!req.account) return res.status(401).json({ error: 'Please sign in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account) });
   const a = staff.access(req.account);
-  if (!staff.canBoard(a)) return res.status(403).json({ error: 'This account is not an admin.' });
+  if (!a) return res.status(403).json({ error: 'This account is not an admin.' });
   if (a.owner) return next();
   const key = `${method} ${route}`;
+  // the board itself only for those the owner gave the website to (a few buttons in the game still work)
+  if (!staff.canBoard(a) && !ST.IN_GAME_ROUTES.includes(key)) return res.status(403).json({ error: 'Only the owner can give you access to the Admin Board website.', noBoard: true });
   const body = req.body || {};
   if (!ST.allowed(a.perms, key, body)) return res.status(403).json({ error: 'Only the owner can do that (or give you permission for it).' });
   // an admin the owner made can't use their powers on the owner, on another admin, or on themselves
   if (ST.ON_A_PLAYER.includes(key)) {
     const target = await db.get('SELECT id, email, email_verified, admin_perms FROM accounts WHERE id = ?', Number(body.id) || 0);
-    if (target && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
+    // (moving themselves to a player or a spot is fine: "Take me there")
+    const self = key === 'POST move' && target?.id === req.account.id;
+    if (target && !self && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
   }
   next();
 };
@@ -512,6 +517,9 @@ function serve(port = Number(process.env.PORT) || 3000) {
     });
     // the owner changed a player's character: their game takes it in at once (see presence.adminChanged)
     presence.hooks.adminChanged = (id, rev) => liveServer.hub.tell(id, { t: 'admin', rev });
+    // an admin moving a player: where they stand now, and the server putting them on the new spot first
+    presence.hooks.standing = (id) => { const p = liveServer.hub.get(id); return p?.placed ? { x: p.x, z: p.z, place: p.place } : null; };
+    presence.hooks.relocate = (id, x, z) => liveServer.hub.relocate(id, x, z);
     // a world boss rises, wakes, falls or flees: every player hears at once (not only at their next chat check)
     worldBosses.setNews((view, what) => liveServer.hub.tellAll({ t: 'boss', b: view, what }));
   }

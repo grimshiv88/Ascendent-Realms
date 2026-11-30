@@ -19,7 +19,7 @@ import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
-import { where, xz } from './coords.js';
+import { where, xz, readXZ } from './coords.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -733,12 +733,10 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   // an admin's Teleport power: type or paste coordinates ("X 1200 · Z −340", or just two numbers)
   el.querySelector('.map-goto')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = e.target.to.value.replace(/[−–]/g, '-');
-    const nums = v.match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
-    const x = Number(v.match(/x\s*(-?[\d.]+)/i)?.[1] ?? nums[0]), z = Number(v.match(/z\s*(-?[\d.]+)/i)?.[1] ?? nums[nums.length - 1]);
-    if (nums.length < 2 || !isFinite(x) || !isFinite(z)) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
+    const at = readXZ(e.target.to.value);
+    if (!at) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
     e.target.to.setCustomValidity('');
-    warp(x, z);
+    warp(at.x, at.z);
   });
   // the coordinates readout in the corner: you, and the spot under the mouse
   const [cYou, cMore, cHover] = el.querySelector('.map-coords').children;

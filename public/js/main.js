@@ -1,6 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { aAn } from './data/words.mjs';
-import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
@@ -16,9 +16,10 @@ import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
 import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
 import { createCoords } from './coords.js';
+import { createCompassBar } from './compassbar.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord, surveyTime, chartReward } from './data/discovery.mjs';
-import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
+import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, HUD_FLAGS, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
@@ -260,12 +261,16 @@ const settings = (() => {
   try { return { camera: 'free', ...JSON.parse(localStorage.getItem('ar-settings') || '{}') }; } catch { return { camera: 'free' }; }
 })();
 let coordsHud = null; // the coordinates under the minimap (coords.js)
+let compassBar = null; // the compass bar across the top (compassbar.js)
+let markReachTimer = null; // clears a map mark once you reach it
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
 setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9.5M20 4h-4l-8 8m12-8v4l-8 8M6.5 13.5l4 4M8 15l-4 4m0 0l1 1m-1-1l-1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function startGame(character) {
+  // your map marks out in the world (pillars of light, compass bar, minimap), or only on the world map (Settings)
+  const marksAbroad = () => (settings.marks === 'map' ? [] : character?.mapMarks || []);
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
   const ui = { selected: null, pending: {}, pick: [], shopMsg: '', smithMsg: '', questMsg: '', plot: null, landChoice: 'house', landMsg: '', landBusy: false, basket: [], minePick: [], charts: {}, lockLetGo: 0 };
@@ -294,7 +299,7 @@ function startGame(character) {
       list: () => character?.mapMarks || [],
       save(list) {
         character.mapMarks = cleanMarks(list);
-        world?.setMarkBeams?.(character.mapMarks);
+        world?.setMarkBeams?.(marksAbroad());
         clearTimeout(marksTimer);
         marksTimer = setTimeout(() => api.saveMapMarks(character.mapMarks).catch((err) => showArea(err.message)), 700);
       },
@@ -631,8 +636,12 @@ function startGame(character) {
   // the Unique Skill is used like a skill, at the strength its tier allows
   const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
     : id === 'beast' ? (game.beast() || { cd: 1, sp: 0, name: racePower(character.race)?.name || 'Monster power' }) : SKILLS[id]);
-  // Elves are gifted with skills: ready sooner and cheaper in SP
-  const skillOf = (id) => { const sk = rawSkill(id); return sk && RACES[character.race]?.skillGift ? { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) } : sk; };
+  // Elves are gifted with skills: ready sooner and cheaper in SP. In deep water every skill rests longer.
+  const skillOf = (id) => {
+    let sk = rawSkill(id);
+    if (sk && RACES[character.race]?.skillGift) sk = { ...sk, cd: sk.cd * 0.8, sp: Math.round((sk.sp || 0) * 0.85) };
+    return sk && world?.swimming ? { ...sk, cd: sk.cd * WATER_FIGHT } : sk;
+  };
   const cooling = (id) => Math.max(0, (readyAt[id] || 0) - performance.now()) / (skillOf(id).cd * 1000);
   function trySkill(id) {
     const sk = skillOf(id);
@@ -1875,7 +1884,7 @@ function startGame(character) {
     if ((v = t('data-store')) != null) { game.storeSkill(v); ui.skillMsg = `${SKILLS[v].name} stored.`; drawPanel(); return; }
     if (t('data-power-next') != null) { ui.powers.shift(); ui.skillMsg = ''; if (ui.powers.length) drawPanel(); else closePanel(); return; }
     if ((v = t('data-bind')) != null) { ui.binding = v; ui.skillMsg = 'Press the key you want for this skill (Esc to cancel).'; drawPanel(); return; }
-    if (t('data-torch') != null) { closePanel(); world?.placeTorch(); return; }
+    if (t('data-torch') != null) { closePanel(); world?.placeTorch(true); return; }
     if (t('data-hold-torch') != null) { closePanel(); world?.holdTorch(); return; }
     if ((v = t('data-hold-food')) != null) { closePanel(); world?.holdFood(v); return; }
     if ((v = t('data-let-out')) != null) { if (world?.letOut(v) === 'ok') closePanel(); else drawPanel(); return; }
@@ -2037,11 +2046,13 @@ function startGame(character) {
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if ((v = t('data-feel-flag')) != null) { const on = e.target.closest('[data-flag-on]').getAttribute('data-flag-on') === '1'; settings.feel = { ...FEEL_DEFAULT, ...settings.feel, [v]: on }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
-    if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
+    if ((v = t('data-feel-pick')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, [v]: t('data-pick') }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
+    if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT, ...Object.fromEntries(HUD_FLAGS.map((k) => [k, settings.feel?.[k] !== false])) }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-awaken-rings')) != null) { settings.awakenRings = v; saveSettings(); world?.setAwakenRings(v); drawPanel(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
+    if ((v = t('data-marks')) != null) { settings.marks = v; saveSettings(); world?.setMarkBeams?.(marksAbroad()); drawPanel(); return; }
     if ((v = t('data-coords')) != null) { settings.coords = v; saveSettings(); coordsHud?.show(v !== 'off'); drawPanel(); return; }
     // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
     if ((v = t('data-skillbar')) != null) { settings.skillBar = v; saveSettings(); skillBar.classList.toggle('bar-off', v === 'off'); ui.skillMsg = v === 'off' ? 'Skill bar hidden. Every skill still works with its key.' : 'Skill bar shown.'; drawPanel(); return; }
@@ -2269,8 +2280,8 @@ function startGame(character) {
         if (realmTime().night) missionStep('night');
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
-      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Pitch dark: light a torch (T). '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
-      if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out. ${world?.holding ? '' : 'Pitch dark: light a torch (T).'}`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch (T) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
       if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
       if (type === 'practice-tip') { showArea(data); return; }
@@ -2463,7 +2474,7 @@ function startGame(character) {
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   if (ui.groups) { world.setParty(ui.groups.party?.members.map((m) => m.name) || []); world.setRiftGuild(ui.groups.guild?.id); }
   if (ui.nations) takeNations(ui.nations);
-  world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
+  world.setMarkBeams?.(marksAbroad()); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
   window.addEventListener('pagehide', () => game.saveNow());
@@ -2785,11 +2796,27 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: () => character?.mapMarks || [], friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // your coordinates and the way you face, under the minimap (Settings → Coordinates)
   coordsHud?.stop();
   coordsHud = createCoords($('coords'), () => world?.position(), () => !$('minimap').classList.contains('hidden'));
   coordsHud.show(settings.coords !== 'off');
+  // reach a place you marked (within 15 m) and its mark is done: it goes (checked once a second).
+  // (only a mark you have been 40 m away from: one put down where you stand stays until you come back)
+  clearInterval(markReachTimer);
+  const markAway = new Set();
+  markReachTimer = setInterval(() => {
+    const p = world?.position(), list = character?.mapMarks;
+    if (!p || !list?.length || $('minimap').classList.contains('hidden')) return;
+    for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 40) markAway.add(m.id);
+    const here = list.filter((m) => markAway.has(m.id) && Math.hypot(m.x - p.x, m.z - p.z) < 15);
+    if (!here.length) return;
+    mapExtra.pins.save(list.filter((m) => !here.includes(m)));
+    showArea(`You reached ${here[0].name || 'your mark'}. The mark is cleared.`);
+  }, 1000);
+  // the compass bar across the top, with a dot for each of your map marks (Settings → Your map marks)
+  compassBar?.stop();
+  compassBar = createCompassBar($('game'), () => world?.position(), marksAbroad, () => settings.marks !== 'map' && !$('minimap').classList.contains('hidden'));
   // a boss's name, level and health at the top of the screen while you are near it
   createBossBar($('game'), () => world?.nearBoss());
   // The tutorial: shown once per account to a newcomer (a child just born, or a brand-new

@@ -100,6 +100,9 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
     const backOut = p.placed && !p.staff && to.place === 'out' && p.place !== 'out' && p.out;
     if (backOut && !N.withinReach(p.out, to, t) && !anchors(to.x, to.z)) return refuse(p, to, t);
     if (p.placed && !p.staff && to.place === p.place) {
+      // (just moved by an admin: the steps their game sends from the old spot are let go quietly
+      // until it has put them on the new one; see relocate)
+      if (t < (p.movedByAdmin || 0) && Math.hypot(to.x - p.x, to.z - p.z) > N.speedFor(to.pose) * 3) return false;
       const step = N.checkStep(p, to, p.budget, p.movedAt, t);
       if (!step.ok && !anchors(to.x, to.z)) {
         p.budget = step.budget;
@@ -118,6 +121,18 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
     file(p);
     if (placeChanged) for (const q of [...p.seenBy]) if (q.place !== p.place) unsee(q, p);
     return true;
+  }
+
+  // An admin moved this player (server/admin.js move): the server puts them on the new spot first,
+  // and their game follows when it takes the change in (main.js adminTake). Not connected: the
+  // spot they left is forgotten, so coming back in starts where they were moved to.
+  function relocate(id, x, z) {
+    const p = players.get(id);
+    if (!p) { lastSeen.delete(id); return; }
+    const t = now();
+    Object.assign(p, { x, z, place: 'out', out: { x, z, at: t }, movedAt: t, budget: 0, placed: true, movedByAdmin: t + 15000 });
+    p.ver++;
+    file(p); // (who sees them is settled by the next view refresh)
   }
 
   // a move that can't be real: kept where they were, and told so
@@ -282,7 +297,7 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
   }
 
   return {
-    join, leave, move, setBody, act, callWeather, tick, sweep, setChampion,
+    join, leave, move, relocate, setBody, act, callWeather, tick, sweep, setChampion,
     // fights between players: a blow, your HP, your numbers, and deaths told by the game's server
     hit: (p, m) => fights.hit(p, m),
     reportHp: (p, hp) => fights.reportHp(p, hp),
