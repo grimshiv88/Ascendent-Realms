@@ -95,7 +95,6 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
         <button type="button" data-open="pets">Pets${codeFor('pets') ? ` <kbd>${esc(keyName(codeFor('pets')))}</kbd>` : ''}</button>
         ${c.secretMenu ? `<button type="button" data-open="cult">${c.secretMenu}</button>` : ''}
         <button type="button" data-open="controls">Controls${codeFor('controls') ? ` <kbd>${esc(keyName(codeFor('controls')))}</kbd>` : ''}</button>
-        <button type="button" data-act="checkpoint" title="Saves where you stand: after a refresh you come back right here">Save checkpoint</button>
         <button type="button" data-signout>Log out</button>
       </div>
     </div>
@@ -477,6 +476,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-coords="on" aria-pressed="${settings.coords !== 'off'}"><b>Show coordinates</b><span>Under the minimap: X (east), Z (south), Y (height above the sea) and the way you face. The world map shows them too.</span></button>
         <button type="button" class="setting-opt" data-coords="off" aria-pressed="${settings.coords === 'off'}"><b>Hide coordinates</b><span>A cleaner screen. The world map still shows where you are.</span></button>
       </div>
+      <h3 class="bag-sub">Awakening rings</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-awaken-rings="on" aria-pressed="${settings.awakenRings !== 'off'}"><b>Show my rings</b><span>Each Awakening Trial you pass puts one ring of light round your body, in your Unique Skill's element colour. Other players always see them.</span></button>
+        <button type="button" class="setting-opt" data-awaken-rings="off" aria-pressed="${settings.awakenRings === 'off'}"><b>Hide my rings</b><span>Your own screen only: other players still see your rings, and your Awakenings keep all their power.</span></button>
+      </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
@@ -594,9 +598,9 @@ export function renderLeave(el) {
   el.innerHTML = `
     <div class="status-window leave-window" role="dialog" aria-label="Leave the game">
       <h2>Leave the game?</h2>
-      <p>Your spot is saved: next time you come back right here.</p>
+      <p>Everything is saved on its own. Next time you come back where you left off (outside, if you were in a cave, a Gate or a building).</p>
       <div class="leave-buttons">
-        <button type="button" class="gold-button" data-leave>Save and leave</button>
+        <button type="button" class="gold-button" data-leave>Leave</button>
         <button type="button" class="gold-button" data-close>Keep playing</button>
       </div>
       <p class="bag-hint"><button type="button" class="link-button" data-signout>Log out instead</button></p>

@@ -1552,10 +1552,6 @@ function startGame(character) {
     if (act === 'land') toggleLand();
     if (act === 'builder') openBuilder();
     if (act === 'portal') openPortal();
-    if (act === 'checkpoint') {
-      world?.saveSpot();
-      Promise.resolve(game.saveNow()).then(() => showArea('Checkpoint saved: you will come back right here.')).catch(() => showArea('Could not save just now. Try again in a moment.'));
-    }
   }
   // a press in a window: windows that redraw by themselves wait until it is over (see trade's redraw)
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
@@ -2044,6 +2040,7 @@ function startGame(character) {
     if (t('data-feel-reset') != null) { settings.feel = { ...FEEL_DEFAULT }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
     if (e.target.closest('[data-tutorial-replay]')) { closePanel(); runTutorial(true); return; }
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
+    if ((v = t('data-awaken-rings')) != null) { settings.awakenRings = v; saveSettings(); world?.setAwakenRings(v); drawPanel(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
     if ((v = t('data-coords')) != null) { settings.coords = v; saveSettings(); coordsHud?.show(v !== 'off'); drawPanel(); return; }
     // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
@@ -2191,7 +2188,7 @@ function startGame(character) {
   });
   world = startWorld($('world'), character, {
     game,
-    view: { camera: settings.camera, camFollow: settings.camFollow, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics, sound: settings.sound },
+    view: { camera: settings.camera, camFollow: settings.camFollow, awakenRings: settings.awakenRings, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics, sound: settings.sound },
     onWheel: (dy) => overlay.classList.contains('hidden') && hotbar.wheel(dy),
     onView(v) { settings.view = v; saveSettings(); showArea(v === 'first' ? 'First person view' : 'Third person view'); if (overlay.dataset.panel === 'settings' && !overlay.classList.contains('hidden')) drawPanel(); },
     onArea: (name) => showArea(name),

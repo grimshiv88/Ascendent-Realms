@@ -687,6 +687,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Your character, wearing your gear
   let avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
   if (game) wearGear(avatar, game.worn());
+  // Awakening rings (model.js awakenFx) can be hidden on your own body in Settings; others still see them
+  let awakenRings = view?.awakenRings !== 'off';
+  const showRings = () => { const fx = avatar.userData.rig?.awakenFx; if (fx) fx.visible = awakenRings; };
+  showRings();
   scene.add(avatar);
   const loc = character.location || {};
   const pos = new THREE.Vector3(loc.x ?? 0, 0, loc.z ?? 6);
@@ -803,6 +807,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const was = avatar;
     avatar = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
     if (game) { wearGear(avatar, game.worn()); showWeapon(); }
+    showRings();
     avatar.position.copy(was.position);
     avatar.rotation.copy(was.rotation);
     scene.remove(was);
@@ -4842,9 +4847,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   // where you are, for saving: underground counts as the cave's mouth
-  const here = () => (depth ? { x: depth.back.x, y: heightAt(depth.back.x, depth.back.z), z: depth.back.z, heading: depth.back.heading }
-    : inside ? { x: inside.back.x, y: heightAt(inside.back.x, inside.back.z), z: inside.back.z, heading: inside.back.heading }
-      : { x: pos.x, y: pos.y, z: pos.z, heading });
+  // (in a cave or a Gate: just outside its mouth; in a building: by its door; climbing the Tower of
+  // Ascent: at the tower's door, as a climb ends when you leave; anywhere else: right where you stand)
+  const outAt = (b, h = 0) => ({ x: b.x, y: heightAt(b.x, b.z), z: b.z, heading: b.heading ?? h });
+  const here = () => (depth ? outAt(depth.back)
+    : inside ? outAt(inside.back)
+      : ascent?.climbing() && ascent.built ? outAt(ascent.built.door)
+        : { x: pos.x, y: pos.y, z: pos.z, heading });
   const saveNow = () => onSaveLocation?.(here());
   // Leaving the game (closing the tab, refreshing, going back): where you stand is saved at once,
   // and the browser asks first ("Leave site?": browsers only allow their own plain question there).
@@ -5547,8 +5556,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pickMine(list) { plots.setPicked(list); },
     // where you are, as saved
     here: () => here(),
-    // the menu's Save checkpoint: where you stand now is where you come back after a refresh
-    saveSpot: () => saveNow(),
     setCharts(c) { charts = c || {}; plots.rulesChanged(); },
     setLands(list) {
       const before = new Set(prepared);
@@ -5587,6 +5594,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHour(h) { timeShift += (((h - gameTime(realmNow() + timeShift).hour) % 24 + 24) % 24) / 24 * DAY_MS; applyTime(); }, // (tests: jump to an hour of the day)
     setCameraMode(mode) { cameraMode = mode === 'follow' ? 'follow' : 'free'; },
     setCameraFollow(on) { camFollow = on !== 'off' && on !== false; },
+    setAwakenRings(on) { awakenRings = on !== 'off'; showRings(); },
     setFeel,
     setView(mode) { setView(mode); },
     // order a drink in the tavern: `served` runs when the waiter brings it to you (wherever you are inside)
