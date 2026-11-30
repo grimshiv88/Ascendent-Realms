@@ -1,4 +1,5 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
+import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
@@ -92,7 +93,7 @@ import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS } from './data/birth.mjs';
-import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor } from './data/life.mjs';
+import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor, deathWaitOff } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
 import { renderFamily } from './familyui.js';
@@ -459,6 +460,7 @@ function startGame(character) {
       game.replace(fresh, keep);
       if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();
       if (moved) world.moveTo(fresh.location.x, fresh.location.z);
+      if (deathScreen.showing && !(downFor(fresh, realmNow()) > 0)) deathScreen.end(); // (the wait was ended or switched off)
       ui.uniqueTier = uniqueTier(character.level);
       drawSkillBar();
       // (a change with no note was made by the player themselves on the website: no beam for that)
@@ -1145,15 +1147,17 @@ function startGame(character) {
     if (!overlay.classList.contains('hidden')) closePanel();
     world?.releaseMouse();
     const what = deathWords(by, cause);
-    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
-      + (!out.waitMs ? (character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`)
-        : `<b class="death-lives">You must rest ${Math.round(out.waitMs / 60000)} minutes before you play again.</b>`);
     // the server starts the wait (a player's killing blow has already started it there)
     let until = out.waitMs ? realmNow() + out.waitMs : 0;
     try {
       const r = await api.died({ cause, by: String(by || '').slice(0, 40) });
       if (Number.isFinite(r?.downUntil)) until = r.downUntil;
     } catch { /* offline: the wait is kept here until the next save */ }
+    const waits = until > realmNow();
+    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
+      + (waits ? `<b class="death-lives">You must rest ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Hall of Rest before you play again.</b>`
+        : deathWaitOff(character) || out.waitMs ? 'The death wait is switched off. <b>You rise at once.</b>'
+        : character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`);
     character.downUntil = until || null;
     deathScreen.died(what, note, until, realmNow);
   }
@@ -1162,7 +1166,7 @@ function startGame(character) {
     : cause === 'drown' ? 'You drowned.'
     : cause === 'fire' ? 'You burned to death in a campfire.'
     : cause === 'player' ? `You were slain by <b>${esc(by)}</b>.`
-    : `You were killed by ${cause === 'monster' && !/^the /i.test(by) ? 'a ' : ''}${esc(by)}.`);
+    : `You were killed by ${esc(cause === 'monster' && !/^the /i.test(by) ? aAn(by) : by)}.`);
   const deathScreen = createDeathScreen({ world: () => world, onStood: () => { character.downUntil = null; drawHud(); } });
   const closePanel = () => {
     const was = overlay.classList.contains('hidden') ? '' : overlay.dataset.panel;
@@ -2150,7 +2154,7 @@ function startGame(character) {
     }
     if ((v = t('data-commission')) != null) {
       const r = game.commission(v, ui.market);
-      ui.shopMsg = r === 'ok' ? `The smith forges you a ${ITEMS[v].name}. It is in your bag.` : FORGE_SAYS[r];
+      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(ITEMS[v].name)}. It is in your bag.` : FORGE_SAYS[r];
       drawPanel(); return;
     }
     if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
@@ -2343,6 +2347,7 @@ function startGame(character) {
       if (type === 'indoors') {
         $('minimap').classList.add('hidden');
         if (data.kind === 'castle') { showArea("The Emperors' Castle: meetings at the council table are free. The steward's desk by the door (E) opens the chambers for private business."); loadRooms(); }
+        else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench (E), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter (E), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);

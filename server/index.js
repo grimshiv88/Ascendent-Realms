@@ -325,11 +325,12 @@ app.post('/api/admin/gates', adminGate('POST', 'gates'), async (req, res) => {
 for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.setBirthdate], ['signout', admin.signOutEverywhere], ['delete', admin.remove],
   ['edit', admin.edit], ['move', admin.move], ['ban', admin.ban], ['mute', admin.mute], ['chat/delete', admin.deleteMessage], ['reports/close', admin.closeReport],
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
-  ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['staff', admin.setStaff],
+  ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['deathwait', admin.setDeathWait], ['staff', admin.setStaff],
   ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['worldboss', (body, acc) => worldBosses.admin(body, acc)]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
-    if (route === 'edit' && req.body?.wake === true && !result.error) liveServer?.hub.woke(Number(req.body.id));
+    if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) liveServer?.hub.woke(Number(req.body.id));
+    if (route === 'deathwait') for (const id of result.woken || []) liveServer?.hub.woke(Number(id));
     res.status(result.error ? 400 : 200).json(result);
   });
 }
@@ -338,7 +339,7 @@ const moderation = require('./moderation');
 app.get('/api/admin/monitor', adminGate('GET', 'monitor'), async (req, res) => res.json(await moderation.list()));
 app.post('/api/admin/monitor/seen', adminGate('POST', 'monitor/seen'), async (req, res) => res.json(await moderation.markSeen()));
 app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => moderation.pardon(body, acc)));
-for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['worldbosses', () => worldBosses.board()]]) {
+for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['deathwait', admin.deathWait], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['worldbosses', () => worldBosses.board()]]) {
   app.get(`/api/admin/${route}`, adminGate('GET', route), async (req, res) => {
     const result = await fn(req.query || {}, req.account);
     res.status(result.error ? 400 : 200).json(result);
@@ -487,7 +488,7 @@ async function liveKill(killer, victim) {
   const c = await characters.load(victim.id);
   if (!c) return null;
   const { deathOutcome } = require('../public/js/data/life.mjs');
-  const r = await characters.startWait(victim.id, c, deathOutcome(c, 'player').waitMs, killer.name, 'player');
+  const r = await characters.startWait(victim.id, c, deathOutcome(c, 'player', await characters.deathWaitAllOff()).waitMs, killer.name, 'player');
   const k = await characters.load(killer.id);
   if (k) { k.pvpKills = (k.pvpKills || 0) + 1; await characters.store(killer.id, k); }
   return r.downUntil;

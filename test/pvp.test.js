@@ -134,3 +134,14 @@ test('a death means a wait; from level 250 only a player\'s hand makes you wait;
   assert.equal(L.downFor({ downUntil: 5000 }, 4000), 1000);
   assert.equal(L.downFor({}, 4000), 0);
 });
+
+test('the death wait is 10 minutes, and an admin can switch it off for everyone or for one player', () => {
+  assert.equal(L.DEATH_WAIT_MS, 10 * 60 * 1000);
+  assert.equal(L.deathOutcome({ level: 40 }, 'player', true).waitMs, 0, 'off for everyone');
+  assert.equal(L.deathOutcome({ level: 40, deathWaitOff: true }, 'monster', false).waitMs, 0, 'off for this one player');
+  assert.equal(L.deathOutcome({ level: 40 }, 'monster', false).waitMs, L.DEATH_WAIT_MS, 'on for the rest');
+  assert.equal(L.deathOutcome({ level: 40, deathWaitOff: true }, 'age').renewed, true, 'old age still renews you');
+  L.setDeathWaitForAll(true);
+  assert.equal(L.deathOutcome({ level: 40 }, 'monster').waitMs, 0, 'the game takes what came with the character');
+  L.setDeathWaitForAll(false);
+});

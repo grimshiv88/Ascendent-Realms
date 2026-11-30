@@ -1,4 +1,5 @@
 // The playable world: the whole map as streamed 3D land, your character, monsters, and a third-person camera.
+import { aAn } from '../data/words.mjs';
 import { createMarkBeams } from './markbeams.js';
 import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
@@ -478,7 +479,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const r of b.bedrooms || []) list.push([r.bed.x, r.bed.y + 0.3, r.bed.z, 1.9, useIndoors]);
       for (const r of b.rooms || []) list.push([r.door.x, pos.y + 1.2, r.door.z, 2, useIndoors]);
       for (const q of b.seats || []) if (Math.abs(q.y - pos.y) < 1) list.push([q.x, q.y + 0.5, q.z, 2.4, () => sitDown(q)]);
-      list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => leaveBuilding()]);
+      if (!inHall) list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => leaveBuilding()]);
     } else if (!depth) {
       for (const s of sites) for (const shop of s.built?.shops || []) {
         if (Math.abs(shop.x - pos.x) > 14 || Math.abs(shop.z - pos.z) > 14) continue;
@@ -1081,6 +1082,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monsters ----------
   let dead = false;
+  let inHall = false; // in the Hall of Rest, waiting out a death (see restInHall)
   // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed }
   let powers = {};
   let lastHurt = -99;
@@ -1132,7 +1134,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // a beast drawn to your bait, caught in your snare (or tearing free of it)
     onSnare(m, what) {
       const name = m.kind.animal?.name || m.kind.name;
-      if (what === 'caught') { say(`Your snare has caught a ${name}! It is held fast for 30 seconds`, 'exp'); floatText('Snared!', new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'crit'); }
+      if (what === 'caught') { say(`Your snare has caught ${aAn(name)}! It is held fast for 30 seconds`, 'exp'); floatText('Snared!', new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'crit'); }
       else say(`The ${name} tears free of the snare!`, 'hurt');
     },
     isInsideCave: insideCave,
@@ -1564,6 +1566,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     snapCam = true; // (you stay down, still, until stand() as the death screen lifts)
     saveNow();
     return best.name;
+  }
+  // The Hall of Rest under the shrine (interiors.js): after a death with a wait you walk about in it
+  // until the wait is over, then step out at the shrine (see deathscreen.js). Its doors stay shut
+  // till then, and nothing can carry you out of it.
+  function restInHall() {
+    if (inHall) return;
+    if (inside) leaveBuilding();
+    if (depth) leaveDepths();
+    dead = false;
+    enterBuilding({ id: 'rest', name: 'Hall of Rest', x: pos.x, z: pos.z });
+    inHall = !!inside;
+  }
+  function leaveRest() {
+    if (!inHall) return;
+    inHall = false;
+    if (sitting) sitting = null;
+    leaveBuilding();
   }
   // dying of old age (checked by main.js as play time passes)
   const oldAge = () => defeated({ kind: { name: 'old age' } }, 'age');
@@ -4612,7 +4631,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       checkInn();
       const d = Math.hypot(pos.x - inside.built.exit.x, pos.z - inside.built.exit.z);
       if (d > 3) inside.leftExit = true;
-      else if (inside.leftExit && d < 1.2 && !dead) leaveBuilding();
+      else if (inside.leftExit && d < 1.2 && !dead && !inHall) leaveBuilding();
     }
     for (const q of portals) q.built?.update(t);
     if (!depth && !inside) oil?.animate(t);
@@ -4920,7 +4939,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // Step out of a portal somewhere else (a few metres in front of its stones)
   function teleport(x, z) {
-    if (depth || dead) return false;
+    if (depth || dead || inHall) return false;
     if (sleeping) toggleSleep();
     pos.set(x, 0, z + 5);
     updateSites(pos.x, pos.z);
@@ -4935,7 +4954,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // The game's owner moved you (the admin board): out of any building or cave, then onto the spot
   function moveTo(x, z) {
-    if (dead) return false;
+    if (dead || inHall) return false;
     if (inside) leaveBuilding();
     if (depth) leaveDepths();
     return teleport(x, z - 5); // (teleport steps you out in front of a portal's stones)
@@ -5118,7 +5137,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     // summoned: straight onto the sand at this spot, facing this way
     goTo(x, z, h) {
-      if (dead) return false;
+      if (dead || inHall) return false;
       if (depth) leaveDepths();
       if (inside) leaveBuilding();
       if (sleeping) toggleSleep();
@@ -5442,13 +5461,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     stand() { dead = false; },
     // back in the game while a death's wait is still running: lying still at the shrine
     lieDown() { dead = true; },
+    restInHall,
+    leaveRest,
+    get inHall() { return inHall; },
     oldAge,
     trainingAt,
     // Redraw your gear after equipping or taking something off
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
     // hold a food out to feed animals (null puts it away); heldFood() is what you hold
-    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out a ${ITEMS[heldFood].name.toLowerCase()}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out ${aAn(ITEMS[heldFood].name.toLowerCase())}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to feed it`, 'note'); },
     heldFood: () => heldNow(),
     // the hotbar took food in hand (or put it down): no message, no toggling
     setHeldFood(id) { if ((id || null) !== heldFood) holdFood(id); },

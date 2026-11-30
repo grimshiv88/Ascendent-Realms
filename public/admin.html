@@ -218,6 +218,13 @@
           <div class="row"><button class="primary" type="submit">Save</button><button type="button" id="tuning-reset">Back to the starting numbers</button></div>
         </form>
         <div class="card" data-need="world">
+          <h2>Death wait</h2>
+          <p class="quiet">From level 25 a death means 10 minutes in the Hall of Rest before playing again. Switch it off here for everyone, or for one player from their card on the Players tab. Switching it off also lets out everyone waiting now.</p>
+          <p id="dw-now"></p>
+          <div class="row"><button type="button" id="dw-toggle"></button></div>
+          <div id="dw-list" class="quiet" style="margin-top:8px"></div>
+        </div>
+        <div class="card" data-need="world">
           <h2>Sect leaders</h2>
           <p class="quiet">One leader of each sect at a time. Appoint someone from their card on the Players tab.</p>
           <div class="tablewrap"><table><tbody id="sects"></tbody></table></div>
@@ -762,7 +769,7 @@ function drawCard(p) {
           <dt>Coins</dt><dd>${c.coins} Copper</dd>
           <dt>EXP</dt><dd>${c.exp}</dd>
           <dt>HP · SP</dt><dd>${c.hp ?? "—"} · ${c.sp ?? "—"}</dd>
-          <dt>Life</dt><dd>number ${c.lives}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
+          <dt>Life</dt><dd>number ${c.lives}${c.deathWaitOff ? ' · <b>no death wait</b>' : ''}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
@@ -775,6 +782,7 @@ function drawCard(p) {
           <button type="button" data-act="heal" data-need="heal edit">Heal fully</button>
           ${c.child ? '<button type="button" data-act="skipchild" data-need="edit">Skip childhood</button>' : ''}
           ${c.downUntil ? '<button type="button" data-act="wake" data-need="edit">End the death wait</button>' : ''}
+          <button type="button" data-act="${c.deathWaitOff ? 'waiton' : 'waitoff'}" data-need="edit">${c.deathWaitOff ? 'Death wait back on for them' : 'No death wait for them'}</button>
         </div>
       </div>
 
@@ -997,6 +1005,8 @@ $('pcard').addEventListener('click', async (e) => {
     return change('api/admin/staff', { perms: [] }, `${name} is not an admin any more.`);
   }
   if (a === 'heal') return change('api/admin/edit', { heal: true }, `${name} is healed.`);
+  if (a === 'waitoff') return change('api/admin/edit', { deathWaitOff: true }, `${name} now rises at once after a death (no wait).`);
+  if (a === 'waiton') return change('api/admin/edit', { deathWaitOff: false }, `The death wait is back on for ${name}.`);
   if (a === 'wake') return change('api/admin/edit', { wake: true }, `${name} may play again now. An open game stands them up within a minute (or when they next come in).`);
   if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the shrine.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
   if (a === 'unban') return change('api/admin/ban', { lift: true }, `${name}'s ban was lifted.`);
@@ -1303,7 +1313,7 @@ $('monitor').addEventListener('click', async (e) => {
 // ---------- world ----------
 const CITIES = [['central', 'Central City'], ['emberfall', 'Emberfall'], ['ashgrave', 'Ashgrave'], ['lumenhollow', 'Lumenhollow'], ['mirehaven', 'Mirehaven']];
 async function drawWorld() {
-  if (can('world')) { drawTuning().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); drawWorldBosses().catch((err) => say(err.message)); }
+  if (can('world')) { drawTuning().catch((err) => say(err.message)); drawDeathWait().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); drawWorldBosses().catch((err) => say(err.message)); }
   const w = await call('api/admin/world');
   $('ann-now').innerHTML = w.announcement ? `Showing now: “${esc(w.announcement.text)}” until ${when(w.announcement.until)}` : 'Nothing is showing now.';
   $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span>${c.king.npc ? '' : `<div><button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button></div>`}</td></tr>`).join('');
@@ -1383,6 +1393,27 @@ $('sects').addEventListener('click', async (e) => {
   if (!b || !confirm('Take this sect leader\'s title away?')) return;
   try { await call('api/admin/sects', { side: b.dataset.unlead }); say('The title was taken away.', true); drawTuning(); } catch (err) { say(err.message); }
 });
+
+// ---------- the death wait: on or off for everyone, and who has it off (World tab) ----------
+let deathWaitOff = false;
+function showDeathWait(d) {
+  deathWaitOff = d.off;
+  $('dw-now').innerHTML = d.off ? '<span class="tag bad">Off for everyone</span> players rise at once after any death.' : '<span class="tag">On</span> a death from level 25 means a 10-minute wait.';
+  $('dw-toggle').textContent = d.off ? 'Turn the death wait back on for everyone' : 'Switch the death wait off for everyone';
+  $('dw-toggle').className = d.off ? 'primary' : 'danger';
+  $('dw-list').innerHTML = d.offFor.length ? `Off for: ${d.offFor.map((p) => `<button type="button" data-look="${p.id}">${esc(p.name || p.username)}</button>`).join(', ')}` : 'Not switched off for any one player.';
+}
+async function drawDeathWait() { showDeathWait(await call('api/admin/deathwait')); }
+$('dw-toggle').addEventListener('click', async () => {
+  const off = !deathWaitOff;
+  if (off && !confirm('Switch the death wait off for everyone? Players waiting now are let out at once.')) return;
+  try {
+    const r = await call('api/admin/deathwait', { off });
+    showDeathWait(r);
+    say(off ? `The death wait is off for everyone${r.woken.length ? ` (${r.woken.length} let out now)` : ''}.` : 'The death wait is back on for everyone.', true);
+  } catch (err) { say(err.message); }
+});
+$('dw-list').addEventListener('click', (e) => { const b = e.target.closest('[data-look]'); if (b) { document.querySelector('[data-tab="players"]').click(); openPlayer(Number(b.dataset.look)); } });
 
 // ---------- log ----------
 // ---------- who is online right now ----------
