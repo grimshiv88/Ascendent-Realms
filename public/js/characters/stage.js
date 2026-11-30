@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { lightPool } from '../world/lightpool.js';
 
-export function makeStage(canvas) {
+// `portrait`: a character shown in a window (Bag, Status): no wide floor running off to a horizon,
+// only a soft shadow under the feet, and a front light so the face and gear read clearly.
+export function makeStage(canvas, { portrait = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -34,6 +36,17 @@ export function makeStage(canvas) {
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  if (portrait) {
+    floor.visible = false;
+    const shade = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.ShadowMaterial({ opacity: 0.5 }));
+    shade.rotation.x = -Math.PI / 2;
+    shade.receiveShadow = true;
+    shade.name = 'shade';
+    scene.add(shade);
+    const front = new THREE.DirectionalLight('#fff4e0', 1.3);
+    front.position.set(0.5, 3, 8);
+    scene.add(front);
+  }
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -42,5 +55,17 @@ export function makeStage(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  return { renderer, scene, camera, resize, floor };
+  // Point the camera so the whole of `obj` stays in view as it turns round on the spot (tall bodies,
+  // long dragons and wide wings alike), and size the shadow under it. Call after resize().
+  function frame(obj, margin = 1.16) {
+    const box = new THREE.Box3().setFromObject(obj);
+    const reach = Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z));
+    const midY = (box.min.y + box.max.y) / 2, halfY = ((box.max.y - box.min.y) / 2) * margin;
+    const t = Math.tan((camera.fov * Math.PI) / 360);
+    const d = Math.max(halfY / t, (reach * margin) / (t * camera.aspect)) + reach * 0.35;
+    camera.position.set(0, midY + halfY * 0.12, d);
+    camera.lookAt(0, midY, 0);
+    scene.getObjectByName('shade')?.scale.setScalar(Math.max(0.3, reach * 0.7));
+  }
+  return { renderer, scene, camera, resize, floor, frame };
 }
