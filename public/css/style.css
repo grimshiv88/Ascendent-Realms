@@ -1451,6 +1451,11 @@ img.flag[data-flag] { background: #8a8070; }
 .country-field { display: flex; gap: 10px; align-items: center; }
 .country-field select { flex: 1; min-width: 0; }
 .country-setting { display: block; margin: 8px 0 12px; }
+.visa-stamp { display: inline-block; padding: 0 6px; border: 2px solid #8a2f2a; border-radius: 4px; color: #8a2f2a; font-weight: 700; font-size: 0.88em; transform: rotate(-3deg); }
+.visa-office { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid rgba(138, 47, 42, 0.45); border-radius: 6px; }
+.visa-office h3 { margin: 0 0 4px; font-size: 1em; }
+.visa-kind, .visa-why { display: block; margin: 4px 0; }
+.visa-why select { margin-left: 6px; }
 .pass-badge { display: inline-block; padding: 0 7px; border-radius: 4px; font-weight: 700; font-size: 0.92em; color: #fff; }
 .pass-dump { background: #6a5a42; }
 .pass-common { background: #3e6a8a; }
@@ -2015,6 +2020,16 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .ascent-board li { display: flex; gap: 8px; padding: 3px 6px; border-bottom: 1px solid rgba(159, 212, 255, 0.15); }
 .ascent-board li b { flex: 1; }
 .ascent-board li.me { color: #ffe0a0; }
+/* a nation's flag and passport (nationui.js) */
+.nation-flag { display: inline-block; vertical-align: middle; border: 1px solid rgba(0, 0, 0, 0.35); border-radius: 2px; }
+.nation-identity, .flag-preview { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 6px 0; }
+.passport-cover { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 84px; min-height: 112px; padding: 8px 6px; border-radius: 4px 8px 8px 4px; box-shadow: inset 6px 0 0 rgba(0, 0, 0, 0.25); color: #f2d27a; text-align: center; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
+.passport-cover small { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7em; }
+.passport-cover .pc-emblem { font-size: 1.7em; }
+.passport-cover b { font-size: 0.85em; }
+.passport-cover i { font-size: 0.65em; opacity: 0.9; }
+.flag-form label { display: block; margin: 4px 0; }
+.flag-form select { margin-right: 4px; }
 
 /* ---------- guild badges and the badge maker (badgemaker.js, data/badges.mjs) ---------- */
 .badge-svg { display: inline-block; flex: none; vertical-align: middle; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }

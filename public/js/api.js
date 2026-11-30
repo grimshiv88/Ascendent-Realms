@@ -1629,7 +1629,11 @@ export async function groupsAct(body) {
     else if (body.action === 'leave') r = G.leave(d.groups, me.username, kind);
     else if (['remove', 'lead', 'disband'].includes(body.action)) r = G.manage(d.groups, me.username, kind, body.action, body.name);
     else if (body.action === 'nation') r = G.foundNation(d.groups, me.username, body.name, await previewTerritory(me.username));
-    else if (body.action === 'rename-nation') r = G.renameNation(d.groups, me.username, body.name);
+    else if (body.action === 'rename-nation') {
+      r = G.renameNation(d.groups, me.username, body.name, me.character?.coins || 0);
+      if (r.need) throw poor(r.error, r.need);
+      if (r.ok) coins = updatePreviewAccount((acc) => { acc.character.coins -= r.cost; return acc.character.coins; });
+    }
     else if (body.action === 'found') {
       const c = me.character;
       if (!c || c.coins < G.GUILD_FEE) throw poor(`You need ${moneyWords(G.GUILD_FEE)} to found a guild.`, G.GUILD_FEE);
@@ -1660,7 +1664,8 @@ export async function nationsList() {
   if (await isPreviewMode()) {
     const N = await import('./data/nations.mjs');
     await previewSocial.sync();
-    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, previewMe().username) };
+    const me = previewMe();
+    return { ok: true, ...N.view(previewSocial.load().groups || { nations: [] }, me.username, Date.now(), me.character?.race || null) };
   }
   return request('api/nations');
 }
@@ -1672,12 +1677,12 @@ export async function nationsAct(body) {
     const me = previewMe(), d = previewSocial.load();
     const target = d.groups && N.nationById(d.groups, body.nation);
     if (!target) throw new Error('There is no such nation.');
-    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor) });
+    const r = N.act(d.groups, me.username, body, { now: Date.now(), coins: me.character?.coins || 0, at: me.character?.location, keys: builtKeys(B, target.emperor), race: me.character?.race || null });
     if (r.error) throw poor(r.error, r.need ?? null);
     d.groups.t = Date.now();
     previewSocial.save(d);
     const coins = updatePreviewAccount((acc) => { acc.character.coins += r.delta || 0; return acc.character.coins; });
-    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username) };
+    return { ok: true, text: r.text, coins, ...N.view(d.groups, me.username, Date.now(), me.character?.race || null) };
   }
   return request('api/nations', { method: 'POST', body });
 }
