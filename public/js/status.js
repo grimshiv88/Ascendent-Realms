@@ -471,6 +471,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
         <button type="button" class="setting-opt" data-view="first" aria-pressed="${settings.view === 'first'}"><b>First person</b><span>You see through your character's eyes, with your arms and weapon in front of you. Look down to see your body.</span></button>
       </div>
       <p class="bag-hint">Switch any time with ${esc(keyName(codeFor('view')))}, or scroll all the way in for first person and back out for third.</p>
+      <h3 class="bag-sub">Coordinates</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-coords="on" aria-pressed="${settings.coords !== 'off'}"><b>Show coordinates</b><span>Under the minimap: X (east), Z (south), Y (height above the sea) and the way you face. The world map shows them too.</span></button>
+        <button type="button" class="setting-opt" data-coords="off" aria-pressed="${settings.coords === 'off'}"><b>Hide coordinates</b><span>A cleaner screen. The world map still shows where you are.</span></button>
+      </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
         ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],

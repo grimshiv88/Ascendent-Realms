@@ -765,6 +765,16 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .quest-reward { color: #ffd76a; font-size: 0.9rem; }
 .map-frame { position: relative; }
 .map-frame canvas { touch-action: none; cursor: grab; }
+.map-goto { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
+.map-goto label { display: flex; gap: 6px; align-items: center; flex: 1; }
+.map-goto input { flex: 1; min-width: 0; }
+.map-coords { position: absolute; right: 10px; bottom: 10px; text-align: right; padding: 4px 8px; font: 600 0.78rem/1.35 'Oswald', sans-serif; letter-spacing: 0.03em; color: #f5ebd0; background: rgba(8, 6, 3, 0.72); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums; text-transform: none; }
+.map-coords b, .map-coords span, .map-coords i { display: block; font-weight: 600; font-style: normal; white-space: nowrap; }
+.map-coords span { color: #e8c877; }
+.map-coords i { color: #9fd4ff; }
+.map-coords i:empty { display: none; }
+.map-frame:has(.map-basket:not([hidden])) .map-coords { display: none; } /* (buying land: the basket has that corner) */
+@media (max-width: 700px) { .map-coords { font-size: 0.66rem; padding: 3px 6px; } }
 .map-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .map-zoom button { width: 36px; height: 36px; font: 700 1.3rem/1 'Oswald', sans-serif; color: #f5c84c; background: rgba(8, 6, 3, 0.8); border: 1px solid #c8921a; border-radius: 4px; cursor: pointer; }
 /* your own marks and your friends on the world map */
@@ -825,6 +835,14 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 #minimap .mm-w { left: 4px; top: 50%; transform: translateY(-50%); }
 #hud { z-index: 2; }
 @media (max-width: 700px) { #minimap { width: 135px; height: 135px; top: 60px; } }
+/* your coordinates under the minimap (coords.js); what sits under the minimap moves down to make room */
+#coords { position: absolute; top: 258px; right: max(12px, env(safe-area-inset-right)); z-index: 2; width: 190px; padding: 3px 6px; text-align: center; font: 600 0.74rem/1.3 'Oswald', sans-serif; letter-spacing: 0.03em; color: #f5ebd0; background: rgba(8, 6, 3, 0.66); border: 1px solid rgba(200, 146, 26, 0.5); border-radius: 6px; text-shadow: 0 0 3px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+#coords[hidden] { display: none; }
+#coords b, #coords span { display: block; font-weight: 600; white-space: nowrap; }
+#coords span { color: #e8c877; font-size: 0.68rem; }
+body { --coords-h: 40px; }
+body.show-coords .rd, body.show-coords #ascent-badge, body.show-coords.pvp-ground #game::after { translate: 0 var(--coords-h); }
+@media (max-width: 700px) { #coords { top: 197px; width: 135px; font-size: 0.68rem; } #coords span { font-size: 0.62rem; } body { --coords-h: 37px; } }
 /* out past the safe ground, where other players may attack (data/pvp.mjs): a small red sign under the minimap */
 body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260px; right: max(12px, env(safe-area-inset-right)); width: 150px; text-align: center; font: 700 0.8rem 'Cinzel', serif; letter-spacing: 0.08em; color: #ff8a7a; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
 @media (max-width: 700px) { body.pvp-ground #game::after { top: 199px; width: 135px; } }
@@ -1528,6 +1546,9 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
   #game:has(#overlay:not(.hidden)) #social-top { display: none; }
   #minimap { width: 115px; height: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
   body.pvp-ground #game::after { width: 115px; top: calc(max(12px, env(safe-area-inset-top)) + 171px); }
+  #coords { top: calc(max(12px, env(safe-area-inset-top)) + 167px); width: 115px; padding: 2px 3px; font-size: 0.62rem; }
+  #coords span { font-size: 0.58rem; }
+  body { --coords-h: 33px; }
 }
 /* A phone on its side: little height, so the chat button sits low on the left (not over the
    status card) and the round buttons shrink a little */

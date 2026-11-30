@@ -254,6 +254,12 @@
           <p class="quiet">Great foes asleep under a seal at their lairs. A seal breaks when 10 players strong enough stand before it, and at most 30 can fight. Everyone in the realm hears when one rises, wakes, falls or flees. Breaking a seal here starts the fight with whoever is there (its health is for that many, so you can test it with fewer).</p>
           <div class="tablewrap"><table><thead><tr><th>Boss</th><th>Where</th><th>Status</th><th>Health</th><th></th></tr></thead><tbody id="worldbosses"></tbody></table></div>
         </div>
+        <div class="card" data-need="world" style="grid-column: 1 / -1">
+          <h2>Portals and Gates</h2>
+          <p class="quiet">Every portal, and every Gate open now, with its coordinates (X grows to the east, Z to the south: the same numbers players see under their minimap). To go there: Copy, then in the game turn on Teleport and paste it into "Go to" on the map.</p>
+          <input id="places-find" type="search" placeholder="Find a portal, land or town" aria-label="Find a portal or Gate" style="margin-bottom:8px">
+          <div class="tablewrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>Name</th><th>Where</th><th></th><th>Coordinates</th><th></th></tr></thead><tbody id="places"></tbody></table></div>
+        </div>
         <div class="card" data-need="world">
           <h2>Dragons and great beasts</h2>
           <p class="quiet">Bring a slain dragon, wyvern or the Spirit King back to life: its empty lair has it again at once, in every game that is open (otherwise a slain beast comes back after 10 minutes, the King of the Wild Dragons after a day).</p>
@@ -1456,5 +1462,6 @@ $('signin').addEventListener('submit', async (e) => {
 $('logout').addEventListener('click', async () => { await call('api/signout', {}).catch(() => {}); token.set(null); location.reload(); });
 start();
 </script>
+<script type="module" src="js/admin-places.js"></script>
 </body>
 </html>
