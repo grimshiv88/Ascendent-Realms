@@ -1049,7 +1049,7 @@ function startGame(character) {
   function drawPanelNow() {
     const name = overlay.dataset.panel;
     if (name === 'status') renderStatus(overlay, character, ui.pending, game.stats(), passPerks(), { page: ui.statusPage, open: ui.lifeOpen, firsts: ui.firsts });
-    else if (name === 'bag') { renderBag(overlay, game, ui.selected, world?.heldFood?.()); preview.mount(overlay.querySelector('[data-preview]')); }
+    else if (name === 'bag') renderBag(overlay, game, ui.selected, world?.heldFood?.());
     else if (name === 'shop') renderShop(overlay, game, ui.shopMsg);
     else if (name === 'market' && ui.market) renderShop(overlay, game, ui.shopMsg, ui.market);
     else if (name === 'groups') renderGroups(overlay, game, ui.groups, { message: ui.groupMsg, busy: ui.groupBusy, gates: world?.openRifts?.() || [] });
@@ -1116,7 +1116,7 @@ function startGame(character) {
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), total: basketTotal(), toward: isRuler(ui.myPlots || []) ? null : { have: largestTerritory(ui.myPlots || []), need: COUNTRY_PLOTS }, lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale',
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = helpHtml();
-    if (name !== 'bag') preview.unmount();
+    preview.mount(overlay.querySelector('[data-preview]'));
     if (name === 'map') updateMapBasket();
     if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith') fillIcons(overlay);
   }
@@ -1222,33 +1222,42 @@ function startGame(character) {
     if (was === 'welcome' && ui.tutorialDue) { ui.tutorialDue = false; runTutorial(); }
   };
 
-  // Your character in the bag, turning slowly, wearing what you have on
+  // Your character in the Bag and the Status window, turning slowly, wearing what you have on.
+  // Drag it to turn it yourself; it carries on turning a moment after you let go.
+  // (Awakening rings stay in the world: in a window they only hide the body.)
   const preview = (() => {
     const canvas = document.createElement('canvas');
     canvas.className = 'bag-canvas';
-    let stage = null, model = null, key = '';
+    let stage = null, model = null, key = '', yaw = 0, last = 0, held = null, idleUntil = 0;
     const build = () => {
       const worn = game.worn();
-      const k = JSON.stringify(Object.entries(worn).map(([s, g]) => [s, g.entry.uid, g.plus]));
+      const k = JSON.stringify([character.race, character.form, character.stage || 0, Math.floor(ageOf(character) ?? -1), awakenLook(character), Object.entries(worn).map(([s, g]) => [s, g.entry.uid, g.plus])]);
       if (model && k === key) return;
       key = k;
       if (model) stage.scene.remove(model);
       model = buildCharacter({ race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character) });
       wearGear(model, worn);
+      model.userData.rig.awakenFx?.removeFromParent();
       stage.scene.add(model);
-      const h = model.userData.height;
-      stage.camera.position.set(0, h * 0.6, h * 2.6 + 0.6);
-      stage.camera.lookAt(0, h * 0.48, 0);
     };
+    canvas.addEventListener('pointerdown', (e) => { held = e.clientX; canvas.setPointerCapture?.(e.pointerId); });
+    canvas.addEventListener('pointermove', (e) => { if (held == null) return; yaw += (e.clientX - held) * 0.012; held = e.clientX; idleUntil = performance.now() + 2500; });
+    const letGo = () => { held = null; };
+    canvas.addEventListener('pointerup', letGo);
+    canvas.addEventListener('pointercancel', letGo);
     return {
       mount(el) {
-        if (!el) return;
+        if (!el) { this.unmount(); return; }
         el.append(canvas);
-        stage ||= makeStage(canvas);
+        stage ||= makeStage(canvas, { portrait: true });
         stage.resize();
         build();
+        stage.frame(model);
+        last = performance.now();
         stage.renderer.setAnimationLoop((ms) => {
-          model.rotation.y = ms / 2400;
+          if (held == null && ms > idleUntil) yaw += (ms - last) / 2400;
+          last = ms;
+          model.rotation.y = yaw;
           animateCharacter(model, ms / 1000, 0);
           stage.renderer.render(stage.scene, stage.camera);
         });

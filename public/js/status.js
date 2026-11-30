@@ -188,108 +188,144 @@ function titlesPage(c, firsts) {
       ${TITLE_GROUPS.map(([g, name]) => `<h3 class="ls-group">${name}</h3><ul class="tt-list">${TITLE_LIST.filter((t) => t.kind === g).map(row).join('')}</ul>`).join('')}`;
 }
 
+// Small line pictures for the five main stats, drawn in the window's gold
+const STAT_ICONS = {
+  str: '<path d="M6 14c0-3 2-5 4-5h1V5a2 2 0 0 1 4 0v5h1a3 3 0 0 1 3 3v2c0 4-3 6-6 6h-2c-3 0-5-2-5-5z"/><path d="M11 9v3M15 10v2"/>',
+  agi: '<path d="M4 20c6-1 11-6 14-14l2-2M9 15l-3-1M12 12l-3-2M15 9l-2-3"/>',
+  dex: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  sta: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>',
+  int: '<path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3zM9 19h6M10 22h4"/>',
+};
+const MAIN_STATS = [['str', 'Strength', 'Harder blows, more HP'], ['agi', 'Agility', 'Speed and dodging'], ['dex', 'Dex', 'Aim with bows and blades'],
+  ['sta', 'Stamina', 'HP, SP and long runs'], ['int', 'Intelligence', 'Magic power and SP']];
+const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+// a bar with its numbers on it: `kind` sets the colour, `share` is how full (0 to 1)
+const gauge = (label, text, share, kind) => `<div class="st-bar st-${kind}"><span class="st-bar-name">${label}</span><span class="st-bar-track" role="img" aria-label="${label} ${text}"><i style="width:${Math.round(Math.max(0, Math.min(1, share)) * 100)}%"></i></span><span class="st-bar-num">${text}</span></div>`;
+
 // `pending` holds Stat Points placed with the + buttons but not yet confirmed.
 // `view` is which page is showing ('character', 'skills' or 'titles'), the skill opened on the Skills
 // page, and who holds the first titles.
+// The Character page shows your character (drawn by the caller into data-preview, as in the Bag)
+// with your level, bars and stats beside it, and the rest in cards below.
 export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.level), perks = {}, view = {}) {
   const placed = Object.values(pending).reduce((a, b) => a + b, 0);
   const left = c.unspentPoints - placed;
-  // HP, SP, ATK, MATK, DEF and MDEF grow from the main stats; points can't go into them directly
-  const trained = (k, value) => value;
-  const stat = (k) => `${c.stats[k]}${pending[k] ? ` <b class="sw-pending">+${pending[k]}</b>` : ''}${c.unspentPoints ? ` <button type="button" class="sw-plus" data-add="${k}" aria-label="Add a point" ${left > 0 ? '' : 'disabled'}>+</button>` : ''}`;
   const race = RACES[c.race];
-  const plus = (k) => (d.bonus?.[k] ? ` <small class="sw-gear">(+${d.bonus[k]} gear)</small>` : '');
+  const plus = (k) => (d.bonus?.[k] ? ` <small class="sw-gear">+${d.bonus[k]} gear</small>` : '');
   const isMonster = race.side === 'monster';
   const className = ADVANCEMENTS[c.cls]?.[c.stage || 0] || CLASSES[c.cls]?.name || c.cls;
   const need = expToNext(c.level, c.race);
-  const row = (label, value) => `<div class="sw-row"><dt>${label}:</dt><dd>${value}</dd></div>`;
+  const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const hp = Math.round(c.hp ?? d.hp), sp = Math.round(c.sp ?? d.sp), hunger = Math.round(c.hunger ?? 100), tired = Math.round(c.fatigue || 0);
+  const raceName = `${race.name}${c.stage > 0 && EVOLUTIONS[c.race]?.[c.stage] ? ` (${esc(EVOLUTIONS[c.race][c.stage])})` : ''}`;
+  const worn = wornTitles(c);
+  const statRow = ([k, name, about]) => `<li class="st-stat">
+      <span class="st-ico">${icon(STAT_ICONS[k])}</span>
+      <span class="st-stat-name">${name}<small>${about}</small></span>
+      <span class="st-stat-num">${c.stats[k]}${pending[k] ? ` <b class="sw-pending">+${pending[k]}</b>` : ''}</span>
+      ${c.unspentPoints ? `<button type="button" class="sw-plus" data-add="${k}" aria-label="Add a point to ${name}" ${left > 0 ? '' : 'disabled'}>+</button>` : ''}
+    </li>`;
+  const tile = (k, name) => `<div class="st-tile"><small>${name}</small><b>${d[k]}</b>${plus(k)}</div>`;
+  const unique = uniqueAbility(c);
+  const characterPage = `
+      <div class="st-top">
+        <div class="st-figure">
+          <div class="bag-preview st-preview" data-preview aria-label="Your character. Drag to turn it."></div>
+          <div class="st-plate">
+            <b class="st-name">${esc(c.name)}</b>
+            <span>${raceName} · ${esc(className)}</span>
+            ${worn.length ? `<span class="st-worn">${worn.map((t) => esc(t.name)).join(' · ')}</span>` : ''}
+          </div>
+        </div>
+        <div class="st-main">
+          <div class="st-level">
+            <div class="st-lv"><small>LVL</small><b>${c.level}</b></div>
+            <div class="st-lv-side">
+              <span class="st-rank">${rankFor(c.level)}</span>
+              ${gauge('EXP', `${num(c.exp)} / ${num(need)}`, c.exp / need, 'exp')}
+            </div>
+          </div>
+          <div class="st-bars">
+            ${gauge('HP', `${hp} / ${d.hp}`, hp / d.hp, 'hp')}
+            ${gauge('SP', `${sp} / ${d.sp}`, sp / d.sp, 'sp')}
+            ${gauge('Hunger', `${hunger} · ${hungerWord(hunger)}`, hunger / 100, 'food')}
+            ${gauge('Fatigue', `${tired} / 100`, tired / 100, 'tired')}
+          </div>
+          ${c.injury ? `<p class="st-injury">Injured: ${INJURY[c.injury.part].name} <small>(${c.injury.left} treatment${c.injury.left > 1 ? 's' : ''} left)</small></p>` : ''}
+          <h3 class="st-h">Stats <span class="st-points${left > 0 ? ' some' : ''}">Points to place <b>${left}</b></span></h3>
+          <ul class="st-stats">${MAIN_STATS.map(statRow).join('')}</ul>
+          ${placed ? `<p class="sw-confirm">Points left to place: <b>${left}</b>. Points can't be taken back once confirmed.
+            <button type="button" class="gold-button small" data-confirm-points>Confirm</button>
+            <button type="button" class="link-button" data-reset-points>Undo</button></p>` : ''}
+          <div class="st-tiles">${tile('atk', 'ATK')}${tile('def', 'DEF')}${tile('matk', 'MATK')}${tile('mdef', 'MDEF')}</div>
+          <p class="st-note">HP, SP, ATK, DEF, MATK and MDEF grow from the stats above.</p>
+        </div>
+      </div>
+      <div class="st-cards">
+        <section class="st-card">
+          <h3>Who you are</h3>
+          <dl class="st-facts">
+            ${row('Race', `${raceName}${isMonster ? ` <small>(${c.form === 'humanoid' ? 'humanoid form' : 'monster form'})</small>` : ''}${isMonster ? (mayChangeForm(c) ? ` <button type="button" class="sw-form" data-form>Change to ${c.form === 'humanoid' ? 'monster' : 'humanoid'} form</button>` : ` <small>· humanoid form opens at Lv ${FORM_SWITCH_LEVEL}</small>`) : ''}`)}
+            ${row('Class', esc(className))}
+            ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
+            ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
+            ${row('Social class', socialText(c))}
+            ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', passed away'})</small>`).join(', ')) : ''}
+            ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
+            ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
+            ${passRows(c, perks)}
+          </dl>
+        </section>
+        <section class="st-card">
+          <h3>Power and growth</h3>
+          <dl class="st-facts">
+            ${row('Unique', `<span class="sw-unique" title="${esc(unique.text)}">${esc(c.uniqueSkill.name)}</span> <b class="u-rank u-${esc(unique.rank)}">${esc(unique.rank)}</b> <small>(${esc(TIER_NAMES[uniqueTier(c.level)])}${c.child && CLASSES[unique.fit] ? ` · suits ${esc(aAn(CLASSES[unique.fit].name))}` : ''})</small>`)}
+            ${c.uniqueSkill && !isAppraisal(c) ? (() => { const p = rankProofs(c), up = c.uniqueSkill.raised || 0; return row('Rank growth', `${up} of ${RANK_UP_MAX} climbs <small title="Each climb needs one proof: a broken seal (the 2nd and 4th), ${TRIALS_PER_PROOF} guild requests at level 150+, or ${WORK_PER_PROOF} work (merging, forging, brewing, selling, quests)">· seals ${p.seals} · trials ${(c.growth?.trials || 0)} · work ${Math.round(c.growth?.work || 0)}</small>`); })() : ''}
+            ${row('Elements', c.elements.join(', '))}
+            ${row(isMonster ? 'Next evolution' : 'Next advancement', `??? <small>at Lv ${KEY_LEVELS.find((k) => k > c.level) ?? '—'}</small>`)}
+            ${row('Next upgrade', `Lv ${nextUpgrade(c.level)} <small>(stronger, + a new skill)</small>`)}
+            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
+          </dl>
+        </section>
+        <section class="st-card">
+          <h3>Record</h3>
+          <dl class="st-facts">
+            ${row('Coins', money(c.coins))}
+            ${lifeRows(c)}
+            ${row('Titles', `${worn.map((t) => `${esc(t.name)} <small>(${esc(bonusText(t.bonus))})</small>`).join(', ') || 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
+            ${row('Skills', c.skills.length ? c.skills.map((id) => `<span class="st-chip">${esc(SKILLS[id]?.name || id)}</span>`).join(' ') : 'None yet')}
+          </dl>
+        </section>
+      </div>
+      <details class="sw-guide"><summary>Your class: what you can do and your goals</summary>${classGuide(c.cls)}</details>
+      <section class="st-card st-privacy">
+        <h3>Privacy</h3>
+        <div class="sw-privacy" role="radiogroup" aria-label="Who can see your Status">
+          <span>Who can see this Status:</span>
+          ${Object.entries(PRIVACY).map(([id, p]) => `<button type="button" role="radio" data-privacy="${id}" aria-checked="${privacyOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
+          <small>${esc(PRIVACY[privacyOf(c)].text)}</small>
+        </div>
+        <div class="sw-privacy" role="radiogroup" aria-label="Who can invite you to a party">
+          <span>Who can invite you to a party:</span>
+          ${Object.entries(PARTY_INVITES).map(([id, p]) => `<button type="button" role="radio" data-party-invites="${id}" aria-checked="${partyInvitesOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
+          <small>${esc(PARTY_INVITES[partyInvitesOf(c)].text)}</small>
+        </div>
+        <div class="sw-privacy" role="radiogroup" aria-label="Who can see where you are on the map">
+          <span>Who can see where you are on the map:</span>
+          ${Object.entries(SHARE_LOCATION).map(([id, p]) => `<button type="button" role="radio" data-share-location="${id}" aria-checked="${shareLocationOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
+          <small>${esc(SHARE_LOCATION[shareLocationOf(c)].text)}</small>
+        </div>
+      </section>`;
   el.innerHTML = `
-    <div class="status-window" role="dialog" aria-label="Status">
+    <div class="status-window status-main" role="dialog" aria-label="Status">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       ${tabsHtml('status')}
       <div class="sw-pages" role="tablist" aria-label="Status pages">
-        <button type="button" role="tab" data-status-page="character" aria-selected="${view.page !== 'skills'}">Character</button>
+        <button type="button" role="tab" data-status-page="character" aria-selected="${view.page !== 'skills' && view.page !== 'titles'}">Character</button>
         <button type="button" role="tab" data-status-page="skills" aria-selected="${view.page === 'skills'}">Skills</button>
         <button type="button" role="tab" data-status-page="titles" aria-selected="${view.page === 'titles'}">Titles</button>
       </div>
-      ${view.page === 'skills' ? skillsPage(c, view.open) : view.page === 'titles' ? titlesPage(c, view.firsts) : `<h2>Status</h2>
-      <div class="sw-grid">
-        <dl>
-          ${row('Name', esc(c.name))}
-          ${row('Race', `${race.name}${c.stage > 0 && EVOLUTIONS[c.race]?.[c.stage] ? ` (${esc(EVOLUTIONS[c.race][c.stage])})` : ''}${isMonster ? ` <small>(${c.form === 'humanoid' ? 'humanoid form' : 'monster form'})</small>` : ''}${isMonster ? (mayChangeForm(c) ? ` <button type="button" class="sw-form" data-form>Change to ${c.form === 'humanoid' ? 'monster' : 'humanoid'} form</button>` : ` <small>· humanoid form opens at Lv ${FORM_SWITCH_LEVEL}</small>`) : ''}`)}
-          ${row('Class', className)}
-          ${jobOf(c) ? row('Job', esc(jobLine(jobOf(c)))) : ''}
-          ${c.child ? row('Age', `${ageOf(c).toFixed(1)} <small>(the Ceremony at ${CEREMONY_AGE})</small>`) : row('Age', `${Math.floor(ageYears(c))} <small>(a year every 4 h of play${ageYears(c) < MARRY_AGE ? `; can marry at ${MARRY_AGE}` : ''})</small> <button type="button" class="sw-form" data-open-family>Family</button>`)}
-          ${row('Social class', socialText(c))}
-          ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
-          ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', passed away'})</small>`).join(', ')) : ''}
-          ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
-          ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
-          ${row('EXP', `${c.exp} / ${need}`)}
-          ${row('Coins', money(c.coins))}
-          ${(passRows(c, perks) + lifeRows(c)).replace(/<div><dt>([^<]*)<\/dt>/g, '<div class="sw-row"><dt>$1:</dt>')}
-        </dl>
-        <dl>
-          ${row('LVL', c.level)}
-          ${row('Rank', rankFor(c.level))}
-          ${row('Unique', `<span class="sw-unique" title="${esc(uniqueAbility(c).text)}">${esc(c.uniqueSkill.name)}</span> <b class="u-rank u-${esc(uniqueAbility(c).rank)}">${esc(uniqueAbility(c).rank)}</b> <small>(${esc(TIER_NAMES[uniqueTier(c.level)])}${c.child && CLASSES[uniqueAbility(c).fit] ? ` · suits ${esc(aAn(CLASSES[uniqueAbility(c).fit].name))}` : ''})</small>`)}
-          ${c.uniqueSkill && !isAppraisal(c) ? (() => { const p = rankProofs(c), up = c.uniqueSkill.raised || 0; return row('Rank growth', `${up} of ${RANK_UP_MAX} climbs <small title="Each climb needs one proof: a broken seal (the 2nd and 4th), ${TRIALS_PER_PROOF} guild requests at level 150+, or ${WORK_PER_PROOF} work (merging, forging, brewing, selling, quests)">· seals ${p.seals} · trials ${(c.growth?.trials || 0)} · work ${Math.round(c.growth?.work || 0)}</small>`); })() : ''}
-          ${row(isMonster ? 'Next evolution' : 'Next advancement', `??? <small>at Lv ${KEY_LEVELS.find((k) => k > c.level) ?? '—'}</small>`)}
-          ${row('Next upgrade', `Lv ${nextUpgrade(c.level)} <small>(stronger, + a new skill)</small>`)}
-        </dl>
-      </div>
-      <details class="sw-guide"><summary>Your class: what you can do and your goals</summary>${classGuide(c.cls)}</details>
-      <hr>
-      <div class="sw-grid">
-        <dl>${row('HP', trained('hp', `${Math.round(c.hp ?? d.hp)} / ${d.hp}`))}</dl>
-        <dl>${row('SP', `${Math.round(c.sp ?? d.sp)} / ${d.sp}`)}</dl>
-      </div>
-      <hr>
-      <div class="sw-grid">
-        <dl>
-          ${row('Strength', stat('str'))}
-          ${row('Agility', stat('agi'))}
-          ${row('Dex <small>(AIM)</small>', stat('dex'))}
-        </dl>
-        <dl>
-          ${row('Stamina', stat('sta'))}
-          ${row('Intelligence', stat('int'))}
-          ${row('Fatigue', `${Math.round(c.fatigue || 0)} / 100`)}
-          ${row('Hunger', `${Math.round(c.hunger ?? 100)} / 100 (${hungerWord(c.hunger ?? 100)})`)}
-          ${c.injury ? row('Injury', `${INJURY[c.injury.part].name} (${c.injury.left} treatment${c.injury.left > 1 ? 's' : ''} left)`) : ''}
-        </dl>
-      </div>
-      ${placed ? `<p class="sw-confirm">Points left to place: <b>${left}</b>. Points can't be taken back once confirmed.
-        <button type="button" class="gold-button small" data-confirm-points>Confirm</button>
-        <button type="button" class="link-button" data-reset-points>Undo</button></p>` : ''}
-      <hr>
-      <div class="sw-grid">
-        <dl>${row('ATK', trained('atk', d.atk + plus('atk')))}${row('DEF', trained('def', d.def + plus('def')))}</dl>
-        <dl>${row('MATK', trained('matk', d.matk + plus('matk')))}${row('MDEF', trained('mdef', d.mdef + plus('mdef')))}</dl>
-      </div>
-      <hr>
-      <dl>
-        ${row('Titles', `${wornTitles(c).map((t) => `${esc(t.name)} <small>(${esc(bonusText(t.bonus))})</small>`).join(', ') || 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
-        ${row('Elements', c.elements.join(', '))}
-        ${row('Skills', c.skills.length ? c.skills.map((id) => esc(SKILLS[id]?.name || id)).join(', ') : 'None yet')}
-      </dl>
-      <p class="sw-points">Unspent points: <b>${left}</b></p>
-      <hr>
-      <div class="sw-privacy" role="radiogroup" aria-label="Who can see your Status">
-        <span>Who can see this Status:</span>
-        ${Object.entries(PRIVACY).map(([id, p]) => `<button type="button" role="radio" data-privacy="${id}" aria-checked="${privacyOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
-        <small>${esc(PRIVACY[privacyOf(c)].text)}</small>
-      </div>
-      <div class="sw-privacy" role="radiogroup" aria-label="Who can invite you to a party">
-        <span>Who can invite you to a party:</span>
-        ${Object.entries(PARTY_INVITES).map(([id, p]) => `<button type="button" role="radio" data-party-invites="${id}" aria-checked="${partyInvitesOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
-        <small>${esc(PARTY_INVITES[partyInvitesOf(c)].text)}</small>
-      </div>
-      <div class="sw-privacy" role="radiogroup" aria-label="Who can see where you are on the map">
-        <span>Who can see where you are on the map:</span>
-        ${Object.entries(SHARE_LOCATION).map(([id, p]) => `<button type="button" role="radio" data-share-location="${id}" aria-checked="${shareLocationOf(c) === id}" title="${esc(p.text)}">${p.name}</button>`).join('')}
-        <small>${esc(SHARE_LOCATION[shareLocationOf(c)].text)}</small>
-      </div>`}
+      ${view.page === 'skills' ? skillsPage(c, view.open) : view.page === 'titles' ? titlesPage(c, view.firsts) : characterPage}
     </div>`;
   fillFlags(el);
 }
