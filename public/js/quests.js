@@ -17,6 +17,7 @@ import { KINDS, BY_REGION, GOBLIN_LINE } from './world/creatures.js';
 import { CARD_RANKS, rankIndex, rankHard, rankForLevel, CARD_FEE, mayTake } from './data/guildcard.mjs';
 import { money } from './data/money.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost } from './data/hire.mjs';
+import { escortsNear, escortPay, legByKey, merchantOf, guardsOf, stopName, cargoOf, dangerOf, ESCORT_SHARE, ESCORT_R } from './data/caravans.mjs';
 
 export const BOARD = 4;
 export const QUESTS_PER_DAY = 3;
@@ -211,7 +212,7 @@ export function renderQuests(el, game, tabsHtml, message = '') {
 // The Main Guild Hall: every guild's requests are posted here. One guild request at a time.
 // The Main Guild Hall counter: your Hunter's Guild Card, guild requests, the Bounty Board, and the
 // way to the meeting rooms and to parties and guilds. `bounty` is { board, message } from the guild.
-export function renderGuild(el, game, message = '', bounty = null) {
+export function renderGuild(el, game, message = '', bounty = null, at = null) {
   const c = game.character;
   const mins = nextIn(c, 'guild');
   const card = c.guildCard;
@@ -247,6 +248,8 @@ export function renderGuild(el, game, message = '', bounty = null) {
         <button type="submit" class="gold-button small">Post bounty</button>
       </form>
       ${bounty?.message ? `<p class="sys-msg">${esc(bounty.message)}</p>` : ''}
+      <h3 class="sys-sub">Caravan escorts</h3>
+      ${escortHtml(game, at)}
       <h3 class="sys-sub">Hire a bodyguard</h3>
       ${guardHtml(game)}
       <h3 class="sys-sub">Change your class or race</h3>
@@ -285,6 +288,32 @@ function cartographerHtml(c) {
   const fresh = sites.filter((v) => v !== 2).length, drawn = sites.length - fresh;
   return `<p class="sys-hint">Caves, Dungeons, Monster Towers, Monster Camps and the cities under the sea are on no map. Find one yourself, come back here, and the Cartographer draws it on your map for good. Dens stay hidden until you beat them. <b>${drawn}</b> of your finds ${drawn === 1 ? 'is' : 'are'} on your map.</p>
     <button type="button" class="gold-button small" data-guild-draw ${fresh ? '' : 'disabled'}>${fresh ? `Draw my ${fresh} new find${fresh === 1 ? '' : 's'} on my map` : 'Nothing new to draw'}</button>`;
+}
+
+// Merchants hire hunters through the Guild to guard their caravans on the road (data/caravans.mjs).
+// Your own escort job, or the caravans setting out from towns near here within the hour.
+function escortHtml(game, at) {
+  const c = game.character, t = now();
+  const mins = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'now' : m < 60 ? `in ${m} min` : `in ${(m / 60).toFixed(1)} h`; };
+  const e = c.caravan?.escort;
+  if (e) {
+    const L = legByKey(e.key, t);
+    if (!L) return '';
+    const M = merchantOf(L.route, L.k);
+    const where = t < L.depart ? `It waits outside ${esc(stopName(L.from))} and sets out ${mins(L.depart - t)}: be there (a pillar of light marks it).` : e.joined ? `You are with it on the road to ${esc(stopName(L.to))}.` : 'It has set out: catch it up quickly (the pillar of light marks it)!';
+    return `<p class="sys-hint">You are escorting <b>${esc(M.name)}'s caravan</b> from ${esc(stopName(L.from))} to ${esc(stopName(L.to))}. ${where} Pay at the far end: <b>${money(e.pay.coins)} · ${e.pay.exp.toLocaleString()} EXP</b>, more if you fight for it.</p>
+      <button type="button" class="sys-button ghost" data-escort-drop>Give up the escort</button>`;
+  }
+  const list = at ? escortsNear(at.x, at.z, t) : [];
+  const rows = list.map((L) => {
+    const M = merchantOf(L.route, L.k), G = guardsOf(L.route), pay = escortPay(L, c.level, expToNext(c.level, c.race));
+    const km = (L.route.len / 1000).toFixed(1), hrs = Math.round(L.route.travel / 60000);
+    return `<div class="bounty"><b>${esc(M.name)} · ${esc(stopName(L.from))} → ${esc(stopName(L.to))}</b>
+      <span>${km} km (about ${hrs} min on the road) · sets out ${mins(L.depart - t)} · carries ${esc(cargoOf(L).words)} · ${G.n} ${esc(G.name)}s already hired · monsters about level ${dangerOf(L.route)}</span>
+      <span>Pay: ${money(pay.coins)} · ${pay.exp.toLocaleString()} EXP <button type="button" class="gold-button small" data-escort="${esc(L.key)}" ${c.guildCard?.rank ? '' : 'disabled'}>${c.guildCard?.rank ? 'Take the escort' : 'Needs a Guild Card'}</button></span></div>`;
+  }).join('');
+  return `<p class="sys-hint">Merchants drive caravans between the towns, villages and harbours to sell their goods, and hire hunters through the Guild to guard them from monsters on the road. Take an escort: be at the wagon when it sets out, stay with it (within ${ESCORT_R} m) for at least ${Math.round(ESCORT_SHARE * 100)}% of the road, and the merchant pays you when it arrives. Beat any monsters that attack it for a bigger reward. If the wagon is lost, there is no pay.</p>
+    <div class="quest-list">${rows || '<p class="sys-hint">No caravans set out from the towns near here within the hour.</p>'}</div>`;
 }
 
 // hunters for hire, to guard you on a trip (see data/hire.mjs)

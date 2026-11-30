@@ -1,6 +1,6 @@
 // Titles: earned by deeds, such as "Slime Slayer" for 100 slimes or "First to Reach Dragon Peaks".
-// A character keeps every title they earn and wears one at a time. The one you wear shows under your
-// name for other players and gives its small bonus (only the worn one counts, so choosing matters).
+// A character keeps every title they earn and wears up to three at a time (MAX_WORN). The ones worn show
+// under your name for other players and give their small bonuses (only worn ones count, so choosing matters).
 // Shared by the game, the server and the website.
 //
 // How each kind is earned:
@@ -134,10 +134,16 @@ export function holdsTitle(c, id) {
   return (t.kind === 'deed' || t.kind === 'hidden') && factOf(c, t.fact) >= t.goal;
 }
 export const earnedTitles = (c) => TITLE_LIST.filter((t) => holdsTitle(c, t.id)).map((t) => t.id);
-// the title worn, if it is still one they hold
-export const wornTitle = (c) => (holdsTitle(c, c?.title) ? TITLES[c.title] : null);
-// the worn title's bonus to one stat, as a share (0.03 for +3%)
-export const titleBonus = (c, stat) => { const t = wornTitle(c); return t && t.bonus.stat === stat ? t.bonus.pct / 100 : 0; };
+// How many titles can be worn at once
+export const MAX_WORN = 3;
+// A list of worn title ids as saved: real titles only, no repeats, at most MAX_WORN
+export const cleanWorn = (list) => [...new Set((Array.isArray(list) ? list : []).filter(isTitle))].slice(0, MAX_WORN);
+// the ids worn (`titlesWorn`; older saves kept a single `title`)
+const wornIds = (c) => cleanWorn(Array.isArray(c?.titlesWorn) ? c.titlesWorn : [c?.title]);
+// the titles worn, in the order put on, that they still hold
+export const wornTitles = (c) => wornIds(c).filter((id) => holdsTitle(c, id)).map((id) => TITLES[id]);
+// the worn titles' bonus to one stat added together, as a share (0.03 for +3%)
+export const titleBonus = (c, stat) => wornTitles(c).reduce((n, t) => n + (t.bonus.stat === stat ? t.bonus.pct : 0), 0) / 100;
 
 // May this character claim a first title now? (they have done the deed; the server checks nobody was first)
 export const mayClaimFirst = (c, id) => TITLES[id]?.kind === 'first' && factOf(c, TITLES[id].fact) >= TITLES[id].goal;

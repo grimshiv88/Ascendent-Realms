@@ -14,7 +14,7 @@ import { monsterHp, monsterAtk } from './game-data.mjs';
 export const AWAKEN_LEVELS = [30, 75, 150, 300, 750];
 export const AWAKENINGS = AWAKEN_LEVELS.length;
 export const AWAKEN_NAMES = ['', 'First Awakening', 'Second Awakening', 'Third Awakening', 'Fourth Awakening', 'Final Awakening'];
-export const TRIAL_SECS = 180;            // the time to beat the Warden
+export const TRIAL_SECS = 240;            // the time to beat the Warden
 export const TRIAL_RETRY_MS = 10 * 60 * 1000; // the rest after a lost trial
 export const TRIAL_FLEE = 45;             // run further than this from the Warden and the trial is lost
 // each Awakening: this much more power, and this much less rest, for the Unique Skill
@@ -42,13 +42,30 @@ export function trialState(c, now = Date.now()) {
   return 'ok';
 }
 
-// The Trial Warden: a shadow of you, a little above your level, and harder for each Awakening
-export function wardenFor(c) {
-  const n = awakeningsPassed(c), level = (c.level || 1) + 2 + n * 2;
+// The Trial Warden: a shadow of you, as tough as you and as strong as you, and above you.
+// Its level: the First Awakening's Warden is your own level; every later one is a fixed level well
+// above the trial's own (and never less than a few levels above you, so waiting doesn't make it easy).
+// The level gap (world/creatures.js gapShrink, gapBoost) then makes your blows land softer on it
+// and its blows land harder on you.
+// Its health: as many of your own blows as it takes (counted from your best of ATK and MATK, after
+// its armour), more for every Awakening, and never less than a monster boss of its level.
+// Its strength: enough to bring you down in a set number of blows through your own defence (before
+// the level gap), fewer for every Awakening, and never less than a strong monster of its level.
+// `s`: your stats now (hp, atk, matk, def), so your gear and training count.
+export const WARDEN_LEVELS = [0, 85, 170, 340, 850]; // (0: your own level)
+const WARDEN_HITS = [16, 18, 20, 22, 24];   // your blows it can take (before the level gap)
+const WARDEN_DOWN = [12, 13, 14, 15, 16];   // its blows that bring you down (before the level gap)
+export function wardenFor(c, s = {}) {
+  const n = awakeningsPassed(c), you = c.level || 1;
+  const level = n ? Math.max(WARDEN_LEVELS[n], you + 5) : Math.max(you, AWAKEN_LEVELS[0]);
+  const def = 1 + level; // (as any monster: world/creatures.js)
+  const blow = Math.max(1, Math.max(s.atk || 0, s.matk || 0) - def * 0.5);
+  const k = 50 + 5 * level; // (your defence takes off def / (k + def) of a blow: world/creatures.js monsterHit)
+  const take = (s.hp || 1) * (k + Math.max(0, s.def || 0)) / k;
   return {
     level,
-    hp: Math.round(monsterHp(level) * (4 + n)),
-    atk: Math.round(monsterAtk(level) * (1.4 + n * 0.1)),
+    hp: Math.round(Math.max(monsterHp(level) * 3, blow * WARDEN_HITS[n])),
+    atk: Math.round(Math.max(monsterAtk(level) * 1.2, take / WARDEN_DOWN[n])),
   };
 }
 

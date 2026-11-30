@@ -22,7 +22,7 @@ import { HERE, KINDS } from './data/weather.mjs';
 import { SKILLS, UPGRADE_EVERY } from './data/skills.mjs';
 import { LIFE_GROUPS, LIFE_MAX, LIFE_TITLES, lifeStanding } from './data/lifeskills.mjs';
 import { money } from './data/money.mjs';
-import { TITLE_LIST, holdsTitle, wornTitle, progressOf as titleProgress, bonusText } from './data/titles.mjs';
+import { TITLE_LIST, holdsTitle, wornTitles, MAX_WORN, progressOf as titleProgress, bonusText } from './data/titles.mjs';
 import { jobOf } from './data/jobs.mjs';
 import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
@@ -158,11 +158,12 @@ function skillsPage(c, open) {
       ${LIFE_GROUPS.map(([g, title]) => `<h3 class="ls-group">${title}</h3><ul class="ls-list">${all.filter((s) => s.group === g).map(row).join('')}</ul>`).join('')}`;
 }
 
-// ---------- the Titles page: every title, how it is earned, its bonus, and the one you wear ----------
+// ---------- the Titles page: every title, how it is earned, its bonus, and the ones you wear (up to 3) ----------
 // `firsts` is who holds each first title ({ id: { name, mine } }), once the server has said
 const TITLE_GROUPS = [['deed', 'Earned by deeds'], ['hidden', 'Hidden'], ['first', 'Firsts of the realm (one holder each)'], ['given', 'Given by the game\'s owner']];
 function titlesPage(c, firsts) {
-  const worn = wornTitle(c);
+  const worn = wornTitles(c), full = worn.length >= MAX_WORN;
+  const wearing = (t) => worn.includes(t);
   const row = (t) => {
     const have = holdsTitle(c, t.id), p = titleProgress(c, t);
     // a hidden title shows nothing until its hidden quest has begun, and its name only once earned
@@ -170,10 +171,11 @@ function titlesPage(c, firsts) {
     const begun = !secret || p.have > 0;
     const holder = t.kind === 'first' && !have ? (firsts ? firsts[t.id]?.name || 'Nobody yet' : '...') : '';
     const pct = Math.round(p.share * 100);
-    return `<li class="tt${have ? ' have' : ''}${worn?.id === t.id ? ' worn' : ''}">
+    return `<li class="tt${have ? ' have' : ''}${wearing(t) ? ' worn' : ''}">
       <span class="tt-name">${secret ? '???' : esc(t.name)}<small>${begun ? esc(t.how) : 'A hidden quest nobody has told you about.'}</small></span>
       <span class="tt-bonus">${secret ? '' : esc(bonusText(t.bonus))}</span>
-      ${have ? (worn?.id === t.id ? '<button type="button" class="link-button" data-wear-title="">Take off</button>' : '<button type="button" class="gold-button small" data-wear-title="' + t.id + '">Wear</button>')
+      ${have ? (wearing(t) ? `<button type="button" class="link-button" data-unwear-title="${t.id}">Take off</button>`
+      : `<button type="button" class="gold-button small" data-wear-title="${t.id}"${full ? ` disabled title="You wear ${MAX_WORN} titles already: take one off first"` : ''}>Wear</button>`)
     : holder ? `<span class="tt-held">Held by <b>${esc(holder)}</b></span>`
       : t.kind === 'given' ? '' : begun ? `<span class="tt-gauge" role="img" aria-label="${pct}% done"><i style="width:${pct}%"></i><em>${num(p.have)} / ${num(p.goal)}</em></span>` : ''}
     </li>`;
@@ -181,8 +183,8 @@ function titlesPage(c, firsts) {
   const held = TITLE_LIST.filter((t) => holdsTitle(c, t.id)).length;
   return `
       <h2>Titles</h2>
-      <p class="ls-sum"><span>Titles held <b>${held}</b> of ${TITLE_LIST.length}</span><span>Wearing <b>${worn ? esc(worn.name) : 'None'}</b></span></p>
-      <p class="ls-hint">Wear one title at a time. It shows under your name for other players, and only the title you wear gives its bonus.</p>
+      <p class="ls-sum"><span>Titles held <b>${held}</b> of ${TITLE_LIST.length}</span><span>Wearing <b>${worn.length}</b> of ${MAX_WORN}: <b>${worn.length ? worn.map((t) => esc(t.name)).join(', ') : 'None'}</b></span></p>
+      <p class="ls-hint">Wear up to ${MAX_WORN} titles at a time. They show under your name for other players, and only the titles you wear give their bonuses. To wear another when all ${MAX_WORN} are on, take one off first.</p>
       ${TITLE_GROUPS.map(([g, name]) => `<h3 class="ls-group">${name}</h3><ul class="tt-list">${TITLE_LIST.filter((t) => t.kind === g).map(row).join('')}</ul>`).join('')}`;
 }
 
@@ -267,7 +269,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       </div>
       <hr>
       <dl>
-        ${row('Title', `${wornTitle(c) ? `${esc(wornTitle(c).name)} <small>(${esc(bonusText(wornTitle(c).bonus))})</small>` : 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
+        ${row('Titles', `${wornTitles(c).map((t) => `${esc(t.name)} <small>(${esc(bonusText(t.bonus))})</small>`).join(', ') || 'None worn'} <button type="button" class="sw-form" data-status-page="titles">Titles</button>`)}
         ${row('Elements', c.elements.join(', '))}
         ${row('Skills', c.skills.length ? c.skills.map((id) => esc(SKILLS[id]?.name || id)).join(', ') : 'None yet')}
       </dl>
@@ -481,6 +483,11 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
         <button type="button" class="setting-opt" data-sound="off" aria-pressed="${settings.sound === 'off'}"><b>Silent</b><span>The game makes no sound.</span></button>
+      </div>
+      <h3 class="bag-sub">Skill bar on screen</h3>
+      <div class="setting-opts">
+        <button type="button" class="setting-opt" data-skillbar="on" aria-pressed="${settings.skillBar !== 'off'}"><b>Show the skill bar</b><span>Your ready skills as buttons at the bottom of the screen, to tap or click.</span></button>
+        <button type="button" class="setting-opt" data-skillbar="off" aria-pressed="${settings.skillBar === 'off'}"><b>Hide the skill bar</b><span>No skill buttons on the screen. Every skill still works with its key (keys are set in Skills, K).</span></button>
       </div>
       <h3 class="bag-sub">Messages</h3>
       <div class="feel-table">

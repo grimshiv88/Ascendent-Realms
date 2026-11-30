@@ -468,7 +468,26 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 /* World map window */
 .map-window { width: min(1100px, calc(100% - 32px)); max-width: none; }
 .map-window canvas { display: block; width: 100%; height: auto; border: 2px solid #c8921a; }
-.map-note { margin: 10px 0 0; font: 0.85rem Georgia, serif; color: #b9ab8a; }
+.map-note { margin: 10px 0 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
+/* the world map's help: one or two short lines, and the key folded away behind "? Map key" */
+.map-help { margin-top: 8px; font: 0.85rem/1.4 Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
+.map-tip { margin: 0 0 4px; }
+.map-tip b { color: #f2d48a; }
+.map-tip .map-gold { color: #ffd76a; }
+.map-key summary { display: inline-block; padding: 2px 10px; border: 1px solid #7a5a12; border-radius: 12px; color: #f2d48a; cursor: pointer; list-style: none; }
+.map-key summary::-webkit-details-marker { display: none; }
+.map-key ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.map-key li { display: flex; align-items: center; gap: 6px; }
+.map-key i { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; font: 700 10px Georgia, serif; font-style: normal; border-radius: 50%; }
+.map-key p { margin: 4px 0 0; }
+.map-key .k-me { width: 0; height: 0; border-radius: 0; border: 6px solid transparent; border-bottom: 13px solid #e0301f; border-top: 0; }
+.map-key .k-portal { border: 2.5px solid #b98cff; box-sizing: border-box; }
+.map-key .k-town { width: 9px; height: 9px; background: #b98cff; }
+.map-key .k-den { border: 1.5px dashed #e8d048; box-sizing: border-box; color: #e8d048; }
+.map-key .k-danger { width: 30px; border-radius: 3px; background: linear-gradient(90deg, #e8402a 33%, #e8d048 33% 66%, #6fd060 66%); }
+.map-key .k-gold { border-radius: 2px; background: rgba(232, 178, 40, 0.55); border: 2px solid #ffd76a; box-sizing: border-box; }
+.map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
+.map-key .k-pin { font-size: 12px; }
 
 /* EXP bar, points and stat + buttons */
 .hud-bar.exp { height: 10px; }
@@ -874,8 +893,35 @@ body.pvp-ground #game::after { content: '⚔ PvP'; position: absolute; top: 260p
 /* on narrow phones the bottom row belongs to the attack and jump buttons, so the skills sit just above it */
 @media (pointer: coarse) and (max-width: 700px) { #skill-bar { bottom: 112px; } }
 
-/* Skills window */
+/* the whole skill bar switched off (Settings or Skills window): skills still work by key */
+#skill-bar.bar-off { display: none; }
+
+/* Skills window: a big wide window, ready skills on the left and stored ones on the right,
+   each column scrolling on its own; one column on phones and narrow tablets */
 .skills-window { text-transform: none; }
+.skills-main { width: min(1180px, 100%); }
+.sk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 26px; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .skills-main { height: min(860px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+  .sk-cols { flex: 1; min-height: 0; }
+  .sk-col { overflow-y: auto; padding-right: 8px; }
+}
+@media (max-width: 899px), (max-height: 559px) { .sk-cols { grid-template-columns: 1fr; } }
+/* each skill is a small tile: picture, name and its button; a tap opens the full info across the row */
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.sk-tile { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; padding: 8px; background: #0d0a05; border: 1px solid #4a3608; border-radius: 6px; cursor: pointer; color: #fff3cf; }
+.sk-tile:hover { border-color: #c8921a; }
+.sk-tile.open { grid-column: 1 / -1; border-color: #f2b51e; cursor: default; }
+.sk-tile .sk-icon { width: 30px; font-size: 1.5rem; }
+.sk-tname { color: #f5c84c; font: 600 1rem 'Oswald', sans-serif; line-height: 1.15; overflow-wrap: anywhere; }
+.sk-tile-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sk-tile-btns .gold-button, .sk-tile-btns .sk-key { flex: 1; min-width: 0; }
+.sk-tile-info { grid-column: 1 / -1; font: 0.9rem Georgia, serif; color: #b9ab8a; border-top: 1px solid #4a3608; padding-top: 6px; }
+.sk-tile-info[hidden], .sk-grid[hidden] { display: none; }
+.sk-tile-info p { margin: 0 0 4px; }
+.sk-tile-info .forged-tag { margin-right: 4px; }
+.bar-look-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bar-look-box summary { cursor: pointer; color: #e6c46a; font: 600 0.95rem 'Oswald', sans-serif; margin: 2px 0 8px; }
 .sk-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .sk-offer { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 12px; background: #0d0a05; border: 1px solid #c8921a; border-radius: 6px; color: #fff3cf; font: inherit; cursor: pointer; }
 .sk-offer:hover { background: #1a1408; }
@@ -1948,3 +1994,20 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .ascent-board li { display: flex; gap: 8px; padding: 3px 6px; border-bottom: 1px solid rgba(159, 212, 255, 0.15); }
 .ascent-board li b { flex: 1; }
 .ascent-board li.me { color: #ffe0a0; }
+
+/* ---------- guild badges and the badge maker (badgemaker.js, data/badges.mjs) ---------- */
+.badge-svg { display: inline-block; flex: none; vertical-align: middle; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.guild-title { display: inline-flex; align-items: center; gap: 8px; }
+.badge-maker { margin: 8px 0 12px; padding: 10px; background: rgba(0, 0, 0, 0.3); border: 1px solid #4a3608; border-radius: 6px; }
+.bm-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.bm-tabs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.bm-tabs .link-button.on { color: var(--gold-2); text-decoration: underline; }
+.bm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; max-height: 236px; overflow-y: auto; }
+.bm-opt { padding: 2px; background: #0d0a05; border: 2px solid #3a2a08; border-radius: 6px; cursor: pointer; line-height: 0; }
+.bm-opt.on, .bm-opt:hover { border-color: var(--gold-2); }
+.bm-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.bm-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.6); cursor: pointer; }
+.bm-swatch.on { outline: 3px solid var(--gold-2); outline-offset: 1px; }
+.bm-h { margin: 12px 0 4px; font-size: 0.9rem; color: var(--gold-2); }
+.bm-check { display: flex !important; align-items: center; gap: 8px; }
+.bm-rooms { display: flex; flex-wrap: wrap; gap: 6px; }

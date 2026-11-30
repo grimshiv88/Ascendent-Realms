@@ -76,10 +76,6 @@ export function baitDraws(region, size) {
   return (bigger.length ? bigger : hunters).map(([id]) => id);
 }
 
-// What the animals eat. Any of these in your bag can be fed to a grazing animal (or a bird);
-// hunters and predators won't take them.
-export const FEED = ['carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'pumpkin', 'apple', 'hay', 'grain'];
-
 // Wild animals by region; woodland kinds only where trees are thick
 export function wildAnimalsAt(region, forest = 0, nearWater = false) {
   const out = [];
