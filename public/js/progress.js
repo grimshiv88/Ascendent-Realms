@@ -20,6 +20,7 @@ import { DISCOVERIES, knownOf, discoverCheck } from './data/discoveries.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost, guardActive } from './data/hire.mjs';
 import { JOBS, jobOf, newJob, startShift, shiftTasks, shiftDone, shiftBonus, forgedWage, SHIFT_EXP, WATCH_BELOW } from './data/jobs.mjs';
 import { DAY_PASS, DAY_PASS_MS } from './data/citypass.mjs';
+import { visaCheck, stampVisa, banVisa } from './data/visas.mjs';
 import { cleanCountry } from './data/countries.mjs';
 import { WEDDING_FEE, ADOPT_FEE, MAX_CHILDREN, newChild, nextChildIn } from './data/family.mjs';
 import { canMarry } from './data/life.mjs';
@@ -234,7 +235,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, title: c.title, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
   });
@@ -1159,6 +1160,19 @@ export function createProgress(c, { save, onChange, onEvent }) {
       this.saveNow();
       return 'bought';
     },
+    // ---- visas for the great cities of the other side (see data/visas.mjs) ----
+    // apply at the Visa Office by the gate: { visa } or { error }
+    applyVisa(city, kind, purpose) {
+      const ok = visaCheck(c, city, kind);
+      if (ok.error) return ok;
+      c.coins -= ok.fee;
+      const visa = stampVisa(c, city, kind, purpose);
+      changed('coins');
+      this.saveNow();
+      return { visa };
+    },
+    // walked out of a city for overstaying
+    overstayed(city) { banVisa(c, city); this.saveNow(); },
     // the real-world country on the ID (a code from data/countries.mjs, or null)
     // the first journey's progress (see journey.js)
     setJourney(j) { c.journey = j; changed('journey'); },

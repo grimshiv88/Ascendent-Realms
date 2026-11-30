@@ -52,7 +52,13 @@ async function act(me, body = {}) {
     case 'leave': r = G.leave(s, name, kind); break;
     case 'remove': case 'lead': case 'disband': r = G.manage(s, name, kind, body.action, body.name); break;
     case 'nation': r = G.foundNation(s, name, body.name, await territory(me)); break;
-    case 'rename-nation': r = G.renameNation(s, name, body.name); break;
+    case 'rename-nation': {
+      const c = await characters.load(me);
+      if (!c) return { error: 'No character yet.' };
+      r = G.renameNation(s, name, body.name, c.coins);
+      if (r.ok) { c.coins -= r.cost; await characters.store(me, c); coins = c.coins; }
+      break;
+    }
     case 'found': {
       const c = await characters.load(me);
       if (!c) return { error: 'No character yet.' };

@@ -70,6 +70,7 @@ import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
 import { ITEMS, weaponReach, weaponEffect, EFFECTS, MARKETS, stoneChance, randomStone } from '../data/items.mjs';
 import { ageOf, isChild, parentAlive, ceremonyDue, CEREMONY_SHOW_MS } from '../data/birth.mjs';
 import { mayEnter, cityPass, PASS_NAME } from '../data/citypass.mjs';
+import { visaFor } from '../data/visas.mjs';
 import { rampAt, RAMP_WALL, INNER_R, tierAt } from '../data/citylevels.mjs';
 const GATHER_MS = 3 * 60 * 1000; // how long the townsfolk stay round the shrine after a new card goes up
 import { money } from '../data/money.mjs';
@@ -3183,7 +3184,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- the city line: the guards check your ID going in and out ----------
   // Everyone carries an ID, so the guards glance at it and wave you through, in and out, with no
   // ID screen. Only those they turn away are stopped: a monster at the Central City (or a player at
-  // a Monster City), and children leaving before their Ceremony. The line is the outer wall and,
+  // a Monster City) without a visa for it (data/visas.mjs), and children leaving before their
+  // Ceremony. The line is the outer wall and,
   // above it, an unseen wall in the sky all the way up: flying in or out (on a dragon, say) the
   // guards on the wall check you just as at the gate, and those turned away can't fly past it.
   // Arriving by waystone or portal crosses no line, so needs no check. An admin with any of their
@@ -3206,12 +3208,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if ((d0 < CITY_R) === (d1 < CITY_R)) return;
     const city = lineCity.place, leaving = d1 >= CITY_R;
     const monster = RACES[character.race].side === 'monster';
-    const ok = Object.values(powers).some(Boolean) || (leaving ? !isChild(character) : monster === !!city.monster);
+    const visa = !leaving && monster !== !!city.monster && visaFor(game?.character || character, city.id);
+    const ok = Object.values(powers).some(Boolean) || (leaving ? !isChild(character) : monster === !!city.monster || !!visa);
     const aloft = pos.y > groundAt(pos.x, pos.z, pos.y) + 4; // (over the wall, not through the gate)
     if (ok) {
       if (t - gate.asked > 4) {
         gate.asked = t;
         if (leaving) say(aloft ? 'A guard on the wall checks your ID: "Safe travels."' : 'Guard: "ID checked. Safe travels."', 'exp');
+        else if (visa) say(`${aloft ? 'A guard on the wall' : 'The guard'} reads your visa: "In order. Welcome to ${city.name}, traveller."`, 'exp');
         else say(aloft ? `A guard on the wall checks your ID: "Welcome to ${city.name}."` : `Guard: "ID checked. Welcome to ${city.name}."`, 'exp');
       }
       return;
@@ -3224,8 +3228,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       gate.asked = t;
       gate.city = city;
       if (leaving) { say(aloft ? 'A guard shouts from the wall: "Children stay inside the walls until their Ceremony!"' : 'Guard: "Children stay inside the walls until their Ceremony."', 'hurt'); return; }
-      say(monster ? 'Guard: "Halt, monster! You may not enter."' : 'Guard: "Halt, outsider! This city is for monsters."', 'hurt');
-      onEvent?.('gate', { barred: true, monster, city: city.name });
+      say(monster ? 'Guard: "Halt, monster! Not without a visa."' : 'Guard: "Halt, outsider! Not without a visa."', 'hurt');
+      onEvent?.('gate', { barred: true, monster, city: city.name, cityId: city.id });
     }
   }
   // ---------- the gates between a city's rings: the guards read your City Pass going in ----------
@@ -3298,10 +3302,37 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     ring.last = null;
     if (t - ring.warned > 4) { ring.warned = t; say(`Guards found you in the ${name} without a pass and walked you down to the gate checkpoint`, 'hurt'); }
   }
+  // A visitor from the other side whose visa runs out (or who got in with none: a portal, a load)
+  // is walked out through the nearest gate by the watch, and may not have a new visa there for a
+  // while. A nation's land closed to you (no visa, or banned: data/nations.mjs) turns you back to
+  // where you last stood outside it. Checked twice a second.
+  let visaAt = 0, borders = new Map(), lastOpen = null, borderSaid = -99;
+  function keepVisa(t) {
+    if (t - visaAt < 0.5) return;
+    visaAt = t;
+    if (dead || Object.values(powers).some(Boolean)) return;
+    const owner = borders.size ? plots.ownerAt(pos.x, pos.z) : null;
+    const shut = owner && borders.get(owner.toLowerCase());
+    if (!shut) lastOpen = { x: pos.x, z: pos.z };
+    else if (lastOpen && Math.hypot(lastOpen.x - pos.x, lastOpen.z - pos.z) < 60) {
+      pos.set(lastOpen.x, groundAt(lastOpen.x, lastOpen.z, pos.y + 2), lastOpen.z); speedNow = 0; autoWalk = false;
+      if (t - borderSaid > 4) { borderSaid = t; say(shut.banned ? `Border guards of ${shut.name}: "You are banned from our land."` : `Border guards of ${shut.name}: "No entry without a visa. Ask for one in Nations and passports."`, 'hurt'); }
+      return;
+    }
+    const me = game?.character || character, monster = RACES[me.race].side === 'monster';
+    const city = sites.find((s) => s.place.city && s.built?.gates && !!s.place.monster !== monster && Math.hypot(pos.x - s.built.centre.x, pos.z - s.built.centre.z) < CITY_R);
+    if (!city || visaFor(me, city.place.id)) return;
+    const g = city.built.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a));
+    const x = g.x + Math.sin(g.a) * 8, z = g.z + Math.cos(g.a) * 8;
+    pos.set(x, groundAt(x, z, Infinity), z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
+    const had = (me.visas || []).some((v) => v.city === city.place.id);
+    if (had) game?.overstayed(city.place.id);
+    say(had ? `Your visa for ${city.place.name} has run out. The watch walked you out of the gate.` : `The watch found you in ${city.place.name} without a visa and walked you out of the gate.`, 'hurt');
+  }
   // the ID card shown at the gate: the guards only stop those they turn away, so it never opens the way
   function passGate() {
     const monster = RACES[character.race].side === 'monster';
-    if (monster !== !!gate.city?.monster) return false;
+    if (monster !== !!gate.city?.monster && !visaFor(game?.character || character, gate.city?.id)) return false;
     say(`Guard: "All in order. Welcome to ${gate.city?.name || 'Central City'}."`, 'exp');
     return true;
   }
@@ -4098,13 +4129,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (d > max) { pos.x = c.x + (dx / d) * max; pos.z = c.z + (dz / d) * max; }
     }
     // The city moats are deep: those who live in the city are hauled out by the watch, and anyone
-    // who doesn't belong there (a monster in a players' city, a player in a Monster City) drowns
+    // who doesn't belong there (a monster in a players' city, a player in a Monster City, with no
+    // visa for it) drowns
     if (!inside && !depth && !dead && !airborne && t - moatAt > 1) {
       const city = sites.find((s) => s.place.city && s.built?.inMoat?.(pos.x, pos.z));
       if (city) {
         moatAt = t;
         const monster = RACES[character.race].side === 'monster';
-        if (monster !== !!city.place.monster) { say('You sink into the moat and drown…', 'hurt'); defeated({ kind: { name: 'the moat' } }, 'drown'); }
+        if (monster !== !!city.place.monster && !visaFor(game?.character || character, city.place.id)) { say('You sink into the moat and drown…', 'hurt'); defeated({ kind: { name: 'the moat' } }, 'drown'); }
         else {
           const back = city.built.rescue(pos.x, pos.z);
           pos.set(back.x, pos.y, back.z); pos.y = groundAt(pos.x, pos.z); speedNow = 0; autoWalk = false;
@@ -4408,6 +4440,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!depth && !inside) {
       checkInnerGates(t);
       keepToPass(t);
+      keepVisa(t);
       // walk into a townsperson and they talk to you
       const n = npcNear(pos.x, pos.z, bodyR + 0.55);
       if (n && n !== touched) { touched = n; talkTo(n); }
@@ -5278,6 +5311,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say,
     // Land: show or hide the buying grid, and take everyone's plots from the server
     setLandMode(v) { plots.setMode(v); },
+    // the nations whose land is closed to you: [{ emperor, name, banned }] (see data/nations.mjs entryOf)
+    setBorders(list) { borders = new Map(list.map((b) => [b.emperor.toLowerCase(), b])); },
     get landMode() { return plots.on; },
     selectPlot(p) { return plots.select(p); },
     plotInfo(p) { return plots.info(p); },

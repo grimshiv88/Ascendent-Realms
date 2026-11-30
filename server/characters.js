@@ -2,6 +2,7 @@
 const db = require('./db');
 const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
+const { cleanVisas } = require('../public/js/data/visas.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
 const { cleanSecrets } = require('../public/js/data/hiddenclasses.mjs');
@@ -401,6 +402,8 @@ async function saveProgress(accountId, p) {
   const dp = p.dayPass;
   const dayPass = dp && PASS_ORDER.includes(dp.tier) && (dp.city == null || (typeof dp.city === 'string' && dp.city.length <= 32)) && int(dp.until, 0, Date.now() + DAY_PASS_MS + 60000) !== null
     ? { tier: dp.tier, city: dp.city || null, until: dp.until } : null;
+  // visas for the great cities of the other side (data/visas.mjs)
+  const visas = p.visas === undefined ? (character.visas || []) : cleanVisas(p.visas);
   // the real-world country the player said they are from (a flag on the ID), or none
   if (p.country !== undefined && cleanCountry(p.country) !== (character.country ?? null)) {
     character.country = cleanCountry(p.country);
@@ -490,7 +493,7 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
-  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { deeds, mastered, mentorLost, known, tradesTaken, petNames, pets, host, crops, livestock, mount, bagExtra, boat, boatBuild, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   if (p.title === null || holdsTitle(character, p.title)) character.title = p.title ?? null;
   character.titles = earnedTitles(character);
   await store(accountId, character);

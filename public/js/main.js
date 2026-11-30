@@ -52,6 +52,7 @@ import { renderIdCard } from './idcard.js';
 import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
 import { renderNations, nationRequest } from './nationui.js';
+import { CHANGE_FEE } from './data/nations.mjs';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
 import { LIFE_SKILLS } from './data/lifeskills.mjs';
@@ -97,6 +98,7 @@ import { renderAppraise } from './appraiseui.js';
 import { piecesCost } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
+import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
@@ -505,7 +507,9 @@ function startGame(character) {
   }
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
   // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
-  function loadNations() { api.nationsList().then((v) => { ui.nations = v; if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
+  // the nations whose land is closed to you go to the world's border guards
+  const takeNations = (v) => { ui.nations = v; world?.setBorders(v.nations.filter((n) => n.entry && ['need', 'banned'].includes(n.entry.mine)).map((n) => ({ emperor: n.emperor, name: n.name, banned: n.entry.mine === 'banned' }))); };
+  function loadNations() { api.nationsList().then((v) => { takeNations(v); if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
   const passports = () => (ui.nations?.nations || []).filter((n) => n.role).map((n) => n.name);
   // ---------- cults and the Order of the Dawn ----------
   // Missions are counted here (kills near towns, kills by night, a night visit to a village waystone)
@@ -581,6 +585,7 @@ function startGame(character) {
   loadNations();
   loadRooms();
   setInterval(loadGroups, 20000);
+  setInterval(loadNations, 60000); // (a visa approved, run out or a ban: the borders change)
   function loadRooms() { api.roomsList().then((r) => takeRentals(r.rentals)).catch(() => {}); }
   // while you're in the Guild Hall, keep up with who has which room (and when time runs out)
   let roomsTick = 0;
@@ -983,7 +988,7 @@ function startGame(character) {
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
     else if (name === 'academy') renderAcademy(overlay, game, { school: ui.academySchool, message: ui.academyMsg || '' });
     else if (name === 'ceremony') renderCeremony(overlay, game, { result: ui.grown, busy: ui.ceremonyBusy, message: ui.ceremonyMsg || '' });
-    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city."' : null, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
+    else if (name === 'gate') renderIdCard(overlay, game, { city: ui.gate?.city, leaving: ui.gate?.leaving, monster: ui.gate?.barred, barredText: ui.gate?.barred && !ui.gate?.monster ? 'The guards bare their fangs. "No outsiders in a monster city without a visa."' : null, visa: ui.gate?.barred && !ui.gate?.leaving ? ui.gate.cityId : null, message: ui.gateMsg || '', courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks() });
     else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks(), message: ui.cityGateMsg || '' });
     else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
@@ -1592,7 +1597,7 @@ function startGame(character) {
     if ((v = t('data-nation-pick')) != null) { ui.nationPick = v === '' ? null : Number(v); ui.nationMsg = ''; drawPanel(); return; }
     if ((v = t('data-nation-op')) != null) {
       const body = nationRequest(e.target.closest('[data-nation-op]'), ui.nationPick);
-      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?' }[v];
+      const sure = { renounce: 'Really give up this passport?', revoke: `Really take ${body.name}'s passport?`, office: 'Open the Head Office in this castle?', design: ui.nations?.nations.find((n) => n.id === ui.nationPick)?.flag ? `Changing the flag and passport costs ${money(CHANGE_FEE)}. Go ahead?` : null }[v];
       if (sure && !confirm(sure)) return;
       ui.nationBusy = true; drawPanel();
       (async () => {
@@ -1602,7 +1607,7 @@ function startGame(character) {
           if (world) await api.saveLocation(world.here()).catch(() => {});
           const r = await api.nationsAct(body);
           game.setCoins(r.coins);
-          ui.nations = r;
+          takeNations(r);
           ui.nationMsg = r.text;
         } catch (err) { ui.nationMsg = err.message; }
         ui.nationBusy = false; drawPanel();
@@ -1617,15 +1622,16 @@ function startGame(character) {
       if (v === 'invite') body.name = overlay.querySelector(`[data-group-name="${kind}"]`)?.value.trim();
       if (v === 'found') body.name = overlay.querySelector('[data-guild-name]')?.value.trim();
       if (v === 'nation' || v === 'rename-nation') body.name = overlay.querySelector('[data-nation-name]')?.value.trim();
+      if (v === 'rename-nation' && !confirm(`Renaming your nation costs ${money(CHANGE_FEE)}. Rename it to ${body.name}?`)) return;
       if ((v === 'disband' || (v === 'leave' && kind === 'guild')) && !confirm(v === 'disband' ? `Really ${kind === 'party' ? 'break up the party' : 'disband the guild'}?` : 'Really leave the guild?')) return;
       ui.groupBusy = true; drawPanel();
       (async () => {
         try {
-          if (v === 'found') await game.saveNow(); // so the server sees your latest coins
+          if (v === 'found' || v === 'rename-nation') await game.saveNow(); // so the server sees your latest coins
           const r = await api.groupsAct(body);
           if (r.coins !== undefined) game.setCoins(r.coins);
           ui.groups = r;
-          ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor!`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
+          ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor! Now design its flag and passport (Nations and passports).`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
           social?.refresh();
         } catch (err) { ui.groupMsg = err.message; }
         ui.groupBusy = false; drawPanel();
@@ -1719,6 +1725,15 @@ function startGame(character) {
       return;
     }
     if (t('data-show-id') != null) { if (world?.passGate()) closePanel(); return; }
+    // a visa at the Visa Office by the gate of a city of the other side (see data/visas.mjs)
+    if (t('data-visa-apply') != null && ui.gate?.cityId) {
+      const kind = overlay.querySelector('input[name="visa-kind"]:checked')?.value, why = overlay.querySelector('select[name="visa-why"]')?.value;
+      const r = game.applyVisa(ui.gate.cityId, kind, why);
+      if (r.error) { ui.gateMsg = r.error; drawPanel(); return; }
+      drawHud(); closePanel();
+      showArea(`Visa stamped: ${VISAS[r.visa.kind].name} for ${ui.gate.city}. Walk on in.`);
+      return;
+    }
     // a day pass at a gate between a city's rings
     if ((v = t('data-day-pass')) != null) {
       const r = game.buyDayPass(v, ui.cityGate?.cityId);
@@ -2254,7 +2269,7 @@ function startGame(character) {
         }).catch(() => {});
       }
       if (type === 'citygate') { ui.cityGate = data; ui.cityGateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'citygate') openPanel('citygate'); }
-      if (type === 'gate') { ui.gate = data; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
+      if (type === 'gate') { ui.gate = data; ui.gateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
       if (type === 'guild') { game.fillQuests(here(), 'guild'); openPanel('guild'); loadBounties(); }
       if (type === 'guild-denied') showArea(`The guards at the Main Guild Hall turn you away: only hunters of level ${data.level} or more may enter.`);
       if (type === 'assess') {
@@ -2310,6 +2325,7 @@ function startGame(character) {
   settings.graphicsNow = world.graphics; // what "Automatic" chose for this device
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   if (ui.groups) world.setParty(ui.groups.party?.members.map((m) => m.name) || []);
+  if (ui.nations) takeNations(ui.nations);
   world.setMarkBeams?.(character.mapMarks || []); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 

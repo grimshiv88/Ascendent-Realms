@@ -29,7 +29,8 @@ async function builtBy(emperor) {
 async function list(me) {
   const name = await username(me);
   if (!name) return { error: 'Please sign in again.' };
-  return { ok: true, ...N.view(await read(), name) };
+  const c = await characters.load(me);
+  return { ok: true, ...N.view(await read(), name, Date.now(), c?.race || null) };
 }
 
 // body: { op, nation, ... } (see data/nations.mjs)
@@ -40,10 +41,10 @@ async function act(me, body = {}) {
   const target = N.nationById(await read(), body.nation);
   if (!target) return { error: 'There is no such nation.' };
   const keys = await builtBy(target.emperor);
-  const r = await change((s) => N.act(s, name, body, { now: Date.now(), coins: c.coins, at: c.location, keys }));
+  const r = await change((s) => N.act(s, name, body, { now: Date.now(), coins: c.coins, at: c.location, keys, race: c.race }));
   if (r.error) return r;
   if (r.delta) { c.coins += r.delta; await characters.store(me, c); }
-  return { ok: true, text: r.text, coins: c.coins, ...N.view(await read(), name) };
+  return { ok: true, text: r.text, coins: c.coins, ...N.view(await read(), name, Date.now(), c.race) };
 }
 
 // The nation (one with a government) on whose land this player stands out in the world, as its id
