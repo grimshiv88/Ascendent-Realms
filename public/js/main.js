@@ -71,7 +71,7 @@ import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
 import { gameTime as realmTime, DAY_TEXT, now as realmNow } from './data/clock.mjs';
 import { createDeathScreen } from './deathscreen.js';
-import { placesWithPositions } from './data/world-layout.mjs';
+import { placesWithPositions, plotOf } from './data/world-layout.mjs';
 import { createSocial } from './social.js';
 import { createGifts } from './gifts.js';
 import { createVoice } from './voice.js';
@@ -539,10 +539,28 @@ function startGame(character) {
   }
   function loadGroups() { api.groupsList().then(takeGroups).catch(() => {}); }
   // the nations and your passports (asked for at the start, for the ID card, and when the window opens)
-  // the nations whose land is closed to you go to the world's border guards
-  const takeNations = (v) => { ui.nations = v; world?.setBorders(v.nations.filter((n) => n.entry && ['need', 'banned'].includes(n.entry.mine)).map((n) => ({ emperor: n.emperor, name: n.name, banned: n.entry.mine === 'banned' }))); };
+  // the nations: whose land is closed to you goes to the world's border guards, and their
+  // soldiers stand on guard round their castles (hostile to you in a war)
+  function takeNations(v) {
+    ui.nations = v;
+    world?.setBorders(v.nations.filter((n) => n.entry && ['need', 'banned'].includes(n.entry.mine)).map((n) => ({ emperor: n.emperor, name: n.name, banned: n.entry.mine === 'banned' })));
+    const foes = new Set((v.wars || []).filter((w) => w.on && w.side != null).flatMap((w) => w.sides[1 - w.side]));
+    world?.setGarrisons(v.nations.filter((n) => n.seat && n.army?.guard.length).map((n) => ({ id: n.id, name: n.name, x: n.seat.x, z: n.seat.z, soldiers: n.army.guard, hostile: foes.has(n.id) && !character?.child })));
+  }
   function loadNations() { api.nationsList().then((v) => { takeNations(v); if (overlay.dataset.panel === 'nations' && !overlay.classList.contains('hidden') && !ui.nationBusy) drawPanel(); }).catch(() => {}); }
   const passports = () => (ui.nations?.nations || []).filter((n) => n.role).map((n) => n.name);
+  // On the land of a nation in a war that is being fought: the line to show, else null
+  function warHere() {
+    const v = ui.nations;
+    if (!v?.wars?.some((w) => w.on) || !world) return null;
+    const at = world.here(), { ix, iz } = plotOf(at.x, at.z);
+    const plot = [...(ui.myPlots || []), ...(ui.otherPlots || [])].find((p) => p.ix === ix && p.iz === iz);
+    if (!plot) return null;
+    const owner = String(plot.owner).toLowerCase();
+    const nation = v.nations.find((n) => String(v.lords?.[n.id] ?? n.emperor).toLowerCase() === owner);
+    const w = nation && v.wars.find((x) => x.on && x.sides.flat().includes(nation.id));
+    return w ? `War zone: the land of ${nation.name}, in the war of ${w.names[0]} against ${w.names[1]}.${w.side == null ? '' : ' Enemy players slain here score for your side.'}` : null;
+  }
   // ---------- cults and the Order of the Dawn ----------
   // Missions are counted here (kills near towns, kills by night, a night visit to a village waystone)
   // and kept in this browser until done.
@@ -2543,6 +2561,7 @@ function startGame(character) {
   if (ui.rentals) takeRentals(ui.rentals); else castleAccess(); // the world is here now
   if (ui.groups) { world.setParty(ui.groups.party?.members.map((m) => m.name) || []); world.setRiftGuild(ui.groups.guild?.id); }
   if (ui.nations) takeNations(ui.nations);
+  ui.nationTimer ||= setInterval(loadNations, 5 * 60 * 1000); // (wars begin and end, armies grow: keep the world true)
   world.setMarkBeams?.(marksAbroad()); // a pillar of light over each place you marked on the map
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
@@ -2617,7 +2636,7 @@ function startGame(character) {
         liveRef = live;
         // fights between players out in the wild go through this connection (data/pvp.mjs)
         world?.setPvp({ hit: (b) => live.hit(b) });
-        let bodyAt = 0, wild = null;
+        let bodyAt = 0, wild = null, warSaid = null;
         setInterval(() => {
           if (!world || document.visibilityState === 'hidden') return;
           const spot = world.presence();
@@ -2631,6 +2650,11 @@ function startGame(character) {
             if (wild !== null && fight !== wild) showArea(fight ? 'You left the safe ground: out here other players can attack you.' : 'Safe ground: no player can hurt you here.');
             wild = fight;
             document.body.classList.toggle('pvp-ground', fight);
+            // the land of a nation at war (data/nations.mjs): say so once on the way in
+            const war = fight ? warHere() : null;
+            if (war && war !== warSaid) showArea(war);
+            warSaid = war;
+            document.body.classList.toggle('war-ground', !!war);
           }
           live.update(spot);
           live.hp(character.hp ?? game.stats().hp);

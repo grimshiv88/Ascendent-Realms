@@ -27,10 +27,10 @@ const TALL = (e) => BREAKABLE[e.kind] && e.kind !== 'bush' && e.kind !== 'reeds'
 const waitFor = (mean) => -Math.log(1 - Math.random() * 0.999) * mean; // (a wait that averages `mean` seconds)
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-export function createHazards({ scene, fx, sound, colliders, land, wildfire, heightAt, say, hurt, toss, share, fireNear }) {
+export function createHazards({ scene, fx, sound, colliders, land, felling, wildfire, heightAt, say, hurt, toss, share, fireNear }) {
   const now = fx.now;
   const out = { pace: 1, driftX: 0, driftZ: 0, sunk: 0, water: -Infinity, stuck: false };
-  const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
+  const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
   let lastMs = 0;
 
   // ---------- telling you the weather changed ----------
@@ -98,7 +98,7 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
       // it tears up the trees in its way
       if (d < 300 && t - tornAt > 0.4) {
         tornAt = t;
-        const e = colliders.near(tw.x, tw.z, TWISTER.core + 2).find((c) => BREAKABLE[c.kind] && c.mesh && !c.falling);
+        const e = colliders.near(tw.x, tw.z, TWISTER.core + 2).find((c) => BREAKABLE[c.kind] && c.mesh);
         if (e) land.breakThing(e);
       }
       if (s.safe || s.helm) continue;
@@ -132,47 +132,26 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
   }
 
   // ---------- trees brought down by the wind ----------
-  let windfallIn = waitFor(WINDFALL.every);
-  const falling = []; // { e, base, t, dirX, dirZ, done }
+  // it comes down away from the wind (felling.js), and lies there to be chopped up like one you felled
+  let windfallIn = waitFor(WINDFALL.every), gust = null;
   function windfall(dt, s) {
-    if (now.wind > WINDFALL.from && s.outdoors && !s.dead && !s.safe && !falling.length) {
-      windfallIn -= dt;
-      if (windfallIn <= 0) {
-        windfallIn = waitFor(WINDFALL.every);
-        // one that would come down on you, if there is one; else any near
-        const along = (e) => (s.pos.x - e.x) * now.wx + (s.pos.z - e.z) * now.wz, off = (e) => Math.abs((s.pos.x - e.x) * now.wz - (s.pos.z - e.z) * now.wx);
-        const trees = colliders.near(s.pos.x, s.pos.z, WINDFALL.reach).filter((e) => FALLS_OVER.has(e.kind) && e.mesh && e.index != null && !e.burning && Math.hypot(e.x - s.pos.x, e.z - s.pos.z) > 2.5);
-        const e = trees.find((c) => along(c) > 0 && along(c) < c.height && off(c) < 2) || trees[0];
-        if (e) {
-          e.falling = true;
-          e.mesh.getMatrixAt(e.index, m4);
-          falling.push({ e, base: m4.clone(), t: 0, dirX: now.wx, dirZ: now.wz, done: false });
-          sound.creak(WINDFALL.warn);
-          if (along(e) > -2 && along(e) < e.height + 2 && off(e) < 4) say('Crack! The wind is bringing a tree down. Get out from under it!', 'hurt');
-        }
-      }
-    }
-    for (let i = falling.length - 1; i >= 0; i--) {
-      const f = falling[i], e = f.e;
-      f.t += dt;
-      const sway = WINDFALL.warn * 0.4, k = Math.min(1, Math.max(0, (f.t - sway) / (WINDFALL.warn - sway)));
-      if (!f.done) {
-        // it rocks, then goes over about its foot, away from the wind
-        const angle = f.t < sway ? Math.sin(f.t * 14) * 0.03 : (Math.PI / 2 - 0.1) * k * k;
-        const inv = m5.copy(e.mesh.matrixWorld).invert();
-        const foot = v.set(e.x, e.y ?? heightAt(e.x, e.z), e.z).applyMatrix4(inv);
-        const axis = new THREE.Vector3(f.dirZ, 0, -f.dirX).transformDirection(inv);
-        m4.makeTranslation(foot.x, foot.y, foot.z).multiply(m5.makeRotationFromQuaternion(q4.setFromAxisAngle(axis, angle))).multiply(m5.makeTranslation(-foot.x, -foot.y, -foot.z)).multiply(f.base);
-        e.mesh.setMatrixAt(e.index, m4);
-        e.mesh.instanceMatrix.needsUpdate = true;
-        if (k >= 1) {
-          f.done = true;
-          sound.crash();
-          const along = (s.pos.x - e.x) * f.dirX + (s.pos.z - e.z) * f.dirZ, off = Math.abs((s.pos.x - e.x) * f.dirZ - (s.pos.z - e.z) * f.dirX);
-          if (s.outdoors && !s.dead && !s.flying && along > 0 && along < e.height && off < 1.3) { say('The tree comes down on you!', 'hurt'); hurt(WINDFALL.share, 'a falling tree', 'tree'); }
-        }
-      } else if (f.t > WINDFALL.warn + 8) { land.breakThing(e); falling.splice(i, 1); } // (it lies a while, then it is gone)
-    }
+    gust = s;
+    if (!(now.wind > WINDFALL.from && s.outdoors && !s.dead && !s.safe)) return;
+    windfallIn -= dt;
+    if (windfallIn > 0) return;
+    windfallIn = waitFor(WINDFALL.every);
+    // one that would come down on you, if there is one; else any near
+    const along = (e) => (s.pos.x - e.x) * now.wx + (s.pos.z - e.z) * now.wz, off = (e) => Math.abs((s.pos.x - e.x) * now.wz - (s.pos.z - e.z) * now.wx);
+    const trees = colliders.near(s.pos.x, s.pos.z, WINDFALL.reach).filter((e) => FALLS_OVER.has(e.kind) && e.mesh && e.index != null && !e.burning && Math.hypot(e.x - s.pos.x, e.z - s.pos.z) > 2.5);
+    const e = trees.find((c) => along(c) > 0 && along(c) < c.height && off(c) < 2) || trees[0];
+    if (!e) return;
+    const dirX = now.wx, dirZ = now.wz;
+    if (!felling.fell(e, dirX, dirZ, () => {
+      // it lands on you if you are still under it
+      const p = gust.pos, a = (p.x - e.x) * dirX + (p.z - e.z) * dirZ, o = Math.abs((p.x - e.x) * dirZ - (p.z - e.z) * dirX);
+      if (gust.outdoors && !gust.dead && !gust.flying && a > 0 && a < e.height && o < 1.3) { say('The tree comes down on you!', 'hurt'); hurt(WINDFALL.share, 'a falling tree', 'tree'); }
+    })) return;
+    if (along(e) > -2 && along(e) < e.height + 2 && off(e) < 4) say('Crack! The wind is bringing a tree down. Get out from under it!', 'hurt');
   }
 
   // ---------- rockslides ----------
@@ -381,7 +360,7 @@ export function createHazards({ scene, fx, sound, colliders, land, wildfire, hei
   return {
     tick, fromOther, out,
     get quicksand() { return patches; },
-    debug: { startSlide, faceAbove, findChannel, soak: (v) => { soak = v; }, strikeSoon: () => { exposed = strikeAt; }, gale: () => { windfallIn = 0; }, get rocks() { return rocks.length; }, get falling() { return falling.length; } },
+    debug: { startSlide, faceAbove, findChannel, soak: (v) => { soak = v; }, strikeSoon: () => { exposed = strikeAt; }, gale: () => { windfallIn = 0; }, get rocks() { return rocks.length; }, get falling() { return felling.count; } },
     dispose() {
       scene.remove(rockMesh, sandMesh, flood);
       rockMesh.geometry.dispose(); rockMesh.material.dispose(); sandMesh.geometry.dispose(); sandMesh.material.dispose(); flood.geometry.dispose(); floodMat.dispose();

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
-import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
+import { maim, startDeath as beginDeath, tickDeath, clearDeath } from './deaths.js';
 import { sample, toWorld, PLACES, safeZoneAt, outsideZone, gorgeDepth } from '../data/world-layout.mjs';
 import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
@@ -18,7 +18,14 @@ import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
 import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
+import { BLOW_TIME, BLOW_LANDS, blowStyle, blowShove, poseBlow } from './mobstrike.js';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
+
+// a monster struck down mid-blow is first put back at rest, so it falls from a plain stance
+function startDeath(m, how, scene, o) {
+  if (m.blow) { poseBlow(m, m.blow, 1); m.blow = null; }
+  beginDeath(m, how, scene, o);
+}
 
 // [name, body to build, level range, aggressive?, speed m/s, drops [item, chance, min, max]]
 export const KINDS = {
@@ -57,6 +64,9 @@ for (const [race, b] of Object.entries(ROYAL_RACES)) {
   KINDS[`floorboss_${race}`] = { name: 'Floor Boss', body: { race, form: 'monster', stage: 4, ...b }, levels: [500, 999], aggressive: true, speed: 3.4, royal: true, drops: [...loot, ['knight_blade', 0.3, 1, 1], ['steel_plate', 0.25, 1, 1]] };
   KINDS[`guard_${race}`] = { name: 'Royal Guard', body: { race, form: 'monster', stage: 3, ...b }, levels: [400, 600], aggressive: false, speed: 3, royal: true, watch: true, drops: [['big_potion', 0.6, 1, 2], ['gold_ore', 0.5, 1, 3]] };
 }
+// A nation's soldiers (see data/nations.mjs, the army): they stand guard round its castle, and in a
+// war they turn on players of the enemy's side (world.js setGarrisons)
+for (const race of ['elf', 'dwarf', 'hobbit', 'giant', 'beastkin']) KINDS[`soldier_${race}`] = { name: 'Soldier', body: { race, form: 'humanoid' }, levels: [10, 400], aggressive: false, speed: 3.2, royal: true, drops: [] };
 export const BY_REGION = {
   heart: ['slime', 'slime', 'goblin'], warrens: ['goblin', 'hobgoblin', 'hobgoblin', 'slime'], peaks: ['drake'],
   fae: ['wisp', 'wisp', 'slime'], mire: ['lizard', 'lizard', 'serpent'], frost: ['frostslime'], sun: ['sandlizard'],
@@ -226,6 +236,32 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   const feet = (x, z, fromY, h) => (groundAt ? groundAt(x, z, fromY) : h);
   let spawnTimer = 0, animalTimer = 1, seaTimer = 2;
   const animate = (m, t, speed) => (m.kind.animal ? animateAnimal(m.body, t, speed) : animateCharacter(m.body, t, speed / 1.6));
+  // A blow (moves in mobstrike.js): the monster winds up, and the hit lands with the move if its
+  // target is still in reach then. `who`: you (null), a soldier on your side, or another player
+  // (their own game takes that hit; here it is only seen). A villager at work swings with no target.
+  function startBlow(m, who = null, hurts = true) {
+    const n = (m.blows = (m.blows || 0) + 1);
+    m.blow = { k: 0, n, who, hurts, style: !hurts && m.body.userData.rig?.arms ? 'smash' : blowStyle(m, n) };
+  }
+  // moves the blow on; returns how far forward it throws the body (0..1)
+  function tickBlow(m, dt, p) {
+    const b = m.blow;
+    if (!b) return 0;
+    const was = b.k;
+    b.k = Math.min(1, b.k + dt / BLOW_TIME);
+    if (was < BLOW_LANDS && b.k >= BLOW_LANDS && b.hurts && !(m.stun > 0)) {
+      const w = b.who, slack = m.radius + 1.5;
+      if (!w) { if (!p.dead && Math.hypot(p.x - m.x, p.z - m.z) <= slack + p.radius) onHitPlayer(m); }
+      else if (w.ally && !w.gone && !w.fade && Math.hypot(w.x - m.x, w.z - m.z) <= slack + (w.radius || 0.5)) onHitAlly?.(m, w);
+    }
+    return blowShove(b.k);
+  }
+  // (after the walk has posed the body this frame)
+  function poseStrike(m) {
+    if (!m.blow) return;
+    poseBlow(m, m.blow, m.blow.k);
+    if (m.blow.k >= 1) m.blow = null;
+  }
 
   // A wild monster's level comes from where it is, not from you: weak near towns, villages and
   // settled land, stronger the further into the wilds (see data/wilds.mjs), give or take a tenth
@@ -918,15 +954,15 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.state !== 'lurk' && g.mode === 1 && !p.dead && !p.zone) {
       const reach = m.radius + p.radius + 0.6;
       m.attackCd -= dt;
-      if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) { m.attackCd = 1.6; m.lunge = 0.3; onHitPlayer(m); }
+      if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) { m.attackCd = 1.6; startBlow(m); }
     }
     if (m.stun > 0) m.stun -= dt;
     m.hurt = Math.max(0, m.hurt - dt);
-    m.lunge = Math.max(0, (m.lunge || 0) - dt);
-    const lunge = m.lunge > 0 ? Math.sin((m.lunge / 0.3) * Math.PI) * 0.4 : 0;
+    const lunge = tickBlow(m, dt, p) * 0.4;
     m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * lunge);
     m.body.rotation.y = m.heading;
     animate(m, t, m.state === 'lurk' ? 0 : Math.max(speed, g.speed * 0.3));
+    poseStrike(m);
     m.tag.sprite.position.set(m.x, m.y + m.height + 0.45, m.z);
   }
 
@@ -1041,7 +1077,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       return 0;
     }
     if (goal.face != null) turnTo(m, goal.face, 3, dt);
-    if (goal.work && (L.swing = (L.swing ?? 1) - dt) <= 0) { L.swing = rand(1.1, 1.8); m.lunge = 0.3; }
+    if (goal.work && (L.swing = (L.swing ?? 1) - dt) <= 0) { L.swing = rand(1.1, 1.8); startBlow(m, null, false); }
     if ((L.wait = (L.wait ?? rand(8, 20)) - dt) <= 0) { L.wait = rand(8, 20); L.i = Math.floor(Math.random() * L.spots.length); }
     return 0;
   }
@@ -1205,9 +1241,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         m.attackCd -= dt;
         if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) {
           m.attackCd = 1.6;
-          m.lunge = 0.3;
-          if (!other) onHitPlayer(m);
-          else if (other.ally) onHitAlly?.(m, other);
+          startBlow(m, other);
         }
       } else if (m.post) {
         // back to its post, then it stands facing the way in
@@ -1238,12 +1272,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       free(m, dt);
       if (m.crashT > 0) m.crashT -= dt;
       m.hurt = Math.max(0, m.hurt - dt);
-      m.lunge = Math.max(0, (m.lunge || 0) - dt);
-      const lunge = m.lunge > 0 ? Math.sin((m.lunge / 0.3) * Math.PI) * 0.4 : 0;
+      const lunge = tickBlow(m, dt, p) * (m.kind.animal ? Math.min(0.6, m.kind.animal.len * 0.25) : 0.4);
       m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * lunge);
       m.body.rotation.y = m.heading;
       m.lastSpeed = speed;
       animate(m, t, speed);
+      poseStrike(m);
       m.tag.sprite.position.set(m.x, m.y + m.height + 0.45, m.z);
     }
   }
@@ -1261,7 +1295,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.kind.aggressive && !p.dead) {
         const reach = m.radius + p.radius + 0.6;
         m.attackCd -= dt;
-        if (dist <= reach + 0.3 && m.attackCd <= 0) { m.attackCd = 1.6; m.lunge = 0.3; onHitPlayer(m); }
+        if (dist <= reach + 0.3 && m.attackCd <= 0) { m.attackCd = 1.6; startBlow(m); }
       }
       if (m.snared <= 0) {
         m.snared = 0; m.lure = null;

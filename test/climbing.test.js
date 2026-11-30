@@ -29,3 +29,16 @@ test('sensible caps: at most 4x as long and 2.5x as fast', () => {
   assert.ok(Math.abs(holdFor(huge) - holdFor({}) * 4) < 1e-9);
   assert.ok(Math.abs(G.climbSpeed(huge) - G.CLIMB_PACE * 2.5) < 1e-9);
 });
+
+test('you only take hold of a cliff you walk at, never with your back to it', () => {
+  assert.equal(G.climbsOn(1, false), true); // walking straight at it
+  assert.equal(G.climbsOn(0.6, false), true); // at it, a little to one side
+  assert.equal(G.climbsOn(0, false), false); // walking along its foot
+  assert.equal(G.climbsOn(-1, false), false); // walking or facing away from it
+});
+
+test('once on a cliff you can edge along it, and walking or turning away lets go', () => {
+  assert.equal(G.climbsOn(0, true), true); // edging sideways
+  assert.equal(G.climbsOn(-0.5, true), false); // turning or walking away
+  assert.equal(G.climbsOn(-1, true), false);
+});

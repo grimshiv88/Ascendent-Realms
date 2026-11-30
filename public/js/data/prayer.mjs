@@ -9,10 +9,10 @@ export const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 export const PRAYER_NAMES = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
 export const PRAYER_ARABIC = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
-// Minutes from the Athan to the Iqama. Mohammed: about 10 minutes for most prayers, longer for Fajr
-// (people wake and come to the mosque) and shorter for Maghrib (its time is short).
-export const IQAMA_AFTER = { fajr: 20, dhuhr: 10, asr: 10, maghrib: 5, isha: 10 };
-// Mohammed (2026-11-30): the pause begins 10 minutes AFTER the Athan (never before it) and lasts 20 minutes.
+// Minutes from the Athan to the Iqama. Mohammed (2026-11-30): 20 minutes between the Athan and the Iqama.
+export const IQAMA_AFTER = { fajr: 20, dhuhr: 20, asr: 20, maghrib: 20, isha: 20 };
+// Mohammed (2026-11-30): the pause begins 10 minutes AFTER the Athan (never before it) and lasts 20 minutes,
+// so it runs from 10 minutes before the Iqama to 10 minutes after it.
 export const PAUSE_AFTER_ATHAN_MIN = 10;
 export const PAUSE_LENGTH_MIN = 20;
 export const WARN_MIN = 2; // a heads-up on screen this long before a pause
@@ -36,9 +36,10 @@ export const METHODS = {
   france: { aladhan: 12, fajr: 12, isha: 12 },
   turkey: { aladhan: 13, fajr: 18, isha: 17 },
   russia: { aladhan: 14, fajr: 16, isha: 15 },
-  // UAE (Awqaf): its timetable adds 3 minutes of care to Dhuhr, Asr and Maghrib (and takes 3 off sunrise),
-  // as the Aladhan service does for this method, so Dhuhr in Dubai is about 12:11, not the sun's 12:08
-  dubai: { aladhan: 16, fajr: 18.2, isha: 18.2, adjust: { sunrise: -3, dhuhr: 3, asr: 3, maghrib: 3 } },
+  // UAE: the official timetable (Awqaf / Dubai IACAD) moves the sun's times by a few minutes of care.
+  // Matched to it for Dubai, 30 Nov 2026: Fajr 5:24, Shurooq 6:42, Dhuhr 12:10, Asr 3:09, Maghrib 5:32,
+  // Isha 6:50. These times are used as they are (server/prayer.js doesn't ask the Aladhan service for them).
+  dubai: { aladhan: 16, fajr: 18.2, isha: 18.2, adjust: { fajr: -1, sunrise: -4, dhuhr: 2, asr: 1, maghrib: 4 } },
   jakim: { aladhan: 17, fajr: 20, isha: 18 }, // Malaysia
   tunisia: { aladhan: 18, fajr: 18, isha: 18 },
   algeria: { aladhan: 19, fajr: 18, isha: 17 },
