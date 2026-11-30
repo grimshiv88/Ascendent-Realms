@@ -8,6 +8,7 @@
 // Who closed which Gate comes from the server with the chat's check (set); until the first answer,
 // no Gate can be entered and no break is told of (it may have been closed already).
 import * as THREE from 'three';
+import { now as clockNow } from '../data/clock.mjs';
 import { GlowLight } from './lightpool.js';
 import { riftsAround, riftOpen, marchAt, riftName, openText, breakText, closedText, boughtText, mayEnter, timeLeft, RANK, RIFT_NEAR, RIFT_ENTER } from '../data/rifts.mjs';
 import { heightAt } from '../data/world-layout.mjs';
@@ -130,7 +131,7 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
     owners = bought || {};
     // (your first look: the Gates already open are not news; say only how many there are)
     if (first) {
-      const now = Date.now();
+      const now = clockNow();
       list = riftsAround(now, 3 * 3600 * 1000);
       const open = list.filter((g) => riftOpen(g, cleared, now));
       for (const g of list) {
@@ -150,7 +151,7 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
     checkT -= dt;
     if (checkT > 0 || cleared === null) return;
     checkT = 0.5;
-    const now = Date.now();
+    const now = clockNow();
     list = riftsAround(now, 3 * 3600 * 1000);
     news(now);
     // build the open ones near you, take down the rest
@@ -179,17 +180,17 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
     set, tick,
     known: () => cleared !== null,
     // can this Gate still be entered (and its dungeon still stand)?
-    stillOpen: (id) => riftOpen(list.find((g) => g.id === id) || riftsAround(Date.now(), 0).find((g) => g.id === id), cleared, Date.now()),
+    stillOpen: (id) => riftOpen(list.find((g) => g.id === id) || riftsAround(clockNow(), 0).find((g) => g.id === id), cleared, clockNow()),
     closedBy: (id) => cleared?.[id] || null,
     markClosed(id, by) { if (cleared) cleared[id] = by; },
     // for the map and the guild window: the Gates open now, with the guild that bought each
-    open: (now = Date.now()) => (cleared === null ? [] : riftsAround(now, 0).filter((g) => riftOpen(g, cleared, now)).map((g) => ({ ...g, owner: owners[g.id]?.name || null, ownerId: owners[g.id]?.guild ?? null }))),
+    open: (now = clockNow()) => (cleared === null ? [] : riftsAround(now, 0).filter((g) => riftOpen(g, cleared, now)).map((g) => ({ ...g, owner: owners[g.id]?.name || null, ownerId: owners[g.id]?.guild ?? null }))),
     allowed: (g) => mayEnter(g, owners, guild()),
     // the breaks on the march to their towns (breakmarch.js), and for the map, where each band is now
-    marching: (now = Date.now()) => (cleared === null ? [] : list.filter((g) => !cleared[g.id] && g.breaks <= now && marchAt(g, now))),
-    marchingNow(now = Date.now()) { return this.marching(now).map((g) => ({ ...g, at: marchAt(g, now) })); },
+    marching: (now = clockNow()) => (cleared === null ? [] : list.filter((g) => !cleared[g.id] && g.breaks <= now && marchAt(g, now))),
+    marchingNow(now = clockNow()) { return this.marching(now).map((g) => ({ ...g, at: marchAt(g, now) })); },
     markBought(id, owner) { owners = { ...owners, [id]: owner }; toldOwner.add(id); },
-    debugList: () => list.map((g) => ({ ...g, open: riftOpen(g, cleared, Date.now()), by: cleared?.[g.id] || null, built: built.has(g.id) })),
+    debugList: () => list.map((g) => ({ ...g, open: riftOpen(g, cleared, clockNow()), by: cleared?.[g.id] || null, built: built.has(g.id) })),
     dispose() { for (const id of [...built.keys()]) clear(id); },
   };
 }
