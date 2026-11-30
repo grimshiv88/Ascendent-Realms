@@ -9,10 +9,10 @@ export const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 export const PRAYER_NAMES = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
 export const PRAYER_ARABIC = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
-// Minutes from the Athan to the Iqama. Mohammed: about 10 minutes for most prayers, longer for Fajr
-// (people wake and come to the mosque) and shorter for Maghrib (its time is short).
-export const IQAMA_AFTER = { fajr: 20, dhuhr: 10, asr: 10, maghrib: 5, isha: 10 };
-// Mohammed (2026-11-30): the pause begins 10 minutes AFTER the Athan (never before it) and lasts 20 minutes.
+// Minutes from the Athan to the Iqama. Mohammed (2026-11-30): 20 minutes between the Athan and the Iqama.
+export const IQAMA_AFTER = { fajr: 20, dhuhr: 20, asr: 20, maghrib: 20, isha: 20 };
+// Mohammed (2026-11-30): the pause begins 10 minutes AFTER the Athan (never before it) and lasts 20 minutes,
+// so it runs from 10 minutes before the Iqama to 10 minutes after it.
 export const PAUSE_AFTER_ATHAN_MIN = 10;
 export const PAUSE_LENGTH_MIN = 20;
 export const WARN_MIN = 2; // a heads-up on screen this long before a pause
