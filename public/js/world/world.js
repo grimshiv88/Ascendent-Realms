@@ -16,6 +16,7 @@ import { createWeatherFx } from './weatherfx.js';
 import { createHazards } from './hazards.js';
 import { createWeatherSound } from '../weathersound.js';
 import { HERE, hungerIn, tiringIn, sightIn, makeOrder } from '../data/weather.mjs';
+import { knockSpeed, knockLift } from '../data/knockback.mjs';
 import { buildHomeTown } from './hometown.js';
 import { buildCitySteps, buildVillage, setCityDetail } from './city.js';
 import { finish } from './merge.js';
@@ -1179,6 +1180,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(dmg)) defeated(m);
+      else knockBack(m, breath || (m.kind.ranged ? 'ranged' : null));
     },
   });
 
@@ -1206,6 +1208,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       lastHurt = clock.elapsedTime;
       floatText(`💥 -${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(dmg)) defeated(m);
+      else knockBack(m, 'slam');
     },
     // your share once it falls
     onReward(r, b) {
@@ -1454,6 +1457,53 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (shove.length() > 22) shove.setLength(22);
     autoWalk = false;
     if (up > 0 && !swimming && !riding?.riding && !inside && !depth) { velY = up; airborne = true; fallFrom = pos.y; }
+  }
+  // A creature's blow throws you back, away from it (data/knockback.mjs): further the bigger,
+  // stronger and higher-level it is than you. In the saddle your mount takes most of it; flying or at
+  // a ship's helm it doesn't move you.
+  function knockBack(m, kind) {
+    if (riding?.flying || sailing?.aboard || sitting) return;
+    const c = game.character;
+    let v = knockSpeed({ size: Math.max(m.height || 1, (m.radius || 0.3) * 3), level: m.level, str: (m.nature?.str || 1) * (m.boss ? 1.3 : 1) },
+      { size: bodyH, level: c.level, stats: c.stats }, kind);
+    if (!v) return;
+    if (riding?.riding) v *= 0.4;
+    let dx = pos.x - m.x, dz = pos.z - m.z, d = Math.hypot(dx, dz);
+    if (d < 1e-3) { dx = -Math.sin(heading); dz = -Math.cos(heading); d = 1; } // (right on top of you: straight back)
+    hazardToss((dx / d) * v, (dz / d) * v, knockLift(v));
+  }
+  // One short step of movement (walking, or carried by the wind or a blow), checked against
+  // everything solid. Gives back false when it stopped dead.
+  function stepBy(dx, dz, tops, t, folk) {
+    const px = pos.x, pz = pos.z;
+    pos.x += dx;
+    pos.z += dz;
+    if (folk) pushOffFolk(pos, bodyR);
+    colliders.push(pos, bodyR, tops);
+    if (depth) {
+      // the cave walls: slide along them instead of walking in
+      const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
+      if (!open(pos.x, pos.z)) {
+        if (open(pos.x, pz)) pos.z = pz;
+        else if (open(px, pos.z)) pos.x = px;
+        else { pos.x = px; pos.z = pz; }
+      }
+    } else if (inside) {
+      // never out through the walls, whatever the colliders miss
+      inside.built.clampPos(pos);
+    } else {
+      pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
+      pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
+      // stairs and floors are solid from the side too: slide along them instead of walking or
+      // flying in (never when already inside one, so nothing can trap you)
+      if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
+        if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
+        else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
+        else { pos.x = px; pos.z = pz; }
+      }
+      if (lineCity) crossCityLine(px, pz, t);
+    }
+    return pos.x !== px || pos.z !== pz;
   }
   const nearTorch = (x, z, r) => (game?.character.torches || []).some((q) => Math.hypot(q.x - x, q.z - z) < r);
   let safeHere = false, safeChecked = -1;
@@ -4052,44 +4102,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const tops = aloft ? (x, z) => sample(x, z, tmpS).h : null;
       const go = speedNow * dt, steps = Math.min(MAX_STEPS, Math.ceil(go / STEP)), d = go / steps;
       lineCity = cityLineNear();
-      for (let i = 0; i < steps; i++) {
-        const px = pos.x, pz = pos.z;
-        pos.x += move.x * d;
-        pos.z += move.z * d;
-        if (!aloft && i === steps - 1) pushOffFolk(pos, bodyR);
-        colliders.push(pos, bodyR, tops);
-        if (depth) {
-          // the cave walls: slide along them instead of walking in
-          const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
-          if (!open(pos.x, pos.z)) {
-            if (open(pos.x, pz)) pos.z = pz;
-            else if (open(px, pos.z)) pos.x = px;
-            else { pos.x = px; pos.z = pz; }
-          }
-        } else if (inside) {
-          // never out through the walls, whatever the colliders miss
-          inside.built.clampPos(pos);
-        } else {
-          pos.x = THREE.MathUtils.clamp(pos.x, B.minX + 50, B.maxX - 50);
-          pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
-          // stairs and floors are solid from the side too: slide along them instead of walking or
-          // flying in (never when already inside one, so nothing can trap you)
-          if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
-            if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
-            else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
-            else { pos.x = px; pos.z = pz; }
-          }
-          if (lineCity) crossCityLine(px, pz, t);
-        }
-        if (pos.x === px && pos.z === pz) break; // (stopped dead: the rest of the way is blocked too)
-      }
+      for (let i = 0; i < steps; i++) if (!stepBy(move.x * d, move.z * d, tops, t, !aloft && i === steps - 1)) break; // (stopped dead: the rest of the way is blocked too)
     }
 
-    // carried by the wind or the water (a tornado's pull, a flood's current), or thrown by a blow
-    if ((hz.driftX || hz.driftZ || shove.lengthSq() > 0.04) && outside && !atHelm && !feat) {
-      pos.x = THREE.MathUtils.clamp(pos.x + (hz.driftX + shove.x) * dt, B.minX + 50, B.maxX - 50);
-      pos.z = THREE.MathUtils.clamp(pos.z + (hz.driftZ + shove.z) * dt, B.minZ + 50, B.maxZ - 50);
-      colliders.push(pos, bodyR, null);
+    // carried by the wind or the water (a tornado's pull, a flood's current), or thrown by a blow:
+    // in short steps like walking, so it never carries you through a wall, a cave wall or a city's line
+    const windX = outside ? hz.driftX : 0, windZ = outside ? hz.driftZ : 0;
+    if ((windX || windZ || shove.lengthSq() > 0.04) && !atHelm && !feat) {
+      const gx = (windX + shove.x) * dt, gz = (windZ + shove.z) * dt, n = Math.min(MAX_STEPS, Math.ceil(Math.hypot(gx, gz) / STEP));
+      if (outside) lineCity = cityLineNear();
+      for (let i = 0; i < n; i++) if (!stepBy(gx / n, gz / n, null, t, false)) break;
       shove.multiplyScalar(Math.max(0, 1 - dt * 2.2));
     } else shove.set(0, 0, 0);
     // in a Colosseum fight: kept on the sand (the gates are shut to the fighters)
