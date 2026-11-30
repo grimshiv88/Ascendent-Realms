@@ -402,7 +402,11 @@ export function makeColliderGrid() {
       const c0z = Math.floor((z - r) / cell), c1z = Math.floor((z + r) / cell);
       for (let cx = c0x; cx <= c1x; cx++) {
         for (let cz = c0z; cz <= c1z; cz++) {
-          for (const t of grid.get(key(cx, cz)) || []) if (Math.hypot(t.x - x, t.z - z) <= r + t.r) out.push(t);
+          const arr = grid.get(key(cx, cz));
+          if (!arr) continue;
+          // (plain arithmetic: Math.hypot and an empty list for every empty square made rubbish for
+          // the browser to clear, megabytes a second in a city, and this is asked hundreds of times a frame)
+          for (let i = 0; i < arr.length; i++) { const t = arr[i], dx = t.x - x, dz = t.z - z, far = r + t.r; if (dx * dx + dz * dz <= far * far) out.push(t); }
         }
       }
       return out;
@@ -412,11 +416,15 @@ export function makeColliderGrid() {
       const cx = Math.floor(pos.x / cell), cz = Math.floor(pos.z / cell);
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
-          for (const t of grid.get(key(cx + dx, cz + dz)) || []) {
+          const arr = grid.get(key(cx + dx, cz + dz));
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const t = arr[i];
             if (t.camOnly) continue; // (an awning or roof you walk under: it only stops the camera)
             const ox = pos.x - t.x, oz = pos.z - t.z;
-            const d = Math.hypot(ox, oz);
             const min = t.r + radius;
+            if (ox * ox + oz * oz >= min * min) continue; // (not touching: the usual case)
+            const d = Math.sqrt(ox * ox + oz * oz);
             // something built on an upper storey only stops you on that storey (you walk under or over it)
             if (t.y !== undefined && pos.y !== undefined && (pos.y >= t.y + (t.height || 8) - 0.4 || pos.y + 1.7 < t.y - (t.sink || 0))) continue;
             if (groundOf && t.y === undefined && pos.y >= groundOf(t.x, t.z) + (t.height || 8) - 0.4) continue;

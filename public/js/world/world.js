@@ -56,7 +56,7 @@ import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETUR
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorPlan, floorCoins, floorLevel as towerLevel, isBossFloor, FAKE_CHEST, chestCoins } from '../data/ascent.mjs';
-import { BREAKABLE, breakNeeds } from './scenery.js';
+import { BREAKABLE, breakNeeds, treeShadowPass } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
 import { createCombatFeel } from './combatfeel.js';
@@ -64,7 +64,7 @@ import { createSeaCities } from './seacity.js';
 import { allSeaCities, CITY_NEAR } from '../data/seacities.mjs';
 import { createOthers } from './others.js';
 import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R } from '../data/arena.mjs';
-import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
+import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
@@ -145,6 +145,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // (while the sun's shadows are drawn, the trees and the people close by wear their lighter
+  // builds: see scenery.js and characters/crowd.js)
+  const drawShadows = renderer.shadowMap.render;
+  renderer.shadowMap.render = (lights, sc, cam) => {
+    treeShadowPass(true); crowdShadowPass(true);
+    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { treeShadowPass(false); crowdShadowPass(false); }
+  };
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -201,7 +208,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     quality = q;
     smooth.reset();
     renderer.setPixelRatio(sharpness());
-    setCrowdFar(q.crowdFar);
+    setCrowdFar(q.crowdFar, q.crowdMax);
     setCityDetail(q.detailFar, q.cityFar);
     sun.castShadow = q.shadows;
     glowLights.setSize(q.lights);
@@ -556,7 +563,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let touched = null; // the townsperson you last walked into (they talk once, until you step away)
   // townsfolk close enough to talk to
   function npcNear(x, z, r = 2.4) {
-    for (const s of builtCities()) for (const n of s.built.npcs) if (!n.away && Math.hypot(n.x - x, n.z - z) < r) return n;
+    for (const s of builtCities()) for (const n of s.built.npcs) if (!n.away && Math.abs(n.x - x) < r && Math.abs(n.z - z) < r && (n.x - x) ** 2 + (n.z - z) ** 2 < r * r) return n;
     return null;
   }
   // Something solid (a wall, a column, a post) in the way of a body of radius r at (x, z)
@@ -567,7 +574,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const e of colliders.near(x, z, r)) {
       if (e.r <= 0 || e.step || e.camOnly || e.kind === 'chest') continue;
       if (e.y !== undefined && (y === undefined || y >= e.y + (e.height || 8) - 0.4 || y + 1.2 < e.y - (e.sink || 0))) continue;
-      if (Math.hypot(e.x - x, e.z - z) < e.r + r) return e;
+      const dx = e.x - x, dz = e.z - z, min = e.r + r;
+      if (dx * dx + dz * dz < min * min) return e;
     }
     return null;
   }

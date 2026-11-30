@@ -25,6 +25,7 @@ import { plazaGardens, castleGardens, hillCircle, guildTerrace, avenueTrees, dum
 
 export { PLAZA_R, INNER_R };
 // the look of the city's own buildings: [wall, roof, awning or banner colour]
+const GATHER_MAX = 40; // how many townsfolk come to the plaza for a Ceremony or the news of an attack
 const SHOP_LOOK = {
   guild: ['#cdbf9e', '#5a2a24', '#7a1a1a'], city_potions: ['#d8cdb0', '#3a6a3a', '#3a7a4a'], city_tailor: ['#e0d4c0', '#7a3a5a', '#7a3a6a'],
   city_food: ['#e2d2a8', '#8a5a2a', '#c8782a'], tavern: ['#c8b48e', '#6a3a1e', '#8a4a1e'], city_smith: ['#9a8e7e', '#3a3632', '#4a4a4a'],
@@ -693,13 +694,20 @@ export function* buildCitySteps(place, opts = {}) {
   // A Ceremony at the shrine: the townsfolk come to the plaza and stand in a ring round the shrine
   // to watch the child's card be revealed, then go home. Those far off come in from the plaza's edge
   // (and go back that way), so nobody walks through the houses.
-  let gathering = false;
+  // Only the GATHER_MAX who live nearest the plaza come (and your own parents, always): a city has
+  // some 500 townsfolk, and all of them packed into one ring was over twenty million triangles in
+  // view at once, which is what made the plaza crawl whenever there was news of an attack.
+  let gathering = false, comers = null;
   const EDGE = PLAZA_R - 6;
   const gather = (on) => {
     if (on === gathering) return;
     gathering = on;
-    walkers.forEach((w, i) => {
-      if (w.npc.kind === 'teacher' || w.npc.kind === 'stall' || w.npc.kind === 'mentor') return;
+    if (!comers) {
+      const may = walkers.filter((w) => w.npc.kind !== 'teacher' && w.npc.kind !== 'stall' && w.npc.kind !== 'mentor');
+      may.sort((p, q) => (q.npc.mine ? 1 : 0) - (p.npc.mine ? 1 : 0) || Math.hypot(p.hx, p.hz) - Math.hypot(q.hx, q.hz));
+      comers = may.slice(0, GATHER_MAX);
+    }
+    comers.forEach((w, i) => {
       const a = (i * 2.399963) % (Math.PI * 2), r = 9.5 + (i % 3) * 1.3;
       if (on) {
         w.slot = { x: Math.cos(a) * r, z: Math.sin(a) * r };
