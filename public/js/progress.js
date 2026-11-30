@@ -29,6 +29,7 @@ import { PACT_PCT, DARK_MATK_PCT, DARK_SPELL_EVERY, BOOK_ID, bookStops, spellStr
 import { GUILD_HALL_LEVEL, CARD_FEE, assess, mayTake } from './data/guildcard.mjs';
 import { fillBoard, progressOf, questsToday, QUESTS_PER_DAY, BOARDS } from './quests.js';
 import { rankProofs, TRIAL_LEVEL, UNIQUE_RANKS } from './data/unique.mjs';
+import { beastPower } from './data/beastpower.mjs';
 import { gameTime, DAY_MS } from './data/clock.mjs';
 import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTitle } from './data/titles.mjs';
 
@@ -1383,6 +1384,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...c.mastered, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : []), ...(HIDDEN_CLASSES[c.cls] ? [HIDDEN_CLASSES[c.cls].skill] : [])])]; },
     // the Mythic weapon in your hand's own skill, if you hold one
     mythic() { const w = gearIn('weapon'); return w ? mythicSkill(w, w.plus) : null; },
+    // a monster race's own power, only while in monster form (data/beastpower.mjs)
+    beast() { return beastPower(c); },
     // set a Skill Stone (by its item id) into a piece of gear (by uid), or take one out again
     setStone(uidKey, stoneId) {
       const e = entry(uidKey), st = ITEMS[stoneId];
@@ -1415,9 +1418,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     storeSkill(id) { c.skillBar = c.skillBar.filter((b) => b.id !== id); changed('skills'); },
-    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill, then the ready skills)
+    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill,
+    // a monster's own power in monster form, then the ready skills)
     barEntries() {
-      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...c.skillBar.map((b) => b.id)];
+      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...(this.beast() ? ['beast'] : []), ...c.skillBar.map((b) => b.id)];
       const at = (id) => { const i = c.barLook.order.indexOf(id); return i < 0 ? 1e3 + ids.indexOf(id) : i; };
       return ids.sort((a, b) => at(a) - at(b)).map((id) => ({ id, hidden: c.barLook.hide.includes(id) }));
     },

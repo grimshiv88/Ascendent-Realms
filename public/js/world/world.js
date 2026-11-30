@@ -3040,8 +3040,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     faceLock();
     const reachNear = bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8);
     const look = { p: pos.clone(), h: bodyH, heading };
-    // a Unique Skill hits with whichever is stronger, ATK or MATK, and carries its element's effect
-    // (a freeze slows every foe it hits; a devouring blow heals you)
+    // a Unique Skill (and a monster-form power, data/beastpower.mjs) hits with whichever is stronger,
+    // ATK or MATK, and carries its element's effect (a freeze slows every foe it hits; a devouring blow heals you)
     const skHow = howOf({ skill: sk, weapon: game.weapon() });
     let hitFoe = (m, mult, magic) => damageMonster(m, mult, magic, skHow);
     if (!sk.unique && (sk.effect || sk.hold || sk.stun || sk.drain)) {
@@ -3064,6 +3064,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (sk.drain) game.heal(Math.max(1, Math.round(dmg * sk.drain)));
         if (m.dead || m.hp <= 0) return;
         if (sk.hold) m.slow = Math.max(m.slow || 0, sk.hold);
+        if (sk.stun) pinFoe(m, sk.stun);
         if (sk.effect) applyEffect(m, sk.effect, Math.max(1, hp - m.hp), 1 + sk.tier * 0.3);
       };
     }
