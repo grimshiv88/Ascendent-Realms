@@ -580,7 +580,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const o of part.meshes) { const u = o.userData.up; if (u) { o.rotation.x = u.rx; o.rotation.z = u.rz; o.position.y = u.y; } }
     }, PART_MENDS);
   }
-  // People are solid too: you can't walk through townsfolk, your helper, your bodyguard or a monster
+  // People are solid too: you can't walk through townsfolk, your helper, your bodyguard, a monster or a soldier
   function pushOffFolk(p, r) {
     const off = (x, z, rr) => {
       const ox = p.x - x, oz = p.z - z, d = Math.hypot(ox, oz), min = r + rr;
@@ -593,6 +593,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (helper && helper.body.visible !== false) off(helper.x, helper.z, 0.32);
     if (guard && !inside && !depth) off(guard.x, guard.z, 0.34);
     for (const m of creatures?.list || []) if (!m.dead && m.hp > 0 && Math.abs(m.x - p.x) < 6 && Math.abs(m.z - p.z) < 6) off(m.x, m.z, m.radius * 0.8);
+    // a town's soldiers out against a Gate's break, and a caravan's guards (breakmarch.js, caravans.js)
+    if (!inside && !depth) { breakMarch?.solid(p, off); caravans?.solid(p, off); }
     // other players close by: you bump into them instead of walking through
     for (const b of others?.near(p.x, p.z, 2) || []) if (Math.abs(b.y - pos.y) < 1.6) off(b.x, b.z, 0.34);
   }
@@ -5361,7 +5363,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     riftBought: (id, owner) => rifts.markBought(id, owner),
     riftClosed,
     openRifts: () => rifts.open(),
-    marchingRifts: () => rifts.marchingNow(),
+    marchingRifts: () => rifts.marchingNow().filter((g) => !breakMarch.broken(g)), // (a march you have beaten is off the map)
     debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
