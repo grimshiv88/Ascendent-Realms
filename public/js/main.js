@@ -327,12 +327,21 @@ function startGame(character) {
       dens: () => character.villages?.list || [],
       get all() { return !!ui.adminPowers?.on('reveal'); },
       // name a land you found and claim it, or sell its chart to the Guild
+      me: () => character.name,
+      reload: () => loadCharts(),
       async chart(isle, how, name) {
+        if (how === 'name') { // (a name of your own, kept with your save until you chart it)
+          const n = game.nameIsle(isle, name);
+          if (n.error) throw new Error(n.error);
+          await game.saveNow();
+          return `Saved. You call it ${n.name} on your map. Chart it to put that name on everyone's map.`;
+        }
         await game.saveNow(); // (the server must know you found it)
         const r = await api.chartLand(isle, how, name);
         takeCharts(r.charts);
         game.setCoins(r.coins);
         const w = wildLand(isle), called = r.charts[isle].name;
+        if (how === 'rename') return `Renamed. It is ${called} on every map now.`;
         return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
           : w.kind === 'island' ? `${called} is yours, part of the nation you rule (found one in the Party, Guild and Nation window if you have none yet). Land on it is free for you: stand on it, open the land grid and take what you need.`
           : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
