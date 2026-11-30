@@ -119,6 +119,8 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
 const SWIM = 0.45;  // share of walking speed while swimming
+const SWIM_BOB = 0.35; // how far above the floating height holding Jump lifts a swimmer
+const WADE_JUMP = 0.5; // how much lower a jump is from water up to the chest
 const TURN = 9;     // how quickly you turn to face where you're going
 const STEER = 1.2;  // radians a second you curve while walking forward and pressing left or right
 const STEER_RUN = 0.9;
@@ -4033,7 +4035,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // you up. You hold your breath for BREATH seconds; after that the sea takes your health. Near an
   // underwater city's Pearl Lantern the water is full of air and you breathe freely.
   const BREATH = 60, DIVE_SPEED = 4, DEEP_BLUE = new THREE.Color('#0f4a66');
-  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0;
+  let dive = 0, breath = BREATH, drownT = 0, diveTold = false, riseFor = 0, bob = 0;
   const breathBar = document.createElement('div');
   breathBar.id = 'breath';
   breathBar.setAttribute('aria-hidden', 'true');
@@ -4388,7 +4390,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!dead && !riding?.riding) dive += ((flyDownHeld() || flyDown ? 1 : 0) - (held('jump') || riseFor > 0 ? 1 : 0)) * DIVE_SPEED * dt;
       dive = Math.max(0, Math.min(dive, floatAt - ground - 0.4)); // (no deeper than the sea bed)
       ground = floatAt - dive;
-    } else dive = 0;
+      // at the top, holding Jump bobs you up out of the water, chest high, as you kick (and climbs a bank)
+      const bobTo = dive === 0 && !dead && !riding?.riding && (held('jump') || riseFor > 0) ? SWIM_BOB + Math.sin(t * 9) * 0.08 : 0;
+      bob += (bobTo - bob) * Math.min(1, dt * 6);
+      ground += bob;
+    } else { dive = 0; bob = 0; }
     // holding your breath
     const under = dive > 1 && !dead;
     if (under && !seaCities.airAt(pos.x, pos.z) && !(game?.boostPct('breath') > 0)) {
@@ -4444,7 +4450,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
     else if ((jumpPress || jumpQueued) && !airborne && !atHelm && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
-    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) { velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9)); airborne = true; fallFrom = pos.y; }
+    else if ((held('jump') || jumpQueued) && !airborne && !swimming && !atHelm && !dead && !hz.stuck) {
+      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9));
+      // standing in water you can still jump, only lower the deeper it is (half as high when it is nearly deep enough to swim)
+      if (water > ground + 0.15) velY *= 1 - WADE_JUMP * Math.min(1, (water - ground) / (bodyH * 0.7));
+      airborne = true; fallFrom = pos.y;
+    }
     jumpQueued = false; jumpPress = false;
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
