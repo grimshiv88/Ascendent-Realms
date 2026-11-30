@@ -28,7 +28,8 @@ export const townNear = (p) => (p.city ? CITY_R + TOWN_NEAR : TOWN_NEAR);
 export const DEN_RADIUS = 50;    // the ring a hidden den lies somewhere inside (metres)
 export const GRANT_PLOTS = 100;  // free plots for the founder of a mini-continent: enough to found a nation
 export const ISLE_NAME = 24;     // the longest name a land can be given
-export const MAX_NATION_ISLES = 1; // island nations one character may hold
+// One royal family, one nation: every island an Emperor claims joins the nation they already rule
+// (an island's owner is its Emperor, and all their lands are one nation by that name).
 
 // What the Guild pays for the chart of an uncharted land: more for a bigger one
 export const chartReward = (w) => (w.kind === 'continent' ? 6000 : Math.round((300 + w.r * w.r * 20) / 50) * 50);
@@ -110,7 +111,6 @@ export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
   const chart = { name: n.name, by: c.name, owner: null, founder: null, grant: 0, at: now };
   if (how === 'claim') {
     if (w.kind === 'island') {
-      if (Object.values(charts).filter((q) => q.owner === c.name).length >= MAX_NATION_ISLES) return { error: 'You already rule an island nation. Sell this chart to the Guild, or keep it secret.' };
       chart.owner = c.name;
     } else { chart.founder = c.name; chart.grant = GRANT_PLOTS; }
   }

@@ -63,3 +63,13 @@ test('land for rent: rented by the week, paid to the Emperor, and given back whe
   assert.deepEqual(L.endedLeases(z, now + 1).length, 0);
   assert.deepEqual(L.endedLeases(z, now + 3 * L.RENT_WEEK).map((e) => e.renter), ['Bo', 'Bo']);
 });
+
+test('a second island joins the nation its Emperor already rules', () => {
+  const D = require('../public/js/data/discovery.mjs');
+  const charts = {};
+  const c = { name: 'Ada', found: { isles: { i1: 1, i2: 1 } } };
+  assert.ok(D.chartLand(charts, c, { isle: 'i1', how: 'claim', name: 'Greenhold' }).ok);
+  assert.ok(D.chartLand(charts, c, { isle: 'i2', how: 'claim', name: 'Ashpeak' }).ok);
+  assert.equal(charts.i1.owner, 'Ada');
+  assert.equal(charts.i2.owner, 'Ada');
+});

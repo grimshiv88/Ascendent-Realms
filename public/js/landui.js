@@ -20,7 +20,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '
 // marked it) or `offer` (another nation's Emperor sells or rents it out: { mode, price, by }).
 // `lease`: the plot is one you rent ({ by, until, price }). `weeks`, `zoneMode`: what is picked.
 const ZONE_WORDS = { closed: 'not for sale', sale: 'for sale', rent: 'for rent' };
-export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [], lease = null, weeks = 1, zoneMode = 'sale' } = {}) {
+export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [], toward = null, lease = null, weeks = 1, zoneMode = 'sale' } = {}) {
   const c = game.character;
   const owned = plot.owned;
   const mine = owned?.mine;
@@ -98,6 +98,7 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <button type="button" class="sys-close" data-close aria-label="Close">×</button>
       <div class="sys-title"><span class="sys-bang">!</span><h2>Land</h2></div>
       <p class="sys-top">Plot ${plot.ix}, ${plot.iz} <span>·</span> ${PLOT} × ${PLOT} m</p>
+      ${toward ? `<p class="sys-hint">Toward a nation of your own: <b>${toward.have} of ${toward.need}</b> plots joined up${toward.have ? '' : ' (or claim an uncharted island you find at sea)'}. <span class="nation-meter"><i style="width:${Math.min(100, (toward.have / toward.need) * 100)}%"></i></span></p>` : ''}
       <p class="sys-msg${/need|not|already|can't|cannot|only|too/i.test(message) ? ' bad' : ''}" role="status">${esc(message)}</p>
       ${body}
     </div>`;

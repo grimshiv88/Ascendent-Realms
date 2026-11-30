@@ -94,7 +94,7 @@ import { renderPets } from './petsui.js';
 import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
-import { piecesCost } from './data/building.mjs';
+import { piecesCost, isRuler, largestTerritory, COUNTRY_PLOTS } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { PASS_NAME } from './data/citypass.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
@@ -1055,7 +1055,7 @@ function startGame(character) {
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
-    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), total: basketTotal(), lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale',
+    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), total: basketTotal(), toward: isRuler(ui.myPlots || []) ? null : { have: largestTerritory(ui.myPlots || []), need: COUNTRY_PLOTS }, lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale',
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = HELP_HTML;
     if (name !== 'bag') preview.unmount();

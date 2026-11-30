@@ -1940,3 +1940,8 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .ascent-board li { display: flex; gap: 8px; padding: 3px 6px; border-bottom: 1px solid rgba(159, 212, 255, 0.15); }
 .ascent-board li b { flex: 1; }
 .ascent-board li.me { color: #ffe0a0; }
+/* how far a player is toward founding a nation (Party, Guild and Nation window) */
+.nation-needs { margin: 4px 0 8px 18px; padding: 0; }
+.nation-needs li { margin-bottom: 6px; }
+.nation-meter { display: block; height: 8px; margin-top: 4px; max-width: 320px; background: rgba(255, 255, 255, 0.12); border-radius: 4px; overflow: hidden; }
+.nation-meter i { display: block; height: 100%; background: linear-gradient(90deg, #c9a13b, #ffd76a); }
