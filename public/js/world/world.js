@@ -71,7 +71,9 @@ import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
-import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
+import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from '../data/elements.mjs';
+import { BREATH_FX } from '../data/ailments.mjs';
+import { createAilments } from './ailmentfx.js';
 import { fightingGround } from '../data/pvp.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
@@ -1188,6 +1190,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
   const skillFx = createSkillFx(scene);
+  // frozen, burning, shocked...: what an element does to a monster it hits, and how it looks (ailmentfx.js)
+  const ailments = createAilments(scene, camera, {
+    onHurt(m, id, dps) {
+      floatText(`${EFFECTS[id]?.icon || ''} ${dps}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), id === 'poison' ? 'exp' : 'hurt');
+      finishHit(m, creatures.hit(m, dps, howOf({ dot: id })), { unarmed: false });
+    },
+    onWords: (m, text) => floatText(text, new THREE.Vector3(m.x, m.y + m.height + 0.6, m.z), 'crit'),
+  });
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
@@ -1270,6 +1280,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (riding?.flying && !breath && !m.kind.beast && !m.kind.ranged && pos.y > m.y + m.height + 0.6) return;
       // rolled out of the way
       if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
+      // dazzled by Light: half its blows miss (data/ailments.mjs)
+      if (m.miss > 0 && Math.random() < m.miss) { floatText('Missed!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       fight.shake(breath ? 0.45 : 0.3);
       fight.fought(clock.elapsedTime);
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
@@ -2682,7 +2694,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const BREATH_HOW = { fire: 'fire', frost: 'frost', storm: 'shock' };
   let petCalm = 0, petSweep = 0, petRoar = 0, petDown = null; // (petDown: { item, name, t } while a fallen pet can still be revived)
   const petTop = (c) => new THREE.Vector3(c.x, c.y + (c.beast ? c.len * 0.25 : 1.8), c.z);
-  function dragonHit(foe, c, mult = 1) {
+  // `fxPower`: how strongly its breath's element takes hold (the rider's steady breath lands in many small bites)
+  function dragonHit(foe, c, mult = 1, fxPower = mult) {
     const st = petStats(c.item, c.pet);
     let dmg = (st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3) * gapShrink(c.pet.level, foe.level);
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
@@ -2691,6 +2704,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
     finishHit(foe, creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt'));
+    // frost slows and then freezes, fire burns, a storm shocks (data/ailments.mjs)
+    if (BREATH_FX[c.breath]) applyEffect(foe, BREATH_FX[c.breath], dmg, fxPower, c.pet.level);
   }
   const alive = (m) => m && !m.dead && m.hp > 0 && creatures.list.includes(m);
   const foesNear = (c, r, not) => creatures.list.filter((o) => o !== not && alive(o) && !o.farm && (!o.kind.animal || o.kind.aggressive) && Math.hypot(o.x - c.x, o.z - c.z) - o.radius < r);
@@ -3018,7 +3033,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const off = Math.hypot(from.x + (aimTo.x - from.x) * k - m.x, from.y + (aimTo.y - from.y) * k - cy, from.z + (aimTo.z - from.z) * k - m.z);
         if (off < m.radius + m.height * 0.4 + 1.2 + k * 2) hits.push(m);
       }
-      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22);
+      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22, 0.6);
       // fire sets what it reaches alight (frost and lightning don't)
       lightT -= 0.3;
       if (lightT <= 0 && aim.ground && (c.breath === 'fire' || c.breath === 'cosmic') && Math.hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) < breathReach(c)) {
@@ -3278,33 +3293,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const c = game.character;
     return (night ? perk.night || 1 : 1) * (m.level > c.level ? perk.above || 1 : 1) * (c.hp < maxHp * (perk.brinkAt || 0) ? perk.brink || 1 : 1);
   }
-  // Poison, burn and bleed hurt each second; frost slows; drain heals you
   // pin a foe in place: it can't move or strike for a while (bosses shake it off in half the time)
   function pinFoe(m, secs) {
     m.stun = Math.max(m.stun || 0, m.boss || m.chief ? secs / 2 : secs);
   }
-  function applyEffect(m, id, dmg, power) {
+  // A blow's effect: drain heals you; the rest (burn, poison, frost, shock...) ails the foe, as
+  // strongly as the level gap allows (data/ailments.mjs). `level`: the attacker's (yours, or your dragon's)
+  function applyEffect(m, id, dmg, power, level = game.character.level) {
     const fx = EFFECTS[id];
+    if (!fx || m.dead || m.hp <= 0) return;
     if (fx.heal) { game.heal(Math.max(1, Math.round(dmg * fx.heal * power))); return; }
-    if (fx.slow) { m.slow = fx.secs * power; return; }
-    m.dots ||= {};
-    m.dots[id] = { dps: Math.max(1, Math.round(dmg * fx.dot * power)), left: fx.secs, tick: 1 };
+    ailments.apply(m, id, { dmg, power, level });
   }
-  function tickEffects(dt) {
-    for (const m of creatures.list) {
-      if (m.dead || !m.dots) continue;
-      for (const [id, d] of Object.entries(m.dots)) {
-        d.tick -= dt; d.left -= dt;
-        if (d.tick <= 0) {
-          d.tick += 1;
-          floatText(`${d.dps}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), id === 'poison' ? 'exp' : 'hurt');
-          finishHit(m, creatures.hit(m, d.dps, howOf({ dot: id })), { unarmed: false });
-          if (m.dead || m.hp <= 0) break;
-        }
-        if (d.left <= 0) delete m.dots[id];
-      }
-    }
-  }
+  // a skill's or spell's own effect, or else its element's (a Fire skill can burn, a Lightning one shock...)
+  const effectOf = (own, el) => own || (ELEMENT_FX[el] ? { id: ELEMENT_FX[el], chance: ELEMENT_CHANCE } : null);
   // `blow`: set when the blow was your own ({ unarmed }), so a kill can count for your deeds
   function finishHit(m, reward, blow = null) {
     if (m.caravanFoe && !m.caravanHelped) { m.caravanHelped = true; caravans.helped(m); } // (you are defending a caravan)
@@ -3435,7 +3437,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // ATK or MATK, and carries its element's effect (a freeze slows every foe it hits; a devouring blow heals you)
     const skHow = howOf({ skill: sk, weapon: game.weapon() });
     let hitFoe = (m, mult, magic) => damageMonster(m, mult, magic, skHow);
-    if (!sk.unique && (sk.effect || sk.hold || sk.stun || sk.drain)) {
+    const skFx = sk.unique ? null : effectOf(sk.effect, sk.el);
+    if (!sk.unique && (skFx || sk.hold || sk.stun || sk.drain)) {
       // the wider book of skills (data/skills.mjs): burns and poisons, slows, pins, and life drain
       hitFoe = (m, mult, magic) => {
         const hp = m.hp;
@@ -3444,7 +3447,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (m.dead || m.hp <= 0) return;
         if (sk.hold) m.slow = Math.max(m.slow || 0, sk.hold);
         if (sk.stun) pinFoe(m, sk.stun);
-        if (sk.effect && Math.random() < sk.effect.chance) applyEffect(m, sk.effect.id, Math.max(1, hp - m.hp), 1);
+        if (skFx && Math.random() < skFx.chance) applyEffect(m, skFx.id, Math.max(1, hp - m.hp), 1);
       };
     }
     if (sk.unique) {
@@ -3562,10 +3565,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         foes = foesAt(pos.x, pos.z, heading, SPELL_REACH, 0.25).slice(0, 3);
         to = foes.length ? at(foes[foes.length - 1]) : ahead(SPELL_REACH);
       }
+      const spFx = effectOf(sp.effect, sp.element);
       for (const m of foes) {
         const hp = m.hp;
         damageMonster(m, spellPower(sp, c) * elementPower(c, sp.element), true, howOf({ spell: sp }));
-        if (sp.effect && !m.dead && m.hp > 0 && Math.random() < sp.effect.chance) applyEffect(m, sp.effect.id, Math.max(1, hp - m.hp), 1);
+        if (spFx && Math.random() < spFx.chance) applyEffect(m, spFx.id, Math.max(1, hp - m.hp), 1);
         if (sp.stun && !m.dead && m.hp > 0) pinFoe(m, sp.stun);
       }
       // the Dark Side's spells come out black with shadow (the Dark element's look)
@@ -4893,7 +4897,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
     caravans.tick(dt, t);
-    tickEffects(dt);
+    ailments.update(dt, t, alive);
     tickArrows(dt);
     skillFx.update(dt);
     rifts.tick(dt);

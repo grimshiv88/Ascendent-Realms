@@ -29,7 +29,9 @@ function sizeFor(cw, ch, d, h) {
 
 const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-// `tags`: [{ sprite, foot: y of the monster's feet, far: metres it can be seen from }]; `w`, `h`: the canvas size in CSS pixels
+// `tags`: [{ sprite, icons, foot: y of the monster's feet, far: metres it can be seen from }]; `w`, `h`: the canvas size in CSS pixels
+// `icons`: a small sprite of what ails it (frozen, burning...: world/ailmentfx.js), shown just above
+// the tag and moved with it; it is drawn only for this frame (hidden again by `restore`)
 export function place(camera, w, h, tags) {
   restore();
   if (!w || !h) return;
@@ -50,9 +52,11 @@ export function place(camera, w, h, tags) {
     const fy = v.y;
     if (hx < -1.15 || hx > 1.15 || Math.max(hy, fy) < -1 || Math.min(hy, fy) > 1.05) { hide(s); continue; }
     const img = s.material.map?.image;
-    const [pw, ph] = sizeFor(img?.width || 256, img?.height || 64, d, h);
+    const [pw, tagH] = sizeFor(img?.width || 256, img?.height || 64, d, h);
+    const ic = t.icons?.parent ? t.icons : null, im = ic?.material.map?.image;
+    const [iw, ih] = ic ? sizeFor(im?.width || 160, im?.height || 40, d, h) : [0, 0];
     const cx = (hx + 1) / 2 * w, headY = (1 - hy) / 2 * h;
-    list.push({ s, d, hz, pw, ph, cx, y1: headY - GAP });
+    list.push({ s, d, hz, pw, ph: tagH + ih, tagH, ic, iw, ih, cx, y1: headY - GAP });
   }
   // the nearest first: it keeps its place, farther tags move up out of its way
   list.sort((a, b) => a.d - b.d);
@@ -82,15 +86,19 @@ export function place(camera, w, h, tags) {
     boxes.push(box);
     // back into the world, at the head's depth (drawn over everything, so another monster's
     // body never covers it; tags farther than `far` are hidden instead)
-    const nx = ((box.x0 + box.x1) / 2) / w * 2 - 1;
-    const ny = 1 - ((box.y0 + box.y1) / 2) / h * 2;
-    const s = it.s;
-    placed.push([s, s.position.x, s.position.y, s.position.z, true]);
-    v.set(nx, ny, it.hz).unproject(camera);
+    const mid = (box.x0 + box.x1) / 2;
+    put(it.s, mid, box.y1 - it.tagH / 2, it.pw, it.tagH, it.hz, true);
+    if (it.ic) { put(it.ic, mid, box.y0 + it.ih / 2, it.iw, it.ih, it.hz, false); it.ic.visible = true; }
+  }
+
+  // back into the world at (x, y) on the screen, `pw` x `ph` pixels; `shown`: whether it is seen after the frame
+  function put(s, x, y, pw, ph, hz, shown) {
+    placed.push([s, s.position.x, s.position.y, s.position.z, shown]);
+    v.set(x / w * 2 - 1, 1 - y / h * 2, hz).unproject(camera);
     s.position.copy(v);
     if (s.material.sizeAttenuation) { s.material.sizeAttenuation = false; s.material.needsUpdate = true; }
     // (a sprite that ignores distance: scale 1 is the full height of the view at this field of view)
-    s.scale.set(2 * it.pw * tanHalf / h, 2 * it.ph * tanHalf / h, 1);
+    s.scale.set(2 * pw * tanHalf / h, 2 * ph * tanHalf / h, 1);
   }
 }
 
