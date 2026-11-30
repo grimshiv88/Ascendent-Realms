@@ -38,6 +38,7 @@ function dayTimes(day, lat, lon, method, asr) {
   if (kept.has(key)) return kept.get(key);
   const own = P.athanTimes(day, lat, lon, method, asr);
   const job = (async () => {
+    if (P.METHODS[method].adjust) return { times: own, live: true, keep: true }; // (matched to the official timetable)
     if (Date.now() < restUntil) return { times: own, live: false, keep: false };
     try {
       const live = await askService(day, lat, lon, method, asr);
