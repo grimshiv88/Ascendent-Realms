@@ -18,6 +18,7 @@ import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
+import { where, xz } from './coords.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -279,6 +280,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
           <button type="button" data-zoom="me" aria-label="Follow me">◎</button>
           <button type="button" data-zoom="0" aria-label="Show the whole map">⤢</button>
         </div>
+        <div class="map-coords" aria-live="off"><b></b><span></span><i></i></div>
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
           ${pins ? '<button type="button" data-map-tool="mark" aria-pressed="false" title="Tap this, then tap the map to mark a place">📍 Mark a place</button>' : ''}
@@ -287,6 +289,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
+      ${warp && !pick && !travel ? '<form class="map-goto"><label>Go to <input name="to" placeholder="X 1200 · Z −340" autocomplete="off" aria-label="Coordinates to teleport to"></label><button type="submit" class="gold-button">Go</button></form>' : ''}
       <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. A small purple dot is a town you have not been to yet: its name is written once you get there. From far away only the lands are named; zoom in for the great cities, then every city, then the towns. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length || myHomeSpots().length ? `<b>Gold is yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'} and ${myHomeSpots().length} house${myHomeSpots().length === 1 ? '' : 's'}.` : 'Land, caves and houses you buy show here in gold.'}</p>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
@@ -692,6 +695,9 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     ctx.fillText(distText(metres), 32, H - 38);
     ctx.restore();
 
+    // where you are (and the spot under the pointer), as text: 4 times a second is plenty
+    if (p && t - coordsAt > 250) { coordsAt = t; const w = where(p); cYou.textContent = `You: ${w.line}`; cMore.textContent = w.more; }
+
     // stop once the window is closed
     if (cv.isConnected && cv.offsetParent) requestAnimationFrame(frame);
     else saveView();
@@ -706,6 +712,21 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     view.cy = my - (py - H / 2) / view.zoom;
     saveView();
   };
+  // an admin's Teleport power: type or paste coordinates ("X 1200 · Z −340", or just two numbers)
+  el.querySelector('.map-goto')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = e.target.to.value.replace(/[−–]/g, '-');
+    const nums = v.match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
+    const x = Number(v.match(/x\s*(-?[\d.]+)/i)?.[1] ?? nums[0]), z = Number(v.match(/z\s*(-?[\d.]+)/i)?.[1] ?? nums[nums.length - 1]);
+    if (nums.length < 2 || !isFinite(x) || !isFinite(z)) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
+    e.target.to.setCustomValidity('');
+    warp(x, z);
+  });
+  // the coordinates readout in the corner: you, and the spot under the mouse
+  const [cYou, cMore, cHover] = el.querySelector('.map-coords').children;
+  let coordsAt = 0;
+  cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') cHover.textContent = `Pointer: ${xz(worldAt(...pointer(e)))}`; });
+  cv.addEventListener('pointerleave', () => { cHover.textContent = ''; });
   const pointer = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, ...pointer(e)); }, { passive: false });
   const touches = new Map();
