@@ -57,7 +57,7 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
+import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext } from '../data/game-data.mjs';
@@ -626,7 +626,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function discover() {
     const s = sample(pos.x, pos.z, tmpS);
     if (!game) return s;
-    if (s.isle) { if (s.coast > -SIGHT && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
+    if (s.isle) { if (s.coast > -SIGHT && !wildLand(s.isle).known && game.findIsle(s.isle)) onEvent?.('found-isle', s.isle); }
     else if (s.region && s.coast > 0 && game.findLand(s.region)) say(`You have reached ${regionName(s.region)}. It is on your map now.`, 'note');
     // a town's name goes on your map when you get there
     towns ||= placesWithPositions().filter((p) => !p.cave).map((p) => ({ id: p.id, x: p.x, z: p.z, name: p.name, near: townNear(p) }));

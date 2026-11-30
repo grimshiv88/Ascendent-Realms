@@ -293,11 +293,11 @@ function startGame(character) {
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
     rifts: () => world?.openRifts?.() || [], // (the Gates open now: data/rifts.mjs)
     marching: () => world?.marchingRifts?.() || [], // (dungeon breaks on the march to their towns)
-    // what your map shows (data/discovery.mjs); an admin with the Teleport power sees it all
+    // what your map shows (data/discovery.mjs); an admin with See hidden places on sees it all
     know: {
       found: () => character.found, charts: () => ui.charts, beaten: (id) => !!character.caves?.[id],
       dens: () => character.villages?.list || [],
-      get all() { return !!ui.adminPowers?.on('teleport'); },
+      get all() { return !!ui.adminPowers?.on('reveal'); },
       // name a land you found and claim it, or sell its chart to the Guild
       async chart(isle, how, name) {
         await game.saveNow(); // (the server must know you found it)
@@ -2581,6 +2581,7 @@ function startGame(character) {
         game.setNoDeath(p.nodeath);
         if (down !== undefined) world?.flyDown(down);
         radar?.show(!!p.radar);
+        if (p.reveal !== ui.revealOn) { ui.revealOn = p.reveal; if (overlay.dataset.panel === 'map' && !overlay.classList.contains('hidden')) drawPanel(); }
       },
       say: (text) => world?.say(text, 'note'),
       // "Call the weather": through the game's own server it is for everyone; without one (the
