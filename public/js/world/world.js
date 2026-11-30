@@ -4975,7 +4975,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     return best;
   }
   // a storage chest close by on the storey you're on (anyone's): { piece, mine, owner }
-  function storeNear(x, z, r = 2) {
+  function storeNear(x, z, r = 2.4) {
     let best = null, bd = r;
     for (const p of lastLands) {
       if (!Number.isFinite(p.flat)) continue;
