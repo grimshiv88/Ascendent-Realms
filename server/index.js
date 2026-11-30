@@ -306,7 +306,9 @@ const adminGate = (method, route) => async (req, res, next) => {
   // an admin the owner made can't use their powers on the owner, on another admin, or on themselves
   if (ST.ON_A_PLAYER.includes(key)) {
     const target = await db.get('SELECT id, email, email_verified, admin_perms FROM accounts WHERE id = ?', Number(body.id) || 0);
-    if (target && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
+    // (moving themselves to a player or a spot is fine: "Take me there")
+    const self = key === 'POST move' && target?.id === req.account.id;
+    if (target && !self && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
   }
   next();
 };
@@ -512,6 +514,9 @@ function serve(port = Number(process.env.PORT) || 3000) {
     });
     // the owner changed a player's character: their game takes it in at once (see presence.adminChanged)
     presence.hooks.adminChanged = (id, rev) => liveServer.hub.tell(id, { t: 'admin', rev });
+    // an admin moving a player: where they stand now, and the server putting them on the new spot first
+    presence.hooks.standing = (id) => { const p = liveServer.hub.get(id); return p?.placed ? { x: p.x, z: p.z, place: p.place } : null; };
+    presence.hooks.relocate = (id, x, z) => liveServer.hub.relocate(id, x, z);
     // a world boss rises, wakes, falls or flees: every player hears at once (not only at their next chat check)
     worldBosses.setNews((view, what) => liveServer.hub.tellAll({ t: 'boss', b: view, what }));
   }

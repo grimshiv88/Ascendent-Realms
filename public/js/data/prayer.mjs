@@ -1,5 +1,5 @@
 // Prayer times and the prayer pause (Mohammed's rule, for every player, with no way to switch it off):
-// from 10 minutes before each Iqama to 10 minutes after it, the game stops and shows a prayer notice.
+// from 10 minutes after each Athan, for 20 minutes, the game stops and shows a prayer notice.
 // The server asks a live prayer-time service (see server/prayer.js) and this file works the same
 // times out itself when that service can't be reached, and for the preview page, which has no server.
 // Shared by the game and the server. All times are UTC milliseconds, so no time zone is needed: the
@@ -12,8 +12,9 @@ export const PRAYER_ARABIC = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'ا
 // Minutes from the Athan to the Iqama. Mohammed: about 10 minutes for most prayers, longer for Fajr
 // (people wake and come to the mosque) and shorter for Maghrib (its time is short).
 export const IQAMA_AFTER = { fajr: 20, dhuhr: 10, asr: 10, maghrib: 5, isha: 10 };
-export const PAUSE_BEFORE_MIN = 10; // the pause starts this long before the Iqama
-export const PAUSE_AFTER_MIN = 10; // and ends this long after it (20 minutes in all)
+// Mohammed (2026-11-30): the pause begins 10 minutes AFTER the Athan (never before it) and lasts 20 minutes.
+export const PAUSE_AFTER_ATHAN_MIN = 10;
+export const PAUSE_LENGTH_MIN = 20;
 export const WARN_MIN = 2; // a heads-up on screen this long before a pause
 
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
@@ -35,7 +36,9 @@ export const METHODS = {
   france: { aladhan: 12, fajr: 12, isha: 12 },
   turkey: { aladhan: 13, fajr: 18, isha: 17 },
   russia: { aladhan: 14, fajr: 16, isha: 15 },
-  dubai: { aladhan: 16, fajr: 18.2, isha: 18.2 }, // UAE (Awqaf)
+  // UAE (Awqaf): its timetable adds 3 minutes of care to Dhuhr, Asr and Maghrib (and takes 3 off sunrise),
+  // as the Aladhan service does for this method, so Dhuhr in Dubai is about 12:11, not the sun's 12:08
+  dubai: { aladhan: 16, fajr: 18.2, isha: 18.2, adjust: { sunrise: -3, dhuhr: 3, asr: 3, maghrib: 3 } },
   jakim: { aladhan: 17, fajr: 20, isha: 18 }, // Malaysia
   tunisia: { aladhan: 18, fajr: 18, isha: 18 },
   algeria: { aladhan: 19, fajr: 18, isha: 17 },
@@ -121,7 +124,7 @@ function sunTimes(day, lat, lon, methodId, asr) {
   if (!m.ishaMin) t.isha = late(t.sunset, t.isha, m.isha, false);
   const out = {};
   // hours of the spot's own sun time -> UTC, rounded to the minute like prayer timetables are
-  for (const [k, h] of Object.entries(t)) out[k] = Math.round((day + (h - lon / 15) * HOUR) / MIN) * MIN;
+  for (const [k, h] of Object.entries(t)) out[k] = Math.round((day + (h - lon / 15) * HOUR) / MIN) * MIN + (m.adjust?.[k] || 0) * MIN;
   return out;
 }
 
@@ -145,8 +148,8 @@ export function pauses(days) {
     for (const p of PRAYERS) {
       const athan = Number(times?.[p]);
       if (!Number.isFinite(athan)) continue;
-      const iqama = athan + IQAMA_AFTER[p] * MIN;
-      out.push({ prayer: p, athan, iqama, start: iqama - PAUSE_BEFORE_MIN * MIN, end: iqama + PAUSE_AFTER_MIN * MIN });
+      const start = athan + PAUSE_AFTER_ATHAN_MIN * MIN;
+      out.push({ prayer: p, athan, iqama: athan + IQAMA_AFTER[p] * MIN, start, end: start + PAUSE_LENGTH_MIN * MIN });
     }
   }
   return out.sort((a, b) => a.start - b.start);

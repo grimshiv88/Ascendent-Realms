@@ -13,12 +13,13 @@ import { allLairs, BEASTS } from './data/beasts.mjs';
 import { allCaves } from './data/depths.mjs';
 import { allSites, campAway } from './data/sites.mjs';
 import { RANK, riftName, timeLeft, MARCH_MS } from './data/rifts.mjs';
+import { now as clockNow } from './data/clock.mjs';
 import { allFarms, standOf } from './data/farms.mjs';
 import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
-import { where, xz } from './coords.js';
+import { where, xz, readXZ } from './coords.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -146,7 +147,7 @@ function riftMark(ctx, x, y, g, k = 1, label = false) {
   ctx.fillText(g.rank, 0, 1);
   ctx.restore();
   if (!label) return;
-  const text = `${riftName(g)}${g.owner ? ` · ${g.owner}'s` : ''} · breaks in ${timeLeft(g.breaks - Date.now())}`;
+  const text = `${riftName(g)}${g.owner ? ` · ${g.owner}'s` : ''} · breaks in ${timeLeft(g.breaks - clockNow())}`;
   ctx.save(); ctx.font = '600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(text, x, y - 16 * k);
   ctx.fillStyle = '#f5ebd0'; ctx.fillText(text, x, y - 16 * k);
@@ -163,7 +164,7 @@ function marchMark(ctx, x, y, g, k = 1, label = false) {
   ctx.fillText('⚔', 0, 1);
   ctx.restore();
   if (!label) return;
-  const text = `Monsters marching on ${g.townName} · there in ${timeLeft(g.breaks + MARCH_MS - Date.now())}`;
+  const text = `Monsters marching on ${g.townName} · there in ${timeLeft(g.breaks + MARCH_MS - clockNow())}`;
   ctx.save(); ctx.font = '600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(text, x, y - 16 * k);
   ctx.fillStyle = '#ffb8a8'; ctx.fillText(text, x, y - 16 * k);
@@ -732,12 +733,10 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   // an admin's Teleport power: type or paste coordinates ("X 1200 · Z −340", or just two numbers)
   el.querySelector('.map-goto')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = e.target.to.value.replace(/[−–]/g, '-');
-    const nums = v.match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
-    const x = Number(v.match(/x\s*(-?[\d.]+)/i)?.[1] ?? nums[0]), z = Number(v.match(/z\s*(-?[\d.]+)/i)?.[1] ?? nums[nums.length - 1]);
-    if (nums.length < 2 || !isFinite(x) || !isFinite(z)) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
+    const at = readXZ(e.target.to.value);
+    if (!at) { e.target.to.setCustomValidity('Two numbers: X then Z'); e.target.to.reportValidity(); return; }
     e.target.to.setCustomValidity('');
-    warp(x, z);
+    warp(at.x, at.z);
   });
   // the coordinates readout in the corner: you, and the spot under the mouse
   const [cYou, cMore, cHover] = el.querySelector('.map-coords').children;
