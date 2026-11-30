@@ -18,6 +18,7 @@ import { ITEMS, weaponReach, mythicSkill } from './items.mjs';
 import { SKILLS } from './skills.mjs';
 import { SPELLS, SELF_KINDS, spellPower } from './spells.mjs';
 import { uniqueAbility } from './unique.mjs';
+import { beastPower } from './beastpower.mjs';
 import { elementPower, elementsOf } from './elements.mjs';
 import { RACES } from './game-data.mjs';
 
@@ -51,6 +52,7 @@ export function fighterOf(c) {
     gift: !!RACES[c.race]?.skillGift, // (elves: skills ready sooner)
     weapon, skills, spells: new Set(c.spells || []),
     unique: c.uniqueSkill ? uniqueAbility(c) : null,
+    beast: beastPower(c), // (only in monster form)
     downUntil: Number(c.downUntil) || 0,
   };
 }
@@ -80,6 +82,7 @@ export function blowOf(f, b) {
     let sk = null;
     if (b.id === 'unique') sk = f.unique;
     else if (b.id === 'mythic') sk = w ? mythicSkill(w, w.plus) : null;
+    else if (b.id === 'beast') sk = f.beast;
     else if (f.skills.has(b.id)) sk = SKILLS[b.id];
     if (!sk?.mult) return null;
     const pw = sk.unique ? 1 : elementPower(who, sk.el);

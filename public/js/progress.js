@@ -3,13 +3,15 @@
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild } from './data/boats.mjs';
 import { startFound } from './data/discovery.mjs';
-import { CLASSES, RACES, KEY_LEVELS, derivedStats, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
+import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
+import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
 import { ITEMS, shopFor, inStock, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, commissionCost, forgeLevel, workshopLevel, SMELT, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
+import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
@@ -28,8 +30,9 @@ import { PACT_PCT, DARK_MATK_PCT, DARK_SPELL_EVERY, BOOK_ID, bookStops, spellStr
 import { GUILD_HALL_LEVEL, CARD_FEE, assess, mayTake } from './data/guildcard.mjs';
 import { fillBoard, progressOf, questsToday, QUESTS_PER_DAY, BOARDS } from './quests.js';
 import { rankProofs, TRIAL_LEVEL, UNIQUE_RANKS } from './data/unique.mjs';
+import { beastPower } from './data/beastpower.mjs';
 import { gameTime, DAY_MS } from './data/clock.mjs';
-import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTitle } from './data/titles.mjs';
+import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTitle, cleanWorn, MAX_WORN } from './data/titles.mjs';
 
 export const INJURY = {
   leg: { name: 'Broken leg', effect: 'You walk and run at 60% speed and can barely jump.' },
@@ -42,7 +45,10 @@ import { actionFor, FIXED_KEYS } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
+import { mayHold } from './data/elements.mjs';
 
+// A new level gives back only a little health and SP (a part of the full amount), not all of it
+const LEVEL_HEAL = 0.15;
 const uid = () => `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 // Hand out one waiting skill at random, ready on the first free key if the bar has room
@@ -56,6 +62,43 @@ function giveSkill(c) {
     c.skillBar.push({ id, key });
   }
   return id;
+}
+
+// Only skills and spells of your own elements (or of none) may be held (2026-11-30). Any that aren't
+// (an older save, or a new class or race) are swapped: a skill for another at random, keeping its key;
+// a master's secret technique for another master's in your element (else a skill); a spell for another
+// of yours, on the staff too; a Skill Stone comes out of its gear into the bag. Returns [[old, new], ...].
+function matchElements(c) {
+  const fits = (id) => mayHold(c, id, SKILLS[id]?.el), swaps = [];
+  for (const id of c.skills.filter((x) => !fits(x))) {
+    c.skills = c.skills.filter((x) => x !== id);
+    const to = randomSkill(c);
+    if (to) c.skills.push(to);
+    swaps.push([id, to]);
+  }
+  for (const id of c.mastered.filter((x) => !fits(x))) {
+    c.mastered = c.mastered.filter((x) => x !== id);
+    let to = Object.keys(SKILLS).find((k) => SKILLS[k].mastery && !c.mastered.includes(k) && fits(k));
+    if (to) c.mastered.push(to); else if ((to = randomSkill(c))) c.skills.push(to);
+    swaps.push([id, to || null]);
+  }
+  for (const b of c.skillBar) b.id = swaps.find(([from]) => from === b.id)?.[1] ?? b.id;
+  for (const s of c.inventory) {
+    for (const id of (s.skills || []).filter((x) => !fits(x))) {
+      s.skills = s.skills.filter((x) => x !== id);
+      c.inventory.push({ id: `stone_${id}`, n: 1 }); // (piled with any others by the tidy that follows)
+      swaps.push([id, `stone_${id}`]);
+    }
+  }
+  c.skillBar = c.skillBar.filter((b) => b.id && fits(b.id));
+  for (const id of c.spells.filter((x) => !mayHold(c, x, SPELLS[x].element))) {
+    c.spells = c.spells.filter((x) => x !== id);
+    const to = randomSpell(c);
+    if (to) c.spells.push(to);
+    for (const s of c.inventory) if (s.spells) s.spells = s.spells.map((x) => (x === id ? to : x)).filter(Boolean);
+    swaps.push([id, to]);
+  }
+  return swaps;
 }
 
 // Spells due by now. Magic is the Dark Side's alone: joining gives a spell in each of your elements
@@ -72,6 +115,7 @@ function giveSpell(c) {
 
 export function createProgress(c, { save, onChange, onEvent }) {
   let noDeath = false; // an admin's Can't die power is on
+  const swapped = []; // skills and spells swapped by matchElements, until the game tells you
   // The character as loaded is put in order (older saves, things still due). Done again when the game's
   // owner changes it while you play (see replace).
   function settle(first) {
@@ -95,12 +139,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.found = startFound(c); // what is on your map: the lands, uncharted lands and hidden places you found (data/discovery.mjs)
     c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
     c.caves ??= {}; // cave id -> when you last beat its boss
-    c.villages ??= { list: [], due: [] }; // monster villages out in the wilds, and when the next ones appear
+    c.villages ??= { list: [] }; // monster villages out in the wilds
     c.potionMaker ??= null; // { until, queue: [{ id, ready }] } while a Businessman has one hired
-    // titles (data/titles.mjs): the counts of deeds, the title worn, and the ones given (firsts, the owner's)
+    // titles (data/titles.mjs): the counts of deeds, the titles worn (up to 3), and the ones given (firsts, the owner's)
     c.deeds = cleanDeeds(c.deeds);
     c.titlesGiven = (c.titlesGiven || []).filter(isTitle);
-    c.title = isTitle(c.title) ? c.title : null;
+    c.titlesWorn = cleanWorn(c.titlesWorn ?? [c.title]); // (older saves wore a single `title`)
+    delete c.title;
     // Skills: learned ones, the ones ready on keys (the rest are kept in storage), and choices still to make
     c.skills = (c.skills || []).filter((id) => SKILLS[id]);
     c.techniques = (c.techniques || []).filter((id) => SKILLS[id]); // learned as a child at school
@@ -119,6 +164,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.spells = (c.spells || []).filter((id) => SPELLS[id]);
     c.spellPick ??= 0;
     while (c.spells.length < spellsDue(c) && giveSpell(c));
+    swapped.push(...matchElements(c));
     // time away counts as rest: fatigue falls 2 points per real minute you were gone
     if (first && c.savedAt) c.fatigue = Math.max(0, c.fatigue - ((Date.now() - c.savedAt) / 60000) * 2);
     // Each piece of gear keeps its own id so it can be equipped and upgraded (plain pieces of one kind
@@ -182,7 +228,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const b = bonus();
     // a broken arm weakens your blows; broken ribs leave you short of breath (less SP)
     const arm = (c.injury?.part === 'arm' ? 0.7 : 1) * (c.hunger <= 0 ? STARVE_ATK : 1), ribs = c.injury?.part === 'ribs' ? 0.7 : 1;
-    // the worn title's small bonus (data/titles.mjs)
+    // the worn titles' small bonuses (data/titles.mjs)
     // (at least 1 more, so even a low-level character sees it)
     const t = (k, v) => { const p = titleBonus(c, k); return p ? Math.max(Math.round(v) + 1, Math.round(v * (1 + p))) : Math.round(v); };
     return { ...d, hp: t('hp', d.hp + b.hp), sp: t('sp', (d.sp + b.sp) * ribs), atk: t('atk', (d.atk + b.atk) * arm), matk: t('matk', (d.matk + b.matk) * arm), def: t('def', d.def + b.def), mdef: t('mdef', d.mdef + b.mdef), bonus: b, base: d };
@@ -236,7 +282,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
-    deeds: c.deeds, title: c.title, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
+    deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost,
   });
 
   // worn gear doesn't take up room in the bag; upgrades make it bigger
@@ -283,6 +329,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
   return {
     character: c,
+    // the skills and spells swapped for ones of your element since last asked: [[old, new], ...]
+    elementSwaps: () => swapped.splice(0),
     // The game's owner changed this character on the admin board while you play: the server's copy is
     // taken into this same object, so everything holding the character sees the change at once.
     // `keep`: what is fresher here than on the server (where you stand, your HP this moment).
@@ -291,6 +339,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       for (const k of Object.keys(c)) if (!(k in fresh) && k !== 'secretMenu') delete c[k]; // (the menu entry is worked out here)
       Object.assign(c, fresh, held);
       settle(false);
+      if (swapped.length) onEvent?.('element-swaps', swapped.splice(0));
       checkTitles(); // (a title the game's owner just gave is announced)
       c.growth = { work: 0, trials: 0, ...(c.growth || {}) };
       const s = stats();
@@ -477,7 +526,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     buy(id, market = null) {
       const unlock = shopFor(c).find(([sid]) => sid === id)?.[1] ?? Infinity;
       const it = ITEMS[id];
-      if (market ? !marketStock(market, c.level).includes(id) : c.level < unlock) return 'locked';
+      if (market ? !marketStock(market, c.level, this.landOf(market)).includes(id) : c.level < unlock) return 'locked';
       if (!market && !inStock(id)) return 'gone';
       const price = this.priceOf(id, market);
       if (it.bagSlots && bagSlots() >= BAG_MAX) return 'max';
@@ -495,9 +544,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('coins');
       return 'ok';
     },
-    // what an item costs you in a shop or market: less for the higher social classes (data/standing.mjs)
+    // the land a shop stands in: a waystone market's own, or else the land you are in (data/goods.mjs)
+    landOf: (market = null) => marketLand(market) ?? landAt(c.location?.x, c.location?.z),
+    // what an item costs you in a shop or market: less where it comes from, more where it had to be
+    // carried in, and less for the higher social classes (data/standing.mjs)
     priceOf(id, market = null) {
-      const base = market ? marketPrice(market, id) : ITEMS[id].price;
+      const land = this.landOf(market);
+      const base = market ? marketPrice(market, id, land) : ITEMS[id].price * buyFactor(id, land);
       return Math.max(1, Math.round(base * (1 - (PERKS[c.social]?.shop || 0) / 100)));
     },
     // ---------- boats (data/boats.mjs; the harbour's window is harbourui.js) ----------
@@ -602,15 +655,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // A tavern room: rented for a day of the realm. Sleeping in it restores everything.
     // ---- Falls and broken bones ----
-    // A fall hurts past a safe height that grows with your size. Big, high-level and high-DEF bodies
-    // take much less from the same drop. A bad one can break a bone, which needs treating at
-    // The Green Vial once a day until it mends (a leg: 3 treatments, an arm or ribs: 2).
+    // A fall hurts past a safe height that grows with your size, level, Agility and Stamina; the same
+    // things (and DEF) soften the landing (see fallShare in data/game-data.mjs). A bad one can break
+    // a bone, which needs treating at The Green Vial once a day until it mends (a leg: 3, arm or ribs: 2).
     fall(fell, bodyH = 1.75) {
       const s = stats();
-      const safe = Math.max(4, bodyH * 2.3);
-      if (fell <= safe) return null;
-      const tough = (bodyH / 1.75) ** 1.5 * (1 + c.level / 150) * (1 + s.def / 150);
-      const frac = Math.min(1.2, ((fell - safe) * 0.035) / tough);
+      const frac = fallShare(fell, bodyH, c.level, c.stats, s.def);
+      if (frac <= 0) return null;
       const dmg = Math.round(s.hp * frac);
       let broke = null;
       if (frac >= 0.25 && Math.random() < Math.min(0.9, frac * 1.5)) {
@@ -665,8 +716,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // A drink ordered at the tavern counter: paid now, brought to you by the waiter (see serve)
     order(id, market) {
       const it = ITEMS[id];
-      if (!it || !marketStock(market, c.level).includes(id)) return 'locked';
-      const price = marketPrice(market, id);
+      if (!it || !marketStock(market, c.level, this.landOf(market)).includes(id)) return 'locked';
+      const price = marketPrice(market, id, this.landOf(market));
       if (c.coins < price) return poor(price);
       c.coins -= price;
       changed('coins');
@@ -691,8 +742,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('hp');
       return 'ok';
     },
-    // the city's own shops (bots) pay less than ordinary shops
-    sellPrice: (e, market = null) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1))),
+    // the city's own shops (bots) pay less than ordinary shops; goods from other lands fetch more
+    sellPrice(e, market = null) {
+      const land = this.landOf(market);
+      return Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1) * sellFactor(e.id, land)));
+    },
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
       const e = entry(key);
@@ -976,19 +1030,25 @@ export function createProgress(c, { save, onChange, onEvent }) {
 
     // Monster villages (see data/mobvillages.mjs)
     villages: () => c.villages.list,
-    villagesDue: () => c.villages.due,
-    addVillage(v) { c.villages.list.push(v); c.villages.due = c.villages.due.filter((t) => t > Date.now()); changed('villages'); },
+    addVillage(v) { c.villages.list.push(v); changed('villages'); },
     villageKill(id, i) {
       const v = c.villages.list.find((q) => q.id === id);
-      if (v && !v.dead.includes(i)) { v.dead.push(i); changed('villages'); }
+      if (v && folkFell(v, i)) changed('villages');
       return v;
     },
-    // looting the chest ends the village; another comes later
-    lootVillage(id, returnsMs) {
-      c.villages.list = c.villages.list.filter((q) => q.id !== id);
-      c.villages.due.push(Date.now() + returnsMs);
+    // looting the chest leaves the village in ruins, rebuilt in a while
+    lootVillage(id) {
+      const v = c.villages.list.find((q) => q.id === id);
+      if (!v) return;
+      ruinVillage(v);
       practise('exploring', 40);
       changed('villages');
+    },
+    // the fallen replaced and the ruins rebuilt, as time has passed (true when anything changed)
+    tendVillage(v) {
+      const n = regrowFolk(v) + (rebuildVillage(v) ? 1 : 0);
+      if (n) changed('villages');
+      return n > 0;
     },
 
     // Brewing: only a Potion Maker brews (no more hiring one)
@@ -1235,8 +1295,9 @@ export function createProgress(c, { save, onChange, onEvent }) {
           if (!key) for (const k of Object.keys(c.stats)) c.stats[k] += UPGRADE_STATS;
           onEvent?.('upgrade', { level: c.level, evolution: key, skill: got });
         }
-        c.hp = stats().hp;
-        c.sp = stats().sp;
+        const s = stats();
+        c.hp = Math.min(s.hp, c.hp + s.hp * LEVEL_HEAL);
+        c.sp = Math.min(s.sp, c.sp + s.sp * LEVEL_HEAL);
       }
       if (levels) { onEvent?.('level', c.level); checkTitles(); }
       changed('exp');
@@ -1253,10 +1314,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     checkTitles,
     titles: () => earnedTitles(c),
-    // wear one of your titles (or none)
-    wearTitle(id) {
-      if (id !== null && !holdsTitle(c, id)) return false;
-      c.title = id;
+    // put on one of your titles (up to MAX_WORN at once), or take one off
+    wearTitle(id, on = true) {
+      const worn = c.titlesWorn.filter((x) => x !== id && holdsTitle(c, x)); // (one taken away frees its place)
+      if (on && (!holdsTitle(c, id) || worn.length >= MAX_WORN)) return false;
+      c.titlesWorn = on ? [...worn, id] : worn;
       if (c.hp > stats().hp) c.hp = stats().hp;
       if (c.sp > stats().sp) c.sp = stats().sp;
       changed('title');
@@ -1374,6 +1436,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     knownSkills() { return [...new Set([...c.skills, ...c.techniques, ...c.mastered, ...this.gearSkills(), ...(SOCIAL_SKILL[c.social] ? [SOCIAL_SKILL[c.social]] : []), ...(HIDDEN_CLASSES[c.cls] ? [HIDDEN_CLASSES[c.cls].skill] : [])])]; },
     // the Mythic weapon in your hand's own skill, if you hold one
     mythic() { const w = gearIn('weapon'); return w ? mythicSkill(w, w.plus) : null; },
+    // a monster race's own power, only while in monster form (data/beastpower.mjs)
+    beast() { return beastPower(c); },
     // set a Skill Stone (by its item id) into a piece of gear (by uid), or take one out again
     setStone(uidKey, stoneId) {
       const e = entry(uidKey), st = ITEMS[stoneId];
@@ -1382,6 +1446,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (!slots) return 'rank';
       e.skills ||= [];
       if (e.skills.includes(st.skill)) return 'have';
+      if (!mayHold(c, st.skill, SKILLS[st.skill].el)) return 'element';
       if (e.skills.length >= slots) return 'full';
       removeItem(stoneId, 1);
       e.skills.push(st.skill);
@@ -1406,9 +1471,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     storeSkill(id) { c.skillBar = c.skillBar.filter((b) => b.id !== id); changed('skills'); },
-    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill, then the ready skills)
+    // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill,
+    // a monster's own power in monster form, then the ready skills)
     barEntries() {
-      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...c.skillBar.map((b) => b.id)];
+      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...(this.beast() ? ['beast'] : []), ...c.skillBar.map((b) => b.id)];
       const at = (id) => { const i = c.barLook.order.indexOf(id); return i < 0 ? 1e3 + ids.indexOf(id) : i; };
       return ids.sort((a, b) => at(a) - at(b)).map((id) => ({ id, hidden: c.barLook.hide.includes(id) }));
     },

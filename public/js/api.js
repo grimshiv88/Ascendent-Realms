@@ -14,7 +14,7 @@ import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
-import { riftById, breakRaids } from './data/rifts.mjs';
+import { riftById, breakRaids, canBuy as canBuyRift } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
 
@@ -756,28 +756,32 @@ export async function saveProgress(progress) {
 }
 
 // ---------- the Gates (see data/rifts.mjs) ----------
-// Preview: who closed each Gate is a small document of its own in the page's database (read again
-// before a close is written, so the first to beat the boss is the one named). Read now and then
-// with the chat's check, not every time.
+// Preview: who closed each Gate, and which guild bought which, is a small document of its own in the
+// page's database (read again before a close or a sale is written, so the first is the one named).
+// Read now and then with the chat's check, not every time.
 const previewRifts = {
-  load() { try { return JSON.parse(storage.get('ar.preview.rifts')) || {}; } catch { return {}; } },
+  // { cleared: { id: { by, at } }, owners: { id: { guild, name, at } } }
+  load() { try { const d = JSON.parse(storage.get('ar.preview.rifts2')) || {}; return { cleared: d.cleared || {}, owners: d.owners || {} }; } catch { return { cleared: {}, owners: {} }; } },
   readAt: 0,
   async sync(force = false) {
     if (!cloud || (!force && Date.now() - this.readAt < 15000)) return;
     this.readAt = Date.now();
-    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts', JSON.stringify(snap.data().cleared || {})); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
+    try { const snap = await cloud.doc('world/rifts').get(); if (snap.exists) storage.set('ar.preview.rifts2', JSON.stringify({ cleared: snap.data().cleared || {}, owners: snap.data().owners || {} })); } catch (e) { console.warn('Could not read the Gates', e?.code || e); }
   },
-  async save(cleared) {
+  async save(d) {
     // (only the ones still worth knowing about)
-    const keep = Object.fromEntries(Object.entries(cleared).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
-    storage.set('ar.preview.rifts', JSON.stringify(keep));
-    if (cloud) await cloud.doc('world/rifts').set({ cleared: keep }).catch((e) => console.warn('Cloud save failed', e?.code || e));
+    const fresh = (m) => Object.fromEntries(Object.entries(m).filter(([, c]) => Date.now() - (c.at || 0) < 6 * 3600 * 1000));
+    const keep = { cleared: fresh(d.cleared), owners: fresh(d.owners) };
+    storage.set('ar.preview.rifts2', JSON.stringify(keep));
+    if (cloud) await cloud.doc('world/rifts').set(keep).catch((e) => console.warn('Cloud save failed', e?.code || e));
   },
   // what the chat's check carries, the same as the server's (server/rifts.js forGame)
   async forGame() {
     await this.sync();
-    const done = Object.fromEntries(Object.entries(this.load()).map(([id, c]) => [id, c.by]));
-    return { rifts: done, raids: breakRaids(done) };
+    const d = this.load();
+    const done = Object.fromEntries(Object.entries(d.cleared).map(([id, c]) => [id, c.by]));
+    const owners = Object.fromEntries(Object.entries(d.owners).map(([id, o]) => [id, { guild: o.guild, name: o.name }]));
+    return { rifts: done, riftOwners: owners, raids: breakRaids(done) };
   },
 };
 // The boss of a Gate's dungeon is beaten: close it for the whole realm. { ok, first, by }
@@ -787,14 +791,40 @@ export async function riftClear(id) {
     if (!g) throw new Error('There is no such Gate.');
     if (g.breaks <= Date.now()) throw new Error('Too late: the Gate has already broken.');
     await previewRifts.sync(true);
-    const cleared = previewRifts.load();
-    if (cleared[g.id]) return { ok: true, first: false, by: cleared[g.id].by };
+    const d = previewRifts.load();
+    if (d.cleared[g.id]) return { ok: true, first: false, by: d.cleared[g.id].by };
     const by = previewMe().username;
-    cleared[g.id] = { by, at: Date.now() };
-    await previewRifts.save(cleared);
+    const owner = d.owners[g.id];
+    if (owner && owner.guild !== (await previewGuildOf(by))?.id) throw new Error(`That Gate belongs to the guild ${owner.name}.`);
+    d.cleared[g.id] = { by, at: Date.now() };
+    await previewRifts.save(d);
     return { ok: true, first: true, by };
   }
   return request('api/rift/clear', { method: 'POST', body: { id } });
+}
+async function previewGuildOf(name) {
+  const G = await import('./data/groups.mjs');
+  await previewSocial.sync();
+  const g = G.guildOf(previewSocial.load().groups || G.emptyGroups(), name);
+  return g ? { id: g.id, name: g.name, mine: g.master.toLowerCase() === name.toLowerCase() } : null;
+}
+// A Guild Master buys an open Gate for their guild (data/rifts.mjs canBuy). { ok, coins, owner }
+export async function riftBuy(id) {
+  if (await isPreviewMode()) {
+    const g = riftById(id), me = previewMe();
+    await previewRifts.sync(true);
+    const d = previewRifts.load();
+    const done = Object.fromEntries(Object.entries(d.cleared).map(([k, c]) => [k, c.by]));
+    const guild = await previewGuildOf(me.username);
+    const ok = canBuyRift(g, done, d.owners, guild);
+    if (ok.error) throw new Error(ok.error);
+    if ((me.character?.coins || 0) < ok.price) throw poor(`You need ${moneyWords(ok.price)} to buy this Gate.`, ok.price);
+    d.owners[g.id] = { guild: guild.id, name: guild.name, by: me.username, at: Date.now() };
+    await previewRifts.save(d);
+    const coins = updatePreviewAccount((acc) => { acc.character.coins -= ok.price; return acc.character.coins; });
+    return { ok: true, coins, owner: { guild: guild.id, name: guild.name } };
+  }
+  return request('api/rift/buy', { method: 'POST', body: { id } });
 }
 
 // ---------- the Artifacts (see data/artifacts.mjs) ----------
