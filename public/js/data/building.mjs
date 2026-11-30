@@ -544,6 +544,9 @@ export function applyBuild(plots, body, cls, now, known) {
   const most = isRuler(plots) ? RULER_PIECES : MAX_PIECES;
   if (next.length > most) return { error: `That's more than ${most} pieces.` };
   if (next.filter((p) => p.t === 'spawn').length > MAX_SPAWNS) return { error: 'You can have only one Spawn Shrine. Take the old one down first.' };
+  // nothing goes up over ground that is dug out (data/dig.mjs): it would hang in the air
+  const dug = new Set(plots.flatMap((p) => Object.keys(p.dig || {})));
+  if (dug.size && add.some((p) => !p.l && [[0, 0], [1, 0], [0, 1], [1, 1]].some(([dx, dz]) => (p.e !== 'w' || !dx) && (p.e !== 'n' || !dz) && (PIECES[p.t].on !== 'corner' || (!dx && !dz)) && dug.has(`${p.x + dx},${p.z + dz}`)))) return { error: 'That ground is dug out. Fill it in first (Dig, depth 0), or build beside it.' };
   const homes = new Map();
   for (const p of add) {
     const h = homePlot(p, ground);
