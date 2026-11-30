@@ -292,10 +292,10 @@ export function renderBag(el, game, selected, held = null) {
         <div class="bag-side">
           ${loose.length > 1 ? itemFilterHtml('bag', loose.map((x) => x.id)) : ''}
           <div class="bag-grid">${slots.join('')}</div>
+          ${details}
           ${owned ? `<p class="bag-hint">Your animals and boats are not in the bag: <button type="button" class="link-button" data-open="pets">Pets, mounts &amp; ships${codeFor('pets') ? ` (${esc(keyName(codeFor('pets')))})` : ''}</button></p>` : ''}
           <p class="bag-hint bag-hot-hint">Hotbar: drag things here to have them at hand on screen (drag them back into the bag to put them away)</p>
           <div class="bag-hotrow">${Array.from({ length: HOT_SLOTS }, (_, i) => hotSlotHtml(game, i, true)).join('')}</div>
-          ${details}
         </div>
       </div>
       <h3 class="bag-sub">Crafting</h3>
