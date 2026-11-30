@@ -1939,3 +1939,20 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .ascent-board li { display: flex; gap: 8px; padding: 3px 6px; border-bottom: 1px solid rgba(159, 212, 255, 0.15); }
 .ascent-board li b { flex: 1; }
 .ascent-board li.me { color: #ffe0a0; }
+
+/* ---------- guild badges and the badge maker (badgemaker.js, data/badges.mjs) ---------- */
+.badge-svg { display: inline-block; flex: none; vertical-align: middle; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.guild-title { display: inline-flex; align-items: center; gap: 8px; }
+.badge-maker { margin: 8px 0 12px; padding: 10px; background: rgba(0, 0, 0, 0.3); border: 1px solid #4a3608; border-radius: 6px; }
+.bm-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.bm-tabs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.bm-tabs .link-button.on { color: var(--gold-2); text-decoration: underline; }
+.bm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; max-height: 236px; overflow-y: auto; }
+.bm-opt { padding: 2px; background: #0d0a05; border: 2px solid #3a2a08; border-radius: 6px; cursor: pointer; line-height: 0; }
+.bm-opt.on, .bm-opt:hover { border-color: var(--gold-2); }
+.bm-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.bm-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.6); cursor: pointer; }
+.bm-swatch.on { outline: 3px solid var(--gold-2); outline-offset: 1px; }
+.bm-h { margin: 12px 0 4px; font-size: 0.9rem; color: var(--gold-2); }
+.bm-check { display: flex !important; align-items: center; gap: 8px; }
+.bm-rooms { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -1566,7 +1566,9 @@ async function previewTerritory(name) {
 async function previewGroupsView(d, name) {
   const G = await import('./data/groups.mjs');
   const info = (n) => { const c = previewSocial.find(n)?.character; return c ? { level: c.level, cls: c.cls } : null; };
-  return { ...G.view(d.groups || G.emptyGroups(), name, info), territory: await previewTerritory(name) };
+  d.groups ||= G.emptyGroups();
+  if (G.npcWork(d.groups)) { d.groups.t = Date.now(); previewSocial.save(d); } // (the Hall's hired recruiters at work)
+  return { ...G.view(d.groups, name, info), territory: await previewTerritory(name) };
 }
 export async function groupsList() {
   if (await isPreviewMode()) {
@@ -1597,8 +1599,15 @@ export async function groupsAct(body) {
       const c = me.character;
       if (!c || c.coins < G.GUILD_FEE) throw poor(`You need ${moneyWords(G.GUILD_FEE)} to found a guild.`, G.GUILD_FEE);
       const { RACES } = await import('./data/game-data.mjs');
-      r = G.found(d.groups, me.username, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster' });
+      r = G.found(d.groups, me.username, body.name, c.level || 1, Date.now(), { dark: RACES[c.race]?.side === 'monster', badge: body.badge });
       if (r.ok) coins = updatePreviewAccount((acc) => { acc.character.coins -= G.GUILD_FEE; return acc.character.coins; });
+    } else if (G.GUILD_ACTIONS.includes(body.action)) {
+      // badges, recruiters, join requests and guild rooms
+      const c = me.character || {};
+      const { RACES } = await import('./data/game-data.mjs');
+      r = G.guildAct(d.groups, me.username, body, { coins: c.coins || 0, level: c.level || 1, cls: c.cls, monster: RACES[c.race]?.side === 'monster' });
+      if (r.need) throw poor(r.error, r.need);
+      if (r.ok && r.cost) coins = updatePreviewAccount((acc) => { acc.character.coins -= r.cost; return acc.character.coins; });
     } else r = { error: 'Do what?' };
     if (r.error) throw new Error(r.error);
     d.groups.t = Date.now();

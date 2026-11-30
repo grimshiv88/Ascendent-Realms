@@ -51,6 +51,8 @@ import { SPELLS, spellName } from './data/spells.mjs';
 import { renderIdCard } from './idcard.js';
 import { renderRooms } from './roomsui.js';
 import { renderGroups } from './groupsui.js';
+import { guildHall } from './guildhallui.js';
+import { maker, makerClick, startDraft } from './badgemaker.js';
 import { renderNations, nationRequest } from './nationui.js';
 import { renderSkills, renderSkillBar, updateSkillBar, renderPower } from './skillsui.js';
 import { SKILLS } from './data/skills.mjs';
@@ -481,6 +483,8 @@ function startGame(character) {
     ui.rentals = list || [];
     const allowed = {};
     for (const r of ui.rentals) if (r.allowed) allowed[r.room] = r.until;
+    const guildRoom = ui.groups?.hall?.guild?.room; // (your guild's own room, rented by the week)
+    if (guildRoom) allowed[guildRoom.id] = guildRoom.until;
     world?.setRooms(allowed);
     castleAccess();
     if (overlay.dataset.panel === 'rooms' && !overlay.classList.contains('hidden')) drawPanel();
@@ -494,6 +498,7 @@ function startGame(character) {
     if (!seenInvites && v.invites.length) showArea(`You have ${v.invites.length === 1 ? 'an invite' : `${v.invites.length} invites`} waiting. Press ${keyName(codeFor('groups'))} to answer.`);
     if (seenInvites) for (const i of v.invites) if (!seenInvites.has(i.id)) showArea(`${i.from} invites you to ${i.kind === 'party' ? 'their party' : `the guild ${i.label}`}. Press ${keyName(codeFor('groups'))} to answer.`);
     seenInvites = ids;
+    if (ui.rentals) takeRentals(ui.rentals); // (your guild's room may have changed)
     castleAccess();
     if (overlay.dataset.panel === 'groups' && !overlay.classList.contains('hidden') && !ui.groupBusy) drawPanel();
   }
@@ -581,6 +586,7 @@ function startGame(character) {
   loadNations();
   loadRooms();
   setInterval(loadGroups, 20000);
+  guildHall.here = () => world?.indoors?.kind === 'guild';
   function loadRooms() { api.roomsList().then((r) => takeRentals(r.rentals)).catch(() => {}); }
   // while you're in the Guild Hall, keep up with who has which room (and when time runs out)
   let roomsTick = 0;
@@ -1615,7 +1621,7 @@ function startGame(character) {
       const kind = btn.dataset.kind;
       const body = { action: v, kind, name: btn.dataset.name, id: Number(btn.dataset.id), accept: btn.dataset.accept === '1' };
       if (v === 'invite') body.name = overlay.querySelector(`[data-group-name="${kind}"]`)?.value.trim();
-      if (v === 'found') body.name = overlay.querySelector('[data-guild-name]')?.value.trim();
+      if (v === 'found') { body.name = overlay.querySelector('[data-guild-name]')?.value.trim(); body.badge = maker.draft; }
       if (v === 'nation' || v === 'rename-nation') body.name = overlay.querySelector('[data-nation-name]')?.value.trim();
       if ((v === 'disband' || (v === 'leave' && kind === 'guild')) && !confirm(v === 'disband' ? `Really ${kind === 'party' ? 'break up the party' : 'disband the guild'}?` : 'Really leave the guild?')) return;
       ui.groupBusy = true; drawPanel();
@@ -1625,7 +1631,35 @@ function startGame(character) {
           const r = await api.groupsAct(body);
           if (r.coins !== undefined) game.setCoins(r.coins);
           ui.groups = r;
+          if (v === 'found') maker.draft = null;
           ui.groupMsg = { invite: `Invite sent to ${body.name}.`, respond: body.accept ? 'Welcome aboard! Its chat is a new tab in the chat.' : 'Invite turned down.', leave: `You left the ${kind}.`, remove: `${body.name} was removed.`, lead: `${body.name} now leads.`, disband: kind === 'party' ? 'The party broke up.' : 'The guild is disbanded.', found: `You founded ${body.name}! You are its Guild Master.`, nation: `You founded the nation of ${body.name}. Hail, Emperor!`, 'rename-nation': `Your nation is now ${body.name}.` }[v] || '';
+          social?.refresh();
+        } catch (err) { ui.groupMsg = err.message; }
+        ui.groupBusy = false; drawPanel();
+      })();
+      return;
+    }
+    // the badge maker, and what a guild does at the Hall (data/groups.mjs guildAct)
+    if (makerClick(e)) { drawPanel(); return; }
+    if (t('data-guild-badge-edit') != null) { startDraft(ui.groups?.hall?.guild?.badge); maker.editing = true; drawPanel(); return; }
+    if (t('data-guild-badge-cancel') != null) { maker.editing = false; drawPanel(); return; }
+    if ((v = t('data-guild')) != null) {
+      const btn = e.target.closest('[data-guild]');
+      const body = { action: v, kind: 'guild', name: btn.dataset.name, id: Number(btn.dataset.id), accept: btn.dataset.accept === '1', room: btn.dataset.room };
+      if (v === 'badge') body.badge = maker.draft;
+      if (v === 'rules') { body.minLevel = Number(overlay.querySelector('[data-guild-minlevel]')?.value); body.open = !!overlay.querySelector('[data-guild-open]')?.checked; }
+      if (v === 'npc') body.minLevel = Number(overlay.querySelector('[data-guild-npclevel]')?.value);
+      if (v === 'invite') body.action = 'invite'; // (from the list of players looking for a guild)
+      if (v === 'npc-off' && !confirm('Let the recruiter go? The rest of their week is not paid back.')) return;
+      ui.groupBusy = true; drawPanel();
+      (async () => {
+        try {
+          if (['badge', 'npc', 'room'].includes(v)) await game.saveNow(); // so the server sees your latest coins
+          const r = await api.groupsAct(body);
+          if (r.coins !== undefined) game.setCoins(r.coins);
+          takeGroups(r);
+          if (v === 'badge') maker.editing = false;
+          ui.groupMsg = { badge: 'The guild has its new badge.', recruiter: 'Recruiters updated.', rules: 'Saved.', npc: `${r.hall?.guild?.npc?.name || 'The recruiter'} is at work for your guild.`, 'npc-off': 'The recruiter has gone.', room: 'The room is your guild\'s for the week. Its door is upstairs in the Main Guild Hall.', apply: 'Your request was sent. You will see the answer here.', unapply: 'Request taken back.', decide: body.accept ? 'Welcome them aboard!' : 'Request turned down.', seek: r.hall?.seeking ? 'Recruiters can see you now.' : 'Your name is off the list.', invite: `Invite sent to ${body.name}.` }[v] || '';
           social?.refresh();
         } catch (err) { ui.groupMsg = err.message; }
         ui.groupBusy = false; drawPanel();
@@ -2199,7 +2233,7 @@ function startGame(character) {
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter (E), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);
-        else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter (E) has guild requests; sit at a table (E by a chair); the stairs lead up to the meeting rooms.' : `${data.shop.name}: walk up to the counter and press E. Sit on a chair with E.`);
+        else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter (E) has guild requests; the Recruiters\' desk (E, far left) is for founding, joining and recruiting; sit at a table (E by a chair); the stairs lead up to the meeting rooms and the guild rooms.' : `${data.shop.name}: walk up to the counter and press E. Sit on a chair with E.`);
         if (data.kind === 'guild') loadRooms();
       }
       if (type === 'outdoors') $('minimap').classList.remove('hidden');
@@ -2256,6 +2290,7 @@ function startGame(character) {
       if (type === 'citygate') { ui.cityGate = data; ui.cityGateMsg = ''; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'citygate') openPanel('citygate'); }
       if (type === 'gate') { ui.gate = data; if (overlay.classList.contains('hidden') || overlay.dataset.panel !== 'gate') openPanel('gate'); }
       if (type === 'guild') { game.fillQuests(here(), 'guild'); openPanel('guild'); loadBounties(); }
+      if (type === 'recruit') { ui.groupMsg = ''; openPanel('groups'); } // the recruiters' desk: founding, joining, recruiting
       if (type === 'guild-denied') showArea(`The guards at the Main Guild Hall turn you away: only hunters of level ${data.level} or more may enter.`);
       if (type === 'assess') {
         const r = game.assessCard();
