@@ -15,6 +15,8 @@ import { lazyCharacter } from '../characters/crowd.js';
 
 const SEE = 900, DROP = 1200;   // a harbour is built this close, and taken down further away
 const SLIP = { u: 48, w: 7, v1: 30, low: -1.6 }; // the slipway, from the quay's edge down into the water
+const STEP = 0.8;               // (how high a step you take onto a deck without climbing: as in world.js)
+const WALL_PAD = 0.3;           // (a body's own width, past the stone face or a deck's edge)
 const TALK = 3.2;               // how close you stand to the Shipwright or the Harbour Master
 const ROOF = { heart: '#8a3a2a', peaks: '#3c3a40', warrens: '#7a4a2e', fae: '#2f6f6a', mire: '#4a5a34', frost: '#5a6a78', sun: '#b08a4a' };
 
@@ -366,6 +368,7 @@ function buildHarbour(h) {
   g.rotation.y = h.heading;
   g.name = `harbour-${h.id}`;
   const top = QUAY.top, uw = QUAY.u1 - QUAY.u0, vd = QUAY.v1 - QUAY.v0;
+  const piles = []; // [u, v, r, top] of every pile and mooring post (solid in the water, see below)
 
   // the quay: a stone wall down into the water with paving on top
   slab(g, M.stone, uw, 6, vd, (QUAY.u0 + QUAY.u1) / 2, top - 3.06, (QUAY.v0 + QUAY.v1) / 2, 2.4);
@@ -381,10 +384,10 @@ function buildHarbour(h) {
   slab(g, M.deck, PIER.w, 0.24, pl, 0, top - 0.12, QUAY.v1 + pl / 2, 1.3);
   slab(g, M.deck, PIER.head, 0.24, PIER.headW, 0, top - 0.12, PIER.v1 + PIER.headW / 2, 1.3);
   for (let v = QUAY.v1 + 4, i = 0; v < PIER.v1; v += 5.5, i++) {
-    for (const sd of [1, -1]) post(g, M.pile, sd * (PIER.w / 2 - 0.1), -9, top + (i % 2 ? 0.9 : -0.1), v, 0.2, 7);
+    for (const sd of [1, -1]) { post(g, M.pile, sd * (PIER.w / 2 - 0.1), -9, top + (i % 2 ? 0.9 : -0.1), v, 0.2, 7); piles.push([sd * (PIER.w / 2 - 0.1), v, 0.2, top + (i % 2 ? 0.9 : -0.1)]); }
     add(g, new THREE.BoxGeometry(PIER.w + 0.3, 0.22, 0.22), M.dark, 0, top - 0.36, v);
   }
-  for (let u = -PIER.head / 2 + 0.6; u <= PIER.head / 2; u += 4.1) for (const dv of [0.3, PIER.headW - 0.3]) post(g, M.pile, u, -11, top + (dv > 1 ? 0.9 : -0.1), PIER.v1 + dv, 0.22, 7);
+  for (let u = -PIER.head / 2 + 0.6; u <= PIER.head / 2; u += 4.1) for (const dv of [0.3, PIER.headW - 0.3]) { post(g, M.pile, u, -11, top + (dv > 1 ? 0.9 : -0.1), PIER.v1 + dv, 0.22, 7); piles.push([u, PIER.v1 + dv, 0.22, top + (dv > 1 ? 0.9 : -0.1)]); }
   for (const v of [22, 46, 70]) lampPost(g, M, -PIER.w / 2 + 0.25, top, v);
   lampPost(g, M, PIER.head / 2 - 0.6, top, PIER.v1 + PIER.headW / 2);
 
@@ -392,7 +395,7 @@ function buildHarbour(h) {
   const jl = JETTY.v1 - QUAY.v1;
   slab(g, M.deck, JETTY.w, 0.18, jl, JETTY.u, JETTY.top - 0.09, QUAY.v1 + jl / 2, 1.3);
   add(g, new THREE.BoxGeometry(JETTY.w, 0.3, 0.7), M.stone, JETTY.u, top - 0.45, QUAY.v1 + 0.35);
-  for (let v = QUAY.v1 + 3; v <= JETTY.v1; v += 4.4) for (const sd of [1, -1]) post(g, M.pile, JETTY.u + sd * (JETTY.w / 2 - 0.08), -6, JETTY.top + 0.7, v, 0.13, 6);
+  for (let v = QUAY.v1 + 3; v <= JETTY.v1; v += 4.4) for (const sd of [1, -1]) { post(g, M.pile, JETTY.u + sd * (JETTY.w / 2 - 0.08), -6, JETTY.top + 0.7, v, 0.13, 6); piles.push([JETTY.u + sd * (JETTY.w / 2 - 0.08), v, 0.13, JETTY.top + 0.7]); }
 
   // the slipway: timber ways sloping from the quay down into the water
   const sl = SLIP.v1 - QUAY.v1, sa = Math.atan2(top - SLIP.low, sl), slen = Math.hypot(sl, top - SLIP.low);
@@ -489,6 +492,9 @@ function buildHarbour(h) {
   for (const who of ['wright', 'master']) wall(SPOT[who][0], SPOT[who][1], 0.38, 2.2);
   wall(L.u, L.v, 3.1, 19); wall(SLIP.u, -9, 2.2, 2.6); wall(SLIP.u, -5.5, 1.8, 2.6); wall(SLIP.u, -12.5, 1.8, 2.6);
   for (const sd of [1, -1]) wall(sd * 3.2, QUAY.v1 - 1.2, 0.2, 4);
+  // the piles under the piers stop swimmers and riders in the water; the mooring posts that stand
+  // up through the deck stop walkers too (the deck itself and the quay's stone face: see blockAt)
+  for (const [u, v, r, ptop] of piles) solid.push({ ...harbourPoint(h, u, v), r, kind: 'wall', y: -12, height: ptop + 12.4 });
   return { h, group: g, solid, folk, moored };
 }
 
@@ -532,6 +538,23 @@ export function createHarbours({ scene, colliders }) {
     },
     // standing on a quay, pier, jetty or slipway: its height there
     deckAt: (x, z) => (near ? deckOf(near.h, x, z) : undefined),
+    // is a body from y0 up to y1 at (x, z) inside the quay's stone or a pier's or the jetty's deck?
+    // (the quay is a stone block 6 m deep: from the sea or a lower beach its face is a wall; you
+    // walk onto it only where the ground meets it, or up the slipway. Swimmers fit under the decks.)
+    blockAt(x, z, y0, y1) {
+      if (!near) return false;
+      const { u, v } = harbourPlan(near.h, x, z), top = QUAY.top, p = WALL_PAD;
+      if (u > QUAY.u0 - p && u < QUAY.u1 + p && v > QUAY.v0 - p && v < QUAY.v1 + p) {
+        return y0 < top - STEP && y1 > top - 6;
+      }
+      const deck = (lo, hi) => y0 < hi - STEP && y1 > lo;
+      if (Math.abs(u) < PIER.w / 2 + p && v < PIER.v1 + PIER.headW + p) return deck(top - 0.4, top);
+      if (Math.abs(u) < PIER.head / 2 + p && v > PIER.v1 - p && v < PIER.v1 + PIER.headW + p) return deck(top - 0.4, top);
+      if (Math.abs(u - JETTY.u) < JETTY.w / 2 + p && v < JETTY.v1 + p) return deck(JETTY.top - 0.2, JETTY.top);
+      return false;
+    },
+    // the boats lying at the moorings of the harbour you are at (solid: see hullBlocks in boats.js)
+    hulls: () => (near ? near.moored : []),
     // a boat's stem within r of a quay, pier or jetty (it can't sail through them)
     pierAt(x, z, r) {
       if (!near) return false;
