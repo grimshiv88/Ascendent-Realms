@@ -536,7 +536,7 @@ export function* buildCitySteps(place, opts = {}) {
     shops.push({ id: 'castle', name: "The Emperors' Castle", x: castle.door.x, z: castle.door.z, building: true });
     yield;
     // its private gardens, round the outside of its walls
-    castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S });
+    castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S, stone: stoneWallMat('#d6cdb8'), stoneBox });
     yield;
   }
   // (a monster city has no castle: the Elders' Circle and its great fire stand on the hill)
