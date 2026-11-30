@@ -19,7 +19,7 @@ export function renderRooms(el, game, { rentals, pick, message = '', busy = fals
     else if (r.mine) state = `<small>Yours for ${left(r.until)}</small>`;
     else if (r.allowed) state = `<small>${esc(r.renter)} let you in · ${left(r.until)}</small>`;
     else state = `<small>Taken by ${esc(r.renter)} · ${left(r.until)}</small>`;
-    return `<div class="sk-row"><span class="sk-icon">🚪</span><span class="sk-name"><b>${esc(room.name)}</b><small>${castle ? 'Behind the great hall' : 'Upstairs'} · ${room.seats} seats</small></span>${state}</div>`;
+    return `<div class="sk-row"><span class="sk-icon">🚪</span><span class="sk-name"><b>${esc(room.name)}</b><small>${castle ? 'Upper East Wing' : 'Upstairs'} · ${room.seats} seats</small></span>${state}</div>`;
   }).join('');
   const chosen = LIST.find((m) => m.id === pick);
   const rentForm = chosen && !rentals?.some((x) => x.room === chosen.id) ? `
@@ -32,7 +32,7 @@ export function renderRooms(el, game, { rentals, pick, message = '', busy = fals
         <input type="text" data-room-guests maxlength="240" placeholder="e.g. Aria, Borin" autocomplete="off">
       </label>
       <button type="button" class="gold-button" data-room-rent="${chosen.id}" ${busy ? 'disabled' : ''}>${castle ? 'Open the chamber (free)' : 'Pay and rent'}</button>
-      <p class="bag-hint">${castle ? 'On trade days, the guests you list here may enter the castle.' : `You have ${money(c.coins)}.`} When the time is up, everyone in the room is sent back to the ${castle ? 'great hall' : 'hallway'}.</p>
+      <p class="bag-hint">${castle ? 'On trade days, the guests you list here may enter the castle.' : `You have ${money(c.coins)}.`} When the time is up, everyone in the room is sent back to the hallway.</p>
     </div>` : '';
   const mine = (rentals || []).filter((r) => r.mine).map((r) => {
     const room = [...MEETING_ROOMS, ...CASTLE_ROOMS].find((m) => m.id === r.room);

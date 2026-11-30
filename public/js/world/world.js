@@ -521,7 +521,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (b.counter) list.push([b.counter.x, b.counter.y + 1.1, b.counter.z, 2.6, useIndoors]);
       for (const q of b.spots || []) list.push([q.x, q.y + 1, q.z, q.r, useIndoors]);
       for (const r of b.bedrooms || []) list.push([r.bed.x, r.bed.y + 0.3, r.bed.z, 1.9, useIndoors]);
-      for (const r of b.rooms || []) list.push([r.door.x, pos.y + 1.2, r.door.z, 2, useIndoors]);
+      for (const r of b.rooms || []) if (onFloorOf(r)) list.push([r.door.x, pos.y + 1.2, r.door.z, 2, useIndoors]);
       for (const q of b.seats || []) if (Math.abs(q.y - pos.y) < 1) list.push([q.x, q.y + 0.5, q.z, 2.4, () => sitDown(q)]);
       if (!inHall) list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => leaveBuilding()]);
     } else if (!depth) {
@@ -891,6 +891,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let pitch = view?.pitch ?? 0.32;
   let dist = view?.dist ?? THREE.MathUtils.clamp(bodyH * 2.6 + 2, 3, 16);
   let camDist = dist;
+  let camFootY = 0; // (the height the camera takes your feet to be at: eased over steps)
   // 'free': you turn the camera yourself and move relative to it. 'follow': it stays behind your body.
   let cameraMode = view?.camera === 'follow' ? 'follow' : 'free';
   // Free camera while the mouse isn't captured (Free Move mouse, or a touch screen): as you walk,
@@ -2026,6 +2027,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function leaveBuilding(toHall = false) {
     if (!inside) return;
     const { built, back } = inside;
+    endBout(); // (a bout in the castle's Training Hall ends at the door)
     sitting = null;
     built.flushOrders?.(); // a drink still on its way is handed over at the door
     colliders.remove(built.solid);
@@ -2048,13 +2050,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const b = inside.built;
     if (sitting && ok('use_sit')) return ['Stand up', standUp, 'use_sit'];
     if (ok('use_talk') && b.counter && Math.hypot(pos.x - b.counter.x, pos.z - b.counter.z) < 2.6 && Math.abs(pos.y - b.counter.y) < 1) {
-      return [b.kind === 'academy' ? 'Talk at the counter' : `${inside.shop.name || 'The counter'}`, () => {
+      return [b.kind === 'academy' ? 'Talk at the counter' : b.kind === 'castle' ? 'Head Butler' : `${inside.shop.name || 'The counter'}`, () => {
         if (inside.built.kind === 'academy') onEvent?.('academy', inside.shop.school);
         else onEvent?.(inside.shop.id === 'guild' ? 'guild' : inside.shop.id === 'castle' ? 'castle' : 'market', inside.shop.id);
       }, 'use_talk'];
     }
     const spot = ok('use_talk') && (b.spots || []).find((q) => Math.hypot(pos.x - q.x, pos.z - q.z) < q.r && Math.abs(pos.y - q.y) < 1);
-    if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal', recruit: 'Find a guild, or players for yours' }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id), 'use_talk'];
+    if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal', recruit: 'Find a guild, or players for yours', 'castle-train': 'Training Master', crown: "The Emperor's seat" }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id), 'use_talk'];
     // the bed in your room at the tavern: lie down and wake fully rested
     const bed = ok('use_sit') && (b.bedrooms || []).find((r) => Math.hypot(pos.x - r.bed.x, pos.z - r.bed.z) < 1.9 && pos.y > 2);
     if (bed) {
@@ -2066,7 +2068,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         onEvent?.('slept-room');
       }, 'use_sit'];
     }
-    const door = ok('use_open') && b.rooms.find((r) => Math.hypot(pos.x - r.door.x, pos.z - r.door.z) < 2);
+    const door = ok('use_open') && b.rooms.find((r) => onFloorOf(r) && Math.hypot(pos.x - r.door.x, pos.z - r.door.z) < 2);
     if (door) return ['Meeting room', () => onEvent?.('meeting-room', { id: door.id }), 'use_open'];
     const seat = ok('use_sit') && b.seats.filter((q) => Math.abs(q.y - pos.y) < 1).sort((p, q) => Math.hypot(p.x - pos.x, p.z - pos.z) - Math.hypot(q.x - pos.x, q.z - pos.z))[0];
     if (seat && Math.hypot(seat.x - pos.x, seat.z - pos.z) < 1.6) return ['Sit down', () => sitDown(seat), 'use_sit'];
@@ -2109,10 +2111,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say(mine ? `That's not your room. Yours is Room ${mine.n}.` : `Room ${room.n} is locked. Rent a room at the counter downstairs.`, 'hurt');
   }
   let inBed = null; // the bed you're sleeping in
+  // You walk out of the Training Hall (or the castle): the bout is over
+  function endBout() { const b = inside?.bout; if (!b) return; b.stop(); b.onLeave?.(); }
+  // Are you on a room's own floor (the castle has rooms above rooms), and within its walls?
+  const onFloorOf = (r) => r.y === undefined || Math.abs(pos.y - r.y) < 3;
+  const inRoom = (r) => onFloorOf(r) && pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1;
   function checkRooms() {
     const b = inside.built;
     if (!b.rooms.length) return;
-    const room = b.rooms.find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
+    const room = b.rooms.find(inRoom);
     if (!room || (allowedRooms[room.id] || 0) > Date.now()) return;
     // not yours (or your time is up): back out into the hallway
     const was = (allowedRooms[room.id] || 0) > 0;
@@ -4930,6 +4937,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     if (inside) {
       inside.built.update(t, pos);
+      if (inside.bout && inside.built.planAt(pos).zone !== 'training') endBout();
       // an Academy's practice monster: it turns to you, lunges now and then and knocks you back
       const pr = practiceHere();
       const knock = pr?.update(pos, speedNow);
@@ -4989,7 +4997,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
 
     // Camera follows behind and above, pulled in so trees, walls, stall awnings and cave walls don't block the view
-    const focus = new THREE.Vector3(pos.x, pos.y + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85 + (helm?.eye || 0), pos.z);
+    // (on steps your feet go up and down a step at a time; the camera follows them smoothly, or the
+    // whole view shook all the way up and down a staircase)
+    if (airborne || snapCam || swimming || riding?.riding || powers.fly || Math.abs(pos.y - camFootY) > 1.2) camFootY = pos.y;
+    else camFootY += (pos.y - camFootY) * Math.min(1, dt * 9);
+    const focus = new THREE.Vector3(pos.x, camFootY + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85 + (helm?.eye || 0), pos.z);
     // locked on: the camera rises a little (and below, looks half way to the foe), so the foe is seen over you
     lockView += ((lockOn && !eyes ? 1 : 0) - lockView) * Math.min(1, dt * 5);
     if (lockView > 0.01) focus.y += bodyH * 0.35 * lockView;
@@ -5007,6 +5019,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const px = focus.x + dir.x * d, py = focus.y + dir.y * d, pz = focus.z + dir.z * d;
       const hit = (depth && depth.built.shape(px, pz).d > -0.4) || colliders.near(px, pz, 0.6).some(camBlocks(px, py, pz));
       if (hit) { want = Math.max(1.2, d - 0.6); break; }
+    }
+    // indoors: a wall, a pillar, a staircase or a floor between you and the camera brings it in to
+    // just in front of it (only what stands taller than you: chairs and tables never move it)
+    if (inside && !eyes) {
+      const tall = (px, py, pz) => (e) => e.kind === 'wall' && !e.rail && e.height >= 2.4 && py >= e.y && py < e.y + e.height && Math.hypot(px - e.x, pz - e.z) < e.r;
+      for (let d = 0.6; d < dist; d += 0.3) {
+        const px = focus.x + dir.x * d, py = focus.y + dir.y * d, pz = focus.z + dir.z * d;
+        if (inside.built.camHit?.(px, py, pz) || colliders.near(px, pz, 0.1).some(tall(px, py, pz))) { want = Math.max(0.9, d - 0.5); break; }
+      }
     }
     camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
     if (snapCam) camDist = want;
@@ -5029,11 +5050,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (depth) cam.y = Math.min(cam.y, Math.max(depth.built.roofAt(cam.x, cam.z), depth.built.roofAt(pos.x, pos.z)) - 0.5);
     if (!depth && !inside) { const cave = sites.find((s) => s.built?.clampCam && s.built.inside(pos.x, pos.z)); if (cave) cave.built.clampCam(cam); }
     if (inside) {
-      inside.built.clampCam(cam, inside.built.upstairs(pos));
+      inside.built.clampCam(cam, inside.built.upstairs(pos), pos);
       // in a meeting room (or the Assessment Room and its hallway) the camera stays in the room
-      const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
+      const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find(inRoom);
       if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
-      cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z) - 0.2); }
+      cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z, pos.y) - 0.2); }
     if (!eyes && !inside) { offMount(cam, focus, dir); cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5); }
     const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -5854,7 +5875,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setCastleAccess(a) { castleAccess = { ...a }; },
     leaveBuilding: () => leaveBuilding(),
     // where you are inside a building (in its own metres from the door), for the castle's map
-    indoors: () => (inside ? { kind: inside.built.kind, x: pos.x - inside.built.exit.x, z: pos.z - inside.built.exit.z + 0.4, up: pos.y > 2 } : null),
+    indoors: () => (inside ? { kind: inside.built.kind, x: pos.x - inside.built.exit.x, z: pos.z - inside.built.exit.z + 0.4, up: pos.y > 2, ...inside.built.planAt?.(pos) } : null),
+    // The castle's Training Hall: a monster of the level you name steps into the ring. Like a
+    // practice bout at the Colosseum its blows never touch your real health (`onStrike(dmg)`), it
+    // yields when beaten (`onYield()`) and nothing is won. `onLeave()`: you walked out of the hall.
+    castleTrain(kind, level, { onStrike, onYield, onLeave }) {
+      const ring = inside?.built.ring;
+      if (!ring || dead || inside.built.planAt(pos).zone !== 'training') return null;
+      creatures.removeWhere((q) => q.practice);
+      const m = creatures.spawnAt(kind, level, ring.x, ring.z, { practice: true, keep: true, hurtBy: true, y: 0, title: `Training ${KINDS[kind].name.replace(/^Wild /, '')}`, onStrike, onYield });
+      m.angry = true; m.heading = Math.atan2(pos.x - ring.x, pos.z - ring.z);
+      const bout = { stop: () => { creatures.removeWhere((q) => q === m); if (inside?.bout === bout) inside.bout = null; }, hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), onLeave };
+      inside.bout = bout;
+      return bout;
+    },
     // for testing: go into a city building by its id
     // for testing: a goblin a few steps ahead, killed (or maimed) by a blow of this kind
     debugKill(how, { maim = false, strong = false, kind = 'goblin', d = 3, side = 0 } = {}) {

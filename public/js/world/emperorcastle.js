@@ -235,9 +235,11 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   }
 
   // ---------- the forecourt: the paved walk from the gate, banners, clipped trees ----------
-  put(new THREE.BoxGeometry(9, 0.06, C.z1 - STAIR_END + 0.8), paleMat, 0, 0.03, (STAIR_END + C.z1) / 2 + 0.4);
-  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.08, C.z1 - STAIR_END + 0.8), trimMat, sx * 4.5, 0.04, (STAIR_END + C.z1) / 2 + 0.4);
-  carpet(STAIR_END, C.z1 + 1.6, 0.07, 0.04);
+  // (the walk stands a clear hand's breadth proud of the plaza's cobbles: laid almost level with
+  // them, the two floors showed through each other as you turned)
+  put(new THREE.BoxGeometry(9, 0.14, C.z1 - STAIR_END + 0.8), paleMat, 0, 0.07, (STAIR_END + C.z1) / 2 + 0.4);
+  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.17, C.z1 - STAIR_END + 0.8), trimMat, sx * 4.5, 0.085, (STAIR_END + C.z1) / 2 + 0.4);
+  carpet(STAIR_END, C.z1 + 1.6, 0.18, 0.04);
   for (const sx of [-1, 1]) {
     for (const z of [STAIR_END + 2.6, C.z1 - 2.2]) {
       put(new THREE.CylinderGeometry(0.09, 0.12, 6.4, 8), ironMat, sx * 5.4, 3.2, z);
@@ -254,8 +256,8 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
     }
   }
   // outside the gate, the walk runs on a little way into the plaza
-  put(new THREE.BoxGeometry(9, 0.05, 7), paleMat, 0, 0.06, C.z1 + 4.6);
-  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.06, 7), trimMat, sx * 4.5, 0.07, C.z1 + 4.6);
+  put(new THREE.BoxGeometry(9, 0.14, 7), paleMat, 0, 0.07, C.z1 + 4.6);
+  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.17, 7), trimMat, sx * 4.5, 0.085, C.z1 + 4.6);
 
   // ---------- the forecourt's wall, its gatehouse and corner towers ----------
   const h = C.wall, gate = C.gate;

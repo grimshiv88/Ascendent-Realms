@@ -1657,24 +1657,41 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .chest-cols .smith-list { margin-top: 6px; max-height: 46vh; overflow: auto; }
 @media (max-width: 560px) { .chest-cols { grid-template-columns: 1fr; } .chest-cols .smith-list { max-height: 30vh; } }
 
-/* the castle's floor plan (the map while inside the Emperors' Castle) */
-.castle-plan .cp-svg { width: 100%; max-height: 70vh; display: block; margin: 0 auto; background: #2a2018; border-radius: 8px; }
-.cp-reception { fill: #6a1a1a; stroke: #c8a040; stroke-width: 0.2; }
-.cp-hall { fill: #4a3a2a; stroke: #c8a040; stroke-width: 0.2; }
+/* the castle's map (the Map window and the corner map while inside the Emperors' Castle) */
+.castle-plan .cp-svg { width: 100%; max-height: 72vh; display: block; margin: 0 auto; background: #1d1611; border-radius: 8px; }
+.cp-tabs { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; margin: 0 0 8px; }
+.cp-ward { fill: #55524a; stroke: #8a8274; stroke-width: 0.5; }
+.cp-walk { fill: #7a1e1e; }
+.cp-yard { fill: #a08a5c; stroke: #6b5a3a; stroke-width: 0.25; }
+.cp-reception { fill: #6a1a1a; stroke: #c8a040; stroke-width: 0.3; }
+.cp-court { fill: #4d5a3c; stroke: #c8a040; stroke-width: 0.3; }
+.cp-hall { fill: #4a3a2a; stroke: #c8a040; stroke-width: 0.3; }
+.cp-hallway { fill: #5a2a22; stroke: #c8a040; stroke-width: 0.2; }
+.cp-void { fill: #2a1512; stroke: #c8a040; stroke-width: 0.3; }
 .cp-room { fill: #3a2e22; stroke: #c8a040; stroke-width: 0.2; }
-.cp-gallery { fill: rgba(200, 160, 64, 0.25); stroke: #c8a040; stroke-width: 0.12; stroke-dasharray: 0.5 0.4; }
+.cp-train { fill: #5a4a26; }
+.cp-meet { fill: #2e3a4a; }
+.cp-gallery { fill: #6b5636; stroke: #c8a040; stroke-width: 0.2; }
 .cp-stairs { fill: #8a8274; }
-.cp-step { stroke: #5a544a; stroke-width: 0.12; }
-.cp-table { fill: #6b4a2e; }
+.cp-step { stroke: #5a544a; stroke-width: 0.2; }
 .cp-throne { fill: #e0b84a; }
 .cp-desk { fill: #6b4a2e; }
 .cp-door { fill: #e0b84a; }
-.castle-plan svg text { letter-spacing: 0; text-transform: none; font-family: Georgia, serif; }
-.cp-label { fill: #f2e6c8; font-size: 1.2px; }
-.cp-small { font-size: 0.9px; }
-.cp-room-label { fill: #f2e6c8; font-size: 0.9px; }
-.cp-you { fill: #ff5a3a; stroke: #fff; stroke-width: 0.2; }
-.cp-you-label { fill: #fff; font-size: 1.1px; font-weight: 700; }
+.cp-svg text { letter-spacing: 0; text-transform: none; font-family: Georgia, serif; pointer-events: none; }
+.cp-label { fill: #f2e6c8; font-size: 3px; }
+.cp-small { font-size: 2.2px; }
+.cp-room-label { fill: #f2e6c8; font-size: 1.9px; }
+.cp-you { fill: #ff5a3a; stroke: #fff; stroke-width: 0.4; }
+.cp-you-label { fill: #fff; font-size: 2.6px; font-weight: 700; }
+/* the corner map: it sits where the minimap does */
+#castle-mini { position: absolute; top: 64px; right: max(12px, env(safe-area-inset-right)); width: 190px; padding: 3px; border-radius: 10px; border: 2px solid #c8921a; background: #15110b; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); cursor: pointer; overflow: hidden; }
+#castle-mini.hidden { display: none; }
+#castle-mini .cp-svg { display: block; width: 100%; max-height: 190px; background: none; }
+#castle-mini .cm-floor { display: block; font: 700 0.7rem/1.3 'Cinzel', serif; color: #f5c84c; text-align: center; }
+@media (max-width: 700px) { #castle-mini { width: 135px; top: 60px; } #castle-mini .cp-svg { max-height: 135px; } }
+@media (max-height: 520px) { #castle-mini { width: 115px; } #castle-mini .cp-svg { max-height: 110px; } }
+/* (a Training Hall bout's bars run across the top of a narrow screen: the corner map steps down under them) */
+@media (max-width: 1100px) { #game:has(.arena-hud:not(.hidden)) #castle-mini { top: 132px; } }
 
 .hud-injury { margin: 4px 0 0; font-size: 12px; color: #f0b0a0; }
 .parent-cards { display: grid; gap: 12px; }
