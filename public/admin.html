@@ -263,9 +263,13 @@
         </div>
         <div class="card" data-need="world" style="grid-column: 1 / -1">
           <h2>Portals and Gates</h2>
-          <p class="quiet">Every portal, and every Gate open now, with its coordinates (X grows to the east, Z to the south: the same numbers players see under their minimap). To go there: Copy, then in the game turn on Teleport and paste it into "Go to" on the map.</p>
-          <input id="places-find" type="search" placeholder="Find a portal, land or town" aria-label="Find a portal or Gate" style="margin-bottom:8px">
-          <div class="tablewrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>Name</th><th>Where</th><th></th><th>Coordinates</th><th></th></tr></thead><tbody id="places"></tbody></table></div>
+          <p class="quiet">Every portal, and every Gate open now, with its coordinates (X grows to the east, Z to the south: the same numbers players see under their minimap). To go there: Copy, then in the game turn on Teleport and paste it into "Go to" on the map. Click a heading (or use Sort by) to sort by name, land, rank, level or coordinates; click it again to flip the order. A portal's rank is the Gate rank that matches its level.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+            <input id="places-find" type="search" placeholder="Find a portal, land, town or rank" aria-label="Find a portal or Gate" style="flex:1 1 200px;margin:0">
+            <label class="quiet" style="display:flex;gap:6px;align-items:center">Sort by <select id="places-sort" aria-label="Sort the list by"></select></label>
+            <button type="button" id="places-dir" aria-label="Flip the order"></button>
+          </div>
+          <div class="tablewrap" style="max-height:420px;overflow-y:auto"><table><thead id="places-head"><tr><th data-sort="name" style="cursor:pointer">Name<i></i></th><th data-sort="land" style="cursor:pointer">Land<i></i></th><th data-sort="rank" style="cursor:pointer">Rank<i></i></th><th data-sort="level" style="cursor:pointer">Level<i></i></th><th data-sort="x" style="cursor:pointer" title="Click: west to east (X), click again: north to south (Z)">Coordinates<i></i></th><th></th><th></th></tr></thead><tbody id="places"></tbody></table></div>
         </div>
         <div class="card" data-need="world">
           <h2>Dragons and great beasts</h2>
