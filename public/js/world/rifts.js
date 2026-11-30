@@ -114,14 +114,14 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
     for (const g of list) {
       const was = told.get(g.id);
       if (cleared[g.id]) {
-        if (was !== 'closed') { if (was) say(closedText(g, cleared[g.id]), 'exp'); told.set(g.id, 'closed'); }
+        if (was !== 'closed') { if (was) say(closedText(g, cleared[g.id]), 'exp big'); told.set(g.id, 'closed'); }
       } else if (g.breaks <= now) {
-        if (was !== 'broke') { if (was || now - g.breaks < NEWS_MS) say(breakText(g, me), 'hurt'); told.set(g.id, 'broke'); }
+        if (was !== 'broke') { if (was || now - g.breaks < NEWS_MS) say(breakText(g, me), 'hurt big'); told.set(g.id, 'broke'); }
       } else if (!was) {
-        if (now - g.opens < NEWS_MS) say(`${openText(g, now, me)} It is marked on your map.`, 'note');
+        if (now - g.opens < NEWS_MS) say(`${openText(g, now, me)} It is marked on your map.`, 'note big');
         told.set(g.id, 'open');
       }
-      if (owners[g.id] && !toldOwner.has(g.id)) { toldOwner.add(g.id); if (riftOpen(g, cleared, now)) say(boughtText(g, owners[g.id].name, me), 'note'); }
+      if (owners[g.id] && !toldOwner.has(g.id)) { toldOwner.add(g.id); if (riftOpen(g, cleared, now)) say(boughtText(g, owners[g.id].name, me), 'note big'); }
     }
     for (const id of [...told.keys()]) if (!list.some((g) => g.id === id)) { told.delete(id); toldOwner.delete(id); }
   }
@@ -145,7 +145,7 @@ export function createRifts({ scene, say, getPos, inWorld, level, guild, onEnter
         // (and the nearest one, from where you stand)
         const me = getPos(), near = open.reduce((a, g) => (Math.hypot(g.x - me.x, g.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? g : a));
         const y = fromYou(near, me);
-        say(`🌀 ${open.length} Gate${open.length === 1 ? ' is' : 's are'} open in the realm.${y ? ` The nearest is ${y}.` : ''} They are marked on your map.`, 'note');
+        say(`🌀 ${open.length} Gate${open.length === 1 ? ' is' : 's are'} open in the realm.${y ? ` The nearest is ${y}.` : ''} They are marked on your map.`, 'note big');
       }
     }
   }
