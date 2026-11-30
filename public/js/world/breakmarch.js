@@ -197,6 +197,8 @@ export function createBreakMarch(scene, { creatures, groundAt, getPos, inWorld, 
     tick, hurt, solid,
     // how many of a break's monsters were beaten on its march (for raids.js, when they reach the town)
     beatenBefore: (raidId) => beaten.get(Number(raidId) - BREAK_ID)?.n || 0,
+    // every monster of this Gate's march is beaten (its mark leaves the map and minimap: world.js marchingRifts)
+    broken: (g) => (beaten.get(g.id)?.n || 0) >= RANK[g.rank].out,
     dispose() { for (const id of [...bands.keys()]) drop(id); },
   };
 }

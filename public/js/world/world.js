@@ -5360,7 +5360,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     riftBought: (id, owner) => rifts.markBought(id, owner),
     riftClosed,
     openRifts: () => rifts.open(),
-    marchingRifts: () => rifts.marchingNow(),
+    marchingRifts: () => rifts.marchingNow().filter((g) => !breakMarch.broken(g)), // (a march you have beaten is off the map)
     debugRifts: () => rifts.debugList(),
     // what a townsperson says about the news, if there is any where they live
     raidTalk: (n, speaker = 0) => raids.talk(n.x, n.z, speaker),
