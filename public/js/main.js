@@ -1594,8 +1594,10 @@ function startGame(character) {
     let list;
     try { list = (await api.landList()).plots || []; } catch (err) { showArea(err.message); return; }
     setLands(list);
-    ui.builder = openBuilderView($('builder-host'), {
-      plots: list,
+    const view = (plots, group) => openBuilderView($('builder-host'), {
+      plots,
+      near: world?.position(),
+      group,
       cls: character.cls,
       coins: () => character.coins,
       known: () => game.known(),
@@ -1612,7 +1614,9 @@ function startGame(character) {
       onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
       onBridge: () => bridgeBuild(),
+      onOther: (now, next) => { ui.builder = view(now, next); },
     });
+    ui.builder = view(list, 0);
     if (ui.builder) world?.hold('builder', true);
     else if (world?.gapAhead()) bridgeBuild(); // (no land, but at a canyon's edge: a bridge across it)
     else showArea("You don't own any land yet. Press {key:land} for the land grid and buy a plot, then build on it here. (At the edge of a canyon you can build a bridge across it.)");
