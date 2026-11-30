@@ -216,6 +216,13 @@ export function fallShare(fell, bodyH = 1.75, level = 1, s = {}, def = 0) {
   return Math.min(1.2, Math.max(raw * FALL_FLOOR, raw / tough));
 }
 
+// Climbing cliffs (world.js, parkour.js). More Stamina: each second on a cliff costs less of the
+// stamina pool, so you hold on longer (up to 4x as long). More Agility and Strength: you climb faster
+// (up to 2.5x the starting pace). New ~8 s and 0.9 m/s; Lv100 ~13 s and 1.2 m/s; capped from ~Lv400.
+export const CLIMB_COST = 14, CLIMB_PACE = 0.9;
+export const climbCost = (s = {}) => CLIMB_COST / Math.min(4, 1 + (s.sta || 0) / 100);
+export const climbSpeed = (s = {}) => CLIMB_PACE * (1 + Math.min(1.5, (s.agi || 0) * 0.002 + (s.str || 0) * 0.0015));
+
 export const restCap = (level, sleeping = false) => Math.min(sleeping ? 0.9 : 0.7, 0.35 + (level || 1) * 0.0035 + (sleeping ? 0.2 : 0));
 
 export function startingStats(raceId, classId) {

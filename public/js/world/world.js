@@ -63,7 +63,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, CLIMB_PACE } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement } from '../data/elements.mjs';
 import { fightingGround } from '../data/pvp.mjs';
@@ -3785,7 +3785,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let lean = 0, lastHeading = heading;
   // free to climb, vault and slide: on your own feet, out of the water and up and about
   const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly;
-  const climbSpeed = () => Math.min(1.8, 0.9 + (game?.character || character).stats.agi * 0.002);
   function startFeat(kind, to) {
     feat = { kind, t: 0, dur: kind === 'mantle' ? MANTLE_S * Math.max(1, Math.sqrt(bodyH / 1.8)) : VAULT_S, x0: pos.x, y0: pos.y, z0: pos.z, ...to };
     slide = null; velY = 0; airborne = false; autoWalk = false;
@@ -4090,9 +4089,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const steep = Math.hypot(gx, gz);
       const along = target > 0 ? (gx * move.x + gz * move.z) : 0;
       if (steep > CLIFF * (slipping ? 0.9 : 1) && !airborne) {
-        if (!slipping && fight.useStamina(COST.climb * dt * (target > 0 ? 1 : 0.5), t)) {
+        // Stamina: you hold on longer; Agility and Strength: you climb faster (game-data.mjs)
+        const st = (game?.character || character).stats, pace = climbSpeed(st);
+        if (!slipping && fight.useStamina(climbCost(st) * dt * (target > 0 ? 1 : 0.5), t)) {
           climbing = true; climbFace = Math.atan2(gx, gz);
-          if (target > 0) { target = Math.min(target, climbSpeed() / Math.max(1, Math.abs(along))); climbP += dt * 4.5; }
+          if (target > 0) { target = Math.min(target, pace / Math.max(1, Math.abs(along))); climbP += dt * 4.5 * pace / CLIMB_PACE; }
           slide = null;
         } else {
           // too tired to hold on: you slide down the face until it is less steep
