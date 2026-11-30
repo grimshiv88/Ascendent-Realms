@@ -290,7 +290,24 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       </div>
       ${pins || pals ? '<div class="map-lists"></div>' : ''}
       ${warp && !pick && !travel ? '<form class="map-goto"><label>Go to <input name="to" placeholder="X 1200 · Z −340" autocomplete="off" aria-label="Coordinates to teleport to"></label><button type="submit" class="gold-button">Go</button></form>' : ''}
-      <p class="map-note">${warp && !pick && !travel ? '<b>Teleport is on: tap anywhere to go there.</b> ' : ''}${travel ? '' : 'Your map shows only the lands you have reached: sail out to find the rest. Purple rings are portals. A small purple dot is a town you have not been to yet: its name is written once you get there. From far away only the lands are named; zoom in for the great cities, then every city, then the towns. Caves, Dungeons, Monster Towers and Monster Camps appear once you find them and the Cartographer at the Guild draws them in; a dashed ring with a ? means a den hides somewhere inside it, and it is marked when you beat it. The edge of a mark shows how dangerous the place is for you: red while it is well above your level, yellow once you are close to its level, green once you are above it. '}Scroll or pinch to zoom, drag to move around, ◎ to follow yourself. The red arrow is you, drawn small so you can see how big the land really is. Zoom right in to see the real ground. ${pins ? 'Your own marks (📍) are seen only by you, and each one sends a pillar of light up to the sky in the world so you can find it. ' : ''}${pals ? 'Green dots are friends who share where they are (each player chooses this in their Status window). ' : ''}${pick ? '<b>Land grid is open: zoom in and tap squares to choose them, then press Buy. Or hold still for a moment, then drag to choose a whole box of squares (drag to the edge and the map moves along). The dashed square is how far you can buy (1 km across, around you).</b> ' : ''}${mine.plots.length || mine.caves.length || myHomeSpots().length ? `<b>Gold is yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'} of land, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'} and ${myHomeSpots().length} house${myHomeSpots().length === 1 ? '' : 's'}.` : 'Land, caves and houses you buy show here in gold.'}</p>
+      <div class="map-help">
+        ${warp && !pick && !travel ? '<p class="map-tip"><b>Teleport is on:</b> tap anywhere to go there.</p>' : ''}
+        ${pick ? '<p class="map-tip"><b>Buying land:</b> tap squares, then Buy. Hold still, then drag for a box. The dashed square is how far you can buy.</p>' : ''}
+        <p class="map-tip">Pinch or scroll to zoom, drag to move, ◎ follows you.${mine.plots.length || mine.caves.length || myHomeSpots().length ? ` <b class="map-gold">Yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'}, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}, ${myHomeSpots().length} house${myHomeSpots().length === 1 ? '' : 's'}.` : ''}</p>
+        ${travel ? '' : `<details class="map-key"><summary>? Map key</summary>
+          <ul>
+            <li><i class="k-me"></i>You</li>
+            <li><i class="k-portal"></i>Portal</li>
+            <li><i class="k-town"></i>Town not visited yet</li>
+            <li><i class="k-den">?</i>A den hides in here</li>
+            <li><i class="k-danger"></i>Edge colour: too strong, close, easy</li>
+            <li><i class="k-gold"></i>Yours</li>
+            ${pals ? '<li><i class="k-pal"></i>Friend</li>' : ''}
+            ${pins ? '<li><i class="k-pin">📍</i>Your marks (only you see them)</li>' : ''}
+          </ul>
+          <p>You only see lands you have reached. Caves and dens show once you find them or the Guild Cartographer draws them. Zoom in for more names.</p>
+        </details>`}
+      </div>
     </div>`;
   // the painted map, drawn once at twice the size so it stays sharp when zoomed a little
   const full = document.createElement('canvas');

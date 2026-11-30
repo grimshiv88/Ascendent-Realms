@@ -4,7 +4,7 @@
 //   - the end: their technique is yours (won), or they send you off to train (lost)
 import { MENTOR, BOUT, BOUT_MS, BOUT_REACH, boutLevel, mentorAnswer, mentorLevel } from './data/mentors.mjs';
 import { SKILLS } from './data/skills.mjs';
-import { affinity } from './data/elements.mjs';
+import { fitsElement } from './data/elements.mjs';
 import { what, rankTag } from './skillsui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,7 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
   let bout = null; // { npc, m, hp, max, handle, ends }
   const answer = (m) => {
     const c = game.character;
-    return mentorAnswer(m, c, { known: c.mastered || [], lost: c.mentorLost, el: SKILLS[m.teaches].el, opposite: (el) => affinity(c, el) === 'opposite' });
+    return mentorAnswer(m, c, { known: c.mastered || [], lost: c.mentorLost, el: SKILLS[m.teaches].el, fits: (el) => fitsElement(c, el) });
   };
 
   // ---------- the bout's bars ----------

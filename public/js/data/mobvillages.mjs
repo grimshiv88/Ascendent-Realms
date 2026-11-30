@@ -1,10 +1,17 @@
 // Monster villages: camps of one monster race out in the wilds, a few kilometres from the towns.
 // Each holds plain monsters of the race, a couple that have made their first evolution (level 20)
 // and a chief that has made its second (level 50), with the village chest in the middle. When every
-// monster is beaten the chest opens; once it is looted the village is gone, and a while later a new
-// one springs up somewhere else. Each character has their own villages (kept with the character).
+// monster is beaten the chest opens; once it is looted the village lies in ruins, and its folk build
+// it up again hut by hut. Each character has their own villages (kept with the character).
+// The folk live there: guards at the two gates, a lookout up the watchtower, workers chopping wood,
+// stirring the pot and hanging hides by day and asleep in their huts at night, and the chief by the
+// fire. Nobody fights until the village is roused: a guard, the lookout or anyone else who spots
+// you, or a blow on any of them, sounds the alarm, and then every one of them comes for you.
 export const VILLAGES_AT_ONCE = 6;
-export const VILLAGE_RETURNS_MS = 30 * 60 * 1000; // a new village appears half an hour after one is looted
+export const VILLAGE_REBUILD_MS = 30 * 60 * 1000; // a looted village stands again (with new folk) half an hour later
+export const VILLAGE_REGROW_MS = 5 * 60 * 1000;   // while you are away, one fallen villager is replaced every 5 minutes
+// how far each of them spots you before the alarm (metres, by day and by night)
+export const SPOT = { guard: [20, 13], lookout: [45, 28], worker: [9, 5], captain: [12, 8], chief: [12, 8] };
 export const VILLAGE_NEAR = [3000, 25000]; // metres from the nearest town
 // Villages come in three sizes: a small camp, a village, and a big village (a fortified town of the race).
 // huts, the ring they stand on and the fence (metres), and the wild levels each size settles among
@@ -56,7 +63,61 @@ export function newVillage(x, z, region, rnd = Math.random, size = 'village') {
   return { id: `v${Date.now().toString(36)}${Math.floor(rnd() * 1296).toString(36)}`, x: Math.round(x), z: Math.round(z), race, size, folk: villageFolk(rnd, size), dead: [], looted: false };
 }
 
-export const villageName = (v) => `${v.size === 'big' ? 'Great ' : ''}${VILLAGE_NAME[v.race] || 'Monster Village'}${v.size === 'small' ? ' (camp)' : ''}`;
+// What each of the folk does: the last is the chief, a big village's one before it the captain;
+// the first plain ones keep the gates (one at a camp, two elsewhere), the next keeps the lookout
+// up the watchtower (no tower at a camp), and the rest are the workers.
+export const hasTower = (v) => v.size !== 'small';
+export function folkRole(v, i) {
+  const n = v.folk.length;
+  if (i === n - 1) return 'chief';
+  if (v.size === 'big' && i === n - 2) return 'captain';
+  const gates = v.size === 'small' ? 1 : 2;
+  if (i < gates) return 'guard';
+  if (i === gates && hasTower(v)) return 'lookout';
+  return 'worker';
+}
+
+// Looting the chest leaves the village in ruins; its huts go up again one by one until, at `ruined`
+// (the time it stands whole again), new folk move in
+export function ruinVillage(v, now = Date.now()) {
+  v.ruined = now + VILLAGE_REBUILD_MS;
+  v.dead = [];
+  v.fell = null;
+}
+// how many of the huts stand (all of them unless it is in ruins)
+export function hutsStanding(v, now = Date.now()) {
+  const huts = sizeOf(v).huts;
+  if (!v.ruined) return huts;
+  const done = 1 - (v.ruined - now) / VILLAGE_REBUILD_MS;
+  return Math.max(0, Math.min(huts, Math.floor(done * (huts + 1))));
+}
+// the village is whole again: new folk, nobody beaten (true when it was rebuilt just now)
+export function rebuildVillage(v, now = Date.now(), rnd = Math.random) {
+  if (!v.ruined || now < v.ruined) return false;
+  v.ruined = null;
+  v.folk = villageFolk(rnd, v.size);
+  v.dead = [];
+  return true;
+}
+// one of the folk fell (`fell`: when the last one did, so the village fills up again while you are away)
+export function folkFell(v, i, now = Date.now()) {
+  if (v.dead.includes(i)) return false;
+  v.dead.push(i);
+  v.fell = now;
+  return true;
+}
+// replace the fallen, one every VILLAGE_REGROW_MS since the last fell (the first to fall come back first);
+// how many came back
+export function regrowFolk(v, now = Date.now()) {
+  if (!v.dead.length || !v.fell || v.ruined) return 0;
+  const n = Math.min(v.dead.length, Math.floor((now - v.fell) / VILLAGE_REGROW_MS));
+  if (n <= 0) return 0;
+  v.dead.splice(0, n);
+  v.fell = v.dead.length ? v.fell + n * VILLAGE_REGROW_MS : null;
+  return n;
+}
+
+export const villageName = (v) => `${v.size === 'big' ? 'Great ' : ''}${VILLAGE_NAME[v.race] || 'Monster Village'}${v.size === 'small' ? ' (camp)' : ''}${v.ruined ? ' (ruins)' : ''}`;
 export const villageCleared = (v) => v.folk.every((_, i) => v.dead.includes(i));
 
 // What the chest holds: coins and a few things, more for a stronger chief

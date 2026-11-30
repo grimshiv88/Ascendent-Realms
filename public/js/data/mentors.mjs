@@ -7,7 +7,7 @@
 // their blows only come off your bout HP, never your real HP, and nobody is hurt. Beat them and they
 // teach you their technique, which is yours for life. Lose and they want you to train for a while
 // before you ask again. A secret technique is never given at random, never drops as a Skill Stone,
-// and can't be taught twice. A master whose element is the opposite of yours can't teach you.
+// and can't be taught twice. A master can only teach a technique of your own element (2026-11-30).
 
 // [id, name, icon, rank (a letter), element look, body move, numbers, short text, description]
 // (the numbers have the same shape as in skills.mjs; secret techniques are a little stronger than
@@ -86,13 +86,13 @@ export const boutLevel = (m, level) => Math.max(mentorLevel(m), level || 1) + BO
 
 // What a master says when you come to them, and whether they will spar:
 // { ok, line } (`known`: the secret techniques you know, `lost`: when you last lost to each master,
-// `opposite(el)`: whether that element is the opposite of yours)
-export function mentorAnswer(m, c, { known, lost, opposite, now = Date.now(), el }) {
+// `fits(el)`: whether that element is one of yours)
+export function mentorAnswer(m, c, { known, lost, fits, now = Date.now(), el }) {
   const tech = m.teaches;
   if (known.includes(tech)) return { ok: false, done: true, line: 'You already carry my technique. Use it well, and train every day.' };
   const need = mentorLevel(m);
   if ((c.level || 1) < need) return { ok: false, line: `You are not ready. Come back when you are level ${need}, and I will see what you are made of.` };
-  if (el && opposite(el)) return { ok: false, line: `My way is the way of ${el}, and your own element fights it. I can't teach you, and no one can.` };
+  if (el && !fits(el)) return { ok: false, line: `My way is the way of ${el}, and it is not your element. I can't teach you: find a master of your own element.` };
   const wait = (lost?.[m.id] || 0) + RETRY_MS - now;
   if (wait > 0) return { ok: false, line: `Not yet. Train some more and come back in ${Math.ceil(wait / 60000)} minute${wait > 60000 ? 's' : ''}.` };
   return { ok: true, line: 'So you want to learn. Words prove nothing: beat me in a sparring bout and I will teach you. Nobody gets hurt, but I will not go easy on you.' };

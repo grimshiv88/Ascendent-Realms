@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Gate worlds test</title>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<style>html,body{margin:0;height:100%}canvas{display:block;width:100%;height:100%}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// dev page: the inside of a Gate, lit the way the game lights it (?world=forest&room=1&dark=1)
+//   world: one of data/rifts.mjs WORLDS; room: which chamber to look across; dark: the old pitch-dark light
+import * as THREE from 'three';
+import { slotRifts, riftCave, WORLDS } from './js/data/rifts.mjs';
+import { buildDepths } from './js/world/depths.js';
+import { lightPool } from './js/world/lightpool.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setSize(innerWidth, innerHeight, false);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+r.shadowMap.enabled = true;
+let g0 = null;
+for (let s = 0; !g0; s++) g0 = slotRifts(s).find((g) => g.rank === (q.get('rank') || 'C'));
+const g = { ...g0, world: q.get('world') || 'cave' };
+const b = buildDepths(riftCave(g));
+const W = WORLDS[g.world];
+const L = b.layout, c = L.chambers[Number(q.get('room') ?? 1)], e = L.chambers[Math.max(0, Number(q.get('room') ?? 1) - 1)];
+// (moved to the middle of the page's world, so nothing jitters)
+b.group.position.set(-c.x, 0, -c.z);
+const scene = new THREE.Scene();
+scene.add(b.group);
+const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.2, 2000);
+const pool = lightPool(scene, cam, 8);
+const hemi = new THREE.HemisphereLight('#fff', '#000', 1), sun = new THREE.DirectionalLight('#fff0d0', 0);
+sun.position.set(30, 60, 20); sun.castShadow = true; scene.add(hemi, sun);
+if (q.get('dark')) { hemi.intensity = 0.03; scene.fog = new THREE.FogExp2('#000', 0.05); scene.background = new THREE.Color('#000'); r.toneMappingExposure = 1.1; }
+else { hemi.intensity = W.hemi; hemi.color.set(W.light); hemi.groundColor.set(W.ground); sun.intensity = W.sun || 0; scene.fog = new THREE.FogExp2(W.fog, W.fogD); scene.background = new THREE.Color(W.sky); }
+// standing at the back of the chamber, looking across it and on down the way to the next one
+const nx = L.chambers[Number(q.get('room') ?? 1) + 1] || c;
+const dx = (nx === c ? c.x - e.x : nx.x - c.x), dz = (nx === c ? c.z - e.z : nx.z - c.z), d = Math.hypot(dx, dz) || 1;
+const sx = -dx / d * (c.r * 0.8), sz = -dz / d * (c.r * 0.8);
+cam.position.set(sx, b.floorAt(c.x + sx, c.z + sz) + 2.2, sz);
+cam.lookAt(dx / d * 30, c.y + 1.5, dz / d * 30);
+r.render(scene, cam); r.render(scene, cam);
+window.__done = true;
+</script></body></html>

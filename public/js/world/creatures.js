@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { maim, startDeath, tickDeath, clearDeath } from './deaths.js';
-import { sample, toWorld, PLACES, safeZoneAt } from '../data/world-layout.mjs';
-import { EVOLUTIONS, APPEARANCE, rollKillExp } from '../data/game-data.mjs';
+import { sample, toWorld, PLACES, safeZoneAt, gorgeDepth } from '../data/world-layout.mjs';
+import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
 import { strengthOf } from '../data/butchery.mjs';
@@ -98,6 +98,9 @@ const MAX_ANIMALS = 12;       // wild animals around you at once
 const MAX_SEA = 6;            // creatures of the sea around you at once
 const SHY_RANGE = 10, SHY_RUN = 20; // shy animals bolt when you come this close (further when you run)
 const SPAWN_MIN = 45, SPAWN_MAX = 110, DESPAWN = 190;
+// Down in the canyons: packs on the gorge floors near you (seen from the rim too), each a strong
+// leader well above the land's level with weaker ones round it. `deep`: metres below the old land.
+export const CANYON = { every: 5, packs: 2, deep: 15, near: [35, 120], lead: [1.4, 1.8], weak: [0.5, 0.8], size: [2, 4] };
 const NOTICE = 30;            // aggressive monsters notice you this far away by day (night: further)
 const STALK = 55;             // ...and creep towards you from this far
 const AMBUSH_EVERY = [70, 140]; // seconds between ambush attempts while you travel through goblin land
@@ -143,10 +146,17 @@ function plate(name, level, showLevel = true) {
 // How much a monster's blow takes off you. Defence takes off a share of the hit (never all of it),
 // measured against the monster's level, so armour stays useful at every level without making
 // strong monsters harmless.
-export function monsterHit(atk, level, def) {
+// `you`: the level of whoever it hits (you, your pet, a soldier); a foe far above them hits harder
+export function monsterHit(atk, level, def, you = level) {
   const k = 50 + 5 * level;
-  return Math.max(1, Math.round(atk * (0.85 + Math.random() * 0.3) * k / (k + Math.max(0, def))));
+  return Math.max(1, Math.round(atk * (0.85 + Math.random() * 0.3) * k / (k + Math.max(0, def)) * gapBoost(you, level)));
 }
+// The level gap: a foe far above whoever fights it barely feels their blows and hits them much
+// harder, so a level 150 can't bring down a level 500 alone. How big a gap counts grows with level
+// (10 levels above is a lot at level 10, little at level 300). A foe at or below you: no change.
+const gapOver = (you, foe) => Math.max(0, (foe || 1) - (you || 1)) / (10 + (you || 1) * 0.15);
+export const gapShrink = (you, foe) => { const g = gapOver(you, foe); return 1 / (1 + g * g); };
+export const gapBoost = (you, foe) => Math.min(20, 1 + gapOver(you, foe));
 // EXP for a kill: a small fraction of a level, more for higher levels and for evolved monsters
 // (a Hobgoblin is worth more than a goblin of the same level)
 export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
@@ -226,8 +236,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // needs 5 or more hits to beat even the frailest unarmoured player of its level (see monsterHit);
     // a boss has far more HP and hits twice as hard
     // (a Great Cavern's boss: `bossHp` times the HP and `bossHit` times the blows of other bosses)
-    const maxHp = Math.round((8 + level * 3.5) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
-    const atk = Math.round((7 + level * 0.75) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
+    const maxHp = Math.round(monsterHp(level) * (extra.boss ? 6 * (extra.bossHp || 1) : 1) * nature.hp);
+    const atk = Math.round(monsterAtk(level) * (extra.boss ? 2 * (extra.bossHit || 1) : 1) * nature.str);
     const m = {
       kind, kindId, level, stage, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
       atk, def: 1 + level, speed: kind.speed * nature.spd, radius: Math.max(0.4, h * 0.3), height: h,
@@ -254,10 +264,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(extra.title || a.name, level, fierce);
     tag.sprite.visible = fierce;
     scene.add(body, tag.sprite);
-    const maxHp = Math.max(1, Math.round((fierce ? (8 + level * 3.5) * (a.hp / 50) : a.hp) * strengthOf(grow) * nature.hp));
+    const maxHp = Math.max(1, Math.round((fierce ? monsterHp(level) * (a.hp / 50) : a.hp) * strengthOf(grow) * nature.hp));
     const m = {
       kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
-      atk: Math.round((7 + level * 0.75) * (a.atk || 1) * nature.str), def: fierce ? 1 + level : 0, speed: a.speed * nature.spd,
+      atk: Math.round(monsterAtk(level) * (a.atk || 1) * nature.str), def: fierce ? 1 + level : 0, speed: a.speed * nature.spd,
       radius: Math.max(0.12, Math.min(a.len * grow * 0.3, 0.9)), height: h, grow, state: 'wander', timer: 0, attackCd: 0,
       angry: fierce, hurt: 0, dead: 0, fleeT: 0, ...extra,
     };
@@ -277,10 +287,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(b.name, level);
     scene.add(body, tag.sprite);
     const spirit = b.shape === 'spirit';
-    const maxHp = Math.round((8 + level * 3.5) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1) * nature.hp); // (the King of the Wild Dragons is as strong as the Monster Kings)
+    const maxHp = Math.round(monsterHp(level) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1) * nature.hp); // (the King of the Wild Dragons is as strong as the Monster Kings)
     const m = {
       kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
-      atk: Math.round((7 + level * 0.75) * (b.boss ? 2 : 1.5) * nature.str), def: 1 + level, speed: b.fly * nature.spd,
+      atk: Math.round(monsterAtk(level) * (b.boss ? 2 : 1.5) * nature.str), def: 1 + level, speed: b.fly * nature.spd,
       radius: (spirit ? b.height * 0.16 : b.len * 0.16) * nature.size, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
       keep: true, boss: !!b.boss, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
     };
@@ -577,10 +587,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(extra.title || d.name, level, fierce && !extra.noHit);
     tag.sprite.visible = fierce;
     scene.add(body, tag.sprite);
-    const maxHp = Math.max(1, Math.round(fierce ? (8 + level * 3.5) * (d.hp / 50) * (d.boss ? 6 : 1) : d.hp));
+    const maxHp = Math.max(1, Math.round(fierce ? monsterHp(level) * (d.hp / 50) * (d.boss ? 6 : 1) : d.hp));
     const m = {
       kind, kindId, level, stage: 0, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp,
-      atk: Math.round((7 + level * 0.75) * (d.atk || 1)), def: fierce ? 1 + level : 0, speed: d.speed,
+      atk: Math.round(monsterAtk(level) * (d.atk || 1)), def: fierce ? 1 + level : 0, speed: d.speed,
       radius: Math.min(d.len * 0.3, 3), height: body.userData.height, boss: !!d.boss, state: 'wander', timer: 0, attackCd: 0,
       angry: d.temper === 'fierce', hurt: 0, dead: 0, fleeT: 0, turn: rand(2, 6), leap: -1, base: y, dy: 0, ...extra,
     };
@@ -707,6 +717,30 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         later(() => {
           const q = i ? spot(at.x, at.z, rand(2, 5)) : at;
           if (q) share(make(pick.id, i ? levelFor(q.x, q.z) : level, q.x, q.y, q.z, pick.stage ? { stage: pick.stage, title: pick.title } : {}));
+        });
+      }
+      return;
+    }
+  }
+
+  // A canyon pack on the gorge floor near you (at most CANYON.packs at once)
+  let canyonTimer = 3, canyonPacks = 0;
+  function spawnCanyon(p) {
+    const packs = new Set(list.filter((m) => m.canyon && !m.dead).map((m) => m.canyon));
+    if (packs.size >= CANYON.packs) return;
+    for (let tries = 0; tries < 6; tries++) {
+      const at = spot(p.x, p.z, rand(...CANYON.near));
+      if (!at || gorgeDepth(at.x, at.z) < CANYON.deep) continue;
+      const kinds = kindsAt(at.x, at.z, at.region);
+      if (!kinds?.length) return;
+      const pack = ++canyonPacks, base = levelFor(at.x, at.z);
+      const n = 1 + Math.round(rand(...CANYON.size));
+      for (let i = 0; i < n; i++) {
+        later(() => {
+          const level = Math.max(1, Math.min(499, Math.round(base * (i ? rand(...CANYON.weak) : rand(...CANYON.lead)))));
+          const pick = evolveFor(pickOne(kinds), level);
+          const q = i ? spot(at.x, at.z, rand(3, 9)) : at;
+          if (q) share(make(pick.id, level, q.x, q.y, q.z, { canyon: pack, ...(pick.stage ? { stage: pick.stage, title: pick.title } : {}) }));
         });
       }
       return;
@@ -940,6 +974,33 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     r.tx = r.x; r.tz = r.z; r.left = 20; // (nowhere better: back to where it started)
   }
+  // ---------- village folk (see mobvillage.js) ----------
+  // `m.life`: { spots: where it works or sits ({ x, z, face, work }), bed: the door of its hut (none
+  // for those that keep watch at night) }. By day it walks from spot to spot, working at each a while
+  // (a swing of the axe or the ladle); at night it goes to its hut and is out of sight and reach until
+  // morning, or until the village is roused (world.js wakes it).
+  function folkLife(m, dt, night) {
+    const L = m.life;
+    if (L.asleep) { if (!night) wakeFolk(m); return 0; }
+    const goal = night && L.bed && !m.angry ? L.bed : L.spots[L.i ??= Math.floor(Math.random() * L.spots.length)]; // (once roused, nobody goes to bed)
+    const dx = goal.x - m.x, dz = goal.z - m.z;
+    if (Math.hypot(dx, dz) > 0.9 && !(m.stuck > 3)) { L.want = Math.atan2(dx, dz); return m.speed * 0.4; }
+    m.stuck = 0;
+    if (goal === L.bed) {
+      L.asleep = true; m.noHit = true; m.body.visible = false; m.tag.sprite.visible = false;
+      return 0;
+    }
+    if (goal.face != null) turnTo(m, goal.face, 3, dt);
+    if (goal.work && (L.swing = (L.swing ?? 1) - dt) <= 0) { L.swing = rand(1.1, 1.8); m.lunge = 0.3; }
+    if ((L.wait = (L.wait ?? rand(8, 20)) - dt) <= 0) { L.wait = rand(8, 20); L.i = Math.floor(Math.random() * L.spots.length); }
+    return 0;
+  }
+  function wakeFolk(m) {
+    if (!m.life?.asleep) return;
+    m.life.asleep = false; m.noHit = false; m.body.visible = true;
+    m.tag.sprite.visible = m.hp < m.maxHp;
+  }
+
   // ---------- guards ----------
   // A guard goes no further than GUARD_REACH from its post after anyone. A Royal Guard turns on an
   // outsider (anyone who isn't a monster) who comes within GUARD_WARN of it. Left in peace for 5 to
@@ -967,10 +1028,14 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const alive = list.filter((m) => !m.dead && !m.kind.animal && !m.kind.beast && !m.kind.sea);
     // night brings more monsters, and every one of them hunts
     const night = isNight();
-    if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead) {
+    // (never underground or indoors: a cave or a Gate brings its own monsters, and the wilds' level
+    // there, far past the map's edge, is the top one, 499)
+    if (spawnTimer <= 0 && alive.length < (night ? MAX_NEAR + 4 : MAX_NEAR) && !p.dead && !p.underground) {
       spawnTimer = night ? 1 : 1.5;
       spawn(p);
     }
+    canyonTimer -= dt;
+    if (canyonTimer <= 0 && !p.dead && !p.underground) { canyonTimer = CANYON.every; spawnCanyon(p); }
     // the wild animals of the land: herds of deer, rabbits in the grass, wolves in the woods
     animalTimer -= dt;
     if (animalTimer <= 0 && !p.dead && !p.underground) {
@@ -989,7 +1054,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const g of lavaLakes.values()) g.userData.tick(t);
     if (falls.length) stepFalls(dt, t, p);
     // ambushes only catch you while you're on the move and away from shelter
-    if (p.moving && !p.safe && !p.dead) {
+    if (p.moving && !p.safe && !p.dead && !p.underground) {
       ambushTimer -= dt;
       if (ambushTimer <= 0) { ambushTimer = rand(...AMBUSH_EVERY); ambush(p); }
     }
@@ -1084,6 +1149,11 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         m.state = 'wander';
         const hx = m.post.x - m.x, hz = m.post.z - m.z, hd = Math.hypot(hx, hz);
         if (hd > 0.8) { want = Math.atan2(hx, hz); speed = Math.min(m.speed * 0.8, hd * 2); } else turnTo(m, m.guard.heading, 3, dt);
+      } else if (m.life) {
+        // one of a village's folk going about its day (see folkLife)
+        m.state = 'wander';
+        speed = folkLife(m, dt, night);
+        want = m.life.want ?? m.heading;
       } else if (m.leash && Math.hypot(m.leash.x - m.x, m.leash.z - m.z) > m.leash.r) {
         // (monsters attacking a town keep close to it: back they go)
         m.state = 'wander';
@@ -1321,6 +1391,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     slainIn: (lairId) => Math.max(0, (slain.get(lairId) || 0) - nowT),
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
     revive(lairIds) { let n = 0; for (const id of lairIds) if ((slain.get(id) || 0) > nowT) { slain.delete(id); n++; } beastTimer = 0; return n; },
+    wakeFolk,
     calm() { for (const m of list) { m.angry = false; m.state = 'wander'; m.timer = 4; } },
     // the living grazing animal nearest (x, z) within r metres (to feed or pet)
     animalNear(x, z, r) {
