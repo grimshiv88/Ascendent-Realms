@@ -50,9 +50,9 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL, STOREY, restPlaceOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
-import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveFloorLevel, greatCave, GREAT } from '../data/depths.mjs';
+import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
-import { allSites, floorLevel, wardenLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
+import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { BREAKABLE, breakNeeds } from './scenery.js';
@@ -383,9 +383,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     } else {
       const T = s.theme;
-      built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 6 - 1), x, null, z));
+      built.spots.forEach(([x, z], k) => put(T.kinds[k % T.kinds.length], s.level + Math.round(Math.random() * 4 - 2), x, null, z)); // (about the camp's own level, the one on the map)
       const [x, z] = built.chief;
-      const c = put(T.chief, s.level + 12, x, null, z, { boss: true, title: `Chief of the ${s.name}` });
+      const c = put(T.chief, campChiefLevel(s), x, null, z, { boss: true, title: `Chief of the ${s.name}` });
       c.onDeath = reward(`The chief of the ${s.name}`);
     }
   }
@@ -718,7 +718,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const cave = caveById(s.place.id);
     const kind = cave && THEMES[cave.theme].guards;
     if (!kind || !creatures || !game?.bossHome(cave.id)) return;
-    const lvl = Math.max(game.character.level, caveFloorLevel(cave));
+    const lvl = caveLevel(cave);
     s.built.guardSpots.forEach((g, i) => {
       if (i === 2 && Math.random() < 0.5) return;
       creatures.spawnAt(kind, lvl + Math.round(Math.random() * 2 - 1), g.x, g.z, { guard: { heading: g.heading }, keep: true, site: s.place.id, angry: true, title: `${KINDS[kind].name} Guard` });
@@ -1864,9 +1864,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // what to beware of
   function downInfo(cave, rift) {
     const me = game.character.level || 1;
-    const lvl = rift ? rift.level : Math.max(me, caveFloorLevel(cave));
+    const lvl = rift ? rift.level : caveLevel(cave);
     const great = greatCave(cave), T = THEMES[cave.theme];
-    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave, lvl) : 0;
+    const boss = rift ? Math.round(rift.level * 1.1 + 3) : game.bossHome(cave.id) ? bossLevel(cave) : 0;
     const gap = lvl - me;
     const danger = Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (great ? 1 : 0) + (cave.dungeon && !rift ? 1 : 0));
     const lit = rift && cave.world; // (a Gate's world beyond is lit: no torch needed)
@@ -1911,7 +1911,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
-    const lvl = rift ? rift.level : Math.max(game.character.level, caveFloorLevel(cave)); // (far from Central City, the monsters are strong whoever you are)
+    const lvl = rift ? rift.level : caveLevel(cave); // (the cave's own level, the one on the map, whoever you are)
     const T = built.theme;
     // (a Gate's world adds monsters of its own: frost slimes on the ice, sand lizards in the desert...)
     const kinds = rift && built.world?.also.length ? [...T.kinds, ...built.world.also] : T.kinds;
@@ -1935,7 +1935,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (!game.bossHome(cave.id)) { built.openChest(); return; }
         // a Great Cavern's boss is bigger, with far more HP, and hits harder
         const G = greatCave(cave) ? GREAT : null;
-        const boss = creatures.spawnAt(T.boss, bossLevel(cave, lvl), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
+        const boss = creatures.spawnAt(T.boss, bossLevel(cave), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${G ? 'Great ' : ''}${KINDS[T.boss].name} Boss`, ...(G ? { bossHp: G.bossHp, bossHit: G.bossHit } : {}) });
         boss.onDeath = () => {
           built.unlockChest();
           game.clearCave(cave.id);

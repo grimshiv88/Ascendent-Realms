@@ -101,10 +101,9 @@ export function caveOres(cave, deep = 1) {
   if (!strongCave(cave) || deep < 0.5) return common;
   return [...common, ...all.filter(([id]) => oreRank(id) >= RARE_RANK).map(([id, n]) => [id, n * 0.5])];
 }
-// a cave's boss level, for you at `level`: a little above you; a Dungeon's well above; a strong
-// cave's boss at least as strong as the wilds around it
-// (a Great Cavern's boss is well above even that)
-export const bossLevel = (cave, level) => Math.max(level + (greatCave(cave) ? GREAT.bossLevel : cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) + (greatCave(cave) ? 10 : 0) : 0);
+// a cave's boss level: a little above the cave's own level; a Dungeon's well above; a strong
+// cave's boss at least as strong as the wilds around it (a Great Cavern's boss well above even that)
+export const bossLevel = (cave) => Math.max(caveLevel(cave) + (greatCave(cave) ? GREAT.bossLevel : cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) + (greatCave(cave) ? 10 : 0) : 0);
 // Orichalcum turns up only in strong caves, in their deepest chambers
 export const ORICHALCUM_CHANCE = 0.06;
 
@@ -140,9 +139,10 @@ export function allCaves() {
 export const caveById = (id) => allCaves().find((c) => c.id === id) || null;
 export const cavePrice = (cave) => SIZES[cave.size].price;
 export const caveWord = (cave) => (cave.dungeon ? 'dungeon' : 'cave');
-// The weakest the monsters inside can be: the further from Central City a cave is, the stronger
-// they are (a cave near the middle is still sized to you). Dungeons are harder than caves.
-export const caveFloorLevel = (cave) => Math.round((cave.danger || 0) * (cave.dungeon ? 0.9 : 0.7));
+// The level of a cave's monsters: the cave's own level, the one written by it on the map, whoever
+// goes in (Mohammed, 2026-11-30: a Lv 26 den held Lv 50 goblins because they used to rise to your
+// level). The further from Central City a cave is, the higher its level.
+export const caveLevel = (cave) => Math.max(1, Math.round(cave.danger || cave.level || 1));
 
 // The chambers underground, each lower than the last, joined by winding tunnels.
 // Laid out far beyond the edge of the map so nothing up top gets in the way.
