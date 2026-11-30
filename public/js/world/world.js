@@ -37,12 +37,12 @@ import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLA
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
 import { tickWind } from './trees.js';
-import { codeFor, actionFor, keyName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
+import { codeFor, actionFor, keyName, keyOrName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
 const ANY_PART = () => true; // (every Use part: the on-screen prompt, and taps)
 import { buildDepths } from './depths.js';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
-import { allPortals, nearestPortal } from '../data/portals.mjs';
+import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
 import { perkOf } from '../data/hiddenclasses.mjs';
 import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
@@ -66,7 +66,7 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { heightAt, surfaceAt, safeZoneAt, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
+import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
 import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
@@ -533,7 +533,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
-    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.toggle(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
+    if (!inside && !depth) { husbandry?.tapTargets(list); crops?.tapTargets(list); const mt = riding?.mount(); if (mt && !mt.riding) list.push([mt.x, g(mt.x, mt.z) + 1.3, mt.z, 3.2, () => riding.press(mt.item)]); hatchery?.tapTargets(list); harbours.tapTargets(list, (harbour, who) => onEvent?.('harbour', { harbour, who })); const bo = !sailing?.aboard && sailing?.out(); if (bo) list.push([bo.x, 1.2, bo.z, BOATS[bo.id].len / 2 + 2, () => interact()]); const worn = creatures?.downedNear(pos.x, pos.z, 40); if (worn && !riding?.riding) list.push([worn.x, worn.y + 2, worn.z, worn.radius + 2, () => (Math.hypot(worn.x - pos.x, worn.z - pos.z) - worn.radius < 4 ? tameBeast(worn) : say('Walk up to it to tame it', 'note'))]); }
     for (const e of colliders.near(pos.x, pos.z, 12)) if (e.kind === 'chest') list.push([e.x, (e.y ?? g(e.x, e.z)) + 0.6, e.z, e.r + 1.6, () => openChest(e)]);
     if (!inside && !depth) { const box = storeNear(pos.x, pos.z, 3); if (box) { const p = lastLands.find((q) => (q.pieces || []).includes(box.piece)); list.push([(box.piece.x + 0.5) * CELL, storeyY(p.flat, box.piece.l) + 0.5, (box.piece.z + 0.5) * CELL, 2.4, () => onEvent?.('storechest', box)]); } }
     const r = canvas.getBoundingClientRect();
@@ -946,11 +946,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- day and night ----------
   // A day of the realm is DAY_MINUTES real minutes (data/clock.mjs). The sun crosses the sky, low and
-  // golden at dawn and dusk; at night a dim moon lights the land. A mist lies low at dawn.
+  // golden at dawn and dusk; at night a bright moon lights the land, enough to see the paths and creatures by. A mist lies low at dawn.
   let night = false, daylight = 1, warm = 0, mist = 0, mistGround = null, timeShift = 0;
-  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#7f98d8');
+  const SUN_COLOR = new THREE.Color('#fff0d0'), LOW_SUN = new THREE.Color('#ff9a55'), MOON_COLOR = new THREE.Color('#a4b8ec');
   const HEMI_SKY = [new THREE.Color('#9db0e6'), new THREE.Color('#dfeaff'), new THREE.Color('#ffc9a0')]; // night, day, dawn and dusk
-  const HEMI_GROUND = [new THREE.Color('#3a4660'), new THREE.Color('#4a5a30')];
+  const HEMI_GROUND = [new THREE.Color('#56648a'), new THREE.Color('#4a5a30')];
   const GLOW = [new THREE.Color(0.05, 0.07, 0.12), new THREE.Color(0.16, 0.13, 0.08), new THREE.Color(0.6, 0.25, 0.06)]; // moon, high sun, low sun
   const MIST = 0.002; // the thickest the dawn mist gets (per metre, at the ground)
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
@@ -973,11 +973,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.color.copy(MOON_COLOR).lerp(SUN_COLOR, daylight).lerp(LOW_SUN, warm * daylight * 0.8);
     // (under the weather's clouds the sun is dimmed, and the haze no longer glows toward it)
     const air = weatherFx.look;
-    sun.intensity = (0.35 + daylight * 2.45) * (0.2 + 0.8 * up) * (1 - air.dim);
+    sun.intensity = (0.9 + daylight * 1.9) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = hemiBase = (1.05 - daylight * 0.25 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
-    renderer.toneMappingExposure = (0.6 + daylight * 0.4) * (1 - air.dim * 0.4);
+    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    renderer.toneMappingExposure = (0.85 + daylight * 0.15) * (1 - air.dim * 0.4);
     glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
     // some days are mistier than others (the same for everyone)
@@ -1689,6 +1689,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   const nearTorch = (x, z, r) => (game?.character.torches || []).some((q) => Math.hypot(q.x - x, q.z - z) < r);
   let safeHere = false, safeChecked = -1;
+  // Are you on built ground (a city's rings, a castle's or tower's floors, a portal hall, a quay, a
+  // bridge, foundations, ground levelled for good)? Rain never floods it: the flood's flat sheet of
+  // water lay in the same plane as the stone floors and flickered through them (see hazards.js)
+  let builtHere = false, builtChecked = -1;
+  const onBuiltGround = () => cityFloorAt(pos.x, pos.z) || isFixedPlot(Math.floor(pos.x / PLOT), Math.floor(pos.z / PLOT)) || inPortalHall(pos.x, pos.z, 1)
+    || groundAt(pos.x, pos.z, pos.y) > surfaceAt(pos.x, pos.z) + 0.05;
   const CALM = { pace: 1, driftX: 0, driftZ: 0, sunk: 0, water: -Infinity, stuck: false };
   // Standing in a lit campfire burns you, a little every half second, until you step out (jump over
   // it and it can't). Inside a city's walls it can't kill you: it leaves you at 1 HP at worst.
@@ -2261,7 +2267,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const ok = Math.random() < Math.min(0.95, BEAST_TAME[id] + (m.trust || 0) * OFFER_BRIDLE);
     if (creatures.tame(m, ok)) {
       beastIsYours(m);
-      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
+      say(`You throw the bridle over the ${name}'s head and hold on… it bows its head to you. It is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
     } else say(`The ${name} throws off the bridle and tears it apart! It takes to the sky again…`, 'hurt');
   }
   // a thing lying at your feet goes into your bag (the server says whether you got there first)
@@ -2355,7 +2361,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.trust < need) { say(`The ${name} eats, and looks at you for a long moment (${m.trust} of ${need} offerings). It leaves you be for a minute: offer it meat again ({key:use_animal}), or strike it and lose its trust`, 'exp'); return; }
     creatures.tame(m, true);
     beastIsYours(m);
-    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${codeFor('ride') ? keyName(codeFor('ride')) : 'Ride (in your bag)'} beside it to climb on`, 'exp');
+    say(`The ${name} eats from your hand and lowers its head to you. It trusts you: it is yours! Press ${keyOrName('mount')} beside it to climb on`, 'exp');
   }
   // What the use key (F) does where you stand: [what the prompt on screen says, do it, which Use part
   // it is], or null. The first that fits wins, in this order (the prompt and the key always agree).
@@ -2426,8 +2432,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (farm && ok(farm[1])) return [farm[0], () => husbandry.interact(), farm[1]];
     const nest = ok('use_animal') && !riding?.riding && hatchery?.useLabel();
     if (nest) return [nest, () => hatchery.interact(), 'use_animal'];
-    const mt = ok('use_board') && !riding?.riding && riding?.mount();
-    if (mt && !mt.riding && !mt.coming && Math.hypot(mt.x - pos.x, mt.z - pos.z) < 3) return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, () => riding.ride(), 'use_board'];
     const worn = ok('use_animal') && !riding?.riding && creatures.downedNear(pos.x, pos.z, 4);
     if (worn) return [`Tame the ${worn.kind.name.toLowerCase()}`, () => tameBeast(worn), 'use_animal'];
     const dig = ok('use_farm') && crops?.useLabel();
@@ -3948,12 +3952,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Slide and the use key share E at first: running, it slides; otherwise it uses what is in front of you
     if (!e.repeat && keyIs(e.code, 'slide') && speedNow > WALK * 1.3 && !windowOpen?.()) slidePress = true;
     else if (keyIs(e.code, 'interact') || USE_PARTS.some((part) => keyIs(e.code, part))) interact(e.code);
-    if (act === 'mount' && !e.repeat && game && riding?.callFor() === 'none') guideToStand();
-    // Get on / off and Land share a key at first (both can be changed in Controls): in the air it lands
-    if (!e.repeat && game && riding && !windowOpen?.()) {
-      if (sailing.aboard) { if (keyIs(e.code, 'ride')) stepOff(); }
-      else if (keyIs(e.code, 'flyland') && riding.flying) riding.startLanding();
-      else if (keyIs(e.code, 'ride') && riding.ride() === 'none') guideToStand();
+    // the Mount key, the same for every mount: call the chosen one, get on beside it, get off (in the air, land)
+    if (act === 'mount' && !e.repeat && game && riding && !windowOpen?.()) {
+      if (sailing.aboard) stepOff();
+      else if (riding.press() === 'none') guideToStand();
     }
     if (act === 'dragon' && !e.repeat) commandDragon();
     if (act === 'spell' && !e.repeat) nextSpell();
@@ -4006,14 +4008,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   promptEl.className = 'use-prompt hidden';
   promptEl.innerHTML = '<kbd></kbd><span></span>';
   canvas.parentElement.appendChild(promptEl);
-  promptEl.addEventListener('click', (e) => { e.preventDefault(); promptEl.blur(); interact(); });
+  promptEl.addEventListener('click', (e) => { e.preventDefault(); promptEl.blur(); if (promptWas.endsWith('|mount')) riding?.press(); else interact(); });
   let promptAt = -1, promptWas = '';
+  // beside the mount the Mount key would get you on: that key's prompt (the Use key never mounts)
+  function mountPrompt() {
+    const mt = riding && !riding.riding && riding.mount();
+    if (!mt || mt.coming || mt.item !== riding.chosen() || Math.hypot(mt.x - pos.x, mt.z - pos.z) > 3) return null;
+    return [`Get on your ${ITEMS[mt.item]?.name.toLowerCase() || 'mount'}`, null, 'mount'];
+  }
   function showPrompt(t) {
     if (t - promptAt < 0.2) return;
     promptAt = t;
-    const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere();
-    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : keyName(useCodeFor(use?.[2]));
-    const text = use ? `${key}|${use[0]}` : '';
+    const use = windowOpen?.() || riding?.flyer() || feat ? null : useHere() || mountPrompt();
+    const key = matchMedia('(pointer: coarse)').matches ? 'Tap' : use?.[2] === 'mount' ? keyOrName('mount') : keyName(useCodeFor(use?.[2]));
+    const text = use ? `${key}|${use[0]}|${use[2]}` : '';
     if (text === promptWas) return;
     promptWas = text;
     promptEl.classList.toggle('hidden', !use);
@@ -4400,8 +4408,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight);
     HERE.kind = weather.kind;
     if (t - safeChecked > 1) { safeChecked = t; safeHere = outside && !!safeZoneAt(pos.x, pos.z); }
+    if (t - builtChecked > 0.3) { builtChecked = t; builtHere = outside && !!onBuiltGround(); }
     const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
-      pos, outdoors: outside, safe: safeHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
+      pos, outdoors: outside, safe: safeHere, built: builtHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
     }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
     felling?.update(dt); // (trees coming down, and the wood they leave)
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
@@ -5624,6 +5633,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the skipper: sail to a harbour, give you the helm back, the voyage now; and stepping off
     sailTo, takeHelm: () => { sailing?.stopCourse(); sailing?.takeHelm(); }, voyage: () => sailing?.voyage() || null,
     stepOffBoat: () => { if (sailing?.aboard) stepOff(); },
+    chosenMount: () => riding?.chosen() || null,
     callMount: (id) => { const r = riding?.callFor(id); if (r === 'none') guideToStand(); return r; },
     rideMount: (id) => { const r = riding?.ride(id); if (r === 'none') guideToStand(); return r; },
     landNow: () => riding?.startLanding(),

@@ -1098,7 +1098,7 @@ function startGame(character) {
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
     else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
     else if (name === 'pets') {
-      renderPets(overlay, game, { pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null,
+      renderPets(overlay, game, { chosen: world?.chosenMount() || null, pets: world?.pets() || [], places: world?.petPlaces() || [], names: character.petNames || {}, message: ui.petMsg || '', freeing: ui.petFree, host: world?.hostList() || null,
         tab: ui.petTab || 'pets', herd: world?.herd() || [], ships: { out: world?.boatOut() || null, harbour: world?.harbourHere() || null, dist: world?.distTo } });
     }
     else if (name === 'family') renderFamily(overlay, game, { server: ui.familyServer, message: ui.familyMsg || '' });
@@ -2090,6 +2090,7 @@ function startGame(character) {
     if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
     if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
+    if ((v = t('data-mount-pick')) != null) { game.character.chosenMount = v; game.touch('bag'); ui.petMsg = `Your ${(ITEMS[v]?.name || 'mount').toLowerCase()} is now the one that comes when you press ${keyOrName('mount')}`; drawPanel(); return; }
     if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first ({key:mount}), then feed it beside it', 'note'); drawPanel(); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }

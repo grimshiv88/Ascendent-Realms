@@ -90,3 +90,19 @@ test('only an admin with the power can call the weather, and everyone is told', 
   assert.equal(hub.callWeather(admin.p, { k: 'natural' }), true);
   assert.deepEqual(player.got.filter((m) => m.t === 'w').pop().l, []);
 });
+
+test('it is fair most of the time: rain is rare and the showers are short', () => {
+  for (const biome of ['forest', 'plains', 'hills', 'lakeland', 'sea']) {
+    let wet = 0, n = 0, spells = 0, run = 0;
+    for (let p = 0; p < 4; p++) {
+      run = 0;
+      for (let m = 0; m < 24 * 60; m++) {
+        const w = W.weatherFor(biome, 30, p * 41234 - 90000, p * -28711, T0 + m * 60000);
+        n++;
+        if (w.rain > 0.05) { wet++; run++; } else if (run) { spells++; run = 0; }
+      }
+    }
+    assert.ok(wet / n < 0.13, `${biome} rains ${(100 * wet / n).toFixed(1)}% of the time`);
+    assert.ok(!spells || wet / spells < 8, `${biome} showers last ${(wet / spells).toFixed(1)} minutes on average`);
+  }
+});
