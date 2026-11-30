@@ -511,7 +511,7 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       <p class="bag-hint">Put any action on any key, give it a second key, or leave it with no key. Every window can be opened from there too.</p>
       <button type="button" class="gold-button" data-open="controls" data-ctl-tab="move">Change keys</button>
       ${keys.prayer ? `<h3 class="bag-sub">Prayer times</h3>
-      <p class="bag-hint">The game pauses for every prayer, from 10 minutes before the Iqama until 10 minutes after it. Times for: <b>${esc(keys.prayer)}</b></p>
+      <p class="bag-hint">The game pauses for every prayer, for 20 minutes, starting 10 minutes after the Athan. Times for: <b>${esc(keys.prayer)}</b></p>
       <button type="button" class="gold-button small" data-prayer-setup>Change where I am</button>` : ''}
       <h3 class="bag-sub">Account</h3>
       ${keys.country !== undefined ? `<label class="country-setting">Where you are from <small>(its flag is on your ID)</small><span class="country-field"><select data-country>${countryOptions(keys.country || '')}</select><span data-country-flag>${flagHtml(keys.country)}</span></span></label>` : ''}
