@@ -1217,8 +1217,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
   });
   // ---------- the Gates (see rifts.js): walk into one and you are in its dungeon ----------
+  let riftGuild = null; // (your guild's id: a Gate a guild bought lets in only its members)
   const rifts = createRifts({
-    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1,
+    scene, say, getPos: () => pos, inWorld: () => !inside && !depth && !dead, level: () => game?.character.level || 1, guild: () => riftGuild,
     onEnter(g) {
       // (you come back out a few steps in front of it, facing away)
       const dx = pos.x - g.x, dz = pos.z - g.z, d = Math.hypot(dx, dz) || 1;
@@ -1228,7 +1229,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
   function checkRift() {
     const g = depth?.rift;
-    if (!g || depth.closed || rifts.stillOpen(g.id)) return;
+    if (!g || depth.closed) return;
+    if (!rifts.allowed(g)) { leaveDepths(); const who = rifts.open().find((x) => x.id === g.id)?.owner; say(`${who ? `The guild ${who}` : 'A guild'} has bought this Gate. You are sent back out.`, 'hurt'); return; }
+    if (rifts.stillOpen(g.id)) return;
     const by = rifts.closedBy(g.id);
     leaveDepths();
     say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
@@ -4830,7 +4833,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     flyDown(on) { flyDown = !!on; },
     // monster attacks on the towns (the list from the server, every few seconds)
     setRaids(list) { raids.set(list); setCityGates(); },
-    setRifts(cleared) { rifts.set(cleared); },
+    setRifts(cleared, owners) { rifts.set(cleared, owners); },
+    setRiftGuild(id) { riftGuild = id ?? null; },
+    riftBought: (id, owner) => rifts.markBought(id, owner),
     riftClosed,
     openRifts: () => rifts.open(),
     debugRifts: () => rifts.debugList(),

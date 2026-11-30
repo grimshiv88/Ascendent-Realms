@@ -143,7 +143,7 @@ function riftMark(ctx, x, y, g, k = 1, label = false) {
   ctx.fillText(g.rank, 0, 1);
   ctx.restore();
   if (!label) return;
-  const text = `${riftName(g)} · breaks in ${timeLeft(g.breaks - Date.now())}`;
+  const text = `${riftName(g)}${g.owner ? ` · ${g.owner}'s` : ''} · breaks in ${timeLeft(g.breaks - Date.now())}`;
   ctx.save(); ctx.font = '600 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(text, x, y - 16 * k);
   ctx.fillStyle = '#f5ebd0'; ctx.fillText(text, x, y - 16 * k);
@@ -1005,7 +1005,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       }
       for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
-      for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); if (!edge || Math.hypot(g.x - p.x, g.z - p.z) < 20000) riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); }
+      for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); } // (every open Gate: a far one sits on the rim, pointing the way)
       if (mapShowsFriends()) for (const f of extra.friends?.() || []) { const [x, y, edge] = rim(f.x, f.z); drawFriend(ctx, x, y, edge ? { ...f, name: '' } : f, 0.75); }
       drawMe(ctx, SIZE / 2, SIZE / 2, p.heading, 9, t);
       ctx.restore();
