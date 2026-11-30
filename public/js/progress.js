@@ -44,7 +44,7 @@ export const INJURY = {
 };
 import { BOSS_RETURNS_MS } from './data/depths.mjs';
 import { portalById, portalFee, portalOpen, portalShut } from './data/portals.mjs';
-import { actionFor, FIXED_KEYS } from './data/controls.mjs';
+import { actionFor } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
@@ -1570,7 +1570,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     },
     // any key the game doesn't already use; a key taken by another skill moves to this one
     setSkillKey(id, code) {
-      if (FIXED_KEYS.includes(code) || actionFor(code)) return 'reserved';
+      if (actionFor(code)) return 'reserved';
       const b = c.skillBar.find((x) => x.id === id);
       if (!b) return 'none';
       for (const o of c.skillBar) if (o.key === code) o.key = null;

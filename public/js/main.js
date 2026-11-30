@@ -19,7 +19,7 @@ import { createCoords } from './coords.js';
 import { createCompassBar } from './compassbar.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
 import { wildLand, landWord, surveyTime, chartReward } from './data/discovery.mjs';
-import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, HUD_FLAGS, feelShown, bindHud, renderChallenge, HELP_HTML } from './status.js';
+import { renderHud, renderStatus, renderSettings, renderControlsWindow, renderRankings, toggleMenu, renderWelcome, renderLeave, FEEL_DEFAULT, HUD_FLAGS, feelShown, bindHud, renderChallenge, helpHtml } from './status.js';
 import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
@@ -89,7 +89,7 @@ const typing = (e) => e.target.closest?.('input, textarea, select, [contentedita
 document.addEventListener('contextmenu', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('selectstart', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (!typing(e)) e.preventDefault(); });
-import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, FIXED_KEYS, PAD_SLOT, isPad, codeFor, keyName, mouseCode, useAccountKeys } from './data/controls.mjs';
+import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys } from './data/controls.mjs';
 import { createGamepad } from './gamepad.js';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
@@ -699,11 +699,9 @@ function startGame(character) {
     const [id, slot] = ui.bindingControl.split(':');
     ui.bindingControl = null;
     const name = CONTROL[id].name;
-    if (code === 'Escape') ui.controlMsg = '';
-    else if (FIXED_KEYS.includes(code)) ui.controlMsg = `${label} can't be used: it always frees the mouse and closes windows. Pick another key.`;
-    else if (isPad(code) !== (Number(slot) === PAD_SLOT)) ui.controlMsg = isPad(code) ? `${label} is a gamepad button: it goes in the 🎮 box, the third one in each row.` : 'That box is for a gamepad button. Keys go in the first two boxes.';
+    if (isPad(code) !== (Number(slot) === PAD_SLOT)) ui.controlMsg = isPad(code) ? `${label} is a gamepad button: it goes in the 🎮 box, the third one in each row.` : 'That box is for a gamepad button. Keys go in the first two boxes.';
     else {
-      const skill = CONTROL[id].tab !== 'build' && character.skillBar.find((b) => b.key === code);
+      const skill = contextOf(id) === 'play' && character.skillBar.find((b) => b.key === code);
       const clash = clashFor(id, code, Number(slot));
       if (skill || clash) ui.clash = { id, slot: Number(slot), code, skill: skill?.id || null, other: clash?.id || null };
       else { setKey(id, code, Number(slot)); ui.controlMsg = `${name} is now on ${keyName(code)}.`; }
@@ -718,7 +716,7 @@ function startGame(character) {
     }
     if (!ui.binding) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (e.code !== 'Escape') {
+    if (!keyIs(e.code, 'close')) { // (the Close key, Esc at first, gives up choosing)
       const r = game.setSkillKey(ui.binding, e.code);
       ui.skillMsg = r === 'reserved' ? `${keyName(e.code)} is already used by the game (Settings → Controls). Pick another key.` : r === 'ok' ? `${SKILLS[ui.binding].name} is now on ${keyName(e.code)}.` : '';
     }
@@ -888,7 +886,7 @@ function startGame(character) {
     world.setLandMode(on);
     if (on) {
       api.landList().then((r) => setLands(r.plots || [])).catch(() => {});
-      showArea(`Land: tap squares to choose them, then buy them all at once. Green is for sale, blue is river (buy it beside your land), gold is yours. You can buy up to ${REACH} m away; the Map (M) shows more. Press L to leave.`);
+      showArea(`Land: tap squares to choose them, then buy them all at once. Green is for sale, blue is river (buy it beside your land), gold is yours. You can buy up to ${REACH} m away; the Map ({key:map}) shows more. Press {key:land} to leave.`);
     } else {
       ui.basket = []; ui.minePick = [];
       showArea('Left the land grid.');
@@ -988,7 +986,7 @@ function startGame(character) {
   }
 
   const here = () => world?.position() || { x: character.location?.x || 0, z: character.location?.z || 0 };
-  const questReady = (title) => { showArea(`${title}: done! Open Quests (Q) to claim the reward.`); world?.say('Quest ready', 'exp'); };
+  const questReady = (title) => { showArea(`${title}: done! Open Quests ({key:quests}) to claim the reward.`); world?.say('Quest ready', 'exp'); };
 
   function drawHud() {
     renderHud($('hud'), character, game.stats(), ui.atCave, world?.atPortal);
@@ -1078,7 +1076,7 @@ function startGame(character) {
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
     else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: ui.basket.map((p) => ({ ...p, price: plotPrice(p.ix, p.iz) })), total: basketTotal(),
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
-    else overlay.innerHTML = HELP_HTML;
+    else overlay.innerHTML = helpHtml();
     if (name !== 'bag') preview.unmount();
     if (name === 'map') updateMapBasket();
     if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith') fillIcons(overlay);
@@ -1463,7 +1461,7 @@ function startGame(character) {
   }
   function openPortal() {
     if (world?.underground) { showArea(world.indoors() ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
-    if (!world?.atPortal) { showArea('Stand on a portal stone to use it. The map (M) shows them as purple rings.'); return; }
+    if (!world?.atPortal) { showArea('Stand on a portal stone to use it. The map ({key:map}) shows them as purple rings.'); return; }
     if (portalShut(world.atPortal, castleRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
     openPanel('portal');
   }
@@ -1477,7 +1475,7 @@ function startGame(character) {
     let list;
     try { list = (await api.landList()).plots || []; } catch (err) { showArea(err.message); return; }
     setLands(list);
-    if (!list.some((p) => p.mine)) { showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it. (At the edge of a canyon you can build a bridge across it.)"); return; }
+    if (!list.some((p) => p.mine)) { showArea("You don't own any land yet. Press {key:land} for the land grid and buy a plot, then build on it. (At the edge of a canyon you can build a bridge across it.)"); return; }
     closePanel();
     ui.walk = world.startWalkBuild(document.body, {
       plots: list,
@@ -1551,7 +1549,7 @@ function startGame(character) {
     });
     if (ui.builder) world?.hold('builder', true);
     else if (world?.gapAhead()) bridgeBuild(); // (no land, but at a canyon's edge: a bridge across it)
-    else showArea("You don't own any land yet. Press L for the land grid and buy a plot, then build on it here. (At the edge of a canyon you can build a bridge across it.)");
+    else showArea("You don't own any land yet. Press {key:land} for the land grid and buy a plot, then build on it here. (At the edge of a canyon you can build a bridge across it.)");
   }
   // actions the menu and the Controls window can run, like their keys do
   function runAct(act) {
@@ -1765,7 +1763,7 @@ function startGame(character) {
     }
     if (t('data-card-request') != null) {
       const r = game.requestCard();
-      ui.questMsg = { ok: `Paid. Now go to the Assessment Room (the glowing crystal in the back left corner of the hall) and press E to have your card read.`, coins: 'Not enough coins.', level: 'You must be level 20 to be a hunter.', pending: 'Your card is waiting in the Assessment Room.', have: 'You already have a card.' }[r];
+      ui.questMsg = { ok: `Paid. Now go to the Assessment Room (the glowing crystal in the back left corner of the hall) and press ${keyOrName('use_talk')} to have your card read.`, coins: 'Not enough coins.', level: 'You must be level 20 to be a hunter.', pending: 'Your card is waiting in the Assessment Room.', have: 'You already have a card.' }[r];
       drawPanel(); return;
     }
     if (t('data-open-rooms') != null) { ui.roomMsg = ''; ui.roomsCastle = false; loadRooms(); openPanel('rooms'); return; }
@@ -1985,7 +1983,7 @@ function startGame(character) {
     if ((v = t('data-pet-free-yes')) != null) { ui.petFree = null; ui.petMsg = world?.petRelease(v) || ''; drawPanel(); return; }
     if (t('data-feather') != null) { closePanel(); if (world?.useFeather() === 'nothing') showArea('Nothing fallen is close enough, or it fell more than 15 seconds ago. Stand beside it and use the feather at once.'); return; }
     if ((v = t('data-mount')) != null) { closePanel(); world?.callMount(v); return; }
-    if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first (H), then feed it beside it', 'note'); drawPanel(); return; }
+    if (t('data-feed-mount') != null) { const r = world?.feedMount(); if (r === 'far' || r === 'none') world?.say('Call your mount over first ({key:mount}), then feed it beside it', 'note'); drawPanel(); return; }
     if ((v = t('data-ride')) != null) { closePanel(); world?.rideMount(v); return; }
     if ((v = t('data-open-gift')) != null) { gifts?.open(v); return; }
     if ((v = t('data-egg')) != null) { closePanel(); world?.placeEgg(v); return; }
@@ -2200,7 +2198,8 @@ function startGame(character) {
   world = startWorld($('world'), character, {
     game,
     view: { camera: settings.camera, camFollow: settings.camFollow, awakenRings: settings.awakenRings, feel: settings.feel, mouse: settings.mouse, view: settings.view, graphics: safeStart ? 'low' : settings.graphics, sound: settings.sound },
-    onWheel: (dy) => overlay.classList.contains('hidden') && hotbar.wheel(dy),
+    // the wheel zooms the camera, unless the player chose it to move along the hotbar (Sensitivity)
+    onWheel: (dy) => !!settings.feel?.wheelHotbar && overlay.classList.contains('hidden') && hotbar.wheel(dy),
     onView(v) { settings.view = v; saveSettings(); showArea(v === 'first' ? 'First person view' : 'Third person view'); if (overlay.dataset.panel === 'settings' && !overlay.classList.contains('hidden')) drawPanel(); },
     onArea: (name) => showArea(name),
     onSweep: (list, done) => sweepPlots(list, done),
@@ -2280,7 +2279,7 @@ function startGame(character) {
         if (realmTime().night) missionStep('night');
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
-      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch (T) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
       if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
@@ -2354,12 +2353,12 @@ function startGame(character) {
       else if (type === 'market') { ui.market = data; openPanel('market'); }
       if (type === 'indoors') {
         $('minimap').classList.add('hidden');
-        if (data.kind === 'castle') { showArea("The Emperors' Castle: meetings at the council table are free. The steward's desk by the door (E) opens the chambers for private business."); loadRooms(); }
-        else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench (E), while you wait. The doors open when your wait is over.');
+        if (data.kind === 'castle') { showArea("The Emperors' Castle: meetings at the council table are free. The steward's desk by the door ({key:use_talk}) opens the chambers for private business."); loadRooms(); }
+        else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
-          ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter (E), then train on the red mat beside the teacher.`)
+          ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter ({key:use_talk}), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);
-        else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter (E) has guild requests; the Recruiters\' desk (E, far left) is for founding, joining and recruiting; sit at a table (E by a chair); the stairs lead up to the meeting rooms and the guild rooms.' : `${data.shop.name}: walk up to the counter and press E. Sit on a chair with E.`);
+        else showArea(data.kind === 'guild' ? 'Main Guild Hall: the counter ({key:use_talk}) has guild requests; the Recruiters\' desk ({key:use_talk}, far left) is for founding, joining and recruiting; sit at a table ({key:use_sit} by a chair); the stairs lead up to the meeting rooms and the guild rooms.' : `${data.shop.name}: walk up to the counter and press {key:use_talk}. Sit on a chair with {key:use_sit}.`);
         if (data.kind === 'guild') loadRooms();
       }
       if (type === 'outdoors') $('minimap').classList.remove('hidden');
@@ -2426,7 +2425,7 @@ function startGame(character) {
       }
       if (type === 'chest') showArea(`The chest held ${money(data.coins)}, ${data.items.join(', ')}.`);
       if (type === 'portal') drawHud();
-      if (type === 'portal' && data) showArea(portalShut(data, castleRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press G (or tap Portal) to travel to another portal on this continent.`);
+      if (type === 'portal' && data) showArea(portalShut(data, castleRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press {key:portal} (or tap Portal) to travel to another portal on this continent.`);
       if (type === 'wonder' && data) showArea(`${data.name}: ${data.text}`);
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
@@ -2434,9 +2433,9 @@ function startGame(character) {
           : `You sighted an uncharted ${landWord(w)}! No map shows it. Set foot on it and stay alive there for ${Math.ceil(surveyTime(w) / 60)} minutes, and you may chart it.`);
         loadCharts();
       }
-      if (type === 'surveyed-isle') showArea(`You know this ${landWord(wildLand(data))} now. Open your map (M) to name it, then claim it or sell its chart to the Guild (${money(chartReward(wildLand(data)))}). Do neither and it stays your secret.`);
+      if (type === 'surveyed-isle') showArea(`You know this ${landWord(wildLand(data))} now. Open your map ({key:map}) to name it, then claim it or sell its chart to the Guild (${money(chartReward(wildLand(data)))}). Do neither and it stays your secret.`);
       if (type === 'ambush') showArea(`Ambush! ${data.n} goblins leap out of hiding!`);
-      if (type === 'tired') showArea('You are getting very tired. Sleep (Z) by a fire or a torch before you collapse.');
+      if (type === 'tired') showArea('You are getting very tired. Sleep ({key:sleep}) by a fire or a torch before you collapse.');
       if (type === 'collapsed') showArea('You collapsed from exhaustion! Monsters may find you…');
       if (type === 'defeated') died(data.by, data.cause);
       if (type === 'pet-fell' && overlay.dataset.panel === 'pets' && !overlay.classList.contains('hidden')) drawPanel();
@@ -2464,7 +2463,7 @@ function startGame(character) {
       // Esc closes the window that is open, and frees the mouse. With the mouse already free and no
       // window open it asks whether to leave the game (so with the mouse caught for the camera, that
       // is the second Esc: the browser takes the first one to let the mouse go)
-      if (e.code === 'Escape' && !e.repeat) {
+      if (keyIs(e.code, 'close') && !e.repeat) {
         if (!overlay.classList.contains('hidden')) closePanel();
         else if (!document.pointerLockElement && performance.now() - ui.lockLetGo > 400 && !ui.builder && !ui.walk && !world?.dead && !document.querySelector('.item-pop') && !e.target.closest?.('.item-pop')) openPanel('leave');
       }
@@ -2699,7 +2698,7 @@ function startGame(character) {
     castSpell(id) {
       const r = world?.castSpellNamed(id);
       const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That spell';
-      const why = { staff: `${n}: hold a staff to cast spells`, off: `${n} is not on your staff. Put it on in the Skills window (K)`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough SP for ${n}` }[r];
+      const why = { staff: `${n}: hold a staff to cast spells`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough SP for ${n}` }[r];
       if (why) world.say(why, 'hurt');
     },
     onOpen: () => world?.releaseMouse(),
@@ -2759,7 +2758,7 @@ function startGame(character) {
     const before = (character.quests || []).length;
     game.fillQuests(here());
     if (character.guildQuests) game.fillQuests(here(), 'guild');
-    if ((character.quests || []).length > before) { showArea('A new quest was posted on the board (Q).'); if (overlay.dataset.panel === 'quests' && !overlay.classList.contains('hidden')) drawPanel(); }
+    if ((character.quests || []).length > before) { showArea('A new quest was posted on the board ({key:quests}).'); if (overlay.dataset.panel === 'quests' && !overlay.classList.contains('hidden')) drawPanel(); }
   }, 10000);
   drawSkillBar();
   bindHud($('hud'), drawHud);
@@ -2774,7 +2773,7 @@ function startGame(character) {
     // training: inside your own class's Academy, on its mat beside the teacher
     const at = world?.trainingAt();
     if (character.child.school && at === character.child.school) { game.train(60000); if (overlay.dataset.panel === 'academy' && !overlay.classList.contains('hidden')) drawPanel(); }
-    else if (at) showArea(character.child.school ? `You are registered at the ${SCHOOLS[character.child.school].academy}. Register here at the counter (E) to train here instead.` : 'Register at the counter (E) before you train.');
+    else if (at) showArea(character.child.school ? `You are registered at the ${SCHOOLS[character.child.school].academy}. Register here at the counter ({key:use_talk}) to train here instead.` : 'Register at the counter ({key:use_talk}) before you train.');
     world?.rebuildAvatar();
   }, 60000);
   // the Ceremony is held at the shrine in the middle of your city: when you are old enough, go there
@@ -2867,10 +2866,10 @@ function showCarcass(d) {
       ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'meat')} on this body. A butcher keeps it all.${d.tool ? ` Cut with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
       <p class="bag-hint">${d.meat ? 'Halal game. Take it whole to a Butcher on a farm (he prepares and cooks it for a small fee), or cut it up here and cook the meat over a fire.' : 'Its meat is not halal and is not eaten, but its hide and fangs can be sold.'}</p>
       <div class="pop-actions">
-        <button type="button" class="gold-button small" data-carcass="drag">Drag it (E)</button>
-        <button type="button" class="gold-button small" data-carcass="cut"${d.blade ? '' : ' title="You need a Hunting Knife, or a sword, dagger or axe in your hand"'}>Cut it up (2)${d.blade ? '' : ': needs a blade'}</button>
-        ${d.baited ? '' : `<button type="button" class="gold-button small" data-carcass="bait"${d.snare ? '' : ' title="You need a Hunter\'s Snare Trap"'}>Set it as bait (3)${d.snare ? '' : ': needs a Snare Trap'}</button>`}
-        ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Taxidermy (4)</button>` : ''}
+        <button type="button" class="gold-button small" data-carcass="drag">Drag it${pickKey(1)}</button>
+        <button type="button" class="gold-button small" data-carcass="cut"${d.blade ? '' : ' title="You need a Hunting Knife, or a sword, dagger or axe in your hand"'}>Cut it up${pickKey(2)}${d.blade ? '' : ': needs a blade'}</button>
+        ${d.baited ? '' : `<button type="button" class="gold-button small" data-carcass="bait"${d.snare ? '' : ' title="You need a Hunter\'s Snare Trap"'}>Set it as bait${pickKey(3)}${d.snare ? '' : ': needs a Snare Trap'}</button>`}
+        ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Taxidermy${pickKey(4)}</button>` : ''}
       </div>
       <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger animal to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, its smell draws a bigger meat-eater (a fox, jackal, lynx, wolf or bear, by the land), and the snare holds it fast.'}</p>
     </div>`, (e, close) => {
@@ -2884,7 +2883,9 @@ function showCarcass(d) {
   }
   function keys(e) {
     if (!document.body.contains(pop)) { window.removeEventListener('keydown', keys, true); return; }
-    const act = e.code === 'KeyE' || e.code === 'Digit1' ? 'drag' : e.code === 'Digit2' ? 'cut' : e.code === 'Digit3' && !d.baited ? 'bait' : e.code === 'Digit4' && d.canStuff && !d.trophy && !d.baited ? 'stuff' : null;
+    // (the Use key, or the body's own Use key, picks the first: drag it)
+    const n = pickNumber(e.code) || (!e.repeat && (keyIs(e.code, 'interact') || keyIs(e.code, 'use_body')) ? 1 : 0);
+    const act = n === 1 ? 'drag' : n === 2 ? 'cut' : n === 3 && !d.baited ? 'bait' : n === 4 && d.canStuff && !d.trophy && !d.baited ? 'stuff' : null;
     if (!act) return;
     e.preventDefault(); e.stopPropagation();
     pop.remove(); window.removeEventListener('keydown', keys, true);
@@ -2905,7 +2906,7 @@ function showTaxidermy(d) {
       <h3>Taxidermy: ${escHtml(d.name)}</h3>
       <p class="bag-hint">You have ${d.kits} Taxidermy Kit${d.kits === 1 ? '' : 's'}. You also need a blade in hand or a Hunting Knife. The trophy goes in your bag as furniture for a home, or to sell.</p>
       <div class="pop-actions" style="flex-direction:column;align-items:stretch">
-        ${opts.map(([how, label, kits, about], i) => `<button type="button" class="gold-button small" data-stuff="${how}"${d.kits < kits ? ` title="Needs ${kits} kits"` : ''}>${label} (${i + 1}) · ${kits} kit${kits > 1 ? 's' : ''}</button><p class="bag-hint" style="margin:2px 0 8px">${about}</p>`).join('')}
+        ${opts.map(([how, label, kits, about], i) => `<button type="button" class="gold-button small" data-stuff="${how}"${d.kits < kits ? ` title="Needs ${kits} kits"` : ''}>${label}${pickKey(i + 1)} · ${kits} kit${kits > 1 ? 's' : ''}</button><p class="bag-hint" style="margin:2px 0 8px">${about}</p>`).join('')}
       </div>
     </div>`, (e, close) => {
     const how = e.target.closest('[data-stuff]')?.dataset.stuff;
@@ -2915,7 +2916,7 @@ function showTaxidermy(d) {
   });
   function keys(e) {
     if (!document.body.contains(pop)) { window.removeEventListener('keydown', keys, true); return; }
-    const how = { Digit1: 'head', Digit2: 'paws', Digit3: 'full' }[e.code];
+    const how = [null, 'head', 'paws', 'full'][pickNumber(e.code)];
     if (!how) return;
     e.preventDefault(); e.stopPropagation();
     pop.remove(); window.removeEventListener('keydown', keys, true);
@@ -2923,14 +2924,15 @@ function showTaxidermy(d) {
   }
   setTimeout(() => window.addEventListener('keydown', keys, true), 50);
 }
-// Which seeds to plant in this bed (when you carry more than one kind); keys 1 to 9 pick one too
+// Which seeds to plant in this bed (when you carry more than one kind); the choice keys (1 to 9 at
+// first, Controls → Pop-up choices) pick one too
 function showPlant(d) {
   world?.releaseMouse?.();
   const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Plant seeds">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>🌱 What will you plant?</h3>
       <p class="bag-hint">One packet plants the whole bed. It grows even while you are away.</p>
-      <div class="pop-actions">${d.seeds.map((q, i) => `<button type="button" class="gold-button small" data-plant-seed="${q.id}">${escHtml(q.crop)} <small>(${i + 1}) · ${q.mins} min</small></button>`).join('')}</div>
+      <div class="pop-actions">${d.seeds.map((q, i) => `<button type="button" class="gold-button small" data-plant-seed="${q.id}">${escHtml(q.crop)} <small>${pickKey(i + 1)} · ${q.mins} min</small></button>`).join('')}</div>
     </div>`, (e, close) => {
     const id = e.target.closest('[data-plant-seed]')?.dataset.plantSeed;
     if (!id) return;
@@ -2939,8 +2941,8 @@ function showPlant(d) {
   });
   function keys(e) {
     if (!document.body.contains(pop)) { window.removeEventListener('keydown', keys, true); return; }
-    const n = /^Digit([1-9])$/.exec(e.code)?.[1];
-    const q = n && d.seeds[Number(n) - 1];
+    const n = pickNumber(e.code);
+    const q = n && d.seeds[n - 1];
     if (!q) return;
     e.preventDefault(); e.stopPropagation();
     pop.remove(); window.removeEventListener('keydown', keys, true);
@@ -2948,6 +2950,10 @@ function showPlant(d) {
   }
   setTimeout(() => window.addEventListener('keydown', keys, true), 50);
 }
+// the choice keys on a pop-up card (Controls → Pop-up choices): which choice a key is (1-9, 0 for
+// none), and " (key)" to show on a choice's button
+const pickNumber = (code) => Number(/^pick(\d)$/.exec(actionFor(code, { ctx: 'card' }) || '')?.[1] || 0);
+const pickKey = (n) => (codeFor(`pick${n}`) ? ` (${escHtml(keyName(codeFor(`pick${n}`)))})` : '');
 const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 function showItemPop(html, onClick = null) {
@@ -2961,7 +2967,7 @@ function showItemPop(html, onClick = null) {
       if (e.target === pop || e.target.closest('[data-pop-close]')) { pop.remove(); return; }
       pop.onPick?.(e, () => pop.remove());
     });
-    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.remove(); });
+    pop.addEventListener('keydown', (e) => { if (closeKey(e)) pop.remove(); });
   }
   pop.innerHTML = html;
   pop.onPick = onClick;
@@ -2973,7 +2979,8 @@ function showItemPop(html, onClick = null) {
 // The gold banner is for place names. Whole sentences ("Your teacher taught you ...") go to the message
 // stack instead, so a second one can't wipe the first off the screen before you have read it.
 function showArea(name) {
-  if (String(name).length > 40) { sharedNotices($('game')).say(name, 'area'); return; }
+  name = withKeys(name);
+  if (name.length > 40) { sharedNotices($('game')).say(name, 'area'); return; }
   const el = $('area');
   el.textContent = name;
   el.classList.remove('show');

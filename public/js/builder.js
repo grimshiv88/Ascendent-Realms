@@ -1,7 +1,7 @@
 // The Builder View (V): your land in 3D from above, with ready-made buildings and single pieces to
 // place on it. Pieces you place go into a plan first; Build pays for the whole plan at once.
 import * as THREE from 'three';
-import { codesFor, actionFor } from './data/controls.mjs';
+import { codesFor, actionFor, closeKey } from './data/controls.mjs';
 import { heightAt, sample, PLOT } from './data/world-layout.mjs';
 import { colourOf } from './world/terrainmap.js';
 import {
@@ -572,7 +572,7 @@ export function openBuilder(host, opts) {
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea')) return;
     e.stopImmediatePropagation();
-    if (e.code === 'Escape' || codesFor('builder').includes(e.code)) close();
+    if (closeKey(e) || codesFor('builder').includes(e.code)) close();
     if (actionFor(e.code, { building: true }) === 'b_turn') { turn = (turn + 1) % 4; hover = null; drawGhost(null); }
   };
   window.addEventListener('keydown', onKey, true);

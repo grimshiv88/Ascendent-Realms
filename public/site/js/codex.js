@@ -6,6 +6,7 @@
 // marks `hidden` or `dark`. Players find those out by playing.
 import { ITEMS, RANKS, MARKETS, EFFECTS, RECIPES, SMELT, BREWS, TAXIDERMY, sellPrice, weaponReach, marketStock, effectText, forgeCost, commissionCost, forgeLevel, workshopLevel, brewCost, brewHerbs, brewSeconds } from '../../js/data/items.mjs';
 import { MERGES } from '../../js/data/merges.mjs';
+import { withKeys } from '../../js/data/controls.mjs';
 import { CROPS } from '../../js/data/crops.mjs';
 import { itemInfo, ITEM_GROUPS, ITEM_SOURCES } from '../../js/data/itemfilter.mjs';
 import { SKILLS, SKILL_CATEGORIES, SKILL_RANKS, SKILL_SHAPES, skillCategory, skillClasses, skillDetails } from '../../js/data/skills.mjs';
@@ -117,7 +118,7 @@ for (const [id, it] of Object.entries(ITEMS)) {
   const reach = it.kind === 'weapon' ? weaponReach(it) : null;
   const effect = it.effect && EFFECTS[it.effect.id];
   add(itemCat(it), id, {
-    name: it.name, icon: it.icon, text: it.text,
+    name: it.name, icon: it.icon, text: withKeys(it.text),
     kind: info.sub || groupName[info.group] || cap(it.kind),
     rank: it.kind === 'weapon' || it.kind === 'armour' ? gearRank(info.rank) : null,
     tags: [info.sub, groupName[info.group], it.metal, effect?.name, ...info.from.map((f) => ITEM_SOURCES[f])],
@@ -281,7 +282,7 @@ for (const p of PLACES) {
 for (const [id, m] of Object.entries(MARKETS)) {
   const stock = marketStock(id, 1000).map(itemKey).filter(Boolean);
   add('places', `market-${id}`, {
-    name: m.name, icon: '🛒', kind: 'Shop', text: m.text, tags: ['shop', 'market', ...(m.kinds || [])],
+    name: m.name, icon: '🛒', kind: 'Shop', text: withKeys(m.text), tags: ['shop', 'market', ...(m.kinds || [])],
     facts: [['Things on its shelves', stock.length]],
     links: [['Sells', stock]],
   });

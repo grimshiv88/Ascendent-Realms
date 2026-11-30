@@ -5,6 +5,7 @@
 //   - an order for one of your pets: it comes to you, goes home, or is taken away
 import * as api from './api.js';
 import { ITEMS } from './data/items.mjs';
+import { withKeys } from './data/controls.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export const giftUid = (id) => `gift${id}`;
@@ -77,7 +78,7 @@ export function createGifts({ game, world, say, onBag }) {
       queue.unshift({
         show() {
           card(`<span class="gift-big">${esc(one ? one.it.icon || '🎁' : '🎁')}</span><h3>${r.already ? 'This gift was opened already' : one ? `${esc(one.it.name)}${one.n > 1 ? ` ×${one.n}` : ''}!` : 'Your gift holds…'}</h3>
-            ${r.already ? '' : one ? `<p class="gift-from">${esc(one.it.text || '')}</p>` : `<ul class="gift-list">${inside.map((x) => `<li><span>${esc(x.it.icon || '•')}</span> ${esc(x.it.name)}${x.n > 1 ? ` ×${x.n}` : ''}</li>`).join('')}</ul>`}
+            ${r.already ? '' : one ? `<p class="gift-from">${esc(withKeys(one.it.text))}</p>` : `<ul class="gift-list">${inside.map((x) => `<li><span>${esc(x.it.icon || '•')}</span> ${esc(x.it.name)}${x.n > 1 ? ` ×${x.n}` : ''}</li>`).join('')}</ul>`}
             ${r.note ? `<p class="gift-note">${esc(r.note)}</p>` : ''}
             <p class="gift-from">From ${esc(r.from || 'the keepers of the realm')}</p>
             <div class="gift-btns">${mount ? '<button type="button" class="gold-button" data-do="call">Call it to you</button>' : ''}<button type="button" class="${mount ? 'link-button' : 'gold-button'}" data-do="ok">Thank you!</button></div>`, true);

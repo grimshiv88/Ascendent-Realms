@@ -12,7 +12,7 @@ import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand } from '.
 import { hotSlotHtml } from './hotbar.js';
 import { HOT_SLOTS } from './data/hotbar.mjs';
 import { descHtml } from './skillsui.js';
-import { codeFor, keyName } from './data/controls.mjs';
+import { codeFor, keyName, keyOrName, withKeys } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
 import { money, MINT } from './data/money.mjs';
 import { withQuality, qualityName, qualityOf, makeOf, inlayOf, clarity } from './data/forging.mjs';
@@ -120,7 +120,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   }
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
-  if (it.kind === 'seed') return '🌱 Plants one bed (E by an empty bed)';
+  if (it.kind === 'seed') return `🌱 Plants one bed (${keyOrName('use_farm')} by an empty bed)`;
   if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🐎 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
   if (it.kind === 'livestock') return '🐄 Yours to keep on your own Farm land';
   if (it.kind === 'boat') return `⛵ Yours to sail · ${BOATS[it.boat].cruise} m/s, ${BOATS[it.boat].full} m/s under full sail · needs water ${BOATS[it.boat].draft} m deep`;
@@ -131,7 +131,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${withQuality(upgraded(it.def || 0, plus), q)}${it.mdef ? ` · MDEF +${withQuality(upgraded(it.mdef, plus), q)}` : ''}`;
   if (it.kind === 'food') return [it.heal && (it.heal > 999 ? 'Fills HP' : `Restores ${it.heal} HP`), it.sp && (it.sp > 999 ? 'Fills SP' : `Restores ${it.sp} SP`), it.boost && `+${it.boost.sp} max SP for ${it.boost.minutes} min`,
     it.buff && (it.buff.stat === 'breath' ? `Breathe under water for ${it.buff.minutes} min` : `+${it.buff.pct}% ${it.buff.stat === 'speed' ? 'speed' : it.buff.stat.toUpperCase()} for ${it.buff.minutes} min`), it.rest && (it.rest >= 100 ? 'Clears Fatigue' : `-${it.rest} Fatigue`)].filter(Boolean).join(' · ');
-  if (it.id === 'torch') return 'Hold it in the dark caves (T), or stand it in the ground; it keeps monsters away';
+  if (it.id === 'torch') return `Hold it in the dark caves (${keyOrName('torch')}), or stand it in the ground; it keeps monsters away`;
   if (it.rank != null) return `${rankTag(it)} Mined in the caves`;
   if (it.id === 'tent') return 'Sleep anywhere and clear your Fatigue';
   return 'Material';
@@ -152,7 +152,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <div class="bag-detail"><span class="bag-big">${pic(id, plus, '')}</span><div>
         <h3>${esc(name)}</h3>
-        <p>${esc(it.text || '')}</p>
+        <p>${esc(withKeys(it.text))}</p>
         <p class="bag-stat">${describe(it, plus, e?.q, e?.w, e?.by, e?.inl)}${e?.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p>
         ${stone ? `<p class="bag-stat gear-skill">${stone.icon} <b>${esc(stone.name)}</b> · ${esc(stone.text)}${descHtml(stone.desc)}</p>` : ''}
         ${myth ? `<p class="gear-myth">🌟 <b>${esc(myth.name)}</b> · ${esc(myth.text)}</p>` : ''}
@@ -217,12 +217,12 @@ export function renderBag(el, game, selected, held = null) {
     const actions = [];
     if (isGear(sel)) actions.push(`<button type="button" class="gold-button small" data-equip="${keyOf(e)}">${game.isEquipped(e) ? 'Take off' : 'Equip'}</button>`);
     if (e.id === 'torch') actions.push(`<button type="button" class="gold-button small" data-hold-torch>Hold / put out (T at night)</button>`, `<button type="button" class="gold-button small" data-torch>Place here (T by day)</button>`);
-    if (e.id === 'tent') actions.push(`<button type="button" class="gold-button small" data-tent>Pitch here (P)</button>`);
+    if (e.id === 'tent') actions.push(`<button type="button" class="gold-button small" data-tent>Pitch here${codeFor('tent') ? ` (${esc(keyName(codeFor('tent')))})` : ''}</button>`);
     if (e.id === 'shovel') actions.push(`<button type="button" class="gold-button small" data-dig>Dig a test pit here (for oil)</button>`);
     if (e.id === 'firewood') actions.push(`<button type="button" class="gold-button small" data-campfire>Light a campfire here</button>`);
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
-    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`, `<button type="button" class="gold-button small" data-open="pets">Its stats and orders</button>`);
+    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you${codeFor('mount') ? ` (${esc(keyName(codeFor('mount')))})` : ''}</button>`, `<button type="button" class="gold-button small" data-ride="${e.id}">Get on / off (\`)</button>`, `<button type="button" class="gold-button small" data-open="pets">Its stats and orders</button>`);
     if (sel.kind === 'livestock') actions.push(`<button type="button" class="gold-button small" data-let-out="${e.id}">Let one out here (on your Farm land)</button>`);
     if (sel.kind === 'mount' && !MOUNTS[sel.mount]?.beast) actions.push(`<button type="button" class="gold-button small" data-feed-mount>Feed it</button>`);
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
@@ -233,7 +233,7 @@ export function renderBag(el, game, selected, held = null) {
     else if (!sel.artifact) actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">${many > 1 ? 'Drop one' : 'Drop on the ground'}</button>`, ...(many > 1 ? [`<button type="button" class="link-button" data-drop-all="${e.uid ? chosen : keyOf(e)}">Drop all ${many}</button>`] : []));
     const fed = sel.kind === 'mount' ? game.mountFed?.(e.id) : null;
     const out = sel.kind === 'livestock' ? (game.character.livestock || []).filter((x) => x.kind === STOCK_ITEMS[e.id]).length : null;
-    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}${many > 1 ? ` <span class="bag-many">${many}x</span>` : ''}</h3><p>${esc(sel.text)}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${out != null ? `<br>🐄 ${out} of ${many} out on your land. Stand on your own land set to Farm to let one out (${PER_PLOT} to a plot)` : ''}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
+    details = `<div class="bag-detail"><span class="bag-big">${pic(e.id, e.plus, '')}</span><div><h3>${esc(nameOf(e))}${many > 1 ? ` <span class="bag-many">${many}x</span>` : ''}</h3><p>${esc(withKeys(sel.text))}</p><p class="bag-stat">${describe(sel, e.plus, e.q, e.w, e.by, e.inl)}${out != null ? `<br>🐄 ${out} of ${many} out on your land. Stand on your own land set to Farm to let one out (${PER_PLOT} to a plot)` : ''}${fed != null ? `<br>🌾 ${fed}% full · it tires and gets hungry as you ride, and won't gallop when very hungry. Stand beside it (or ride it) and feed it hay, grain, carrots or apples` : ''}${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}</p><div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
   }
   const crafts = game.recipes.map((r) => {
     const it = ITEMS[r.makes];
@@ -340,7 +340,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${mk ? '' : tabsHtml('shop')}
       <div class="sys-title"><span class="sys-bang">!</span><h2>${mk ? esc(mk.name) : dark ? 'Dark Market' : 'Shop'}</h2></div>
       ${dark ? '<p class="sys-hint">Gear made for monsters: cut for claws, horns, tails and hides. When you take humanoid form it reshapes to fit you.</p>' : ''}
-      ${mk ? `<p class="sys-hint">${esc(mk.text)}${mk.bot ? ' City shops charge more and pay less than player shops.' : ''}</p>` : ''}
+      ${mk ? `<p class="sys-hint">${esc(withKeys(mk.text))}${mk.bot ? ' City shops charge more and pay less than player shops.' : ''}</p>` : ''}
       <p class="sys-top">Coins <b>${money(c.coins)}</b> <span>·</span> Level <b>${c.level}</b> <span>·</span> Bag <b>${game.bagSlots} slots</b>${next < Infinity ? ` <span>·</span> New items at level <b>${next}</b>` : ''}</p>
       ${mk?.bot ? '' : `<p class="sys-hint">The stock changes every hour (next in ${restockIn()} min). Everyday things are always here; better gear comes and goes${mk ? '' : ", and a Traveller's Pack only turns up now and then"}.</p>`}
       <p class="sys-msg${bad ? ' bad' : ''}" role="status">${esc(message)}</p>

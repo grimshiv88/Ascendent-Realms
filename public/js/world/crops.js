@@ -92,7 +92,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     game.practise('farming', 4, 0);
     saved();
     floatText('🌱', new THREE.Vector3(bed.x, (bed.y ?? groundAt(bed.x, bed.z)) + 0.8, bed.z), 'exp');
-    say(`You plant ${CROPS[crop].name.toLowerCase()}. Ripe in about ${minsLeft({ crop, at: now }, now, farmer())} minutes${game.has('watering_can_full') ? '. Press E again to water it' : ' (water it to grow faster)'}`, 'exp');
+    say(`You plant ${CROPS[crop].name.toLowerCase()}. Ripe in about ${minsLeft({ crop, at: now }, now, farmer())} minutes${game.has('watering_can_full') ? '. Press {key:use_farm} again to water it' : ' (water it to grow faster)'}`, 'exp');
     draw(true);
     return true;
   }
@@ -127,7 +127,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     const e = bed.entry;
     if (!e?.crop) {
       const seeds = seedsInBag();
-      if (!seeds.length) { say('An empty bed. Buy seeds at the Farm Stand, then press E here to plant them', 'note'); return; }
+      if (!seeds.length) { say('An empty bed. Buy seeds at the Farm Stand, then press {key:use_farm} here to plant them', 'note'); return; }
       if (seeds.length === 1) { plant(bed, seeds[0]); return; }
       chosenBed = bed;
       onEvent?.('plant', { seeds: seeds.map((id) => ({ id, name: ITEMS[id].name, crop: CROPS[SEEDS[id]].name, mins: CROPS[SEEDS[id]].mins })) });
@@ -160,7 +160,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     const x = plot.ix * PLOT + pad + (gx + 0.5) * BED_GRID, z = plot.iz * PLOT + pad + (gz + 0.5) * BED_GRID;
     mine().push({ k, x, z, crop: null, at: 0, w: 0 });
     saved();
-    say(`You dig a new bed. ${seedsInBag().length ? 'Press E by it to plant your seeds' : 'Buy seeds at a Farm Stand to plant it'}`, 'exp');
+    say(`You dig a new bed. ${seedsInBag().length ? 'Press {key:use_farm} by it to plant your seeds' : 'Buy seeds at a Farm Stand to plant it'}`, 'exp');
     draw(true);
     return true;
   }
@@ -174,7 +174,7 @@ export function createCrops({ scene, game, say, floatText, onEvent, getPos, getH
     if (!game.giveAway('watering_can')) return false;
     game.addItem('watering_can_full', 1);
     saved();
-    say('You fill your watering can. Press E by a growing bed to water it', 'note');
+    say('You fill your watering can. Press {key:use_farm} by a growing bed to water it', 'note');
     return true;
   }
 

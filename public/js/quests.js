@@ -18,6 +18,7 @@ import { CARD_RANKS, rankIndex, rankHard, rankForLevel, CARD_FEE, mayTake } from
 import { money } from './data/money.mjs';
 import { BODYGUARDS, HIRE_SPANS, hireCost } from './data/hire.mjs';
 import { escortsNear, escortPay, legByKey, merchantOf, guardsOf, stopName, cargoOf, dangerOf, ESCORT_SHARE, ESCORT_R } from './data/caravans.mjs';
+import { withKeys, keyOrName } from './data/controls.mjs';
 
 export const BOARD = 4;
 export const QUESTS_PER_DAY = 3;
@@ -68,13 +69,13 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
     // a den is a Monster Camp (beat its chief), a Monster Village (beat every monster in it) or a cave
     // (beat the boss at the bottom)
     const need = Math.min(6, Math.round(between(2, 3) * Math.sqrt(k)));
-    return { type: 'clear', what: 'den', need, have: 0, title: `Clear ${need} Monster Dens`, text: `Clear ${need} monster dens: beat the chief of a Monster Camp, every monster in a Monster Village, or the boss at the bottom of a cave. They show on your map (M).`, reward: rewardFor(c, need * 1.3) };
+    return { type: 'clear', what: 'den', need, have: 0, title: `Clear ${need} Monster Dens`, text: `Clear ${need} monster dens: beat the chief of a Monster Camp, every monster in a Monster Village, or the boss at the bottom of a cave. They show on your map ({key:map}).`, reward: rewardFor(c, need * 1.3) };
   }
   if (type === 'towers') {
     // a Monster Tower is a big climb: only offered from level 10, and never more than 3 at once
     if (c.level < 10) return makeQuest(c, here, 'dens', hard);
     const need = Math.min(3, between(1, 2) + Math.floor(c.level / 200));
-    return { type: 'clear', what: 'tower', need, have: 0, title: `Conquer ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`}`, text: `Climb ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`} and beat the Warden on the roof. Towers show on your map (M); green and yellow ones suit your level.`, reward: rewardFor(c, need * 2.5) };
+    return { type: 'clear', what: 'tower', need, have: 0, title: `Conquer ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`}`, text: `Climb ${need === 1 ? 'a Monster Tower' : `${need} Monster Towers`} and beat the Warden on the roof. Towers show on your map ({key:map}); green and yellow ones suit your level.`, reward: rewardFor(c, need * 2.5) };
   }
   if (type === 'bosses') {
     const need = Math.min(8, Math.round(between(2, 3) * Math.sqrt(k)));
@@ -109,7 +110,7 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
   const d = Math.hypot(p.x - here.x, p.z - here.z);
   const name = p.cave ? `the cave in ${regionName(sample(p.x, p.z, {}).region)}` : p.name;
   const dir = compass(p.x - here.x, p.z - here.z);
-  return { type: 'explore', place: { x: Math.round(p.x), z: Math.round(p.z), r: p.cave ? 25 : 60 }, need: 1, have: 0, title: `Explore: ${p.cave ? 'A hidden cave' : p.name}`, text: `Travel to ${name}, about ${(d / 1000).toFixed(1)} km to the ${dir}. It shows on your map (M).`, reward: rewardFor(c, 0.8 + d / 2500) };
+  return { type: 'explore', place: { x: Math.round(p.x), z: Math.round(p.z), r: p.cave ? 25 : 60 }, need: 1, have: 0, title: `Explore: ${p.cave ? 'A hidden cave' : p.name}`, text: `Travel to ${name}, about ${(d / 1000).toFixed(1)} km to the ${dir}. It shows on your map ({key:map}).`, reward: rewardFor(c, 0.8 + d / 2500) };
 }
 
 function compass(dx, dz) {
@@ -183,7 +184,7 @@ function questCards(game, board) {
         : `<button type="button" class="sys-button ghost" data-quest-drop="${i}" ${at}>Give up</button>`;
     return `<div class="quest${q.accepted ? ' on' : ''}${done ? ' done' : ''}">
       <div class="quest-head"><b>${esc(q.title)}</b>${q.accepted ? `<span class="quest-count">${have} / ${q.need}</span>` : ''}</div>
-      <p>${esc(q.text)}</p>
+      <p>${esc(withKeys(q.text))}</p>
       ${q.accepted ? `<div class="quest-bar"><span style="width:${(have / q.need) * 100}%"></span></div>` : ''}
       <div class="quest-foot"><span class="quest-reward">Reward: ${esc(reward)}</span>${action}</div>
     </div>`;
@@ -221,7 +222,7 @@ export function renderGuild(el, game, message = '', bounty = null, at = null) {
     ? `<p class="sys-hint">To take guild requests you need a <b>Hunter's Guild Card</b>. Ask for one here, then go to the Assessment Room (the glowing crystal in the back left corner) to have your level and stats read.</p>
        <button type="button" class="gold-button small" data-card-request>Ask for a Hunter Card · ${money(CARD_FEE)}</button>`
     : card.pending
-      ? '<p class="sys-hint">Your card is waiting. Go to the <b>Assessment Room</b> in the back left corner and press E at the crystal to have it read.</p>'
+      ? `<p class="sys-hint">Your card is waiting. Go to the <b>Assessment Room</b> in the back left corner and press ${esc(keyOrName('use_talk'))} at the crystal to have it read.</p>`
       : `<div class="guild-card"><span class="gc-rank">${rank.id}</span><span><b>${esc(c.name)}</b><small>Rank ${rank.id} · ${rank.name} hunter · read at level ${card.level}</small></span></div>
          <p class="sys-hint">You can take requests of rank ${rank.id} and below.${rankForLevel(c.level).id !== rank.id ? ' <b>You have grown since your card was read:</b> touch the crystal again to raise its rank.' : ''}</p>`;
   const board = bounty?.board || [];
