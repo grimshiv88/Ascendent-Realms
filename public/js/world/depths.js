@@ -1,4 +1,4 @@
-// A cave's depths: chambers going ever deeper, joined by tunnels, pitch dark without a torch.
+// A cave's depths: chambers going ever deeper, joined by tunnels, dim without a torch.
 // Ore veins to mine, monster nests, a boss in the last chamber guarding a chest, and the way out.
 // False routes (see data/depths.mjs) look the same as the true way and end in rock. Hard caves add
 // chasms to jump, traps in the floor and secret rooms behind cracked walls.

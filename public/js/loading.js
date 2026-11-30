@@ -14,7 +14,7 @@ const STEPS = [
 const TIPS = [
   'A Blacksmith can merge two items of the same kind into one stronger item.',
   'Shops buy your things back for less than they sell them for.',
-  'Torches light the caves. Without one, the depths are pitch dark.',
+  'Torches light the caves. Without one, you only see what is close.',
   'Some cave routes end in rock. The true way goes deeper.',
   'Stat points stay where you put them, so choose with care.',
   'A King must be first on the server and above level 1000. Each class has only one King at a time.',
