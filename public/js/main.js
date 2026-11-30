@@ -586,11 +586,11 @@ function startGame(character) {
   loadNations();
   loadRooms();
   setInterval(loadGroups, 20000);
-  guildHall.here = () => world?.indoors?.kind === 'guild';
+  guildHall.here = () => world?.indoors()?.kind === 'guild';
   function loadRooms() { api.roomsList().then((r) => takeRentals(r.rentals)).catch(() => {}); }
   // while you're in the Guild Hall, keep up with who has which room (and when time runs out)
   let roomsTick = 0;
-  setInterval(() => { roomsTick++; if (['guild', 'castle'].includes(world?.indoors?.kind) || roomsTick % 4 === 0) loadRooms(); }, 15000);
+  setInterval(() => { roomsTick++; if (['guild', 'castle'].includes(world?.indoors()?.kind) || roomsTick % 4 === 0) loadRooms(); }, 15000);
 
   // ---------- skills ----------
   const skillBar = $('skill-bar');
@@ -1414,7 +1414,7 @@ function startGame(character) {
       <button type="button" class="gold-button" data-portal-go="${to.id}">${fee ? `Pay ${money(fee)} and travel` : 'Travel'}</button>`;
   }
   function openPortal() {
-    if (world?.underground) { showArea(world.indoors ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
+    if (world?.underground) { showArea(world.indoors() ? 'Go outside to use a portal.' : 'There are no portals underground.'); return; }
     if (!world?.atPortal) { showArea('Stand on a portal stone to use it. The map (M) shows them as purple rings.'); return; }
     if (portalShut(world.atPortal, castleRights())) { showArea(PRIVATE_PORTAL_SAYS); return; }
     openPanel('portal');
@@ -1424,7 +1424,7 @@ function startGame(character) {
   // Build from your character, in the world itself (a see-through piece shows in front of you)
   async function walkBuild() {
     if (ui.walk) { ui.walk.stop(); return; }
-    if (world?.underground) { showArea(world.indoors ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
+    if (world?.underground) { showArea(world.indoors() ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
     let list;
     try { list = (await api.landList()).plots || []; } catch (err) { showArea(err.message); return; }
     setLands(list);
@@ -1449,7 +1449,7 @@ function startGame(character) {
   async function openBuilder() {
     if (ui.walk) { ui.walk.stop(); return; }
     if (ui.builder) { ui.builder.close(); return; }
-    if (world?.underground) { showArea(world.indoors ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
+    if (world?.underground) { showArea(world.indoors() ? 'Go outside to build.' : 'Come up to the surface to build.'); return; }
     world?.releaseMouse();
     closePanel();
     let list;

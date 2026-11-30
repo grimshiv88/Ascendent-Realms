@@ -5243,7 +5243,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHerd: () => livestock?.herd() || [],
     get holding() { return holding; },
     get underground() { return !!depth || !!inside; },
-    get indoors() { return inside ? { shop: inside.shop, kind: inside.built.kind } : null; },
     // the meeting rooms you may be in: { room id: until (ms) }
     setRooms(map) { allowedRooms = { ...map }; },
     setCastleAccess(a) { castleAccess = { ...a }; },
