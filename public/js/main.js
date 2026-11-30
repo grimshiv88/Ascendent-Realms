@@ -1258,6 +1258,11 @@ function startGame(character) {
       model.userData.rig.awakenFx?.removeFromParent();
       stage.scene.add(model);
     };
+    // the picture follows the box it sits in: when the window settles, turns or is resized, the
+    // drawing is resized and reframed with it (never stretched to the old size)
+    const fit = () => { if (!stage || !model || !canvas.isConnected) return; stage.resize(); stage.frame(model); };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(canvas);
+    else addEventListener('resize', fit);
     canvas.addEventListener('pointerdown', (e) => { held = e.clientX; canvas.setPointerCapture?.(e.pointerId); });
     canvas.addEventListener('pointermove', (e) => { if (held == null) return; yaw += (e.clientX - held) * 0.012; held = e.clientX; idleUntil = performance.now() + 2500; });
     const letGo = () => { held = null; };
