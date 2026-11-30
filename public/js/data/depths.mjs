@@ -1,7 +1,7 @@
 // The depths: every cave on the map leads down into its own underground warren of chambers.
 // Shared by the game and the server, so both agree on what each cave holds and what it costs to buy.
 import { placesWithPositions, sample, heightAt, DEPTHS_X } from './world-layout.mjs';
-import { ITEMS } from './items.mjs';
+import { ITEMS, RANK } from './items.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { dangerAt } from './sites.mjs';
 import { landOres } from './goods.mjs';
@@ -80,16 +80,16 @@ export const VEIN_SIZES = [
 ];
 // `deep` (0-1) is how far down the chamber is: deeper chambers hold bigger veins
 export function pickVein(ore, rnd = Math.random, deep = 0) {
-  const top = oreRank(ore) >= 5 ? 1 : oreRank(ore) >= 3 ? 2 : 3; // gems and rare metals: small or medium (or large)
+  const top = oreRank(ore) >= RANK.LEGENDARY ? 1 : oreRank(ore) >= RANK.RARE ? 2 : 3; // gems and rare metals: small or medium (or large)
   const w = VEIN_SIZES.slice(0, top + 1).map((v, i) => v.weight * (1 + deep * i));
   let r = rnd() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return VEIN_SIZES[i]; }
   return VEIN_SIZES[0];
 }
-// Rare ores and gems (ruby, moonstone, diamond, dragonite: rank 4 and up) are hard to find: only
+// Rare ores and gems (ruby, moonstone, diamond, dragonite: Epic and up) are hard to find: only
 // strong caves hold them (Dungeons deep in high-level wilds, level 60 and up, with strong bosses),
 // only in their deeper half, and even there not often. Other caves never have them.
-export const RARE_RANK = 4;
+export const RARE_RANK = RANK.EPIC;
 export const STRONG_LEVEL = 60;
 const caveStrength = (cave) => Math.max(cave.level || 0, cave.danger || 0);
 export const strongCave = (cave) => !!cave && (greatCave(cave) || (cave.dungeon && caveStrength(cave) >= STRONG_LEVEL));

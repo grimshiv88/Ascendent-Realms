@@ -1,7 +1,7 @@
 // Orders, on the website: a player asks for something to be made and puts the pay down; any
 // Blacksmith (for weapons and armour) or Farmer (for crops and fruit) can deliver it and take the
 // pay. The townsfolk place orders of their own each day, which pay better than a shop does.
-import { ITEMS } from './items.mjs';
+import { ITEMS, RANK } from './items.mjs';
 import { CROPS } from './crops.mjs';
 
 export const MAX_OPEN = 3;                   // orders one player can have waiting
@@ -40,7 +40,7 @@ const rng = (seed) => () => { // small seeded generator (mulberry32)
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const POOLS = {
-  blacksmith: ORDERABLE.blacksmith.filter((id) => ITEMS[id].forged && (ITEMS[id].rank || 0) <= 3),
+  blacksmith: ORDERABLE.blacksmith.filter((id) => ITEMS[id].forged && (ITEMS[id].rank || 0) <= RANK.RARE),
   farmer: ORDERABLE.farmer,
   // what anyone can gather: wood, hides, bones, meat for the pot, and the common ores
   anyone: ['log', 'firewood', 'reed', 'feather', 'animal_hide', 'animal_fang', 'monster_bone', 'monster_hide', 'lizard_scale', 'slime_gel', 'copper_ore', 'iron_ore', 'silver_ore', 'steel_ingot',

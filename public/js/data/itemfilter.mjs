@@ -1,7 +1,7 @@
 // Searching for items with filters: the kind of item, its rank, its type, the level it can be
 // bought or forged from, where it comes from, and its name. The admin board's item finder and the
 // game's Bag and Shop all filter with this, so an item lands in the same group everywhere.
-import { ITEMS, RANKS, SHOP, MONSTER_SHOP, FORGE, MARKETS } from './items.mjs';
+import { ITEMS, RANKS, SHOP, MONSTER_SHOP, FORGE, MARKETS, isGear, gearLevel } from './items.mjs';
 import { SKILLS } from './skills.mjs';
 // the admin board writes prices with this (it can't import modules itself)
 export { moneyWords } from './money.mjs';
@@ -56,11 +56,13 @@ export function itemInfo(id) {
   const sub = it.kind === 'weapon' ? WEAPON_TYPES[it.type] || 'Weapon' : it.kind === 'armour' ? ARMOUR_SLOTS[it.slot] || 'Armour' : '';
   const shop = SHOP_LEVEL[id] ?? null, forge = FORGE_LEVEL[id] ?? null;
   const levels = [shop, forge].filter((x) => x != null);
+  // gear goes by the level it needs to be worn (items.mjs gearLevel), wherever it comes from
+  const need = isGear(it) && !it.artifact ? gearLevel(it) : null;
   const skillRank = it.kind === 'stone' ? SKILLS[it.skill]?.rank || '' : '';
   const rank = Math.min(RANKS.length - 1, it.rank || 0);
   return (cache[id] = {
     id, name: it.name, icon: it.icon || '', group, sub, rank, skillRank, price: it.price || 0,
-    shop, forge, level: levels.length ? Math.min(...levels) : null,
+    shop, forge, need, level: need ?? (levels.length ? Math.min(...levels) : null),
     from: [shop != null && 'shop', forge != null && 'forge', !levels.length && 'found'].filter(Boolean),
     text: it.text || '',
   });

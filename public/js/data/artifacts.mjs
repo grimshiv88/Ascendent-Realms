@@ -92,7 +92,7 @@ export const ARTIFACTS = {
 };
 
 // Each artifact as an item: Mythic, and never for sale
-export const ARTIFACT_ITEMS = Object.fromEntries(Object.entries(ARTIFACTS).map(([id, a]) => [id, { ...a.item, rank: 6, price: 0, bound: true, artifact: true }]));
+export const ARTIFACT_ITEMS = Object.fromEntries(Object.entries(ARTIFACTS).map(([id, a]) => [id, { ...a.item, rank: 10, price: 0, bound: true, artifact: true }]));
 
 export const isArtifact = (id) => Object.hasOwn(ARTIFACTS, id);
 export const artifactOfGuard = (guard) => Object.keys(ARTIFACTS).find((id) => ARTIFACTS[id].guard === guard) || null;
