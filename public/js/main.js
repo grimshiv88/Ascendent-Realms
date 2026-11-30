@@ -71,7 +71,7 @@ import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
 import { gameTime as realmTime, DAY_TEXT, now as realmNow } from './data/clock.mjs';
 import { createDeathScreen } from './deathscreen.js';
-import { placesWithPositions, plotOf } from './data/world-layout.mjs';
+import { PLACES, placesWithPositions, plotOf } from './data/world-layout.mjs';
 import { createSocial } from './social.js';
 import { createGifts } from './gifts.js';
 import { createVoice } from './voice.js';
