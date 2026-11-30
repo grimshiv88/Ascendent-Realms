@@ -427,11 +427,12 @@ function catalogue() {
 // A change the owner made is marked (adminRev) with a line for the player (adminNotes). A game that is
 // open with the older copy doesn't save over it: it takes the change in where the player stands, shows
 // them the line, and plays on (see adminTake in public/js/main.js). `moved`: put somewhere else.
-function markChange(c, note, moved = false) {
+// `land`: their land changed (the game loads everyone's land, caves, houses and charts again).
+function markChange(c, note, moved = false, land = false) {
   c.adminRev = (c.adminRev || 0) + 1;
-  c.adminNotes = [...(c.adminNotes || []), { rev: c.adminRev, text: String(note || '').slice(0, 300), ...(moved ? { moved: true } : {}) }].slice(-10);
+  c.adminNotes = [...(c.adminNotes || []), { rev: c.adminRev, text: String(note || '').slice(0, 300), ...(moved ? { moved: true } : {}), ...(land ? { land: true } : {}) }].slice(-10);
 }
-// Change a character; `fn` changes it and returns { said, note?, moved? } (or { error })
+// Change a character; `fn` changes it and returns { said, note?, moved?, land? } (or { error })
 async function editCharacter(id, fn) {
   const acc = await accountById(id);
   if (!acc) return { error: 'No such account.' };
@@ -439,7 +440,7 @@ async function editCharacter(id, fn) {
   if (!c) return { error: 'This account has no character.' };
   const r = fn(c);
   if (r?.error) return r;
-  markChange(c, r?.note || r?.said, !!r?.moved);
+  markChange(c, r?.note || r?.said, !!r?.moved, !!r?.land);
   await characters.store(acc.id, c);
   await presence.adminChanged(acc.id, c.adminRev);
   return { ok: true, acc, said: r?.said || '' };
@@ -808,8 +809,10 @@ async function revive(body, me) {
   return { ok: true, ...(await raidsBoard()) };
 }
 
+const adminLand = require('./adminland');
+
 module.exports = {
-  me, staffList, setStaff,
+  me, staffList, setStaff, accountById, editCharacter, landOf: adminLand.landOf, changeLand: adminLand.changeLand,
   pastLives, editPastLife, restoreLife, appointLeader, tuning, setTuning, deathWait, setDeathWait, skillsBoard, leaders: async () => ({ leaders: await cults.leaders() }),
   isAdmin, accounts, setPassword, setBirthdate, signOutEverywhere, remove, log,
   gift, unsendGift, giftsSent, pet, raidsBoard, raid, endRaid, revive,

@@ -338,7 +338,7 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
   ['edit', admin.edit], ['move', admin.move], ['ban', admin.ban], ['mute', admin.mute], ['chat/delete', admin.deleteMessage], ['reports/close', admin.closeReport],
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
   ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['deathwait', admin.setDeathWait], ['staff', admin.setStaff],
-  ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['worldboss', (body, acc) => worldBosses.admin(body, acc)]]) {
+  ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['land', admin.changeLand], ['worldboss', (body, acc) => worldBosses.admin(body, acc)]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
     if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) liveServer?.hub.woke(Number(req.body.id));
@@ -351,7 +351,7 @@ const moderation = require('./moderation');
 app.get('/api/admin/monitor', adminGate('GET', 'monitor'), async (req, res) => res.json(await moderation.list()));
 app.post('/api/admin/monitor/seen', adminGate('POST', 'monitor/seen'), async (req, res) => res.json(await moderation.markSeen()));
 app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => moderation.pardon(body, acc)));
-for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['deathwait', admin.deathWait], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['worldbosses', () => worldBosses.board()]]) {
+for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['deathwait', admin.deathWait], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['land', admin.landOf], ['worldbosses', () => worldBosses.board()]]) {
   app.get(`/api/admin/${route}`, adminGate('GET', route), async (req, res) => {
     const result = await fn(req.query || {}, req.account);
     res.status(result.error ? 400 : 200).json(result);

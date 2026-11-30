@@ -486,6 +486,8 @@ function startGame(character) {
       if (deathScreen.showing && !(downFor(fresh, realmNow()) > 0)) deathScreen.end(); // (the wait was ended or switched off)
       ui.uniqueTier = uniqueTier(character.level);
       drawSkillBar();
+      // their land, caves, houses or islands were taken back or given: everyone's land is loaded again
+      if (notes.some((n) => n.land)) { api.landList().then((r) => setLands(r.plots || [], r.zones)).catch(() => {}); loadCaves(); loadCharts(); loadHomes(); }
       // (a change with no note was made by the player themselves on the website: no beam for that)
       if (!notes.length) { world.say('Your character was changed outside this window (on the website).', 'note'); return; }
       world.blessing();

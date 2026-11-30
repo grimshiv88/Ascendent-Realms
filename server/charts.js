@@ -51,4 +51,16 @@ async function useGrants(grants) {
   }
 }
 
-module.exports = { load, list, chart, useGrants };
+// Change the charts with `fn(charts)`, which returns a result ({ error } leaves them as they were);
+// tried again if someone else changed them in the same moment (the admins giving or taking a land)
+async function change(fn) {
+  for (let tries = 0; tries < 3; tries++) {
+    const { text, charts } = await read();
+    const r = fn(charts);
+    if (r?.error) return r;
+    if (await write(text, charts)) { setLandCharts(charts); return r; }
+  }
+  return { error: 'The Cartographer is busy. Try again in a moment.' };
+}
+
+module.exports = { load, list, chart, useGrants, change };
