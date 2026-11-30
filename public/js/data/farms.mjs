@@ -84,6 +84,10 @@ export const LAYOUT = {
 export function standOf(f) {
   return farmToWorld(f, LAYOUT.stand.x, LAYOUT.stand.z + 1.6 * LAYOUT.stand.face);
 }
+// Where you stand to buy from a farm's Butcher (in front of his counter, which faces the farm's front)
+export function butcherOf(f) {
+  return farmToWorld(f, LAYOUT.butcher.x, LAYOUT.butcher.z + 1.6);
+}
 // The Farm Stand nearest to (x, z): { farm, x, z, d } (horses and donkeys are sold there)
 export function nearestStand(x, z) {
   let best = null;
