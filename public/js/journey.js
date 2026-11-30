@@ -14,7 +14,7 @@ import { CITY_R } from './data/citylevels.mjs';
 import { familyOfChar, SCHOOLS, ceremonyDue, isChild } from './data/birth.mjs';
 import { CLASSES } from './data/game-data.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
-import { allFarms, standOf } from './data/farms.mjs';
+import { allFarms, standOf, butcherOf } from './data/farms.mjs';
 import { MOUNT_ITEMS } from './data/mounts.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
@@ -62,6 +62,8 @@ export function placesOf(cityId) {
     wilds: at(0, CITY_R + 90),
     // the Farm Stand on the city's farm, just outside the walls (horses and donkeys are sold there)
     stand: (() => { const f = allFarms().find((q) => q.place === cityId); return f ? standOf(f) : null; })(),
+    // and the Butcher beside it (meat)
+    butcher: (() => { const f = allFarms().find((q) => q.place === cityId); return f ? butcherOf(f) : null; })(),
   };
 }
 
@@ -86,10 +88,10 @@ function buildSteps(c, P, game, getWorld) {
   const ownsMount = () => MOUNT_ITEMS.some((id) => game?.has?.(id));
   const school = () => c.child?.school && SCHOOLS[c.child.school];
   return [
-    { id: 'street', child: true, goal: 'Go to Academy Street', target: P.street, near: 22,
+    { id: 'street', child: true, goal: 'Go to Academy Street (10 Academies)', target: P.street, near: 22,
       skip: () => !isChild(c) || !!school(),
-      reach: { title: 'Academy Street', text: `Here stand the Academies, one for every way of life: the Sword, the Shield, the Scouts, Healing, Magic, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Find the Academy you wish to join.</b> Walk in and register at the counter (${key('interact')}).` } },
-    { id: 'join', child: true, goal: 'Find the Academy you wish to join and register at its counter', target: P.street,
+      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Magic, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
+    { id: 'join', child: true, goal: 'Pick one of the 10 Academies on this street and register at its counter', target: P.street,
       skip: () => !isChild(c), done: () => !!school(),
       after: () => ({ title: `Welcome to the ${school().academy}`, text: `${esc(school().text)} Stand on the red mat beside your teacher to train. Here you learn to fight the way of your school, and the more you train, the likelier you are to be given this class at your Ceremony.` }) },
     { id: 'practice', child: true, goal: 'Beat the practice monster at your Academy, the way it teaches', skip: () => !isChild(c) || !school(), event: 'practice-win',
@@ -112,6 +114,9 @@ function buildSteps(c, P, game, getWorld) {
       reach: { title: 'The wilds', text: `Beyond the walls monsters roam, and nights are dangerous away from the light. <b>Hunt your first monster: a goblin or a slime.</b> ${fightTip(c.cls)}` } },
     { id: 'hunt', goal: 'Defeat a goblin or a slime', skip: () => isChild(c), event: 'kill',
       after: () => ({ title: 'Your first kill!', text: `Your journey has begun. Take on Quests (${key('quests')}) for EXP and coins, train your skills, and come back to the city to rest, eat and trade. Next, get yourself a horse: the world is big.` }) },
+    // the Butcher on the same farm: where meat comes from
+    { id: 'butcher', goal: 'Find the Butcher on the farm outside the city', target: P.butcher, near: 6, skip: () => isChild(c) || !P.butcher,
+      reach: { title: 'The Butcher', text: `Meat comes from here. Press ${key('interact')} at the counter to buy it. Drag a hunted animal here and he cuts it up for you. Every town and village has a farm with a Butcher: look for the 🥩 on your map.` } },
     // a horse: the Farm Stand on the city's farm, buying one, and the first ride
     { id: 'stand', goal: 'Get a horse: go to the Farm Stand on the farm outside the city', target: P.stand, near: 6,
       skip: () => isChild(c) || !P.stand, done: () => ownsMount(),
