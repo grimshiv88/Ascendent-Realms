@@ -7,6 +7,7 @@
 //   - feeding (a vegetable, hay or grain from your bag) and petting the grazing animals
 //   - bait: a hunted body with a Hunter's Snare Trap set under it draws a bigger meat-eater, and
 //     the snare holds it fast for a while (creatures.js lureMove)
+import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { GlowLight } from './lightpool.js';
@@ -335,7 +336,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
       const got = c.lureAnimal(id, b.x, b.z, true);
       if (!got) continue;
       b.visitor = got; b.visits += 1;
-      say(`Something has caught the scent of your bait: a ${ANIMALS[id].name} is coming`, 'note');
+      say(`Something has caught the scent of your bait: ${aAn(ANIMALS[id].name)} is coming`, 'note');
     }
   }
 

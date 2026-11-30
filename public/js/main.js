@@ -1,4 +1,5 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
+import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
@@ -1149,7 +1150,7 @@ function startGame(character) {
     : cause === 'drown' ? 'You drowned.'
     : cause === 'fire' ? 'You burned to death in a campfire.'
     : cause === 'player' ? `You were slain by <b>${esc(by)}</b>.`
-    : `You were killed by ${cause === 'monster' && !/^the /i.test(by) ? 'a ' : ''}${esc(by)}.`);
+    : `You were killed by ${esc(cause === 'monster' && !/^the /i.test(by) ? aAn(by) : by)}.`);
   const deathScreen = createDeathScreen({ world: () => world, onStood: () => { character.downUntil = null; drawHud(); } });
   const closePanel = () => {
     const was = overlay.classList.contains('hidden') ? '' : overlay.dataset.panel;
@@ -2053,7 +2054,7 @@ function startGame(character) {
     }
     if ((v = t('data-commission')) != null) {
       const r = game.commission(v, ui.market);
-      ui.shopMsg = r === 'ok' ? `The smith forges you a ${ITEMS[v].name}. It is in your bag.` : FORGE_SAYS[r];
+      ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(ITEMS[v].name)}. It is in your bag.` : FORGE_SAYS[r];
       drawPanel(); return;
     }
     if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }

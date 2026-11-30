@@ -1,5 +1,6 @@
 // The meeting rooms window: which of the Guild Hall's rooms are free, renting one, and choosing
 // who else may come in. Each rented room has its own private chat for the people let in.
+import { aAn } from './data/words.mjs';
 import { MEETING_ROOMS, CASTLE_ROOMS, CASTLE_DAYS, castleDay, ROOM_TIMES, roomCost, MAX_GUESTS } from './data/interiors.mjs';
 import { money } from './data/money.mjs';
 
@@ -51,7 +52,7 @@ export function renderRooms(el, game, { rentals, pick, message = '', busy = fals
     <div class="status-window skills-window" role="dialog" aria-label="Meeting rooms">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>${castle ? "The Emperors' Castle" : 'Meeting Rooms'}</h2>
-      ${castle ? `<p class="bag-hint"><b>Today is a ${CASTLE_DAYS[castleDay()].name}:</b> ${CASTLE_DAYS[castleDay()].text} Monday to Friday are council days (Emperors and Guild Masters); Saturday and Sunday are trade days (Emperors and the guests they invite). Meetings here are free. An Emperor can open a chamber for private business talks and choose who may come in.</p>`
+      ${castle ? `<p class="bag-hint"><b>Today is ${aAn(CASTLE_DAYS[castleDay()].name)}:</b> ${CASTLE_DAYS[castleDay()].text} Monday to Friday are council days (Emperors and Guild Masters); Saturday and Sunday are trade days (Emperors and the guests they invite). Meetings here are free. An Emperor can open a chamber for private business talks and choose who may come in.</p>`
     : '<p class="bag-hint">The rooms upstairs in the Main Guild Hall are for parties and guild masters. Rent one, choose who may come in, and talk in its private chat. Only the renter and the people let in can open the door.</p>'}
       <p class="shop-msg" role="status">${esc(message)}</p>
       ${rows}

@@ -1,5 +1,6 @@
 // The Academies (one for each class), where children register and train, and the Ceremony of Revealing
 // at 7, which tells them their class.
+import { aAn } from './data/words.mjs';
 import { SCHOOLS, TRAIN_FULL_MS, CEREMONY_AGE, ACADEMY_NAME, PARENT_JOBS, CHILD_MAX_LEVEL, SCHOOL_TECHNIQUES, TECHNIQUE_AT } from './data/birth.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { CLASSES } from './data/game-data.mjs';
@@ -28,7 +29,7 @@ export function renderAcademy(el, game, { school = null, message = '' } = {}) {
     const mine = c.child.school === school;
     const other = c.child.school && !mine ? SCHOOLS[c.child.school] : null;
     body = `
-      <p class="bag-hint">${S.icon} ${esc(S.text)} This Academy trains future <b>${esc(CLASSES[school].name)}s</b>. Register here, then train inside on the red mat beside the teacher. Training raises your level (up to ${CHILD_MAX_LEVEL} before the Ceremony) and teaches you the Academy's two techniques, which you keep for life. The more you train, the likelier you are to become a ${esc(CLASSES[school].name)} at your Ceremony (age ${CEREMONY_AGE}; you are ${age.toFixed(1)}). It is never certain: your parents' work counts too, and so does luck.</p>
+      <p class="bag-hint">${S.icon} ${esc(S.text)} This Academy trains future <b>${esc(CLASSES[school].name)}s</b>. Register here, then train inside on the red mat beside the teacher. Training raises your level (up to ${CHILD_MAX_LEVEL} before the Ceremony) and teaches you the Academy's two techniques, which you keep for life. The more you train, the likelier you are to become ${esc(aAn(CLASSES[school].name))} at your Ceremony (age ${CEREMONY_AGE}; you are ${age.toFixed(1)}). It is never certain: your parents' work counts too, and so does luck.</p>
       <div class="sk-row school-row${mine ? ' on' : ''}"><span class="sk-icon">${S.icon}</span>
         <span class="sk-name"><b>${esc(S.academy)}</b><small>trained ${Math.round(done * 100)}% · chance ${pct(odds[school])}% · teaches ${SCHOOL_TECHNIQUES[school].map((id, i) => `${esc(SKILLS[id].name)}${c.techniques?.includes(id) ? ' ✓' : ` (at ${Math.round(TECHNIQUE_AT[i] * 100)}%)`}`).join(', ')}</small></span>
         ${mine ? '<span class="school-here">Registered</span>' : `<button type="button" class="gold-button small" data-school="${school}">Register here</button>`}</div>
