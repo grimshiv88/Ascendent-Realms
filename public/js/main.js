@@ -71,7 +71,7 @@ import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
 import { gameTime as realmTime, DAY_TEXT, now as realmNow } from './data/clock.mjs';
 import { createDeathScreen } from './deathscreen.js';
-import { placesWithPositions, plotOf } from './data/world-layout.mjs';
+import { PLACES, placesWithPositions, plotOf } from './data/world-layout.mjs';
 import { createSocial } from './social.js';
 import { createGifts } from './gifts.js';
 import { createVoice } from './voice.js';
@@ -83,6 +83,7 @@ import { createRadar } from './radarui.js';
 import { createArena } from './arenaui.js';
 import { createAwakening } from './awakening.js';
 import { createMentors } from './mentorui.js';
+import { knightTitle, postWords } from './data/mentors.mjs';
 import { POWER_IDS } from './data/staff.mjs';
 
 // Nothing in the game can be selected, copied or right-clicked, except the boxes you type in
@@ -417,6 +418,9 @@ function startGame(character) {
       if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and SP come back.', 'Place your points in Status (C).'] });
       if (type === 'level') tryFirsts();
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
+      // a knight's secret quest (data/mentors.mjs): their letter, then their summons
+      if (type === 'knight-letter') sysWin({ kind: 'hidden', main: 'A sealed letter has come for you', lines: [`${data.mentor.name}, ${knightTitle(data.mentor)}, has heard of your deeds and sets you tasks.`, withKeys('Open Quests ({key:quests}) to read it.')] });
+      if (type === 'knight-summons') sysWin({ kind: 'hidden', main: `${data.mentor.name} summons you`, lines: [`Your tasks are done. Go to them ${postWords(data.mentor, PLACES.find((q) => q.id === data.mentor.city)?.name)}.`, 'Your summons opens every gate of the city.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
       if (type === 'gear-level') world?.say(`The ${data.name} needs level ${data.need} to ${data.weapon ? 'wield' : 'wear'}`, 'hurt');
@@ -2002,9 +2006,9 @@ function startGame(character) {
     }
     if ((v = t('data-ascent')) != null && world) {
       const from = Number(v.split(':')[1]);
-      ui.ascentMsg = 'The stone wakes…'; ui.ascentBad = false; drawPanel();
+      ui.ascentMsg = 'The Teleporter wakes…'; ui.ascentBad = false; drawPanel();
       api.ascentAct({ do: 'start', from }).then((r) => {
-        if (!world.ascentStart(from, r.best ?? 0)) { api.ascentAct({ do: 'end' }).catch(() => {}); throw new Error('Stand beside the Climbing Stone to begin.'); }
+        if (!world.ascentStart(from)) { api.ascentAct({ do: 'end' }).catch(() => {}); throw new Error('Stand in the Teleporter, in the middle of the Lobby, to go up.'); }
         closePanel();
       }).catch((e) => { ui.ascentMsg = e.message; ui.ascentBad = true; if (overlay.dataset.panel === 'ascent') drawPanel(); });
       return;
@@ -2387,6 +2391,7 @@ function startGame(character) {
         if (realmTime().night) missionStep('night');
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
+      if (type === 'depths' && data.cave.tower) { showArea(`${data.cave.name}: a maze. Find the Rising Gate to go up${data.cave.tower % 5 === 0 ? ' (sealed until the Floor Boss is beaten)' : ''}. Watch for trap plates, chasms and chests that bite. The shaft of light where you arrived takes you back to the Lobby.`); return; }
       if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
@@ -2772,7 +2777,7 @@ function startGame(character) {
   mentors = createMentors({ root: $('game'), overlay, world: () => world, game, say: (text, kind) => world?.say(text, kind), showArea, openPanel, closePanel, drawPanel });
   // Voice chat (16+): a mic button under the chat button; voices fade with distance
   ui.voiceChat = voiceChat = createVoice($('game'), { position: () => world?.position(), otherListening: () => !!ui.voiceCmd?.on });
-  // The prayer pause: from 10 minutes after each Athan, for 20 minutes, the game stops for
+  // The prayer pause: from 10 minutes before each Iqama to 10 after (Maghrib: from 5 minutes before its Athan), the game stops for
   // everyone (no setting turns it off), the mic goes quiet, and then it carries on (see prayer.js)
   playerCountry = () => game.character.country || null;
   prayer ||= createPrayer($('game'), {

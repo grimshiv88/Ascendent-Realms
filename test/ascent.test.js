@@ -1,4 +1,4 @@
-// The Tower of Ascent: its floors, checkpoints and the server's checks on a climb
+// The Tower of Ascent: its floors, mazes, checkpoints and the server's checks on a climb
 // (public/js/data/ascent.mjs, server/ascent.js). Run with: npm test
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,21 +13,57 @@ test('every floor is harder than the one below, without end', () => {
   assert.ok(p.foes.length > 0 && p.level > 7000);
 });
 
-test('a Floor Keeper on every 10th floor, more foes as you rise (at most 8)', () => {
-  assert.equal(A.floorPlan(9).keeper, null);
-  assert.ok(A.floorPlan(10).keeper);
-  assert.ok(A.floorPlan(1).foes.length >= 2);
-  for (let n = 1; n < 500; n++) assert.ok(A.floorPlan(n).foes.length + (A.floorPlan(n).keeper ? 1 : 0) <= 8);
+test('a Floor Boss on every 5th floor, more monsters as you rise (at most 14)', () => {
+  assert.equal(A.floorPlan(4).boss, null);
+  assert.ok(A.floorPlan(5).boss);
+  assert.ok(A.floorPlan(5).boss[1] > A.floorPlan(5).level);
+  assert.ok(A.floorPlan(1).foes.length >= 4);
+  for (let n = 1; n < 500; n++) assert.ok(A.floorPlan(n).foes.length <= 14);
 });
 
-test('checkpoints: start on Floor 1, or just above a Keeper you have beaten', () => {
+test('checkpoints: Floor 1, or the floor just above a Floor Boss you have beaten', () => {
   assert.deepEqual(A.startFloors(0), [1]);
-  assert.deepEqual(A.startFloors(9), [1]);
-  assert.deepEqual(A.startFloors(10), [1, 11]);
-  assert.deepEqual(A.startFloors(37), [1, 11, 21, 31]);
-  assert.ok(A.canStartAt(21, 25));
-  assert.ok(!A.canStartAt(31, 25));
-  assert.ok(!A.canStartAt(5, 25));
+  assert.deepEqual(A.startFloors(4), [1]);
+  assert.deepEqual(A.startFloors(5), [1, 6]);
+  assert.equal(A.startFloors(78).pop(), 76); // (stopped on Floor 78: next time, Floor 76)
+  assert.ok(A.canStartAt(76, 78));
+  assert.ok(!A.canStartAt(81, 78));
+  assert.ok(!A.canStartAt(77, 78));
+  assert.ok(!A.canStartAt(6, 4));
+});
+
+test('every floor is a maze: one way from any room to any other, the Rising Gate furthest in', () => {
+  for (const n of [1, 2, 5, 10, 17, 40, 95, 300]) {
+    const L = A.floorLayout(n), N = A.mazeSize(n);
+    assert.equal(L.chambers.length, N * N + (A.isBossFloor(n) ? 1 : 0));
+    assert.equal(L.tunnels.length, L.chambers.length - 1, 'a tree: no loops');
+    assert.ok(L.chambers.every((c) => c.steps != null), 'every room can be reached');
+    assert.equal(L.gate.steps, Math.max(...L.chambers.map((c) => c.steps)));
+    assert.equal(!!L.gate.boss, A.isBossFloor(n));
+    assert.ok(L.gate.steps >= N, 'not next to where you arrive');
+    for (const t of L.traps) assert.ok(A.floorTraps(n).includes(t.kind));
+    for (const c of L.chests) assert.ok(c.links.length === 1 && c !== L.entry && c !== L.gate, 'chests wait in dead ends');
+    // the same maze for everyone
+    const again = A.floorLayout(n);
+    assert.deepEqual(again.tunnels.map((t) => [t.a.i, t.a.j, t.b.i, t.b.j]), L.tunnels.map((t) => [t.a.i, t.a.j, t.b.i, t.b.j]));
+  }
+  assert.ok(A.mazeSize(1) >= 6 && A.mazeSize(200) <= 9);
+  assert.ok(A.floorTraps(1).length < A.floorTraps(10).length, 'more kinds of trap higher up');
+});
+
+test('the floors change their look every 5 floors, and none is open to the sky', () => {
+  const { WORLDS } = require('../public/js/data/rifts.mjs');
+  for (let n = 1; n < 60; n++) assert.equal(WORLDS[A.floorWorld(n)].open, false);
+  assert.notEqual(A.floorWorld(5), A.floorWorld(6));
+});
+
+test('the tower door is a safe zone, and its stalls sell real things', () => {
+  const { safeZoneAt } = require('../public/js/data/world-layout.mjs');
+  const { MARKETS, ITEMS } = require('../public/js/data/items.mjs');
+  const t = A.ascentPlace();
+  assert.equal(safeZoneAt(t.x, t.z + A.TOWER_R + 5)?.id, 'ascent');
+  assert.ok(A.inTower(t.x, t.z) && !A.inTower(t.x, t.z + A.TOWER_R + 6));
+  for (const { id } of A.LOBBY_STALLS) { assert.ok(MARKETS[id].bot); for (const it of MARKETS[id].items) assert.ok(ITEMS[it], it); }
 });
 
 test('the tower stands clear of the Central City and its grounds are not for sale', () => {
@@ -68,7 +104,7 @@ function server() {
 test('the server: floors one at a time, not too fast, and the board', async () => {
   const S = server(), me = { id: 1 };
   let t = 1e6;
-  assert.ok((await S.act(me, { do: 'start', from: 11 }, t)).error, 'no checkpoint yet');
+  assert.ok((await S.act(me, { do: 'start', from: 6 }, t)).error, 'no checkpoint yet');
   assert.ok((await S.act(me, { do: 'start', from: 1 }, t)).ok);
   assert.ok((await S.act(me, { do: 'clear', floor: 1 }, t + 100)).error, 'too fast');
   assert.ok((await S.act(me, { do: 'clear', floor: 2 }, t += A.MIN_FLOOR_MS)).error, 'skipped a floor');
@@ -76,6 +112,7 @@ test('the server: floors one at a time, not too fast, and the board', async () =
   assert.ok((await S.act(me, { do: 'end' }, t)).ok);
   assert.ok((await S.act(me, { do: 'clear', floor: 11 }, t += A.MIN_FLOOR_MS)).error, 'not climbing');
   assert.ok((await S.act(me, { do: 'start', from: 11 }, t)).ok, 'the checkpoint at 10');
+  assert.ok((await S.act(me, { do: 'start', from: 9 }, t)).error, 'only just above a boss');
   await S.act({ id: 2 }, { do: 'start', from: 1 }, t);
   await S.act({ id: 2 }, { do: 'clear', floor: 1 }, t += A.MIN_FLOOR_MS);
   const b = await S.board(me);

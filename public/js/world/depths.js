@@ -2,6 +2,8 @@
 // Ore veins to mine, monster nests, a boss in the last chamber guarding a chest, and the way out.
 // False routes (see data/depths.mjs) look the same as the true way and end in rock. Hard caves add
 // chasms to jump, traps in the floor and secret rooms behind cracked walls.
+// A floor of the Tower of Ascent (data/ascent.mjs) is built here too: a maze of straight-walled
+// passages with no ore or nests, and a Rising Gate that takes you up to the next floor.
 import * as THREE from 'three';
 import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
@@ -30,7 +32,9 @@ export function buildDepths(cave) {
   const cliff = W?.open ? 18 : 9;
   // a Great Cavern's halls are high and domed (and its bigger mesh a little coarser, to build as fast)
   const great = greatCave(cave);
-  const step = great ? 1.4 : STEP, ceiling = great ? 8.5 : CEILING;
+  // (a tower floor's passages are wide and high, so the camera has room behind you)
+  const step = great ? 1.4 : cave.tower ? 1.2 : STEP, ceiling = cave.tower ? 9 : great ? 8.5 : CEILING;
+  const wavy = cave.tower ? 0.15 : 0.6; // (how far the walls wander in and out: a tower's are built, nearly straight)
   const roofAt = (s) => s.floor + ceiling + (great ? Math.max(0, -s.d - 4) * 0.35 : -Math.max(0, -s.d - 6) * 0.15);
 
   // How far (x, z) is from open floor (negative inside), and the floor height there.
@@ -54,7 +58,7 @@ export function buildDepths(cave) {
         pit = !!t.chasm && Math.abs((s - t.chasm.at) * walk) < t.chasm.w / 2;
       }
     }
-    return { d: d + wobble(x, z) * 0.6, floor, pit };
+    return { d: d + wobble(x, z) * wavy, floor, pit };
   }
 
   // The ground for everything that walks down here: open floor, or rock walls nothing can enter
@@ -157,7 +161,7 @@ export function buildDepths(cave) {
   const rockMat = new THREE.MeshStandardMaterial({ color: T.rock, roughness: 0.95, flatShading: true });
   const veins = [];
   const speckMats = {}, speck = new THREE.OctahedronGeometry(0.13, 0).attributes.position.array;
-  L.all.forEach((c, ci) => {
+  (cave.tower ? [] : L.all).forEach((c, ci) => { // (a tower's floors hold no ore)
     // a false route's chambers now and then hold a poor vein, so they look worth the walk
     // (a Great Cavern's big chambers hold twice as many)
     const n = c.false ? (rnd() < 0.3 ? 1 : 0) : (2 + Math.floor(rnd() * 3) + (c.boss ? 1 : 0)) * (great ? GREAT.veins : 1);
@@ -200,7 +204,7 @@ export function buildDepths(cave) {
   const nestMat = new THREE.MeshStandardMaterial({ color: '#3a2a1a', roughness: 1, flatShading: true });
   const eggMat = new THREE.MeshStandardMaterial({ color: '#d8c8a0', emissive: T.glow, emissiveIntensity: 0.25, roughness: 0.6 });
   L.chambers.forEach((c, ci) => {
-    if (ci === 0 || c.boss || ci % 2 === 0) return;
+    if (cave.tower || ci === 0 || c.boss || ci % 2 === 0) return;
     const a = rnd() * Math.PI * 2;
     const x = c.x + Math.cos(a) * c.r * 0.45, z = c.z + Math.sin(a) * c.r * 0.45;
     const n = new THREE.Group();
@@ -240,15 +244,48 @@ export function buildDepths(cave) {
     g.add(chestG);
     return { x, z, r: 0.9, kind: 'chest', open: false, unlocked: false, lid, glow, height: 1.2 };
   }
-  const last = L.chambers[L.chambers.length - 1];
-  const prev = L.chambers[L.chambers.length - 2] || L.entry;
+  // (a tower's floor: the room its Rising Gate is in, and a chest only in a Floor Boss's hall)
+  const last = L.gate || L.chambers[L.chambers.length - 1];
+  const prev = L.gate ? L.gate.links[0] : L.chambers[L.chambers.length - 2] || L.entry;
   const back = Math.atan2(last.x - prev.x, last.z - prev.z);
-  const chest = makeChest(last.x + Math.sin(back) * (last.r - 3), last.z + Math.cos(back) * (last.r - 3), back + Math.PI);
-  const lockGlow = chest.glow, lid = chest.lid;
-  solid.push(chest);
+  const chest = cave.tower && !last.boss ? null : makeChest(last.x + Math.sin(back) * (last.r - 3), last.z + Math.cos(back) * (last.r - 3), back + Math.PI);
+  const lockGlow = chest?.glow, lid = chest?.lid;
+  if (chest) solid.push(chest);
+
+  // ---------- the Rising Gate of a tower's floor: a ring of light that takes you up to the next ----------
+  // (red and faint while it is sealed, on a Floor Boss's floor, until the boss falls)
+  let gate = null;
+  if (cave.tower) {
+    const x = last.x + (last.boss ? Math.sin(back) * 5 : 0), z = last.z + (last.boss ? Math.cos(back) * 5 : 0), y = sampleAt(x, z, tmp).h;
+    const ringMat = new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const gateRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.7, 32), ringMat);
+    gateRing.rotation.x = -Math.PI / 2;
+    gateRing.position.set(x, y + 0.1, z);
+    const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const gateBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, ceiling - 0.5, 20, 1, true), beamMat);
+    gateBeam.position.set(x, y + (ceiling - 0.5) / 2, z);
+    const glow = new GlowLight('#ffe0a0', 30, 18, 1.5);
+    glow.position.set(x, y + 3, z);
+    g.add(gateRing, gateBeam, glow);
+    gate = {
+      x, z, r: 1.3, open: true,
+      set(open) { gate.open = open; ringMat.color.set(open ? '#ffe6a0' : '#ff5a4a'); ringMat.opacity = open ? 0.85 : 0.45; gateBeam.visible = open; glow.color.set(open ? '#ffe0a0' : '#ff4a3a'); },
+      pulse(t) { beamMat.opacity = 0.26 + Math.sin(t * 3) * 0.08; },
+    };
+  }
   const secretChests = L.secrets.map((c) => {
     const e = makeChest(c.x, c.z, Math.atan2(c.from.x - c.x, c.from.z - c.z));
     Object.assign(e, { secret: true, unlocked: true });
+    e.glow.intensity = 1.5;
+    solid.push(e);
+    return e;
+  });
+
+  // a tower floor's chests, at the back of some dead ends (world.js: some are traps that bite)
+  const floorChests = (L.chests || []).map((c) => {
+    const out = Math.atan2(c.x - c.links[0].x, c.z - c.links[0].z);
+    const e = makeChest(c.x + Math.sin(out) * (c.r - 1.6), c.z + Math.cos(out) * (c.r - 1.6), out + Math.PI);
+    Object.assign(e, { floor: true, unlocked: true });
     e.glow.intensity = 1.5;
     solid.push(e);
     return e;
@@ -289,12 +326,15 @@ export function buildDepths(cave) {
   const plateMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(T.rock).multiplyScalar(1.25), roughness: 0.9, flatShading: true });
   const steel = new THREE.MeshStandardMaterial({ color: '#9aa0a8', metalness: 0.7, roughness: 0.4 });
   const boulderGeo = new THREE.DodecahedronGeometry(0.7, 0);
+  const flameGeo = new THREE.ConeGeometry(0.22, 1.8, 6), bladeGeo = new THREE.BoxGeometry(3.4, 0.06, 0.22);
+  const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9a3a', transparent: true, opacity: 0.85 });
   for (const tr of L.traps) {
     let x = tr.x, z = tr.z, across = 0;
     if (tr.tunnel) {
       const t = tr.tunnel, dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, l = Math.hypot(dx, dz);
       const u = t.a.r + (l - t.a.r - t.b.r) * tr.s;
-      x = t.a.x + (dx / l) * u; z = t.a.z + (dz / l) * u; across = Math.atan2(dx, dz);
+      const off = (tr.side || 0) * (t.w / 2 - 1.2); // (to one side of a wide passage)
+      x = t.a.x + (dx / l) * u + (dz / l) * off; z = t.a.z + (dz / l) * u - (dx / l) * off; across = Math.atan2(dx, dz);
     }
     if (shape(x, z).d > -1) continue;
     const y = sampleAt(x, z, tmp).h;
@@ -312,6 +352,14 @@ export function buildDepths(cave) {
     } else if (tr.kind === 'rocks') {
       for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(boulderGeo, crackMat); b.position.set((i - 1) * 0.6, 0, (i % 2) * 0.4 - 0.2); b.scale.setScalar(0.7 + i * 0.15); moving.add(b); }
       moving.visible = false;
+    } else if (tr.kind === 'flame') {
+      // jets of fire from holes in the plate
+      for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(flameGeo, flameMat); f.position.set(i === 4 ? 0 : (i % 2 - 0.5) * 0.9, 0.9, i === 4 ? 0 : (Math.floor(i / 2) - 0.5) * 0.9); moving.add(f); }
+      moving.visible = false;
+    } else if (tr.kind === 'blades') {
+      // two long blades that swing out across the passage and round
+      for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(bladeGeo, steel); b.position.y = 0.7 + i * 0.6; b.rotation.y = i * Math.PI / 2; moving.add(b); }
+      moving.visible = false;
     } else {
       for (let i = 0; i < 4; i++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 4), steel); d.rotation.z = Math.PI / 2; d.position.set(0, 0.8 + (i % 2) * 0.5, (i - 1.5) * 0.35); moving.add(d); }
       moving.visible = false;
@@ -322,22 +370,24 @@ export function buildDepths(cave) {
 
   if (W) {
     const avoid = [...solid, { x: exit.x, z: exit.z, r: 3 }, { x: start.x, z: start.z, r: 2 }, ...traps.map((t) => ({ x: t.x, z: t.z, r: 1.2 }))];
+    // (a maze's small rooms are its crossings: only torches at their walls, nothing in the way)
+    if (cave.tower) { for (const c of L.chambers) if (!c.boss) avoid.push({ x: c.x, z: c.z, r: c.r - 1.6 }); avoid.push({ x: gate.x, z: gate.z, r: 3 }); }
     const dressed = dressWorld(W, cave, L, shape, (x, z) => sampleAt(x, z, tmp).h, avoid);
     g.add(dressed.group);
     solid.push(...dressed.solid);
   }
 
   return {
-    cave, layout: L, theme: T, world: W, group: g, solid, veins, nests, chest, exit, start,
+    cave, layout: L, theme: T, world: W, group: g, solid, veins, nests, chest, gate, exit, start,
     shape, sample: sampleAt,
     bossChamber: last,
     floorAt: (x, z) => sampleAt(x, z, tmp).h,
     roofAt: (x, z) => roofAt(shape(x, z)),
     // take a mined-out vein or broken nest away
     removeSolid(e) { g.remove(e.mesh); const i = solid.indexOf(e); if (i >= 0) solid.splice(i, 1); },
-    unlockChest() { chest.unlocked = true; lockGlow.intensity = 4; },
-    openChest() { chest.open = true; lockGlow.intensity = 0; lid.rotation.x = -1.9; },
-    traps, cracks, secretChests,
+    unlockChest() { if (chest) { chest.unlocked = true; lockGlow.intensity = 4; } },
+    openChest() { if (chest) { chest.open = true; lockGlow.intensity = 0; lid.rotation.x = -1.9; } },
+    traps, cracks, secretChests, floorChests,
     // a trap whose plate (x, z) stands on, now set off (or null); each resets after a few seconds
     trapAt(x, z, t) {
       for (const tr of traps) {
@@ -378,11 +428,15 @@ export function buildDepths(cave) {
       for (const tr of traps) {
         const k = t - tr.fired;
         if (tr.kind === 'spikes') tr.moving.position.y = k < 0.15 ? -1.2 + k / 0.15 * 1.2 : k < 1.5 ? 0 : k < 2.5 ? -(k - 1.5) * 1.2 : -1.2;
+        else if (tr.kind === 'flame') { tr.moving.visible = k < 1.2; tr.moving.scale.y = 0.6 + Math.abs(Math.sin(k * 14)) * 0.5; }
+        else if (tr.kind === 'blades') { tr.moving.visible = k < 1.2; tr.moving.rotation.y = k * 12; }
         else if (tr.kind === 'rocks') { tr.moving.visible = k < 2.5; tr.moving.position.y = Math.max(0.5, ceiling - 0.8 - k * k * 30); }
         else { tr.moving.visible = k < 0.5; tr.moving.position.x = -2 + k * 8; }
       }
       for (const c of secretChests) if (!c.open) c.glow.intensity = 1.2 + Math.sin(t * 3) * 0.5;
-      if (chest.unlocked && !chest.open) lockGlow.intensity = 3 + Math.sin(t * 4) * 1.2;
+      for (const c of floorChests) if (!c.open) c.glow.intensity = 1.2 + Math.sin(t * 3) * 0.5;
+      gate?.pulse(t);
+      if (chest?.unlocked && !chest.open) lockGlow.intensity = 3 + Math.sin(t * 4) * 1.2;
     },
     dispose() {
       g.traverse((o) => { o.geometry?.dispose(); if (o.material && !o.material.userData?.shared) o.material.dispose?.(); });

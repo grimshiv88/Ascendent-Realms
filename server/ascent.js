@@ -2,8 +2,8 @@
 // floor they clear, and the Climbers' Board of the highest floors in the realm.
 //
 // The fights happen in the player's own game, so the server can't see the blows. What it does
-// keep honest is the climb itself: a climb starts only on Floor 1 or just above a checkpoint the
-// climber has reached, floors are cleared one at a time in order, and none faster than
+// keep honest is the climb itself: a climb starts only on Floor 1 or just above a Floor Boss the
+// climber has beaten, floors are cleared one at a time in order, and none faster than
 // MIN_FLOOR_MS. A best floor on the board was climbed to floor by floor.
 const db = require('./db');
 const characters = require('./characters');
@@ -31,7 +31,7 @@ async function act(acc, body, now = Date.now()) {
     const c = await characters.load(acc.id);
     if (!c) return { error: 'Make a character first.' };
     const from = Number(body.from);
-    if (!A.canStartAt(from, best)) return { error: 'You can only start on Floor 1, or just above a checkpoint you have reached.' };
+    if (!A.canStartAt(from, best)) return { error: 'The Teleporter only goes to Floor 1, or to the floor just above a Floor Boss you have beaten.' };
     await db.run(`INSERT INTO ascent_climbers (account_id, name, run_floor, run_at) VALUES (?, ?, ?, ?)
       ON CONFLICT (account_id) DO UPDATE SET name = EXCLUDED.name, run_floor = EXCLUDED.run_floor, run_at = EXCLUDED.run_at`, acc.id, String(c.name).slice(0, 40), from - 1, now);
     return { ok: true, best };
