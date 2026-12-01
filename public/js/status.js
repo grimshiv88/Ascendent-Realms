@@ -737,7 +737,7 @@ export function renderWelcome(el, name, back = true) {
       <h2>${back ? 'Welcome back' : 'Welcome'}, ${esc(name)}</h2>
       <p>The realm awaits you.</p>
       <button type="button" class="gold-button" data-close>Start</button>
-      <p class="welcome-warn">Be careful out there: from level ${WAIT_FROM_LEVEL}, if you die you must rest <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
+      <p class="welcome-warn">Be careful out there: from level ${WAIT_FROM_LEVEL}, if you die you must wait <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
       <p class="bag-hint">Every window is in the ☰ menu at the top of the screen, and in Controls, where every key can be changed.</p>
     </div>`;
 }
