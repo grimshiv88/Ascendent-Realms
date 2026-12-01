@@ -34,6 +34,29 @@ const online = async (id, now) => {
   const r = await db.get('SELECT at FROM presence WHERE account_id = ?', id);
   return !!r && now - r.at < ONLINE_MS;
 };
+// the unsubscribe links of these accounts' Colosseum emails (each account's mail_token, made once)
+async function offLinks(ids) {
+  if (!ids.length) return new Map();
+  const list = ids.map(() => '?').join(', ');
+  await db.run(`UPDATE accounts SET mail_token = replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '') WHERE id IN (${list}) AND mail_token IS NULL`, ...ids);
+  const rows = await db.all(`SELECT id, mail_token FROM accounts WHERE id IN (${list})`, ...ids);
+  return new Map(rows.map((r) => [r.id, mail.unsubUrl(r.mail_token)]));
+}
+// "Unsubscribe" from an email: GET shows a page with one button (so link checkers in mail apps can't
+// unsubscribe anyone by opening it); POST (that button, or the mail app's own one-click button)
+// turns every Colosseum email off. Answered as a small page in the game's look.
+async function unsubscribe(token, confirmed) {
+  const t = String(token || '');
+  const acc = /^[0-9a-f]{64}$/.test(t) && await db.get('SELECT id, username FROM accounts WHERE mail_token = ?', t);
+  if (!acc) return { status: 404, html: mail.page('Link not found', ['This unsubscribe link is not valid any more (the account may have been deleted). You can turn Colosseum emails off at the Colosseum\'s board in the game.']) };
+  if (!confirmed) {
+    return { status: 200, html: mail.page('Stop Colosseum emails?', [`Stop all Colosseum emails (duel challenges, the Weekly Championship and its results) to <b>${acc.username.replace(/[<>&"']/g, '')}</b>? Emails you need for your account, such as sign-in codes, still come.`,
+      `<form method="post" action="?t=${t}" style="margin:0;text-align:center"><button type="submit" style="padding:12px 26px;border:0;border-radius:8px;background:#c9a24a;color:#1a140a;font:700 16px Georgia,serif;cursor:pointer">Stop these emails</button></form>`]) };
+  }
+  await setMail(acc, { duels: false, cup: false });
+  return { status: 200, html: mail.page('You are unsubscribed', ['You will get no more Colosseum emails. You can turn them on again at any time at the Colosseum\'s board in the game.']) };
+}
+
 // an email to a player about the Colosseum, if they have a confirmed email and want these
 async function tell(id, kind, send) {
   const acc = await db.get('SELECT email, email_verified, username FROM accounts WHERE id = ?', id);
@@ -41,7 +64,8 @@ async function tell(id, kind, send) {
   const r = await record(id);
   if (kind === 'duel' && !r.mailDuels) return;
   if (kind === 'cup' && !r.mailCup) return;
-  await send(acc.email, acc.username).catch(() => {});
+  const off = (await offLinks([id])).get(id);
+  await send(acc.email, acc.username, off).catch(() => {});
 }
 
 // ---------- one fight ----------
@@ -134,7 +158,7 @@ async function challenge(acc, body, now = Date.now()) {
   let emailed = false;
   if (!(await online(other.id, now))) {
     emailed = true;
-    await tell(other.id, 'duel', (to, nm) => mail.duelChallenge(to, nm, acc.username));
+    await tell(other.id, 'duel', (to, nm, off) => mail.duelChallenge(to, nm, acc.username, off));
   }
   return { ok: true, id: r.rows[0].id, emailed, ...(await status(acc, {}, now)) };
 }
@@ -159,7 +183,7 @@ async function answer(acc, body, now = Date.now()) {
   if (await busy(acc.id)) return { error: 'Finish the fight you are in first.' };
   if (await busy(d.a_id)) return { error: `${d.a_name} is in another fight. Try again in a few minutes.` };
   await db.run("UPDATE duels SET state = 'accepted', until_at = ? WHERE id = ? AND state = 'asked'", now + A.ACCEPTED_MS, d.id);
-  if (!(await online(d.a_id, now))) await tell(d.a_id, 'duel', (to, nm) => mail.duelAccepted(to, nm, acc.username));
+  if (!(await online(d.a_id, now))) await tell(d.a_id, 'duel', (to, nm, off) => mail.duelAccepted(to, nm, acc.username, off));
   return { ok: true, ...(await status(acc, {}, now)) };
 }
 // Come to the Colosseum for an accepted fight (or your championship fight). Once both are there,
@@ -252,12 +276,14 @@ async function mailDraw(st) {
     WHERE a.id IN (${ids.map(() => '?').join(', ')})`, ...ids);
   const total = st.rounds[0].length * 2;
   const rounds = A.roundsFor(total);
-  const list = rows.filter((r) => r.email && r.email_verified && r.mail_cup !== false).map((r) => {
+  const to = rows.filter((r) => r.email && r.email_verified && r.mail_cup !== false);
+  const offs = await offLinks(to.map((r) => r.id));
+  const list = to.map((r) => {
     const f = firstOf.get(r.id);
     return mail.cupScheduleMessage(r.email, r.username, {
       first: f.foe ? A.roundAt(st.week, 0) : A.roundAt(st.week, 1), foe: f.foe, bye: !f.foe,
       times: Array.from({ length: rounds }, (_, i) => A.roundAt(st.week, i)), players: st.players,
-    });
+    }, offs.get(r.id));
   });
   await mail.sendMany(list);
 }
@@ -315,7 +341,7 @@ async function settleCup(now = Date.now(), force = false) {
         await db.run('INSERT INTO world_state (key, data) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data', CHAMP_KEY, JSON.stringify({ id: w.id, name: w.name, week, at: now }));
         if (old.data?.week !== week) await bump(w.id, 'cup_wins');
         champCache.at = 0;
-        await tell(w.id, 'cup', (to, nm) => mail.cupChampion(to, nm));
+        await tell(w.id, 'cup', (to, nm, off) => mail.cupChampion(to, nm, off));
       }
       break;
     }
@@ -382,4 +408,4 @@ async function act(acc, body = {}) {
 // Vercel's timer (Fridays at the draw): make the draw and send its emails
 const tick = async () => ({ ok: true, cup: !!(await settleCup(Date.now(), true)) });
 
-module.exports = { status, board, act, tick, champion, settleCup };
+module.exports = { status, board, act, tick, champion, settleCup, unsubscribe };

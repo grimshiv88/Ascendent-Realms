@@ -117,6 +117,26 @@ input { text-overflow: ellipsis; }
 .foot { padding: 2rem var(--gutter) calc(2.4rem + env(safe-area-inset-bottom)); background: var(--deep); border-top: 1px solid var(--line); font-size: 1rem; }
 .foot p { margin: 0 auto 0.4rem; max-width: 72rem; }
 .foot-quiet { color: var(--ink-quiet); font-style: italic; }
+.foot-legal { max-width: 72rem; margin: 1rem auto 0; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.foot-legal .foot-quiet { font-style: normal; font-size: 0.9rem; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-bottom: 0.6rem; }
+.foot-links a { display: inline-block; padding: 0.3rem 0; }
+/* the policies (views/legal.js) */
+.legal { max-width: var(--measure); }
+.legal h2 { font-size: 1.15rem; margin-top: 1.8rem; }
+.legal ul { padding-left: 1.3rem; }
+.legal li { margin-bottom: 0.35rem; }
+.legal-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.2rem; }
+.legal-tabs a { padding: 0.45rem 0.8rem; border: 1px solid var(--line); border-radius: 3px; text-decoration: none; color: var(--ink); font: 500 0.9rem/1.2 var(--display); }
+.legal-tabs a[aria-current] { border-color: var(--gold); color: var(--gold); }
+.legal-owner { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+/* the first-visit notice about what is kept on the device (js/cookienotice.js) */
+.cookie-notice { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; transform: translateX(-50%); display: flex; align-items: center; gap: 0.8rem; width: min(42rem, calc(100% - 32px)); padding: 0.7rem 0.9rem; background: var(--slate); border: 1px solid var(--gold-deep); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); font-size: 0.95rem; }
+.cookie-notice p { margin: 0; flex: 1; }
+.cookie-notice .cookie-read { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }
+.cookie-notice .cookie-ok { flex: none; min-width: 4rem; min-height: 2.5rem; padding: 0.4rem 1rem; border: 1px solid var(--gold); border-radius: 3px; background: var(--gold); color: var(--deep); font: 600 0.95rem/1 var(--display); cursor: pointer; }
+/* (the phone tab bar sits at the bottom: the notice goes above it) */
+@media (max-width: 900px) { .cookie-notice { bottom: calc(4.4rem + env(safe-area-inset-bottom)); } }
 
 /* ---------- the front page ---------- */
 .trailer { position: relative; background: var(--deep); }
@@ -232,9 +252,8 @@ input { text-overflow: ellipsis; }
 .sheet.with-figure { display: grid; grid-template-columns: minmax(11rem, 17rem) 1fr; gap: clamp(1rem, 3vw, 2rem); align-items: start; }
 .figure-box { display: grid; place-items: center; aspect-ratio: 3 / 4; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 85%, #1d3555 0%, var(--deep) 70%); text-align: center; }
 .figure-box canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
-.terms-text { max-height: 55vh; max-height: 55dvh; overflow-y: auto; margin: 1rem 0; padding: 0.5rem 1.2rem; border: 1px solid var(--line); background: var(--slate); max-width: var(--measure); }
-.terms-text h2 { font-size: 1.5rem; color: var(--gold); }
-.terms-text h3 { font-size: 1.1rem; margin-bottom: 0.3rem; }
+.terms-ok { display: flex; align-items: flex-start; gap: 0.6rem; max-width: var(--measure); margin: 1rem 0 0.4rem; cursor: pointer; }
+.terms-ok input { flex: none; width: 1.2rem; height: 1.2rem; margin-top: 0.25rem; accent-color: var(--gold); }
 .sheet { margin-top: 1.5rem; padding: clamp(1.1rem, 3vw, 2rem); border: 1px solid var(--line); border-top: 2px solid var(--gold-deep); background: var(--slate); }
 .sheet h2 { margin-top: 0; font-size: 1.9rem; color: var(--gold); }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
@@ -409,3 +428,9 @@ input { text-overflow: ellipsis; }
 @media (prefers-reduced-motion: no-preference) {
   .result, .thread, .channel, .button, .tab, .catalogue-dots { transition: background-color 0.12s, color 0.12s, border-color 0.12s; }
 }
+/* Profile: deleting the account */
+.danger-zone { margin-top: 2.6rem; padding-top: 1rem; border-top: 1px solid var(--line); max-width: var(--measure); }
+.danger-zone h2 { color: var(--ember); }
+.danger-zone summary { cursor: pointer; color: var(--ember); padding: 0.4rem 0; }
+.delete-account { display: grid; gap: 0.8rem; margin-top: 0.6rem; }
+.delete-account .button { background: transparent; border-color: var(--ember); color: var(--ember); }

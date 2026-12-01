@@ -1,7 +1,7 @@
 // Your profile: who you are (picture, a few lines, how you play), your character as the game draws
 // it, your Colosseum record, and your achievements.
 import { h, fill, number, day, form, field, act } from '../dom.js';
-import { api, session } from '../api.js';
+import { api, session, token } from '../api.js';
 import { accountPage } from './gate.js';
 import { address } from '../app.js';
 import { ACHIEVEMENTS, GROUPS, progressOf } from '../../../js/data/achievements.mjs';
@@ -122,6 +122,29 @@ function achievements(me) {
       })))));
 }
 
+// Deleting the account for good: the password and the username typed again (the same as in the game)
+function deleting(me) {
+  const gone = h('p', { role: 'status' });
+  return h('section.danger-zone', null,
+    h('h2', null, 'Delete your account'),
+    h('p', null, 'This deletes your account, your character and everything they own (items, coins, land, houses, pets, friends and messages) straight away, and from backups within 30 days. ', h('strong', null, 'It cannot be undone.')),
+    h('p', null, 'You can read what the game keeps about you in the ', h('a', { href: address('legal', ['privacy']) }, 'Privacy Policy'), '.'),
+    h('details', null, h('summary', null, 'Delete my account'),
+      form('delete-account', [
+        field('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true }),
+        field(`Type your username (${me.account.username}) to confirm`, { name: 'confirm', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, required: true }),
+      ], {
+        label: 'Delete my account for good',
+        async send({ password, confirm }) {
+          await api('account/delete', { password, confirm });
+          token.remove();
+          gone.textContent = 'Your account was deleted. Goodbye, traveller.';
+          setTimeout(() => { session.set(null); location.hash = '#/'; }, 2000);
+        },
+      })),
+    gone);
+}
+
 const sheet = (me, stops, redraw) => [
   about(me, redraw),
   character(me.character, stops),
@@ -129,6 +152,7 @@ const sheet = (me, stops, redraw) => [
     h('div.figures', null, figure(number(me.record.wins), 'Duels won'), figure(number(me.record.losses), 'Duels lost'), figure(number(me.record.cups), 'Championships')),
     h('p', null, h('a', { href: address('invitations') }, 'See your challenges'))),
   achievements(me),
+  deleting(me),
 ];
 
 export default function profile() {
