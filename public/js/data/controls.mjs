@@ -50,6 +50,7 @@ export const CONTROLS = [
   ['hot6', 'Hotbar slot 6', [null, null], 'combat'],
   ['hot7', 'Hotbar slot 7', [null, null], 'combat'],
   ['hot8', 'Hotbar slot 8', [null, null], 'combat'],
+  ['guard', 'Guard / block (hold)', ['Mouse5', 'Digit3'], 'combat', 'Hold it to raise your guard: a shield on your arm, else your weapon held across, else your fists. Blows from in front do far less (each costs stamina; with none left your guard breaks). Raise it just as a blow lands to parry: no damage, and the foe is thrown off balance.'],
   ['dodge', 'Dodge roll', ['AltLeft', null], 'combat', 'A quick roll the way you are moving (or back, standing still). Nothing can hit you in the middle of it. Uses stamina. Tapping left, right or back twice rolls too (Sensitivity can turn that off).'],
   ['view', 'First / third person', ['F5', null], 'camera'],
   ['zoomin', 'Camera closer', [null, null], 'camera', 'The same as scrolling the mouse wheel up.'],
@@ -130,7 +131,7 @@ export const CONTROL = Object.fromEntries(CONTROLS.map((c) => [c[0], { id: c[0],
 const PAD_DEFAULTS = {
   jump: 'Pad0', flyup: 'Pad0', dodge: 'Pad1', interact: 'Pad2', mount: 'Pad3',
   spell: 'Pad4', unique: 'Pad5', run: 'Pad6', attack: 'Pad7', map: 'Pad8', bag: 'Pad9',
-  autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
+  autowalk: 'Pad10', lockon: 'Pad11', guard: 'Pad12', view: 'Pad16', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
   b_place: 'Pad2', b_turn: 'Pad3', b_up: 'Pad12', b_down: 'Pad13',
   ui_press: 'Pad0', ui_back: 'Pad1', ui_up: 'Pad12', ui_down: 'Pad13', ui_left: 'Pad14', ui_right: 'Pad15',
 };

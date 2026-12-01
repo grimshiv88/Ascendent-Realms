@@ -22,6 +22,7 @@ import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footi
 import { mobWeapon, armedAtk, weaponDropChance } from '../data/mobweapons.mjs';
 import { holdSharedWeapon } from '../characters/gear.js';
 import { BLOW_TIME, BLOW_LANDS, blowStyle, blowShove, poseBlow } from './mobstrike.js';
+import { FLINCH_TIME, poseFlinch, flinchCurve } from '../characters/fightmotion.js';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
 // a monster struck down mid-blow is first put back at rest, so it falls from a plain stance
@@ -261,9 +262,27 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
   // (after the walk has posed the body this frame)
   function poseStrike(m) {
-    if (!m.blow) return;
-    poseBlow(m, m.blow, m.blow.k);
-    if (m.blow.k >= 1) m.blow = null;
+    if (m.blow) {
+      poseBlow(m, m.blow, m.blow.k);
+      if (m.blow.k >= 1) m.blow = null;
+    }
+    // struck: the body jolts back from the blow (characters/fightmotion.js)
+    const f = m.flinch;
+    if (f) {
+      const k = (nowT - f.t) / FLINCH_TIME;
+      if (k >= 1 || m.dead) m.flinch = null;
+      else poseFlinch(m.body.userData.rig, k, f.s, f.side);
+    }
+  }
+  // how far back a struck body is thrown this moment (metres)
+  const shoved = (m) => (m.flinch ? flinchCurve((nowT - m.flinch.t) / FLINCH_TIME) * m.flinch.s * Math.min(0.25, 0.06 + m.height * 0.03) : 0);
+  // the body jolts back; `s` 0.4 (a scratch on a giant) .. 2 (a crushing blow)
+  function jolt(m, s) { m.flinch = { t: nowT, s: Math.max(0.3, Math.min(2, s)), side: Math.random() - 0.5 }; }
+  // thrown off balance (a parried blow): its own blow is cut short and it reels back
+  function stagger(m, s = 1.7) {
+    if (!m || m.dead) return;
+    if (m.blow) { poseBlow(m, m.blow, 1); m.blow = null; }
+    jolt(m, s);
   }
 
   // A wild monster's level comes from where it is, not from you: weak near towns, villages and
@@ -971,7 +990,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.stun > 0) m.stun -= dt;
     m.hurt = Math.max(0, m.hurt - dt);
     const lunge = tickBlow(m, dt, p) * 0.4;
-    m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * lunge);
+    const fw = lunge - shoved(m); // (thrown forward by its own blow, back by yours)
+    m.body.position.set(m.x + Math.sin(m.heading) * fw, m.y + (m.hurt > 0 && !m.flinch ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * fw);
     m.body.rotation.y = m.heading;
     animate(m, t, m.state === 'lurk' ? 0 : Math.max(speed, g.speed * 0.3));
     poseStrike(m);
@@ -1300,7 +1320,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.crashT > 0) m.crashT -= dt;
       m.hurt = Math.max(0, m.hurt - dt);
       const lunge = tickBlow(m, dt, p) * (m.kind.animal ? Math.min(0.6, m.kind.animal.len * 0.25) : 0.4);
-      m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * lunge);
+      const fw = lunge - shoved(m);
+      m.body.position.set(m.x + Math.sin(m.heading) * fw, m.y + (m.hurt > 0 && !m.flinch ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * fw);
       m.body.rotation.y = m.heading;
       m.lastSpeed = speed;
       animate(m, t, speed);
@@ -1439,6 +1460,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // says when it falls; here it never drops below 1
     if (m.wb) {
       m.hp = Math.max(1, m.hp - dmg); m.hurt = 0.25; m.tag.draw(m.hp / m.maxHp);
+      jolt(m, 0.4);
       m.wb.blow(dmg);
       return null;
     }
@@ -1447,6 +1469,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const before = m.hp;
     m.hp = Math.max(0, m.hp - dmg);
     m.hurt = 0.25;
+    // a blow that takes a big share of its health (or a hard one) throws it further
+    if (m.hp > 0) jolt(m, (strong ? 1.5 : 0.8) + Math.min(0.6, (dmg / Math.max(1, m.maxHp)) * 3));
     m.angry = true;
     m.hurtBy = true; // it fights back even near a fire
     m.spared = false;
@@ -1517,7 +1541,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
 
   return {
-    update, target, targets, tags, hit, netState, netApply, netHit, netWon,
+    update, target, targets, tags, hit, stagger, debugBlow: (m) => startBlow(m), debugHitPlayer: (m) => onHitPlayer(m), netState, netApply, netHit, netWon,
     // how many seconds until a slain great beast's lair has a new one (0: it is there)
     slainIn: (lairId) => Math.max(0, (slain.get(lairId) || 0) - nowT),
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
