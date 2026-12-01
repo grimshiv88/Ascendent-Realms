@@ -16,8 +16,15 @@ const FALLS = {
   sand: { down: 0.6, blown: 21, long: 0.5, wide: 0.03, box: [26, 9], flutter: 0.25, color: [0.86, 0.7, 0.45], alpha: 0.55, share: 1 },
   ash: { down: 1.1, blown: 4, long: 0.06, wide: 0.06, box: [28, 16], flutter: 0.7, color: [0.3, 0.28, 0.27], alpha: 0.85, share: 0.6 },
 };
+// what a strong wind carries past you, so you can see it blow: torn leaves where trees grow, pale
+// streaks of blown air elsewhere (snow and sand already show it)
+const GUSTS = {
+  leaves: { down: 0.7, long: 0.11, wide: 0.08, box: [30, 12], flutter: 1.2, color: [0.42, 0.5, 0.2], alpha: 0.95, share: 0.12, pace: 1 },
+  streak: { down: 0.15, long: 3.2, wide: 0.012, box: [40, 14], flutter: 0.1, color: [0.9, 0.93, 0.96], alpha: 0.16, share: 0.08, pace: 1.6 },
+};
 // the colour each weather gives the sky and the far land (by full daylight)
 const VEIL = { rain: [0.6, 0.64, 0.69], storm: [0.27, 0.3, 0.35], snow: [0.86, 0.88, 0.92], sand: [0.8, 0.62, 0.38], ash: [0.34, 0.31, 0.3], fog: [0.78, 0.8, 0.82] };
+const GUST_MAX = 600;
 const NOW = ['rain', 'snow', 'dust', 'severe', 'thunder', 'fog', 'overcast', 'wind', 'heat', 'cold'];
 
 function fallMaterial() {
@@ -56,6 +63,43 @@ function fallMaterial() {
         #include <logdepthbuf_fragment>
         vec2 q = abs(vUv - 0.5) * 2.0;
         float a = (1.0 - q.x * q.x) * (1.0 - q.y * q.y) * alpha * vFade;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(color, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+// Rain hitting the ground: little rings that spread and fade where each drop lands, with a fleck
+// thrown up in the middle. Each lies flat on the ground at its own spot (set by the game, a few
+// at a time, as old ones finish), and grows and fades by itself.
+function splashMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+    uniforms: { time: { value: 0 }, color: { value: new THREE.Color() }, alpha: { value: 0 } },
+    vertexShader: `
+      attribute vec4 spot; // x, y, z, when it landed
+      uniform float time;
+      varying vec2 vUv; varying float vAge;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      void main() {
+        vUv = uv;
+        vAge = clamp((time - spot.w) / 0.5, 0.0, 1.0);
+        vec3 p = spot.xyz + vec3(position.x, 0.03, position.y) * 0.42;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 color; uniform float alpha;
+      varying vec2 vUv; varying float vAge;
+      #include <logdepthbuf_pars_fragment>
+      void main() {
+        #include <logdepthbuf_fragment>
+        float r = length(vUv - 0.5) * 2.0, w = 0.15 + vAge * 0.8;
+        float ring = smoothstep(0.09, 0.0, abs(r - w)) * (1.0 - vAge);
+        float fleck = smoothstep(0.14, 0.0, r) * (1.0 - smoothstep(0.0, 0.35, vAge));
+        float a = max(ring * 0.8, fleck) * alpha;
         if (a < 0.01) discard;
         gl_FragColor = vec4(color, a);
         #include <colorspace_fragment>
@@ -105,7 +149,7 @@ function funnelMaterial() {
   });
 }
 
-export function createWeatherFx({ scene, camera, heightAt, drops }) {
+export function createWeatherFx({ scene, camera, heightAt, drops, floorAt = heightAt, woodAt = () => 0 }) {
   // ---------- what is falling ----------
   const MAX = 3200;
   const geo = new THREE.InstancedBufferGeometry();
@@ -123,6 +167,56 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
   scene.add(fall);
   let most = drops, falling = 'rain', amount = 0;
   const travel = new THREE.Vector3(), vel = new THREE.Vector3();
+
+  // ---------- what the wind carries (a second set of the same drops) ----------
+  const gustGeo = new THREE.InstancedBufferGeometry();
+  for (const k of ['position', 'uv']) gustGeo.setAttribute(k, geo.attributes[k]);
+  gustGeo.setIndex(geo.index);
+  const gseeds = new Float32Array(GUST_MAX * 3);
+  for (let i = 0; i < gseeds.length; i++) gseeds[i] = Math.random();
+  gustGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(gseeds, 3));
+  const gustMat = fallMaterial();
+  const gust = new THREE.Mesh(gustGeo, gustMat);
+  gust.frustumCulled = false;
+  gust.renderOrder = 5;
+  gust.visible = false;
+  scene.add(gust);
+  const gustTravel = new THREE.Vector3(), gvel = new THREE.Vector3();
+  let gusting = 0, carried = 'streak';
+
+  // ---------- splashes where the rain lands ----------
+  const SPLASH = 220;
+  const splashGeo = new THREE.InstancedBufferGeometry();
+  splashGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+  splashGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  splashGeo.setIndex([0, 2, 1, 0, 3, 2]);
+  const spots = new Float32Array(SPLASH * 4).fill(-1e6);
+  const spotAttr = new THREE.InstancedBufferAttribute(spots, 4);
+  spotAttr.setUsage(THREE.DynamicDrawUsage);
+  splashGeo.setAttribute('spot', spotAttr);
+  const splashMat = splashMaterial();
+  const splash = new THREE.Mesh(splashGeo, splashMat);
+  splash.frustumCulled = false;
+  splash.renderOrder = 4;
+  splash.visible = false;
+  scene.add(splash);
+  let nextSplash = 0, splashDebt = 0;
+  // put down `n` new splashes round (x, z), the oldest going first
+  function land(n, x, z, t) {
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, d = 1.2 + Math.sqrt(Math.random()) * 13;
+      const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      const i = nextSplash * 4;
+      spots[i] = px; spots[i + 1] = Math.max(floorAt(px, pz), 0.02); spots[i + 2] = pz; spots[i + 3] = t - Math.random() * 0.05;
+      nextSplash = (nextSplash + 1) % SPLASH;
+    }
+    spotAttr.needsUpdate = true;
+  }
+
+  // ---------- what the weather leaves behind: wet ground, lying snow, frost ----------
+  // (each comes and goes slowly: rain wets the land in about a minute and it dries over five; snow
+  // lies after two or three minutes of falling and melts over six once it is no longer cold)
+  const cover = { wet: 0, lying: 0, frost: 0 };
 
   // ---------- lightning ----------
   const SEG = 14, BOLTS = 3; // (a main stroke and two forks)
@@ -229,7 +323,7 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
   const want = {};
   let sampled = -1e9, ground = null, groundAt = null, first = true;
   const veil = new THREE.Color(), grey = new THREE.Color();
-  const look = { veil, cloud: 0, murk: 0, haze: 0, dim: 0, flash: 0 };
+  const look = { veil, cloud: 0, murk: 0, haze: 0, dim: 0, flash: 0, wet: 0, lying: 0, frost: 0 };
 
   // call every frame. `outdoors` false hides everything (in a building, a cave, under water)
   // (gloom: 0..1, how deep you are in a city's Dump, where the air is thick and the light poor)
@@ -242,9 +336,21 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
     }
     light = daylight;
     const ease = first ? 1 : Math.min(1, dt * 0.35);
-    first = false;
     for (const k of NOW) now[k] += (want[k] - now[k]) * ease;
     now.kind = want.kind; now.carries = want.carries; now.wx = want.wx; now.wz = want.wz;
+    const cold = now.cold > 0.05;
+    if (first) { // (arriving: take what has built up as if it had been here a while)
+      cover.wet = Math.min(1, now.rain * 3); cover.lying = cold && now.snow > 0.05 ? 1 : 0;
+    } else {
+      cover.wet = now.rain > 0.05 ? Math.min(1, cover.wet + dt * now.rain / 40) : Math.max(0, cover.wet - dt * (1 + 2 * now.heat) / 300);
+      if (now.snow > 0.05) cover.lying = Math.min(1, cover.lying + dt * now.snow / 150);
+      else if (!cold) { const melt = Math.min(cover.lying, dt / 360); cover.lying -= melt; cover.wet = Math.min(1, cover.wet + melt * 2); }
+    }
+    // hoar frost: on cold land through the night and into the morning
+    const frostWant = cold ? Math.min(1, 0.25 + (1 - daylight) * 0.9) * (1 - now.wind * 0.3) : 0;
+    cover.frost += (frostWant - cover.frost) * (first ? 1 : Math.min(1, dt / 60));
+    look.wet = cover.wet; look.lying = cover.lying; look.frost = cover.frost;
+    first = false;
 
     // the air: its colour, and how far you see through it
     const storm = now.thunder, parts = [[VEIL.rain, now.rain * (1 - storm)], [VEIL.storm, Math.max(now.rain * storm, now.overcast * 0.4)], [VEIL.snow, now.snow], [VEIL[now.carries], now.dust], [VEIL.fog, now.fog]];
@@ -286,19 +392,66 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
       geo.instanceCount = Math.max(1, Math.round(Math.min(MAX, most) * f.share * Math.min(1, amount * 1.15)));
       fall.position.copy(camera.position);
     }
-    if (!outdoors) { bolt.visible = false; ring.visible = false; for (const f of funnels) f.group.visible = false; }
+    // a blizzard: more snow, flying almost flat
+    if (fall.visible && falling === 'snow' && now.severe > 0.1) {
+      const u = fallMat.uniforms;
+      geo.instanceCount = Math.min(MAX, Math.round(geo.instanceCount * (1 + now.severe * 0.6)));
+      u.size.value.set(0.075, 0.075 + 0.25 * now.severe); // (streaked by their speed)
+    }
+
+    // the rain splashing on the ground round you (not under water, nor on a boat out at sea)
+    const splashing = outdoors && fall.visible && falling === 'rain' && amount > 0.08 && most > 0;
+    splash.visible = splashing;
+    if (splashing) {
+      splashDebt += dt * SPLASH / 0.5 * Math.min(1, amount * 1.3) * Math.min(1, most / 1600);
+      const n = Math.min(40, Math.floor(splashDebt));
+      if (n) { splashDebt -= n; land(n, camera.position.x * 0.3 + pos.x * 0.7, camera.position.z * 0.3 + pos.z * 0.7, t); }
+      splashMat.uniforms.time.value = t;
+      splashMat.uniforms.color.value.setRGB(0.78, 0.84, 0.9).multiplyScalar(0.3 + 0.7 * daylight);
+      splashMat.uniforms.alpha.value = 0.55 * Math.min(1, amount * 1.5);
+    } else splashDebt = 0;
+
+    // the wind made visible
+    if (t - woodSampled > 1) { woodSampled = t; wood = woodAt(pos.x, pos.z); }
+    const windy = Math.max(0, now.wind - 0.5) * 2;
+    const wantKind = wood > 0.25 && !cold ? 'leaves' : 'streak';
+    if (wantKind !== carried && gusting < 0.03) carried = wantKind;
+    // (no streaks while snow or sand is flying: they show the wind already)
+    const shown = carried === 'streak' && fall.visible && falling !== 'rain';
+    const wantGust = outdoors && most > 0 && wantKind === carried && !shown ? windy : 0;
+    gusting += (wantGust - gusting) * Math.min(1, dt * 0.8);
+    gust.visible = gusting > 0.03;
+    if (gust.visible) {
+      const g = GUSTS[carried], u = gustMat.uniforms, speed = (6 + 16 * now.wind) * g.pace;
+      gvel.set(now.wx * speed, -g.down, now.wz * speed);
+      gustTravel.addScaledVector(gvel, dt);
+      u.box.value.set(g.box[0], g.box[1], g.box[0]);
+      u.shift.value.set(wrap(gustTravel.x - camera.position.x, g.box[0]), wrap(gustTravel.y - camera.position.y, g.box[1]), wrap(gustTravel.z - camera.position.z, g.box[0]));
+      u.way.value.copy(gvel).normalize();
+      u.size.value.set(g.wide, g.long);
+      u.flutter.value = g.flutter;
+      u.time.value = t;
+      u.color.value.setRGB(...g.color).multiplyScalar(0.25 + 0.75 * daylight);
+      u.alpha.value = g.alpha * Math.min(1, gusting * 1.2);
+      gustGeo.instanceCount = Math.max(1, Math.round(Math.min(GUST_MAX, most) * g.share * gusting));
+      gust.position.copy(camera.position);
+    }
+
+    if (!outdoors) { bolt.visible = false; ring.visible = false; splash.visible = false; gust.visible = false; for (const f of funnels) f.group.visible = false; }
     return look;
   }
   const wrap = (v, size) => ((v % size) + size) % size;
+  let wood = 0, woodSampled = -1e9;
 
   return {
     now, look, tick, strike, warnAt, showTwisters,
-    get drawn() { return fall.visible ? geo.instanceCount : 0; },
+    get drawn() { return (fall.visible ? geo.instanceCount : 0) + (gust.visible ? gustGeo.instanceCount : 0) + (splash.visible ? SPLASH : 0); },
     snap() { first = true; sampled = -1e9; amount = 0; }, // (take the weather as it is at once, with no easing: after a far jump, and for tests)
     setDrops(n) { most = n; },
+    setCover(c) { Object.assign(cover, c); }, // (tests: as if it had rained or snowed a while)
     dispose() {
-      scene.remove(fall, bolt, ring);
-      geo.dispose(); fallMat.dispose(); boltGeo.dispose(); bolt.material.dispose(); ring.geometry.dispose(); ring.material.dispose();
+      scene.remove(fall, bolt, ring, gust, splash);
+      geo.dispose(); fallMat.dispose(); gustGeo.dispose(); gustMat.dispose(); splashGeo.dispose(); splashMat.dispose(); boltGeo.dispose(); bolt.material.dispose(); ring.geometry.dispose(); ring.material.dispose();
       for (const f of funnels) { scene.remove(f.group); f.mat.dispose(); f.debris.material.dispose(); }
       funnelGeo.dispose(); debrisGeo.dispose();
     },

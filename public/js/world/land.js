@@ -7,6 +7,7 @@ import { sample, rememberHeight, vnoise, SEA_LEVEL, lakesWithLevels, isFrozen, L
 import { scenery, hideInstance, BREAKABLE, setSceneryQuality } from './scenery.js';
 import { freezeStill } from './merge.js';
 import { createRivers } from './rivers.js';
+import { WIND } from './trees.js';
 
 export const CHUNK = 256;                 // metres per terrain tile
 // (these change with the graphics quality; see quality.js)
@@ -490,12 +491,18 @@ export function createLand(scene) {
   const surfTime = { value: 0 };
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.uSurfT = surfTime;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying vec3 vGroundW;\nvarying float vSurf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSurf = aSurf;');
+    sh.uniforms.uWet = WIND.uWet; sh.uniforms.uSnow = WIND.uSnow; sh.uniforms.uFrost = WIND.uFrost;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying vec3 vGroundW;\nvarying float vSurf;\nvarying float vFlat;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSurf = aSurf;\nvFlat = objectNormal.y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vGroundW;
 varying float vSurf;
+varying float vFlat;
 uniform float uSurfT;
+uniform float uWet;
+uniform float uSnow;
+uniform float uFrost;
+float puddle = 0.0;
 float surfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float surfNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -520,8 +527,41 @@ if (vGroundW.y > -0.8 && vGroundW.y < 1.2 && dot(diffuseColor.rgb, vec3(0.333)) 
   float edge = smoothstep(0.05 + 0.06 * vSurf, 0.0, abs(vGroundW.y - reach)) * smoothstep(0.3, 0.62, lace) * (0.35 + 0.65 * up);
   float rest = smoothstep(0.05, 0.0, abs(vGroundW.y - 0.02)) * smoothstep(0.4, 0.65, lace) * vSurf; // (on a beach, always a little foam at the waterline)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.94), clamp(max(edge, rest * 0.6) * 0.9, 0.0, 1.0));
+}
+// the weather left on the ground: rain darkens it and pools in the flat hollows; snow lies on the
+// gentler slopes (thin first, in patches, then all over); frost whitens it a little
+if (uWet + uSnow + uFrost > 0.001) {
+  vec2 wp = vGroundW.xz;
+  float patchy = surfNoise(wp * 0.11) * 0.65 + surfNoise(wp * 0.6) * 0.35;
+  float lie = uSnow * smoothstep(0.62, 0.86, vFlat) * smoothstep(0.0, 0.35, uSnow * 1.3 - (1.0 - patchy) * 0.6);
+  float pale = dot(diffuseColor.rgb, vec3(0.333));
+  diffuseColor.rgb *= 1.0 - 0.22 * uWet * (1.0 - lie) * step(pale, 0.72);
+  puddle = uWet * smoothstep(0.982, 0.995, vFlat) * smoothstep(0.66, 0.72, surfNoise(wp * 0.13 + 3.1) * 0.8 + surfNoise(wp * 0.7) * 0.2) * (1.0 - lie) * step(pale, 0.72);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.35, 0.38, 0.42), puddle);
+  surfWet = max(surfWet, uWet * 0.7);
+  // (snow keeps a little of the ground's grain, so it is not a flat white sheet, and drifts deeper in places)
+  float grain = dot(sampledDiffuseColor.rgb, vec3(0.333));
+  vec3 snow = vec3(0.89, 0.92, 0.96) * (0.84 + 0.22 * grain) * (0.93 + 0.1 * patchy);
+  diffuseColor.rgb = mix(diffuseColor.rgb, snow, clamp(lie, 0.0, 1.0));
+  float rime = smoothstep(0.4, 0.78, surfNoise(wp * 2.3) * 0.6 + surfNoise(wp * 7.1) * 0.4) * (0.5 + 0.5 * patchy); // (a fine white fur, thicker in places)
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.88, 0.92), uFrost * 0.45 * smoothstep(0.5, 0.9, vFlat) * rime);
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, surfWet * 0.85);');
+      // rain rings spreading on the puddles
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (puddle > 0.05) {
+  vec2 rp = vGroundW.xz * 4.0, cell = floor(rp); // (rings a hand across)
+  vec2 rg = vec2(0.0);
+  for (int k = 0; k < 4; k++) {
+    vec2 c = cell + vec2(float(k / 2), float(k - (k / 2) * 2));
+    float h = surfHash(c), age = fract(uSurfT * 0.9 + h * 7.0);
+    vec2 d = rp - (c + vec2(surfHash(c + 1.7), surfHash(c + 4.3)));
+    float r = length(d), w = age * 0.7;
+    rg += d / max(r, 1e-3) * sin(clamp((r - w) * 30.0, -3.1416, 3.1416)) * (1.0 - age) * (1.0 - age) * step(abs(r - w), 0.105);
+  }
+  vec3 wx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), wz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+  normal = normalize(normal + (wx * rg.x + wz * rg.y) * 0.12 * puddle * uWet);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, surfWet * 0.85);\nroughnessFactor = mix(roughnessFactor, 0.05, puddle);');
   };
   groundMat.customProgramCacheKey = () => 'ground-surf';
   const colliders = makeColliderGrid();

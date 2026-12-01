@@ -7,7 +7,13 @@
 import * as THREE from 'three';
 
 // ---------- the wind (shared by every tree and the grass) ----------
-export const WIND = { uTime: { value: 0 }, uWind: { value: 1 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6).normalize() } };
+export const WIND = {
+  uTime: { value: 0 }, uWind: { value: 1 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6).normalize() },
+  // what the weather has left on things, 0 to 1: rain (wet and darker), lying snow, hoar frost
+  uWet: { value: 0 }, uSnow: { value: 0 }, uFrost: { value: 0 },
+};
+// (set every frame from the weather: see weatherfx.js `look.wet`, `look.lying`, `look.frost`)
+export function setCover(wet, snow, frost) { WIND.uWet.value = wet; WIND.uSnow.value = snow; WIND.uFrost.value = frost; }
 // called every frame with the clock's time; the wind rises and falls by itself over a few minutes,
 // and blows harder in a storm (`gale`: the weather's wind, 0 to 1)
 export function tickWind(t, gale = 0) {
@@ -61,7 +67,18 @@ vLeaf = step(0.5, aFlutter);
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeaf;').replace('#include <normal_fragment_begin>', fs);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeaf;\nuniform float uWet;\nuniform float uSnow;\nuniform float uFrost;')
+      .replace('#include <normal_fragment_begin>', fs)
+      // snow settles on what faces the sky (the tops of leaves, branches and grass), frost whitens
+      // everything a little, rain darkens it
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float upv = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  float top = smoothstep(0.2, 0.75, upv);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), uSnow * top * (0.85 - 0.2 * vLeaf));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.9), uFrost * 0.16 * (0.3 + 0.7 * top));
+  diffuseColor.rgb *= 1.0 - 0.18 * uWet;
+}`);
   };
   mat.customProgramCacheKey = () => 'windy';
   return mat;

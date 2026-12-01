@@ -37,7 +37,7 @@ import { farSide } from '../data/bridges.mjs';
 import { VILLAGES_AT_ONCE, VILLAGE_REBUILD_MS, VILLAGE_NEAR, VILLAGE_KIND, VILLAGE_SIZES, SPOT, pickSize, newVillage, villageName, villageCleared, villageLoot, folkRole, hutsStanding } from '../data/mobvillages.mjs';
 import { createSkillFx } from './skillfx.js';
 import { moveFor } from './skillmoves.js';
-import { tickWind } from './trees.js';
+import { tickWind, setCover } from './trees.js';
 import { codeFor, actionFor, keyName, keyOrName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
 const ANY_PART = () => true; // (every Use part: the on-screen prompt, and taps)
 import { buildDepths } from './depths.js';
@@ -185,7 +185,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sky = createSky(scene, renderer);
   const sunRays = createSunRays(renderer);
   // the weather over you: how it looks (weatherfx.js) and sounds; what it does to you is `hazards`, made further down
-  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
+  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops, floorAt: surfaceAt, woodAt: (x, z) => sample(x, z, {}).forest });
   const weatherSound = createWeatherSound(view?.sound !== 'off');
   const weather = weatherFx.now;
   let hazards = null, felling = null, hemiBase = 0.8;
@@ -4912,6 +4912,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the weather here, and what it does to you this frame (see weatherfx.js, hazards.js)
     const outside = !depth && !inside;
     const air = weatherFx.tick(dt, t, pos, realmNow(), outside && !underNow, daylight, dumpGloom());
+    setCover(air.wet, air.lying, air.frost); // (rain, snow and frost left on the land, the trees and the grass)
     HERE.kind = weather.kind;
     if (t - safeChecked > 1) { safeChecked = t; safeHere = outside && !!safeZoneAt(pos.x, pos.z); }
     if (t - builtChecked > 0.3) { builtChecked = t; builtHere = outside && !!onBuiltGround(); }
@@ -5861,6 +5862,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (depth || dead || inHall) return false;
     if (sleeping) toggleSleep();
     pos.set(x, 0, z + 5);
+    weatherFx.snap(); // (the weather, and the rain or snow it has left, as it is there)
     updateSites(pos.x, pos.z);
     land.update(pos.x, pos.z, Infinity);
     pos.y = groundAt(pos.x, pos.z);
@@ -6560,6 +6562,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const f = [Math.sin(heading), Math.cos(heading)], far = kind === 'tornado' ? 110 : 0, off = kind === 'tornado' ? 70 : 0;
       return makeOrder(kind, pos.x + f[0] * far - f[1] * off, pos.z + f[1] * far + f[0] * off, undefined, realmNow(), Math.atan2(-f[0], f[1]));
     },
+    debugCover(c) { weatherFx.setCover(c); }, // (tests: wet ground, lying snow, frost)
     debugHour(h) { timeShift += (((h - gameTime(realmNow() + timeShift).hour) % 24 + 24) % 24) / 24 * DAY_MS; applyTime(); }, // (tests: jump to an hour of the day)
     setCameraMode(mode) { cameraMode = mode === 'follow' ? 'follow' : 'free'; },
     setCameraFollow(on) { camFollow = on !== 'off' && on !== false; },
