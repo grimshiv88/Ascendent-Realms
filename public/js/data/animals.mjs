@@ -1,5 +1,5 @@
 // The animals of the realm: wild ones that roam the land, and tame ones kept on the farms. Like every
-// being they are Constructs: a frame under the skin, run by a Core Crystal, with power cells inside.
+// being they are Constructs: a frame under the skin, run by a Heart Gem, with power cells inside.
 // Sizes are real-world, in metres: `len` nose to rump, `tall` the height at the shoulder.
 //
 // temper: 'shy'    runs from you when you come close or run at it (rabbits, deer)
