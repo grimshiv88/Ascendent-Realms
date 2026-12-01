@@ -183,17 +183,25 @@ function marchMark(ctx, x, y, g, k = 1, label = false) {
   ctx.restore();
 }
 
-function diamond(ctx, x, y, label) {
+// Where a quest sends you: a gold disc with "!" and a ring that pulses out from it, with the
+// place's name (the same gold as its pillar of light and its dot on the compass bar)
+export const QUEST_GOLD = '#ffb627';
+function questMark(ctx, x, y, label, size = 1, t = 0) {
   ctx.save();
-  ctx.shadowColor = '#3d9bff'; ctx.shadowBlur = 10;
-  ctx.fillStyle = '#9fd4ff'; ctx.strokeStyle = '#0a1a33'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 6.5, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 6.5, y); ctx.closePath();
-  ctx.fill(); ctx.stroke();
+  ctx.translate(x, y); ctx.scale(size, size);
+  const f = (t / 1400) % 1;
+  ctx.strokeStyle = `rgba(255, 182, 39, ${0.9 * (1 - f)})`; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, 10 + f * 12, 0, Math.PI * 2); ctx.stroke();
+  ctx.shadowColor = QUEST_GOLD; ctx.shadowBlur = 10;
+  ctx.fillStyle = QUEST_GOLD; ctx.strokeStyle = '#2a1600'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.shadowBlur = 0;
+  ctx.fillStyle = '#2a1600'; ctx.font = '900 14px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('!', 0, 1);
   if (label) {
-    ctx.font = 'bold 15px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, x, y - 14);
-    ctx.fillStyle = '#e6f3ff'; ctx.fillText(label, x, y - 14);
+    ctx.font = 'bold 15px Cinzel, Georgia, serif'; ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'; ctx.strokeText(label, 0, -15);
+    ctx.fillStyle = '#ffd98a'; ctx.fillText(label, 0, -15);
   }
   ctx.restore();
 }
@@ -247,7 +255,7 @@ function anchorMark(ctx, x, y, r) {
   ctx.font = font;
 }
 
-// `getPlayer()` gives {x, z, heading}; `marks` are quest places [{x, z, label}];
+// `getPlayer()` gives {x, z, heading}; `marks` are where your quests send you [{ x, z, name }] (quests.js questTargets);
 // `mine` is your territory: { plots: [{ix, iz}], caves: [{x, z, name}], others: plots of other owners };
 // `pick(x, z)`, when given (the land grid is open), is called when you tap a spot to buy land there;
 // then `mine.sweep(list)` gets the plots in a box you hold and drag out, and `mine.picked()` your own
@@ -319,6 +327,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
             ${familyHomeSpot() ? '<li><i class="k-home"></i>Home: your family\'s house</li>' : ''}
             ${pals ? '<li><i class="k-pal"></i>Friend</li>' : ''}
             ${pins ? '<li><i class="k-pin">📍</i>Your marks (only you see them)</li>' : ''}
+            ${travel ? '' : '<li><i class="k-quest">!</i>Where a quest sends you</li>'}
           </ul>
           <p>You only see lands you have reached. Caves and dens show once you find them or the Guild Cartographer draws them. Zoom in for more names.</p>
         </details>`}
@@ -739,7 +748,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     // the Gates open now (anywhere in the realm: everyone hears when one opens)
     for (const g of extra.rifts?.() || []) { const q = toMap(g.x, g.z); riftMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
     for (const g of extra.marching?.() || []) { const q = toMap(g.at.x, g.at.z); marchMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
-    for (const m of marks) { const q = toMap(m.x, m.z); diamond(ctx, ...toCanvas(q.x, q.y), m.label); }
+    for (const m of marks) { const q = toMap(m.x, m.z); questMark(ctx, ...toCanvas(q.x, q.y), m.name, view.zoom < 2 ? 1 : 1.25, t); }
     if (pins) for (const m of pins.list()) { const q = toMap(m.x, m.z); drawPin(ctx, ...toCanvas(q.x, q.y), m.colour, m.name, 1, m.id === picked); }
     if (pals && mapShowsFriends()) for (const f of pals.spots()) { const q = toMap(f.x, f.z); drawFriend(ctx, ...toCanvas(q.x, q.y), f); }
     if (me) drawMe(ctx, ...toCanvas(me.x, me.y), p.heading, 11, t);
@@ -962,6 +971,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     listsEl.innerHTML = `
       ${noteText ? `<p class="map-tools-note">${esc(noteText)}</p>` : ''}
       ${discoveriesHtml()}
+      ${pins && marks.length ? `<details class="map-list" open><summary>Where your quests send you (${marks.length})</summary>
+        <ul>${marks.map((m, i) => `<li><i class="quest">!</i><button type="button" class="map-link" data-quest-go="${i}">${esc(m.name)}</button></li>`).join('')}</ul></details>` : ''}
       ${pins ? `<details class="map-list" ${list.length ? '' : 'open'}><summary>Your marks (${list.length}/${MAX_MAP_MARKS})</summary>
         ${list.length ? `<ul>${list.map((m) => `<li><i style="background:${m.colour}"></i><button type="button" class="map-link" data-pin-go="${m.id}">${esc(m.name)}</button><button type="button" class="map-x" data-pin-del="${m.id}" aria-label="Remove ${esc(m.name)}">×</button></li>`).join('')}</ul>`
         : '<p>Press 📍 Mark a place, then tap anywhere on the map. A pillar of light in its colour rises there in the world. Only you can see your marks.</p>'}</details>` : ''}
@@ -1046,6 +1057,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (go) { const m = pins.list().find((q) => q.id === go); if (m) { centreOn(m.x, m.z); picked = m.id; drawPinEdit(); } return; }
     const del = e.target.closest('[data-pin-del]')?.dataset.pinDel;
     if (del) { pins.save(pins.list().filter((q) => q.id !== del)); if (picked === del) { picked = null; drawPinEdit(); } drawLists(); return; }
+    const qi = e.target.closest('[data-quest-go]')?.dataset.questGo;
+    if (qi != null) { const m = marks[qi]; if (m) centreOn(m.x, m.z); return; }
     const pal = e.target.closest('[data-pal-go]')?.dataset.palGo;
     if (pal) { const f = pals.spots().find((q) => q.name === pal); if (f) centreOn(f.x, f.z); }
   });
@@ -1058,7 +1071,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
 
 // The round minimap in the corner: the real ground about 560 m across, north at the top,
 // with N, E, S and W round the rim (the map never turns, so the letters stay put).
-// `extra` = { pins: () => your marks, friends: () => your friends' spots (when shown), level: () => your level }
+// `extra` = { pins: () => your marks, quests: () => where your quests send you, friends: () => your friends' spots (when shown), level: () => your level }
 export function createMinimap(el, getPlayer, onOpen, extra = {}) {
   const SIZE = 240;          // canvas pixels
   const SPAN = 560;          // metres across the minimap
@@ -1168,6 +1181,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       const fam = familyHomeSpot(); // (your family's house: on the rim when it is far, pointing the way home)
       if (fam) { const [x, y, edge] = rim(fam.x, fam.z); familyMark(ctx, x, y, edge ? 6 : 7); }
       for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
+      for (const m of extra.quests?.() || []) { const [x, y, edge] = rim(m.x, m.z); questMark(ctx, x, y, edge ? '' : m.name, edge ? 0.7 : 0.8, t); } // (a far one on the rim, pointing the way)
       for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); } // (every open Gate: a far one sits on the rim, pointing the way)
       for (const g of extra.marching?.() || []) { const [x, y, edge] = rim(g.at.x, g.at.z); marchMark(ctx, x, y, g, edge ? 0.6 : 0.8); }
       if (mapShowsFriends()) for (const f of extra.friends?.() || []) { const [x, y, edge] = rim(f.x, f.z); drawFriend(ctx, x, y, edge ? { ...f, name: '' } : f, 0.75); }

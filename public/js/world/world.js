@@ -4885,9 +4885,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     // The city moats are deep: those who live in the city are hauled out by the watch, and anyone
     // who doesn't belong there (a monster in a players' city, a player in a Monster City, with no
-    // visa for it) drowns
-    if (!inside && !depth && !dead && !airborne && t - moatAt > 1) {
-      const city = sites.find((s) => s.place.city && s.built?.inMoat?.(pos.x, pos.z));
+    // visa for it) drowns. Only those down in the water: flying over it (a dragon, a wyvern, an
+    // admin's Fly) or leaping across it never counts; you are in it only once you come down into it
+    if (!inside && !depth && !dead && !airborne && !riding?.flying && !powers.fly && t - moatAt > 1) {
+      const city = sites.find((s) => s.place.city && s.built?.inMoat?.(pos.x, pos.z) && pos.y < groundAt(pos.x, pos.z) + 1.5);
       if (city) {
         moatAt = t;
         const monster = RACES[character.race].side === 'monster';
