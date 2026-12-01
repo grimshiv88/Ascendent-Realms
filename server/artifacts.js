@@ -41,6 +41,7 @@ async function atGuard(accountId, guard, now = Date.now()) {
   if (!me) return false;
   const [kind, id] = guard.split(':');
   if (kind === 'cave' || kind === 'secret') return me.place === `cave:${id}`;
+  if (kind === 'beast') await require('./adminkings').beastRules(); // (a lair the owner moved is where it is now)
   const spots = kind === 'beast' ? allLairs().filter((l) => l.kind === id) : [kind === 'castle' ? castleOf(id) : siteById(id)].filter(Boolean);
   const reach = kind === 'beast' ? 1500 : 300;
   return me.place === 'out' && spots.some((s) => Math.hypot(s.x - me.x, s.z - me.z) < reach);

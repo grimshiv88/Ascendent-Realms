@@ -25,9 +25,14 @@ const landAt = (x, z) => land[sample(x, z, {}).region] || '';
 const spot = (x, z) => ({ x: Math.round(x), z: Math.round(z), land: landAt(x, z) });
 
 // ---------- the beasts' rules ----------
+// (the server keeps its own copy of the beasts as the owner set them too, so a moved lair is where
+//  an Artifact's guardian is looked for: artifacts.js atGuard)
+let appliedAt = 0;
 async function beastRules() {
-  const r = await db.get('SELECT data FROM world_state WHERE key = ?', RULES);
-  return r ? JSON.parse(r.data) : { at: 0, rules: {} };
+  const row = await db.get('SELECT data FROM world_state WHERE key = ?', RULES);
+  const r = row ? JSON.parse(row.data) : { at: 0, rules: {} };
+  if (r.at !== appliedAt) { appliedAt = r.at; B.applyBeastRules(r.rules); }
+  return r;
 }
 // what the game is sent with each chat check (null while nothing was ever changed)
 async function forGame() {
@@ -96,18 +101,24 @@ let lairCache = null;
 const lairs = () => (lairCache ||= B.allLairs());
 function beasts(rules) {
   return Object.keys(B.BEASTS).map((id) => {
-    const b = B.beastWith(id, rules[id] || {});
+    const rule = rules[id] || {}, b = B.beastWith(id, rule), s = B.beastWith(id);
     const [lo, hi] = b.levels;
     const at = (lv) => B.beastNumbers(b, lv);
     return {
-      id, name: b.name, title: b.title || null, king: !!b.king, shape: b.shape, breath: b.breath || null, peaceful: !!b.peaceful,
-      levels: [lo, hi], hpMul: B.beastHpMul(b), atkMul: B.beastAtkMul(b), fly: b.fly, returns: Math.round(B.beastReturns(b) / 60),
-      low: at(lo), high: at(hi), changed: !!rules[id], tame: BEAST_TAME[id] || null,
-      drops: b.drops.map(([item, chance, min, max]) => ({ name: ITEMS[item]?.name || item, chance, min, max })),
-      lairs: lairs().filter((L) => L.kind === id).map((L) => ({ id: L.id, ...spot(L.x, L.z) })),
+      id, name: b.name, title: b.title || null, king: !!b.king, shape: b.shape, breath: b.breath || null, peaceful: !!b.peaceful, spirit: b.shape === 'spirit',
+      levels: [lo, hi], hpMul: B.beastHpMul(b), atkMul: B.beastAtkMul(b), hp: b.hp || 0, atk: b.atk || 0, def: b.def || 0,
+      fly: b.fly, cruise: b.cruise ?? null, circle: b.circle ?? null, notice: b.notice ?? null, range: b.range ?? null, size: b.size,
+      returns: Math.round(B.beastReturns(b) / 60), fields: B.beastFields(id),
+      low: at(lo), high: at(hi), changed: !!rules[id], tame: b.tame || 0, tameable: !!MOUNTS[id]?.beast,
+      colors: b.colors, startColors: s.colors,
+      drops: b.drops.map(([item, chance, min, max]) => ({ item, name: ITEMS[item]?.name || item, chance, min, max })),
+      lairs: lairs().filter((L) => L.kind === id).map((L) => { const m = rule.lairs?.[L.id], h = L.start || L; return { id: L.id, ...spot(m ? m[0] : h.x, m ? m[1] : h.z), moved: !!m, start: spot(h.x, h.z) }; }),
     };
   });
 }
+// every item a beast may drop (for the board's list), by name
+let itemList = null;
+const items = () => (itemList ||= Object.entries(ITEMS).map(([id, it]) => ({ id, name: it.name })).sort((a, b) => a.name.localeCompare(b.name)));
 
 // ---------- the dragons players own ----------
 async function ownedDragons() {
@@ -138,10 +149,10 @@ async function ownedDragons() {
 // GET /api/admin/kingsdragons
 async function board() {
   const r = await beastRules();
-  return { classKings: await classKings(), thrones: await thrones(), beasts: beasts(r.rules), owned: await ownedDragons(), kingLevel: K.KING_LEVEL, revive: await require('./gifts').lastRevive() };
+  return { classKings: await classKings(), thrones: await thrones(), beasts: beasts(r.rules), items: items(), breaths: B.BEAST_BREATHS, owned: await ownedDragons(), kingLevel: K.KING_LEVEL, revive: await require('./gifts').lastRevive() };
 }
 
-// POST /api/admin/beast { id, reset } or { id, name, title, lo, hi, hpMul, atkMul, fly, returns }
+// POST /api/admin/beast { id, reset } or { id, ...everything data/beasts.mjs cleanBeastRule takes }
 async function setBeast(body = {}, me) {
   const id = String(body.id || '');
   if (!B.BEASTS[id]) return { error: 'There is no such beast.' };
@@ -152,20 +163,28 @@ async function setBeast(body = {}, me) {
     delete all.rules[id];
     said = 'back to its starting numbers';
   } else {
-    const { rule, error } = B.cleanBeastRule(id, body);
+    const { rule, error } = B.cleanBeastRule(id, body, ITEMS);
     if (error) return { error };
     const was = B.beastWith(id, all.rules[id] || {}), now = B.beastWith(id, rule);
     const diff = [];
     const cmp = (what, a, b) => { if (String(a) !== String(b)) diff.push(`${what} ${a} → ${b}`); };
     cmp('name', was.name, now.name); if (was.title) cmp('title', was.title, now.title);
     cmp('levels', was.levels.join('-'), now.levels.join('-')); cmp('health ×', B.beastHpMul(was), B.beastHpMul(now)); cmp('strength ×', B.beastAtkMul(was), B.beastAtkMul(now));
-    cmp('speed', was.fly, now.fly); cmp('comes back after (min)', Math.round(B.beastReturns(was) / 60), Math.round(B.beastReturns(now) / 60));
+    cmp('HP', was.hp || 'by level', now.hp || 'by level'); cmp('ATK', was.atk || 'by level', now.atk || 'by level'); cmp('DEF', was.def || 'by level', now.def || 'by level');
+    cmp('speed', was.fly, now.fly); cmp('flying height', was.cruise, now.cruise); cmp('circles at', was.circle, now.circle); cmp('notices at', was.notice, now.notice); cmp('chases up to', was.range, now.range);
+    cmp('size ×', was.size, now.size); cmp('comes back after (min)', Math.round(B.beastReturns(was) / 60), Math.round(B.beastReturns(now) / 60));
+    cmp('breath', was.breath || 'none', now.breath || 'none'); cmp('never strikes first', !!was.peaceful, !!now.peaceful); cmp('Dragon Bridle %', was.tame, now.tame);
+    cmp('colours', Object.values(was.colors).join(' '), Object.values(now.colors).join(' '));
+    const dropWords = (x) => x.drops.map(([i, c, a, b]) => `${ITEMS[i]?.name || i} ${a}-${b} ${Math.round(c * 100)}%`).join(', ');
+    cmp('drops', dropWords(was), dropWords(now));
+    cmp('lairs', JSON.stringify(all.rules[id]?.lairs || {}), JSON.stringify(rule.lairs || {}));
     if (!diff.length) return { error: 'Nothing to change.' };
     said = diff.join(', ');
     if (Object.keys(rule).length) all.rules[id] = rule; else delete all.rules[id];
   }
   all.at = Date.now();
   await db.run('INSERT INTO world_state (key, data) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data', RULES, JSON.stringify(all));
+  appliedAt = all.at; B.applyBeastRules(all.rules);
   await require('./admin').log(me, 'change beast', B.beastWith(id).name, said);
   return { ok: true, ...(await board()) };
 }

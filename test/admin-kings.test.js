@@ -27,6 +27,46 @@ test('a beast keeps its starting numbers until the owner changes them, and goes 
   assert.match(B.cleanBeastRule('nothing', {}).error, /no such beast/);
 });
 
+test('the owner can change everything on a beast\'s card, and it all goes back', () => {
+  const { ITEMS } = require('../public/js/data/items.mjs');
+  const { BEAST_TAME } = require('../public/js/data/mounts.mjs');
+  const king = B.BEASTS.dragon_king, wyv = B.BEASTS.fire_wyvern;
+  const r = B.cleanBeastRule('dragon_king', {
+    hp: 500000, atk: 9000, def: 2500, cruise: 80, notice: 300, range: 900, size: 1.5, breath: 'frost', peaceful: false,
+    colors: { scales: '#FF0000', belly: king.colors.belly }, drops: [['star_scale', 0.5, 2, 3], ['orichalcum', 1, 1, 1]], lairs: { starthrone: [1000, -2000] },
+  }, ITEMS);
+  assert.ok(!r.error, r.error);
+  assert.deepEqual(r.rule, { hp: 500000, atk: 9000, def: 2500, cruise: 80, notice: 300, range: 900, size: 1.5, breath: 'frost', peaceful: false,
+    colors: { scales: '#ff0000' }, drops: [['star_scale', 0.5, 2, 3], ['orichalcum', 1, 1, 1]], lairs: { starthrone: [1000, -2000] } });
+  const t = B.cleanBeastRule('fire_wyvern', { tame: 0, breath: 'none', peaceful: true }, ITEMS).rule;
+  B.applyBeastRules({ dragon_king: r.rule, fire_wyvern: t });
+  assert.deepEqual(B.beastNumbers(king, 1000), { hp: 500000, atk: 9000, def: 2500, speed: 26 }); // (set outright: the same at every level)
+  assert.equal(B.beastNumbers(king, 1000, { hp: 1.1, str: 1, spd: 1 }).hp, 550000); // (its nature still moves it)
+  assert.equal(king.breath, 'frost'); assert.equal(king.peaceful, undefined); assert.equal(king.len, 45); assert.equal(king.colors.scales, '#ff0000');
+  assert.equal(king.drops.length, 2);
+  const L = B.allLairs().find((q) => q.id === 'starthrone');
+  assert.deepEqual([L.x, L.z, L.moved], [1000, -2000, true]);
+  assert.ok(B.lairsNear(1000, -2000, 50).includes(L)); // (found where it is now, far from its own land)
+  assert.equal(wyv.breath, undefined); assert.equal(wyv.peaceful, true); assert.equal(BEAST_TAME.fire_wyvern, undefined); // (can never be tamed now)
+  B.applyBeastRules({});
+  assert.deepEqual(B.beastNumbers(king, 1000), { hp: 168600, atk: 3014, def: 1001, speed: 26 });
+  assert.equal(king.breath, 'cosmic'); assert.equal(king.peaceful, true); assert.equal(king.len, 30); assert.equal(king.colors.scales, '#1c1440'); assert.equal(king.drops.length, 5);
+  assert.equal(L.x, L.start.x); assert.equal(L.moved, undefined);
+  assert.equal(wyv.breath, 'fire'); assert.equal(BEAST_TAME.fire_wyvern, 0.55);
+  // (what can't be)
+  assert.deepEqual(B.cleanBeastRule('fire_wyvern', { tame: 55, breath: 'fire' }, ITEMS).rule, {}); // (the same as the start keeps nothing)
+  assert.equal(B.beastFields('dragon_king').includes('tame'), false); // (there is no saddle for the King)
+  assert.match(B.cleanBeastRule('dragon_king', { drops: [['no_such_thing', 1, 1, 1]] }, ITEMS).error, /no item/);
+  assert.match(B.cleanBeastRule('dragon_king', { drops: [['star_scale', 1, 5, 2]] }, ITEMS).error, /amount/);
+  assert.match(B.cleanBeastRule('dragon_king', { drops: [['star_scale', 0, 1, 1]] }, ITEMS).error, /chance/);
+  assert.match(B.cleanBeastRule('dragon_king', { breath: 'lava' }, ITEMS).error, /breathe/);
+  assert.match(B.cleanBeastRule('dragon_king', { colors: { scales: 'red' } }, ITEMS).error, /colour/);
+  assert.match(B.cleanBeastRule('dragon_king', { colors: { tail: '#000000' } }, ITEMS).error, /part/);
+  assert.match(B.cleanBeastRule('dragon_king', { lairs: { volcano0: [0, 0] } }, ITEMS).error, /no such lair/);
+  assert.match(B.cleanBeastRule('dragon_king', { lairs: { starthrone: [1e9, 0] } }, ITEMS).error, /edge/);
+  assert.match(B.cleanBeastRule('dragon_king', { size: 10 }, ITEMS).error, /Size/);
+});
+
 test('the owner changes an NPC King and the Overlords; a player King is changed on their card', () => {
   const start = K.startingCourt('dragonewt');
   assert.equal(K.kingMaxHp(start.king), Math.round((8 + 1000 * 3.5) * 12));
@@ -120,9 +160,21 @@ test('the owner changes the Dragon King; the games are told and it is logged', {
   assert.deepEqual(social.beastRules.rules.dragon_king, { lo: 1500, hi: 1500, hpMul: 30, atkMul: 4 });
   const log = await db.get("SELECT * FROM admin_log WHERE action = 'change beast' ORDER BY id DESC LIMIT 1");
   assert.match(log.detail, /levels 1000-1000 → 1500-1500/);
+  // everything else on the card: drops, breath, temper, colours and the lair (the server moves its own copy too)
+  r = await call(OWNER, '/api/admin/beast', { id: 'dragon_king', breath: 'fire', peaceful: false, colors: { eye: '#00ff00' }, drops: [['star_scale', 1, 9, 9]], lairs: { starthrone: [500, 600] }, def: 4000 });
+  assert.equal(r.status, 200, r.error);
+  const k2 = r.beasts.find((b) => b.id === 'dragon_king');
+  assert.equal(k2.breath, 'fire'); assert.equal(k2.peaceful, false); assert.equal(k2.colors.eye, '#00ff00'); assert.equal(k2.def, 4000); assert.equal(k2.high.def, 4000);
+  assert.deepEqual(k2.drops.map((d) => [d.name, d.min, d.max]), [['Star Scale', 9, 9]]);
+  assert.deepEqual([k2.lairs[0].x, k2.lairs[0].z, k2.lairs[0].moved], [500, 600, true]);
+  assert.deepEqual(B.allLairs().find((L) => L.id === 'starthrone').x, 500);
+  const log2 = await db.get("SELECT * FROM admin_log WHERE action = 'change beast' ORDER BY id DESC LIMIT 1");
+  assert.match(log2.detail, /breath cosmic → fire/); assert.match(log2.detail, /drops /); assert.match(log2.detail, /DEF by level → 4000/);
+  assert.match((await call(OWNER, '/api/admin/beast', { id: 'dragon_king', drops: [['nope', 1, 1, 1]] })).error, /no item/);
   r = await call(OWNER, '/api/admin/beast', { id: 'dragon_king', reset: true });
   assert.equal(r.status, 200, r.error);
   assert.equal(r.beasts.find((b) => b.id === 'dragon_king').changed, false);
+  assert.notEqual(B.allLairs().find((L) => L.id === 'starthrone').x, 500); // (back where it was)
   assert.equal((await call(HELPER, '/api/admin/beast', { id: 'dragon_king', lo: 1 })).status, 403);
 });
 

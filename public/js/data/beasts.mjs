@@ -5,8 +5,9 @@
 //   - the Frost Dragon keeps the highest ice mountain of Frostreach; Frost Wyverns the ice ridges
 //   - the Storm Dragon rules the highest peak of the Stonecrown Highlands; Peak Wyverns the others
 //   - the Spirit King rests in the great lake of Mirefall, and leaves you alone unless you strike first
-import { sample, toWorld, SECTIONS, VOLCANOES, LAKE } from './world-layout.mjs';
+import { sample, toWorld, SECTIONS, VOLCANOES, LAKE, WORLD_BOUNDS } from './world-layout.mjs';
 import { monsterHp, monsterAtk } from './game-data.mjs';
+import { MOUNTS, BEAST_TAME } from './mounts.mjs';
 
 // shape: what its body is built as (world/beasts.js). breath: what it breathes. len: nose to tail (m)
 export const BEASTS = {
@@ -70,11 +71,13 @@ export const BEAST_RETURNS = 10 * 60; // seconds until a slain beast's lair has 
 export const beastHpMul = (b) => b.hpMul ?? (b.boss ? 6 : 1);
 export const beastAtkMul = (b) => b.atkMul ?? (b.boss ? 2 : 1.5);
 export const beastReturns = (b) => b.returns ?? BEAST_RETURNS; // seconds
-// its numbers at a level (`n`: its own nature, data/pets.mjs natureOf; none for the plain middle one)
+// its numbers at a level (`n`: its own nature, data/pets.mjs natureOf; none for the plain middle one).
+// The owner may set its health, attack or defence outright (`hp`, `atk`, `def`): then that is its
+// number at every level, and only its nature still moves it a little.
 export const beastNumbers = (b, level, n = null) => ({
-  hp: Math.round(monsterHp(level) * beastHpMul(b) * (n?.hp ?? 1)),
-  atk: Math.round(monsterAtk(level) * beastAtkMul(b) * (n?.str ?? 1)),
-  def: 1 + level,
+  hp: Math.round((b.hp || monsterHp(level) * beastHpMul(b)) * (n?.hp ?? 1)),
+  atk: Math.round((b.atk || monsterAtk(level) * beastAtkMul(b)) * (n?.str ?? 1)),
+  def: b.def || 1 + level,
   speed: Math.round(b.fly * (n?.spd ?? 1) * 10) / 10,
 });
 // What the owner may change, and in what range. A change is kept on the server (world_state
@@ -86,19 +89,51 @@ export const BEAST_EDITS = {
   hi: { label: 'Highest level', min: 1, max: 10000 },
   hpMul: { label: 'Health ×', min: 0.1, max: 1000 },
   atkMul: { label: 'Strength ×', min: 0.1, max: 1000 },
+  hp: { label: 'HP', min: 0, max: 1e12, whole: true }, // (0: from its level and Health ×)
+  atk: { label: 'ATK', min: 0, max: 1e9, whole: true },
+  def: { label: 'DEF', min: 0, max: 1e9, whole: true },
   fly: { label: 'Flying speed (m/s)', min: 1, max: 200 },
-  returns: { label: 'Comes back after (minutes)', min: 1, max: 30 * 24 * 60 },
+  cruise: { label: 'Flying height (m)', min: 5, max: 500, whole: true },
+  circle: { label: 'Circles its lair at (m)', min: 20, max: 3000, whole: true },
+  notice: { label: 'Notices you at (m)', min: 5, max: 3000, whole: true },
+  range: { label: 'Chases you up to (m)', min: 30, max: 10000, whole: true },
+  size: { label: 'Size ×', min: 0.5, max: 3 },
+  returns: { label: 'Comes back after (minutes)', min: 1, max: 30 * 24 * 60, whole: true },
+  tame: { label: 'Dragon Bridle holds (%)', min: 0, max: 95, whole: true }, // (0: can never be tamed)
 };
-// the numbers each one starts with, so a change can always be undone
-const START = Object.fromEntries(Object.entries(BEASTS).map(([id, b]) => [id, { name: b.name, title: b.title, levels: [...b.levels], hpMul: b.hpMul, atkMul: b.atkMul, fly: b.fly, returns: b.returns }]));
-// A change sent by the board, checked: { name?, title?, lo?, hi?, hpMul?, atkMul?, fly?, returns? }
-// (only what differs from the start is kept). Returns { rule } or { error }.
-export function cleanBeastRule(id, body = {}) {
+// what it may breathe (world/beasts.js makeBreath); 'none' breathes nothing
+export const BEAST_BREATHS = ['fire', 'frost', 'storm', 'water', 'cosmic', 'none'];
+export const MAX_BEAST_DROPS = 12;
+// the numbers each one starts with, so a change can always be undone (BASE: each as it was written)
+const BASE = Object.fromEntries(Object.entries(BEASTS).map(([id, b]) => [id, { ...b }]));
+const START = Object.fromEntries(Object.entries(BEASTS).map(([id, b]) => [id, {
+  name: b.name, title: b.title, levels: [...b.levels], hpMul: b.hpMul, atkMul: b.atkMul, fly: b.fly, returns: b.returns,
+  cruise: b.cruise, circle: b.circle, notice: b.notice, range: b.range, len: b.len, height: b.height,
+  breath: b.breath, peaceful: !!b.peaceful, colors: { ...b.colors }, drops: b.drops.map((d) => [...d]), tame: Math.round((BEAST_TAME[id] || 0) * 100),
+}]));
+// Which of the edits fit this one (the Tide Warden rises from the water instead of flying and
+// circling; only a dragon or wyvern with a saddle can be tamed; only the King has a title)
+const ALWAYS = new Set(['name', 'lo', 'hi', 'hpMul', 'atkMul', 'hp', 'atk', 'def', 'fly', 'size', 'returns']);
+export function beastFields(id) {
+  const s = START[id];
+  if (!s) return [];
+  return Object.keys(BEAST_EDITS).filter((k) => ALWAYS.has(k) || (k === 'title' && s.title) || (k === 'tame' && MOUNTS[id]?.beast)
+    || (['cruise', 'circle', 'notice', 'range'].includes(k) && s[k] !== undefined));
+}
+const startOf = (s, k) => (k === 'lo' ? s.levels[0] : k === 'hi' ? s.levels[1] : k === 'hpMul' ? beastHpMul(s) : k === 'atkMul' ? beastAtkMul(s)
+  : k === 'returns' ? Math.round(beastReturns(s) / 60) : k === 'size' ? 1 : k === 'hp' || k === 'atk' || k === 'def' ? 0 : s[k]);
+const HEX = /^#[0-9a-f]{6}$/i;
+const sameDrops = (a, b) => a.length === b.length && a.every((d, i) => d.every((v, j) => v === b[i][j]));
+// A change sent by the board, checked (only what differs from the start is kept). `items`: every item
+// there is (data/items.mjs ITEMS), for the drops. Returns { rule } or { error }.
+//   { name, title, lo, hi, hpMul, atkMul, hp, atk, def, fly, cruise, circle, notice, range, size, returns, tame,
+//     breath, peaceful, colors: { part: '#rrggbb' }, drops: [[item, chance 0-1, min, max]], lairs: { lairId: [x, z] } }
+export function cleanBeastRule(id, body = {}, items = {}) {
   const s = START[id];
   if (!s) return { error: 'There is no such beast.' };
   const rule = {};
-  for (const [k, f] of Object.entries(BEAST_EDITS)) {
-    const v = body[k];
+  for (const k of beastFields(id)) {
+    const f = BEAST_EDITS[k], v = body[k];
     if (v == null || v === '') continue;
     if (f.text) {
       const t = String(v).trim().slice(0, f.max);
@@ -108,36 +143,76 @@ export function cleanBeastRule(id, body = {}) {
     }
     const n = Number(v);
     if (!Number.isFinite(n) || n < f.min || n > f.max) return { error: `${f.label} must be ${f.min} to ${f.max}.` };
-    rule[k] = k === 'lo' || k === 'hi' || k === 'returns' ? Math.round(n) : Math.round(n * 100) / 100;
+    const r = f.whole || k === 'lo' || k === 'hi' ? Math.round(n) : Math.round(n * 100) / 100;
+    if (r !== startOf(s, k)) rule[k] = r;
   }
-  if (rule.title && !s.title) delete rule.title; // (only the King of the Wild Dragons has a title)
   const lo = rule.lo ?? s.levels[0], hi = rule.hi ?? s.levels[1];
   if (lo > hi) return { error: 'The lowest level must not be above the highest.' };
-  if (rule.lo === s.levels[0]) delete rule.lo;
-  if (rule.hi === s.levels[1]) delete rule.hi;
-  if (rule.hpMul === beastHpMul(s)) delete rule.hpMul;
-  if (rule.atkMul === beastAtkMul(s)) delete rule.atkMul;
-  if (rule.fly === s.fly) delete rule.fly;
-  if (rule.returns === Math.round(beastReturns(s) / 60)) delete rule.returns;
+  if (body.breath != null && body.breath !== '') {
+    const b = String(body.breath);
+    if (!BEAST_BREATHS.includes(b)) return { error: 'It can\'t breathe that.' };
+    if (b !== (s.breath || 'none')) rule.breath = b;
+  }
+  // (the Tide Warden always leaves you alone until you strike first: see creatures.js stepSpirit)
+  if (body.peaceful != null && BEASTS[id].shape !== 'spirit' && !!body.peaceful !== s.peaceful) rule.peaceful = !!body.peaceful;
+  if (body.colors && typeof body.colors === 'object') {
+    for (const [part, c] of Object.entries(body.colors)) {
+      if (!(part in s.colors)) return { error: 'It has no such part to colour.' };
+      if (!HEX.test(String(c))) return { error: 'A colour must look like #a1b2c3.' };
+      if (String(c).toLowerCase() !== s.colors[part].toLowerCase()) (rule.colors ||= {})[part] = String(c).toLowerCase();
+    }
+  }
+  if (Array.isArray(body.drops)) {
+    if (body.drops.length > MAX_BEAST_DROPS) return { error: `At most ${MAX_BEAST_DROPS} drops.` };
+    const drops = [];
+    for (const d of body.drops) {
+      const [item, chance, min, max] = Array.isArray(d) ? d : [];
+      if (!items[item]) return { error: `There is no item "${item}".` };
+      const c = Number(chance), a = Number(min), b = Number(max);
+      if (!Number.isFinite(c) || c <= 0 || c > 1) return { error: 'A drop\'s chance must be above 0% and at most 100%.' };
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > 999) return { error: 'A drop\'s amount must be 1 to 999, the most at least the fewest.' };
+      drops.push([item, Math.round(c * 1000) / 1000, a, b]);
+    }
+    if (!sameDrops(drops, s.drops)) rule.drops = drops;
+  }
+  if (body.lairs && typeof body.lairs === 'object') {
+    const mine = allLairs().filter((L) => L.kind === id);
+    for (const [lairId, at] of Object.entries(body.lairs)) {
+      const L = mine.find((q) => q.id === lairId);
+      if (!L) return { error: 'It has no such lair.' };
+      const [x, z] = (Array.isArray(at) ? at : []).map((v) => Math.round(Number(v)));
+      if (!Number.isFinite(x) || !Number.isFinite(z) || x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) return { error: 'That lair would be off the edge of the world.' };
+      const home = L.start || L;
+      if (Math.round(home.x) !== x || Math.round(home.z) !== z) (rule.lairs ||= {})[lairId] = [x, z];
+    }
+  }
   return { rule };
 }
 // One beast as it is with these changes (a copy; the start is never touched)
 export function beastWith(id, rule = {}) {
-  const s = START[id];
-  return {
-    ...BEASTS[id], ...s, levels: [rule.lo ?? s.levels[0], rule.hi ?? s.levels[1]],
-    ...(rule.name ? { name: rule.name } : {}), ...(rule.title ? { title: rule.title } : {}),
-    ...(rule.hpMul != null ? { hpMul: rule.hpMul } : {}), ...(rule.atkMul != null ? { atkMul: rule.atkMul } : {}),
-    ...(rule.fly != null ? { fly: rule.fly } : {}), ...(rule.returns != null ? { returns: rule.returns * 60 } : {}),
+  const s = START[id], size = rule.size ?? 1;
+  const out = {
+    ...BASE[id], ...s, levels: [rule.lo ?? s.levels[0], rule.hi ?? s.levels[1]], colors: { ...s.colors, ...rule.colors }, drops: rule.drops || s.drops,
+    breath: rule.breath ? (rule.breath === 'none' ? undefined : rule.breath) : s.breath, peaceful: rule.peaceful ?? s.peaceful, tame: rule.tame ?? s.tame,
+    len: s.len && s.len * size, height: s.height && s.height * size, size,
   };
+  for (const k of ['name', 'title', 'hpMul', 'atkMul', 'hp', 'atk', 'def', 'fly', 'cruise', 'circle', 'notice', 'range']) if (rule[k] != null) out[k] = rule[k];
+  if (rule.returns != null) out.returns = rule.returns * 60;
+  return out;
 }
 // The game: every beast as the owner has set it ({ id: rule }; a beast left out is back to its start).
-// Changes BEASTS itself, so the bodies, tags, radar and everything else that reads it agree.
+// Changes BEASTS itself (and BEAST_TAME, and where the lairs are), so the bodies, tags, radar, map
+// and everything else that reads them agree.
+const KEYS = ['name', 'title', 'levels', 'hpMul', 'atkMul', 'hp', 'atk', 'def', 'fly', 'cruise', 'circle', 'notice', 'range', 'len', 'height', 'returns', 'breath', 'peaceful', 'colors', 'drops'];
 export function applyBeastRules(rules = {}) {
   for (const id of Object.keys(BEASTS)) {
     const w = beastWith(id, rules[id] || {}), b = BEASTS[id];
-    for (const k of ['name', 'title', 'levels', 'hpMul', 'atkMul', 'fly', 'returns']) { if (w[k] === undefined) delete b[k]; else b[k] = w[k]; }
+    for (const k of KEYS) { if (w[k] === undefined || (k === 'peaceful' && !w[k])) delete b[k]; else b[k] = w[k]; }
+    if (w.tame) BEAST_TAME[id] = w.tame / 100; else delete BEAST_TAME[id];
   }
+  moved = {};
+  for (const r of Object.values(rules)) Object.assign(moved, r.lairs);
+  for (const list of found.values()) for (const L of list) placeLair(L);
 }
 
 // ---------- the lairs ----------
@@ -209,20 +284,30 @@ const GROUPS = [
   { at: { px: LAKE.x, py: LAKE.y, r: LAKE.r * 1.6 }, make: () => [{ id: 'spiritlake', kind: 'spirit_king', ...lakeSpot() }] },
 ];
 const found = new Map(); // group index -> its lairs
+// Lairs the owner moved on the Admin Board (lair id -> [x, z], from applyBeastRules). A lair keeps
+// where it was first found in `start`, and stays the same object, so the beast living there keeps it.
+let moved = {};
+function placeLair(L) {
+  L.start ||= { x: L.x, z: L.z };
+  const at = moved[L.id];
+  L.x = at ? at[0] : L.start.x; L.z = at ? at[1] : L.start.z;
+  if (at) L.moved = true; else delete L.moved;
+}
+const find = (i) => { if (!found.has(i)) { const list = GROUPS[i].make(); list.forEach(placeLair); found.set(i, list); } return found.get(i); };
 
 // The lairs within `r` metres of (x, z)
 export function lairsNear(x, z, r) {
+  // (a moved lair may be far from its own group's land, so then every lair is looked at)
+  if (Object.keys(moved).length) return allLairs().filter((L) => Math.hypot(L.x - x, L.z - z) < r);
   const out = [];
   GROUPS.forEach((g, i) => {
     const c = toWorld(g.at.px, g.at.py);
     if (Math.hypot(c.x - x, c.z - z) > g.at.r * 400 + r + 2000) return;
-    if (!found.has(i)) found.set(i, g.make());
-    for (const L of found.get(i)) if (Math.hypot(L.x - x, L.z - z) < r) out.push(L);
+    for (const L of find(i)) if (Math.hypot(L.x - x, L.z - z) < r) out.push(L);
   });
   return out;
 }
 // every lair (worked out now if not yet), for the map and for testing
 export function allLairs() {
-  GROUPS.forEach((g, i) => { if (!found.has(i)) found.set(i, g.make()); });
-  return [...found.values()].flat();
+  return GROUPS.flatMap((g, i) => find(i));
 }
