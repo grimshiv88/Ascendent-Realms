@@ -65,7 +65,7 @@ export const WORLD_BOSSES = {
     lore: 'A slime that swallowed a glacier, sealed in the Whiteveil Icefield of the far north-west.',
   },
   ashkarr: {
-    name: 'Ashkarr, the Cinder Titan', kind: 'floorboss_dragonewt', size: 2, level: 700, minLevel: 350, near: 'emberfall', off: [-40, 34], back: 24,
+    name: 'Ashkarr, the Cinder Colossus', kind: 'floorboss_dragonewt', size: 2, level: 700, minLevel: 350, near: 'emberfall', off: [-40, 34], back: 24,
     adds: ['drake'], prize: 'titan_ember',
     loot: [['big_potion', 1, 3, 6], ['dragonite', 0.7, 1, 3], ['moonstone', 0.5, 1, 3], ['orichalcum', 0.12, 1, 1]],
     lore: 'A dragonewt giant of the old fire, chained in stone below Emberfall.',

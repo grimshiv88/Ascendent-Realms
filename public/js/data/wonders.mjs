@@ -13,7 +13,7 @@ export const WONDERS = [
   { id: 'titanskull', region: 'warrens', name: 'The Sundered Arch', map: [290, 380], look: 'arch', r: 60, // (id kept for saved discoveries)
     text: 'An arch of red rock 60 m high in the Redsand Mesas, split down the middle by a seam of crystal that glows green at night.' },
   { id: 'moonwell', region: 'fae', name: 'The Moonwell Isle', map: [1470, 405], look: 'isle', r: 60,
-    text: 'An island of rock floating above the sea, with a waterfall of light pouring from it. Only fairies have stood on it.' },
+    text: 'An island of rock floating above the sea, with a waterfall of light pouring from it. Only Lumari have stood on it.' },
   { id: 'colossus', region: 'mire', name: 'The Sunken Crown', map: [1010, 930], look: 'crown', r: 70, // (id kept for saved discoveries)
     text: 'A crown of gold the size of a hall, tipped half into the swamp beside a toppled pillar. Nobody knows whose it was, or what pulled it under.' },
   { id: 'frozenheart', region: 'frost', name: 'The Frozen Heart', map: [270, 130], look: 'ice', r: 60,

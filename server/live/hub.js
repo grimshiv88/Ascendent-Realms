@@ -17,7 +17,8 @@ const cellKey = (place, x, z) => (place === 'out' ? `out|${Math.floor(x / CELL)}
 // options: now() (ms), anchors(x, z) -> true where a jump may land (portals, towns),
 // onFlag(player, why) when a player keeps sending moves that can't be real,
 // onKill(killer, victim) -> (a promise of) until when the victim must rest (see pvp.js)
-function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, onKill } = {}) {
+// afloat(x, z) -> true where a ship can be (only there may a move go at a ship's speed)
+function createHub({ now = Date.now, anchors = () => false, afloat = () => true, onFlag = () => {}, onKill } = {}) {
   const players = new Map(); // account id -> player
   const cells = new Map();   // cell key -> Set of players
   const lastSeen = new Map(); // account id -> { x, y, z, place, at }: where players who left were (a reconnect starts there)
@@ -94,6 +95,7 @@ function createHub({ now = Date.now, anchors = () => false, onFlag = () => {}, o
   // A move. Refused when it is further than they could have gone (they are told where they still are).
   function move(p, msg) {
     const to = N.cleanMove(msg);
+    if (to.pose === 'sail' && !afloat(to.x, to.z)) to.pose = ''; // (no ship on dry land: a ship's speed only at sea)
     const t = now();
     // coming back out of a cave or a building: no further from where they went in than they could
     // have gone in the time inside (a cave's far exit, say), unless at a portal or a town

@@ -109,7 +109,7 @@ const MADE = [
   ['Merchant\'s Luck', 'dash', 'Wind', 'Always where the deal is, a step before anyone.', 'businessman'],
   ['Stonemason', 'ward', 'Earth', 'Stone obeys your hands, and shelters you.', 'builder'],
   ['Architect\'s Eye', 'bolt', 'Earth', 'You see where a thing will break, and strike there.', 'builder'],
-  ['Alchemist\'s Breath', 'freeze', 'Water', 'A cloud of your own brew stops foes where they stand.', 'potion_maker'],
+  ['Chemist\'s Breath', 'freeze', 'Water', 'A cloud of your own mix stops foes where they stand.', 'potion_maker'],
   ['Herb Whisperer', 'heal', 'Nature', 'Every leaf you touch gives up its cure.', 'potion_maker'],
   ['Green Thumb', 'heal', 'Nature', 'Life grows wherever you walk.', 'farmer'],
   ['Boulder Strength', 'fury', 'Earth', 'The strength of a long day in the fields.', 'farmer'],
@@ -122,9 +122,9 @@ const MADE = [
 
 // The rest: every element word with every kind's name
 const WORDS = {
-  Fire: ['Ember', 'Inferno', 'Cinder', 'Phoenix', 'Blaze', 'Molten', 'Pyre', 'Scorch', 'Ashen', 'Solar Flame'],
-  Water: ['Tidal', 'Abyssal', 'Rain', 'Frost', 'Glacier', 'Mist', 'Deluge', 'Coral', 'Riptide', 'Leviathan'],
-  Earth: ['Stone', 'Granite', 'Quake', 'Iron', 'Obsidian', 'Mountain', 'Titan', 'Crystal', 'Bedrock', 'Golem'],
+  Fire: ['Ember', 'Inferno', 'Cinder', 'Emberwing', 'Blaze', 'Molten', 'Pyre', 'Scorch', 'Ashen', 'Solar Flame'],
+  Water: ['Tidal', 'Abyssal', 'Rain', 'Frost', 'Glacier', 'Mist', 'Deluge', 'Coral', 'Riptide', 'Tidemaw'],
+  Earth: ['Stone', 'Granite', 'Quake', 'Iron', 'Obsidian', 'Mountain', 'Colossus', 'Crystal', 'Bedrock', 'Sentinel'],
   Wind: ['Gale', 'Tempest', 'Zephyr', 'Cyclone', 'Sky', 'Falcon', 'Whisper', 'Squall', 'Feather', 'Vortex'],
   Lightning: ['Thunder', 'Storm', 'Volt', 'Spark', 'Arc', 'Static', 'Skyfire', 'Bolt', 'Plasma', 'Thunderbird'],
   Nature: ['Thorn', 'Verdant', 'Wildwood', 'Bloom', 'Elder Oak', 'Briar', 'Moss', 'Beast', 'Spore', 'Ivy'],

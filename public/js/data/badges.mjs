@@ -60,7 +60,7 @@ export const SYMBOLS = [
   // (the 'wolf' and 'lion' ids are kept so saved badges stay valid; they now draw a gear and a core)
   { id: 'wolf', name: 'Gear', parts: [{ d: `${poly(10, 36, 28)} ${circle(50, 50, 12)}` }] },
   { id: 'lion', name: 'Core Crystal', parts: [{ d: `${circle(50, 50, 36)} ${circle(50, 50, 29)}` }, { d: 'M50 22 L66 38 L66 62 L50 78 L34 62 L34 38 Z' }] },
-  { id: 'eagle', name: 'Phoenix', parts: [{ d: 'M50 28 C46 28 44 32 46 37 L40 40 C30 30 18 26 7 28 C15 32 20 36 22 40 C16 40 12 44 11 47 C19 46 26 48 30 50 C26 52 24 56 23 59 C31 57 38 55 44 57 L42 76 L46 72 L50 82 L54 72 L58 76 L56 57 C62 55 69 57 77 59 C76 56 74 52 70 50 C74 48 81 46 89 47 C88 44 84 40 78 40 C80 36 85 32 93 28 C82 26 70 30 60 40 L54 37 C56 32 54 28 50 28 Z' }] },
+  { id: 'eagle', name: 'Emberwing', parts: [{ d: 'M50 28 C46 28 44 32 46 37 L40 40 C30 30 18 26 7 28 C15 32 20 36 22 40 C16 40 12 44 11 47 C19 46 26 48 30 50 C26 52 24 56 23 59 C31 57 38 55 44 57 L42 76 L46 72 L50 82 L54 72 L58 76 L56 57 C62 55 69 57 77 59 C76 56 74 52 70 50 C74 48 81 46 89 47 C88 44 84 40 78 40 C80 36 85 32 93 28 C82 26 70 30 60 40 L54 37 C56 32 54 28 50 28 Z' }] },
   { id: 'serpent', name: 'Serpent', parts: [{ d: 'M64 24 C40 18 28 38 46 47 C63 56 63 74 36 78', w: 9 }, { d: circle(66, 23, 7.5) }] },
   { id: 'paw', name: 'Paw', parts: [{ d: `M50 50 C62 50 72 62 70 72 C68 82 58 78 50 78 C42 78 32 82 30 72 C28 62 38 50 50 50 Z ${circle(28, 46, 7)} ${circle(41, 31, 7.5)} ${circle(59, 31, 7.5)} ${circle(72, 46, 7)}` }] },
   { id: 'claws', name: 'Claw marks', parts: [{ d: 'M30 18 C38 40 38 62 28 84', w: 6 }, { d: 'M50 14 C58 38 58 62 48 86', w: 6 }, { d: 'M70 18 C78 40 78 62 68 84', w: 6 }] },

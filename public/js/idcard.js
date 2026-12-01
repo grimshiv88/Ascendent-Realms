@@ -152,7 +152,7 @@ export function renderParents(el, game, { visited = false } = {}) {
     <div class="status-window id-window parents-window" role="dialog" aria-label="Your parents">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>Your parents</h2>
-      ${c.neglect ? '<p class="bag-hint bad">You left your parents unvisited for too long. It is on your record, and your next character starts weaker.</p>' : ''}
+      ${c.neglect ? '<p class="bag-hint bad">You left your parents unvisited for too long. It is on your record.</p>' : ''}
       <div class="parent-cards">${cards}</div>
       <p class="bag-hint">${esc(note)}</p>
     </div>`;

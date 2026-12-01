@@ -71,7 +71,7 @@ const clear = async () => {
   await db.run('DELETE FROM accounts WHERE username = ANY(?)', names);
   await db.run('DELETE FROM server_claims WHERE email_hash = ANY(?)', names.map((n) => require('node:crypto').createHash('sha256').update(`${n}@example.com`).digest('hex')));
 };
-const signUp = (username, more = {}) => call('/api/signup', { email: `${username}@example.com`, username, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION, ...more });
+const signUp = (username, more = {}) => call('/api/signup', { email: `${username}@example.com`, username, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION, gender: 'male', ...more });
 
 test.before(async () => {
   if (skip) return;

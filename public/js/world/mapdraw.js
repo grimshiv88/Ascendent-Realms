@@ -6,7 +6,7 @@ import { newFields, fillRows, reliefSteps, RW, RH } from './mapterrain.mjs';
 const tmpS = {};
 // the continents' names: [region, map x, map y, name, letter size]
 export const LAND_NAMES = [['heart', 800, 268, 'The Verdant Heartland', 28], ['peaks', 790, 40, 'Dragon Peaks', 24], ['warrens', 230, 250, 'Ashen Wastes', 22],
-  ['fae', 1440, 150, 'The Fae Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]];
+  ['fae', 1440, 150, 'The Lumari Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]];
 // where a land's parts are named on the map ([name, map x, map y, dark?]); some are named elsewhere already
 export const sectionNames = () => SECTIONS.filter((sc) => sc.region !== 'fae' && sc.region !== 'frost' && sc.name !== 'Gloomhollow').map((sc) => ({ region: sc.region, name: sc.name, x: sc.px, y: sc.py + (sc.region === 'heart' ? sc.r * 0.45 : 22), dark: sc.biome === 'darkwood' }));
 

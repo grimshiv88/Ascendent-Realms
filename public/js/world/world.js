@@ -133,6 +133,7 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
 const SWIM = 0.45;  // share of walking speed while swimming
+const CANOPY_RING = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [22, 22], [-22, 22], [22, -22], [-22, -22]]; // (where the forest roof is felt, metres from you)
 const SWIM_LEAP = 0.3; // a jump at the top of the water clears it by this much (feet out), about a second in the air
 const WADE_JUMP = 0.2; // how much lower a jump is from water up to the chest
 const SWIM_TIRE = 2.5, SWIM_TIRED = 0.65; // stamina a second while swimming along; your pace once it runs out
@@ -741,7 +742,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const at = m.site || m; // (a camp moves when it is beaten)
       const near = m.sea ? CITY_NEAR : SITE_NEAR;
       if (Math.abs(at.x - pos.x) > near || Math.abs(at.z - pos.z) > near || (m.site && campAway(m.site))) continue;
-      if (game.findSite(m.id)) say(m.sea ? `Lights under the waves: you found ${m.name}, a city of the Merfolk. The Guild's Cartographer can draw it on your map.` : m.den ? `You found a den: ${m.name}. Beat it and it is marked on your map.` : `You found ${m.name}. The Guild's Cartographer can draw it on your map.`, 'note');
+      if (game.findSite(m.id)) say(m.sea ? `Lights under the waves: you found ${m.name}, a city of the Tidekin. The Guild's Cartographer can draw it on your map.` : m.den ? `You found a den: ${m.name}. Beat it and it is marked on your map.` : `You found ${m.name}. The Guild's Cartographer can draw it on your map.`, 'note');
     }
     return s;
   }
@@ -1091,6 +1092,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
   const near = (hour, peak, wide) => Math.max(0, 1 - Math.abs(hour - peak) / wide);
   let underNow = false; // is the camera under water? (set each frame, far below)
+  // How thick the forest roof is over you (0 open land to 1 deep woods), and how gloomy those woods
+  // are (the Dark Forests): looked at twice a second, eased so walking under the trees fades in
+  let canopy = 0, canopyDark = 0;
+  const NIGHT_CANOPY = 0.85; // extra soft sky light under a full forest roof at midnight
+  const LANTERN_WARM = new THREE.Color('#ffcf8a'), LANTERN_MOON = new THREE.Color('#a9bde8');
+  const canopyS = {};
+  function feelCanopy(x, z) {
+    let f = 0, d = 0;
+    for (const [dx, dz] of CANOPY_RING) { const s = sample(x + dx, z + dz, canopyS); f += s.forest; d += s.dark || 0; }
+    f /= CANOPY_RING.length; d /= CANOPY_RING.length;
+    canopy += (Math.min(1, f * 1.1) - canopy) * 0.35;
+    canopyDark += (d - canopyDark) * 0.35;
+  }
   function applyTime() {
     const gt = gameTime(realmNow() + timeShift);
     night = gt.night;
@@ -1111,7 +1125,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.intensity = (0.9 + daylight * 1.9) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    // (under a forest's roof the moon's light is shut out by the leaves: at night the sky's soft light
+    // comes up under the trees instead, so you see the path and what is near you; the woods stay dark)
+    const shade = depth || inside ? 0 : canopy * (1 - daylight) * (1 - canopyDark * 0.3);
+    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2 + shade * NIGHT_CANOPY) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
     renderer.toneMappingExposure = (0.85 + daylight * 0.15) * (1 - air.dim * 0.4);
     glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
@@ -1119,7 +1136,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     mist = MIST * (0.55 + 0.45 * Math.abs(Math.sin(gt.day * 12.9898))) * Math.max(0.04, near(gt.hour, 6.2, 2.4), 0.4 * near(gt.hour, 19.5, 2), 0.3 * (1 - daylight));
     scene.fog.color.copy(sky.setTime({ daylight, warm, sun: sunDir, light: skyLight, glow, day: gt.day, air }));
     if (underNow) scene.fog.color.copy(DEEP_BLUE).multiplyScalar(0.3 + daylight * 0.7); // (under water: the blue of the deep)
-    lantern.intensity = (1 - daylight) * 6;
+    // the glow around you at night: warm in the open; under the trees it reaches further and turns
+    // to the cool silver of moonlight seeping through the leaves
+    lantern.intensity = (1 - daylight) * (6 + shade * 3.5);
+    lantern.distance = 14 + shade * 14;
+    lantern.color.copy(LANTERN_WARM).lerp(LANTERN_MOON, shade * 0.75);
     if (depth) applyDark();
     else if (inside) applyIndoor();
     else scene.environment = sky.env;
@@ -1304,7 +1325,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monsters ----------
   let dead = false;
-  let inHall = false; // in the Hall of Rest, waiting out a death (see restInHall)
+  let inHall = false; // in the Repair Bay, waiting out a death (see restInHall)
   // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed } (speed: how many times as fast, or 0)
   let powers = {};
   let lastHurt = -99;
@@ -1941,7 +1962,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     saveNow();
     return best.name;
   }
-  // The Hall of Rest under the shrine (interiors.js): after a death with a wait you walk about in it
+  // The Repair Bay under the shrine (interiors.js): after a death with a wait you walk about in it
   // until the wait is over, then step out at the shrine (see deathscreen.js). Its doors stay shut
   // till then, and nothing can carry you out of it.
   function restInHall() {
@@ -1949,7 +1970,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inside) leaveBuilding();
     if (depth) leaveDepths();
     dead = false;
-    enterBuilding({ id: 'rest', name: 'Hall of Rest', x: pos.x, z: pos.z });
+    enterBuilding({ id: 'rest', name: 'Repair Bay', x: pos.x, z: pos.z });
     inHall = !!inside;
   }
   function leaveRest() {
@@ -2750,7 +2771,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (sitting && ok('use_sit')) return ['Stand up', standUp, 'use_sit'];
     const tower = ok('use_open') && ascent?.useLabel(pos.x, pos.z);
     if (tower) return [...tower, 'use_open'];
-    if (ok('use_talk') && swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk'), 'use_talk'];
+    if (ok('use_talk') && swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Tidekin', () => onEvent?.('market', 'merfolk'), 'use_talk'];
     // your boat: off her if you are aboard, aboard if you stand beside her
     // (on her deck: at her helm, take it or talk to your skipper; at it, let it go; elsewhere, step off)
     if (ok('use_board')) {
@@ -3190,7 +3211,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     riding.fall();
     petDown = { item: c.item, name: c.name.toLowerCase(), t: REVIVE_SECS };
     game.touch('bag');
-    say(`Your ${petDown.name} has fallen to the ${foe.title || foe.kind.name}! ${game.has(REVIVE_ITEM) ? `Press ${keyName(codeFor('interact'))} beside it within ${REVIVE_SECS} seconds to use a Phoenix Feather` : `Only a Phoenix Feather can bring it back, within ${REVIVE_SECS} seconds`}, or it is lost for good`, 'hurt');
+    say(`Your ${petDown.name} has fallen to the ${foe.title || foe.kind.name}! ${game.has(REVIVE_ITEM) ? `Press ${keyName(codeFor('interact'))} beside it within ${REVIVE_SECS} seconds to use a Emberwing Feather` : `Only a Emberwing Feather can bring it back, within ${REVIVE_SECS} seconds`}, or it is lost for good`, 'hurt');
     onEvent?.('pet-fell', { item: c.item, secs: REVIVE_SECS });
   }
   function losePet() {
@@ -3227,7 +3248,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       rec.hp = Math.round(petStats(petDown.item, rec).maxHp * REVIVE_HP);
       riding.rise();
-      say(`The Phoenix Feather burns away in gold fire, and your ${petDown.name} opens its eyes and gets to its feet!`, 'exp');
+      say(`The Emberwing Feather burns away in gold fire, and your ${petDown.name} opens its eyes and gets to its feet!`, 'exp');
       petDown = null;
       return 'pet';
     }
@@ -3235,7 +3256,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (friend) {
       game.removeItem(REVIVE_ITEM, 1);
       share({ k: 'revive', to: friend.id });
-      say(`You lay the Phoenix Feather on ${friend.name}. It burns away in gold fire…`, 'exp');
+      say(`You lay the Emberwing Feather on ${friend.name}. It burns away in gold fire…`, 'exp');
       return 'friend';
     }
     const m = any && !inside && !depth && creatures.fallenNear(pos.x, pos.z, 5);
@@ -3243,9 +3264,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       const n = creatures.revive(m), name = (n.title || n.kind.name).toLowerCase();
       floatText('Revived!', new THREE.Vector3(n.x, n.y + n.height + 0.6, n.z), 'crit');
-      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s gem lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
-        : n.kind.animal ? `The Phoenix Feather burns away, and the ${name} gets to its feet. It trusts you now`
-          : `The Phoenix Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
+      say(n.kind.beast ? `The Emberwing Feather burns away, and the ${name}'s gem lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
+        : n.kind.animal ? `The Emberwing Feather burns away, and the ${name} gets to its feet. It trusts you now`
+          : `The Emberwing Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
       return 'creature';
     }
     return any ? 'nothing' : 'none';
@@ -4679,7 +4700,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!n) return;
     const cap = Math.floor(max * restCap(c.level, asleep));
     if (c.hp >= cap) {
-      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a potion to heal more.`, 'note'); }
+      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a remedy to heal more.`, 'note'); }
       return;
     }
     toldCap = false;
@@ -5618,7 +5639,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     snapCam = false;
 
-    if (t - lastTime > 0.5) { lastTime = t; applyTime(); }
+    if (t - lastTime > 0.5) { lastTime = t; if (outside && !depth) feelCanopy(pos.x, pos.z); applyTime(); }
     lantern.position.set(pos.x, pos.y + bodyH + 1, pos.z);
     lightTorches(t);
     sun.position.copy(pos).addScaledVector(lightDir, 120);
@@ -5989,7 +6010,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
       const place = placeNow();
-      const pose = dead && revivable ? 'dead' : dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : guardUp > GUARD_AT ? 'guard' : '';
+      const pose = dead && revivable ? 'dead' : dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : sailing?.aboard ? 'sail' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : guardUp > GUARD_AT ? 'guard' : '';
       // your dragon (ridden or beside you) or your hatchling, for everyone to see
       // (or your horse, donkey or camel, under you or waiting where you left it; one animal is shown:
       // the one you ride, else your hatchling, else the horse left waiting)

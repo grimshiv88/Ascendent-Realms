@@ -3,8 +3,6 @@
 // the Temple of the shrine to be given a child to raise. The parent picks each child's school.
 // A child takes either parent's race (half and half), and at its Ceremony its class is one
 // parent's (a quarter each) or anything at all (the other half).
-// When a parent's death is final, they can be reborn as one of their children: a child of 4 in
-// the family's house, of the child's race, already set on the school its parent chose.
 import { RACES, STARTER_CLASSES } from './game-data.mjs';
 import { seeded, townName, SCHOOLS, plannedClassOdds } from './birth.mjs';
 export { plannedClassOdds };

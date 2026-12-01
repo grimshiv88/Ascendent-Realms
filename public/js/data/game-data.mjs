@@ -3,6 +3,7 @@ import { homePlace, toWorld, PLACES, WORLD_VERSION } from './world-layout.mjs';
 import { STARTER_ITEMS } from './items.mjs';
 import { pickUnique, uniqueByName, uniqueSlot } from './unique.mjs';
 import { HIDDEN_CLASSES, awakenBlocked } from './hiddenclasses.mjs';
+import { hasLineages, lineagesFor, BASE_LINEAGE } from './lineages.mjs';
 
 export const MAIN_STATS = ['str', 'agi', 'dex', 'sta', 'int'];
 export const STAT_NAMES = { str: 'Strength', agi: 'Agility', dex: 'Dexterity (AIM)', sta: 'Stamina', int: 'Intelligence' };
@@ -15,23 +16,24 @@ export const RACES = {
                home: 'Central forest', blurb: 'Tall and graceful forest folk with long ears and bark-patterned skin. Quick, precise and gifted with skills: theirs are ready 20% sooner and cost 15% less GP.' },
   dwarf:     { side: 'player',  name: 'Dwarf',     stats: { str: 14, agi: 6,  dex: 10, sta: 13, int: 7  }, element: 'Earth',     expMult: 1.0,
                home: 'Central forest', blurb: 'Short, broad and stone-skinned, with heavy braided beards. Strong and hard to knock down.' },
-  hobbit:    { side: 'player',  name: 'Hobbit',    stats: { str: 6,  agi: 13, dex: 13, sta: 8,  int: 10 }, element: 'Nature',    expMult: 1.0,
+  hobbit:    { side: 'player',  name: 'Fernling',  stats: { str: 6,  agi: 13, dex: 13, sta: 8,  int: 10 }, element: 'Nature',    expMult: 1.0,
                home: 'Central forest', blurb: 'Small, nimble folk with large furred feet and sharp eyes. Hard to catch and hard to miss with.' },
   giant:     { side: 'player',  name: 'Giant',     stats: { str: 16, agi: 5,  dex: 6,  sta: 16, int: 7  }, element: 'Earth',     expMult: 1.0,
                home: 'Central forest', blurb: 'Four metres of muscle with tusks and craggy skin. Slow, but nearly impossible to stop.' },
-  beastkin:  { side: 'player',  name: 'Beastkin',  stats: { str: 11, agi: 15, dex: 9,  sta: 10, int: 5  }, element: 'Lightning', expMult: 1.0,
-               home: 'Central forest', blurb: 'Wolf-headed hunters covered in fur, with a tail and powerful legs. The fastest race of all.' },
+  // the Kagari (race id 'beastkin' kept for saves): the horned folk, see data/lineages.mjs
+  beastkin:  { side: 'player',  name: 'Kagari',  stats: { str: 11, agi: 15, dex: 9,  sta: 10, int: 5  }, element: 'Lightning', expMult: 1.0,
+               home: 'Central forest', blurb: 'A lean, horned folk with sharp glowing eyes and Core lines that shine in battle. The fastest race of all.' },
   // Monster races
   goblin:    { side: 'monster', name: 'Goblin',    stats: { str: 10, agi: 12, dex: 10, sta: 10, int: 8  }, element: 'Shadow',      expMult: 1.0,
                home: 'Goblin Warrens', blurb: 'Small, cunning and green, with huge ears. The easiest monster race to grow.' },
   slime:     { side: 'monster', name: 'Slime',     stats: { str: 8,  agi: 8,  dex: 8,  sta: 14, int: 12 }, element: 'Water',     expMult: 1.15,
                home: 'Slime Caves', blurb: 'A living blob of gel that can take a person-like shape. Absorbs what it defeats.' },
-  fairy:     { side: 'monster', name: 'Fairy',     stats: { str: 4,  agi: 14, dex: 11, sta: 6,  int: 15 }, element: 'Light',     expMult: 1.2,
-               home: 'Fairy Glade', blurb: 'A tiny glowing sprite with insect wings. Fragile, fast and full of element power.' },
+  fairy:     { side: 'monster', name: 'Lumari',     stats: { str: 4,  agi: 14, dex: 11, sta: 6,  int: 15 }, element: 'Light',     expMult: 1.2,
+               home: 'Lumari Glade', blurb: 'A tiny glowing mote with insect wings. Fragile, fast and full of element power.' },
   lizardman: { side: 'monster', name: 'Lizardman', stats: { str: 12, agi: 9,  dex: 9,  sta: 13, int: 7  }, element: 'Water',     expMult: 1.25,
                home: 'Lizardman Marsh', blurb: 'Scaled marsh warriors with a heavy tail. Tough, patient and dangerous in water.' },
-  naga:      { side: 'monster', name: 'Naga',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
-               home: 'Naga Lake Hall', blurb: 'Serpent-bodied keepers of the deep lake. Clever, venomous and precise.' },
+  naga:      { side: 'monster', name: 'Undari',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
+               home: 'Undari Lake Hall', blurb: 'Serpent-bodied keepers of the deep lake. Clever, venomous and precise.' },
   dragonewt: { side: 'monster', name: 'Dragonewt', stats: { str: 13, agi: 10, dex: 8,  sta: 10, int: 9  }, element: 'Fire',      expMult: 1.6,
                home: 'Dragon Peaks', blurb: 'Young dragon-kin with horns, wings and fire in their blood. The hardest monster race to raise.' },
 };
@@ -47,7 +49,7 @@ export const CLASSES = {
   blacksmith:  { name: 'Blacksmith',  bonus: { str: 4, sta: 4, dex: 2 }, main: 'str', blurb: 'Crafts and upgrades items 25% cheaper, and can open a shop.' },
   businessman: { name: 'Businessman', bonus: { int: 7, agi: 3 },         main: 'int', blurb: 'Can own trading buildings. Shops pay a Businessman far more for what they sell (70% of the price, not 40%).' },
   builder:     { name: 'Builder',     bonus: { str: 4, sta: 4, int: 2 }, main: 'sta', blurb: 'Builds 30% faster with 20% less material.' },
-  potion_maker: { name: 'Potion Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Brews potions and elixirs from herbs for far less than the shop asks. The only class with a Potion-Maker\'s kit.' },
+  potion_maker: { name: 'Medicine Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Mixes remedies and tonics from herbs for far less than the shop asks. The only class with a Medicine Maker\'s kit.' },
   farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows fuel crops and keeps creatures. Cells and cans made remove 50% more Fatigue.' },
   // taken only at the Main Guild Hall, from level 30 (it has no Academy, so nobody is born to it):
   // binds the Heart Gems of beaten monsters and raises them as a host of soldiers (data/host.mjs)
@@ -122,11 +124,11 @@ export const CLASS_GUIDE = {
     goals: ['Build a trading empire across the continents', 'Hire others through quests and guild work', 'Become the Businessman King'] },
   builder: { can: ['Build houses, shops and roads 30% faster with 20% less material', 'Raise ready buildings for far less than others pay', 'Clear and level land cheaply'],
     goals: ['Build homes and shops for other players', 'Build towns, roads and one day a castle for a nation', 'Become the Builder King'] },
-  potion_maker: { can: ['Brew potions and elixirs from herbs (Potion-Maker window)', 'Make elixirs no shop sells', 'Make coatings that poison, burn or freeze'],
-    goals: ['Keep every fighter supplied with potions', 'Brew the rare elixirs only you can make', 'Become the Potion Maker King'] },
+  potion_maker: { can: ['Mix remedies and tonics from herbs (Medicine Maker window)', 'Make tonics no shop sells', 'Make coatings that poison, burn or freeze'],
+    goals: ['Keep every fighter supplied with remedies', 'Mix the rare tonics only you can make', 'Become the Medicine Maker King'] },
   soulbinder: { can: ['Bind the Heart Gem of a monster you just beat (stand beside its wreck and press Use) and raise it as your soldier', 'Lead a host that grows with your level: up to 60 gems, 8 beside you at once', 'Order the host to fight, follow or stay (Pets window)'],
     goals: ['Bind stronger gems: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Corebinder King'] },
-  farmer: { can: ['Grow crops and raise creatures', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
+  farmer: { can: ['Grow crops and raise creatures', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Medicine Makers'],
     goals: ['Fuel the realm: every class needs Energy to heal and rest', 'Own a big farm with fields and creatures', 'Become the Farmer King'] },
   // the hidden classes (data/hiddenclasses.mjs): their perk and their own skill
   ...Object.fromEntries(Object.entries(HIDDEN_CLASSES).map(([id, h]) => [id, { can: [h.blurb, 'Use a skill no other class has', `Learn ${h.like.map((k) => CLASSES[k].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} skills as often as your own`],
@@ -135,11 +137,11 @@ export const CLASS_GUIDE = {
 
 // Shown only in the designer gallery. Players never see the next form's name.
 export const EVOLUTIONS = {
-  goblin:    ['Goblin', 'Hobgoblin', 'Goblin Chieftain', 'Goblin Lord', 'Ogre Lord', 'Goblin Emperor'],
+  goblin:    ['Goblin', 'Hobgoblin', 'Goblin Chieftain', 'Goblin Lord', 'Cragmaul Lord', 'Goblin Emperor'],
   slime:     ['Slime', 'Greater Slime', 'Elemental Slime', 'Slime Lord', 'Primordial Slime', 'Devourer Slime'],
-  fairy:     ['Fairy', 'High Fairy', 'Fae Knight', 'Fae Noble', 'Fae Monarch', 'Heart of the Wild'],
+  fairy:     ['Lumari', 'High Lumari', 'Lumari Knight', 'Lumari Noble', 'Lumari Monarch', 'Heart of the Wild'],
   lizardman: ['Lizardman', 'Lizard Warrior', 'Dragon Lizard', 'Lizard Lord', 'Wyrm Lord', 'Dragonborn Lord'],
-  naga:      ['Naga', 'Serpent Naga', 'Naga Sage', 'Naga Lord', 'Abyss Naga', 'Leviathan'],
+  naga:      ['Undari', 'Serpent Undari', 'Undari Sage', 'Undari Lord', 'Abyss Undari', 'Tidemaw'],
   dragonewt: ['Dragonewt', 'Drake Knight', 'Dragon Knight', 'Lesser Dragon', 'True Dragon', 'Ancient Dragon'],
 };
 export const EVOLUTION_LEVELS = [1, 20, 50, 100, 200, 500];
@@ -153,7 +155,7 @@ export const ADVANCEMENTS = {
   blacksmith:  ['Blacksmith', 'Smith', 'Master Smith', 'Circuitsmith', 'Grand Artisan', 'Legendary Forger'],
   businessman: ['Businessman', 'Merchant', 'Trader', 'Guild Master', 'Tycoon', 'Merchant Sovereign'],
   builder:     ['Builder', 'Mason', 'Architect', 'Master Architect', 'City Builder', 'World Builder'],
-  potion_maker: ['Potion Maker', 'Apothecary', 'Alchemist', 'Master Alchemist', 'Grand Alchemist', 'Elixir Sovereign'],
+  potion_maker: ['Medicine Maker', 'Apothecary', 'Chemist', 'Master Chemist', 'Grand Chemist', 'Medicine Sovereign'],
   soulbinder:  ['Corebinder', 'Corekeeper', 'Lantern Bearer', 'Host Marshal', 'Warden of Cores', 'Sovereign of the Host'],
   farmer:      ['Farmer', 'Rancher', 'Harvest Master', 'Land Steward', 'Grand Steward', 'Lord of Harvest'],
   child:       ['Child', 'Child', 'Child', 'Child', 'Child', 'Child'],
@@ -343,7 +345,8 @@ export const APPEARANCE = {
   dwarf:     { skin: ['#8e8a84', '#a08670', '#6f7a80', '#b09a7a'], accent: ['#b5562a', '#2b2622', '#d8d2c4', '#a77b3a'], eyes: ['#5fb0ff', '#ffb347', '#8fe07f', '#e0e0e0'] },
   hobbit:    { skin: ['#c99b6d', '#a7764f', '#d8b48a', '#8a6a4a'], accent: ['#6b3f1f', '#2f2018', '#c78a3a', '#9a5a2a'], eyes: ['#5a8f4a', '#4a6fa5', '#8a5a2a', '#3a3a3a'] },
   giant:     { skin: ['#8f8778', '#7d8a8f', '#9a7f6a', '#6f7a64'], accent: ['#e8e0cc', '#4a3a2a', '#9aa3a8', '#c9b98f'], eyes: ['#ffd36b', '#8fd3ff', '#ff8f6b', '#d0d0d0'] },
-  beastkin:  { skin: ['#7a5a3a', '#9a9a9a', '#c08a4a', '#3a3530'], accent: ['#efe6d6', '#2a2522', '#d8b07a', '#6a6a6a'], eyes: ['#ffcf3f', '#7fd0ff', '#9fe07f', '#ff7f4f'] },
+  // Kagari: skin tones, hair colours (accent) and eye colours
+  beastkin:  { skin: ['#e6c4a6', '#ecd0b6', '#d6a888', '#c49478'], accent: ['#3a2a26', '#b8322a', '#e8eef4', '#16181e'], eyes: ['#e0a040', '#e8302a', '#3ac0ff', '#a890e0'] },
   goblin:    { skin: ['#5f7a36', '#5a7f3a', '#8aa35a', '#4f6f5a'], accent: ['#3a2a1e', '#8a3a2a', '#c9b98f', '#2a2a3a'], eyes: ['#ffd23f', '#ff5f3f', '#9fff7f', '#ffffff'] },
   slime:     { skin: ['#4fb3ff', '#5fe0a0', '#c07fff', '#ff7fae'], accent: ['#dff4ff', '#e6fff2', '#f2e6ff', '#ffe6f0'], eyes: ['#ffffff', '#1a1a2a', '#ffe14f', '#ff4f4f'] },
   fairy:     { skin: ['#f4dcc8', '#c8e8d8', '#dcd0f4', '#f4e8b8'], accent: ['#9fe8ff', '#ffb8f0', '#b8ffb0', '#ffe08a'], eyes: ['#5ff0ff', '#ff7fe0', '#7fff8f', '#ffd24f'] },
@@ -374,6 +377,9 @@ export function cleanLook(raceId, look = {}) {
   }
   const size = Number(look.size);
   out.size = Number.isFinite(size) ? Math.min(1.1, Math.max(0.9, Math.round(size * 100) / 100)) : 1;
+  // a lineage chosen by the player: only the base and Commoner ones here (Noble lineages are
+  // given by the server when the character has earned them)
+  if (hasLineages(raceId)) out.lineage = lineagesFor(raceId, 'commoner').includes(look.lineage) ? look.lineage : BASE_LINEAGE[raceId];
   return out;
 }
 
@@ -381,35 +387,14 @@ export function cleanLook(raceId, look = {}) {
 export const FORM_SWITCH_LEVEL = 100;
 export const mayChangeForm = (c) => c.side === 'monster' && (c.level || 1) >= FORM_SWITCH_LEVEL;
 
-// Death is final. What a fallen character passes on: their Unique Skill (its power follows the new
-// character's level, so it is held back again until they evolve), a count of the lives lived so far,
-// and what their soul carries: one who served the Dark Side dies a sinner and starts the next life
-// weaker; one sworn to the Light starts it stronger.
-export const PAST_LIFE_STATS = 2; // taken from (sinner) or added to (blessed) every main stat
-// (a child who left their parents unvisited is a sinner too)
-export const pastLifeOf = (c) => (c.pact === 'dark' || c.neglect ? 'sinner' : c.pact === 'holy' ? 'blessed' : null);
-export const fallenKeep = (c) => ({ uniqueSkill: { name: c.uniqueSkill?.name, rank: c.uniqueSkill?.rank }, awaken: Math.max(0, Math.min(5, Math.floor(Number(c.awaken?.n) || 0))), lives: (c.lives || 1) + 1, soul: pastLifeOf(c), fell: new Date().toISOString(),
-  // your children, any of whom you may be reborn as, and the family house they live in
-  name: c.name, children: (c.children || []).slice(0, 6), home: c.family ? { city: c.family.city, house: c.family.house } : null });
-// Born again as one of your children (see data/family.mjs): their race, in your family's house,
-// already set on the school you chose for them. Returns { birth, home, child } or null.
-export function rebirthAsChild(keep, i, rollBirthFn) {
-  const kid = keep?.children?.[i];
-  if (!kid || !RACES[kid.race]) return null;
-  return { birth: rollBirthFn(null, Math.random, kid.race), home: keep.home, kid };
-}
+// No death is final (data/life.mjs): you always stay the same character. Only an admin can set a
+// character aside (server/admin.js); the account's next one then keeps the Unique Skill and its
+// Awakenings, which is all `keep` is read for.
 export function rebornWith(character, keep) {
   const skill = uniqueByName(keep?.uniqueSkill?.name);
   // Appraisal is kept only while nobody else has been given it (the server checks)
   if (skill && !(skill.kind === 'appraise' && keep?.appraisalGone)) character.uniqueSkill = uniqueSlot({ ...skill, rank: keep.uniqueSkill.rank });
-  // (its Awakenings go with it: data/awakening.mjs, working again once the new life reaches their levels)
   if (keep?.awaken > 0) character.awaken = { n: Math.min(5, Math.floor(keep.awaken)), failAt: 0 };
-  character.lives = Math.max(2, Number(keep?.lives) || 2);
-  const soul = keep?.soul === 'sinner' ? -1 : keep?.soul === 'blessed' ? 1 : 0;
-  if (soul) {
-    for (const k of MAIN_STATS) character.stats[k] = Math.max(1, character.stats[k] + soul * PAST_LIFE_STATS);
-    character.soul = keep.soul;
-  }
   return character;
 }
 

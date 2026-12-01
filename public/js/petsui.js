@@ -6,7 +6,7 @@
 //   Ships: every boat you own, where she lies, and putting her in the water when you stand at a harbour.
 // (They are still kept in character.inventory, so trades and saves are as before: see OWNED_KINDS.)
 import { ITEMS } from './data/items.mjs';
-import { MOUNTS } from './data/mounts.mjs';
+import { MOUNTS, kmh, FLY_CAP, RUN_CAP } from './data/mounts.mjs';
 import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf, petPlace } from './data/pets.mjs';
 import { keyName, keyOrName, codeFor } from './data/controls.mjs';
 import { HOST_ORDERS, REST_SECS, KILLS_PER_LEVEL } from './data/host.mjs';
@@ -108,7 +108,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     const hp = rec.hp ?? st.maxHp, words = natureWords(n);
     const line = skillLine(item), next = line.find((s) => !rec.skills.includes(s));
     const toSkill = SKILL_EVERY - ((rec.ups || 0) % SKILL_EVERY);
-    const pace = beast ? `flies ${(m.fly * st.speed).toFixed(1)} m/s` : `runs ${(m.run * st.speed).toFixed(1)} m/s`;
+    const pace = beast ? `flies ${kmh(Math.min(FLY_CAP, m.fly * st.speed))} km/h` : `runs ${kmh(Math.min(RUN_CAP, m.run * st.speed))} km/h`;
     const fallen = where === 'fallen';
     // (every mount gets hungry as you ride it; left to itself it grazes, or a dragon or wyvern hunts)
     const fed = game.mountFed?.(item) ?? null;
@@ -121,7 +121,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       <header><span class="pet-icon" aria-hidden="true">${it.icon}</span>
         <div><h3>${esc(names[item] || it.name)} <small>Lv ${rec.level}</small></h3>
         <p>${names[item] ? `${esc(it.name)} · ` : ''}${esc(WHERE[where])}${doing ? ` · ${esc(DOING[doing])}` : ''}${words ? ` · <b>${esc(words)}</b>` : ''}</p></div></header>
-      ${fallen ? `<p class="pet-fallen" role="alert">It has fallen. ${left} s left: use a Phoenix Feather beside it (${esc(keyName(codeFor('interact')))}), or it is lost for good.</p>` : ''}
+      ${fallen ? `<p class="pet-fallen" role="alert">It has fallen. ${left} s left: use a Emberwing Feather beside it (${esc(keyName(codeFor('interact')))}), or it is lost for good.</p>` : ''}
       ${bar('hp', hp, st.maxHp, `Health ${Math.max(0, Math.round(hp))} / ${st.maxHp}`)}
       ${bar('xp', rec.exp, petExpToNext(rec.level), `EXP ${rec.exp} / ${petExpToNext(rec.level)}`)}
       ${fed != null ? bar('fed', fed, 100, `Charge ${Math.round(fed)}%${fed < 15 ? (beast ? ' · too low to fly fast' : ' · too low to gallop') : ''}`) : ''}
@@ -155,7 +155,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     </section>`;
   }).join('');
   const babies = hatchlingsHtml(game);
-  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down Galemane takes them first. Left standing on open ground, a Galemane, Packling or Dunestrider recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
+  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Emberwing Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down Galemane takes them first. Left standing on open ground, a Galemane, Packling or Dunestrider recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
       ${host ? hostHtml(host, freeing) : ''}
       ${cards}${babies}
       ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a Galemane, a Packling or a Dunestrider at a Farm Stand, give a wild Galemane or Dunestrider a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;

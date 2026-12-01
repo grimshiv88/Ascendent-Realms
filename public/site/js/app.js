@@ -22,13 +22,14 @@ const PAGES = {
   world: () => import('./views/world.js'),
   media: () => import('./views/media.js'),
   legal: () => import('./views/legal.js'),
+  ships: () => import('./views/ships.js'),
 };
 // the bar across the top: the game's own pages. Your account's pages sit in the menu under your name
 // (and on phones in the five tabs along the bottom: Home, Activity, Bag, Chat, Profile).
 const NAV = [['', 'Home'], ['news', 'News'], ['world', 'The World'], ['media', 'Media'], ['codex', 'Codex']];
 const ACCOUNT = [['profile', 'Profile'], ['activity', 'Activity'], ['bag', 'Bag'], ['chat', 'Chat'], ['orders', 'Orders'], ['support', 'Support']];
 // pages reached from another page light that page's tab
-const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', player: 'activity', codex: '', news: '', world: '', media: '' };
+const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', player: 'activity', codex: '', news: '', world: '', media: '', ships: '' };
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');

@@ -67,7 +67,7 @@ export const ARTIFACTS = {
   tideweave_greaves: {
     guard: 'castle:naga', level: 400, rests: 'In the Treasury of the Drowned Palace, with the Keeper of the Hoard',
     item: armour('legs', { name: 'Tideweave Greaves', icon: '🌊', def: 62, mdef: 40, gift: { sp: 200, mdef: 30, hp: 600 }, look: { color: '#2a6a8a', trim: '#9ae0d8', metal: true },
-      text: 'Scales of sea-silver woven like cloth by the naga smiths of the Drowned Palace. They move like water and turn a blade like stone.' }),
+      text: 'Scales of sea-silver woven like cloth by the Undari smiths of the Drowned Palace. They move like water and turn a blade like stone.' }),
   },
   skyforged_plate: {
     guard: 'castle:dragonewt', level: 400, rests: 'In the Treasury of Emberhorn Citadel, with the Keeper of the Hoard',

@@ -541,7 +541,7 @@ export function buildInterior(shop) {
     }
   }
 
-  // ---------- the Hall of Rest: where you wait out a death (see deathscreen.js) ----------
+  // ---------- the Repair Bay: where you wait out a death (see deathscreen.js) ----------
   // A quiet stone hall under the shrine: a pool of pale spirit light in the middle, stone pillars,
   // benches along the walls to sit on, and braziers. Its doors stay shut until your wait is over.
   function restHall() {
@@ -573,7 +573,7 @@ export function buildInterior(shop) {
       block(x, z - 0.6, 0.4, 0, 0.5); block(x, z + 0.6, 0.4, 0, 0.5);
       for (const dz of [-0.5, 0.5]) seats.push({ x: OX + x, z: OZ + z + dz, y: 0, heading: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
     }
-    plaque(shop.name || 'Hall of Rest', 0, H - 1.6, D - 0.19, Math.PI, 4);
+    plaque(shop.name || 'Repair Bay', 0, H - 1.6, D - 0.19, Math.PI, 4);
   }
 
   // ---------- an Academy: the registrar at the counter, and the training floor ----------

@@ -16,7 +16,7 @@
 // it where it is. One that falls in a fight lies there (`down`) until it is revived or lost.
 import * as THREE from 'three';
 import { ANIMALS } from '../data/animals.mjs';
-import { MOUNTS, MOUNT_ITEMS } from '../data/mounts.mjs';
+import { MOUNTS, MOUNT_ITEMS, FLY_CAP, RUN_CAP } from '../data/mounts.mjs';
 import { ITEMS } from '../data/items.mjs';
 import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
 import { BEASTS } from '../data/beasts.mjs';
@@ -73,7 +73,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     game.touch('bag');
   }
   // its pace: its kind's, quicker or slower by its own nature and the skills it has learned
-  const paced = (id, k) => { const m = MOUNTS[id]; return { ...m, walk: m.walk * k, run: m.run * k, fly: m.fly ? m.fly * k : undefined }; };
+  const paced = (id, k) => { const m = MOUNTS[id]; return { ...m, walk: m.walk * k, run: Math.min(RUN_CAP, m.run * k), fly: m.fly ? Math.min(FLY_CAP, m.fly * k) : undefined }; };
   function make(item, x, z, heading = 0) {
     if (horse) { endBreath(); scene.remove(horse.root); }
     const id = ITEMS[item].mount;
@@ -153,7 +153,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
 
   const near = (item) => { const p = getPos(); return !!horse && (!item || horse.item === item) && Math.hypot(horse.x - p.x, horse.z - p.z) < (horse.reach || MOUNT_REACH); };
   // Get on beside your mount, off once it is on the ground; in the air it lands first
-  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Phoenix Feather can bring it back now`, 'hurt'); return true; };
+  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Emberwing Feather can bring it back now`, 'hurt'); return true; };
   function ride(want = null) {
     if (fallen()) return 'no';
     if (riding) {

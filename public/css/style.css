@@ -135,6 +135,17 @@ img, svg, canvas { -webkit-user-drag: none; user-drag: none; }
 .server-code input { flex: 1; min-width: 0; text-transform: uppercase; }
 .server-chosen { margin: 0; padding: 8px 10px; font: 0.9rem Georgia, serif; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid #5c4413; border-radius: 4px; }
 .server-chosen small { color: var(--ink-quiet); }
+/* Male or Female: two big buttons (men and women play on separate servers) */
+.gender-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.gender-pick legend { grid-column: 1 / -1; padding: 0 0 6px; font: 0.95rem Georgia, serif; color: var(--ink); }
+.gender-pick label { position: relative; display: block; margin: 0; cursor: pointer; }
+.gender-pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.gender-pick span { display: block; padding: 11px 8px; text-align: center; font: 600 1rem Georgia, serif; letter-spacing: 0.06em; color: var(--ink);
+  background: rgba(0, 0, 0, 0.35); border: 1px solid #5c4413; border-radius: 4px; transition: border-color 0.15s, box-shadow 0.15s, color 0.15s; }
+.gender-pick label:hover span { border-color: var(--gold-2); }
+.gender-pick input:checked + span { color: var(--gold-2); border-color: var(--gold-2); box-shadow: 0 0 0 1px var(--gold-2) inset, 0 0 14px rgba(245, 200, 76, 0.25); }
+.gender-pick input:focus-visible + span { outline: 2px solid var(--gold-2); outline-offset: 2px; }
+.gender-pick.need span { border-color: #c0503c; }
 
 form { display: grid; gap: 14px; text-align: left; }
 label {
@@ -1345,6 +1356,7 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .so-profile dd { margin: 0; }
 .so-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .so-empty { margin: 4px 0; opacity: 0.75; }
+.so-far { margin-left: 4px; padding: 0 5px; font: 600 0.62rem 'Oswald', sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #cfc3a6; border: 1px solid rgba(207, 195, 166, 0.45); border-radius: 3px; vertical-align: 1px; }
 
 .so-chat { position: absolute; left: 0; top: 50%; z-index: 3; width: min(340px, calc(100vw - 70px)); height: min(440px, 70vh); display: flex; flex-direction: column; padding: 8px; font: 0.85rem Georgia, serif; color: #f5ebd0;
   background: rgba(10, 8, 4, 0.82); border: 1px solid rgba(200, 146, 26, 0.45); border-left: 0; border-radius: 0 10px 10px 0;
@@ -1995,7 +2007,7 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 #death-screen p { margin: 8px 0; font-size: 18px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
 #death-screen .death-lives { font-size: 22px; color: #fff; }
 #death-screen .death-wait { margin-top: 18px; font-size: 15px; color: #bdbdbd; }
-/* the clock while you wait out a death in the Hall of Rest (deathscreen.js) */
+/* the clock while you wait out a death in the Repair Bay (deathscreen.js) */
 #rest-clock { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 6px 16px; border-radius: 999px; background: rgba(20, 28, 40, 0.78); border: 1px solid rgba(168, 216, 255, 0.45); color: #e4f0ff; font-size: 15px; pointer-events: none; white-space: nowrap; }
 #rest-clock b { font-variant-numeric: tabular-nums; color: #fff; }
 @keyframes death-in { from { opacity: 0; } to { opacity: 1; } }
@@ -2474,6 +2486,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .order-quote { border-color: var(--rank); }
 .order-quote .sys-name small { display: block; }
 .sys-lv { display: block; margin: 2px 0; font: 0.78rem Georgia, serif; color: var(--sys-dim); }
+/* luxury ships in the Shipwright window */
+.lux-row { display: flex; gap: 12px; align-items: flex-start; }
+.lux-pic { width: 200px; max-width: 38%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.15); flex: none; margin-top: 8px; }
+.lux-main { flex: 1; min-width: 0; }
+.lux-main .sys-top { text-align: left; }
+.lux-rooms { margin-top: 6px; font-size: 0.9em; }
+.lux-rooms summary { cursor: pointer; }
+.lux-rooms ul { margin: 4px 0 0; padding-left: 18px; columns: 2 140px; }
+@media (max-width: 560px) { .lux-row { flex-direction: column; } .lux-pic { max-width: 100%; width: 100%; } }
 
 /* painted crests for skills and spells (crests.js): they fill the icon's box */
 .sk-icon .crest { display: block; width: 100%; height: auto; border-radius: 7px; }

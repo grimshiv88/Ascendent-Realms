@@ -135,7 +135,7 @@ export const SCHOOLS = {
   blacksmith: { name: 'Smithing School', academy: 'Smiths\' Academy', roof: '#3a3632', icon: '⚒️', text: 'Fire, iron and the hammer.' },
   businessman: { name: 'Merchants\' School', academy: 'Merchants\' Academy', roof: '#8a6a1a', icon: '💰', text: 'Numbers, trade and the art of the deal.' },
   builder: { name: 'Builders\' School', academy: 'Builders\' Academy', roof: '#8a3a2a', icon: '🏗️', text: 'Stone, timber and how a house stands.' },
-  potion_maker: { name: 'Herbalists\' School', academy: 'Herbalists\' Academy', roof: '#5a3a8a', icon: '⚗️', text: 'Herbs, brews and what each plant can do.' },
+  potion_maker: { name: 'Herbalists\' School', academy: 'Herbalists\' Academy', roof: '#5a3a8a', icon: '🧪', text: 'Herbs, mixes and what each plant can do.' },
   farmer: { name: 'Farming School', academy: 'Farmers\' Academy', roof: '#3a6a2a', icon: '🌾', text: 'Soil, seed and the care of creatures.' },
   mage: { name: 'School of Elements', academy: 'Elementalists\' Academy', roof: '#3a2a6a', icon: '💠', text: 'Element Arts, staves and the elements.' },
 };

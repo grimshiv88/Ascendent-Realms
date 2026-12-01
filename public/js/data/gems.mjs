@@ -26,10 +26,10 @@ export const RANKS = [
 //         'atk' | 'def' | 'speed' | 'breath' a boost of the rank's size for the rank's minutes
 export const FAMILIES = {
   gel: { name: 'Gel Gem', color: '#5fd0e0', icon: '💧', does: 'energy', from: 'slimes' },
-  brute: { name: 'Brute Gem', color: '#e0702a', icon: '🟠', does: 'atk', from: 'goblins and ogres' },
+  brute: { name: 'Brute Gem', color: '#e0702a', icon: '🟠', does: 'atk', from: 'goblins and cragmauls' },
   scale: { name: 'Scale Gem', color: '#8a9a3a', icon: '🟩', does: 'def', from: 'lizards' },
   venom: { name: 'Venom Gem', color: '#58c040', icon: '🟢', does: 'heal', from: 'serpents' },
-  glimmer: { name: 'Glimmer Gem', color: '#f08ad8', icon: '🌸', does: 'power', from: 'wisps and fairies' },
+  glimmer: { name: 'Glimmer Gem', color: '#f08ad8', icon: '🌸', does: 'power', from: 'glimmermotes and Lumari' },
   ember: { name: 'Ember Gem', color: '#ff4a20', icon: '🔴', does: 'atk', from: 'drakes and fire beasts' },
   frost: { name: 'Frost Gem', color: '#a8e4ff', icon: '🧊', does: 'def', from: 'frost creatures' },
   storm: { name: 'Storm Gem', color: '#8a7aff', icon: '🟣', does: 'speed', from: 'storm beasts' },

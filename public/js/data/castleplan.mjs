@@ -202,7 +202,7 @@ export function camBox(x, z, y = 0) {
 export const TRAIN_MAX_LEVEL = 1000;
 export const TRAIN_KINDS = [
   { id: 'goblin', name: 'Goblin' }, { id: 'lizard', name: 'Marsh Lizard' }, { id: 'serpent', name: 'Swamp Serpent' },
-  { id: 'drake', name: 'Young Drake' }, { id: 'frostslime', name: 'Frost Slime' }, { id: 'ogrelord', name: 'Ogre Lord' },
+  { id: 'drake', name: 'Young Drake' }, { id: 'frostslime', name: 'Frost Slime' }, { id: 'ogrelord', name: 'Cragmaul Lord' },
 ];
 export const trainLevel = (n) => Math.max(1, Math.min(TRAIN_MAX_LEVEL, Math.round(Number(n)) || 1));
 // the ring in the Training Hall, and where the Training Master stands

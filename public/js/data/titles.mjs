@@ -45,7 +45,7 @@ const LIST = [
   ['goblin_hunter', 'Goblin Hunter', 'Defeat 100 goblins of any kind.', 'kill:goblin', 100, 'atk', 2],
   ['goblin_scourge', 'Scourge of Goblins', 'Defeat 1,000 goblins of any kind.', 'kill:goblin', 1000, 'atk', 4],
   ['marsh_stalker', 'Marsh Stalker', 'Defeat 100 lizards and serpents.', 'kill:mire', 100, 'def', 3],
-  ['wisp_catcher', 'Wisp Catcher', 'Defeat 100 Fae Wisps.', 'kill:wisp', 100, 'matk', 3],
+  ['wisp_catcher', 'Mote Catcher', 'Defeat 100 Glimmermotes.', 'kill:wisp', 100, 'matk', 3],
   ['drake_breaker', 'Drake Breaker', 'Defeat 100 Young Drakes.', 'kill:drake', 100, 'atk', 3],
   ['beast_hunter', 'Beast Hunter', 'Defeat 10 great beasts at their lairs.', 'kill:beast', 10, 'hp', 4],
   ['dragonslayer', 'Dragonslayer', 'Defeat a great dragon.', 'kill:dragon', 1, 'atk', 5],
