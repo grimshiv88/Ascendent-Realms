@@ -47,16 +47,16 @@ function itemFilterHtml(which, ids) {
   return `<div class="sk-filter item-filter" role="search" data-if="${which}">
     <div class="if-search">
       <input type="search" data-if-q placeholder="Search items by name" value="${esc(f.q)}" aria-label="Search items by name" autocomplete="off" spellcheck="false">
-      <button type="button" data-if-clear${busy ? '' : ' disabled'}>Clear</button>
+      <button type="button" data-if-clear${busy ? '' : ' disabled'}>Clear all</button>
     </div>
     <div class="sk-chips">${chip('all', 'All')}${ITEM_GROUPS.filter((g) => have.has(g.id)).map((g) => chip(g.id, `${g.icon} ${esc(g.name)}`)).join('')}</div>
     <div class="sk-filter-row">
-      <select data-if-rank aria-label="Rank">${opt('all', 'Every rank')}${ITEM_RANKS.filter((r) => ranks.has(Number(r.id))).map((r) => opt(r.id, r.name)).join('')}${stones.size ? `<optgroup label="Skill Stones">${STONE_RANKS.filter((r) => stones.has(r)).map((r) => opt(`stone:${r}`, `Stone ${r}`)).join('')}</optgroup>` : ''}</select>
-      ${types ? `<select data-if-sub aria-label="Type"><option value="all">Every type</option>${Object.values(types).map((t) => `<option${f.sub === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
-      <input type="number" data-if-min min="0" placeholder="From Lv" value="${esc(f.min)}" aria-label="From level">
-      <input type="number" data-if-max min="0" placeholder="Up to Lv" value="${esc(f.max)}" aria-label="Up to level">
+      <label class="if-pick${f.rank !== 'all' ? ' on' : ''}"><span>Rank</span><select data-if-rank>${opt('all', 'Any')}${ITEM_RANKS.filter((r) => ranks.has(Number(r.id))).map((r) => opt(r.id, r.name)).join('')}${stones.size ? `<optgroup label="Skill Stones">${STONE_RANKS.filter((r) => stones.has(r)).map((r) => opt(`stone:${r}`, `Stone ${r}`)).join('')}</optgroup>` : ''}</select></label>
+      ${types ? `<label class="if-pick${f.sub !== 'all' ? ' on' : ''}"><span>Type</span><select data-if-sub><option value="all">Any</option>${Object.values(types).map((t) => `<option${f.sub === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+      <span class="if-pick if-lv${f.min !== '' || f.max !== '' ? ' on' : ''}"><span>Level</span><input type="number" data-if-min min="0" placeholder="from" value="${esc(f.min)}" aria-label="From level"><span aria-hidden="true">–</span><input type="number" data-if-max min="0" placeholder="to" value="${esc(f.max)}" aria-label="Up to level"></span>
       ${which === 'shop' ? `<label class="if-afford"><input type="checkbox" data-if-afford${f.afford ? ' checked' : ''}> Only what I can afford</label>` : ''}
     </div>
+    <p class="if-count" data-if-count aria-live="polite"></p>
     <p class="bag-hint sk-filter-none" hidden>Nothing matches. Try another kind or rank.</p>
   </div>`;
 }
@@ -73,7 +73,17 @@ function applyItemFilter(el, which, coins = Infinity) {
   for (const g of el.querySelectorAll('.sys-group')) g.hidden = !g.querySelector('[data-fid]:not([hidden])');
   const none = el.querySelector('.item-filter .sk-filter-none');
   if (none) none.hidden = !rows || shown > 0;
+  // "12 of 80 match" while something is picked, or how many there are
+  const count = el.querySelector(`[data-if="${which}"] [data-if-count]`);
+  if (count) count.textContent = shown < rows ? `${shown} of ${rows} match` : `${rows} ${rows === 1 ? 'item' : 'items'}`;
   for (const b of el.querySelectorAll('[data-if-group]')) b.classList.toggle('on', b.dataset.ifGroup === f.group);
+  // a filter in use is lit
+  const box = el.querySelector(`[data-if="${which}"]`);
+  if (box) {
+    box.querySelector('[data-if-rank]')?.parentElement.classList.toggle('on', f.rank !== 'all');
+    box.querySelector('[data-if-sub]')?.parentElement.classList.toggle('on', f.sub !== 'all');
+    box.querySelector('.if-lv')?.classList.toggle('on', f.min !== '' || f.max !== '');
+  }
 }
 function wireItemFilter(el, which, coins) {
   const box = el.querySelector(`[data-if="${which}"]`);
@@ -140,8 +150,8 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
   if (it.kind === 'seed') return `🌱 Plants one bed (${keyOrName('use_farm')} by an empty bed)`;
-  if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🐎 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
-  if (it.kind === 'livestock') return '🐄 Yours to keep on your own Farm land';
+  if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🦄 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
+  if (it.kind === 'livestock') return '🌸 Yours to keep on your own Farm land';
   if (it.kind === 'boat') return `⛵ Yours to sail · up to ${Math.round(BOATS[it.boat].full * 3.6)} km/h near land, ${Math.round(BOATS[it.boat].sea * 3.6)} km/h on the open sea · needs water ${BOATS[it.boat].draft} m deep`;
   if (it.kind === 'egg') return '🔮 Set it down to wake it (it needs the right place, and turning now and then)';
   if (it.kind === 'pet') return '🐣 Follows you everywhere, and grows up into a beast you can fly';
@@ -285,7 +295,7 @@ export function renderBag(el, game, selected, held = null) {
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     // horse and animal food (vegetables, apples, hay, grain): held out in your hand to feed them
-    if (sel.feed) actions.push(`<button type="button" class="gold-button small" data-hold-food="${e.id}">${held === e.id ? 'Put it back in the bag' : 'Hold in hand (to charge animals)'}</button>`);
+    if (sel.feed) actions.push(`<button type="button" class="gold-button small" data-hold-food="${e.id}">${held === e.id ? 'Put it back in the bag' : 'Hold in hand (to charge creatures)'}</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else if (!sel.artifact) actions.push(`<button type="button" class="gold-button small ghost" data-drop="${keyOf(e)}">${many > 1 ? 'Drop one' : 'Drop on the ground'}</button>`, ...(many > 1 ? [`<button type="button" class="gold-button small ghost" data-drop-all="${e.uid ? chosen : keyOf(e)}">Drop all ${many}</button>`] : []));
     details = `<div class="bag-detail"${isGear(sel) || sel.rank != null ? ` style="--rank:${RANKS[rankOf(sel, e.plus || 0)].color}"` : ''}><span class="bag-big">${pic(e.id, e.plus, '')}</span><div class="bag-detail-main"><h3>${esc(nameOf(e))}${many > 1 ? ` <span class="bag-many">${many}x</span>` : ''}</h3><p>${esc(withKeys(sel.text))}</p>${infoBlock(sel, e, `${e.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : ''}`)}<div class="bag-actions">${actions.join('')}</div>${isGear(sel) && e.uid ? gearSkillsHtml(game, e, sel) : ''}</div></div>`;
@@ -416,9 +426,9 @@ export function renderShop(el, game, message = '', market = null) {
       ${group(mk?.bot && market !== 'city_potions' ? 'Energy cells and cans' : 'Potions and energy', 'food')}
       ${group('Coatings for weapons', 'coating')}
       ${group('Furniture', 'furniture')}
-      ${group('Cells and fuel for your horse and animals', 'feed')}
+      ${group('Cells and fuel for your Galemane and creatures', 'feed')}
       ${group('Mounts to ride', 'mount')}
-      ${group('Farm animals to keep', 'livestock')}
+      ${group('Farm creatures to keep', 'livestock')}
       ${group('Seeds', 'seed')}
       ${group('Tools', 'material')}
       ${group('Bag upgrades', 'upgrade')}

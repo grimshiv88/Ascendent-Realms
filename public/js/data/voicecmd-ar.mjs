@@ -44,7 +44,7 @@ export const LEAD_AR = ['استخدم', 'استعمل', 'اطلق', 'سو', 'ش�
 export const FILLER_AR = ['يا', 'هذا', 'هذي', 'هاذا', 'هاذي', 'هذاك', 'هذيك', 'ذاك', 'ذيك', 'ذا', 'هناك', 'الحين', 'زين', 'عاد', 'على', 'في', 'من', 'و', 'ها', 'لو', 'سمحت', 'الله', 'يخليك', 'بليز', 'حبيبي', 'شوي', 'الي', 'اللي', 'هيه', 'اوكي', 'يعني', 'لي', 'له'];
 
 // the word for each kind of pet (it also works as its name)
-export const KIND_NAME_AR = { dragon: 'تنين', wyvern: 'وايفرن', drake: 'تنين', horse: 'حصان', donkey: 'حمار', camel: 'جمل', hatchling: 'فرخ' };
+export const KIND_NAME_AR = { dragon: 'تنين', wyvern: 'وايفرن', drake: 'تنين', galemane: 'حصان', packling: 'حمار', dunestrider: 'جمل', hatchling: 'فرخ' };
 export const KIND_AR = ['تنين', 'دراغون', 'دراجون', 'وايفرن', 'حصان', 'خيل', 'فرس', 'حمار', 'جمل', 'يمل', 'بعير', 'ناقه', 'ذلول', 'فرخ', 'حيواني'];
 
 // the help shown in the Voice commands panel when Arabic is chosen
@@ -56,13 +56,15 @@ export const HELP_AR = [
   ['لحقني، يالله، معاي', 'يمشي وياك مرة ثانية'],
 ];
 
-// what to attack, said in Arabic, as the English words the game's creatures are named with
+// what to attack, said in Arabic, as the English words the game's creatures are named with. The
+// creatures of the wilds have names of their own; the old English words for what they once were
+// (wolf, bear, deer...) are still heard for them, as are the Arabic words.
 export const FOES_AR = {
-  wolf: 'ذيب ذئب ذياب', bear: 'دب دبه', goblin: 'غوبلن جوبلن قوبلن عفريت', slime: 'سلايم هلام', dragon: 'تنين دراغون', wyvern: 'وايفرن', drake: 'دريك',
-  lizard: 'سحليه ضب', serpent: 'ثعبان حيه افعى', gazelle: 'غزال ظبي', ibex: 'وعل', lynx: 'وشق', fox: 'ثعلب حصني', 'rabbit hare': 'ارنب',
-  ogre: 'غول اوغر', turkey: 'حبش', duck: 'بط بطه', goose: 'وز وزه', partridge: 'حجل قطا', deer: 'ايل', reindeer: 'رنه', stag: 'ايل', elk: 'الكه',
-  cow: 'بقر بقره', bison: 'ثور بيسون', sheep: 'غنم خروف', goat: 'ماعز عنز تيس', chicken: 'دياي دجاج دجاجه', jackal: 'ابن اوى', horse: 'حصان خيل',
-  donkey: 'حمار', camel: 'جمل بعير ناقه', king: 'ملك', guard: 'حارس', gladiator: 'مصارع', chieftain: 'زعيم', boss: 'زعيم بوس', wisp: 'شبح', player: 'لاعب لاعبين',
+  ashfang: 'ذيب ذئب ذياب wolf wolves', stonehide: 'دب دبه bear', crag: 'وشق lynx', goblin: 'غوبلن جوبلن قوبلن عفريت', slime: 'سلايم هلام', dragon: 'تنين دراغون', wyvern: 'وايفرن', drake: 'دريك',
+  lizard: 'سحليه ضب', serpent: 'ثعبان حيه افعى', sunflicker: 'غزال ظبي gazelle', cragram: 'وعل ibex', emberbrush: 'ثعلب حصني fox', glimmerhop: 'ارنب rabbit', duneskip: 'hare',
+  ogre: 'غول اوغر', fanplume: 'حبش turkey', reedglider: 'بط بطه duck', fogwing: 'وز وزه goose', dustbobbin: 'حجل قطا partridge', bramblehorn: 'ايل deer', frostcrown: 'رنه reindeer', moonveil: 'stag', mossmantle: 'الكه elk',
+  bloomhorn: 'بقر بقره cow', boulderback: 'ثور بيسون bison', coilfleece: 'غنم خروف sheep', springhorn: 'ماعز عنز تيس goat', sparkplume: 'دياي دجاج دجاجه chicken', sandshade: 'ابن اوى jackal', galemane: 'حصان خيل horse',
+  packling: 'حمار donkey', dunestrider: 'جمل بعير ناقه camel', razorfin: 'shark', glimmerfin: 'dolphin', isleback: 'turtle', lanternbell: 'jellyfish', king: 'ملك', guard: 'حارس', gladiator: 'مصارع', chieftain: 'زعيم', boss: 'زعيم بوس', wisp: 'شبح', player: 'لاعب لاعبين',
 };
 
 // ---------- skill and spell names in Arabic ----------

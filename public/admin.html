@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Admin Board · Ascendant Realms</title>
   <meta name="robots" content="noindex">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Cinzel:wght@500;700&family=Oswald:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/fonts.css">
   <style>
     :root {
       --gold-1: #ffe9a8; --gold-2: #f5c84c; --gold-3: #c8921a; --gold-4: #6b4c12;
@@ -105,7 +103,16 @@
     .art .give input { flex: 1; }
     /* skill and spell picker: filter by kind, rank, class, element, reach and name */
     .picker { margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: #100c07; }
-    .picker .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-bottom: 8px; }
+    /* every search box and filter on the board: one look (the game's Bag, Shop and Skills book match) */
+    input[type="search"] { padding-left: 36px; border-radius: 999px;
+      background: #0e0b07 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%23a89a78' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='7.500' cy='7.500' r='5.500'/%3E%3Cpath d='M11.500 11.500 16 16'/%3E%3C/svg%3E") no-repeat 12px 50%; }
+    input[type="search"]:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 200, 76, 0.18); }
+    .picker .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin-bottom: 8px; }
+    .picker > input[type="search"] { display: block; width: 100%; margin-bottom: 8px; padding-top: 10px; padding-bottom: 10px; font-size: 1.05rem; }
+    .picker .filters select, .picker .filters input[type="number"] { min-height: 34px; border-radius: 8px; }
+    .picker .filters select { appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
+      background: #0e0b07 no-repeat right 9px center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23f5c84c' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E"); }
+    .picker .filters input[type="number"] { width: 90px; }
     /* Kings & dragons tab (js/admin-kings.js) */
     .kd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
@@ -135,11 +142,13 @@
     .picker .chips button.on { background: var(--gold-2); color: #1a1206; border-color: var(--gold-2); }
     /* the item finder's search bar: big, on its own line above the filters */
     .bigsearch { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
-    .bigsearch input { flex: 1 1 auto; font-size: 1.15rem; padding: 12px 14px 12px 44px; border: 2px solid var(--gold-3); border-radius: 8px;
+    .bigsearch input { flex: 1 1 auto; font-size: 1.15rem; padding: 12px 14px 12px 44px; border: 1px solid var(--gold-3); border-radius: 999px;
       background: #0e0b07 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%23f5c84c' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='9.5' cy='9.5' r='6.5'/%3E%3Cpath d='M14.5 14.5 20 20'/%3E%3C/svg%3E") no-repeat 13px 50%; }
-    .bigsearch input:focus { outline: 2px solid var(--gold-2); outline-offset: 1px; }
-    .bigsearch button { flex: none; padding: 0 16px; }
+    .bigsearch input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 200, 76, 0.18); }
+    .bigsearch button { flex: none; padding: 0 18px; border-radius: 999px; }
+    .picker .filters:has(> label) { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
     .picker .filters label { display: grid; gap: 3px; font-size: 0.78rem; color: var(--quiet); }
+    .picker .filters label input[type="number"] { width: 100%; }
     .pick-list { display: grid; gap: 5px; max-height: 420px; overflow-y: auto; }
     .pick { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: #0b0906; }
     .pick .ic { font-size: 1.3rem; text-align: center; }
@@ -621,13 +630,13 @@ function pickerHtml(kind, owned = []) {
   const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
   const shapes = spells ? catalogue.spellShapes || {} : catalogue.shapes || {};
   return `<div class="picker" data-picker="${kind}" data-owned="${esc(owned.join(','))}">
+    <input type="search" data-pick="q" placeholder="Search by name" value="${esc(f.q)}" aria-label="Search by name">
     <div class="chips">${[{ id: 'all', name: 'All', icon: '' }, ...catalogue.categories.filter((k) => (spells ? catalogue.spells : catalogue.skills).some((x) => x.category === k.id))].map((k) => `<button type="button" data-pick-cat="${k.id}" class="${f.cat === k.id ? 'on' : ''}">${esc(k.icon || '')} ${esc(k.name)}</button>`).join('')}</div>
     <div class="filters">
       <select data-pick="rank" aria-label="Rank">${opt('all', 'Every rank', f.rank)}${(catalogue.ranks || []).map((r) => opt(r.id, r.name, f.rank)).join('')}</select>
       ${spells ? '' : `<select data-pick="cls" aria-label="Class">${opt('all', 'Every class', f.cls)}${opt('any', 'General (any class)', f.cls)}${catalogue.classes.map((k) => opt(k.id, k.name, f.cls)).join('')}</select>`}
       <select data-pick="el" aria-label="Element">${opt('all', 'Every element', f.el)}${spells ? '' : opt('none', 'No element (weapon)', f.el)}${ELEMENTS.map((e) => opt(e, e, f.el)).join('')}</select>
       <select data-pick="shape" aria-label="Reach">${opt('all', 'Any reach', f.shape)}${Object.entries(shapes).filter(([k], i, a) => a.findIndex(([, v]) => v === shapes[k]) === i).map(([k, v]) => opt(k, v[0].toUpperCase() + v.slice(1), f.shape)).join('')}</select>
-      <input type="search" data-pick="q" placeholder="Search by name" value="${esc(f.q)}" aria-label="Search by name">
     </div>
     <div class="pick-list">${pickListHtml(kind, owned)}</div>
     ${kind === 'skill' || kind === 'spell' ? saveBarHtml(kind) : ''}
@@ -799,14 +808,14 @@ function uniqueFilters(key, withRank) {
   const f = uFilter(key);
   const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
   const els = [...new Set(catalogue.uniqueList.map((u) => u[2]).filter(Boolean))].sort();
-  return `<div class="chips">${[{ id: 'all', name: 'All', icon: '' }, ...catalogue.categories].map((k) => `<button type="button" data-u-cat="${k.id}" class="${f.cat === k.id ? 'on' : ''}">${esc(k.icon || '')} ${esc(k.name)}</button>`).join('')}</div>
+  return `<input type="search" data-u="q" placeholder="${withRank ? 'Search skill or holder' : 'Search by name'}" value="${esc(f.q)}" aria-label="Search">
+    <div class="chips">${[{ id: 'all', name: 'All', icon: '' }, ...catalogue.categories].map((k) => `<button type="button" data-u-cat="${k.id}" class="${f.cat === k.id ? 'on' : ''}">${esc(k.icon || '')} ${esc(k.name)}</button>`).join('')}</div>
     <div class="filters">
       ${withRank ? `<select data-u="rank" aria-label="Rank">${opt('all', 'Every rank', f.rank)}${catalogue.uniqueRanks.slice().reverse().map((r) => opt(r, `${r}-Rank`, f.rank)).join('')}</select>`
         : `<select data-u="rank" aria-label="Rank held at">${opt('all', 'Any rank (held or free)', f.rank)}${opt('free', 'Free: nobody holds it', f.rank)}${opt('held', 'Held by someone', f.rank)}${catalogue.uniqueRanks.slice().reverse().map((r) => opt(r, `Held at ${r}-Rank`, f.rank)).join('')}</select>`}
       <select data-u="kind" aria-label="Power">${opt('all', 'Every power', f.kind)}${Object.entries(catalogue.uniqueKinds || {}).map(([k, v]) => opt(k, v, f.kind)).join('')}</select>
       <select data-u="el" aria-label="Element">${opt('all', 'Every element', f.el)}${els.map((e) => opt(e, e, f.el)).join('')}</select>
       <select data-u="fit" aria-label="Suits">${opt('all', 'Suits any class', f.fit)}${catalogue.classes.map((k) => opt(k.id, `Suits a ${k.name}`, f.fit)).join('')}</select>
-      <input type="search" data-u="q" placeholder="${withRank ? 'Search skill or holder' : 'Search by name'}" value="${esc(f.q)}" aria-label="Search">
     </div>`;
 }
 const uMatch = (f, { kind, el, fit, name, rank, who = '' }) => (f.cat === 'all' || uCat(kind) === f.cat) && (f.kind === 'all' || kind === f.kind)

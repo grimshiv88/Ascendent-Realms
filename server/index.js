@@ -28,8 +28,27 @@ const servers = require('./servers');
 const link = require('./live/link');
 
 const app = express();
-// (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '256kb' })); // (a long-played character's save is big)
+app.disable('x-powered-by');
+// On Vercel the player's own address comes in x-forwarded-for (Vercel writes it, so it can't be faked);
+// on the game's own server TRUST_PROXY=1 says the same of Caddy in front (see webServer below).
+// The limits on guessing passwords count by that address (server/limits.js).
+if (process.env.VERCEL) app.set('trust proxy', true);
+// Safety headers on every answer: no guessing file types, no showing the game inside another site's
+// frame (so no one can trick a player into clicking in a hidden copy), and no full address sent to
+// other sites. The microphone (voice chat) and location (prayer times) are only for the game's own pages.
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Content-Security-Policy': "frame-ancestors 'self'",
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'microphone=(self), geolocation=(self), camera=(), payment=()',
+  });
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  next();
+});
+// (a long-played character's save is big: it can carry up to 80 planted beds)
+app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -71,12 +90,12 @@ for (const what of ['claim', 'release', 'where']) {
 }
 
 app.post('/api/signup', async (req, res) => {
-  const result = await auth.signUp(req.body || {});
+  const result = await auth.signUp(req.body || {}, req.ip);
   res.status(result.error ? 400 : 201).json(result);
 });
 
 app.post('/api/signin', async (req, res) => {
-  const result = await auth.signIn(req.body || {});
+  const result = await auth.signIn(req.body || {}, req.ip);
   res.status(result.error ? 401 : 200).json(result);
 });
 
@@ -87,8 +106,9 @@ const answer = (fn, bad = 400) => async (req, res) => {
 };
 app.post('/api/signin/code', answer(auth.signInCode, 401));
 app.post('/api/signin/by-email', answer(auth.signInByEmail));
-app.post('/api/password/forgot', answer(auth.forgotPassword));
-app.post('/api/password/reset', answer(auth.resetPassword));
+// (these two are limited per address, so they are given it)
+app.post('/api/password/forgot', (req, res) => answer((body) => auth.forgotPassword(body, req.ip))(req, res));
+app.post('/api/password/reset', (req, res) => answer((body) => auth.resetPassword(body, req.ip))(req, res));
 app.post('/api/email/verify', async (req, res) => {
   const result = await auth.verifyEmail(req.body || {}, await auth.accountRow(bearer(req)));
   res.status(result.error ? 400 : 200).json(result);
@@ -138,6 +158,14 @@ app.post('/api/2fa/email', requireSession, answer((body, acc) => auth.twofaEmail
 app.post('/api/2fa/app/start', requireSession, answer((body, acc) => auth.twofaAppStart(acc, body)));
 app.post('/api/2fa/app/confirm', requireSession, answer((body, acc) => auth.twofaAppConfirm(acc, body)));
 app.post('/api/2fa/off', requireSession, answer((body, acc) => auth.twofaOff(acc, body)));
+app.post('/api/account/delete', requireSession, answer((body, acc) => auth.deleteAccount(acc, body)));
+// "Unsubscribe" in the Colosseum's emails (server/arena.js): a page with one button, then done
+for (const m of ['get', 'post']) {
+  app[m]('/api/unsubscribe', express.urlencoded({ extended: false }), async (req, res) => {
+    const r = await arena.unsubscribe(req.query.t, m === 'post');
+    res.status(r.status).type('html').send(r.html);
+  });
+}
 
 app.post('/api/character', requireAccount, async (req, res) => {
   const result = await characters.create(req.account.id, req.account.username, req.body || {});
@@ -480,7 +508,7 @@ app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action 
 const orders = require('./orders');
 app.get('/api/site/orders', requireAccount, answer((body, acc) => orders.list(acc)));
 app.post('/api/site/orders', requireAccount, answer((body, acc) => orders.act(acc, body)));
-app.post('/api/support/appeal', answer((body) => support.appeal(body)));
+app.post('/api/support/appeal', (req, res) => answer((body) => support.appeal(body, Date.now(), req.ip))(req, res));
 
 app.post('/api/signout', async (req, res) => {
   await auth.signOut(bearer(req));

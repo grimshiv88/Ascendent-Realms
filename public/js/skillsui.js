@@ -71,13 +71,19 @@ const filt = { cat: 'all', rank: 'all', el: 'all', q: '' };
 const rowTags = (cat, rank, el, name) => `data-fcat="${esc(cat)}" data-frank="${esc(rank)}" data-fel="${esc(el || '')}" data-fname="${esc(name.toLowerCase())}"`;
 function filterHtml(elements) {
   const chip = (id, label) => `<button type="button" class="sk-chip${filt.cat === id ? ' on' : ''}" data-skf-cat="${id}">${label}</button>`;
+  const busy = filt.q || filt.cat !== 'all' || filt.rank !== 'all' || filt.el !== 'all';
+  const pickOn = (on) => `if-pick${on ? ' on' : ''}`;
   return `<div class="sk-filter" role="search">
+    <div class="if-search">
+      <input type="search" data-skf-q placeholder="Search skills by name" value="${esc(filt.q)}" aria-label="Search by name" autocomplete="off" spellcheck="false">
+      <button type="button" data-skf-clear${busy ? '' : ' disabled'}>Clear all</button>
+    </div>
     <div class="sk-chips">${chip('all', 'All')}${SKILL_CATEGORIES.map((k) => chip(k.id, `${k.icon} ${esc(k.name)}`)).join('')}</div>
     <div class="sk-filter-row">
-      <select data-skf-rank aria-label="Rank"><option value="all">Every rank</option>${SKILL_RANKS.map((r) => `<option value="${r.id}"${filt.rank === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-      ${elements.length ? `<select data-skf-el aria-label="Element"><option value="all">Every element</option>${elements.map((e) => `<option${filt.el === e ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>` : ''}
-      <input type="search" data-skf-q placeholder="Search by name" value="${esc(filt.q)}" aria-label="Search by name">
+      <label class="${pickOn(filt.rank !== 'all')}"><span>Rank</span><select data-skf-rank><option value="all">Any</option>${SKILL_RANKS.map((r) => `<option value="${r.id}"${filt.rank === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+      ${elements.length ? `<label class="${pickOn(filt.el !== 'all')}"><span>Element</span><select data-skf-el><option value="all">Any</option>${elements.map((e) => `<option${filt.el === e ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label>` : ''}
     </div>
+    <p class="if-count" data-skf-count aria-live="polite"></p>
     <p class="bag-hint sk-filter-none" hidden>Nothing matches. Try another kind or rank.</p>
   </div>`;
 }
@@ -99,11 +105,30 @@ function applyFilter(el) {
   const none = el.querySelector('.sk-filter-none');
   if (none) none.hidden = !rows || shown > 0;
   for (const b of el.querySelectorAll('[data-skf-cat]')) b.classList.toggle('on', b.dataset.skfCat === filt.cat);
+  // "4 of 30 match" while something is picked; filters in use are lit; Clear all wakes up
+  const count = el.querySelector('[data-skf-count]');
+  if (count) count.textContent = shown < rows ? `${shown} of ${rows} match` : `${rows} stored`;
+  el.querySelector('[data-skf-rank]')?.parentElement.classList.toggle('on', filt.rank !== 'all');
+  el.querySelector('[data-skf-el]')?.parentElement.classList.toggle('on', filt.el !== 'all');
+  const clear = el.querySelector('[data-skf-clear]');
+  if (clear) clear.disabled = !(filt.q || filt.cat !== 'all' || filt.rank !== 'all' || filt.el !== 'all');
 }
 function wireFilter(el) {
   const box = el.querySelector('.sk-filter');
   if (!box) return;
-  box.addEventListener('click', (e) => { const b = e.target.closest('[data-skf-cat]'); if (b) { e.stopPropagation(); filt.cat = b.dataset.skfCat; applyFilter(el); } });
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('[data-skf-clear]')) {
+      e.stopPropagation();
+      Object.assign(filt, { cat: 'all', rank: 'all', el: 'all', q: '' });
+      for (const s of box.querySelectorAll('select')) s.value = 'all';
+      box.querySelector('[data-skf-q]').value = '';
+      applyFilter(el);
+      box.querySelector('[data-skf-q]').focus();
+      return;
+    }
+    const b = e.target.closest('[data-skf-cat]');
+    if (b) { e.stopPropagation(); filt.cat = b.dataset.skfCat; applyFilter(el); }
+  });
   box.addEventListener('change', (e) => {
     if (e.target.matches('[data-skf-rank]')) filt.rank = e.target.value;
     if (e.target.matches('[data-skf-el]')) filt.el = e.target.value;
