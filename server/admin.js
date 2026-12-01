@@ -292,6 +292,7 @@ async function skillsBoard() {
 
 // The changes the board can make to a character (alive, or a past life). Pushes what changed onto
 // `said`; returns { error } when something is wrong.
+const GROWN_LEVEL = 10; // (an admin raising a child to this level ends their childhood)
 function changeCharacter(c, body, said) {
   if (body.name != null) { const v = short(body.name, 24); if (!v) return { error: 'Type a name.' }; said.push(`name ${c.name} → ${v}`); c.name = v; }
   if (body.level != null) {
@@ -304,6 +305,8 @@ function changeCharacter(c, body, said) {
     c.unspentPoints = (c.unspentPoints || 0) + pts;
     c.level = v; c.exp = 0;
     refill(c);
+    // (Mohammed: a child raised to level 10 or more is grown: made 7, so the Ceremony comes next)
+    if (v >= GROWN_LEVEL && B.isChild(c)) { endChildhood(c); said.push('childhood skipped (Ceremony next)'); }
   }
   if (body.coins != null) { const v = int(body.coins, 0, 1e12); if (v === null) return { error: 'Coins must be a whole number, 0 or more.' }; said.push(`coins ${c.coins} → ${v}`); c.coins = v; }
   // the death wait for this one player: switched off (they rise at once after any death) or back on
@@ -694,10 +697,11 @@ async function resetKing({ race }, me) {
 }
 
 // Skip a child's years (4 to 7): they are made 7 at once, so the Ceremony comes as soon as they play
+function endChildhood(c) { c.child.bornPlay = (c.playMs || 0) - (B.CEREMONY_AGE - B.BORN_AGE) * B.YEAR_MS - 1000; }
 async function skipChildhood(body, me) {
   const r = await editCharacter(body.id, (c) => {
     if (!B.isChild(c)) return { error: 'This character is grown up already.' };
-    c.child.bornPlay = (c.playMs || 0) - (B.CEREMONY_AGE - B.BORN_AGE) * B.YEAR_MS - 1000;
+    endChildhood(c);
     return { said: 'childhood skipped (Ceremony next)' };
   });
   if (r.error) return r;

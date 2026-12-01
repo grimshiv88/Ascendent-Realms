@@ -58,6 +58,9 @@ test('the board shows HP now / full as the game saved it, and a level raise heal
   const saved = JSON.parse((await db.get('SELECT data FROM characters WHERE account_id = ?', id)).data);
   assert.equal(saved.hp, null, 'the game fills a null HP to its full on loading');
   assert.equal(saved.maxHp, undefined, 'the old full number is not kept');
+  // a new player is a child; level 10+ from the board ends that (made 7: the Ceremony comes next)
+  const { ageOf, CEREMONY_AGE } = await import('../public/js/data/birth.mjs');
+  assert.ok(ageOf(saved) >= CEREMONY_AGE, `still a child of ${ageOf(saved)}`);
 });
 
 test('a big HP number can still be saved (extra HP up to a billion)', { skip }, async () => {
