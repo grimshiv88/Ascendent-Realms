@@ -8,7 +8,7 @@ import { sharedNotices } from '../notices.js';
 import { createEvacTimer } from '../evactimer.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand, solidAt } from './land.js';
-import { pickQuality, createSmoothness, isMobile } from './quality.js';
+import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower, QUALITY } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
@@ -79,7 +79,7 @@ import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } fr
 import { BREATH_FX } from '../data/ailments.mjs';
 import { createAilments } from './ailmentfx.js';
 import { fightingGround } from '../data/pvp.mjs';
-import { coreOf, CORE_SHARD } from '../data/cores.mjs';
+import { gemOf, GEM_SHARD } from '../data/gems.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
 import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
@@ -144,7 +144,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   allCastles(); // levels the ground under the Monster Kings' castles before any land is built
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
-  setLeanDetail(isMobile()); // phones skip the cities' smallest parts (see merge.js)
+  setLeanDetail(isLean()); // phones, tablets and small consoles skip the cities' smallest parts (see merge.js)
   // (smoothing the edges is chosen once, as the page starts: it can't change later)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
@@ -221,6 +221,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (!depth && !inside) scene.fog.density = q.fog;
     land.setQuality(q);
+  }
+  // On Automatic, when the game stays slow even at its softest, the setting itself comes down one
+  // step (Finest detail, Far view, Balanced, Battery saver), and this device starts there next time
+  function stepDown() {
+    const down = lowerTier(quality.key);
+    if (!down) return;
+    learnLower(down);
+    applyQuality({ key: down, auto: true, ...QUALITY[down] });
+    smooth.restart();
+    renderer.setPixelRatio(sharpness());
+    onEvent?.('graphicsLowered', QUALITY[down].name);
   }
   const colliders = land.colliders;
 
@@ -1314,7 +1325,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the great beasts (see beasts.js): a dragon sees you, the Spirit King rises, one is slain
     onBeast(m, what) {
       const name = m.kind.name;
-      if (what === 'grudge') say(`The ${name} knows you: you stole its core pod! It will never forget, and it comes for you!`, 'hurt');
+      if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
       else if (what === 'rise') say('The still water of the lake begins to glow…', 'note');
       else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
@@ -1562,7 +1573,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       landAt: (x, z, full) => (full ? sample(x, z, {}) : groundAt(x, z, 1e4)),
       fireNear: (x, z, r) => husbandry.fireNear(x, z, r),
       angerParent: (lairId) => creatures.angerLair(lairId),
-      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: core pods need the open air' : riding?.flying ? 'Land first' : null),
+      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: eggs need the open air' : riding?.flying ? 'Land first' : null),
       onGrown: (item, x, z, h) => riding?.adopt(item, x, z, h),
     });
   }
@@ -2731,7 +2742,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dig) return [dig, () => crops.interact(), 'use_farm'];
     if (ok('use_body')) {
       const soul = soulNear();
-      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s core`, () => bindSoul(soul), 'use_body'];
+      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s gem`, () => bindSoul(soul), 'use_body'];
       const body = corpseNear(pos.x, pos.z, 2.4);
       if (body) return [`Strip the ${body.kind.name.toLowerCase()} wreck`, () => harvestBody(body), 'use_body'];
     }
@@ -2862,7 +2873,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
       finishHit(m, creatures.hit(m, dmg, 'slash'));
     },
-    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Core Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
+    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
   const isBinder = () => game?.character.cls === 'soulbinder';
@@ -2890,16 +2901,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function bindSoul(m) {
     const c = game.character, h = hostOf(), cap = hostCap(c.level), name = (m.title || m.kind.name).replace(/^Wild /, '');
-    if (h.souls.length >= cap) { say(`Your host is full (${cap} cores). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
+    if (h.souls.length >= cap) { say(`Your host is full (${cap} gems). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
     const cost = bindCost(m.level);
-    if (c.sp < cost) { say(`Binding this core takes ${cost} SP`, 'note'); return; }
+    if (c.sp < cost) { say(`Binding this gem takes ${cost} SP`, 'note'); return; }
     c.sp -= cost;
     game.touch('sp');
     m.bindTried = true;
     const at = new THREE.Vector3(m.x, m.y + 1.2, m.z);
     if (Math.random() >= bindChance(c.level, m.level, c.stats.int)) {
-      floatText('The core slips away', at, 'note');
-      say(`The ${name}'s core slips through your fingers. Stronger cores are harder to hold`, 'note');
+      floatText('The gem slips away', at, 'note');
+      say(`The ${name}'s gem slips through your fingers. Stronger gems are harder to hold`, 'note');
       return;
     }
     const soul = newSoul(m, h.next++);
@@ -2907,8 +2918,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures.removeWhere((q) => q === m);
     host.sync(h, c.level);
     floatText('Bound!', at, 'crit');
-    say(host.shown(soul.id) ? `The ${name}'s core is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
-      : `The ${name}'s core is bound to you and waits in your Core Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
+    say(host.shown(soul.id) ? `The ${name}'s gem is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
+      : `The ${name}'s gem is bound to you and waits in your Gem Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
     game.touch('bag');
     onEvent?.('host-bound', { kind: soul.kind, level: soul.level });
   }
@@ -2937,7 +2948,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const q of h.souls) if (id === 'all' || q.id === Number(id)) q.out = out;
     host.sync(h, game.character.level);
     game.touch('bag');
-    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Core Lantern' : '';
+    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Gem Lantern' : '';
   }
   function hostRelease(id) {
     if (!isBinder()) return '';
@@ -2947,7 +2958,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     host.remove(q.id);
     host.sync(h, game.character.level);
     game.touch('bag');
-    return `The ${q.title.toLowerCase()}'s core is set free, and its light goes out in peace`;
+    return `The ${q.title.toLowerCase()}'s gem is set free, and its light goes out in peace`;
   }
 
   // ---------- attacking ----------
@@ -3024,8 +3035,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     huntOn = null; huntMeal = m;
     const fill = Math.round(Math.max(15, Math.min(60, 15 + (m.height || 1) * 20)));
     riding.eat(fill);
-    floatText('Taking its core…', petTop(c), 'note');
-    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and takes in its core`, 'note');
+    floatText('Taking its gem…', petTop(c), 'note');
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and takes in its gem`, 'note');
   }
   // What it hunts now (a foe for dragonFight), 'busy' while it eats or goes back to its spot, or null
   function huntStep(dt, c) {
@@ -3163,7 +3174,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       const n = creatures.revive(m), name = (n.title || n.kind.name).toLowerCase();
       floatText('Revived!', new THREE.Vector3(n.x, n.y + n.height + 0.6, n.z), 'crit');
-      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s core lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
+      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s gem lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
         : n.kind.animal ? `The Phoenix Feather burns away, and the ${name} gets to its feet. It trusts you now`
           : `The Phoenix Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
       return 'creature';
@@ -3585,7 +3596,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
-    else if (m.t === 'kill') { say(`You beat ${m.name}! A Core Shard is yours`, 'exp'); game.addItem(CORE_SHARD, 1); }
+    else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
     else if (m.t === 'war' && m.text) say(m.text, 'exp');
   }
@@ -3689,10 +3700,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       onEvent?.('kill', reward);
     }
   }
-  // every beaten Construct leaves you its Core Crystal (data/cores.mjs); one you raised again has none left
+  // every beaten creature leaves you its Heart Gem (data/gems.mjs); one you raised again has none left
   function takeCore(m) {
     if (m.revived) return;
-    const id = coreOf(m.level, !!(m.boss || m.chief || m.wb || m.kind.royal));
+    const id = gemOf(m.kind, m.kindId, m.level, !!(m.boss || m.chief || m.wb || m.kind.royal || m.kind.beast?.boss));
     game.addItem(id, 1);
     floatText(ITEMS[id].name, new THREE.Vector3(m.x, m.y + m.height + 0.25, m.z), 'note');
   }
@@ -4728,7 +4739,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lastFrame = now;
     if (quality.auto) {
       const want = quality.fps || 60;
-      if (smooth.frame(now, want * 0.9) !== null) renderer.setPixelRatio(sharpness());
+      // (on a computer the sharpness can't go under one dot per pixel: there only the setting can come down)
+      const r = smooth.frame(now, want * 0.9, phone || sharpness() > Math.min(window.devicePixelRatio, quality.pixelRatio, 1) + 0.01);
+      if (r === 'lower') stepDown();
+      else if (r !== null) renderer.setPixelRatio(sharpness());
     }
     // (a slow frame still moves you the full distance; just after a heavy blow, time nearly stops)
     const dt = fight.slow(Math.min(clock.getDelta(), 0.1));
@@ -4741,9 +4755,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
     // a gamepad: its buttons are pressed as keys, its left stick moves you, its right stick turns the camera
     const sticks = pad && !veiled ? pad.poll(dt) : NO_STICKS;
-    if (sticks.rx || sticks.ry) {
-      yaw -= sticks.rx * dt * 2.8 * feel.pad;
-      pitch = THREE.MathUtils.clamp(pitch + sticks.ry * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
+    // ...and the camera keys (Controls → Camera: the arrows on a laptop's touchpad set) turn it the same way
+    const turnX = sticks.rx + (held('cam_right') ? 1 : 0) - (held('cam_left') ? 1 : 0);
+    const turnY = sticks.ry + (held('cam_down') ? 1 : 0) - (held('cam_up') ? 1 : 0);
+    if (turnX || turnY) {
+      yaw -= turnX * dt * 2.8 * feel.pad;
+      pitch = THREE.MathUtils.clamp(pitch + turnY * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
       lookEnded = t;
     }
 
@@ -5232,12 +5249,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
         }
-        // Energy: your core runs down as you play (faster running, slower asleep). Low, your frame repairs slowly;
+        // Energy: your Heart Gem runs down as you play (faster running, slower asleep). Low, your frame repairs slowly;
         // drained, it doesn't repair and you slowly lose health (never below a tenth)
         const was = c.hunger ?? 100;
         if (!prayerSafe) game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1) * (outside ? hungerIn(weather) : 1));
         if (was >= HUNGRY && c.hunger < HUNGRY) { say('Your Energy is low. Use a cell or a can soon', 'hurt'); onEvent?.('hungry'); }
-        if (was > 0 && c.hunger <= 0) say('Your core is drained! Charge up, or you will grow weak', 'hurt');
+        if (was > 0 && c.hunger <= 0) say('Your Heart Gem is drained! Charge up, or you will grow weak', 'hurt');
         if (c.hunger <= 0 && !prayerSafe) {
           starveAcc += step;
           const max = game.stats().hp;

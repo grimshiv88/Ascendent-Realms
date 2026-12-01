@@ -15,7 +15,7 @@ export const TERMS = [
   ]],
   ['2. Age rules', [
     '• You must be 12 or older to play. Accounts of players under 12 are blocked.',
-    '• Every being in the game is a Construct (a machine with skin, run by a Core Crystal), not a living creature. Players under 14 see no torn skin, spilt oil or cut-off limbs. Fallen creatures simply fall.',
+    '• Every being in the game is a Construct (a machine with skin, run by a Heart Gem), not a living creature. Players under 14 see no torn skin, spilt oil or cut-off limbs. Fallen creatures simply fall.',
     '• Voice chat is for players 16 and over.',
     '• Your birth date must be your real one. It cannot be changed by you later. An account made with a false birth date may be closed.',
   ]],

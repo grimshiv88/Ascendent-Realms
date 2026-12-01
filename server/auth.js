@@ -11,6 +11,8 @@ const { checkText } = require('../public/js/data/social.mjs');
 const { TERMS_VERSION } = require('../public/js/data/terms.mjs');
 const servers = require('./servers');
 const { whoOf } = require('../public/js/data/servers.mjs');
+const limits = require('./limits');
+const scrypt = require('node:util').promisify(crypto.scrypt);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -27,16 +29,17 @@ const TTL = { verify: 5 * MIN, reset: 15 * MIN, signin: 10 * MIN, totp: 15 * MIN
 const RESEND_AFTER = 45 * 1000; // a new code for the same thing at most this often
 const MAX_TRIES = 5;
 
-function hashPassword(password) {
+// (scrypt runs off the main thread: a sign-in never holds up the live world or other players)
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 64);
+  const hash = await scrypt(String(password), salt, 64);
   return `${salt.toString('hex')}:${hash.toString('hex')}`;
 }
 
-function checkPassword(password, stored) {
+async function checkPassword(password, stored) {
   const [saltHex, hashHex] = String(stored || '').split(':');
-  if (!saltHex || !hashHex) return false;
-  const hash = crypto.scryptSync(String(password || ''), Buffer.from(saltHex, 'hex'), 64);
+  if (!saltHex || !hashHex || hashHex.length !== 128) return false;
+  const hash = await scrypt(String(password || '').slice(0, 1024), Buffer.from(saltHex, 'hex'), 64);
   return crypto.timingSafeEqual(hash, Buffer.from(hashHex, 'hex'));
 }
 
@@ -48,9 +51,15 @@ function banned(row) {
   return `This account is banned ${when}. Reason: ${row.ban_reason || 'not given'}.`;
 }
 
+// Sessions: the player keeps the token, the database only its SHA-256 (see schema.js). A session
+// unused for SESSION_IDLE_MS ends; its last use is written at most every SESSION_TOUCH_MS.
+const SESSION_IDLE_MS = 60 * 24 * 60 * MIN;
+const SESSION_TOUCH_MS = 12 * 60 * MIN;
+const tokenKey = (token) => `h${crypto.createHash('sha256').update(String(token)).digest('hex')}`;
+
 async function newSession(accountId) {
   const token = crypto.randomBytes(32).toString('hex');
-  await db.run('INSERT INTO sessions (token, account_id) VALUES (?, ?)', token, accountId);
+  await db.run('INSERT INTO sessions (token, account_id, seen_at) VALUES (?, ?, ?)', tokenKey(token), accountId, Date.now());
   return token;
 }
 
@@ -128,7 +137,7 @@ async function useCode(row, code, check = null) {
 const ticketRow = (ticket, kind) => db.get('SELECT * FROM auth_codes WHERE ticket = ? AND kind = ?', String(ticket || ''), kind);
 
 // ---------- sign up and sign in ----------
-async function signUp({ email, password, username, country, birthdate, terms, server, continent, gender }) {
+async function signUp({ email, password, username, country, birthdate, terms, server, continent, gender }, ip = null) {
   email = String(email || '').trim();
   username = String(username || '').trim();
   password = String(password || '');
@@ -142,6 +151,9 @@ async function signUp({ email, password, username, country, birthdate, terms, se
   if (born.error) return born;
   if (ageOf(born.date) < MIN_AGE) return { error: TOO_YOUNG, tooYoung: true };
   if (!terms || Number(terms) !== TERMS_VERSION) return { error: 'Please read and accept the Terms and the Privacy Policy to make an account.' };
+  // (only accounts that pass every check above count towards the limit from one address)
+  const flood = await limits.hit('signup-ip', ip, limits.RULES.signupIp);
+  if (flood.error) return flood;
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?)', email)) {
     return { error: 'An account with this email already exists. Try signing in.' };
   }
@@ -157,7 +169,7 @@ async function signUp({ email, password, username, country, birthdate, terms, se
 
   let row;
   try {
-    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at, server_code, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now(), chosen.server.code, gender));
+    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at, server_code, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, await hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now(), chosen.server.code, gender));
   } catch (e) {
     await servers.release(email);
     // someone else took the name in the same moment
@@ -171,16 +183,25 @@ async function signUp({ email, password, username, country, birthdate, terms, se
 
 // `login` is a username or an email. With 2-step sign-in on, the answer is a ticket and the kind of
 // code wanted ({ twofa: 'email' | 'app', ticket, sentTo }) instead of a sign-in.
-async function signIn({ login, email, password }) {
-  login = String(login || email || '').trim();
+// Guessing is limited: so many tries from one address, and so many wrong ones for one account.
+async function signIn({ login, email, password }, ip = null) {
+  login = String(login || email || '').trim().slice(0, 254);
+  const flood = await limits.hit('signin-ip', ip, limits.RULES.signinIp);
+  if (flood.error) return flood;
   const row = login && await db.get('SELECT * FROM accounts WHERE lower(email) = lower(?) OR lower(username) = lower(?)', login, login);
-  if (!row || !checkPassword(password, row.password_hash)) {
+  if (row) {
+    const locked = await limits.peek('signin-fail', row.id, limits.RULES.signinFail);
+    if (locked.error) return locked;
+  }
+  if (!row || !(await checkPassword(password, row.password_hash))) {
+    if (row) await limits.hit('signin-fail', row.id, limits.RULES.signinFail);
     // an email that plays on another of the game's servers: they are shown the way there
     const other = !row && EMAIL_RE.test(login) ? await servers.elsewhere(login) : null;
     if (other) return { error: `Your account is on the server ${other.name} (${other.code}).`, goTo: other.url || null };
     return { error: 'That username or email and password don\'t match an account.' };
   }
   if (banned(row)) return { error: banned(row), banned: true };
+  await limits.clear('signin-fail', row.id);
   const way = row.twofa === 'app' && row.totp_secret ? 'app' : row.twofa === 'email' && mail.ready() && hasEmail(row.email) ? 'email' : null;
   if (way) return askSignInCode(row, way);
   return { token: await newSession(row.id), account: await publicAccount(row), isNew: false };
@@ -207,8 +228,11 @@ async function signInCode({ ticket, code }) {
   const t = await ticketRow(ticket, 'signin');
   if (!t) return { error: 'This sign-in has run out. Please sign in again.' };
   const row = await db.get('SELECT * FROM accounts WHERE id = ?', t.account_id);
+  const locked = await limits.peek('signin-fail', row.id, limits.RULES.signinFail);
+  if (locked.error) return locked;
   const r = await useCode(t, code, t.data === 'app' ? (c) => totp.check(row.totp_secret, c) : null);
-  if (r.error) return r;
+  if (r.error) { await limits.hit('signin-fail', row.id, limits.RULES.signinFail); return r; }
+  await limits.clear('signin-fail', row.id);
   if (banned(row)) return { error: banned(row), banned: true };
   return { token: await newSession(row.id), account: await publicAccount(row), isNew: false };
 }
@@ -224,8 +248,24 @@ async function signInByEmail({ ticket }) {
 }
 
 async function accountRow(token) {
-  if (!token) return null;
-  return (await db.get('SELECT a.* FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?', token)) || null;
+  if (!token || typeof token !== 'string' || token.length > 128) return null;
+  const key = tokenKey(token);
+  const row = await db.get('SELECT a.*, s.seen_at AS session_seen_at FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?', key);
+  if (!row) return null;
+  const seen = row.session_seen_at;
+  delete row.session_seen_at;
+  const now = Date.now();
+  // (a session from before seen_at was kept counts from now)
+  if (seen && now - seen > SESSION_IDLE_MS) {
+    await db.run('DELETE FROM sessions WHERE token = ?', key);
+    return null;
+  }
+  if (now - seen > SESSION_TOUCH_MS) {
+    await db.run('UPDATE sessions SET seen_at = ? WHERE token = ?', now, key);
+    // and now and then, every long-unused session is cleared away
+    if (Math.random() < 0.02) db.run('DELETE FROM sessions WHERE seen_at > 0 AND seen_at < ?', now - SESSION_IDLE_MS).catch(() => {});
+  }
+  return row;
 }
 
 async function accountFromToken(token) {
@@ -234,7 +274,7 @@ async function accountFromToken(token) {
 }
 
 async function signOut(token) {
-  await db.run('DELETE FROM sessions WHERE token = ?', token);
+  if (token) await db.run('DELETE FROM sessions WHERE token = ?', tokenKey(token));
 }
 
 // ---------- the email ----------
@@ -283,7 +323,7 @@ async function verifyEmail({ ticket, code }, row = null) {
 async function setEmail(row, { email, password }) {
   email = String(email || '').trim();
   if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) return { error: 'Please enter a valid email address.' };
-  if (hasEmail(row.email) && !checkPassword(password, row.password_hash)) return { error: 'Your password isn\'t right.' };
+  if (hasEmail(row.email) && !(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
   if (email.toLowerCase() === row.email.toLowerCase()) return { error: 'That is already your email.' };
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?) AND id != ?', email, row.id)) return { error: 'Another account already uses this email.' };
   const old = row.email, wasReal = hasEmail(old) && row.email_verified;
@@ -341,16 +381,33 @@ async function setTutorialDone(row) {
 }
 
 // ---------- the player's keys (Settings → Controls) ----------
-// only the shape is checked: action names and key names, at most 200 actions
+// only the shape is checked: action names and key names, at most 200 actions a set. Since devices
+// keep their own keys the save is { v: 3, book: { device: { set, sets: [keys or null, keys or null] } } }
+// for at most 12 devices; an older game still sends one set ({ action: [keys] }), kept as it is.
 function readKeys(text) { try { return text ? JSON.parse(text) : null; } catch { return null; } }
-async function setKeys(row, { keys }) {
-  if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return { error: 'Those keys could not be saved.' };
+function keySet(keys) {
   const out = {};
   for (const [id, v] of Object.entries(keys).slice(0, 200)) {
     if (!/^[a-z_0-9]{1,24}$/.test(id) || !Array.isArray(v)) continue; // (hot1, pick2 ...)
     // (main key, second key, gamepad button; a save from before gamepads has two and stays two)
     out[id] = v.slice(0, 3).map((k) => (typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k) ? k : null));
   }
+  return out;
+}
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+async function setKeys(row, { keys }) {
+  if (!isObj(keys)) return { error: 'Those keys could not be saved.' };
+  let out;
+  if (keys.v === 3) {
+    if (!isObj(keys.book)) return { error: 'Those keys could not be saved.' };
+    const book = {};
+    for (const [kind, page] of Object.entries(keys.book).slice(0, 12)) {
+      if (!/^[a-z]{2,16}$/.test(kind) || !isObj(page)) continue;
+      const sets = Array.isArray(page.sets) ? page.sets : [];
+      book[kind] = { set: page.set === 1 ? 1 : 0, sets: [0, 1].map((i) => (isObj(sets[i]) ? keySet(sets[i]) : null)) };
+    }
+    out = { v: 3, book };
+  } else out = keySet(keys);
   await db.run('UPDATE accounts SET keybinds = ? WHERE id = ?', JSON.stringify(out), row.id);
   return { ok: true };
 }
@@ -359,17 +416,19 @@ async function setKeys(row, { keys }) {
 // a signed-in player changes it: the old password is needed
 async function changePassword(row, { current, password }, keepToken) {
   password = String(password || '');
-  if (!checkPassword(current, row.password_hash)) return { error: 'Your current password isn\'t right.' };
+  if (!(await checkPassword(current, row.password_hash))) return { error: 'Your current password isn\'t right.' };
   if (password.length < 8) return { error: 'Your new password needs at least 8 characters.' };
-  await db.run('UPDATE accounts SET password_hash = ? WHERE id = ?', hashPassword(password), row.id);
-  await db.run('DELETE FROM sessions WHERE account_id = ? AND token != ?', row.id, keepToken); // other devices sign in again
+  await db.run('UPDATE accounts SET password_hash = ? WHERE id = ?', await hashPassword(password), row.id);
+  await db.run('DELETE FROM sessions WHERE account_id = ? AND token != ?', row.id, tokenKey(keepToken)); // other devices sign in again
   if (hasEmail(row.email)) await mail.passwordChanged(row.email, row.username);
   return { ok: true };
 }
 
 // "Forgot password?": a code by email. The answer is the same whether or not the account exists.
-async function forgotPassword({ login }) {
+async function forgotPassword({ login }, ip = null) {
   if (!mail.ready()) return { error: 'Password reset by email isn\'t switched on yet. Please ask the game\'s owner for help.' };
+  const flood = await limits.hit('code-ip', ip, limits.RULES.codeIp);
+  if (flood.error) return flood;
   login = String(login || '').trim();
   const row = login && await db.get('SELECT * FROM accounts WHERE lower(email) = lower(?) OR lower(username) = lower(?)', login, login);
   if (!row || !hasEmail(row.email)) return { ok: true, ticket: crypto.randomBytes(18).toString('hex') };
@@ -379,15 +438,17 @@ async function forgotPassword({ login }) {
   return { ok: true, ticket: c.ticket };
 }
 
-async function resetPassword({ ticket, code, password }) {
+async function resetPassword({ ticket, code, password }, ip = null) {
   password = String(password || '');
+  const flood = await limits.hit('code-ip', ip, limits.RULES.codeIp);
+  if (flood.error) return flood;
   if (password.length < 8) return { error: 'Your new password needs at least 8 characters.' };
   const t = await ticketRow(ticket, 'reset');
   if (!t) return { error: 'That code isn\'t right, or it has run out. Please ask for a new one.' };
   const r = await useCode(t, code);
   if (r.error) return r;
   // the code came by email, so the email is confirmed too
-  const { rows: [row] } = await db.run('UPDATE accounts SET password_hash = ?, email_verified = true WHERE id = ? RETURNING *', hashPassword(password), t.account_id);
+  const { rows: [row] } = await db.run('UPDATE accounts SET password_hash = ?, email_verified = true WHERE id = ? RETURNING *', await hashPassword(password), t.account_id);
   await db.run('DELETE FROM sessions WHERE account_id = ?', row.id); // every device signs in again
   await db.run('DELETE FROM auth_codes WHERE account_id = ?', row.id);
   await mail.passwordChanged(row.email, row.username);
@@ -396,7 +457,7 @@ async function resetPassword({ ticket, code, password }) {
 
 // ---------- 2-step sign-in ----------
 async function twofaEmail(row, { password }) {
-  if (!checkPassword(password, row.password_hash)) return { error: 'Your password isn\'t right.' };
+  if (!(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
   if (!mail.ready()) return { error: 'Emails aren\'t switched on in the game yet, so codes can\'t be sent.' };
   if (!hasEmail(row.email) || !row.email_verified) return { error: 'Please confirm your email first.' };
   const { rows: [acc] } = await db.run("UPDATE accounts SET twofa = 'email', totp_secret = NULL WHERE id = ? RETURNING *", row.id);
@@ -406,7 +467,7 @@ async function twofaEmail(row, { password }) {
 
 // set up an authenticator app: a new secret, shown as a key and a QR code; confirmed by its first code
 async function twofaAppStart(row, { password }) {
-  if (!checkPassword(password, row.password_hash)) return { error: 'Your password isn\'t right.' };
+  if (!(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
   const secret = totp.newSecret();
   const c = await makeCode(row.id, 'totp', secret);
   return { ok: true, secret, uri: totp.uri(secret, row.username), ticket: c.ticket };
@@ -423,7 +484,7 @@ async function twofaAppConfirm(row, { code }) {
 }
 
 async function twofaOff(row, { password }) {
-  if (!checkPassword(password, row.password_hash)) return { error: 'Your password isn\'t right.' };
+  if (!(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
   const { rows: [acc] } = await db.run('UPDATE accounts SET twofa = NULL, totp_secret = NULL WHERE id = ? RETURNING *', row.id);
   if (row.twofa && hasEmail(acc.email)) await mail.twofaChanged(acc.email, acc.username, false);
   return { ok: true, account: await publicAccount(acc) };
