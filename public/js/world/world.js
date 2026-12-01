@@ -5437,7 +5437,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       plots.update(pos.x, pos.z);
       stepCityJobs();
     } else if (depth?.built.open) land.update(pos.x, pos.z);
-    land.animate(t);
+    land.animate(t, daylight);
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
     creatures.update(dt, t);
     raids?.tick(dt); townChatter(dt);

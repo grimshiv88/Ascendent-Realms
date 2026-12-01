@@ -316,6 +316,8 @@ const RIVER_LINES = RIVERS.map((c) => {
   return { pts, box: [Math.min(...xs) - 600, Math.max(...xs) + 600, Math.min(...zs) - 600, Math.max(...zs) + 600] };
 });
 
+// (for drawing the rivers' flowing water: see world/rivers.js)
+export const RIVER_LINES_M = RIVER_LINES;
 export function riverDistance(x, z) {
   let best = Infinity;
   for (const r of RIVER_LINES) {

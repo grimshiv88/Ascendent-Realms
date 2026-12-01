@@ -6,6 +6,7 @@ import { flatDisc } from './depthlayer.js';
 import { sample, rememberHeight, vnoise, SEA_LEVEL, lakesWithLevels, isFrozen, LAKE_DRAWN, VOLCANOES, toWorld, cityFloorAt } from '../data/world-layout.mjs';
 import { scenery, hideInstance, BREAKABLE, setSceneryQuality } from './scenery.js';
 import { freezeStill } from './merge.js';
+import { createRivers } from './rivers.js';
 
 export const CHUNK = 256;                 // metres per terrain tile
 // (these change with the graphics quality; see quality.js)
@@ -202,6 +203,9 @@ function seaGeometry(size) {
 const S = {};
 // (a generator: it hands back control every few rows, so a tile can be built over several frames;
 // see buildTile)
+// how much the sea's waves wash up here (1 on a sea beach; 0 by rivers and lakes, which only lap)
+const surfOf = (s) => (s && s.coast < 700 ? 1 - THREE.MathUtils.smoothstep(s.coast, 350, 700) : 0);
+
 function* tileGeometrySteps(cx, cz, segs) {
   const step = CHUNK / segs;
   const ox = cx * CHUNK, oz = cz * CHUNK;
@@ -228,6 +232,7 @@ function* tileGeometrySteps(cx, cz, segs) {
   const nor = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 3);
   const uv = new Float32Array(vCount * 2);
+  const surf = new Float32Array(vCount);
   const uo = (((ox % UV_WRAP) + UV_WRAP) % UV_WRAP) / UV_SCALE;
   const vo = (((oz % UV_WRAP) + UV_WRAP) % UV_WRAP) / UV_SCALE;
   const far = segs <= 16;
@@ -241,6 +246,7 @@ function* tileGeometrySteps(cx, cz, segs) {
       nor[k * 3] = nv.x; nor[k * 3 + 1] = nv.y; nor[k * 3 + 2] = nv.z;
       groundColor(info[k], nv.y, ox + i * step, oz + j * step, far, tmpC);
       col[k * 3] = tmpC.r; col[k * 3 + 1] = tmpC.g; col[k * 3 + 2] = tmpC.b;
+      surf[k] = surfOf(info[k]);
       uv[k * 2] = uo + (i * step) / UV_SCALE; uv[k * 2 + 1] = vo + (j * step) / UV_SCALE;
     }
   }
@@ -263,6 +269,7 @@ function* tileGeometrySteps(cx, cz, segs) {
     pos[k * 3] = pos[src * 3]; pos[k * 3 + 1] = pos[src * 3 + 1] - drop; pos[k * 3 + 2] = pos[src * 3 + 2];
     for (let q = 0; q < 3; q++) { nor[k * 3 + q] = nor[src * 3 + q]; col[k * 3 + q] = col[src * 3 + q]; }
     uv[k * 2] = uv[src * 2]; uv[k * 2 + 1] = uv[src * 2 + 1];
+    surf[k] = surf[src];
   });
   for (let r = 0; r < ring.length; r++) {
     const a = ring[r], b2 = ring[(r + 1) % ring.length];
@@ -274,6 +281,7 @@ function* tileGeometrySteps(cx, cz, segs) {
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('aSurf', new THREE.BufferAttribute(surf, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   return { geo, info, n, step };
@@ -314,7 +322,7 @@ function* tilePatchSteps(geo, cx, cz, segs, box) {
     }
     if ((j - j0) % 6 === 5) yield;
   }
-  const pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color;
+  const pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color, surf = geo.attributes.aSurf;
   const skirts = skirtsOf(segs), drop = step * 1.5 + 6, far = segs <= 16;
   const nv = new THREE.Vector3();
   for (let j = j0; j <= j1; j++) {
@@ -325,10 +333,12 @@ function* tilePatchSteps(geo, cx, cz, segs, box) {
       nor.setXYZ(k, nv.x, nv.y, nv.z);
       groundColor(info[q], nv.y, ox + i * step, oz + j * step, far, tmpC);
       col.setXYZ(k, tmpC.r, tmpC.g, tmpC.b);
-      for (const e of skirts.get(k) || []) { pos.setY(e, hs[q] - drop); nor.setXYZ(e, nv.x, nv.y, nv.z); col.setXYZ(e, tmpC.r, tmpC.g, tmpC.b); }
+      const sf = surfOf(info[q]);
+      surf.setX(k, sf);
+      for (const e of skirts.get(k) || []) { pos.setY(e, hs[q] - drop); nor.setXYZ(e, nv.x, nv.y, nv.z); col.setXYZ(e, tmpC.r, tmpC.g, tmpC.b); surf.setX(e, sf); }
     }
   }
-  pos.needsUpdate = nor.needsUpdate = col.needsUpdate = true;
+  pos.needsUpdate = nor.needsUpdate = col.needsUpdate = surf.needsUpdate = true;
   geo.computeBoundingSphere();
 }
 
@@ -474,6 +484,46 @@ export function createLand(scene) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFarW;\nuniform vec4 uNearBox;')
       .replace('void main() {', 'void main() {\n  if (vFarW.x > uNearBox.x && vFarW.y > uNearBox.y && vFarW.x < uNearBox.z && vFarW.y < uNearBox.w) discard;');
   };
+  // Beaches: the sand just over the sea is dark and wet, and the waves wash up it and slide back,
+  // leaving a line of foam that follows the shore (the height over the sea is the same all along a
+  // beach, so the line takes the shore's shape). Snow and ice are left alone (they are pale).
+  const surfTime = { value: 0 };
+  groundMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSurfT = surfTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying vec3 vGroundW;\nvarying float vSurf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSurf = aSurf;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vGroundW;
+varying float vSurf;
+uniform float uSurfT;
+float surfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float surfNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(surfHash(i), surfHash(i + vec2(1, 0)), f.x), mix(surfHash(i + vec2(0, 1)), surfHash(i + vec2(1, 1)), f.x), f.y);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float surfWet = 0.0;
+if (vGroundW.y > -0.8 && vGroundW.y < 1.2 && dot(diffuseColor.rgb, vec3(0.333)) < 0.72) {
+  vec2 sp = vGroundW.xz;
+  float along = surfNoise(sp * 0.012) * 6.2831;            // (each stretch of beach has its own timing)
+  float cyc = fract(uSurfT * (0.11 + 0.05 * (1.0 - vSurf)) + along / 6.2831); // a wave every 9 s (rivers lap quicker)
+  float up = smoothstep(0.0, 0.3, cyc) * (1.0 - smoothstep(0.3, 1.0, cyc)); // quick run up, slow slide back
+  // how far up it runs: a beach a good way, a river or lake bank only a hand's width
+  float reach = mix(-0.05 - 0.2 * vSurf, 0.08 + 0.42 * vSurf + surfNoise(sp * 0.05) * (0.04 + 0.22 * vSurf), up);
+  surfWet = 1.0 - smoothstep(0.0, 0.3 + 0.55 * vSurf, vGroundW.y);
+  diffuseColor.rgb *= 1.0 - 0.36 * surfWet;
+  // the thin sheet of water still running up (darker, and it shines), and the lace of foam at its edge
+  float sheet = smoothstep(reach + 0.02, reach - 0.04, vGroundW.y) * step(0.0, vGroundW.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.74, 0.8), sheet * 0.8);
+  surfWet = max(surfWet, sheet);
+  float lace = surfNoise(sp * 1.7 + vec2(uSurfT * 0.25, 0.0)) * 0.55 + surfNoise(sp * 5.3 - vec2(0.0, uSurfT * 0.3)) * 0.45;
+  float edge = smoothstep(0.05 + 0.06 * vSurf, 0.0, abs(vGroundW.y - reach)) * smoothstep(0.3, 0.62, lace) * (0.35 + 0.65 * up);
+  float rest = smoothstep(0.05, 0.0, abs(vGroundW.y - 0.02)) * smoothstep(0.4, 0.65, lace) * vSurf; // (on a beach, always a little foam at the waterline)
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.94), clamp(max(edge, rest * 0.6) * 0.9, 0.0, 1.0));
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, surfWet * 0.85);');
+  };
+  groundMat.customProgramCacheKey = () => 'ground-surf';
   const colliders = makeColliderGrid();
   const veg = scenery();
 
@@ -494,6 +544,7 @@ export function createLand(scene) {
   water.position.y = SEA_LEVEL;
   water.receiveShadow = true;
   scene.add(water);
+  const rivers = createRivers(scene, waterMat); // (the rivers' flowing water, laid near you)
 
   // inland lakes, each with its own water surface
   const lakeMats = [], lakeDiscs = [];
@@ -511,6 +562,32 @@ export function createLand(scene) {
     lakeDiscs.push(disc);
     scene.add(disc);
   }
+
+  // the sea's swell: long waves rolling in from the open sea on top of the small ripples (only the
+  // sea; lakes and rivers are calm), fading out far off where they would only shimmer
+  waterMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSurfT = surfTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSeaW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeaW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSeaW;\nuniform float uSurfT;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec2 g = vec2(0.0);
+  // (direction, length in metres, steepness): phase speed sqrt(g k) like real deep-water waves
+  const vec3 W0 = vec3(0.81, 0.59, 46.0), W1 = vec3(0.45, 0.89, 27.0), W2 = vec3(0.97, -0.24, 15.0), W3 = vec3(0.2, 0.98, 8.5);
+  vec3 Ws[4]; Ws[0] = W0; Ws[1] = W1; Ws[2] = W2; Ws[3] = W3;
+  float steep[4]; steep[0] = 0.10; steep[1] = 0.08; steep[2] = 0.06; steep[3] = 0.045;
+  for (int i = 0; i < 4; i++) {
+    float k = 6.2831 / Ws[i].z;
+    float ph = dot(Ws[i].xy, vSeaW) * k - uSurfT * sqrt(9.81 * k);
+    g += Ws[i].xy * cos(ph) * steep[i];
+  }
+  float fade = 1.0 - smoothstep(150.0, 900.0, length(vSeaW - cameraPosition.xz));
+  vec3 sx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), sz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+  normal = normalize(normal - (sx * g.x + sz * g.y) * fade);
+}`);
+  };
+  waterMat.customProgramCacheKey = () => 'sea-swell';
 
   let far = null;
   let farCentre = null;
@@ -618,6 +695,7 @@ export function createLand(scene) {
     else if (farJob || Math.hypot(x - farCentre.x, z - farCentre.z) > FAR_RECENTRE) placeFar(farJob && budgetMs !== Infinity ? farJob.cx : x, farJob && budgetMs !== Infinity ? farJob.cz : z, Math.min(budgetMs, 3));
     // snap the water to whole ripple repeats so the ripples don't jump when it moves
     water.position.set(Math.round(x / 1400) * 1400, SEA_LEVEL, Math.round(z / 1400) * 1400);
+    rivers.update(x, z);
 
     const pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK);
     const maxR = LODS[LODS.length - 1][0];
@@ -721,17 +799,20 @@ export function createLand(scene) {
     colliders,
     breakThing,
     fellThing,
-    animate(t) {
+    animate(t, light = 1) {
       // the ripples drift and swell, so the water looks like it moves (each repeat is 14 m)
       normals.offset.set(t * 0.03, t * 0.019);
       waterMat.normalScale.setScalar(0.3 + Math.sin(t * 0.7) * 0.08);
       for (const L of lakeMats) { L.normalMap.offset.set(t * 0.024, -t * 0.016); L.normalScale.copy(waterMat.normalScale); }
+      surfTime.value = t;
+      rivers.animate(t, light);
       veg.animate?.(t);
     },
     dispose() {
       for (const t of tiles.values()) { setVeg(t, false, false); t.mesh.geometry.dispose(); }
       tiles.clear();
       far?.geometry.dispose();
+      rivers.dispose();
     },
   };
 }
