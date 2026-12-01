@@ -47,16 +47,16 @@ function itemFilterHtml(which, ids) {
   return `<div class="sk-filter item-filter" role="search" data-if="${which}">
     <div class="if-search">
       <input type="search" data-if-q placeholder="Search items by name" value="${esc(f.q)}" aria-label="Search items by name" autocomplete="off" spellcheck="false">
-      <button type="button" data-if-clear${busy ? '' : ' disabled'}>Clear</button>
+      <button type="button" data-if-clear${busy ? '' : ' disabled'}>Clear all</button>
     </div>
     <div class="sk-chips">${chip('all', 'All')}${ITEM_GROUPS.filter((g) => have.has(g.id)).map((g) => chip(g.id, `${g.icon} ${esc(g.name)}`)).join('')}</div>
     <div class="sk-filter-row">
-      <select data-if-rank aria-label="Rank">${opt('all', 'Every rank')}${ITEM_RANKS.filter((r) => ranks.has(Number(r.id))).map((r) => opt(r.id, r.name)).join('')}${stones.size ? `<optgroup label="Skill Stones">${STONE_RANKS.filter((r) => stones.has(r)).map((r) => opt(`stone:${r}`, `Stone ${r}`)).join('')}</optgroup>` : ''}</select>
-      ${types ? `<select data-if-sub aria-label="Type"><option value="all">Every type</option>${Object.values(types).map((t) => `<option${f.sub === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
-      <input type="number" data-if-min min="0" placeholder="From Lv" value="${esc(f.min)}" aria-label="From level">
-      <input type="number" data-if-max min="0" placeholder="Up to Lv" value="${esc(f.max)}" aria-label="Up to level">
+      <label class="if-pick${f.rank !== 'all' ? ' on' : ''}"><span>Rank</span><select data-if-rank>${opt('all', 'Any')}${ITEM_RANKS.filter((r) => ranks.has(Number(r.id))).map((r) => opt(r.id, r.name)).join('')}${stones.size ? `<optgroup label="Skill Stones">${STONE_RANKS.filter((r) => stones.has(r)).map((r) => opt(`stone:${r}`, `Stone ${r}`)).join('')}</optgroup>` : ''}</select></label>
+      ${types ? `<label class="if-pick${f.sub !== 'all' ? ' on' : ''}"><span>Type</span><select data-if-sub><option value="all">Any</option>${Object.values(types).map((t) => `<option${f.sub === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+      <span class="if-pick if-lv${f.min !== '' || f.max !== '' ? ' on' : ''}"><span>Level</span><input type="number" data-if-min min="0" placeholder="from" value="${esc(f.min)}" aria-label="From level"><span aria-hidden="true">–</span><input type="number" data-if-max min="0" placeholder="to" value="${esc(f.max)}" aria-label="Up to level"></span>
       ${which === 'shop' ? `<label class="if-afford"><input type="checkbox" data-if-afford${f.afford ? ' checked' : ''}> Only what I can afford</label>` : ''}
     </div>
+    <p class="if-count" data-if-count aria-live="polite"></p>
     <p class="bag-hint sk-filter-none" hidden>Nothing matches. Try another kind or rank.</p>
   </div>`;
 }
@@ -73,7 +73,17 @@ function applyItemFilter(el, which, coins = Infinity) {
   for (const g of el.querySelectorAll('.sys-group')) g.hidden = !g.querySelector('[data-fid]:not([hidden])');
   const none = el.querySelector('.item-filter .sk-filter-none');
   if (none) none.hidden = !rows || shown > 0;
+  // "12 of 80 match" while something is picked, or how many there are
+  const count = el.querySelector(`[data-if="${which}"] [data-if-count]`);
+  if (count) count.textContent = shown < rows ? `${shown} of ${rows} match` : `${rows} ${rows === 1 ? 'item' : 'items'}`;
   for (const b of el.querySelectorAll('[data-if-group]')) b.classList.toggle('on', b.dataset.ifGroup === f.group);
+  // a filter in use is lit
+  const box = el.querySelector(`[data-if="${which}"]`);
+  if (box) {
+    box.querySelector('[data-if-rank]')?.parentElement.classList.toggle('on', f.rank !== 'all');
+    box.querySelector('[data-if-sub]')?.parentElement.classList.toggle('on', f.sub !== 'all');
+    box.querySelector('.if-lv')?.classList.toggle('on', f.min !== '' || f.max !== '');
+  }
 }
 function wireItemFilter(el, which, coins) {
   const box = el.querySelector(`[data-if="${which}"]`);

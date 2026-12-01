@@ -1996,12 +1996,38 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 @keyframes death-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Skills window: the filter (kind, rank, element, name) and rank tags ---------- */
-.sk-filter { margin: 4px 0 10px; }
-.sk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.sk-chip { padding: 4px 10px; border-radius: 999px; border: 1px solid #4a3608; background: #0d0a05; color: #e8d6a8; font: 0.8rem Georgia, serif; cursor: pointer; }
-.sk-chip.on { background: linear-gradient(180deg, #f5c84c, #c8921a); color: #1a1206; border-color: #f5c84c; }
-.sk-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.sk-filter-row select, .sk-filter-row input { flex: 1 1 120px; min-width: 0; padding: 5px 8px; border-radius: 4px; border: 1px solid #4a3608; background: #0d0a05; color: #f4ead2; font: 0.85rem Georgia, serif; }
+/* ---------- the search-and-filter bar (Skills book, Bag, Shop): one look everywhere ----------
+   A big search field with a magnifier and Clear all, kind chips, labelled filter buttons (lit when in
+   use), then "12 of 80 match". The accent is the window's: gold here, blue in the system windows. */
+.sk-filter { --f-accent: #f5c84c; --f-accent-2: #c8921a; --f-line: rgba(245, 200, 76, 0.28); --f-bg: #0d0a05; --f-ink: #f4ead2; --f-quiet: #a89a78;
+  margin: 4px 0 12px; padding: 10px; border: 1px solid var(--f-line); border-radius: 10px; background: rgba(0, 0, 0, 0.22); }
+.if-search { display: flex; gap: 6px; margin-bottom: 9px; }
+.if-search input { flex: 1 1 auto; min-width: 0; padding: 10px 12px 10px 38px; border: 1px solid var(--f-line); border-radius: 999px; color: var(--f-ink); font: 1.02rem Georgia, serif;
+  background: var(--f-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%23a89a78' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='6'/%3E%3Cpath d='M13 13 18 18'/%3E%3C/svg%3E") no-repeat 13px 50%; }
+.if-search input:focus { outline: none; border-color: var(--f-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--f-accent) 22%, transparent); }
+.if-search input::-webkit-search-cancel-button { filter: grayscale(1); }
+.if-search button { flex: none; padding: 0 14px; border-radius: 999px; border: 1px solid var(--f-line); background: transparent; color: var(--f-ink); font: 0.85rem 'Oswald', sans-serif; letter-spacing: 0.04em; cursor: pointer; }
+.if-search button:hover:not(:disabled) { border-color: var(--f-accent); color: var(--f-accent); }
+.if-search button:disabled { opacity: 0.35; cursor: default; }
+.sk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+.sk-chip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--f-line, #4a3608); background: var(--f-bg, #0d0a05); color: var(--f-ink, #e8d6a8); font: 0.82rem Georgia, serif; cursor: pointer; }
+.sk-chip:hover { border-color: var(--f-accent, #f5c84c); }
+.sk-chip.on { background: var(--f-accent, #f5c84c); color: #120d04; border-color: var(--f-accent, #f5c84c); font-weight: bold; }
+.sk-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* a filter: its name, then the device's own list or the boxes, inside one rounded button */
+.if-pick { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; min-height: 34px; border: 1px solid var(--f-line); border-radius: 8px; background: var(--f-bg); color: var(--f-ink); font: 0.85rem Georgia, serif; }
+.if-pick > span:first-child { color: var(--f-quiet); }
+.if-pick > span:first-child::after { content: ':'; }
+.if-pick.on { border-color: var(--f-accent); background: color-mix(in srgb, var(--f-accent) 12%, var(--f-bg)); }
+.if-pick select { appearance: none; -webkit-appearance: none; padding: 6px 24px 6px 2px; border: 0; background: transparent no-repeat right 6px center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a89a78' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E"); color: inherit; font: inherit; font-weight: bold; cursor: pointer; }
+.if-pick select:focus { outline: none; }
+.if-pick:focus-within { border-color: var(--f-accent); }
+.if-pick select option, .if-pick select optgroup { background: #111; color: #eee; }
+.if-pick.if-lv { padding-right: 8px; }
+.if-pick.if-lv input { width: 54px; padding: 4px 6px; border: 1px solid var(--f-line); border-radius: 5px; background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit; }
+.if-pick.if-lv input:focus { outline: none; border-color: var(--f-accent); }
+.if-count { margin: 8px 2px 0; color: var(--f-quiet); font: 0.8rem 'Oswald', sans-serif; letter-spacing: 0.05em; }
+.if-count:empty { display: none; }
 .sk-row[hidden], .sk-kind[hidden], .sk-filter-none[hidden] { display: none; }
 .sk-rank { font: italic 0.72rem Georgia, serif; font-weight: normal; padding: 0 6px; margin-left: 4px; border-radius: 3px; border: 1px solid currentColor; }
 .sk-rank-F, .sk-rank-E { color: #b8c0c8; }
@@ -2163,22 +2189,12 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
   .vc-toggle { top: auto; bottom: 248px; }
   .vc-panel { top: auto; bottom: 12px; max-height: calc(100vh - 24px); }
 }
-/* searching the Bag and the Shop: chips, rank, type and a name (bag.js itemFilterHtml) */
-/* the Bag and Shop search: a big bar on its own line, with Clear beside it */
-.item-filter .if-search { display: flex; gap: 6px; margin-bottom: 8px; }
-.item-filter .if-search input { flex: 1 1 auto; min-width: 0; font: 1.05rem Georgia, serif; padding: 10px 12px 10px 38px; border: 2px solid rgba(61, 155, 255, 0.75); border-radius: 6px;
-  background: #050b16 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%237fc1ff' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='6'/%3E%3Cpath d='M13 13 18 18'/%3E%3C/svg%3E") no-repeat 11px 50%; color: #dcecff; }
-.item-filter .if-search input:focus { outline: 2px solid #7fc1ff; outline-offset: 1px; }
-.item-filter .if-search button { flex: none; padding: 0 14px; border-radius: 6px; border: 1px solid rgba(61, 155, 255, 0.6); background: #0a1a30; color: #cfe4ff; font: 0.9rem 'Oswald', sans-serif; cursor: pointer; }
-.item-filter .if-search button:disabled { opacity: 0.4; cursor: default; }
-.item-filter .sk-filter-row input[type="number"] { flex: 0 1 90px; }
+/* the Bag and the Shop take the system windows' blue for their search bar */
+.system-window .sk-filter { --f-accent: #7fc1ff; --f-line: rgba(61, 155, 255, 0.4); --f-bg: #050b16; --f-ink: #dcecff; --f-quiet: #8fb3d9; }
 .item-filter .if-afford { display: flex; align-items: center; gap: 5px; font-size: 0.85rem; white-space: nowrap; }
-.system-window .item-filter select, .system-window .item-filter input[type="number"] { border-color: rgba(61, 155, 255, 0.5); background: #050b16; color: #dcecff; }
 .bag-slot.f-off { opacity: 0.18; filter: grayscale(1); }
 .sys-group[hidden], .sys-card[hidden], .sys-row[hidden], .item-filter .sk-filter-none[hidden] { display: none; }
 .item-filter .if-afford input { flex: none; width: auto; padding: 0; }
-.system-window .item-filter .sk-chip { border-color: rgba(61, 155, 255, 0.5); background: #050b16; color: #cfe4ff; font-family: 'Oswald', sans-serif; }
-.system-window .item-filter .sk-chip.on { background: linear-gradient(180deg, #7fc1ff, #2f7fd6); color: #04101f; border-color: #7fc1ff; }
 
 /* Trading between players (tradeui.js) */
 .trade-window { max-width: 760px; }
