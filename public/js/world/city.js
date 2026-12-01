@@ -346,13 +346,26 @@ export function* buildCitySteps(place, opts = {}) {
   g.add(paving);
   // a strip of street along road `ra` from `from` to `to` metres out, `half` wide either side of
   // `lat`, lying on the ground as it is (so the north road climbs the ramp)
+  // (a row every 4 m, and more where the ground bends, at the top and the foot of the ramp: cut
+  // straight across a bend, the street sank under the hill's lawn and left a band of grass across it)
   const strip = (ra, from, to, half, lat, y, layer, colour = S.street) => {
-    const pos = [], idx = [], n = Math.ceil((to - from) / 4);
+    const gyAt = (along) => yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+    const rows = [];
+    const fill = (a, ya, b, yb) => {
+      const m = (a + b) / 2, ym = gyAt(m);
+      if (b - a > 0.2 && Math.abs(ym - (ya + yb) / 2) > 0.005) { fill(a, ya, m, ym); rows.push([m, ym]); fill(m, ym, b, yb); }
+    };
+    const n = Math.ceil((to - from) / 4);
     for (let i = 0; i <= n; i++) {
-      const along = from + (to - from) * (i / n), gy = yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+      const along = from + (to - from) * (i / n), gy = gyAt(along);
+      if (i) fill(rows[rows.length - 1][0], rows[rows.length - 1][1], along, gy);
+      rows.push([along, gy]);
+    }
+    const pos = [], idx = [];
+    rows.forEach(([along, gy], i) => {
       for (const l of [lat - half, lat + half]) pos.push(Math.sin(ra) * along + Math.cos(ra) * l, gy + y, Math.cos(ra) * along - Math.sin(ra) * l);
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-    }
+    });
     g.add(pavedGeometry(roadGeometry(pos, idx), colour, layer));
   };
   // the four main roads, broad avenues from the plaza to the inner wall. The north one climbs the

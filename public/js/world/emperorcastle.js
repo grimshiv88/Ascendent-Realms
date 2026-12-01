@@ -98,6 +98,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   k.rotation.y = rot;
 
   const stoneMat = kit.stoneWallMat(T.stone), wallMat = kit.stoneWallMat(T.wall);
+  const flagMat = kit.stoneWallMat(T.pale), kerbMat = kit.stoneWallMat(T.trim); // the walk and the stairs: dressed stone, not plain
   const trimMat = matOf(T.trim, 0.95), paleMat = matOf(T.pale, 0.95), roofMat = matOf(T.roof, 0.8);
   const goldMat = matOf(T.gold, 0.35, { metalness: 0.8 }), clothMat = matOf(T.cloth, 0.9), carpetMat = matOf(T.carpet, 1);
   const glassMat = matOf(T.glass, 0.4, { emissive: T.glow, emissiveIntensity: 1.1 });
@@ -240,7 +241,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   // ---------- the stairs: wide stone steps with a landing, between solid balustrades ----------
   for (const q of STEPS) {
     const depth = q.z1 - q.z0, zc = (q.z0 + q.z1) / 2;
-    put(new THREE.BoxGeometry(ST.half * 2, q.top, depth), paleMat, 0, q.top / 2, zc);
+    put(stoneBox(ST.half * 2, q.top, depth), flagMat, 0, q.top / 2, zc);
     carpet(q.z0, q.z1, q.top);
     for (const sx of [-1, 1]) {
       put(stoneBox(0.7, q.top + 1.05, depth), stoneMat, sx * (ST.half + 0.35), (q.top + 1.05) / 2, zc);
@@ -268,8 +269,14 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   // ---------- the forecourt: the paved walk from the gate, banners, clipped trees ----------
   // (the walk stands a clear hand's breadth proud of the plaza's cobbles: laid almost level with
   // them, the two floors showed through each other as you turned)
-  put(new THREE.BoxGeometry(9, 0.14, C.z1 - STAIR_END + 0.8), paleMat, 0, 0.07, (STAIR_END + C.z1) / 2 + 0.4);
-  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.17, C.z1 - STAIR_END + 0.8), trimMat, sx * 4.5, 0.085, (STAIR_END + C.z1) / 2 + 0.4);
+  // laid in dressed flagstones from z0 to z1, with a kerb of darker stone down both sides (and
+  // across the end, `end`)
+  const walk = (z0, z1, end) => {
+    put(stoneBox(9, 0.14, z1 - z0), flagMat, 0, 0.07, (z0 + z1) / 2);
+    for (const sx of [-1, 1]) put(stoneBox(0.5, 0.17, z1 - z0), kerbMat, sx * 4.5, 0.085, (z0 + z1) / 2);
+    if (end) put(stoneBox(8.5, 0.17, 0.5), kerbMat, 0, 0.085, end > 0 ? z1 - 0.22 : z0 + 0.22); // (its face a hair past the flags', not in their plane)
+  };
+  walk(STAIR_END, C.z1 + 0.8);
   carpet(STAIR_END, C.z1 + 1.6, 0.18, 0.04);
   for (const sx of [-1, 1]) {
     for (const z of [STAIR_END + 2.6, C.z1 - 2.2]) {
@@ -287,8 +294,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
     }
   }
   // outside the gate, the walk runs on a little way into the plaza
-  put(new THREE.BoxGeometry(9, 0.14, 7), paleMat, 0, 0.07, C.z1 + 4.6);
-  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.17, 7), trimMat, sx * 4.5, 0.085, C.z1 + 4.6);
+  walk(C.z1 + 1.1, C.z1 + 8.1, 1);
 
   // ---------- the forecourt's wall, its gatehouse and corner towers ----------
   const h = C.wall, gate = C.gate;
