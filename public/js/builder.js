@@ -106,6 +106,9 @@ export function openBuilder(host, opts) {
   const lands = landGroups(mineOf(), opts.near);
   const gi = Math.min(lands.length - 1, opts.group || 0);
   const mine = lands[gi];
+  // plots here that aren't flat yet: a button to clear and flatten them (in the Land window, all chosen)
+  const bumpy = mine.filter((p) => p.flat == null);
+  if (bumpy.length && opts.onFlatten) root.querySelector('.bv-close').insertAdjacentHTML('beforebegin', `<button type="button" class="bv-walk bv-flatten" data-bv="flatten" title="Clear and flatten your land here, so you can build on it">Flatten land (${bumpy.length} plot${bumpy.length === 1 ? '' : 's'})</button>`);
   if (lands.length > 1) root.querySelector('.bv-close').insertAdjacentHTML('beforebegin', `<button type="button" class="bv-walk" data-bv="other" title="Your land lies in ${lands.length} places: go to the next one">Your other land (${gi + 1} of ${lands.length})</button>`);
   const even = (v, up) => (up ? Math.ceil(v / 2) : Math.floor(v / 2)) * 2;
   let x0 = Math.min(...mine.map((p) => p.ix)) - 1, x1 = Math.max(...mine.map((p) => p.ix)) + 2;
@@ -776,6 +779,7 @@ export function openBuilder(host, opts) {
     switch (t('data-bv')) {
       case 'close': close(); break;
       case 'other': close(true); opts.onOther?.(plots, (gi + 1) % lands.length); break;
+      case 'flatten': close(); opts.onFlatten(bumpy.map(({ ix, iz }) => ({ ix, iz }))); break;
       case 'walk': close(); opts.onWalk?.(); break;
       case 'bridge': close(); opts.onBridge?.(); break;
       case 'up': level = Math.min(MAX_LEVEL, level + 1); hover = null; drawGrid(); drawPanel(); break;
@@ -817,7 +821,7 @@ export function openBuilder(host, opts) {
   }
   window.addEventListener('resize', resize);
   resize(); place(); drawGrid(); drawBuilt(); drawPlan(); drawPanel();
-  say(mine.some((p) => p.flat != null) ? 'Pick a design, then its material and size, then tap your land to place it. Drag to turn, scroll to zoom, right-drag to move.' : 'Clear and level a plot first (Land window, L): buildings need a proper base.');
+  say(mine.some((p) => p.flat != null) ? 'Pick a design, then its material and size, then tap your land to place it. Drag to turn, scroll to zoom, right-drag to move.' : `Flatten a plot first (the Flatten land button, top right): buildings need a proper base.`);
   renderer.setAnimationLoop(() => { surround(); renderer.render(scene, camera); });
 
   function close(staying) {

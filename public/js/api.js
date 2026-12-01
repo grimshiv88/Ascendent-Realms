@@ -1294,11 +1294,13 @@ export async function landPurpose(ix, iz, purpose) {
 }
 
 // how: 'clear' (trees, rocks and grass go; the ground keeps its shape) or 'flatten' (also levelled)
-export async function landPrepare(ix, iz, how = 'flatten') {
+// `admin`: an admin with the Shape the land power, on anyone's plot, for nothing
+export async function landPrepare(ix, iz, how = 'flatten', admin = false) {
   if (await isPreviewMode()) {
     return previewLand.run((plots, acc, spend, R) => {
-      const p = plots.find((q) => q.ix === ix && q.iz === iz && q.owner === acc.character.name);
+      const p = plots.find((q) => q.ix === ix && q.iz === iz && (admin || q.owner === acc.character.name));
       if (!p) throw new Error('That is not your plot.');
+      if (admin) spend = () => {};
       if (how === 'clear') {
         if (p.cleared || p.flat != null) throw new Error('This plot is already cleared.');
         spend(R.clearCost(acc.character.cls));
@@ -1311,17 +1313,17 @@ export async function landPrepare(ix, iz, how = 'flatten') {
       p.cleared = true;
     });
   }
-  return request('api/land/prepare', { method: 'POST', body: { ix, iz, how } });
+  return request('api/land/prepare', { method: 'POST', body: { ix, iz, how, ...(admin && { admin: true }) } });
 }
 
 // Clear or flatten several of your plots at once ([{ix, iz}]); returns { coins, done, plots }
-export async function landPrepareMany(list, how = 'flatten') {
+export async function landPrepareMany(list, how = 'flatten', admin = false) {
   if (await isPreviewMode()) {
     let done = 0;
     const r = await previewLand.run((plots, acc, spend, R) => {
-      const plan = R.planPrepare(list, how, plots, (p) => p.owner === acc.character.name, acc.character.cls);
+      const plan = R.planPrepare(list, how, plots, (p) => admin || p.owner === acc.character.name, acc.character.cls);
       if (plan.error) throw new Error(plan.error);
-      spend(plan.cost);
+      if (!admin) spend(plan.cost);
       for (const d of plan.done) {
         const p = plots.find((q) => q.ix === d.ix && q.iz === d.iz);
         p.cleared = true;
@@ -1331,7 +1333,7 @@ export async function landPrepareMany(list, how = 'flatten') {
     });
     return { ...r, done };
   }
-  return request('api/land/prepare', { method: 'POST', body: { plots: list, how } });
+  return request('api/land/prepare', { method: 'POST', body: { plots: list, how, ...(admin && { admin: true }) } });
 }
 
 // Build on your land: { add, remove } pieces, or { building: { type, x, z, r, how } }

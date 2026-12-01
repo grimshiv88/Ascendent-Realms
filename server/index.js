@@ -323,6 +323,7 @@ app.post('/api/artifacts', requireAccount, answer((body, acc) => artifacts.claim
 const worldBosses = require('./worldbosses');
 // the Admin Board's Kings & dragons tab (server/adminkings.js)
 const adminKings = require('./adminkings');
+const adminUndo = require('./adminundo');
 app.get('/api/worldbosses', requireAccount, answer((body, acc) => worldBosses.forGame(acc.id)));
 app.post('/api/worldbosses', requireAccount, answer((body, acc) => worldBosses.strike(acc.id, body)));
 app.post('/api/worldbosses/claim', requireAccount, answer((body, acc) => worldBosses.claimReward(acc.id, body)));
@@ -399,27 +400,30 @@ for (const m of ['get', 'post']) {
 }
 // the official servers: only the owner adds, changes or removes them (see server/servers.js)
 app.get('/api/admin/servers', adminGate('GET', 'servers'), async (req, res) => res.json(await servers.adminList()));
-app.post('/api/admin/servers', adminGate('POST', 'servers'), answer((body, acc) => servers.adminSave(body, acc)));
-app.post('/api/admin/servers/remove', adminGate('POST', 'servers/remove'), answer((body, acc) => servers.adminRemove(body, acc)));
+app.post('/api/admin/servers', adminGate('POST', 'servers'), answer((body, acc) => adminUndo.around('servers', body, acc, () => servers.adminSave(body, acc))));
+app.post('/api/admin/servers/remove', adminGate('POST', 'servers/remove'), answer((body, acc) => adminUndo.around('servers/remove', body, acc, () => servers.adminRemove(body, acc))));
 // who is in the world right now, and where (see server/presence.js)
 app.get('/api/admin/online', adminGate('GET', 'online'), async (req, res) => res.json({ ...(await presence.online()), today: (await presence.today(Number(req.query.since))).players }));
 app.post('/api/admin/gates', adminGate('POST', 'gates'), async (req, res) => {
   const { city, raised } = req.body || {};
   if (!['central', 'emberfall', 'ashgrave', 'lumenhollow', 'mirehaven'].includes(city)) return res.status(400).json({ error: 'No such city.' });
-  const all = await cityGates();
-  if (raised) all[city] = true; else delete all[city];
-  await db.run("INSERT INTO world_state (key, data) VALUES ('city_gates', ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data", JSON.stringify(all));
-  await admin.log(req.account, raised ? 'raise bridges' : 'lower bridges', city);
-  res.json({ ok: true, raised: all });
+  res.json(await adminUndo.around('gates', req.body, req.account, async () => {
+    const all = await cityGates();
+    if (raised) all[city] = true; else delete all[city];
+    await db.run("INSERT INTO world_state (key, data) VALUES ('city_gates', ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data", JSON.stringify(all));
+    await admin.log(req.account, raised ? 'raise bridges' : 'lower bridges', city);
+    return { ok: true, raised: all };
+  }));
 });
 for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.setBirthdate], ['signout', admin.signOutEverywhere], ['delete', admin.remove],
   ['edit', admin.edit], ['move', admin.move], ['ban', admin.ban], ['mute', admin.mute], ['chat/delete', admin.deleteMessage], ['reports/close', admin.closeReport],
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
   ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['deathwait', admin.setDeathWait], ['staff', admin.setStaff],
   ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['land', admin.changeLand], ['worldboss', (body, acc) => worldBosses.admin(body, acc)],
-  ['beast', adminKings.setBeast], ['court', adminKings.setCourt], ['dragon', adminKings.setDragon], ['reports/gender', genders.review]]) {
+  ['beast', adminKings.setBeast], ['court', adminKings.setCourt], ['dragon', adminKings.setDragon], ['reports/gender', genders.review], ['undo', adminUndo.undo]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
-    const result = await fn(req.body || {}, req.account);
+    // (what the change touched is kept on its Log line, so the owner can undo it: server/adminundo.js)
+    const result = await adminUndo.around(route, req.body || {}, req.account, () => fn(req.body || {}, req.account));
     if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) link.woke(Number(req.body.id));
     if (route === 'deathwait') for (const id of result.woken || []) link.woke(Number(id));
     res.status(result.error ? 400 : 200).json(result);
@@ -429,7 +433,7 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
 const moderation = require('./moderation');
 app.get('/api/admin/monitor', adminGate('GET', 'monitor'), async (req, res) => res.json(await moderation.list()));
 app.post('/api/admin/monitor/seen', adminGate('POST', 'monitor/seen'), async (req, res) => res.json(await moderation.markSeen()));
-app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => moderation.pardon(body, acc)));
+app.post('/api/admin/monitor/pardon', adminGate('POST', 'monitor/pardon'), answer((body, acc) => adminUndo.around('monitor/pardon', body, acc, () => moderation.pardon(body, acc))));
 for (const [route, fn] of [['stats', admin.stats], ['player', admin.player], ['catalogue', admin.catalogue], ['chat', admin.chat], ['reports', admin.reports], ['world', admin.world], ['log', admin.adminLog], ['tuning', admin.tuning], ['deathwait', admin.deathWait], ['skills', admin.skillsBoard], ['sects', admin.leaders], ['me', admin.me], ['staff', admin.staffList], ['gifts', admin.giftsSent], ['raids', admin.raidsBoard], ['land', admin.landOf], ['worldbosses', () => worldBosses.board()], ['kingsdragons', () => adminKings.board()]]) {
   app.get(`/api/admin/${route}`, adminGate('GET', route), async (req, res) => {
     const result = await fn(req.query || {}, req.account);

@@ -144,22 +144,25 @@ export function insideNation(mine) {
 export function purchaseCost(list, me = buyer, mine = null) {
   let total = 0, home = 0;
   const onIsle = {}, grants = {}, pay = {};
+  const free = new Set(), grantLeft = {}; // (which plots cost nothing, and each founder's grant before this buy)
   const inside = insideNation(mine);
   for (const p of list) {
-    if (inside?.(p.ix, p.iz)) { home++; continue; }
+    if (inside?.(p.ix, p.iz)) { home++; free.add(`${p.ix},${p.iz}`); continue; }
     const z = offerFor(p.ix, p.iz, me);
     if (z?.mode === 'sale') { total += z.price; pay[z.by] = (pay[z.by] || 0) + z.price; continue; }
     total += plotPrice(p.ix, p.iz);
     sample((p.ix + 0.5) * PLOT, (p.iz + 0.5) * PLOT, tmp);
-    if (tmp.isle) (onIsle[tmp.isle] ||= []).push(plotPrice(p.ix, p.iz));
+    if (tmp.isle) (onIsle[tmp.isle] ||= []).push({ k: `${p.ix},${p.iz}`, price: plotPrice(p.ix, p.iz) });
   }
-  for (const [isle, prices] of Object.entries(onIsle)) {
-    const free = freePlots(isle, charts, me, prices.length);
-    if (!free) continue;
-    grants[isle] = free;
-    total -= prices.sort((a, b) => b - a).slice(0, free).reduce((a, b) => a + b, 0);
+  for (const [isle, plots] of Object.entries(onIsle)) {
+    const n = freePlots(isle, charts, me, plots.length);
+    if (charts[isle]?.founder === me) grantLeft[isle] = charts[isle].grant;
+    if (!n) continue;
+    grants[isle] = n;
+    // (the dearest plots are the ones the grant covers)
+    for (const q of plots.sort((a, b) => b.price - a.price).slice(0, n)) { total -= q.price; free.add(q.k); }
   }
-  return { total, grants, home, pay };
+  return { total, grants, home, pay, free, grantLeft };
 }
 
 // Clearing and levelling costs more on steep ground; Builders pay half

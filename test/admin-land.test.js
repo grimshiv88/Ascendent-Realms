@@ -147,3 +147,29 @@ test('an admin needs Run the world, and can\'t touch another admin\'s land', { s
   r = await call(A, `/api/admin/land?id=${ids[B]}`);
   assert.equal(r.status, 403);
 });
+
+test('Shape the land: an admin clears and flattens anyone\'s plot for nothing; nobody else may', { skip }, async () => {
+  const plots = await freePlots(2);
+  let r = await land({ id: ids[A], act: 'give', kind: 'plots', plots, purpose: 'farm' });
+  assert.equal(r.status, 200, r.error);
+  // a player can't use it on someone else's land, nor without the power
+  r = await call(B, '/api/land/prepare', { ...plots[0], how: 'flatten', admin: true });
+  assert.match(r.error, /Shape the land/);
+  r = await call(B, '/api/land/prepare', { ...plots[0], how: 'flatten' });
+  assert.match(r.error, /not your plot/);
+  // the helper admin has no Shape the land power either
+  r = await call(HELPER, '/api/land/prepare', { ...plots[0], how: 'flatten', admin: true });
+  assert.match(r.error, /Shape the land/);
+  // the owner has every power: free, on A's plots
+  const characters = require('../server/characters');
+  const before = (await characters.load(ids[OWNER])).coins;
+  r = await call(OWNER, '/api/land/prepare', { ...plots[0], how: 'clear', admin: true });
+  assert.equal(r.status, 200, r.error);
+  r = await call(OWNER, '/api/land/prepare', { plots, how: 'flatten', admin: true });
+  assert.equal(r.status, 200, r.error);
+  assert.equal(r.done, 2);
+  assert.equal(r.coins, before, 'nothing paid');
+  const rows = await db.all('SELECT flat, cleared FROM lands WHERE account_id = ? ORDER BY ix', ids[A]);
+  assert.ok(rows.length >= 2 && rows.every((q) => q.flat !== null && q.cleared));
+  await land({ id: ids[A], act: 'take', kind: 'plots', all: true });
+});
