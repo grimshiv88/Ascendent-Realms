@@ -47,10 +47,38 @@ async function local(fresh = false) {
     await db.run('INSERT INTO game_servers (code, data) VALUES (?, ?) ON CONFLICT (code) DO NOTHING', first.code, JSON.stringify(first));
     rows = await db.all('SELECT data FROM game_servers');
   }
+  if (!DIRECTORY && !worldsListed) { worldsListed = true; if (await listWorlds(rows)) rows = await db.all('SELECT data FROM game_servers'); }
   kept = rows.map((r) => JSON.parse(r.data)).sort((a, b) => a.sort - b.sort || a.code.localeCompare(b.code));
   keptAt = Date.now();
   return kept;
 }
+// The women's world on the same machine (docker-compose.yml): PUBLIC_URL is this (main) server's own
+// address and WOMEN_URL the women's world's; both are put in the list by themselves, so nothing has to
+// be typed on the Servers tab. True when the list changed.
+let worldsListed = false;
+async function listWorlds(rows) {
+  const have = rows.map((r) => JSON.parse(r.data));
+  let changed = false;
+  const own = S.cleanCode(process.env.SERVER_CODE) || have[0]?.code;
+  const pub = String(process.env.PUBLIC_URL || '').trim();
+  const me = have.find((x) => x.code === own);
+  if (me && pub && !me.url) {
+    const s = S.cleanServer({ ...me, url: pub });
+    if (!s.error) { await db.run('UPDATE game_servers SET data = ? WHERE code = ?', JSON.stringify(s), s.code); changed = true; }
+  }
+  const women = String(process.env.WOMEN_URL || '').trim();
+  const code = S.cleanCode(process.env.WOMEN_CODE) || 'GULF-W1';
+  const was = have.find((x) => x.code === code);
+  // (already listed: only its address follows WOMEN_URL; its name and the rest stay as the owner set them)
+  if (women && was?.url !== women) {
+    const s = S.cleanServer(was ? { ...was, url: women } : { code, name: process.env.WOMEN_NAME || 'Gulf Sisters 1', continent: me?.continent || 'asia', region: me?.region || 'Middle East',
+      url: women, capacity: 1000, accountsMax: 20000, status: 'open', sort: 1, who: 'women' });
+    if (!s.error) { await db.run('INSERT INTO game_servers (code, data) VALUES (?, ?) ON CONFLICT (code) DO UPDATE SET data = EXCLUDED.data', s.code, JSON.stringify(s)); changed = true; }
+    else console.error('WOMEN_URL:', s.error);
+  }
+  return changed;
+}
+
 // This server's own code
 let myCode = null;
 async function mine() {
@@ -308,9 +336,47 @@ async function adminRemove(body, me) {
   return { ok: true, ...(await adminList()) };
 }
 
+// ---------- one Admin Board for every world ----------
+// The Admin Board on the main server can work on another server's world (the women's): the main server
+// passes the request on with the shared secret and who the admin is, and that server answers as if the
+// admin had signed in there (the same owner emails count on every server).
+const ADMIN_FROM = 'x-admin-from';
+// The admin a request was passed on for (a stand-in account row), or null
+function adminFrom(req) {
+  const raw = req.get(ADMIN_FROM);
+  if (!raw || !rightSecret(req.get('x-server-secret'))) return null;
+  try {
+    const a = JSON.parse(raw);
+    if (typeof a.username !== 'string' || typeof a.email !== 'string') return null;
+    return { id: -1, username: `${a.username.slice(0, 16)} (${S.cleanCode(a.from)})`, email: a.email, email_verified: !!a.email_verified,
+      admin_perms: typeof a.admin_perms === 'string' ? a.admin_perms : null, banned_until: 0, gender: null, terms_version: 0 };
+  } catch { return null; }
+}
+// The worlds the board's switch offers: this one, and every other public server with an address
+async function worlds() {
+  const me = await mine();
+  return (await list()).filter((s) => s.code === me || (s.url && !s.private))
+    .map((s) => ({ code: s.code, name: s.name, who: S.whoOf(s), whoName: S.whoName(s), mine: s.code === me }));
+}
+// Pass an Admin Board request on to `code`'s server: { status, body }
+async function adminPass(code, acc, { method, path, query, body }) {
+  const s = await find(S.cleanCode(code));
+  if (!s?.url || s.code === await mine()) return { status: 400, body: { error: 'That world can\'t be reached from here.' } };
+  if (!SECRET) return { status: 400, body: { error: 'Set SERVER_SECRET (the same on every server) to run the other worlds from this board.' } };
+  try {
+    const res = await fetch(`${s.url}/api/admin/${path}${query || ''}`, {
+      method, signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json', 'x-server-secret': SECRET,
+        [ADMIN_FROM]: JSON.stringify({ username: acc.username, email: acc.email, email_verified: !!acc.email_verified, admin_perms: acc.admin_perms || null, from: await mine() }) },
+      body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
+    });
+    return { status: res.status, body: await res.json().catch(() => ({ error: 'That world answered strangely.' })) };
+  } catch { return { status: 502, body: { error: `${s.name} can't be reached just now.` } }; }
+}
+
 // This server's own entry in the list (who it is for)
 const here = async () => (await find(await mine())) || { ...S.FIRST_SERVER, code: await mine() };
 // May this account play here? (its gender against who this server is for)
 const fits = async (row) => S.fitsGender(await here(), row.gender);
 
-module.exports = { setOnline, mine, here, fits, numbers, list, forGame, find, choose, take, release, elsewhere, whois, setGender, recordOf, moved, peer, fromServer, fromPeer, MAIN_ASKS, adminList, adminSave, adminRemove };
+module.exports = { adminFrom, adminPass, worlds, setOnline, mine, here, fits, numbers, list, forGame, find, choose, take, release, elsewhere, whois, setGender, recordOf, moved, peer, fromServer, fromPeer, MAIN_ASKS, adminList, adminSave, adminRemove };

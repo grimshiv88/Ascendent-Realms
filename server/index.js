@@ -353,7 +353,8 @@ for (const [route, fn] of [['friends/request', social.request], ['friends/respon
 const staff = require('./staff');
 const ST = require('../public/js/data/staff.mjs');
 const adminGate = (method, route) => async (req, res, next) => {
-  req.account = await auth.accountRow(bearer(req));
+  // (passed on from the main server's Admin Board, for this world: see servers.adminPass)
+  req.account = servers.adminFrom(req) || await auth.accountRow(bearer(req));
   if (!req.account) return res.status(401).json({ error: 'Please sign in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account) });
   const a = staff.access(req.account);
@@ -376,6 +377,25 @@ const adminGate = (method, route) => async (req, res, next) => {
   next();
 };
 app.get('/api/admin/accounts', adminGate('GET', 'accounts'), async (req, res) => res.json(await admin.accounts()));
+// The worlds this board can work on (the switch at its top): every admin may see the list
+app.get('/api/admin/worlds', async (req, res) => {
+  const acc = await auth.accountRow(bearer(req));
+  if (!acc || auth.banned(acc) || !staff.access(acc)) return res.status(403).json({ error: 'This account is not an admin.' });
+  res.json({ worlds: await servers.worlds() });
+});
+// One Admin Board for every world: a request for another world (the women's) is passed on to its
+// server by this one. Only an admin of this board may; that server checks the permissions again.
+for (const m of ['get', 'post']) {
+  app[m](/^\/api\/admin-world\/([A-Z0-9-]{3,16})\/(.+)$/, async (req, res) => {
+    const acc = await auth.accountRow(bearer(req));
+    if (!acc || auth.banned(acc) || !staff.access(acc)) return res.status(403).json({ error: 'This account is not an admin.' });
+    // who is an admin and the server list are kept by each board's own server only
+    if (/^(staff|servers|me)(\/|$)/.test(req.params[1])) return res.status(400).json({ error: 'That is done on this world only.' });
+    const q = req.url.indexOf('?');
+    const r = await servers.adminPass(req.params[0], acc, { method: m.toUpperCase(), path: req.params[1], query: q >= 0 ? req.url.slice(q) : '', body: req.body });
+    res.status(r.status).json(r.body);
+  });
+}
 // the official servers: only the owner adds, changes or removes them (see server/servers.js)
 app.get('/api/admin/servers', adminGate('GET', 'servers'), async (req, res) => res.json(await servers.adminList()));
 app.post('/api/admin/servers', adminGate('POST', 'servers'), answer((body, acc) => servers.adminSave(body, acc)));

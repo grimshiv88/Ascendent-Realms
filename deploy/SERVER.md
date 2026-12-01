@@ -122,7 +122,22 @@ it opens soon), and an older account that says it is female waits, kept safe, un
 **Family Realm** (for both, for one family) must be ticked "Private Realm": it is joined only by its
 code, never by "Join any server". Moving an account between servers (a player found pretending to
 be the other gender, after an admin's review) and friends chatting across servers both need every
-server's address and the same `SERVER_SECRET` on all of them. To stop a full server taking new players, mark it "Closed to new players"
+server's address and the same `SERVER_SECRET` on all of them. 
+
+**The women's world on the same machine.** `docker compose up -d --build` starts it already: the
+`sisters` service in docker-compose.yml is the same game on the same database (Supabase), but its
+players, map and everything else live in their own section of that database (`DB_SCHEMA=women`), so
+men never see or reach it. It puts itself on the server list as "Gulf Sisters 1" (code GULF-W1,
+Women's server). Two things are needed:
+1. At your domain's DNS, add an **A record** named `sisters` with the same IP address as the main
+   one. Caddy then gets its HTTPS certificate by itself: `https://sisters.<your domain>`.
+2. In `.env`, set `SERVER_SECRET` to a long random text (for example `openssl rand -hex 32`).
+`DATABASE_URL` must be Supabase's **Session pooler** (port 5432) or the direct connection, not the
+Transaction pooler (port 6543), because each world picks its own section when it connects. On the
+Admin Board, the **World** switch at the top changes between the men's and the women's world; who is
+an admin and the server list are kept by the main board.
+
+To stop a full server taking new players, mark it "Closed to new players"
 (it also closes by itself when "Accounts at most" is reached).
 
 ## Vercel

@@ -165,6 +165,9 @@
     .rk-F, .rk-E { color: #b8c0c8; } .rk-D, .rk-C { color: #7fc8ff; } .rk-B, .rk-A { color: #c48aff; } .rk-S { color: #ffb347; } .rk-SS, .rk-SSS { color: #ff6a5a; }
     form.signin { max-width: 360px; display: grid; gap: 10px; }
     [hidden] { display: none !important; }
+    .world-pick { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+    .world-pick select { min-width: 190px; }
+    body.other-world header { border-bottom: 3px solid #c48aff; padding-bottom: 8px; }
   </style>
 </head>
 <body>
@@ -174,6 +177,9 @@
       <h1>Ascendant Realms</h1>
       <p class="sub">The Admin Board. Only admin accounts can open it. <span id="who-am-i"></span></p>
     </div>
+    <label id="world-pick" class="world-pick" hidden>World
+      <select id="world" aria-label="Which world this board works on"></select>
+    </label>
     <button type="button" id="logout" hidden>Sign out of the board</button>
   </header>
 
@@ -412,8 +418,13 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const token = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (t) => { try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch {} } };
 
+// The world the board works on: this server's own, or another (the women's world) through this server.
+// Who is an admin and the server list always stay this server's own.
+let world = null;
+const OWN_ONLY = /^api\/admin\/(staff|servers|me|worlds)(\/|\?|$)/;
+const routed = (path) => (world && !OWN_ONLY.test(path) ? path.replace(/^api\/admin\//, `api/admin-world/${world}/`) : path);
 async function call(path, body) {
-  const res = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token.get() || ''}` }, body: body && JSON.stringify(body) });
+  const res = await fetch(routed(path), { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token.get() || ''}` }, body: body && JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(data.error || 'Something went wrong.'); e.status = res.status; e.body = data; throw e; }
   return data;
@@ -1766,6 +1777,7 @@ async function start() {
     $('login').hidden = true; $('board').hidden = false; $('logout').hidden = false;
     $('who-am-i').textContent = me.owner ? 'You are the owner: you can do everything.' : `You are an admin (${me.username}). You can only use what the owner allowed you.`;
     catalogue = await call('api/admin/catalogue');
+    await drawWorlds();
     const un = document.createElement('datalist');
     un.id = 'usernames';
     document.body.append(un);
@@ -1790,6 +1802,24 @@ $('signin').addEventListener('submit', async (e) => {
     token.set(r.token);
     start();
   } catch (err) { $('login-msg').textContent = err.message; }
+});
+// ---------- the world switch (men's / women's) ----------
+async function drawWorlds() {
+  const { worlds = [] } = await call('api/admin/worlds').catch(() => ({}));
+  $('world-pick').hidden = worlds.length < 2;
+  $('world').innerHTML = worlds.map((w) => `<option value="${w.mine ? '' : esc(w.code)}">${esc(w.name)} (${esc(w.whoName)})</option>`).join('');
+}
+$('world').addEventListener('change', async () => {
+  world = $('world').value || null;
+  document.body.classList.toggle('other-world', !!world);
+  open = null;
+  $('pcard').innerHTML = '<div class="card empty">Choose a player on the left.</div>';
+  try {
+    catalogue = await call('api/admin/catalogue');
+    await drawStats(); await drawPlayers();
+    document.querySelector('[data-tab="players"]').click();
+    say(`Now working on ${$('world').selectedOptions[0].textContent}.`, true);
+  } catch (err) { say(err.message); }
 });
 $('logout').addEventListener('click', async () => { await call('api/signout', {}).catch(() => {}); token.set(null); location.reload(); });
 start();
