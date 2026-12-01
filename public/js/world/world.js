@@ -1935,7 +1935,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         level: `Monsters about Lv ${plan.level}${plan.boss ? ` · Boss Lv ${plan.boss[1]}` : ''} · You: Lv ${me}`,
         danger: Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (plan.boss ? 1 : 0)),
         warn: [gap > 20 && 'Its monsters are far above your level!', 'A maze: wrong turns end in rock. Watch the floor for trap plates, and jump the chasms.',
-          plan.boss ? 'The Rising Gate is sealed until the Floor Boss is beaten.' : 'Find the Rising Gate to reach the next floor.', 'The shaft of light where you arrive takes you back to the Lobby.'].filter(Boolean).slice(0, 3),
+          plan.boss ? 'The Rising Gate is sealed and dark until the Floor Boss is beaten, then it shines green.' : 'Find the green Rising Gate to go up to the next floor.', 'The red light where you arrive takes you back down to the Lobby.'].filter(Boolean).slice(0, 3),
       };
     }
     const lvl = rift ? rift.level : caveLevel(cave);
@@ -2047,6 +2047,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const n = built.cave.tower, boss = isBossFloor(n);
     depth.floor = { wait: 2 + Math.random() * 2, checkT: 0, filled: false, shared: false, bossDown: !boss, first: n > (game.character.ascent?.best || 0) };
     if (boss) { built.gate.set(false); if (!depth.floor.first) built.openChest(); }
+    // the floor you were last on: the Teleporter takes you back to it after a fall (the server keeps its own note)
+    if (game.character.ascent?.last !== n) { game.character.ascent = { best: 0, ...game.character.ascent, last: n }; game.touch('ascent'); }
     for (const e of built.floorChests) e.fake = Math.random() < FAKE_CHEST.chance;
     applyDark();
     ascent.badge(`${ASCENT_NAME} · Floor ${n} · ${boss ? 'Beat the Floor Boss' : 'Find the Rising Gate'}`);
@@ -2106,7 +2108,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function riseFloor() {
     const n = depth.cave.tower, c = game.character, first = n > (c.ascent?.best || 0);
     game.gainCoins(floorCoins(n));
-    if (first) { c.ascent = { best: n, at: Date.now() }; game.touch('ascent'); }
+    if (first) { c.ascent = { ...c.ascent, best: n, at: Date.now() }; game.touch('ascent'); }
     say(`Floor ${n} cleared! +${money(floorCoins(n))}`, 'exp');
     onEvent?.('ascent-cleared', { floor: n, first });
     openDepths(floorCave(n + 1), depth.back);
@@ -2116,7 +2118,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const n = depth.cave.tower;
     leaveDepths(true);
     game.heal(Math.ceil(game.stats().hp * 0.5));
-    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life`, 'hurt');
+    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life, and the Teleporter can take you back to Floor ${n}`, 'hurt');
   }
   // (`quiet`: carried out of the tower, or going `on` to its next floor)
   function leaveDepths(quiet = false, on = false) {
