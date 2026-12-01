@@ -7,6 +7,7 @@ import { wildLand } from './data/world-layout.mjs';
 import { CLASSES, RACES, KEY_LEVELS, derivedStats, fallShare, breakChance, expToNext, mayChangeForm, levelHeal, setTuning } from './data/game-data.mjs';
 import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
+import { tankLevel, fillTank, TANK_MAX } from './data/tank.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
@@ -39,8 +40,8 @@ import { TITLES, cleanDeeds, addDeed, earnedTitles, holdsTitle, titleBonus, isTi
 
 export const INJURY = {
   leg: { name: 'Broken leg', effect: 'You walk and run at 60% speed and can barely jump.' },
-  arm: { name: 'Broken arm', effect: 'ATK and MATK are 30% lower.' },
-  ribs: { name: 'Broken ribs', effect: 'Your SP is 30% lower.' },
+  arm: { name: 'Broken arm', effect: 'ATK and EATK are 30% lower.' },
+  ribs: { name: 'Broken ribs', effect: 'Your GP is 30% lower.' },
 };
 import { BOSS_RETURNS_MS } from './data/depths.mjs';
 import { portalById, portalFee, portalOpen, portalShut } from './data/portals.mjs';
@@ -48,7 +49,7 @@ import { actionFor } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
-import { mayHold, fitsElement } from './data/elements.mjs';
+import { mayHold, fitsElement, renameOld } from './data/elements.mjs';
 import { mentorFor, nextKnightQuest, startKnightQuest, openKnightQuests, trialsDone, cleanKnightQuests } from './data/mentors.mjs';
 
 // A new level gives back only a little health and SP (a part of the full amount), not all of it
@@ -134,7 +135,8 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.torches ||= [];
     c.tent ??= null; // where your tent is pitched
     c.fatigue ??= 0;
-    c.hunger ??= HUNGER_MAX; // your Energy: how charged your core is (data/hunger.mjs)
+    renameOld(c); // (saved before the Dark element became Shadow: data/elements.mjs)
+    c.hunger ??= HUNGER_MAX; // your Energy: how charged your Heart Gem is (data/hunger.mjs)
     c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
@@ -311,7 +313,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), maxHp: stats().hp, maxSp: stats().sp, stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
-    spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
+    tank: c.tank || {}, spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost, knightQuests: c.knightQuests,
   });
 
@@ -529,7 +531,10 @@ export function createProgress(c, { save, onChange, onEvent }) {
       const e = entry(key);
       const it = e && ITEMS[e.id];
       if (it?.kind !== 'food') return;
+      // a bottle of an element is poured into that cell of your Element Tank (data/tank.mjs); a full cell takes none
+      if (it.tank && tankLevel(c, it.tank.el) >= TANK_MAX) return 'full';
       removeItem(key, 1);
+      if (it.tank) fillTank(c, it.tank.el, it.tank.n);
       if (it.boost) c.boosts.push({ sp: it.boost.sp, until: Date.now() + it.boost.minutes * 60000 });
       if (it.buff) {
         // the same kind of potion doesn't stack: drinking another starts the time again

@@ -14,14 +14,14 @@ import { LIVESTOCK, PER_PLOT, MAX_STOCK, readyAt } from './data/livestock.mjs';
 import { BOATS, BOAT_IDS, boatItem, harbourById } from './data/boats.mjs';
 import { EGG_ITEMS } from './data/eggs.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const pct = (v) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
 const bar = (cls, now, max, label) => `<div class="pet-bar ${cls}" role="img" aria-label="${esc(label)}"><i style="width:${Math.max(0, Math.min(100, (now / max) * 100)).toFixed(1)}%"></i><span>${esc(label)}</span></div>`;
-const DOING = { grazing: 'Recharging', hunting: 'Hunting for a core', eating: 'Taking in a core' };
+const DOING = { grazing: 'Recharging', hunting: 'Hunting for a gem', eating: 'Taking in a gem' };
 const WHERE = { out: 'With you', riding: 'You are riding it', land: 'Waiting on your land', home: 'Resting at home', away: 'Not called', fallen: 'Fallen' };
 
 // A Soulbinder's host (world.hostList()): the orders for all of them, and each soul bound
-const HOST_WHERE = { out: 'Beside you', waiting: 'Waiting: too many out at once', lantern: 'In your Core Lantern', resting: 'Resting in the lantern' };
+const HOST_WHERE = { out: 'Beside you', waiting: 'Waiting: too many out at once', lantern: 'In your Gem Lantern', resting: 'Resting in the lantern' };
 function hostHtml(h, freeing) {
   const order = (id) => `<button type="button" class="pet-order" data-host-order="${id}" aria-pressed="${h.order === id}" title="${esc(HOST_ORDERS[id].text)}">${esc(HOST_ORDERS[id].name)}</button>`;
   const rows = h.souls.map((q) => `<li class="host-soul ${q.where}">
@@ -32,13 +32,13 @@ function hostHtml(h, freeing) {
       ${freeing === `s${q.id}` ? `<button type="button" class="gold-button small" data-host-free-yes="${q.id}">Yes, set it free for good</button> <button type="button" class="link-button" data-pet-free="">Keep it</button>` : `<button type="button" class="link-button" data-pet-free="s${q.id}">Set free</button>`}</span>
     </li>`).join('');
   return `<section class="pet-card host-card">
-      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} souls</small></h3>
-        <p>${h.field} can stand beside you at once; the rest wait in your Core Lantern. More of both as you level.</p></div></header>
-      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its core (it costs SP, and stronger cores slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
+      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} gems</small></h3>
+        <p>${h.field} can stand beside you at once; the rest wait in your Gem Lantern. More of both as you level.</p></div></header>
+      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its gem (it costs GP, and stronger gems slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
       <h4>Orders</h4>
       <div class="pet-orders">${Object.keys(HOST_ORDERS).map(order).join('')}</div>
       <div class="pet-actions"><button type="button" class="gold-button small" data-host-out="all">Call them all out</button> <button type="button" class="gold-button small" data-host-in="all">All into the lantern</button></div>
-      ${rows ? `<ul class="host-souls">${rows}</ul>` : '<p class="sys-hint">No cores bound yet.</p>'}
+      ${rows ? `<ul class="host-souls">${rows}</ul>` : '<p class="sys-hint">No gems bound yet.</p>'}
     </section>`;
 }
 
@@ -48,7 +48,7 @@ const mins = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >=
 // Farm animals: how many of each kind you own, how many are out on your land, and how many are ready
 function farmHtml(game, herd) {
   const kinds = Object.entries(LIVESTOCK).filter(([, k]) => game.count(k.item) > 0);
-  if (!kinds.length) return '<p class="sys-hint">You keep no farm animals yet. Cows, goats, sheep, chickens and turkeys are sold at any Farm Stand. Buy a plot of land (L), set it to Farm, and let them out there.</p>';
+  if (!kinds.length) return '<p class="sys-hint">You keep no farm creatures yet. Bloomhorns, Springhorns, Coilfleece, Sparkplumes and Fanplumes are sold at any Farm Stand. Buy a plot of land (L), set it to Farm, and let them out there.</p>';
   const now = Date.now(), total = herd.length;
   return `<p class="sys-hint">Stand on your own land set to Farm to let one out (${PER_PLOT} to a plot, ${MAX_STOCK} in all). Out on your land: <b>${total}</b>. Walk up to one and press ${esc(keyName(codeFor('interact')))} when it is ready.</p>
     ${kinds.map(([id, k]) => {
@@ -96,7 +96,7 @@ function hatchlingsHtml(game) {
   }).join('');
 }
 
-export const PET_TABS = [['pets', 'Pets & mounts'], ['farm', 'Farm animals'], ['ships', 'Ships']];
+export const PET_TABS = [['pets', 'Pets & mounts'], ['farm', 'Farm creatures'], ['ships', 'Ships']];
 
 // `pets`: world.pets(); `places`: world.petPlaces(); `names`: what you named them; `freeing`: the pet you are about to set free;
 // `tab`: which part is open; `herd`: world.herd(); `ships`: { out: world.boatOut(), harbour: world.harbourHere(), dist: world.distTo }
@@ -155,10 +155,10 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     </section>`;
   }).join('');
   const babies = hatchlingsHtml(game);
-  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down horse takes them first. Left standing on open ground, a horse, donkey or camel recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
+  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down Galemane takes them first. Left standing on open ground, a Galemane, Packling or Dunestrider recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
       ${host ? hostHtml(host, freeing) : ''}
       ${cards}${babies}
-      ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a horse, a donkey or a camel at a Farm Stand, give a wild horse or camel a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;
+      ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a Galemane, a Packling or a Dunestrider at a Farm Stand, give a wild Galemane or Dunestrider a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;
   const part = tab === 'farm' ? farmHtml(game, herd) : tab === 'ships' ? shipsHtml(game, ships) : petsPart;
   el.innerHTML = `
     <div class="system-window quest-window pets-window" role="dialog" aria-label="Pets, mounts and ships">

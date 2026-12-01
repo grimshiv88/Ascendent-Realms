@@ -12,7 +12,7 @@ import { buildPieces } from './buildings.js';
 import { money } from '../data/money.mjs';
 import { actionFor, codeFor, keyName, closeKey } from '../data/controls.mjs';
 
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+import { esc } from '../esc.mjs';
 const ghost = (color, opacity = 0.5) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, depthWrite: false });
 const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040') };
 const AHEAD = 5; // metres in front of you that the piece goes

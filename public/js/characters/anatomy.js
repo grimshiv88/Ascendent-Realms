@@ -762,7 +762,7 @@ export function warPaint(rig, color) {
 }
 
 // A tall spiked gold crown.
-export function spikedCrown(head, r, { color = '#c99a3a', gem = '#2a1a3a', points = 7 } = {}) {
+export function spikedCrown(head, r, { color = '#c4703f', gem = '#2a1a3a', points = 7 } = {}) {
   const gold = clothMat(color, { metal: true });
   const g = new THREE.Group();
   const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r * 0.82, r * 0.22, 32, 1, true), gold);

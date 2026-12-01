@@ -3,7 +3,7 @@
 // the realm. The rules are in data/ascent.mjs.
 import { ASCENT_NAME, ASCENT_RULES, startFloors, floorLevel } from './data/ascent.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 
 // `board` is { me: { best, rank, last }, top: [{ name, best }] } (or null while it loads)
 export function renderAscent(el, board, { message = '', bad = false, myName = '' } = {}) {

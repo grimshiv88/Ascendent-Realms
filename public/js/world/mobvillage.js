@@ -88,7 +88,8 @@ export function buildMobVillage(v, now = Date.now()) {
       fallen.rotation.z = 1.25;
     }
     fixed.add(hut);
-    solid.push({ x: v.x + x, z: v.z + z, r: R, kind: 'wall', height: i < standing ? 5 * s : 1.2, hut: true });
+    // (as wide as drawn: the wall flares to 1.08 R at its foot and the earth under it to 1.14 R)
+    solid.push({ x: v.x + x, z: v.z + z, r: R * 1.14 + 0.05, kind: 'wall', height: i < standing ? 5 * s : 1.2 });
   }
   // a fence of stakes, open at the east and west gates (a broken one when the village is in ruins)
   const stake = new THREE.CylinderGeometry(0.12, 0.16, 2, 5);

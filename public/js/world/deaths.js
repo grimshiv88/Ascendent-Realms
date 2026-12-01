@@ -1,12 +1,13 @@
-// How a monster is beaten, and what is left of it. Every creature is a Construct: a metal frame
-// under its skin, run by a Core Crystal. Its wreck doesn't simply vanish: what happens to it fits
+// How a monster is beaten, and what is left of it. Every creature is a Construct: built muscle
+// and a bone frame under its skin, no organs, run by a Heart Gem. Its wreck doesn't simply vanish: what happens to it fits
 // the blow or the skill that beat it. A weapon leaves the wreck whole on the ground with the skin
-// torn open to the steel where it was hit, fire burns it to a heap of ash, a crack in the ground
+// torn open to the muscle where it was hit, fire burns it to a heap of ash, a crack in the ground
 // swallows it, a devouring skill takes it whole, frost freezes it solid till it shatters, and so on
-// (DEATHS below). As it falls its Core Crystal lifts out of its chest and goes to whoever beat it.
+// (DEATHS below). As it falls its Heart Gem lifts out of its chest and goes to whoever beat it.
 // A wreck that is left lies where it fell till someone strips it for materials (E) or it falls apart.
 // Lighter blows can take a hand or a forearm off without ending it (maim).
 import * as THREE from 'three';
+import { FAMILIES, gemFamily } from '../data/gems.mjs';
 import { setLayer } from './depthlayer.js';
 
 // Torn skin, spilt oil and cut-off hands are for players 14 and over (data/birthdate.mjs GORE_AGE):
@@ -60,7 +61,7 @@ const SPELL_HOW = {
   light_ray: 'light', radiance: 'light', holy_lance: 'light', judgement: 'light',
   shadow_bolt: 'dark', curse: 'dark', void_nova: 'void', oblivion: 'void',
 };
-const ELEMENT_HOW = { Fire: 'fire', Water: 'frost', Ice: 'frost', Earth: 'crack', Wind: 'wind', Lightning: 'shock', Nature: 'nature', Light: 'light', Dark: 'dark', Arcane: 'arcane' };
+const ELEMENT_HOW = { Fire: 'fire', Water: 'frost', Ice: 'frost', Earth: 'crack', Wind: 'wind', Lightning: 'shock', Nature: 'nature', Light: 'light', Shadow: 'dark', Arcane: 'arcane' };
 const UNIQUE_HOW = { devour: 'devour', freeze: 'frost', sweep: null, strike: null, bolt: null, dash: null };
 const WEAPON_HOW = { sword: 'slash', dagger: 'pierce', axe: 'slash', hatchet: 'slash', spear: 'pierce', hammer: 'blunt', mace: 'blunt', staff: 'blunt', bow: 'pierce' };
 
@@ -89,9 +90,11 @@ const pool = () => {
   g.rotateX(-Math.PI / 2);
   return new THREE.Mesh(g, oil());
 };
-// a beaten Construct's Core Crystal (one shape and one glowing material for them all)
+// a beaten Construct's Heart Gem (one shape and one glowing material for them all)
 const CORE_GEO = new THREE.OctahedronGeometry(1, 0);
-const CORE_MAT = new THREE.MeshBasicMaterial({ color: '#8fe9ff' });
+// one shared material for each kind of gem (data/gems.mjs FAMILIES), in its own colour
+const GEM_MATS = {};
+const gemMat = (m) => { const f = gemFamily(m.kind, m.kindId); return (GEM_MATS[f] ||= new THREE.MeshBasicMaterial({ color: FAMILIES[f].color })); };
 const CORE_SECS = 1.4; // how long it takes to rise out of the body and go
 const flat = (r, m) => { const g = new THREE.CircleGeometry(r, 18); g.rotateX(-Math.PI / 2); return new THREE.Mesh(g, m); };
 
@@ -131,7 +134,7 @@ export function maim(m, how, dmg, scene) {
   if (!arm) return null;
   arm.lost = true;
   const piece = detach(arm.elbow, scene);
-  const stump = new THREE.Mesh(new THREE.SphereGeometry(0.035 * (rig.H || 1.6), 8, 6), mat('steel', '#8a9098', { roughness: 0.35, metalness: 0.9 })); // the bare steel joint
+  const stump = new THREE.Mesh(new THREE.SphereGeometry(0.035 * (rig.H || 1.6), 8, 6), mat('bone', '#d8d0bc', { roughness: 0.6 })); // the bare bone joint
   arm.elbow.parent.add(stump);
   stump.position.copy(arm.elbow.position);
   const bits = m.bits ||= [];
@@ -188,8 +191,9 @@ function wound(m, style, scene, { strong = false, i = 0 } = {}) {
   for (const o of (big.length ? big : meshes)) made = decal(o, hit.point, n, down, size, tex) || made;
   return made;
 }
-// The painted wound pictures, drawn once: the skin torn open on the steel frame under it, a cut
-// wire or two still sparking, and oil run down from it (down the picture is down the body)
+// The painted wound pictures, drawn once: the skin torn open on the built muscle under it, the
+// pale bone frame showing through, and oil run down from it (down the picture is down the body).
+// No organs: there are none inside (see data/gems.mjs)
 const WOUND_TEX = {};
 function woundTexture(kind, slant = 0) {
   const key = kind + slant;
@@ -211,12 +215,12 @@ function woundTexture(kind, slant = 0) {
   blob(L * 0.62, W * 1.6, 'rgba(20,22,28,0.5)', 6);    // the oil-stained skin round it
   blob(L * 0.55, W * 0.95, '#1a1c20', 1);               // the torn edge
   blob(L * 0.5, W * 0.62, '#07080a');                   // the dark opening
-  blob(L * 0.4, W * 0.3, '#7d858f', 1);                 // the steel frame inside
+  blob(L * 0.44, W * 0.4, '#6e2f2a', 1);                // the built muscle inside
   g.filter = 'none';
-  g.strokeStyle = '#3a4048'; g.lineWidth = 2;           // plate seams across the steel
-  for (const x of [-0.2, 0.05, 0.25]) { g.beginPath(); g.moveTo(L * x, -W * 0.24); g.lineTo(L * x, W * 0.24); g.stroke(); }
-  g.fillStyle = '#9fe8ff';                              // a cut wire, still sparking
-  for (const [x, y] of [[-0.3, 0.05], [0.14, -0.08]]) { g.beginPath(); g.arc(L * x, W * y, 2.5, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = '#4a1d1a'; g.lineWidth = 1.5;         // its fibres, running along the cut
+  for (const y of [-0.22, -0.08, 0.08, 0.22]) { g.beginPath(); g.moveTo(-L * 0.36, W * y); g.quadraticCurveTo(0, W * y * 1.6, L * 0.36, W * y); g.stroke(); }
+  g.fillStyle = '#d8d0bc';                              // the bone frame showing through
+  g.beginPath(); g.ellipse(L * 0.06, 0, L * 0.16, W * 0.1, 0, 0, Math.PI * 2); g.fill();
   g.restore();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -303,8 +307,8 @@ export function startDeath(m, how, scene, { strong = false } = {}) {
     const maw = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: style === 'void' ? '#000000' : '#1a0420', transparent: true, opacity: 0.92 }));
     maw.scale.setScalar(0.01); D.maw = at(maw, 0, 0, H * 0.5);
   }
-  // its Core Crystal lifts out of the middle of its body (see tickDeath)
-  D.core = at(new THREE.Mesh(CORE_GEO, CORE_MAT), 0, 0, H * 0.55);
+  // its Heart Gem, in its kind's colour, lifts out of its chest where a heart would be (see tickDeath)
+  D.core = at(new THREE.Mesh(CORE_GEO, gemMat(m)), 0, 0, H * 0.55);
   D.core.scale.setScalar(Math.min(0.5, 0.09 * H));
   D.coreY = m.y + H * 0.55;
   return D;
@@ -325,7 +329,7 @@ export function tickDeath(m, dt) {
     if (p.obj.position.y < m.y + 0.08) { p.obj.position.y = m.y + 0.08; p.done = true; }
   }
   if (D.pool) D.pool.scale.setScalar(Math.max(0.05, D.poolR * k(0.3, 2.5)) / 0.05);
-  // the Core Crystal rises out of the chest, turning, and is gone (it is the winner's now)
+  // the Heart Gem rises out of the chest, turning, and is gone (it is the winner's now)
   if (D.core) {
     D.core.position.y = D.coreY + 0.9 * H * k(0, CORE_SECS);
     D.core.rotation.y = t * 4;

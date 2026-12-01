@@ -70,7 +70,7 @@ export function wardenFor(c, s = {}) {
 }
 
 // the colour of each element's light (the rings round an awakened body)
-export const ELEMENT_GLOW = { Fire: '#ff7a2a', Water: '#3fa9ff', Earth: '#c79a4a', Wind: '#9ff0d0', Lightning: '#f6e85a', Nature: '#6fdc5a', Light: '#fff1a8', Dark: '#a35cff' };
+export const ELEMENT_GLOW = { Fire: '#ff7a2a', Water: '#3fa9ff', Earth: '#c79a4a', Wind: '#9ff0d0', Lightning: '#f6e85a', Nature: '#6fdc5a', Light: '#fff1a8', Shadow: '#a35cff' };
 // what an awakened body shows (added to its look): how many Awakenings, and their colour
 export const awakenLook = (c) => {
   const n = awakened(c);

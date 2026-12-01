@@ -6,6 +6,7 @@ import { makeStage } from './characters/stage.js';
 import { loadSculpts } from './characters/sculpt.js';
 import { wearGear } from './characters/gear.js';
 import { ITEMS } from './data/items.mjs';
+import { LINEAGES } from './data/lineages.mjs';
 
 await loadSculpts();
 
@@ -24,8 +25,12 @@ function rebuild() {
   const isMonster = RACES[race].side === 'monster';
   const names = isMonster ? EVOLUTIONS[race] : ADVANCEMENTS.swordsman;
   const only = params.get('stage');
-  const stages = names.map((_, i) => i).filter((i) => only === null || String(i) === only);
-  const chars = stages.map((stage) => buildCharacter({ race, form: isMonster ? form : 'humanoid', stage }));
+  // ?lineages=1 lines up every lineage of the race at one rank (?stage=, default 0) instead;
+  // ?lineage=id shows the ranks of one lineage
+  const lineageRow = params.get('lineages') && LINEAGES[race] ? Object.keys(LINEAGES[race]) : null;
+  const stages = lineageRow ? lineageRow.map(() => Number(only) || 0) : names.map((_, i) => i).filter((i) => only === null || String(i) === only);
+  const lineageAt = (i) => (lineageRow ? lineageRow[i] : params.get('lineage') || undefined);
+  const chars = stages.map((stage, i) => buildCharacter({ race, form: isMonster ? form : 'humanoid', stage, look: { lineage: lineageAt(i) } }));
   // ?weapon=item_id puts a weapon in every hand
   const weapon = ITEMS[params.get('weapon')];
   if (weapon) chars.forEach((c) => wearGear(c, { weapon: { ...weapon, plus: 0 } }));
@@ -64,7 +69,9 @@ function rebuild() {
 
   const labels = document.getElementById('labels');
   labels.style.gridTemplateColumns = `repeat(${stages.length}, 1fr)`;
-  labels.innerHTML = stages.map((i) => `<div><b>${names[i]}</b>Level ${EVOLUTION_LEVELS[i]}</div>`).join('');
+  labels.innerHTML = lineageRow
+    ? lineageRow.map((id) => `<div><b>${LINEAGES[race][id].name}</b>${LINEAGES[race][id].rank}</div>`).join('')
+    : stages.map((i) => `<div><b>${names[i]}</b>Level ${EVOLUTION_LEVELS[i]}</div>`).join('');
   if (!isMonster) labels.insertAdjacentHTML('beforeend', '');
 
   document.getElementById('forms').style.display = isMonster ? '' : 'none';

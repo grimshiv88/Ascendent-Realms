@@ -8,6 +8,8 @@ const rooms = require('./rooms');
 const groups = require('./groups');
 const cults = require('./cults');
 const { isAppraisal, appraisalOf } = require('../public/js/data/unique.mjs');
+const servers = require('./servers');
+const SV = require('../public/js/data/servers.mjs');
 // the private chats you're in besides friends: meeting rooms, your party and your guild
 const extraChannels = async (me) => [...(await rooms.channels(me)), ...(await groups.channels(me))];
 
@@ -28,7 +30,73 @@ async function relation(me, other) {
   return l.requested_by === me ? 'sent' : 'received';
 }
 
-// Players whose username starts with `q`
+// ---------- players on another server ----------
+// Each server is its own world with its own database. A player on another server can be found by
+// their whole username: their card says "Not on this server" and shows nothing of their character, and
+// there is no trading, Status or reporting with them (their character lives in another world, so
+// comparing or trading would be cheating). Adding them and chatting work, but only between players of
+// the same gender (men and women play on separate servers). The two servers pass the friend requests
+// and messages to each other; each keeps its own player's side.
+const farChannel = (me, nameLower) => `far:${me}:${nameLower}`;
+const farRow = (me, name) => db.get('SELECT * FROM far_friends WHERE account_id = ? AND name_lower = ?', me, String(name || '').trim().toLowerCase());
+const farRelation = (row) => (!row ? 'none' : row.state === 'friend' ? 'friend' : row.state === 'sent' ? 'sent' : 'received');
+const meFor = (me) => db.get('SELECT id, username, gender FROM accounts WHERE id = ?', me);
+// A player of another server by whole username (null: on this server, nobody, or the servers are away)
+async function farPlayer(name) {
+  const w = await servers.whois(String(name || '').trim());
+  if (!w || w.code === await servers.mine()) return null;
+  return w;
+}
+// May these two reach each other across servers? Only the same gender, both known.
+const sameGender = (a, b) => SV.isGender(a) && a === b;
+// Ask the other player's server to take a friend request, an answer, or a message
+async function tellFar(acc, w, action, more = {}) {
+  try {
+    const r = await servers.peer(w.code, 'social', { action, from: { name: acc.username, code: await servers.mine(), gender: acc.gender }, to: w.username, ...more });
+    return r || { error: 'No answer.' };
+  } catch { return { error: `${w.username}'s server can't be reached just now. Please try again in a minute.` }; }
+}
+async function farUpsert(me, name, code, state) {
+  await db.run(`INSERT INTO far_friends (account_id, name_lower, name, code, state, at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (account_id, name_lower) DO UPDATE SET name = excluded.name, code = excluded.code, state = excluded.state, at = excluded.at`, me, name.toLowerCase(), name, code, state, Date.now());
+}
+
+// What another server sends here for one of this server's players (it carries the shared secret)
+// body: { action: 'request'|'accept'|'decline'|'remove'|'say', from: { name, code, gender }, to, text, at }
+async function fromFar({ action, from, to, text } = {}) {
+  const name = String(from?.name || '');
+  const code = SV.cleanCode(from?.code);
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || !code || code === await servers.mine()) return { error: 'Not allowed.' };
+  const row = await db.get('SELECT id, gender FROM accounts WHERE lower(username) = lower(?)', String(to || ''));
+  if (!row) return { error: 'There is no player with that username.' };
+  if (!sameGender(row.gender, from.gender)) return { error: 'You can\'t add this player.' };
+  const f = await farRow(row.id, name);
+  switch (action) {
+    case 'request':
+      // they had asked us already: now friends both ways
+      if (f?.state === 'sent' || f?.state === 'friend') { await farUpsert(row.id, name, code, 'friend'); return { ok: true, state: 'friend' }; }
+      await farUpsert(row.id, name, code, 'received');
+      return { ok: true, state: 'sent' };
+    case 'accept':
+      if (f?.state !== 'sent') return { error: 'There is no friend request to answer.' };
+      await farUpsert(row.id, name, code, 'friend');
+      return { ok: true, state: 'friend' };
+    case 'decline': case 'remove':
+      await db.run('DELETE FROM far_friends WHERE account_id = ? AND name_lower = ?', row.id, name.toLowerCase());
+      return { ok: true };
+    case 'say': {
+      if (f?.state !== 'friend') return { error: 'You can only send private messages to friends.' };
+      // (the sender's server already cleaned it of bad words; never longer than a chat message)
+      const said = String(text || '').slice(0, S.MAX_MESSAGE).trim();
+      if (!said) return { error: 'Write something first.' };
+      await db.run('INSERT INTO chat (channel, from_id, from_name, text, at) VALUES (?, 0, ?, ?, ?)', farChannel(row.id, name.toLowerCase()), name, said, Date.now());
+      return { ok: true };
+    }
+    default: return { error: 'Do what?' };
+  }
+}
+
+// Players whose username starts with `q`, and the player of another server with that whole name
 async function search(me, q) {
   q = String(q || '').trim();
   if (q.length < 2) return { players: [] };
@@ -36,13 +104,23 @@ async function search(me, q) {
     `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, me);
   const players = [];
   for (const r of rows) players.push({ name: r.username, relation: await relation(me, r.id), online: isOnline(r.last_seen) });
+  if (q.length >= 3 && !rows.some((r) => r.username.toLowerCase() === q.toLowerCase())) {
+    const w = await farPlayer(q);
+    if (w) players.push({ name: w.username, relation: farRelation(await farRow(me, w.username)), online: false, far: true });
+  }
   return { players };
 }
 
 // A player's card: their Status only if their privacy lets you see it
 async function profile(me, name) {
   const row = await byName(name);
-  if (!row) return { error: 'There is no player with that username.' };
+  if (!row) {
+    // on another server: only that they aren't here, and whether you may add them
+    const w = await farPlayer(name);
+    if (!w) return { error: 'There is no player with that username.' };
+    const acc = await meFor(me);
+    return { player: { name: w.username, far: true, relation: farRelation(await farRow(me, w.username)), online: false, status: null, canAdd: sameGender(acc?.gender, w.gender) } };
+  }
   const rel = await relation(me, row.id);
   const c = await characters.load(row.id);
   const visible = !!c && S.canSeeStatus(c, { self: rel === 'self', friend: rel === 'friend' });
@@ -68,7 +146,19 @@ async function appraise(me, name) {
 
 async function request(me, body) {
   const row = await byName(body.name);
-  if (!row) return { error: 'There is no player with that username.' };
+  if (!row) {
+    const w = await farPlayer(body.name);
+    if (!w) return { error: 'There is no player with that username.' };
+    const acc = await meFor(me);
+    if (!sameGender(acc?.gender, w.gender)) return { error: 'You can\'t add this player.' };
+    const rel = farRelation(await farRow(me, w.username));
+    if (rel === 'friend') return { error: 'You are already friends.' };
+    if (rel === 'sent') return { error: 'You already asked. Waiting for them to accept.' };
+    const r = await tellFar(acc, w, rel === 'received' ? 'accept' : 'request');
+    if (r.error) return r;
+    await farUpsert(me, w.username, w.code, r.state === 'friend' ? 'friend' : 'sent');
+    return { ok: true, ...(await friends(me)) };
+  }
   if (row.id === me) return { error: "You can't add yourself." };
   const rel = await relation(me, row.id);
   if (rel === 'friend') return { error: 'You are already friends.' };
@@ -79,6 +169,16 @@ async function request(me, body) {
 }
 
 async function respond(me, body) {
+  const f = !(await byName(body.name)) && await farRow(me, body.name);
+  if (f) {
+    if (f.state !== 'received') return { error: 'There is no friend request from that player.' };
+    const acc = await meFor(me);
+    const r = await tellFar(acc, { username: f.name, code: f.code }, body.accept ? 'accept' : 'decline');
+    if (body.accept && r.error) return r;
+    if (body.accept) await farUpsert(me, f.name, f.code, 'friend');
+    else await db.run('DELETE FROM far_friends WHERE account_id = ? AND name_lower = ?', me, f.name_lower);
+    return { ok: true, ...(await friends(me)) };
+  }
   const row = await byName(body.name);
   if (!row || (await relation(me, row.id)) !== 'received') return { error: 'There is no friend request from that player.' };
   if (body.accept) await db.run('UPDATE friends SET accepted = 1 WHERE a = ? AND b = ?', ...pair(me, row.id));
@@ -89,6 +189,12 @@ async function respond(me, body) {
 // Unfriend, or take back a request you sent
 async function remove(me, body) {
   const row = await byName(body.name);
+  const f = !row && await farRow(me, body.name);
+  if (f) {
+    await db.run('DELETE FROM far_friends WHERE account_id = ? AND name_lower = ?', me, f.name_lower);
+    await tellFar(await meFor(me), { username: f.name, code: f.code }, 'remove'); // (their side too, when it can be reached)
+    return { ok: true, ...(await friends(me)) };
+  }
   if (!row) return { error: 'There is no player with that username.' };
   await db.run('DELETE FROM friends WHERE a = ? AND b = ?', ...pair(me, row.id));
   return { ok: true, ...(await friends(me)) };
@@ -104,6 +210,11 @@ async function friends(me) {
     if (r.accepted) out.friends.push(entry);
     else (r.requested_by === me ? out.sent : out.received).push(entry);
   }
+  // friends on other servers (shown, but never online here: their world is another one)
+  for (const f of await db.all('SELECT name, state FROM far_friends WHERE account_id = ?', me)) {
+    const entry = { name: f.name, online: false, far: true };
+    (f.state === 'friend' ? out.friends : f.state === 'sent' ? out.sent : out.received).push(entry);
+  }
   out.friends.sort((x, y) => Number(y.online) - Number(x.online) || x.name.localeCompare(y.name));
   return out;
 }
@@ -118,11 +229,13 @@ async function poll(me, after, acc = null) {
   const rc = await extraChannels(me);
   const roomLabel = new Map(rc.map((r) => [r.channel, r.label]));
   const inRooms = rc.length ? ` OR channel IN (${rc.map(() => '?').join(',')})` : '';
-  const args = [`dm:${me}:%`, `dm:%:${me}`, ...rc.map((r) => r.channel)];
+  const args = [`dm:${me}:%`, `dm:%:${me}`, `far:${me}:%`, ...rc.map((r) => r.channel)];
   // the first look shows the last few messages; after that, everything new
   const rows = after
-    ? await db.all(`SELECT * FROM chat WHERE id > ? AND (channel = 'general' OR channel LIKE ? OR channel LIKE ?${inRooms}) ORDER BY id LIMIT 100`, after, ...args)
-    : await db.all(`SELECT * FROM (SELECT * FROM chat WHERE channel = 'general' OR channel LIKE ? OR channel LIKE ?${inRooms} ORDER BY id DESC LIMIT 40) AS recent ORDER BY id`, ...args);
+    ? await db.all(`SELECT * FROM chat WHERE id > ? AND (channel = 'general' OR channel LIKE ? OR channel LIKE ? OR channel LIKE ?${inRooms}) ORDER BY id LIMIT 100`, after, ...args)
+    : await db.all(`SELECT * FROM (SELECT * FROM chat WHERE channel = 'general' OR channel LIKE ? OR channel LIKE ? OR channel LIKE ?${inRooms} ORDER BY id DESC LIMIT 40) AS recent ORDER BY id`, ...args);
+  const farNames = rows.some((r) => r.channel.startsWith('far:'))
+    ? new Map((await db.all('SELECT name_lower, name FROM far_friends WHERE account_id = ?', me)).map((f) => [f.name_lower, f.name])) : null;
   const names = new Map();
   const messages = [];
   for (const r of rows) {
@@ -132,6 +245,9 @@ async function poll(me, after, acc = null) {
       const other = x === me ? y : x;
       if (!names.has(other)) names.set(other, await nameOf(other));
       channel = names.get(other) || '?';
+    } else if (r.channel.startsWith('far:')) {
+      const lower = r.channel.slice(`far:${me}:`.length);
+      channel = farNames.get(lower) || lower;
     } else if (roomLabel.has(r.channel)) channel = roomLabel.get(r.channel);
     messages.push({ id: r.id, channel, from: r.from_name, mine: r.from_id === me, text: r.text, at: r.at });
   }
@@ -161,15 +277,27 @@ async function send(me, body) {
   const now = Date.now();
   let channel = 'general';
   const room = body.to && (await extraChannels(me)).find((r) => r.label === body.to);
+  let far = null;
   if (room) channel = room.channel;
   else if (body.to) {
     const row = await byName(body.to);
-    if (!row || (await relation(me, row.id)) !== 'friend') return { error: 'You can only send private messages to friends.' };
-    channel = S.dmChannel(me, row.id);
+    far = !row && await farRow(me, body.to);
+    if (far) {
+      if (far.state !== 'friend') return { error: 'You can only send private messages to friends.' };
+      channel = farChannel(me, far.name_lower);
+    } else {
+      if (!row || (await relation(me, row.id)) !== 'friend') return { error: 'You can only send private messages to friends.' };
+      channel = S.dmChannel(me, row.id);
+    }
   }
   // not too fast: the time of the last message is taken in the same step, so two at once can't both pass
   const gate = await db.run('UPDATE accounts SET last_sent = ? WHERE id = ? AND last_sent <= ?', now, me, now - S.SEND_GAP_MS);
   if (!gate.changes) return { error: 'Slow down a little.' };
+  // a friend on another server: their server takes the message first (or it isn't sent)
+  if (far) {
+    const r = await tellFar(await meFor(me), { username: far.name, code: far.code }, 'say', { text });
+    if (r.error) return r;
+  }
   // a cult member who gives the cult away in chat is stripped of its powers and money
   await cults.checkChat(me, said);
   await db.run('INSERT INTO chat (channel, from_id, from_name, text, at) VALUES (?, ?, ?, ?, ?)', channel, me, await nameOf(me), text, now);
@@ -245,4 +373,4 @@ async function friendSpots(me, now = Date.now()) {
 
 module.exports = {
   setShareLocation, saveMarks, friendSpots,
-  setPartyInvites, appraise, search, profile, request, respond, remove, friends, poll, send, setPrivacy };
+  setPartyInvites, appraise, search, profile, request, respond, remove, friends, poll, send, setPrivacy, fromFar, farPlayer };
