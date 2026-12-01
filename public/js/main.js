@@ -93,8 +93,9 @@ const typing = (e) => e.target.closest?.('input, textarea, select, [contentedita
 document.addEventListener('contextmenu', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('selectstart', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (!typing(e)) e.preventDefault(); });
-import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys } from './data/controls.mjs';
+import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys, useKeySet, useKeyDevice } from './data/controls.mjs';
 import { createGamepad } from './gamepad.js';
+import { thisDevice, uiScaleFor } from './data/device.mjs';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome } from './data/birth.mjs';
@@ -114,6 +115,7 @@ import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
+import { cookieNotice } from './cookienotice.js';
 import { serverPicker } from './serverpick.js';
 import { TERMS_VERSION } from './data/terms.mjs';
 import { setGore } from './world/deaths.js';
@@ -270,6 +272,16 @@ let coordsHud = null; // the coordinates under the minimap (coords.js)
 let compassBar = null; // the compass bar across the top (compassbar.js)
 let markReachTimer = null; // clears a map mark once you reach it
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
+// The device the game is on (see data/device.mjs): the page knows it (body.dev-phone, dev-xbox ...),
+// and the windows, buttons and text are drawn bigger on a TV or console (Settings → Size of windows and text)
+function fitScreen() {
+  const kind = thisDevice().kind, b = document.body;
+  for (const c of [...b.classList]) if (c.startsWith('dev-')) b.classList.remove(c);
+  b.classList.add(`dev-${kind}`);
+  const size = Number(settings.uiSize) || uiScaleFor(kind);
+  document.documentElement.style.setProperty('--ui-zoom', String(Math.min(1.5, Math.max(1, size))));
+}
+fitScreen();
 setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9.5M20 4h-4l-8 8m12-8v4l-8 8M6.5 13.5l4 4M8 15l-4 4m0 0l1 1m-1-1l-1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -737,7 +749,7 @@ function startGame(character) {
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
-    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
+    else if (it.feed) world?.say(`Go up to your Galemane or a creature with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
     else world?.say(`Open your Bag to use the ${it.name}`, 'note');
     hotbar.draw();
   }
@@ -1399,6 +1411,8 @@ function startGame(character) {
   });
   overlay.addEventListener('change', (e) => {
     if (e.target.dataset?.feel || e.target.matches?.('[data-syswin-time]')) { saveSettings(); return; }
+    // Controls: which device's keys to use here
+    if (e.target.matches?.('[data-key-device]')) { useKeyDevice(e.target.value); ui.bindingControl = null; ui.clash = null; ui.controlMsg = `Now using the keys for ${e.target.selectedOptions[0]?.textContent || 'this device'}.`; drawPanel(); return; }
     if (e.target.matches?.('[data-country]')) {
       game.setCountry(e.target.value);
       const f = overlay.querySelector('[data-country-flag]');
@@ -1493,6 +1507,12 @@ function startGame(character) {
     else if (kind === 'twofa') { if ((r = await acctDo(() => api.twofaAppStart(f.password)))) ui.acct = { app: { secret: r.secret, uri: r.uri } }; }
     else if (kind === 'app-confirm') { if ((r = await acctDo(() => api.twofaAppConfirm(f.code)))) ui.acct = { msg: '2-step sign-in is on: you will need a code from the app each time you sign in.' }; }
     else if (kind === 'off') { if ((r = await acctDo(() => api.twofaOff(f.password)))) ui.acct = { msg: '2-step sign-in is off.' }; }
+    else if (kind === 'delete') {
+      if (!(await acctDo(() => api.deleteAccount(f.password, f.confirm)))) return;
+      ui.acct = { msg: 'Your account was deleted. Goodbye, traveller.' }; drawPanel();
+      setTimeout(() => { api.leaveQuietly(); location.reload(); }, 2500);
+      return;
+    }
     if (r) drawPanel();
   });
   overlay.addEventListener('click', async (e) => {
@@ -2192,6 +2212,7 @@ function startGame(character) {
       drawPanel(); return;
     }
     // Settings → Controls
+    if ((v = t('data-key-set')) != null) { useKeySet(Number(v)); ui.bindingControl = null; ui.clash = null; ui.controlMsg = `Set ${Number(v) + 1} is on.`; drawPanel(); return; }
     if ((v = t('data-ctl-tab')) != null) { ui.ctlTab = v; ui.bindingControl = null; ui.clash = null; ui.controlMsg = ''; drawPanel(); return; }
     if ((v = t('data-control')) != null) { ui.bindingControl = ui.bindingControl === v ? null : v; ui.clash = null; ui.controlMsg = ''; drawPanel(); return; }
     if ((v = t('data-control-clear')) != null) { const [id, sl] = v.split(':'); clearKey(id, Number(sl)); ui.clash = null; ui.controlMsg = `${CONTROL[id].name}: that key is now empty.`; drawPanel(); return; }
@@ -2208,6 +2229,7 @@ function startGame(character) {
     if ((v = t('data-controls-reset')) != null) { resetKeys(v || undefined); ui.clash = null; ui.controlMsg = v ? 'The keys on this tab are back to how they started.' : 'Every key is back to how it started.'; drawPanel(); return; }
     if ((v = t('data-mouse')) != null) { settings.mouse = v; saveSettings(); world?.setMouseMode(v); drawPanel(); return; }
     if ((v = t('data-view')) != null) { settings.view = v; saveSettings(); world?.setView(v); drawPanel(); return; }
+    if ((v = t('data-ui-size')) != null) { settings.uiSize = v === 'auto' ? undefined : v; saveSettings(); fitScreen(); drawPanel(); return; }
     if ((v = t('data-graphics')) != null) { settings.graphics = v; saveSettings(); settings.graphicsNow = world?.setGraphics(v); drawPanel(); return; }
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
@@ -2364,7 +2386,7 @@ function startGame(character) {
   const gamepad = createGamepad({
     windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
     choosing: () => !!(ui.bindingControl || ui.binding),
-    onPad: (style) => showArea(`${style === 'ps' ? 'PlayStation' : 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
+    onPad: (style) => showArea(`${({ ps: 'PlayStation', nintendo: 'Switch' })[style] || 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
   });
   world = startWorld($('world'), character, {
     game,
@@ -2400,6 +2422,8 @@ function startGame(character) {
       // the phone took the graphics away for a moment (see world.js): wait, or reload if they don't come back
       if (type === 'graphicsLost') { showArea('Getting the graphics back...'); return; }
       if (type === 'graphicsBack') { showArea('Graphics are back'); return; }
+      // Automatic brought the graphics down a step to stop the lag (and this device starts there next time)
+      if (type === 'graphicsLowered') { settings.graphicsNow = world?.graphics; showArea(`The game was running slowly, so the graphics are now on ${data} (Settings to change it)`); return; }
       if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => { api.leaveQuietly(); location.reload(); }); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
@@ -2637,6 +2661,7 @@ function startGame(character) {
       }
       if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
       if (act === 'land') toggleLand();
+      if (act === 'keyset' && !e.repeat) { const n = useKeySet(); showArea(`Key set ${n + 1} is on`); if (overlay.dataset.panel === 'controls' && !overlay.classList.contains('hidden')) drawPanel(); }
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
       if (act === 'view') { e.preventDefault(); if (!e.repeat) world?.toggleView(); }
       if (act === 'chat') { e.preventDefault(); world?.releaseMouse(); social?.focusChat(); }
@@ -3058,7 +3083,7 @@ let areaTimer = null;
 // (keys: E or 1 drags, 2 cuts, 3 baits)
 function showCarcass(d) {
   world?.releaseMouse?.();
-  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted animal">
+  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted creature">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
       ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
@@ -3069,7 +3094,7 @@ function showCarcass(d) {
         ${d.baited ? '' : `<button type="button" class="gold-button small" data-carcass="bait"${d.snare ? '' : ' title="You need a Hunter\'s Snare Trap"'}>Set it as bait${pickKey(3)}${d.snare ? '' : ': needs a Snare Trap'}</button>`}
         ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Trophy${pickKey(4)}</button>` : ''}
       </div>
-      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger animal to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (a fox, jackal, lynx, wolf or bear, by the land), and the snare holds it fast.'}</p>
+      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger creature to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (an Emberbrush, jackal, lynx, Ashfang or bear, by the land), and the snare holds it fast.'}</p>
     </div>`, (e, close) => {
     const act = e.target.closest('[data-carcass]')?.dataset.carcass;
     if (!act) return;
@@ -3236,12 +3261,14 @@ $('signup-btn').addEventListener('click', chooseServer);
 $('signup-server-change').addEventListener('click', chooseServer);
 wireForm('signup-form', ({ confirm, terms, ...fields }) => {
   if (fields.password !== confirm) throw new Error('The two passwords don\'t match.');
-  if (terms === undefined) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
+  if (terms === undefined) throw new Error('Please tick the box to accept the game\'s policies to make an account.');
   if (!picker.chosen()) throw new Error('Please choose your server first.');
   return api.signUp({ ...fields, terms: TERMS_VERSION, server: picker.chosen().code });
 });
-// the Terms and Privacy Policy, read from the sign-up form
+// the game's policies, opened by their names on the sign-up form and the accept screen
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
+// the first visit: what the game keeps on the device (on the title screen only)
+cookieNotice(() => openTerms('cookies'), $('ui'));
 wireForm('signin-form', api.signIn);
 wireForm('forgot-form', ({ login }) => api.forgotPassword(login), (f) => steps.askReset(f));
 

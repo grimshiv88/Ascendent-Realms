@@ -23,7 +23,7 @@ const TIPS = [
   'Cracked walls in hard caves can hide a secret room.',
   'Every food and drink in the realm is halal.',
   'Banks keep your coins safe and change them into notes.',
-  'A hunted animal can be cut up by a Butcher for meat and hide.',
+  'A hunted creature can be stripped by a Salvager for cells and hide.',
 ];
 
 const R = 54, ARC = 2 * Math.PI * R;

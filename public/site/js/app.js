@@ -2,6 +2,8 @@
 // Addresses are kept after the # (#/codex?q=fire), so the site works from any plain file host.
 import { h, fill } from './dom.js';
 import { session } from './api.js';
+import { DOCS, ownerLines } from '../../js/data/terms.mjs';
+import { cookieNotice } from '../../js/cookienotice.js';
 
 // page name -> the file that draws it (loaded the first time it is opened)
 const PAGES = {
@@ -16,6 +18,7 @@ const PAGES = {
   orders: () => import('./views/orders.js'),
   invitations: () => import('./views/invitations.js'),
   support: () => import('./views/support.js'),
+  legal: () => import('./views/legal.js'),
 };
 // the bar across the top on wide screens; phones get the five tabs along the bottom (in index.html:
 // Home, Activity, Bag, Chat, Profile; searching starts from Home)
@@ -108,6 +111,12 @@ session.watch((me) => {
   if (now !== who && current?.account) { current.leave?.(); current = null; show(); }
   who = now;
 });
+// the foot of every page: the policies and who runs the game
+fill(document.getElementById('foot-legal'),
+  h('nav.foot-links', { 'aria-label': 'Policies' }, DOCS.map((d) => h('a', { href: address('legal', [d.id]) }, d.title)), h('a', { href: address('support') }, 'Contact')),
+  ownerLines().map((l) => h('p.foot-quiet', null, l)));
+// the first visit: what the site keeps on the device
+cookieNotice(() => { location.hash = address('legal', ['cookies']); });
 drawNav(null);
 show();
 session.refresh();
