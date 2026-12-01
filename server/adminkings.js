@@ -81,13 +81,14 @@ const courtRow = async (race) => {
 async function thrones(now = Date.now()) {
   const out = [];
   for (const race of Object.keys(K.CASTLES)) {
-    const c = await courtRow(race), C = K.CASTLES[race], at = K.castleOf(race);
+    const c = await courtRow(race), at = K.castleOf(race);
     const empty = c.king.npc && now - (c.slainAt || 0) < K.KING_RETURNS_MS;
     // a player King: their account, to open their card
     const player = !c.king.npc ? await db.get("SELECT account_id AS id FROM characters WHERE data::jsonb ->> 'name' = ?", c.king.name) : null;
     out.push({
-      race, title: C.title, castle: C.castle, weapon: C.weapon, unique: C.unique, skills: C.skills,
-      king: { ...c.king, maxHp: c.king.npc ? K.kingMaxHp(c.king) : null, str: K.kingStrength(c.king), atk: Math.round(G.monsterAtk(c.king.level || K.KING_LEVEL) * 2 * K.kingStrength(c.king)), def: 1 + (c.king.level || K.KING_LEVEL), id: player?.id || null },
+      race, ...K.courtLooks(c), changed: !!c.looks,
+      king: { ...c.king, maxHp: c.king.npc ? K.kingMaxHp(c.king) : null, str: K.kingStrength(c.king), atkSet: c.king.atk || 0, defSet: c.king.def || 0,
+        atk: K.kingAtk(c.king, G.monsterAtk(c.king.level || K.KING_LEVEL) * 2), def: K.kingDef(c.king), id: player?.id || null },
       overlords: c.overlords, empty, backAt: empty ? (c.slainAt || 0) + K.KING_RETURNS_MS : 0,
       challenge: c.challenge && !c.challenge.settled ? c.challenge : null,
       where: at ? spot(at.x, at.z) : null,
@@ -196,7 +197,7 @@ async function setCourt(body = {}, me) {
   const r = K.editCourt(await courtRow(race), body);
   if (r.error) return r;
   await db.run('INSERT INTO courts (race, data) VALUES (?, ?) ON CONFLICT(race) DO UPDATE SET data = excluded.data', race, JSON.stringify(r.court));
-  await require('./admin').log(me, 'change throne', K.CASTLES[race].title, r.said.join(', '));
+  await require('./admin').log(me, 'change throne', K.courtLooks(r.court).title, r.said.join(', '));
   return { ok: true, ...(await board()) };
 }
 

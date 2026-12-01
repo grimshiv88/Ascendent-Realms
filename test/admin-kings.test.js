@@ -86,6 +86,30 @@ test('the owner changes an NPC King and the Overlords; a player King is changed 
   assert.match(K.editCourt(start, {}).error, /Nothing/);
 });
 
+test('the owner writes the court\'s words, sets the King\'s ATK and DEF, and fills an empty throne', () => {
+  const start = K.startingCourt('goblin');
+  const r = K.editCourt(start, { king: { atk: 9000, def: 3000 }, looks: { title: 'High King of Goblins', castle: 'Gravelmaw Keep', weapon: 'Stoneteeth (Mythic maul)', unique: 'Holds the line.', skills: ['War Cry', ' Stone Skin ', ''] } });
+  assert.ok(!r.error, r.error);
+  assert.equal(K.kingAtk(r.court.king, 100), 9000); assert.equal(K.kingDef(r.court.king), 3000);
+  assert.equal(K.kingAtk(start.king, 100), 100); assert.equal(K.kingDef(start.king), 1001); // (by level, as before)
+  assert.deepEqual(r.court.looks, { title: 'High King of Goblins', weapon: 'Stoneteeth (Mythic maul)', unique: 'Holds the line.', skills: ['War Cry', 'Stone Skin'] }); // (the castle's name was the same: not kept)
+  K.applyCourtLooks([r.court]);
+  assert.equal(K.CASTLES.goblin.title, 'High King of Goblins');
+  K.applyCourtLooks([]);
+  assert.equal(K.CASTLES.goblin.title, 'King of Goblins');
+  assert.deepEqual(K.CASTLES.goblin.skills, ['War Cry', 'Cleave', 'Iron Hide', 'Call the Warrens']);
+  const back = K.editCourt(r.court, { king: { atk: 0, def: '' }, looks: { title: 'King of Goblins' } });
+  assert.equal(back.court.king.atk, undefined); assert.equal(back.court.king.def, undefined); assert.equal(back.court.looks.title, undefined);
+  assert.match(K.editCourt(start, { looks: { skills: [] } }).error, /skills/);
+  assert.match(K.editCourt(start, { looks: { title: '  ' } }).error, /title/);
+  assert.match(K.editCourt(start, { refill: true }).error, /not empty/);
+  const filled = K.editCourt({ ...start, slainAt: Date.now() - 1000 }, { refill: true });
+  assert.equal(filled.court.slainAt, 0);
+  // a player King's court words can be changed, not the King
+  const crowned = { ...start, king: { name: 'Somebody', level: 1001, npc: false } };
+  assert.ok(K.editCourt(crowned, { looks: { weapon: 'A borrowed axe' } }).court);
+});
+
 // ---------- on the server ----------
 const skip = !process.env.DATABASE_URL && 'set DATABASE_URL to a test database';
 const OWNER = 'sv_kd_owner', A = 'sv_kd_a', HELPER = 'sv_kd_helper';
@@ -185,6 +209,12 @@ test('the owner changes a Monster King and a player\'s own dragon', { skip }, as
   assert.equal(t.king.level, 1200);
   assert.equal(t.king.str, 2);
   assert.equal((await call(A, '/api/kings')).courts.find((x) => x.race === 'dragonewt').king.level, 1200);
+  r = await call(OWNER, '/api/admin/court', { race: 'dragonewt', king: { def: 5000 }, looks: { weapon: 'Ashfang (Mythic greatsword)', skills: ['Flame Breath', 'Tail Lash'] } });
+  assert.equal(r.status, 200, r.error);
+  const t2 = r.thrones.find((x) => x.race === 'dragonewt');
+  assert.equal(t2.weapon, 'Ashfang (Mythic greatsword)'); assert.deepEqual(t2.skills, ['Flame Breath', 'Tail Lash']); assert.equal(t2.king.def, 5000);
+  assert.equal((await call(A, '/api/kings')).courts.find((x) => x.race === 'dragonewt').looks.weapon, 'Ashfang (Mythic greatsword)');
+  assert.match((await call(OWNER, '/api/admin/court', { race: 'dragonewt', refill: true })).error, /not empty/);
 
   r = await call(OWNER, '/api/admin/dragon', { id: ids[A], item: 'tamed_fire_dragon', level: 600, name: 'Ignis' });
   assert.equal(r.status, 200, r.error);

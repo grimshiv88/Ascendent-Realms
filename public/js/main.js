@@ -68,7 +68,7 @@ import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
 import { racePower } from './data/beastpower.mjs';
 import { awakenLook, awakened, trialState, awakeningsPassed, AWAKEN_NAMES } from './data/awakening.mjs';
-import { challengeBar } from './data/kings.mjs';
+import { challengeBar, applyCourtLooks } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
 import { gameTime as realmTime, DAY_TEXT, now as realmNow } from './data/clock.mjs';
@@ -686,6 +686,7 @@ function startGame(character) {
   // and a challenge (or its outcome) is shown straight away to both of them, once.
   function takeCourts(courts) {
     ui.courts = courts;
+    applyCourtLooks(courts); // (the titles, castle names and the rest as the owner wrote them: Admin Board)
     const me = character.name;
     const mine = courts.find((c) => c.race === character.race);
     if (mine && !challengeBar(mine, character) && !ui.challengeSent) {

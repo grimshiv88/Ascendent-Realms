@@ -4,7 +4,8 @@
 //   - Kings of the classes: one for the players and one for the monsters in each class (number 1 in
 //     the class, above level 1000); until someone is, who leads. Change their level and stats here,
 //     everything else on their card.
-//   - The Monster Kings' thrones: the NPC King's name, level, health and strength, and the Overlords.
+//   - The Monster Kings' thrones: the NPC King's name, level, health, strength, ATK and DEF, the
+//     Overlords, the court's title, castle name, weapon, Unique power and skills; fill an empty throne.
 //   - The King of the Wild Dragons and the great beasts: everything on their cards (numbers, breath,
 //     temper, taming, colours, drops, lairs); bring a slain one back to life.
 //   - Dragons and wyverns players own: level, EXP, name, heal.
@@ -48,23 +49,34 @@ function throne(t) {
   const k = t.king;
   const status = t.empty ? `<span class="tag bad">Throne empty</span> <span class="quiet">a King sits it again ${new Date(t.backAt).toLocaleString()}</span>`
     : k.npc ? '<span class="tag">NPC King</span>' : '<span class="tag">👑 a player</span>';
-  const edit = k.npc ? fold('Change the King and the Overlords', `<form data-form="court" data-race="${esc(t.race)}">
-      <div class="statgrid">
+  // the words about the court (any King), then the NPC King's numbers and the Overlords
+  const looks = `<h4>The court</h4><div class="statgrid">
+        <label>Title <input name="l_title" maxlength="60" value="${esc(t.title)}"></label>
+        <label>Castle <input name="l_castle" maxlength="60" value="${esc(t.castle)}"></label>
+        <label class="kd-wide2">Weapon <input name="l_weapon" maxlength="80" value="${esc(t.weapon)}"></label>
+      </div>
+      <label>Unique power <textarea name="l_unique" maxlength="200" rows="2">${esc(t.unique)}</textarea></label>
+      <label>Skills <span class="quiet">(one a line, up to 8)</span><textarea name="l_skills" rows="6">${esc(t.skills.join('\n'))}</textarea></label>`;
+  const npcKing = k.npc ? `<h4>The King</h4><div class="statgrid">
         <label>King's name <input name="name" maxlength="40" value="${esc(k.name)}"></label>
         <label>Level <input name="level" type="number" min="1" max="10000" value="${k.level}"></label>
-        <label>Health (empty: the usual) <input name="hp" type="number" min="1" max="1000000000000" value="${k.hp || ''}" placeholder="${big(k.maxHp)}"></label>
+        <label>Health <span class="quiet">(empty: the usual)</span> <input name="hp" type="number" min="1" max="1000000000000" value="${k.hp || ''}" placeholder="${big(k.maxHp)}"></label>
         <label>Strength × <input name="str" type="number" min="0.1" max="1000" step="0.1" value="${k.str}"></label>
+        <label>ATK <span class="quiet">(empty: by level)</span> <input name="atk" type="number" min="1" max="1000000000" value="${k.atkSet || ''}" placeholder="${big(k.atk)}"></label>
+        <label>DEF <span class="quiet">(empty: by level)</span> <input name="def" type="number" min="1" max="1000000000" value="${k.defSet || ''}" placeholder="${big(k.def)}"></label>
       </div>
-      <h4>Overlords</h4>
-      <div class="statgrid">${t.overlords.map((o, i) => o.player ? `<div class="quiet">${esc(o.name)} (a player) Lv ${o.level}</div>`
-        : `<label>Name <input name="o${i}name" maxlength="40" value="${esc(o.name.replace(/^Overlord /, ''))}"></label><label>Level <input name="o${i}level" type="number" min="1" max="10000" value="${o.level}"></label>`).join('')}</div>
+      <h4>Overlords <span class="quiet">(name, level)</span></h4>
+      <div class="kd-overlords">${t.overlords.map((o, i) => o.player ? `<div class="quiet">${esc(o.name)} (a player) Lv ${o.level}</div>`
+        : `<div class="kd-over"><input name="o${i}name" maxlength="40" value="${esc(o.name.replace(/^Overlord /, ''))}" aria-label="Overlord's name"><input name="o${i}level" type="number" min="1" max="10000" value="${o.level}" aria-label="Level"></div>`).join('')}</div>` : '';
+  const edit = fold(k.npc ? 'Change the King, the Overlords and the court' : 'Change the court', `<form data-form="court" data-race="${esc(t.race)}">
+      ${looks}${npcKing}
       <div class="row" style="margin-top:8px"><button class="primary" type="submit">Save</button></div></form>`)
-    : `<div class="row">${k.id ? `<button type="button" data-look="${k.id}">Change them on their card</button>` : ''}<button type="button" class="danger" data-king="${esc(t.race)}">Put the first King back</button></div>`;
+    + `<div class="row" style="margin-top:6px">${t.empty ? `<button type="button" data-refill="${esc(t.race)}">Fill the throne now</button>` : ''}${!k.npc ? `${k.id ? `<button type="button" data-look="${k.id}">Change them on their card</button>` : ''}<button type="button" class="danger" data-king="${esc(t.race)}">Put the first King back</button>` : ''}</div>`;
   return `<div class="kd-item">
-    <h3>${esc(t.title)} <span class="quiet">· ${esc(t.castle)}</span></h3>
+    <h3>${esc(t.title)} <span class="quiet">· ${esc(t.castle)}</span>${t.changed ? '<span class="tag">changed</span>' : ''}</h3>
     <div>${look(k.id, k.name)} ${status}</div>
-    <div class="kd-nums"><span>Lv <b>${k.level}</b></span>${k.npc ? `<span>HP <b>${big(k.maxHp)}</b></span>` : ''}<span>Strength <b>×${k.str}</b></span>${k.npc ? `<span>ATK about <b>${big(k.atk)}</b></span>` : ''}<span>DEF <b>${big(k.def)}</b></span></div>
-    <div class="quiet">${esc(k.npc ? t.weapon : '')}${k.npc ? ' · ' : ''}Unique: ${esc(t.unique)}</div>
+    <div class="kd-nums"><span>Lv <b>${k.level}</b></span>${k.npc ? `<span>HP <b>${big(k.maxHp)}</b></span>` : ''}<span>Strength <b>×${k.str}</b></span>${k.npc ? `<span>ATK ${k.atkSet ? '' : 'about '}<b>${big(k.atk)}</b></span>` : ''}<span>DEF <b>${big(k.def)}</b></span></div>
+    <div class="quiet">${esc(t.weapon)} · Unique: ${esc(t.unique)}</div>
     <div class="quiet">Skills: ${t.skills.map(esc).join(', ')}</div>
     <div class="quiet">Overlords: ${t.overlords.map((o) => `${esc(o.name)} Lv ${o.level}`).join(', ')}</div>
     ${t.challenge ? `<div class="quiet">Challenged by ${esc(t.challenge.by)} (Lv ${t.challenge.level})${t.challenge.answered ? ', accepted' : ', waiting for an answer'}</div>` : ''}
@@ -201,8 +213,12 @@ $('kd').addEventListener('submit', async (e) => {
   }
   if (kind === 'court') {
     const t = data.thrones.find((x) => x.race === f.dataset.race);
-    const body = { race: f.dataset.race, king: { name: val(f, 'name'), level: Number(val(f, 'level')), hp: val(f, 'hp') === '' ? 0 : Number(val(f, 'hp')), str: Number(val(f, 'str')) },
-      overlords: t.overlords.map((o, i) => (o.player ? null : { name: val(f, `o${i}name`), level: Number(val(f, `o${i}level`)) })) };
+    const body = { race: t.race, looks: { title: val(f, 'l_title'), castle: val(f, 'l_castle'), weapon: val(f, 'l_weapon'), unique: val(f, 'l_unique'), skills: val(f, 'l_skills').split('\n') } };
+    if (t.king.npc) {
+      const num = (k) => (val(f, k) === '' ? 0 : Number(val(f, k)));
+      body.king = { name: val(f, 'name'), level: Number(val(f, 'level')), hp: num('hp'), str: Number(val(f, 'str')), atk: num('atk'), def: num('def') };
+      body.overlords = t.overlords.map((o, i) => (o.player ? null : { name: val(f, `o${i}name`), level: Number(val(f, `o${i}level`)) }));
+    }
     return go('api/admin/court', body, 'Saved. The King on the throne takes it within a minute.');
   }
   if (kind === 'dragon') {
@@ -227,6 +243,7 @@ $('kd').addEventListener('click', (e) => {
   if ('dropAdd' in b.dataset) return b.previousElementSibling.insertAdjacentHTML('beforeend', dropRow());
   if (b.dataset.reset) return go('api/admin/beast', { id: b.dataset.reset, reset: true }, 'Back to its starting numbers.', 'Put this beast back to its starting numbers?');
   if (b.dataset.revive) return go('api/admin/revive', { kind: b.dataset.revive }, 'Brought back. Its lair has it again in every open game within a few seconds.');
+  if (b.dataset.refill) return go('api/admin/court', { race: b.dataset.refill, refill: true }, 'The King sits the throne again in every game within a minute.');
   if (b.dataset.king) return go('api/admin/kings/reset', { race: b.dataset.king }, 'The first King is back on the throne.', 'Take the throne from the player King and give it back to the first King?');
   if (b.dataset.pet) return go('api/admin/pet', { id: Number(b.dataset.id), item: b.dataset.item, action: b.dataset.pet }, 'Done. Their game has it within a few seconds.', b.dataset.pet === 'take' ? 'Take this dragon away from them for good?' : null);
 });
