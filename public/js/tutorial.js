@@ -16,7 +16,7 @@ import { codeFor, keyName } from './data/controls.mjs';
 import { drawCityPlan } from './world/cityplan.js';
 import { butcherMark } from './mapview.js';
 
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const key = (id) => `<kbd>${esc(keyName(codeFor(id)))}</kbd>`;
 const touchScreen = () => matchMedia('(pointer: coarse)').matches;
 const metres = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);

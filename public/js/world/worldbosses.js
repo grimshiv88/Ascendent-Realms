@@ -12,7 +12,7 @@ import { surfaceAt } from '../data/world-layout.mjs';
 import { now as serverNow } from '../data/clock.mjs';
 import * as api from '../api.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from '../esc.mjs';
 const SEND_EVERY = 1.2; // seconds between sending your blows
 const clockText = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 // how far and which way a spot is from you ("6.2 km north-east")

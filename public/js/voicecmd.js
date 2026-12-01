@@ -11,11 +11,10 @@
 import { parseCommand, cleanPetName, ORDER_HELP, KIND_WORDS, PET_NAME_MAX } from './data/voicecmd.mjs';
 import { HELP_AR, KIND_NAME_AR } from './data/voicecmd-ar.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const ON_KEY = 'ar.voicecmd.on';
 const LANG_KEY = 'ar.voicecmd.lang';
 const Recognition = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition || null) : null;
-export const voiceCommandsSupported = () => !!Recognition;
 // Inside the claude.ai preview page the browser's own listening is blocked, so the page's
 // dictation (claude.use('dictation'), when the page is allowed it) is used instead.
 let dictation = null;

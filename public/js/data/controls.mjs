@@ -306,7 +306,6 @@ export function useAccountKeys(saved, send) {
   keepHere();
   if (!saved || saved.v !== 3) send?.(wire()); // (the account gets the new shape)
 }
-export const allKeys = () => keys;
 
 // the main key of an action (or its second one, if the main is empty), for hints like "Press E";
 // while the player is on a gamepad, its button comes first

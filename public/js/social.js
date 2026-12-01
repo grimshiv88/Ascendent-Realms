@@ -6,7 +6,7 @@ import { cleanText, MAX_MESSAGE } from './data/social.mjs';
 import { RACES, CLASSES } from './data/game-data.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const POLL_MS = 3000;
 const KEEP = 150; // messages kept per tab
 // each message is checked once (messages come cleaned already; this also covers older ones)

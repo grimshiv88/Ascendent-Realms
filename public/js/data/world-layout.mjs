@@ -817,7 +817,6 @@ export function rememberHeight(x, z, h) {
   if (hCache.size >= H_KEEP) hCache.clear();
   hCache.set(hKey(gx, gz), h);
 }
-export const forgetHeights = () => hCache.clear();
 // forget the remembered heights inside a box (x0..x1, z0..z1)
 export function forgetHeightsIn(x0, z0, x1, z1) {
   for (let gx = Math.floor(x0 / SURFACE_STEP); gx <= Math.ceil(x1 / SURFACE_STEP); gx++) {
@@ -879,11 +878,6 @@ export function outsideZone(zone, x, z, pad = 4) {
 export function lakesWithLevels() {
   for (const L of LAKE_POS) if (L.level === undefined) L.level = lakeLevel(L);
   return LAKE_POS;
-}
-
-// The height of the water surface at a point (the sea, or a lake)
-export function waterLevelAt(x, z) {
-  return sample(x, z, _tmp).water;
 }
 
 export function regionName(id) {

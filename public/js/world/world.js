@@ -4738,14 +4738,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t !== len) p.copy(focus).addScaledVector(mDir, t);
   }
 
+  // The canvas's size on the page, kept here: reading canvas.clientWidth in the frame loop, after the
+  // name tags and numbers have moved, made the browser lay out the whole page again every frame.
+  let viewW = 0, viewH = 0;
   function resize() {
-    const w = canvas.clientWidth || window.innerWidth;
-    const h = canvas.clientHeight || window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    viewW = canvas.clientWidth || window.innerWidth;
+    viewH = canvas.clientHeight || window.innerHeight;
+    renderer.setSize(viewW, viewH, false);
+    camera.aspect = viewW / viewH;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
+  // (the canvas can also change size without the window doing so: a panel opening, the phone turning)
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(canvas);
   resize();
 
   // The arm swing: punch straight ahead, or a downward slash with a weapon
@@ -5645,7 +5650,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, canvas.clientWidth, canvas.clientHeight, seenTags(creatures.tags(), t));
+    placeTags(camera, viewW, viewH, seenTags(creatures.tags(), t));
     const outdoors = !depth && !inside;
     if (outdoors) {
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
@@ -5653,7 +5658,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       mistGround = mistGround === null ? g : mistGround + (g - mistGround) * Math.min(1, dt * 0.5);
       if (underNow) stillAir(); else { setAir(camera, skyLight, glow, mist, mistGround); scene.fog.density = quality.fog + air.haze; } // (under water: no sun or mist in the deep's own blue)
     }
-    fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
+    fight.placeMark(lockOn, camera, viewW, viewH);
     fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
@@ -5664,7 +5669,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hiddenTags.length = 0;
 
     // floating text rises and fades
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const w = viewW, h = viewH;
     for (const f of [...floaters]) {
       f.t += dt;
       v3.copy(f.at); v3.y += f.t * 0.8; v3.project(camera);

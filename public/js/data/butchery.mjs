@@ -29,10 +29,6 @@ export const KNIVES = {
 };
 // an animal's size as built: from GROW_MIN to GROW_MAX of its kind's usual size, most near 1
 export const GROW_MIN = 0.8, GROW_MAX = 1.25;
-export function rollGrow(rnd = Math.random) {
-  const t = (rnd() + rnd()) / 2; // most are near the middle, a few very small or very big
-  return Math.round((GROW_MIN + t * (GROW_MAX - GROW_MIN)) * 100) / 100;
-}
 // what to call an animal of that size
 export function sizeWord(grow = 1) {
   return grow < 0.88 ? 'Small' : grow < 0.97 ? 'Smallish' : grow < 1.06 ? 'Average' : grow < 1.15 ? 'Big' : 'Huge';

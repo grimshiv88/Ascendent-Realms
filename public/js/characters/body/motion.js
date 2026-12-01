@@ -88,13 +88,6 @@ export function mixPose(a, b, t) {
   }
   return out;
 }
-// layer b on top of a: b's rotations are added to a's (for breathing, a nod, a lean)
-export function addPose(a, b, w = 1) {
-  const out = { q: { ...a.q }, hips: a.hips.clone().addScaledVector(b.hips, w), hands: a.hands };
-  const I = new THREE.Quaternion();
-  for (const [k, q] of Object.entries(b.q)) out.q[k] = (a.q[k] || I).clone().multiply(I.clone().slerp(q, w));
-  return out;
-}
 // put a body in a pose (bones the pose leaves out go back to rest)
 export function applyPose(body, pose) {
   for (const [name, bone] of Object.entries(body.bones)) {

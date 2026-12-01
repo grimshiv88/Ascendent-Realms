@@ -9,7 +9,7 @@
 //     soon one comes back; bring a slain one back to life.
 //   - Dragons and wyverns players own: level, EXP, name, heal.
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const big = (n) => Number(n || 0).toLocaleString();
 const STATS = [['str', 'STR'], ['agi', 'AGI'], ['dex', 'DEX'], ['sta', 'STA'], ['int', 'INT']];

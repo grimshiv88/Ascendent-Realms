@@ -5,7 +5,7 @@ import { DARK_SPELL_POWER } from './data/spells.mjs';
 import { RACES } from './data/game-data.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 
 function missionRows(list, counts) {
   if (!list?.length) return '<p class="bag-hint">No missions right now.</p>';

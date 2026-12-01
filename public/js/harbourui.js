@@ -6,7 +6,7 @@ import { BOATS, BOAT_IDS, HARBOURS, boatItem, buildFee, fetchFee, berth, harbour
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const mins = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const needsText = (id) => BOATS[id].build.needs.map(([it, n]) => `${n} ${ITEMS[it].name}`).join(', ');
 const spec = (B) => `${B.len} m long · up to ${Math.round(B.sea * 3.6)} km/h at sea${B.shore ? ' · stays near the coast' : ' · crosses open sea'} · level ${B.level}`;

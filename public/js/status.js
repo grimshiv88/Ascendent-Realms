@@ -33,7 +33,7 @@ import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
 import { setHtml } from './morph.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 
 // The ☰ menu in the top right; the letter keys open the same windows directly
 let menuOpen = false;

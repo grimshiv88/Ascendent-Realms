@@ -184,7 +184,6 @@ export function rollClass(c, rnd = Math.random) {
   for (const [k, p] of Object.entries(odds)) { r -= p; if (r <= 0) return k; }
   return Object.keys(odds)[0];
 }
-export const schoolName = (cls) => SCHOOLS[cls]?.name || '';
 export const className = (cls) => (cls === CHILD_CLASS ? 'Child' : CLASSES[cls]?.name || cls);
 
 // ---------- being born ----------

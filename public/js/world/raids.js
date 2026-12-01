@@ -10,7 +10,7 @@ import { RAIDERS, RAID_NEAR, RAID_SEEN, NEWS_FAR, GATHER_NEWS_MS, raidActive, ne
 import { now as clockNow } from '../data/clock.mjs';
 import { placesWithPositions, sample, safeRadius } from '../data/world-layout.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from '../esc.mjs';
 
 export function createRaids({ creatures, getPos, inWorld, say, onSlain, beatenBefore = () => 0 }) {
   let list = [];             // the attacks going on now and the ones still talked about
