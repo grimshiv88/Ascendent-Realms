@@ -13,7 +13,7 @@ import { keyOrName } from './data/controls.mjs';
 import { TIERS } from './data/citylevels.mjs';
 import { socialClass, SOCIAL_NAME, UPKEEP, PERKS, PREPAY_WEEKS, WEEK_MS, KEEP_TO_RISE_MS } from './data/standing.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 
 // `plot` is { ix, iz, owned, why, river } (the one last tapped); `choice` is the purpose picked on the
 // cards; `basket` the plots chosen to buy together [{ix, iz, price}]

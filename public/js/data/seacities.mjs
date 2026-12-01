@@ -30,7 +30,6 @@ export function allSeaCities() {
   });
   return cache;
 }
-export const seaCityById = (id) => allSeaCities().find((c) => c.id === id) || null;
 // the city whose lantern is within `r` metres of a spot, or null
 export function seaCityNear(x, z, r = AIR_RADIUS) {
   for (const c of allSeaCities()) if (Math.abs(c.x - x) < r && Math.abs(c.z - z) < r && Math.hypot(c.x - x, c.z - z) < r) return c;

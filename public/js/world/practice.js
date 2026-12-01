@@ -21,7 +21,7 @@ export const PRACTICE_WAYS = {
   swordsman: { how: 'Face it and cut, and keep your feet moving: if its lunge catches you, it gets its breath back.', ok: () => true, swordFeet: true },
   tank: { how: 'Stand your ground and let it strike first, then hit back straight away.', ok: (h) => h.caught && h.sinceLunge < 1.6 },
   assassin: { how: 'Get behind it before you strike. It turns to face you, so circle round it.', ok: (h) => h.behind },
-  mage: { how: 'Stay back at least 4 m and strike: your spark of magic flies to it. Blows up close do nothing.', ok: (h) => h.range, ranged: 'spark' },
+  mage: { how: 'Stay back at least 4 m and strike: your spark of element power flies to it. Blows up close do nothing.', ok: (h) => h.range, ranged: 'spark' },
   potion_maker: { how: 'Stand back at least 4 m and strike to throw a practice vial at it. Up close it does nothing.', ok: (h) => h.range, ranged: 'vial' },
   healer: { how: 'Calm, steady blows: wait a breath (a second and a half) between strikes. Rushed blows do not count.', ok: (h) => h.sinceSwing >= 1.5 },
   blacksmith: { how: 'Strike on the beat, like at the anvil: hit as the gold ring under it flashes.', ok: (h) => h.onBeat, beat: true },

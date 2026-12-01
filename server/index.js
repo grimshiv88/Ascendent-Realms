@@ -172,6 +172,14 @@ app.post('/api/2fa/email', requireSession, answer((body, acc) => auth.twofaEmail
 app.post('/api/2fa/app/start', requireSession, answer((body, acc) => auth.twofaAppStart(acc, body)));
 app.post('/api/2fa/app/confirm', requireSession, answer((body, acc) => auth.twofaAppConfirm(acc, body)));
 app.post('/api/2fa/off', requireSession, answer((body, acc) => auth.twofaOff(acc, body)));
+app.post('/api/account/delete', requireSession, answer((body, acc) => auth.deleteAccount(acc, body)));
+// "Unsubscribe" in the Colosseum's emails (server/arena.js): a page with one button, then done
+for (const m of ['get', 'post']) {
+  app[m]('/api/unsubscribe', express.urlencoded({ extended: false }), async (req, res) => {
+    const r = await arena.unsubscribe(req.query.t, m === 'post');
+    res.status(r.status).type('html').send(r.html);
+  });
+}
 
 app.post('/api/character', requireAccount, async (req, res) => {
   const result = await characters.create(req.account.id, req.account.username, req.body || {});

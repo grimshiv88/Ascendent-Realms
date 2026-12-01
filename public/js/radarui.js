@@ -14,7 +14,7 @@ const SMALL_SPAN = 15000; // the small radar: metres from the middle to the edge
 const MIN_SPAN = 200, MAX_SPAN = 150000; // how far the big radar zooms in and out
 const STORE = 'ar.radar.span', SHOW_STORE = 'ar.radar.show';
 // what the radar can show, each with its own chip: [kind, chip name, colour]
-const KINDS = [['drg', 'Dragons', '#ff4a3a'], ['wyv', 'Wyverns', '#ffa030'], ['king', 'Dragon King', '#c070ff'], ['spirit', 'Spirit King', '#40c8ff'], ['gone', 'Slain', '#7a7a7a']];
+const KINDS = [['drg', 'Dragons', '#ff4a3a'], ['wyv', 'Wyverns', '#ffa030'], ['king', 'Dragon King', '#c070ff'], ['spirit', 'Tide Warden', '#40c8ff'], ['gone', 'Slain', '#7a7a7a']];
 const kindOf = (b) => (b.king ? 'king' : b.spirit ? 'spirit' : b.wyvern ? 'wyv' : 'drg');
 const WAYS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const way = (dx, dz) => WAYS[Math.round(((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360 / 45) % 8];

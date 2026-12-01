@@ -17,7 +17,7 @@ import { LIFE_SKILLS, lifeLevel } from './lifeskills.mjs';
 import { RACES } from './game-data.mjs';
 
 // what a bonus raises: a share of a stat, or of the EXP you earn
-export const BONUS_NAMES = { atk: 'ATK', def: 'DEF', matk: 'MATK', mdef: 'MDEF', hp: 'HP', sp: 'SP', exp: 'EXP earned' };
+export const BONUS_NAMES = { atk: 'ATK', def: 'DEF', matk: 'EATK', mdef: 'EDEF', hp: 'HP', sp: 'GP', exp: 'EXP earned' };
 export const bonusText = (b) => (b ? `+${b.pct}% ${BONUS_NAMES[b.stat]}` : 'No bonus');
 
 // The counts kept in `deeds` (each only ever goes up). `kill:<group>` counts one family of monsters.
@@ -56,7 +56,7 @@ const LIST = [
   ['chief_toppler', 'Chief Toppler', 'Defeat 10 monster village chiefs.', 'chief', 10, 'def', 2],
   ['den_cleaner', 'Den Cleaner', 'Clear 10 monster dens.', 'den', 10, 'def', 3],
   ['tower_breaker', 'Tower Breaker', 'Clear 5 Monster Towers.', 'tower', 5, 'def', 4],
-  ['huntsman', 'Huntsman', 'Hunt 100 animals.', 'hunt', 100, 'sp', 3],
+  ['huntsman', 'Huntsman', 'Hunt 100 creatures.', 'hunt', 100, 'sp', 3],
   ['beast_friend', 'Beast Friend', 'Tame 3 great beasts.', 'tame', 3, 'hp', 2],
   ['treasure_seeker', 'Treasure Seeker', 'Open 50 chests.', 'chest', 50, 'exp', 2],
   ['seasoned', 'Seasoned', 'Reach level 50.', 'level', 50, 'hp', 2],

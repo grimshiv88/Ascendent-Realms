@@ -22,13 +22,14 @@ import { WONDERS } from '../../js/data/wonders.mjs';
 import { CONTROLS, CATEGORIES as CONTROL_TABS, keyName } from '../../js/data/controls.mjs';
 import { moneyWords } from '../../js/data/money.mjs';
 import { WILD_MONSTERS, MONSTER_LANDS, PEOPLE, TEMPERS } from './lore.js';
+import { tankCost, TANK_MAX } from '../../js/data/tank.mjs';
 
 export const CATEGORIES = [
   { id: 'weapons', name: 'Weapons', one: 'Weapon' },
   { id: 'armour', name: 'Armour', one: 'Armour' },
   { id: 'items', name: 'Items', one: 'Item' },
   { id: 'skills', name: 'Skills', one: 'Skill' },
-  { id: 'spells', name: 'Spells', one: 'Spell' },
+  { id: 'spells', name: 'Element Arts', one: 'Element Art' },
   { id: 'races', name: 'Races', one: 'Race' },
   { id: 'classes', name: 'Classes', one: 'Class' },
   { id: 'creatures', name: 'Creatures', one: 'Creature' },
@@ -127,8 +128,8 @@ for (const [id, it] of Object.entries(ITEMS)) {
       ['Attack power', it.power],
       ['Reach', reach && `${Math.round(reach.reach * 10) / 10} m`],
       ['Defence', it.def],
-      ['Magic defence', it.mdef],
-      ['Restores', [it.heal && `${it.heal} HP`, it.sp && `${it.sp} SP`, it.fill && `${it.fill} Energy`].filter(Boolean).join(', ')],
+      ['Element defence', it.mdef],
+      ['Restores', [it.heal && `${it.heal} HP`, it.sp && `${it.sp} GP`, it.fill && `${it.fill} Energy`].filter(Boolean).join(', ')],
       ['On a hit', effectText(it)],
       ['Price', it.price ? moneyWords(it.price) : null],
       ['Shops pay', it.price && !it.bound ? moneyWords(sellPrice(it)) : null],
@@ -155,7 +156,7 @@ for (const [id, s] of Object.entries(SKILLS)) {
     facts: [
       ['What it does', skillDetails(s)],
       ['Reaches', SKILL_SHAPES[s.type]],
-      ['Costs', `${s.sp} SP`],
+      ['Costs', `${s.sp} GP`],
       ['Ready again in', `${s.cd} s`],
       ['Element', s.el],
       ['Offered to', (s.cls || []).includes('any') ? ['Every class', ...classes.map(className)].join(', ') : classes.map(className).join(', ')],
@@ -164,14 +165,16 @@ for (const [id, s] of Object.entries(SKILLS)) {
     links: [['Classes', classes.map((k) => ref('classes', k))]],
   });
 }
-const ELEMENT_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌪️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Dark: '🌑' };
+// (said on every Element Art: none of this is magic)
+const NOT_MAGIC_SHORT = 'Not magic: the body is a machine that stores this element in its Element Tank and drives it out with the Heart Gem.';
+const ELEMENT_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌪️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Shadow: '🌑' };
 for (const [id, sp] of Object.entries(SPELLS)) {
   if (!shown(sp)) continue;
   add('spells', id, {
-    name: sp.name, icon: ELEMENT_ICON[sp.element] || '✨', text: `${spellText(sp)}.`, more: sp.desc || '',
-    kind: `${sp.element} spell`, rank: letterRank(spellRank(sp)),
-    tags: [sp.element, skillKind[spellCategory(sp)], 'magic'], level: sp.level, facets: { Kind: [skillKind[spellCategory(sp)]] },
-    facts: [['Element', sp.element], ['Learnt from level', sp.level], ['Costs', `${sp.sp} SP`], ['Ready again in', `${sp.cd} s`], ['Kind', skillKind[spellCategory(sp)]]],
+    name: sp.name, icon: ELEMENT_ICON[sp.element] || '✨', text: `${spellText(sp)}.`, more: `${sp.desc || ''} ${NOT_MAGIC_SHORT}`.trim(),
+    kind: `${sp.element} element art`, rank: letterRank(spellRank(sp)),
+    tags: [sp.element, skillKind[spellCategory(sp)], 'element art'], level: sp.level, facets: { Kind: [skillKind[spellCategory(sp)]] },
+    facts: [['Element', sp.element], ['Learnt from level', sp.level], ['Costs', `${sp.sp} GP`], ['Draws from', `${sp.element} cell of the Element Tank (${tankCost(sp.sp)} of ${TANK_MAX})`], ['Ready again in', `${sp.cd} s`], ['Kind', skillKind[spellCategory(sp)]]],
   });
 }
 
@@ -181,7 +184,7 @@ for (const [id, r] of Object.entries(RACES)) {
   if (!shown(r)) continue;
   const monster = r.side === 'monster';
   add('races', id, {
-    name: r.name, icon: monster ? '👹' : '🧝', text: r.blurb,
+    name: r.name, icon: monster ? '👾' : '🧝', text: r.blurb,
     more: monster ? 'A monster race has two looks: its full monster form, and a humanoid form that keeps its monster features. It changes as it grows, and what it becomes is for you to find out.' : '',
     kind: monster ? 'Monster race' : 'Player race', tags: [r.element, r.home, monster ? 'monster' : 'player'],
     facts: [['Side', monster ? 'Monsters' : 'Players'], ['Homeland', r.home], ['Element', r.element], ['Starting stats', statLine(r.stats)]],

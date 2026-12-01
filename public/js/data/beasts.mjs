@@ -56,7 +56,7 @@ export const BEASTS = {
     drops: [['star_scale', 1, 4, 8], ['cosmic_heart', 1, 1, 1], ['dragon_heart', 1, 1, 2], ['orichalcum', 1, 2, 5], ['big_potion', 1, 3, 6]],
   },
   spirit_king: {
-    name: 'Spirit King', shape: 'spirit', len: 3, height: 14, levels: [499, 499], boss: true, breath: 'water', peaceful: true,
+    name: 'Tide Warden', shape: 'spirit', len: 3, height: 14, levels: [499, 499], boss: true, breath: 'water', peaceful: true,
     colors: { body: '#5ad0e8', glow: '#a8f4ff', crown: '#f0e0a0', pearl: '#ffffff' },
     fly: 6, notice: 70, range: 260,
     drops: [['spirit_pearl', 1, 1, 1], ['moonstone', 1, 2, 4], ['big_potion', 1, 2, 4]],

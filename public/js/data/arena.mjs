@@ -59,11 +59,6 @@ export function colosseumPlace(cityId = COLOSSEUM.city) {
   const lx = Math.sin(COLOSSEUM.a) * COLOSSEUM.r, lz = Math.cos(COLOSSEUM.a) * COLOSSEUM.r;
   return { x: city.x + lx, z: city.z + lz, lx, lz, turn: COLOSSEUM.a + Math.PI, city };
 }
-export function colosseumLocal(x, z, at = colosseumPlace()) {
-  const dx = x - at.x, dz = z - at.z;
-  const a = Math.atan2(dx, dz) - at.turn;
-  return { r: Math.hypot(dx, dz), a: Math.atan2(Math.sin(a), Math.cos(a)) };
-}
 export const inColosseum = (x, z, at = colosseumPlace()) => !!at && Math.hypot(x - at.x, z - at.z) < WALL_R1;
 export const onFloor = (x, z, at = colosseumPlace()) => !!at && Math.hypot(x - at.x, z - at.z) < FLOOR_R;
 // where the two fighters stand at the start: either side of the floor, facing each other
@@ -160,12 +155,6 @@ export function nextRound(matches) {
     out.push(a ? { a, b } : { a: b, b: null });
   }
   return out;
-}
-// A time in words for the emails (UTC), e.g. "Saturday 18:15 UTC"
-export function utcWords(t) {
-  const d = new Date(t);
-  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
-  return `${day} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
 }
 
 // Is (lx, lz), in the city's own frame, where the Colosseum stands in city `cityId`? (the Dump's

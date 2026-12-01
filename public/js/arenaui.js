@@ -8,7 +8,7 @@
 import { startSpots, colosseumPlace, cupStart, roundAt, CUP, CHECKIN_MS, COUNTDOWN_MS } from './data/arena.mjs';
 import { keyOrName } from './data/controls.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const local = (t) => new Date(t).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' });
 const hm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

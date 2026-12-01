@@ -9,7 +9,7 @@ import { money } from './data/money.mjs';
 import { DAY_TEXT } from './data/clock.mjs';
 import { placesWithPositions } from './data/world-layout.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const classNames = (J) => J.classes.map((id) => CLASSES[id].name).join(', ');
 export const cityName = (id) => placesWithPositions().find((p) => p.id === id)?.name || 'another city';
 // "Smith's Hand (Journeyman) at the City Smithy, Central City", for the Status window

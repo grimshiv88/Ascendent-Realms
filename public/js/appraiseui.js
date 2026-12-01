@@ -6,7 +6,7 @@ import { RACES, CLASSES, STAT_NAMES, MAIN_STATS } from './data/game-data.mjs';
 import { PARENT_JOBS } from './data/birth.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const g = (n) => `${money(n || 0)}`;
 
 // `a` is { monster, land, person, message, busy } (see main.js)
@@ -31,7 +31,7 @@ export function renderAppraise(el, game, a = {}) {
       <p class="bag-hint">${MAIN_STATS.map((k) => `${STAT_NAMES[k]} ${p.stats?.[k] ?? '?'}`).join(' · ')} · Elements: ${esc((p.elements || []).join(', '))}</p>
       <p class="bag-hint">Unique Skill: <b>${esc(p.unique?.name)}</b> (${esc(p.unique?.rank)}-Rank)</p>
       ${p.child ? `<p class="bag-hint">A child. Parents: ${(p.child.family?.parents || []).map((q) => `${esc(q.name)} (${esc(PARENT_JOBS[q.job]?.name || q.job)})`).join(', ')}.</p>` : ''}
-      <p class="bag-hint">Secret side: <b>${p.allegiance?.cult ? `${esc(p.allegiance.rank)} of the cult ${esc(p.allegiance.cult)}` : p.allegiance?.order ? `sworn to the ${esc(p.allegiance.order)}` : 'none'}</b></p></div>` : '';
+      <p class="bag-hint">Secret side: <b>${p.allegiance?.cult ? `${esc(p.allegiance.rank)} of the syndicate ${esc(p.allegiance.cult)}` : p.allegiance?.order ? `sworn to the ${esc(p.allegiance.order)}` : 'none'}</b></p></div>` : '';
   el.innerHTML = `
     <div class="status-window skills-window" role="dialog" aria-label="Appraisal">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>

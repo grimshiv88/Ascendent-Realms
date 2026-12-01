@@ -274,7 +274,7 @@ const preview = {
     const born = checkBirthdate(birthdate);
     if (born.error) throw new Error(born.error);
     if (ageOf(born.date) < MIN_AGE) throw new Error(TOO_YOUNG);
-    if (Number(terms) !== TERMS_VERSION) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
+    if (Number(terms) !== TERMS_VERSION) throw new Error('Please tick the box to accept the game\'s policies to make an account.');
     const list = this.accounts();
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
@@ -399,12 +399,6 @@ export async function signInByEmail(ticket) {
     return { twofa: 'email', ticket: n.ticket, sentTo: hideEmail(realEmail(acc)), previewCode: n.code };
   }
   return request('api/signin/by-email', { method: 'POST', body: { ticket } });
-}
-
-// whether the game can send emails (on the live game, only once the email service is set up)
-export async function mailOn() {
-  if (await isPreviewMode()) return true;
-  try { return !!(await (await fetch('api/health')).json()).mail; } catch { return false; }
 }
 
 // the email that confirms the address: send it (again), or confirm with its code (or its link's ticket)
@@ -585,6 +579,22 @@ export async function twofaAppConfirm(code) {
 export async function twofaOff(password) {
   if (await isPreviewMode()) return previewWithPassword(password, (acc) => { acc.twofa = null; delete acc.totp; return { ok: true, account: previewAccount(acc) }; });
   return request('api/2fa/off', { method: 'POST', body: { password } });
+}
+
+// the player deletes their own account (password and username typed again); signed out after
+export async function deleteAccount(password, confirm) {
+  if (await isPreviewMode()) {
+    const digest = await sha256(password);
+    const email = (token.get() || '').replace(/^preview:/, '');
+    const list = preview.accounts();
+    const acc = list.find((a) => a.email === email);
+    if (!acc) throw new Error('Please sign in again.');
+    if (acc.digest !== digest) throw new Error('Your password isn\'t right.');
+    if (String(confirm || '').trim().toLowerCase() !== acc.username.toLowerCase()) throw new Error(`Type your username (${acc.username}) to confirm.`);
+    preview.save(list.filter((a) => a !== acc));
+  } else await request('api/account/delete', { method: 'POST', body: { password, confirm } });
+  token.remove();
+  return { ok: true };
 }
 
 // The highest-level characters
@@ -1737,10 +1747,10 @@ export async function cultAct(body) {
       case 'done': r = C.finishMission(s, w, Number(body.id)); break;
       case 'ack': r = C.ackStrip(s, w.name); break;
       case 'mage': {
-        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Dark Side may become Mages.');
+        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Shadow Side may become Elementalists.');
         const { becomeMage } = await import('./data/game-data.mjs');
         r = updatePreviewAccount((acc) => {
-          if (!becomeMage(acc.character)) throw new Error('You are a Mage already.');
+          if (!becomeMage(acc.character)) throw new Error('You are an Elementalist already.');
           return { ok: true, mage: { cls: acc.character.cls, stats: acc.character.stats } };
         });
         break;

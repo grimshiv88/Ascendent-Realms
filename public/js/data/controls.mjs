@@ -39,7 +39,7 @@ export const CONTROLS = [
   ['slide', 'Slide (while running)', ['KeyE', null], 'move', 'Running: drop into a slide. Shares E with Use: standing or walking, E uses what is in front of you.'],
   ['autowalk', 'Auto-walk on / off', [null, null], 'move', 'Keep walking forward without holding a key.'],
   ['attack', 'Attack', [null, null], 'combat', 'Clicking the game attacks. Give it a key here if you want one: only the key you pick attacks. On a dragon or wyvern, hold the left mouse button (or your Attack key) to breathe at the dot; let go and it stops.'],
-  ['spell', 'Change spell (staff)', ['KeyX', null], 'combat'],
+  ['spell', 'Change element art (staff)', ['KeyX', null], 'combat'],
   ['unique', 'Unique Skill', ['KeyU', null], 'combat'],
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
   ['beast', 'Monster form power', ['Mouse4', 'Minus'], 'combat', 'Monster races only: your race\'s own power (Dragon Breath, Engulf, Tail Sweep...). It works only in your full monster form, never in humanoid form.'],
@@ -55,6 +55,7 @@ export const CONTROLS = [
   ['hot6', 'Hotbar slot 6', [null, null], 'combat'],
   ['hot7', 'Hotbar slot 7', [null, null], 'combat'],
   ['hot8', 'Hotbar slot 8', [null, null], 'combat'],
+  ['guard', 'Guard / block (hold)', ['Mouse5', 'Digit3'], 'combat', 'Hold it to raise your guard: a shield on your arm, else your weapon held across, else your fists. Blows from in front do far less (each costs stamina; with none left your guard breaks). Raise it just as a blow lands to parry: no damage, and the foe is thrown off balance.'],
   ['dodge', 'Dodge roll', ['AltLeft', null], 'combat', 'A quick roll the way you are moving (or back, standing still). Nothing can hit you in the middle of it. Uses stamina. Tapping left, right or back twice rolls too (Sensitivity can turn that off).'],
   ['view', 'First / third person', ['F5', null], 'camera'],
   ['zoomin', 'Camera closer', [null, null], 'camera', 'The same as scrolling the mouse wheel up.'],
@@ -67,7 +68,7 @@ export const CONTROLS = [
   ['keyset', 'Swap key set (Set 1 / Set 2)', [null, null], 'camera', 'Each device has two sets of keys. This swaps to the other one at once (Controls shows which is on).'],
   ['mount', 'Mount: call / get on / get off', ['KeyH', null], 'fly', 'One key for every mount. Far away: the mount you chose in the Pets, mounts & ships window comes to you. Beside it: you get on. On its back: you get off (a dragon or wyvern in the air lands first). On your boat: you step off her.'],
   ['dragon', 'Your dragon: attack / come back', ['Digit7', null], 'fly', 'Sets your tamed dragon or wyvern on the foe in front of you, or calls it back. On its back, it breathes a burst at the dot in the middle of the screen.'],
-  ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or spell name.'],
+  ['voicecmd', 'Voice commands on / off', ['Digit8', null], 'combat', 'Listens to your microphone: say your pet\'s name and an order ("Ignis, attack"), or a skill or element art name.'],
   ['flyup', 'Fly up / climb', ['Space', null], 'fly', 'On a dragon or wyvern, or with the admin Fly power.'],
   ['flydown', 'Fly down / dive', [null, null], 'fly', 'Pick any key you like. Until you do, Run (Shift) dives.'],
   ['interact', 'Use: talk / open / pick up / get on', ['KeyF', 'KeyE'], 'world', 'A prompt on screen says what it does where you stand. With nothing in front of you it does nothing (it never attacks). Each thing it does can have its own key instead: see the Use key tab.'],
@@ -80,8 +81,8 @@ export const CONTROLS = [
   // The Use key does all of these, whichever is in front of you. Give one its own key (or button) and
   // that key does it instead: the Use key then leaves it alone (on that keyboard or pad).
   ['use_board', 'Board or leave a boat', [null, null], 'use', 'Board your boat, take her helm, or step off her. (Mounts have their own key: Mount, on the Flying & riding tab.)'],
-  ['use_body', 'Strip / collect from a wreck', [null, null], 'use', 'Strip a monster\'s wreck for struts and hide, open a hunted animal\'s wreck (drag, strip, bait, trophy), drag one to a Salvager, or bind a core.'],
-  ['use_animal', 'Charge, pet and tame animals', [null, null], 'use', 'Charge or pet an animal or your mount, collect coolant, wire wool or spark pods, turn or pick up an egg, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
+  ['use_body', 'Strip / collect from a wreck', [null, null], 'use', 'Strip a monster\'s wreck for struts and hide, open a hunted creature\'s wreck (drag, strip, bait, trophy), drag one to a Salvager, or bind a core.'],
+  ['use_animal', 'Charge, pet and tame creatures', [null, null], 'use', 'Charge or pet a creature or your mount, collect coolant, wire wool or spark pods, turn or pick up an egg, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
   ['use_farm', 'Farm and recharge', [null, null], 'use', 'Plant, water, dig and harvest beds; recharge drained cells by a campfire, or put your campfire out.'],
   ['use_pickup', 'Pick up', [null, null], 'use', 'Things lying on the ground, your torches, and your tent.'],
   ['use_open', 'Open chests and doors', [null, null], 'use', 'Chests, doors, tower doors and meeting rooms.'],
@@ -93,7 +94,7 @@ export const CONTROLS = [
   ['smith', 'Blacksmith', ['KeyN', null], 'windows'],
   ['quests', 'Quests', ['KeyQ', null], 'windows'],
   ['skills', 'Skills', ['KeyK', null], 'windows'],
-  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, horses, farm animals and boats: their stats, levels, skills and orders, and calling, charging and launching them.'],
+  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, Galemanes, farm creatures and boats: their stats, levels, skills and orders, and calling, charging and launching them.'],
   ['groups', 'Party and guild', ['KeyY', null], 'windows'],
   ['trade', 'Trade with a player', ['Digit9', null], 'windows', 'Swap items and coins with a player standing next to you.'],
   ['map', 'World map', ['KeyM', null], 'windows'],
@@ -109,7 +110,7 @@ export const CONTROLS = [
   ['ui_left', 'Gamepad in a window: left', [null, null], 'windows', 'With a window open, moves left (or turns a slider down).'],
   ['ui_right', 'Gamepad in a window: right', [null, null], 'windows', 'With a window open, moves right (or turns a slider up).'],
   // the numbered choices on a small pop-up card (a hunted animal's wreck, trophies, seeds to plant)
-  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted animal: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted animal: Strip it. Trophies and seeds: the second one.' : n === 3 ? 'A hunted animal: Set it as bait.' : n === 4 ? 'A hunted animal: Trophy.' : '']),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted creature: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted creature: Strip it. Trophies and seeds: the second one.' : n === 3 ? 'A hunted creature: Set it as bait.' : n === 4 ? 'A hunted creature: Trophy.' : '']),
   ['builder', 'Builder View', ['KeyV', null], 'build', 'Shift + this key builds walking around instead.'],
   ['walkbuild', 'Build walking around', [null, null], 'build'],
   ['b_place', 'Place a piece (building)', ['KeyE', null], 'build', 'Only while you build.'],
@@ -140,7 +141,7 @@ export const CONTROL = Object.fromEntries(CONTROLS.map((c) => [c[0], { id: c[0],
 const PAD_DEFAULTS = {
   jump: 'Pad0', flyup: 'Pad0', dodge: 'Pad1', interact: 'Pad2', mount: 'Pad3',
   spell: 'Pad4', unique: 'Pad5', run: 'Pad6', attack: 'Pad7', map: 'Pad8', bag: 'Pad9',
-  autowalk: 'Pad10', lockon: 'Pad11', view: 'Pad16', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
+  autowalk: 'Pad10', lockon: 'Pad11', guard: 'Pad12', view: 'Pad16', torch: 'Pad13', quests: 'Pad14', skills: 'Pad15',
   b_place: 'Pad2', b_turn: 'Pad3', b_up: 'Pad12', b_down: 'Pad13',
   ui_press: 'Pad0', ui_back: 'Pad1', ui_up: 'Pad12', ui_down: 'Pad13', ui_left: 'Pad14', ui_right: 'Pad15',
 };
@@ -305,7 +306,6 @@ export function useAccountKeys(saved, send) {
   keepHere();
   if (!saved || saved.v !== 3) send?.(wire()); // (the account gets the new shape)
 }
-export const allKeys = () => keys;
 
 // the main key of an action (or its second one, if the main is empty), for hints like "Press E";
 // while the player is on a gamepad, its button comes first

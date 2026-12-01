@@ -12,7 +12,7 @@ import { maker, makerHtml } from './badgemaker.js';
 // main.js says whether you stand in the Guild Hall now
 export const guildHall = { here: () => false };
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const cls = (id) => (CLASSES[id] ? ` · ${esc(CLASSES[id].name)}` : '');
 const days = (ms) => { const d = Math.ceil((ms - Date.now()) / 86400000); return d <= 1 ? 'less than a day' : `${d} days`; };
 

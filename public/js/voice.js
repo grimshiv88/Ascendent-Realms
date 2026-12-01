@@ -10,7 +10,7 @@ import * as api from './api.js';
 import { VOICE_AGE } from './data/birthdate.mjs';
 import { createSpeechWatch, speechWatchSupported, WATCH_LANGS, watchLang, setWatchLang } from './speechwatch.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 export const FULL_M = 4; // full loudness this close
 export const HEAR_M = 40; // silent (and not even downloaded) past this
 const TICK_MS = 400; // how often positions are shared and volumes updated

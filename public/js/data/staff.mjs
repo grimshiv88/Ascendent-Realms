@@ -23,7 +23,7 @@ export const BOARD_PERMS = [
   ['heal', 'Heal players', 'Heal a player fully and mend their bones.'],
   ['edit', 'Change characters', 'Levels, coins, stats, items, skills, race and class, childhood, gifts and pets.'],
   [SELF, 'Use these on their own character', 'Let them use the powers ticked here on their own character too (change it, heal it, move it, ...). Without this they can use them only on players who are not admins.'],
-  ['world', 'Run the world', 'City bridges, monster attacks, bringing back dragons, thrones, land, caves and houses, health numbers, sect leaders.'],
+  ['world', 'Run the world', 'City bridges, monster attacks, bringing back dragons, thrones, land, caves and houses, health numbers, faction leaders.'],
 ];
 // Powers in the game (the owner always has all of them)
 export const GAME_POWERS = [

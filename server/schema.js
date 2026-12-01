@@ -18,6 +18,9 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS country TEXT;
 -- emails: confirmed or not, the welcome email sent, and 2-step sign-in ('email' or 'app')
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS welcomed BOOLEAN NOT NULL DEFAULT false;
+-- the secret in the Colosseum emails' "Unsubscribe" link (server/arena.js), made the first time one is sent
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS mail_token TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_mail_token ON accounts (mail_token);
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS twofa TEXT;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS totp_secret TEXT;
 -- the player's real birth date (YYYY-MM-DD), for age rules; only the player sees it
