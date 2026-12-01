@@ -11,6 +11,7 @@ import { lazyCharacter, isShown } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { mergeStill, mergeStillSteps, showDetail, freezeStill } from './merge.js';
 import { buildHouse, buildTower, buildShack, paved, pavedGeometry, TOWN_TONES, LAYER_LIFT } from './houses.js';
+import { onLayer, setLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
 import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
@@ -24,6 +25,7 @@ import { plazaGardens, castleGardens, hillCircle, guildTerrace, avenueTrees, dum
 
 export { PLAZA_R, INNER_R };
 // the look of the city's own buildings: [wall, roof, awning or banner colour]
+const GATHER_MAX = 40; // how many townsfolk come to the plaza for a Ceremony or the news of an attack
 const SHOP_LOOK = {
   guild: ['#cdbf9e', '#5a2a24', '#7a1a1a'], city_potions: ['#d8cdb0', '#3a6a3a', '#3a7a4a'], city_tailor: ['#e0d4c0', '#7a3a5a', '#7a3a6a'],
   city_food: ['#e2d2a8', '#8a5a2a', '#c8782a'], tavern: ['#c8b48e', '#6a3a1e', '#8a4a1e'], city_smith: ['#9a8e7e', '#3a3632', '#4a4a4a'],
@@ -692,13 +694,20 @@ export function* buildCitySteps(place, opts = {}) {
   // A Ceremony at the shrine: the townsfolk come to the plaza and stand in a ring round the shrine
   // to watch the child's card be revealed, then go home. Those far off come in from the plaza's edge
   // (and go back that way), so nobody walks through the houses.
-  let gathering = false;
+  // Only the GATHER_MAX who live nearest the plaza come (and your own parents, always): a city has
+  // some 500 townsfolk, and all of them packed into one ring was over twenty million triangles in
+  // view at once, which is what made the plaza crawl whenever there was news of an attack.
+  let gathering = false, comers = null;
   const EDGE = PLAZA_R - 6;
   const gather = (on) => {
     if (on === gathering) return;
     gathering = on;
-    walkers.forEach((w, i) => {
-      if (w.npc.kind === 'teacher' || w.npc.kind === 'stall' || w.npc.kind === 'mentor') return;
+    if (!comers) {
+      const may = walkers.filter((w) => w.npc.kind !== 'teacher' && w.npc.kind !== 'stall' && w.npc.kind !== 'mentor');
+      may.sort((p, q) => (q.npc.mine ? 1 : 0) - (p.npc.mine ? 1 : 0) || Math.hypot(p.hx, p.hz) - Math.hypot(q.hx, q.hz));
+      comers = may.slice(0, GATHER_MAX);
+    }
+    comers.forEach((w, i) => {
       const a = (i * 2.399963) % (Math.PI * 2), r = 9.5 + (i % 3) * 1.3;
       if (on) {
         w.slot = { x: Math.cos(a) * r, z: Math.sin(a) * r };
@@ -836,8 +845,8 @@ export function* buildCitySteps(place, opts = {}) {
   const ballMats = ['#c8402a', '#3a6ab0', '#d8b030'].map((col) => matOf(col, 0.6));
   plan.yards.forEach((Y) => {
     if (cleared(Y)) return;
-    const patch = new THREE.Mesh(new THREE.CircleGeometry(3.2, 16), dirtMat);
-    patch.rotation.x = -Math.PI / 2; patch.position.set(Y.x, 0.03, Y.z); market.add(patch);
+    const patch = new THREE.Mesh(flatDisc(3.2, 16), onLayer(dirtMat, 1));
+    patch.position.set(Y.x, 0.03, Y.z); market.add(patch);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), ballMats[Y.seed % 3]);
     ball.position.set(Y.x + 0.8, 0.16, Y.z - 0.5); ball.castShadow = true; market.add(ball);
     for (let k = 0; k < Y.kids; k++) {
@@ -853,7 +862,7 @@ export function* buildCitySteps(place, opts = {}) {
     const H = bodyHeight(race, 'humanoid');
     const face = I.a + Math.PI / 2 + (I.seed % 2 ? 0.4 : -0.4);
     const at = new THREE.Group(); at.position.set(I.x, 0, I.z); at.rotation.y = face; g.add(at);
-    const blanket = new THREE.Mesh(new THREE.PlaneGeometry(I.pose === 'lying' ? 1.1 : 1.2, I.pose === 'lying' ? H + 0.3 : 1.2), blanketMats[I.seed % 4]);
+    const blanket = new THREE.Mesh(new THREE.PlaneGeometry(I.pose === 'lying' ? 1.1 : 1.2, I.pose === 'lying' ? H + 0.3 : 1.2), onLayer(blanketMats[I.seed % 4], 6));
     blanket.rotation.x = -Math.PI / 2; blanket.position.set(0, 0.03, I.pose === 'lying' ? -H / 2 : 0.2); at.add(blanket);
     // built only when you come near (like all townsfolk)
     const body = lazyCharacter(() => {
@@ -1041,7 +1050,7 @@ function quarters(g, S, solid, cx, cz, plan) {
     const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; sg.add(o); return o; };
     const put = (lx, lz, r, height) => { const w = world(lx, lz); solid.push({ x: cx + w.x, z: cz + w.z, r, kind: 'wall', height }); };
     const flat = (w, d, m, x, z, y = 0.025, layer = 7) => {
-      const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.position.set(x, y + layer * LAYER_LIFT, z); o.receiveShadow = true; sg.add(o); return o;
+      const o = new THREE.Mesh(flatPlane(w, d), onLayer(m, layer)); o.position.set(x, y + layer * LAYER_LIFT, z); o.receiveShadow = true; sg.add(o); return o;
     };
     // a signpost: a wooden board hung beside its post, the name on both faces
     const sign = (text, x, z, ry) => {
@@ -1270,7 +1279,7 @@ function* walls(g, live, S, wallMat, cx, cz, solid, base) {
 
   // the moat: water between stone banks, all the way round between the walls
   const [m0, m1] = MOAT;
-  const water = new THREE.Mesh(new THREE.RingGeometry(m0, m1, 128, 1), new THREE.MeshStandardMaterial({ color: '#2a5a7a', roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.88 }));
+  const water = new THREE.Mesh(new THREE.RingGeometry(m0, m1, 256, 3), setLayer(new THREE.MeshStandardMaterial({ color: '#2a5a7a', roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.88 }), 2));
   water.rotation.x = -Math.PI / 2;
   water.position.y = 0.05;
   live.add(water);
@@ -1337,8 +1346,8 @@ function decorate(g, S, cx, cz, solid) {
     const pools = [];
     for (let i = 0; i < 6; i++) {
       const p = at((i / 6) * Math.PI * 2 + 0.5, 22);
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(2.2, 20), lava);
-      pool.rotation.x = -Math.PI / 2; pool.position.set(p.x, 0.06, p.z);
+      const pool = new THREE.Mesh(flatDisc(2.2, 20), setLayer(lava, 1)); // (its own material: it glows on and off below)
+      pool.position.set(p.x, 0.06, p.z);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.35, 6, 20), rock);
       rim.rotation.x = -Math.PI / 2; rim.position.set(p.x, 0.15, p.z);
       g.add(pool, rim); pools.push(pool);

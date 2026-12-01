@@ -11,6 +11,7 @@ export function isMobile() {
 }
 
 // crowdFar: townsfolk, guards and monsters further than this (metres) aren't drawn or animated;
+// crowdMax: and never more than this many of them at once, the nearest first (see characters/crowd.js);
 // detailFar: a city's small details (window frames, rails) further than this aren't drawn;
 // cityFar: whole patches of a city (120 m squares) further than this aren't drawn.
 // lights: how many lamps, fires and glows near you shine at once (see lightpool.js).
@@ -23,15 +24,15 @@ export function isMobile() {
 export const QUALITY = {
   low: {
     name: 'Battery saver', pixelRatio: 1, shadows: false, shadowSize: 1024, fps: 30,
-    lods: [[2, 64], [3, 16], [4, 8]], veg: 1, grass: 1, grassDensity: 0.4, nearTrees: 50, fog: 0.0006, crowdFar: 45, detailFar: 50, cityFar: 300, lights: 4, rays: 0, drops: 500,
+    lods: [[2, 64], [3, 16], [4, 8]], veg: 1, grass: 1, grassDensity: 0.4, nearTrees: 50, fog: 0.0006, crowdFar: 45, crowdMax: 16, detailFar: 50, cityFar: 300, lights: 4, rays: 0, drops: 500,
   },
   medium: {
     name: 'Balanced', pixelRatio: 1.25, shadows: true, shadowSize: 1024, fps: 60,
-    lods: [[2, 64], [3, 32], [5, 16], [8, 8]], veg: 2, grass: 1, grassDensity: 0.75, nearTrees: 90, fog: 0.00034, crowdFar: 75, detailFar: 90, cityFar: 450, lights: 6, rays: 14, drops: 1500,
+    lods: [[2, 64], [3, 32], [5, 16], [8, 8]], veg: 2, grass: 1, grassDensity: 0.75, nearTrees: 90, fog: 0.00034, crowdFar: 75, crowdMax: 40, detailFar: 90, cityFar: 450, lights: 6, rays: 14, drops: 1500,
   },
   high: {
     name: 'Far view', pixelRatio: 1.5, shadows: true, shadowSize: 2048, fps: 0,
-    lods: [[2, 64], [4, 32], [7, 16], [11, 8]], veg: 3, grass: 2, grassDensity: 1, nearTrees: 140, fog: 0.00022, crowdFar: 100, detailFar: 120, cityFar: 650, lights: 8, rays: 24, drops: 3000,
+    lods: [[2, 64], [4, 32], [7, 16], [11, 8]], veg: 3, grass: 2, grassDensity: 1, nearTrees: 140, fog: 0.00022, crowdFar: 100, crowdMax: 64, detailFar: 120, cityFar: 650, lights: 8, rays: 24, drops: 3000,
   },
 };
 

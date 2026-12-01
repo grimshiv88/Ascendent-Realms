@@ -2,6 +2,7 @@
 // Near the player the ground is detailed and has trees, rocks and grass; further away it gets
 // coarser; a low-detail "horizon" covers everything out to about 24 km so mountains show far off.
 import * as THREE from 'three';
+import { flatDisc } from './depthlayer.js';
 import { sample, rememberHeight, vnoise, SEA_LEVEL, lakesWithLevels, isFrozen, LAKE_DRAWN, VOLCANOES, toWorld, cityFloorAt } from '../data/world-layout.mjs';
 import { scenery, hideInstance, BREAKABLE, setSceneryQuality } from './scenery.js';
 import { freezeStill } from './merge.js';
@@ -163,6 +164,29 @@ function waterNormals() {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
+}
+
+// The sea's surface, `size` across, lying on y = 0: rings of squares that grow wider away from the
+// middle (it follows you about). One huge quad drew its depth so unevenly that the shore and any
+// land just over the water flickered through it (see depthlayer.js). UVs as a plane of that size.
+function seaGeometry(size) {
+  const radii = [0];
+  for (let r = 24; r < size * 0.71; r *= 1.3) radii.push(r);
+  radii.push(size * 0.71);
+  const SEG = 64, pos = [], uv = [], idx = [];
+  for (let k = 0; k < radii.length; k++) {
+    for (let i = 0; i <= SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2, x = Math.cos(a) * radii[k], z = Math.sin(a) * radii[k];
+      pos.push(x, 0, z); uv.push(x / size + 0.5, 0.5 - z / size);
+      if (k && i) { const p = (k - 1) * (SEG + 1) + i - 1, q = p + SEG + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); } // (facing up)
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // ---------- one terrain tile ----------
@@ -390,7 +414,11 @@ export function makeColliderGrid() {
       const c0z = Math.floor((z - r) / cell), c1z = Math.floor((z + r) / cell);
       for (let cx = c0x; cx <= c1x; cx++) {
         for (let cz = c0z; cz <= c1z; cz++) {
-          for (const t of grid.get(key(cx, cz)) || []) if (Math.hypot(t.x - x, t.z - z) <= r + t.r) out.push(t);
+          const arr = grid.get(key(cx, cz));
+          if (!arr) continue;
+          // (plain arithmetic: Math.hypot and an empty list for every empty square made rubbish for
+          // the browser to clear, megabytes a second in a city, and this is asked hundreds of times a frame)
+          for (let i = 0; i < arr.length; i++) { const t = arr[i], dx = t.x - x, dz = t.z - z, far = r + t.r; if (dx * dx + dz * dz <= far * far) out.push(t); }
         }
       }
       return out;
@@ -402,12 +430,16 @@ export function makeColliderGrid() {
       const cx = Math.floor(pos.x / cell), cz = Math.floor(pos.z / cell);
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
-          for (const t of grid.get(key(cx + dx, cz + dz)) || []) {
+          const arr = grid.get(key(cx + dx, cz + dz));
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const t = arr[i];
             if (t.camOnly || !(t.r > 0)) continue; // (an awning or roof you walk under: it only stops the camera)
             const ox = pos.x - t.x, oz = pos.z - t.z;
-            const d = Math.hypot(ox, oz);
             const min = t.r + radius;
-            if (d >= min || d <= 1e-4) continue;
+            if (ox * ox + oz * oz >= min * min) continue; // (not touching: the usual case)
+            const d = Math.sqrt(ox * ox + oz * oz);
+            if (d <= 1e-4) continue;
             if (pos.y !== undefined && !solidAt(t, pos.y, groundOf)) continue;
             pos.x = t.x + (ox / d) * min;
             pos.z = t.z + (oz / d) * min;
@@ -450,8 +482,7 @@ export function createLand(scene) {
     color: '#1f4f62', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86, side: THREE.DoubleSide,
     normalMap: normals, normalScale: new THREE.Vector2(0.35, 0.35),
   });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(FAR_SIZE * 1.4, FAR_SIZE * 1.4), waterMat);
-  water.rotation.x = -Math.PI / 2;
+  const water = new THREE.Mesh(seaGeometry(FAR_SIZE * 1.4), waterMat);
   water.position.y = SEA_LEVEL;
   water.receiveShadow = true;
   scene.add(water);
@@ -465,8 +496,7 @@ export function createLand(scene) {
     const lakeMat = waterMat.clone();
     lakeMat.normalMap = n;
     lakeMats.push(lakeMat);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(L.r * LAKE_DRAWN, 64), lakeMat);
-    disc.rotation.x = -Math.PI / 2;
+    const disc = new THREE.Mesh(flatDisc(L.r * LAKE_DRAWN, 64, Math.max(8, (L.r * LAKE_DRAWN) / 12)), lakeMat);
     disc.position.set(L.x, L.level, L.z);
     disc.receiveShadow = true;
     disc.userData.reach = L.r * LAKE_DRAWN + 30000; // far lakes are hidden (the fog covers them anyway)

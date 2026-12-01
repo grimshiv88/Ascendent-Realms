@@ -10,6 +10,7 @@
 // The floors themselves are mazes built like a cave's depths (world/depths.js); world.js takes you
 // to them and back.
 import * as THREE from 'three';
+import { onLayer, setLayer } from './depthlayer.js';
 import { stoneWallMat } from './city.js';
 import { mergeStill } from './merge.js';
 import { solidFloors } from './solidfloors.js';
@@ -91,7 +92,12 @@ function buildAscent(at) {
   // the plinth (down into the slope) and broad steps up to the door if the ground falls away
   const P = TOWER_R + 5, plinthLow = Math.min(-1.5, ground.low - F - 1.5);
   B.box(wall2M, 0, plinthLow, 0, 2 * P, -plinthLow, 2 * P);
-  B.box(trimM, 0, -0.56, 0, 2 * P + 0.6, 0.5, 2 * P + 0.6); // (its top a little under the plinth's: two tops at one height flickered from the air)
+  // (its trim is a frame round the plinth's edge, not a slab under its top: two tops at one height,
+  // or nearly, flickered from the air)
+  for (const sg of [-1, 1]) {
+    B.box(trimM, 0, -0.5, sg * (P + 0.15), 2 * P + 0.6, 0.5, 0.3);
+    B.box(trimM, sg * (P + 0.15), -0.5, 0, 0.3, 0.5, 2 * P);
+  }
   B.floor(-P, P, -P, P, 0, -plinthLow);
   let steps = 0;
   let outside = heightAt(cx, cz + P + 6) - F;
@@ -187,7 +193,7 @@ function buildAscent(at) {
   // ---------- the Lobby: a stone floor with rings set in it, a ceiling, and a ring of pillars ----------
   B.cyl(floorM, 0, 0, 0, HALL_R + 0.5, 0.06, 48);
   for (const r of [STAIR_R + 0.6, 9, PILLAR_R - 2.5]) {
-    const ring = B.mesh(new THREE.RingGeometry(r - 0.18, r, 56), trimM, 0, 0.08, 0);
+    const ring = B.mesh(new THREE.RingGeometry(r - 0.18, r, 56), onLayer(trimM, 1), 0, 0.08, 0);
     ring.rotation.x = -Math.PI / 2;
   }
   const ceil = B.mesh(new THREE.CircleGeometry(HALL_R + 0.5, 48), darkM, 0, HALL_H, 0);
@@ -267,7 +273,7 @@ function buildAscent(at) {
   });
 
   // the Teleporter's light (not merged: it pulses)
-  const sigil = new THREE.Mesh(new THREE.RingGeometry(STAIR_R - 0.5, STAIR_R, 40), new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  const sigil = new THREE.Mesh(new THREE.RingGeometry(STAIR_R - 0.5, STAIR_R, 40), setLayer(new THREE.MeshBasicMaterial({ color: '#ffd890', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }), 2));
   sigil.rotation.x = -Math.PI / 2;
   sigil.position.set(0, 0.1, 0);
   const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });

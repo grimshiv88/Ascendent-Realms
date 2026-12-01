@@ -2,6 +2,7 @@
 // material, so the city costs a handful of draw calls instead of thousands.
 import * as THREE from 'three';
 import { addCamBlocksSteps } from './camblock.js';
+import { setLayer } from './depthlayer.js';
 
 // Replace every mesh under `group` with merged meshes, one per material. Only for meshes that never
 // move on their own: a mesh marked userData.moves (like a door) keeps its own place, but its parts
@@ -50,7 +51,10 @@ export function* mergeStillSteps(group, { cell = 0 } = {}) {
       const g = m.geometry;
       if (!g.boundingSphere) g.computeBoundingSphere();
       tmp.copy(g.boundingSphere.center).applyMatrix4(at);
-      key = `${Math.floor(tmp.x / cell)},${Math.floor(tmp.z / cell)}`;
+      // (small details in squares a third the size: they are only drawn close by, and a whole
+      // 120 m square of window frames, some 100,000 triangles, used to be drawn for one near corner)
+      const c = det ? cell / 3 : cell;
+      key = `${Math.floor(tmp.x / c)},${Math.floor(tmp.z / c)}`;
     }
     const look = sharedLook(m.material);
     const k = `${look.mat.uuid}|${key}|${det ? 1 : 0}`;
@@ -115,9 +119,10 @@ const shared = new Map();
 function sharedLook(m) {
   if (!m.isMeshStandardMaterial || m.vertexColors || m.transparent || m.userData.own || (m.emissive && m.emissive.getHex() !== 0)) return { mat: m, tint: null };
   const key = [m.type, m.map?.uuid, m.normalMap?.uuid, m.roughnessMap?.uuid, m.roughness, m.metalness, m.side, m.flatShading, m.alphaTest,
-    m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.depthWrite].join('|');
+    m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.depthWrite, m.userData.depthLayer].join('|');
   let s = shared.get(key);
-  if (!s) { s = m.clone(); s.color.set(0xffffff); s.vertexColors = true; shared.set(key, s); }
+  // (a copy loses its defines: the layer it is drawn on goes back on, see depthlayer.js)
+  if (!s) { s = setLayer(m.clone(), m.userData.depthLayer); s.color.set(0xffffff); s.vertexColors = true; shared.set(key, s); }
   return { mat: s, tint: m.color };
 }
 

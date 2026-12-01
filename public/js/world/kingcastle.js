@@ -14,6 +14,7 @@
 // Everything that never moves is merged into a few meshes (see merge.js), so a castle costs a
 // handful of draw calls; its walls are lines of small solid circles (like every other wall).
 import * as THREE from 'three';
+import { onLayer } from './depthlayer.js';
 import { stoneWallMat, stoneBox } from './city.js';
 import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
@@ -464,7 +465,7 @@ export function buildKingCastle(c) {
   B.box(paveM, 0, -0.6, 0, 2 * R, 0.7, 2 * R);
   B.box(paveM, 0, -0.6, R + 10, 30, 0.7, 20);
   B.floor(-R, R, -R, R + 20, 0.1);
-  B.box(plain(T.carpet, 0.95), 0, 0.1, 54, 10, 0.06, 92); // a long runner of the King's colour from the gate to the keep
+  B.box(onLayer(plain(T.carpet, 0.95), 2), 0, 0.1, 54, 10, 0.06, 92); // a long runner of the King's colour from the gate to the keep
 
   // ---- the curtain wall, its towers and the walk along its top ----
   const gate = [[-C.GATE, C.GATE, 14]];
@@ -707,7 +708,7 @@ export function buildKingCastle(c) {
   const arena = (y) => {
     const [ax, az] = C.ARENA;
     B.cyl(plain(T.wall2, 0.9), ax, y, az, 17, 0.06, 32);
-    B.cyl(carpetM, ax, y + 0.01, az, 15.5, 0.06, 32);
+    B.cyl(onLayer(carpetM, 2), ax, y + 0.01, az, 15.5, 0.06, 32);
     B.mesh(new THREE.TorusGeometry(16.2, 0.3, 4, 40), goldM, ax, y + 0.05, az, Math.PI / 2, 0, 0);
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; B.cyl(stoneWallMat(T.wall2), ax + Math.cos(a) * 19, y, az + Math.sin(a) * 19, 0.6, 2.6, 8); B.ball(glowing(T.glow, 2.2), ax + Math.cos(a) * 19, y + 3, az + Math.sin(a) * 19, 0.45, 8); B.solidDisc(ax + Math.cos(a) * 19, az + Math.sin(a) * 19, 0.6, y, 3); }
   };
@@ -786,7 +787,7 @@ export function buildKingCastle(c) {
       }
       case TOPF: { // ---- the Throne Hall ----
         // the long carpet, two rows of great pillars, banners, braziers and the King's wonders
-        B.box(carpetM, 0, y + 0.02, (C.DAIS.z1 + IS) / 2, 9, 0.06, IS - C.DAIS.z1);
+        B.box(onLayer(carpetM, 2), 0, y + 0.02, (C.DAIS.z1 + IS) / 2, 9, 0.06, IS - C.DAIS.z1);
         for (const s of [-1, 1]) B.box(goldM, s * 4.7, y + 0.02, (C.DAIS.z1 + IS) / 2, 0.4, 0.07, IS - C.DAIS.z1);
         for (let z = -78; z <= 0; z += 12) for (const s of [-1, 1]) { pillar(s * 11.5, z, y, h, 1.5); if (z > -78) banner(B, T, s * 11.5 + s * 1.6, y + 14, z + 6, 2.6, 7, s, 0); }
         for (let z = -80; z <= -8; z += 18) for (const s of [-1, 1]) pillar(s * 30, z, y, h, 1.8);
@@ -799,7 +800,7 @@ export function buildKingCastle(c) {
         const D = C.DAIS;
         B.box(wall2M, 0, y, (D.z0 + D.z1) / 2, 2 * D.x, D.y, D.z1 - D.z0);
         B.box(goldM, 0, y + D.y - 0.1, D.z1 + 0.05, 2 * D.x, 0.12, 0.3);
-        B.box(carpetM, 0, y + D.y, (D.z0 + D.z1) / 2 + 2, 9, 0.06, D.z1 - D.z0 - 4);
+        B.box(onLayer(carpetM, 2), 0, y + D.y, (D.z0 + D.z1) / 2 + 2, 9, 0.06, D.z1 - D.z0 - 4);
         B.floor(-D.x, D.x, D.z0, D.z1, y + D.y);
         throne(B, T, 0, y + D.y, C.THRONE_Z + 3, T.kingH);
         for (const s of [-1, 1]) { brazier(B, T, s * 10, y, D.z1 + 3.5, 1.5); statue(B, T, s * 10, D.z0 + 5, 1.2, 0, y); B.solidDisc(s * 10, D.z0 + 5, 3, y, 10); }
