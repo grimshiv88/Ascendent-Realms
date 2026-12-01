@@ -101,7 +101,7 @@ export function* addCamBlocksSteps(group) {
         if (!geo.boundingBox) geo.computeBoundingBox();
         const e = rel.elements, g = geo.boundingBox;
         const ex = (g.max.x - g.min.x) * Math.hypot(e[0], e[1], e[2]), ey = (g.max.y - g.min.y) * Math.hypot(e[4], e[5], e[6]), ez = (g.max.z - g.min.z) * Math.hypot(e[8], e[9], e[10]);
-        if (big(ex, ey, ez, false) && rel.determinant() !== 0) {
+        if ((c.userData.camSolid || big(ex, ey, ez, false)) && rel.determinant() !== 0) { // (camSolid: a step of a great stair, too thin on its own to count but solid all the same)
           if (BOXY.has(geo.type)) fileBox(boxEntry(g, inv.copy(rel).invert()), g, rel);
           else { fileTris(geo); work += (geo.index ? geo.index.count : geo.attributes.position.count) / 3; }
         }
