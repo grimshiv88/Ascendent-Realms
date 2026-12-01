@@ -419,8 +419,17 @@ function limitCard(p) {
     for (const o of [...days.options]) if (o.value === 'forever' || Number(o.value) > me.banDays) o.remove();
     if (![...days.options].some((o) => Number(o.value) === me.banDays)) days.add(new Option(`${me.banDays} day${me.banDays === 1 ? '' : 's'} (your most)`, String(me.banDays)));
   }
-  // an admin can't act on the owner or on another admin
-  if (!me.owner && (p.owner || p.staff)) for (const el of $('pcard').querySelectorAll('[data-need]')) if (el.matches('form, .card, button')) el.hidden = true;
+  // an admin can't act on the owner or on another admin, and on themselves only if the owner allowed it;
+  // say so on the card, so an empty card doesn't look broken
+  const self = p.id === me.id;
+  if (me.owner || !(p.owner || p.staff) || (self && me.perms.includes('self'))) return; // same rule as mayActOn in js/data/staff.mjs
+  for (const el of $('pcard').querySelectorAll('[data-need]')) if (el.matches('form, .card, button')) el.hidden = true;
+  const note = document.createElement('div');
+  note.className = 'card';
+  note.innerHTML = `<h3>You can only look here</h3><p class="quiet">${self
+    ? 'This is your own character. Admins can\'t change themselves unless the owner ticks <b>Use these on their own character</b> in your admin access. You can use your powers on any player who is not an admin.'
+    : `${esc(p.username)} is ${p.owner ? 'the owner' : 'an admin'}. Only the owner can change ${p.owner ? 'the owner' : 'an admin'}. You can use your powers on any player who is not an admin.`}</p>`;
+  $('pcard').firstElementChild.after(note);
 }
 
 // The owner's box on a player's card: give admin access, choosing each permission
