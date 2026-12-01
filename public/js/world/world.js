@@ -129,6 +129,7 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
 const SWIM = 0.45;  // share of walking speed while swimming
+const CANOPY_RING = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [22, 22], [-22, 22], [22, -22], [-22, -22]]; // (where the forest roof is felt, metres from you)
 const SWIM_LEAP = 0.3; // a jump at the top of the water clears it by this much (feet out), about a second in the air
 const WADE_JUMP = 0.2; // how much lower a jump is from water up to the chest
 const SWIM_TIRE = 2.5, SWIM_TIRED = 0.65; // stamina a second while swimming along; your pace once it runs out
@@ -1013,6 +1014,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
   const near = (hour, peak, wide) => Math.max(0, 1 - Math.abs(hour - peak) / wide);
   let underNow = false; // is the camera under water? (set each frame, far below)
+  // How thick the forest roof is over you (0 open land to 1 deep woods), and how gloomy those woods
+  // are (the Dark Forests): looked at twice a second, eased so walking under the trees fades in
+  let canopy = 0, canopyDark = 0;
+  const NIGHT_CANOPY = 0.85; // extra soft sky light under a full forest roof at midnight
+  const LANTERN_WARM = new THREE.Color('#ffcf8a'), LANTERN_MOON = new THREE.Color('#a9bde8');
+  const canopyS = {};
+  function feelCanopy(x, z) {
+    let f = 0, d = 0;
+    for (const [dx, dz] of CANOPY_RING) { const s = sample(x + dx, z + dz, canopyS); f += s.forest; d += s.dark || 0; }
+    f /= CANOPY_RING.length; d /= CANOPY_RING.length;
+    canopy += (Math.min(1, f * 1.1) - canopy) * 0.35;
+    canopyDark += (d - canopyDark) * 0.35;
+  }
   function applyTime() {
     const gt = gameTime(realmNow() + timeShift);
     night = gt.night;
@@ -1033,7 +1047,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.intensity = (0.9 + daylight * 1.9) * (0.2 + 0.8 * up) * (1 - air.dim);
     hemi.color.copy(HEMI_SKY[0]).lerp(HEMI_SKY[1], daylight).lerp(HEMI_SKY[2], warm * 0.5);
     hemi.groundColor.copy(HEMI_GROUND[0]).lerp(HEMI_GROUND[1], daylight);
-    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
+    // (under a forest's roof the moon's light is shut out by the leaves: at night the sky's soft light
+    // comes up under the trees instead, so you see the path and what is near you; the woods stay dark)
+    const shade = depth || inside ? 0 : canopy * (1 - daylight) * (1 - canopyDark * 0.3);
+    hemi.intensity = hemiBase = (1.6 - daylight * 0.8 + (1 - up) * 0.2 + shade * NIGHT_CANOPY) * (1 - air.dim * 0.45); // (by day the sky's own light does the rest: see sky.js)
     renderer.toneMappingExposure = (0.85 + daylight * 0.15) * (1 - air.dim * 0.4);
     glow.copy(GLOW[0]).lerp(GLOW[1], daylight).lerp(GLOW[2], warm * Math.min(1, daylight * 2 + 0.3)).multiplyScalar(up * (1 - Math.max(air.cloud, air.murk)));
     // the mist: thickest around sunrise, a little at dusk and through the night, nearly gone by day;
@@ -1041,7 +1058,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     mist = MIST * (0.55 + 0.45 * Math.abs(Math.sin(gt.day * 12.9898))) * Math.max(0.04, near(gt.hour, 6.2, 2.4), 0.4 * near(gt.hour, 19.5, 2), 0.3 * (1 - daylight));
     scene.fog.color.copy(sky.setTime({ daylight, warm, sun: sunDir, light: skyLight, glow, day: gt.day, air }));
     if (underNow) scene.fog.color.copy(DEEP_BLUE).multiplyScalar(0.3 + daylight * 0.7); // (under water: the blue of the deep)
-    lantern.intensity = (1 - daylight) * 6;
+    // the glow around you at night: warm in the open; under the trees it reaches further and turns
+    // to the cool silver of moonlight seeping through the leaves
+    lantern.intensity = (1 - daylight) * (6 + shade * 3.5);
+    lantern.distance = 14 + shade * 14;
+    lantern.color.copy(LANTERN_WARM).lerp(LANTERN_MOON, shade * 0.75);
     if (depth) applyDark();
     else if (inside) applyIndoor();
     else scene.environment = sky.env;
@@ -5414,7 +5435,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     snapCam = false;
 
-    if (t - lastTime > 0.5) { lastTime = t; applyTime(); }
+    if (t - lastTime > 0.5) { lastTime = t; if (outside && !depth) feelCanopy(pos.x, pos.z); applyTime(); }
     lantern.position.set(pos.x, pos.y + bodyH + 1, pos.z);
     lightTorches(t);
     sun.position.copy(pos).addScaledVector(lightDir, 120);
