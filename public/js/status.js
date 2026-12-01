@@ -79,7 +79,7 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
       <p class="hud-name">${esc(c.name)} <span>LVL ${c.level} · ${rankFor(c.level)}</span></p>
       <p class="hud-clock">${(() => { const t = gameTime(); const [sky, icon] = KINDS[HERE.kind]; return `${t.night ? '🌙' : '☀️'} ${clockText(t)}${icon ? ` · ${icon} ${sky}` : ''}${t.night ? ' · Night: stay near light' : ''}`; })()}</p>
       <div class="hud-bar hp" title="HP"><span style="width:${(hp / d.hp) * 100}%"></span><b>HP ${hp} / ${d.hp}</b></div>
-      <div class="hud-bar sp" title="SP"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>GP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
+      <div class="hud-bar sp" title="GP: Gem Power, made by your Heart Gem and spent on skills and Element Arts"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>GP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
       <div class="hud-bar fatigue" title="Fatigue: sleep (${esc(keyOrName('sleep'))}) by a fire or torch before it fills"><span style="width:${Math.min(100, c.fatigue || 0)}%"></span><b>FATIGUE ${Math.round(c.fatigue || 0)} / 100</b></div>
       <div class="hud-bar hunger${(c.hunger ?? 100) < HUNGRY ? ' low' : ''}" title="Energy: charge up before it runs out. Use a cell, a can, a battery or a Heart Gem"><span style="width:${Math.max(0, Math.min(100, c.hunger ?? 100))}%"></span><b>ENERGY ${Math.round(c.hunger ?? 100)} / 100 · ${hungerWord(c.hunger ?? 100).toUpperCase()}</b></div>
       <div class="hud-bar exp" title="EXP"><span style="width:${Math.min(100, (c.exp / need) * 100)}%"></span><b>EXP ${c.exp} / ${need}</b></div>

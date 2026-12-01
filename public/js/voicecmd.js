@@ -65,7 +65,7 @@ export function createVoiceCommands(root, hooks) {
       : (party ? 'In a party: say your pet\'s name first ("Ignis, attack"), and a skill or element art name on its own.' : 'On your own: "attack", "come back", or any skill or element art name works.');
     const tip = ar
       ? 'قول الأمر بعد اسمه: "تنين، ضو"، "تنين، اهجم الذيب"، "تنين، انطر". المهارات والتعويذات: قول اسمها بالعربي ("كرة نار"، "ضربة رعد") أو بالإنجليزي. التعويذات تنطلق من العصا اللي في يدك.'
-      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the wolf", "Ignis, stay". Skills and element arts: just say the name. Element Arts are use from the staff in your hand.';
+      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the wolf", "Ignis, stay". Skills and element arts: just say the name. Element Arts are used from the staff in your hand.';
     panel.innerHTML = `
       <div class="vc-head"><b>Voice commands</b><button type="button" data-act="close" aria-label="Close">✕</button></div>
       ${canListen() ? `<button type="button" class="vc-switch" data-act="switch" aria-pressed="${on}">${on ? 'Listening: on' : 'Listening: off'}</button>` : '<p class="vc-hint">This browser can\'t listen for commands. Use Chrome or Edge (or Safari).</p>'}
