@@ -60,9 +60,9 @@ add('thunder_strike', 'Thunder Strike', '⚡', 'advanced', ['swordsman', 'tank']
 add('crushing_blow', 'Crushing Blow', '🪨', 'advanced', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 2.7, sp: 16, cd: 7, effect: { id: 'frost', chance: 0.35 } }, 'A blow that cracks armour and leaves the foe reeling.');
 add('assassinate', 'Assassinate', '🗡️', 'expert', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 3.8, sp: 28, cd: 14, effect: { id: 'bleed', chance: 0.6 } }, 'One silent strike at a weak point.');
 add('dragon_fang', 'Dragon Fang', '🐉', 'expert', ['swordsman'], 'Fire', 'overhead', { type: 'strike', mult: 3.5, sp: 26, cd: 12, effect: { id: 'burn', chance: 0.6 } }, 'A cut with a dragon\'s fire behind it.');
-add('titan_smash', 'Colossus Smash', '🗿', 'expert', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 3.6, sp: 27, cd: 13 }, 'Strike with the strength of a giant.');
+add('titan_smash', 'Colossus Smash', '🪨', 'expert', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 3.6, sp: 27, cd: 13 }, 'Strike with the strength of a giant.');
 add('heaven_splitter', 'Sky Splitter', '🌟', 'master', ['swordsman'], 'Light', 'overhead', { type: 'strike', mult: 5, sp: 48, cd: 25 }, 'A cut said to split the sky.');
-add('death_mark', 'Death Mark', '💀', 'master', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 4.6, sp: 45, cd: 24, drain: 0.2, effect: { id: 'poison', chance: 1 } }, 'Mark a foe for death and feed on its life.');
+add('death_mark', 'Death Mark', '🎯', 'master', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 4.6, sp: 45, cd: 24, drain: 0.2, effect: { id: 'poison', chance: 1 } }, 'Mark a foe for death and feed on its life.');
 add('worldbreaker', 'Worldbreaker', '🌋', 'master', ['blacksmith', 'tank'], 'Earth', 'hammer', { type: 'strike', mult: 5.2, sp: 50, cd: 28 }, 'A hammer blow that shakes the world.');
 // ATTACK: sweeps round you
 add('wide_slash', 'Wide Slash', '〰️', 'basic', ['swordsman', 'any'], 'Steel', 'scythe', { type: 'sweep', mult: 1.1, radius: 3, sp: 8, cd: 6 }, 'A wide cut through everything in front and to the sides.');
@@ -150,7 +150,7 @@ add('arcane_ascension', 'Force Ascension', '🌌', 'master', ['mage'], 'Shadow',
 add('trip', 'Trip', '🦵', 'basic', ['any'], 'Steel', 'bash', { type: 'strike', mult: 1.1, sp: 6, cd: 8, stun: 1.5 }, 'Sweep a foe\'s legs out from under it.');
 add('pommel_strike', 'Pommel Strike', '🗡️', 'basic', ['swordsman', 'tank'], 'Steel', 'bash', { type: 'strike', mult: 1.3, sp: 7, cd: 8, stun: 1.5 }, 'Knock a foe dizzy with the hilt.');
 add('net_throw', 'Net Throw', '🕸️', 'basic', ['farmer', 'businessman'], 'Steel', 'throw', { type: 'bolt', mult: 0.8, reach: 12, sp: 7, cd: 10, stun: 2.5 }, 'Throw a weighted net over a foe.');
-add('chilling_touch', 'Chilling Touch', '🥶', 'basic', ['mage', 'potion_maker'], 'Water', 'cast', { type: 'strike', mult: 1.2, magic: true, sp: 6, cd: 7, hold: 3 }, 'A touch of frost that slows a foe.');
+add('chilling_touch', 'Chilling Touch', '❄️', 'basic', ['mage', 'potion_maker'], 'Water', 'cast', { type: 'strike', mult: 1.2, magic: true, sp: 6, cd: 7, hold: 3 }, 'A touch of frost that slows a foe.');
 add('intimidate', 'Intimidate', '😠', 'basic', ['tank'], 'Steel', 'roar', { type: 'sweep', mult: 0.6, radius: 5, sp: 8, cd: 12, stun: 1.5, cat: 'control' }, 'A roar that freezes foes in fear.');
 add('binding_roots', 'Binding Roots', '🌿', 'advanced', ['farmer', 'potion_maker', 'healer'], 'Nature', 'nova', { type: 'sweep', mult: 1, radius: 5, magic: true, sp: 18, cd: 15, stun: 3 }, 'Roots burst up and hold every foe near you.');
 add('frost_trap', 'Frost Trap', '🧊', 'advanced', ['potion_maker', 'assassin'], 'Water', 'stomp', { type: 'sweep', mult: 1.2, radius: 4, sp: 16, cd: 14, stun: 2, hold: 4 }, 'Ice spreads out and grips their feet.');

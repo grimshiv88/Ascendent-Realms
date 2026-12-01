@@ -5,6 +5,10 @@ import { ITEMS } from '../data/items.mjs';
 import { weaponModel, wearGear } from './gear.js';
 import { buildCharacter } from './model.js';
 import { shieldModel } from './armour.js';
+import { SKILLS } from '../data/skills.mjs';
+import { stoneCrestUrl } from '../crests.js';
+import { goodsModel } from './goodsforge.js';
+import { bakeCharacter } from './crowd.js';
 
 const SIZE = 256;
 let renderer = null, scene = null, camera = null;
@@ -20,7 +24,11 @@ function setup() {
   renderer.toneMappingExposure = 1.15;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
+  lightStudio(renderer, scene);
+}
 
+// The lights the item pictures are taken in (also the Codex's turning models, site/js/viewer.js)
+export function lightStudio(renderer, scene) {
   // A studio for reflections: a dark room with a few bright panels, so metal shows highlights
   const studio = new THREE.Scene();
   studio.background = new THREE.Color('#36404e');
@@ -35,8 +43,12 @@ function setup() {
   panel('#9fc8ff', 3, new THREE.Vector3(-4, 2, -2), 3, 3);
   panel('#ffd9a0', 2.5, new THREE.Vector3(0, -3, 4), 5, 1);
   panel('#ffffff', 2, new THREE.Vector3(-2, 5, 4), 2, 2);
+  // a wide soft light behind the camera, so the flat of a polished blade shows silver, not black
+  panel('#e8eef8', 1.6, new THREE.Vector3(0.5, 1.5, 6), 10, 6);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(studio, 0.02).texture;
+  pmrem.dispose();
+  studio.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
 
   scene.add(new THREE.HemisphereLight('#dbe8ff', '#1a1410', 0.8));
   const key = new THREE.DirectionalLight('#ffffff', 2.2);
@@ -141,11 +153,6 @@ function foodModel(it) {
     case 'big_potion': bottle('#ff3a3a', { big: true }); break;
     case 'sp_potion': bottle('#2a7aff'); break;
     case 'sp_booster': bottle('#3ae0ff', { tall: true }); break;
-    case 'bread':
-      g.add(m(new THREE.SphereGeometry(1, 24, 16), std('#b87a3a', 0, 0.8), (o) => { o.scale.set(0.45, 0.2, 0.25); }));
-      for (let i = -1; i <= 1; i++) g.add(m(new THREE.BoxGeometry(0.03, 0.02, 0.3), std('#e8c890', 0, 0.9), (o) => { o.position.set(i * 0.15, 0.19, 0); o.rotation.y = 0.5; }));
-      g.rotation.set(0.35, -0.4, 0);
-      break;
     case 'herb':
       for (let i = 0; i < 7; i++) g.add(m(new THREE.SphereGeometry(1, 12, 8), std('#4a9a3a', 0, 0.7), (o) => { const a = (i / 7) * Math.PI * 2; o.scale.set(0.06, 0.02, 0.22); o.position.set(Math.cos(a) * 0.12, 0.1 + (i % 2) * 0.05, Math.sin(a) * 0.12); o.rotation.y = -a + Math.PI / 2; o.rotation.x = 0.5; }));
       g.add(m(new THREE.CylinderGeometry(0.012, 0.015, 0.4, 6), std('#5a7a2a', 0, 0.8), (o) => { o.position.y = -0.1; }));
@@ -267,17 +274,38 @@ function modelFor(it, plus) {
     const w = weaponModel(it, plus);
     // stand the weapon up and lean it across the picture
     w.rotation.x = -Math.PI / 2;
+    // a bow is turned so its bend shows (side on, it is only a line)
+    if (it.type === 'bow') w.rotation.z = Math.PI / 2;
     pivot.add(w);
     pivot.rotation.set(0.25, 0.5, -Math.PI / 4);
+    // a spear, glaive or staff is framed on its head and the top of its haft (the rest runs off the
+    // corner), so its point is big enough to see what it is
+    const box = new THREE.Box3().setFromObject(w);
+    const long = box.max.y - box.min.y;
+    if (long > 1.3 && (it.type === 'spear' || it.type === 'staff')) {
+      pivot.updateMatrixWorld(true);
+      const top = box.max.y, from = top - Math.max(0.75, long * 0.42);
+      const focus = new THREE.Box3();
+      for (const x of [box.min.x, box.max.x]) for (const y of [from, top]) for (const z of [box.min.z, box.max.z]) focus.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(pivot.matrixWorld));
+      pivot.userData.focus = focus;
+    }
     return pivot;
   }
   if (it.kind === 'armour') return armourModel(it);
-  if (it.kind === 'food' || it.id === 'torch') return foodModel(it);
+  if (it.kind === 'food' || it.id === 'torch') { const f = foodModel(it); if (f) return f; }
   if (it.chest) {
     // seen from a little above and to one side, so the lid and the front both show
     const pivot = new THREE.Group();
     pivot.add(chestModel(it.id));
     pivot.rotation.set(0.42, -0.55, 0);
+    return pivot;
+  }
+  // everything else made of things (goodsforge.js), its parts joined into a few meshes
+  const goods = goodsModel(it, it.id || Object.keys(ITEMS).find((k) => ITEMS[k] === it));
+  if (goods) {
+    const pivot = new THREE.Group();
+    pivot.add(bakeCharacter(goods));
+    pivot.rotation.set(0.3, -0.5, 0);
     return pivot;
   }
   return null;
@@ -293,6 +321,8 @@ export function itemModel(id, plus = 0) {
 export function itemIcon(id, plus = 0) {
   const it = ITEMS[id];
   if (!it) return null;
+  // a Skill Stone shows its skill's crest set into a cut stone (crests.js)
+  if (it.kind === 'stone' && SKILLS[it.skill]) return stoneCrestUrl(SKILLS[it.skill], it.skill);
   const key = `${it.base || id}|${plus >= 5 ? 5 : 0}`; // (a piece made to order looks like its design)
   if (cache.has(key)) return cache.get(key);
   let url = null;
@@ -304,7 +334,7 @@ export function itemIcon(id, plus = 0) {
       holder.add(obj);
       scene.add(holder);
       // fit the model in the frame
-      const box = new THREE.Box3().setFromObject(holder);
+      const box = obj.userData.focus ? obj.userData.focus.clone() : new THREE.Box3().setFromObject(holder);
       const centre = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       holder.position.sub(centre);

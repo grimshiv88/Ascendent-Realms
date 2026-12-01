@@ -1788,6 +1788,7 @@ export async function groupsAct(body) {
     }
     else if (body.action === 'respond') r = G.respond(d.groups, me.username, body.id, body.accept === true);
     else if (body.action === 'leave') r = G.leave(d.groups, me.username, kind);
+    else if (body.action === 'ping') r = G.ping(d.groups, me.username, body.clear ? null : { x: body.x, z: body.z, name: body.name });
     else if (['remove', 'lead', 'disband'].includes(body.action)) r = G.manage(d.groups, me.username, kind, body.action, body.name);
     else if (body.action === 'nation') r = G.foundNation(d.groups, me.username, body.name, await previewTerritory(me.username), await previewIsles(me.username));
     else if (body.action === 'rename-nation') {

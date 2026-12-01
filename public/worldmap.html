@@ -29,11 +29,12 @@
   <div class="regions" id="regions"></div>
 </main>
 <script type="module">
-import { drawWorldMap } from './js/world/mapdraw.js';
+import { drawWorldMap, onWorldMapPainted } from './js/world/mapdraw.js';
 import { REGIONS } from './js/data/world-layout.mjs';
 // Draw once the map fonts have loaded, so labels use Cinzel
 document.fonts.ready.then(() => {
   drawWorldMap(document.getElementById('map'));
+  onWorldMapPainted(() => drawWorldMap(document.getElementById('map'))); // (the painted relief, once it is ready)
   document.getElementById('regions').innerHTML = REGIONS.map((r) => `
     <section class="region"><h2>${r.name}</h2><p>${r.text}</p><small>${r.who} · ${r.size}</small></section>`).join('');
 });

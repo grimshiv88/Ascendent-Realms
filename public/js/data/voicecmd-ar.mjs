@@ -124,7 +124,7 @@ export const WORDS_AR = {
   sand: 'رمل|رمال', sap: 'نسغ|عصاره', scaffold: 'سقاله', scales: 'حراشف|قشور', scythe: 'منجل', second: 'ثاني|ثانيه', serpent: 'افعى|ثعبان|حيه',
   settle: 'سدد|تسديد|صفي', sharpen: 'سن|شحذ', shadow: 'ظل|ظلال', shard: 'شظيه', shattering: 'محطم|مدوي|مزلزل', shield: 'درع|ترس', shock: 'صدمه|صعقه',
   shockwave: 'موجه+صدمه|موجه+صادمه|موجه+انفجار', shot: 'طلقه|رميه', shoulder: 'كتف|جتف', shove: 'دفعه|دزه|دز', shower: 'مطر|زخه|وابل',
-  shroud: 'كفن|غطاء|ستار', sidestep: 'تنحي|خطوه+جانبيه', skin: 'جلد', skull: 'جمجمه|راس', slam: 'خبطه|سحقه', slash: 'شقه|شق|قطع',
+  shroud: 'كفن|غطاء|ستار', sidestep: 'تنحي|خطوه+جانبيه', skin: 'جلد', helm: 'خوذه', cracker: 'كاسر|كسار', slam: 'خبطه|سحقه', slash: 'شقه|شق|قطع',
   sling: 'نبله|مقلاع', smash: 'تحطيم|سحق', smite: 'عقاب|ضربه', sniper: 'قناص', soothing: 'مهدي|مريح', spark: 'شراره|شرار',
   spear: 'رمح|حربه', spears: 'رماح|رمح', spike: 'سنان|شوكه|مسمار', spit: 'بصق|تفل', splash: 'رشه|طرطشه|رشاش', splint: 'جبيره',
   splinter: 'شظايا|شظيه', split: 'شق|انشقاق', splitter: 'شاق|فالق', spore: 'ابواغ|بوغ', spring: 'ربيع|نبع|عين', stance: 'وقفه|وضعيه',

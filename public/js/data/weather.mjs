@@ -21,7 +21,7 @@ export const KINDS = {
   sand: ['Sandstorm', '🏜️'],
   ash: ['Ashfall', '🌋'],
   fog: ['Fog', '🌫️'],
-  heat: ['Fierce heat', '🥵'],
+  heat: ['Fierce heat', '🌡️'],
   tornado: ['Tornado', '🌪️'],
 };
 

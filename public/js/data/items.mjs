@@ -112,7 +112,7 @@ const CATALOGUE = {
   swift_potion: { name: 'Swiftness Tonic', icon: '🪽', kind: 'food', buff: { stat: 'speed', pct: 25, minutes: 2 }, price: 60, text: 'Run 25% faster for 2 minutes.' },
   calm_draught: { name: 'Calming Syrup', icon: '🍵', kind: 'food', rest: 40, price: 50, text: 'Takes away 40 Fatigue.' },
   // coatings: a Blacksmith brushes these onto a weapon, and its next hits carry the effect
-  poison_potion: { name: 'Poison Vial', icon: '☠️', kind: 'coating', coat: 'poison', hits: 15, price: 55, text: 'Too foul to drink. A Blacksmith can coat a weapon with it: the next 15 hits poison foes.' },
+  poison_potion: { name: 'Poison Vial', icon: '🧪', kind: 'coating', coat: 'poison', hits: 15, price: 55, text: 'Too foul to drink. A Blacksmith can coat a weapon with it: the next 15 hits poison foes.' },
   fire_oil: { name: 'Fire Oil', icon: '🧯', kind: 'coating', coat: 'burn', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits set foes burning.' },
   frost_oil: { name: 'Frost Oil', icon: '🧊', kind: 'coating', coat: 'frost', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits slow foes with cold.' },
   // only a Potion-Maker can brew these
@@ -185,7 +185,7 @@ const CATALOGUE = {
   turnip: { name: 'Turnip', icon: '🧅', kind: 'food', heal: 9, fill: 9, feed: true, price: 2, text: 'A purple-topped fuel root. Bloomhorns take them too.' },
   potato: { name: 'Potato', icon: '🥔', kind: 'food', heal: 6, fill: 10, feed: true, price: 2, text: 'Slow-burning plant fuel, if plain.' },
   onion: { name: 'Onion', icon: '🧅', kind: 'food', heal: 4, fill: 4, price: 1, text: 'Weak fuel on its own.' },
-  pumpkin: { name: 'Pumpkin', icon: '🎃', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Fuel for a whole farmyard.' },
+  pumpkin: { name: 'Pumpkin', icon: '🟠', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Fuel for a whole farmyard.' },
   hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass, burnt as fuel by Galemanes, Bloomhorns, Coilfleece and Springhorns.' },
   grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Sparkplumes, Reedgliders and Fanplumes run on it.' },
   // cells sold in the Shop for horses, donkeys, camels and farm animals (mountFill: how much one charges a
@@ -387,7 +387,7 @@ Object.assign(ITEMS, {
   tusk_spear: { name: 'Tusk Spear', human: 'Tusk-Headed Spear', icon: '🔱', kind: 'weapon', type: 'spear', model: 'iron_spear', power: 10, speed: 0.6, chop: 0.6, rank: 2, price: 140, beast: true, text: 'A boar tusk on a long shaft.' },
   shaman_totem: { name: 'Elder Staff', human: 'Carved Staff', icon: '🪵', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 8, speed: 0.6, chop: 0.8, magic: true, rank: 2, price: 90, beast: true, text: 'Feathers, bones and old element craft. Uses EATK.' },
   crude_cleaver: { name: 'Crude Cleaver', human: 'Heavy Cleaver', icon: '🗡️', kind: 'weapon', type: 'sword', model: 'iron_sword', power: 11, speed: 0.55, chop: 1, rank: 2, price: 160, beast: true, text: 'More slab than sword, and it does the job.' },
-  skull_maul: { name: 'Skull Maul', human: 'Skull-Headed Maul', icon: '💀', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 14, speed: 0.75, chop: 1.6, rank: 2, price: 260, beast: true, text: 'A skull of something huge on a stout pole.' },
+  skull_maul: { name: 'Granite Maul', human: 'Granite Maul', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 14, speed: 0.75, chop: 1.6, rank: 2, price: 260, beast: true, text: 'A block of dark granite bound with iron, on a stout pole.' },
   serrated_fang: { name: 'Serrated Fang', human: 'Sawtooth Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'steel_sword', power: 19, speed: 0.5, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 650, beast: true, text: 'Teeth along the whole edge.' },
   troll_cleaver: { name: 'Boghulk Cleaver', human: 'War Cleaver', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 24, speed: 0.7, chop: 4, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 950, beast: true, text: 'Made for a boghulk\'s grip.' },
   wyrm_glaive: { name: 'Wyrmtooth Glaive', human: 'Wyrmtooth Glaive', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 22, speed: 0.65, chop: 1, rank: 4, effect: { id: 'poison', chance: 0.25 }, price: 1000, beast: true, text: 'A wyrm\'s tooth on a pole; the tip still weeps venom.' },
@@ -399,7 +399,7 @@ Object.assign(ITEMS, {
   fur_leggings: { name: 'Fur Leggings', human: 'Fur Trousers', icon: '👖', kind: 'armour', rank: 0, slot: 'legs', def: 3, price: 45, beast: true, look: { color: '#5e4a34' }, text: 'Warm, with a gap for a tail.' },
   bone_shield: { name: 'Bone Shield', human: 'Bone Shield', icon: '🛡️', kind: 'armour', rank: 0, slot: 'shield', def: 4, price: 50, beast: true, look: { color: '#d8ccb0' }, text: 'Ribs lashed into a round.' },
   scale_harness: { name: 'Scale Harness', human: 'Scale Vest', icon: '🦺', kind: 'armour', rank: 1, slot: 'body', def: 6, price: 90, beast: true, look: { color: '#4a6a4a' }, text: 'Scales sewn to straps.' },
-  bone_mask: { name: 'Bone Mask', human: 'Bone Helm', icon: '💀', kind: 'armour', rank: 2, slot: 'head', def: 6, price: 140, beast: true, look: { color: '#e0d6bc' }, text: 'A skull worn as a face.' },
+  bone_mask: { name: 'Bone Helm', human: 'Bone Helm', icon: '⛑️', kind: 'armour', rank: 2, slot: 'head', def: 6, price: 140, beast: true, look: { color: '#e0d6bc' }, text: 'Plates of old bone riveted into a helm.' },
   shaman_mantle: { name: 'Elder Mantle', human: 'Elder Robe', icon: '🥻', kind: 'armour', rank: 2, slot: 'body', def: 3, mdef: 10, price: 200, beast: true, look: { color: '#4a2a4a', robe: true }, text: 'Feathers and plates against element power.' },
   scale_mail: { name: 'Scale Mail', human: 'Scale Mail', icon: '🦺', kind: 'armour', rank: 2, slot: 'body', def: 12, price: 320, beast: true, look: { color: '#3e6a50', metal: true }, text: 'Overlapping scales over a hide coat.' },
   chitin_greaves: { name: 'Chitin Greaves', human: 'Chitin Greaves', icon: '👖', kind: 'armour', rank: 2, slot: 'legs', def: 8, price: 220, beast: true, look: { color: '#3a3a4a', metal: true }, text: 'Shell plates from a giant beetle.' },
@@ -442,6 +442,33 @@ export function weaponReach(it) {
   if (extra >= 0.3) r.hits += 1;
   if (r.range) r.range = BOW_RANGE[it?.base || it?.id] || r.range;
   return r;
+}
+// A weapon's handling, as the Codex shows it beside the turning model. Every number comes from what
+// the game itself uses for the weapon: its power, swing time (speed), reach and sweep (weaponReach),
+// chopping (chop), rank and its edge. Sharpness is the edge's keenness on a 0-100 scale: none for a
+// blunt weapon, more for a finer rank, and a dagger's thin edge adds its real +30% (see REACH.sharp).
+// Weight is worked out from its kind and how long its swing takes (a heavier one swings slower), and
+// balance from where its weight sits (a blade near the hand, an axe or mace in its head).
+const EDGED = new Set(['sword', 'dagger', 'axe', 'spear']);
+const KIND_KG = { dagger: 0.45, sword: 1.3, axe: 1.6, spear: 2.2, staff: 1.8, mace: 2.4, club: 2.2, bow: 1.1 };
+const KIND_SWING = { dagger: 0.34, sword: 0.46, axe: 0.7, spear: 0.62, staff: 0.58, mace: 0.78, club: 0.68, bow: 0.85 };
+const BALANCE = { dagger: 'Light in the hand', sword: 'Balanced near the guard', axe: 'Weight in the head', spear: 'Balanced along the shaft', staff: 'Even along its length', mace: 'Weight in the head', club: 'Weight toward the end', bow: 'Steady in the grip' };
+export function weaponProfile(it, plus = 0) {
+  if (it?.kind !== 'weapon') return null;
+  const r = weaponReach(it), type = it.type;
+  const sharp = EDGED.has(type) ? Math.min(100, Math.round((35 + (it.rank || 0) * 5 + Math.min(plus, 10) * 1.5) * (r.sharp || 1))) : 0;
+  const kg = Math.round(KIND_KG[type] * Math.pow((it.speed || KIND_SWING[type]) / KIND_SWING[type], 1.4) * (1 + (LONGER[it.base || it.id] || 0) * 0.5) * 10) / 10;
+  return {
+    power: it.power || 0,
+    swing: it.speed || null,                                   // seconds a swing (or a shot) takes
+    perSecond: it.speed ? Math.round((1 / it.speed) * 10) / 10 : null,
+    reach: Math.round(r.reach * 10) / 10, range: r.range || null, hits: r.hits,
+    sharpness: sharp, edge: type === 'bow' ? 'Arrows' : EDGED.has(type) ? (type === 'axe' ? 'Cutting edge' : type === 'spear' ? 'Point' : 'Edge') : 'Blunt (it crushes)',
+    chop: it.chop || 0,
+    weight: kg,
+    balance: BALANCE[type] || 'Even',
+    effect: it.effect ? { id: it.effect.id, chance: it.effect.chance } : null,
+  };
 }
 export function reachText(it) {
   const r = weaponReach(it);
@@ -550,7 +577,7 @@ export const evolvedName = (it, plus = 0) => (it.kind === 'weapon' && evolveStag
 // poison/burn/bleed/wither hurt a foe each second; frost and soak slow it; shock, quake and gust stun
 // it for a moment; dazzle makes its blows miss; drain heals you. How they play out: data/ailments.mjs.
 export const EFFECTS = {
-  poison: { name: 'Poison', icon: '☠️', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
+  poison: { name: 'Poison', icon: '🧪', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
   burn: { name: 'Burn', icon: '🔥', dot: 0.2, secs: 4, text: 'set the foe burning for 4 s' },
   bleed: { name: 'Oil Leak', icon: '🛢️', dot: 0.1, secs: 5, text: 'make the foe leak oil for 5 s' },
   frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s (enough frost freezes it solid)' },

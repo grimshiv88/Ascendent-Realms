@@ -659,7 +659,7 @@ const GOBLIN_STAGES = [
     h: 1.9, hh: 2.1, bulk: 1.0, muscle: 0.75, head: 1.02, hunch: 0.08, bend: 0.12, arm: 0.4, leg: 0.46,
     ears: 1.2, nose: 0.34, hand: 1.1, hair: { volume: 1.1, length: 2.2, spiky: 1.2, swept: true },
     outfit: {
-      skirt: { color: '#7a2a1e', height: 0.18 }, belt: { color: '#4a2a1a', buckle: 'skull' },
+      skirt: { color: '#7a2a1e', height: 0.18 }, belt: { color: '#4a2a1a', buckle: 'bone' },
       wraps: { color: '#6b2f22', legs: false }, fur: '#6a4a32', necklace: true, paint: '#8a2418',
     },
   },
@@ -710,7 +710,7 @@ function tierOutfit(name, c) {
   switch (name) {
     case 'rag': return { skirt: { color: c.rag, height: 0.1, tears: 0.9 }, strap: '#4a3424' };
     case 'wrap': return { skirt: { color: c.cloth, height: 0.15 }, belt: { color: '#4a2a1a' }, wraps: { color: c.cloth } };
-    case 'tribal': return { skirt: { color: c.cloth, height: 0.18 }, belt: { color: '#4a2a1a', buckle: 'skull' }, fur: c.fur, necklace: true };
+    case 'tribal': return { skirt: { color: c.cloth, height: 0.18 }, belt: { color: '#4a2a1a', buckle: 'bone' }, fur: c.fur, necklace: true };
     case 'lord': return {
       skirt: { color: '#2a2228', height: 0.12 }, front: { color: c.lord, length: 0.24 }, back: { color: c.lord, length: 0.2 },
       belt: { color: '#3a2418', buckle: 'gold' },

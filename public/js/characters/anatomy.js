@@ -655,15 +655,11 @@ export function belt(rig, mats, { color = '#3a2818', buckle = null, thick = 1 })
     plate.position.set(0, H * 0.03, front + H * 0.004);
     plate.scale.z = 0.4;
     rig.hips.add(plate);
-  } else if (buckle === 'skull') {
-    const s = ellipsoid(H * 0.016, H * 0.018, H * 0.012, mats.bone);
+  } else if (buckle === 'bone') { // a plain round plate of bone with two short bone spikes (no face)
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.016, H * 0.016, H * 0.008, 14), mats.bone);
+    s.rotation.x = Math.PI / 2;
     s.position.set(0, H * 0.028, front + H * 0.006);
     rig.hips.add(s);
-    for (const side of [-1, 1]) {
-      const eye = ellipsoid(H * 0.004, H * 0.005, H * 0.003, mats.pupil);
-      eye.position.set(side * H * 0.006, H * 0.031, front + H * 0.017);
-      rig.hips.add(eye);
-    }
     for (const side of [-1, 1]) {
       const hornB = spike(new THREE.Vector3(side * H * 0.012, H * 0.038, front + H * 0.004), new THREE.Vector3(side, 0.8, 0), H * 0.016, H * 0.004, mats.bone);
       rig.hips.add(hornB);
@@ -671,7 +667,6 @@ export function belt(rig, mats, { color = '#3a2818', buckle = null, thick = 1 })
   }
 }
 
-// Cloth wraps around the forearms and shins.
 export function wraps(rig, { color, arms = true, legs = true }) {
   const { H, bulk: b, muscle: m } = rig;
   const mat = clothMat(color);

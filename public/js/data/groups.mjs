@@ -6,7 +6,7 @@
 // Hall's own recruiters for a week; recruiters invite players and answer the requests players send
 // to join. A guild can also rent a room of its own upstairs in the Guild Hall, a week at a time. Everything here works on a plain state object
 // { parties, guilds, invites, next } and changes it in place.
-import { cleanText } from './social.mjs';
+import { cleanText, MARK_NAME } from './social.mjs';
 import { COUNTRY_PLOTS } from './building.mjs';
 import { giveUpPassports, CHANGE_FEE } from './nations.mjs';
 import { cleanBadge, defaultBadge } from './badges.mjs';
@@ -195,13 +195,34 @@ export function manage(s, me, kind, action, name, now = Date.now()) {
 }
 
 // What one player sees. `info(name)` adds { level, cls } for each member when it can.
+// ---------- party lights ----------
+// A party member taps a place on the world map: a pillar of light rises there for the whole party
+// (one light each; a new one moves it). It goes out after PING_MS, or when its setter puts it out.
+export const PING_MS = 30 * 60 * 1000;
+export const PARTY_LIGHTS = ['#ffd23f', '#5ee0ff', '#ff8ad8', '#9dff6a', '#ffa64d']; // (by place in the party)
+const fresh = (p, now) => (p.pings || []).filter((q) => now - q.at < PING_MS && has(p.members, q.by));
+export function ping(s, me, spot, now = Date.now()) {
+  const p = partyOf(s, me);
+  if (!p) return { error: 'You are not in a party.' };
+  const list = fresh(p, now).filter((q) => !same(q.by, me));
+  if (spot) {
+    const x = Number(spot.x), z = Number(spot.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 1e6 || Math.abs(z) > 1e6) return { error: 'That place is off the map.' };
+    list.push({ by: me, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, name: cleanText(String(spot.name || '')).slice(0, MARK_NAME) || 'Over here', at: now });
+  }
+  p.pings = list;
+  return { ok: true };
+}
+// the lights shown to the party, each in its setter's colour
+const partyLights = (p, now) => fresh(p, now).map((q) => ({ ...q, colour: PARTY_LIGHTS[Math.max(0, p.members.findIndex((m) => same(m, q.by))) % PARTY_LIGHTS.length] }));
+
 export function view(s, me, info = () => null, now = Date.now()) {
   tidy(s, now);
   const p = partyOf(s, me), g = guildOf(s, me);
   const people = (list) => list.map((name) => ({ name, ...(info(name) || {}) }));
   const label = (i) => (i.kind === 'party' ? `${i.from}'s party` : s.guilds.find((x) => x.id === i.group)?.name || 'a guild');
   return {
-    party: p ? { leader: p.leader, members: people(p.members), mine: same(p.leader, me), pending: s.invites.filter((i) => i.kind === 'party' && i.group === p.id).map((i) => i.to) } : null,
+    party: p ? { leader: p.leader, members: people(p.members), mine: same(p.leader, me), lights: partyLights(p, now), pending: s.invites.filter((i) => i.kind === 'party' && i.group === p.id).map((i) => i.to) } : null,
     guild: g ? { id: g.id, name: g.name, dark: !!g.dark, master: g.master, members: people(g.members), mine: same(g.master, me), pending: s.invites.filter((i) => i.kind === 'guild' && i.group === g.id).map((i) => i.to) } : null,
     invites: s.invites.filter((i) => same(i.to, me)).map((i) => ({ id: i.id, kind: i.kind, from: i.from, label: label(i) })),
     nation: nationOf(s, me) ? { name: nationOf(s, me).name } : null,

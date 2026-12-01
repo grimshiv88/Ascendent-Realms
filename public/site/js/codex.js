@@ -184,7 +184,7 @@ for (const [id, r] of Object.entries(RACES)) {
   if (!shown(r)) continue;
   const monster = r.side === 'monster';
   add('races', id, {
-    name: r.name, icon: monster ? '👾' : '🧝', text: r.blurb,
+    name: r.name, icon: monster ? '⚙️' : '🛡️', text: r.blurb,
     more: monster ? 'A monster race has two looks: its full monster form, and a humanoid form that keeps its monster features. It changes as it grows, and what it becomes is for you to find out.' : '',
     kind: monster ? 'Monster race' : 'Player race', tags: [r.element, r.home, monster ? 'monster' : 'player'],
     facts: [['Side', monster ? 'Monsters' : 'Players'], ['Homeland', r.home], ['Element', r.element], ['Starting stats', statLine(r.stats)]],
@@ -208,7 +208,7 @@ for (const [id, c] of Object.entries(CLASSES)) {
 const dropLinks = (ids) => [['Can drop', ids.map(itemKey).filter(Boolean)]];
 for (const [id, name, lo, hi, fierce, drops] of WILD_MONSTERS) {
   add('creatures', id, {
-    name, icon: '👾', kind: 'Wild monster', tags: ['monster', lands(MONSTER_LANDS[id])], level: lo,
+    name, icon: '⚙️', kind: 'Wild monster', tags: ['monster', lands(MONSTER_LANDS[id])], level: lo,
     facets: { Land: (MONSTER_LANDS[id] || []).map((l) => regionName[l]).filter(Boolean) },
     text: `${fierce ? 'Attacks on sight' : 'Leaves you alone unless struck'}. Found in ${lands(MONSTER_LANDS[id]) || 'the wilds'}.`,
     facts: [['Levels', `${lo} to ${hi}`], ['Temper', fierce ? 'Attacks on sight' : 'Peaceful unless struck'], ['Lives in', lands(MONSTER_LANDS[id])]],
@@ -243,7 +243,7 @@ for (const [race, k] of Object.entries(CASTLES)) {
     links: [['Race', RACES[race] ? [ref('races', race)] : []]],
   });
 }
-for (const [id, name, where, text] of PEOPLE) add('people', id, { name, icon: '🧑', kind: 'People of the realm', text, tags: [where], facts: [['Where', where]] });
+for (const [id, name, where, text] of PEOPLE) add('people', id, { name, icon: '🏘️', kind: 'People of the realm', text, tags: [where], facts: [['Where', where]] });
 for (const [id, g] of Object.entries(BODYGUARDS)) {
   add('people', `hunter-${id}`, {
     name: g.name, icon: '🏹', kind: 'Bodyguard for hire', tags: ['bodyguard', 'hire', 'Guild Hall'],
@@ -253,7 +253,7 @@ for (const [id, g] of Object.entries(BODYGUARDS)) {
 }
 for (const [id, j] of Object.entries(PARENT_JOBS)) {
   add('people', `job-${id}`, {
-    name: j.name, icon: '🧑', kind: 'A parent\'s trade', tags: ['parents', 'family', className(j.cls)],
+    name: j.name, icon: '🧰', kind: 'A parent\'s trade', tags: ['parents', 'family', className(j.cls)],
     text: `One of the trades the parents of a newborn character may have. A child of a ${j.name} leans towards the ${className(j.cls)} class.`,
     facts: [['Leans a child towards', className(j.cls)]],
     links: [['Class', [ref('classes', j.cls)]]],
