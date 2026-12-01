@@ -21,7 +21,6 @@ async function settled(accountId, character, t = db) {
 }
 
 // Artifacts whose bearer has not been in the realm for ARTIFACT_AWAY_MS go back to their guardians
-// (a character who died for good gives theirs back at once: see characters.fall)
 const returnLost = (now = Date.now()) => db.run(`DELETE FROM artifacts a WHERE NOT EXISTS
   (SELECT 1 FROM characters c WHERE c.account_id = a.account_id AND c.updated_at > to_timestamp(? / 1000.0))`, now - A.ARTIFACT_AWAY_MS);
 let lostCheckedAt = 0;

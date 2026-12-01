@@ -27,7 +27,7 @@ export function renderAppraise(el, game, a = {}) {
     : '<p class="bag-hint">You are not standing on anyone\'s land.</p>';
   const p = a.person;
   const person = p ? `<div class="appraise-person">
-      <p><b>${esc(p.name)}</b> · ${esc(RACES[p.race]?.name || p.race)} · ${esc(CLASSES[p.cls]?.name || p.cls)} · Lv ${p.level} · ${g(p.coins)} · life ${p.lives}</p>
+      <p><b>${esc(p.name)}</b> · ${esc(RACES[p.race]?.name || p.race)} · ${esc(CLASSES[p.cls]?.name || p.cls)} · Lv ${p.level} · ${g(p.coins)}</p>
       <p class="bag-hint">${MAIN_STATS.map((k) => `${STAT_NAMES[k]} ${p.stats?.[k] ?? '?'}`).join(' · ')} · Elements: ${esc((p.elements || []).join(', '))}</p>
       <p class="bag-hint">Unique Skill: <b>${esc(p.unique?.name)}</b> (${esc(p.unique?.rank)}-Rank)</p>
       ${p.child ? `<p class="bag-hint">A child. Parents: ${(p.child.family?.parents || []).map((q) => `${esc(q.name)} (${esc(PARENT_JOBS[q.job]?.name || q.job)})`).join(', ')}.</p>` : ''}

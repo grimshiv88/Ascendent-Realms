@@ -166,7 +166,7 @@ const refill = (c) => { c.hp = null; c.sp = null; delete c.maxHp; delete c.maxSp
 const cultsState = async () => { const r = await db.get("SELECT data FROM world_state WHERE key = 'cults'"); return r ? JSON.parse(r.data) : { leaders: {} }; };
 
 // ---------- past lives ----------
-// Every life a player has lost is kept whole (characters.fall). The admins can read them, change
+// A character an admin set aside is kept whole. The admins can read them, change
 // one, and bring the player back to it.
 const lifeSummary = (r) => { const c = JSON.parse(r.data); return { id: r.id, at: r.at, cause: r.cause, name: c.name, race: c.race, cls: c.cls, level: c.level, coins: c.coins, unique: c.uniqueSkill ? `${c.uniqueSkill.name} (${c.uniqueSkill.rank})` : null }; };
 async function pastLives(accountId) {

@@ -228,10 +228,7 @@ function openCreation(username) {
   creator = openCreator($('creator-root'), {
     username,
     async onBorn() {
-      // reborn as one of your children (chosen on the screen of your final death)
-      let asChild = null;
-      try { const v = sessionStorage.getItem('ar.rebirth'); if (v != null) asChild = Number(v); sessionStorage.removeItem('ar.rebirth'); } catch { /* blocked */ }
-      return (await api.createCharacter(Number.isInteger(asChild) ? { asChild } : {})).character;
+      return (await api.createCharacter({})).character;
     },
     async onEnter(character) {
       await cloudTransition(async () => {
