@@ -8,7 +8,7 @@
 import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
-import { CORE_ITEMS } from './cores.mjs';
+import { GEM_ITEMS } from './gems.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
@@ -64,7 +64,7 @@ const CATALOGUE = {
   frost_core: { name: 'Frost Core', icon: '❄️', kind: 'material', price: 25, text: 'A cold heart from a frost slime.' },
   // from the great beasts (see data/beasts.mjs)
   dragon_scale: { name: 'Dragon Scale', icon: '🐉', kind: 'material', price: 900, text: 'A scale from a dragon or a wyvern, harder than steel. Smiths pay well for it.' },
-  dragon_heart: { name: 'Dragon Heart', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
+  dragon_heart: { name: 'Dragon Heartstone', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
   wyvern_fang: { name: 'Wyvern Fang', icon: '🦷', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
   star_scale: { name: 'Star Scale', icon: '✨', kind: 'material', price: 4000, text: 'A scale of Astrazhar, King of the Wild Dragons. Tiny stars still drift inside it.' },
   // the world bosses' own prizes (data/worldbosses.mjs): always to the fighter who did most, now and then to another
@@ -72,7 +72,7 @@ const CATALOGUE = {
   serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 8, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
   rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 8, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
   titan_ember: { name: 'Titan Ember', icon: '🔥', kind: 'material', rank: 10, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Titan. It still burns.' },
-  cosmic_heart: { name: 'Cosmic Heart', icon: '🌌', kind: 'material', price: 25000, text: 'The heart of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
+  cosmic_heart: { name: 'Cosmic Heartstone', icon: '🌌', kind: 'material', price: 25000, text: 'The heartstone of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
   spirit_pearl: { name: 'Spirit Pearl', icon: '🫧', kind: 'material', price: 9000, text: 'The glowing heart of the Spirit King of the great lake. There is only ever one at a time.' },
   // mined in the depths; rank shows how rare each one is
   copper_ore: { name: 'Copper Ore', icon: '🟠', kind: 'material', rank: 1, price: 3, text: 'Soft reddish ore, common in shallow caves. Minted into Copper coins, or forged into cheap copper gear.' },
@@ -337,8 +337,8 @@ export const ITEMS = new Proxy(CATALOGUE, {
 });
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
-// Core Crystals: what every beaten Construct leaves (see data/cores.mjs)
-Object.assign(ITEMS, CORE_ITEMS);
+// Heart Gems: what every beaten creature leaves (see data/gems.mjs)
+Object.assign(ITEMS, GEM_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever

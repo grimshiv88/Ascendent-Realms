@@ -36,7 +36,7 @@ export const TERMS = [
   ]],
   ['2. Age rules', [
     `• You must be ${MIN_AGE} or older to play. Accounts of players under ${MIN_AGE} are blocked.`,
-    `• Every being in the game is a Construct (a machine with skin, run by a Core Crystal), not a living creature. Players under ${GORE_AGE} see no torn skin, spilt oil or cut-off limbs. Fallen creatures simply fall.`,
+    `• Every being in the game is a Construct (a machine with skin, run by a Heart Gem), not a living creature. Players under ${GORE_AGE} see no torn skin, spilt oil or cut-off limbs. Fallen creatures simply fall.`,
     `• Voice chat is for players ${VOICE_AGE} and over.`,
     '• Your birth date must be your real one. You cannot change it later. An account made with a false birth date may be closed.',
   ]],
