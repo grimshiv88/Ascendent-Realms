@@ -1,5 +1,5 @@
 // Being born (made by two parents). Every being is a Construct: a
-// metal frame under its skin, run by a Core Crystal. Nobody chooses who they are: a new character is
+// metal frame under its skin, run by a Heart Gem. Nobody chooses who they are: a new character is
 // born at random to a family of townsfolk (players shown as NPCs) in one of the walled birth cities,
 // with the small frame of a child of 4. Its two parents are of the same race (they build
 // in their own likeness) and have jobs, and the jobs tilt
@@ -84,7 +84,7 @@ export function familyOf(city, house, race) {
 // Your parents are real people of the city: each has a class (from their job) and a level, and you
 // can see their cards. Once you are grown you must visit them (talk to them at their door) at least
 // once every VISIT_EVERY_MS of play, or you are marked a sinner for the rest of this life. Parents
-// grow old: each one's core goes dark at their race's age (see LIFESPAN), the same for that family every
+// grow old: each one's gem goes dark at their race's age (see LIFESPAN), the same for that family every
 // time. They were between about a third and a half of their lifespan when you were born.
 export const VISIT_EVERY_MS = 3 * 3600 * 1000;   // 3 hours of play (three days of the realm)
 export const ADULT_YEAR_MS = 4 * 60 * 60 * 1000; // after the Ceremony a year passes every 4 hours of play
