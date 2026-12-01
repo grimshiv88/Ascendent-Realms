@@ -16,6 +16,10 @@ import { cleanWorn } from './titles.mjs';
 const num = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const word = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const round = (v, k = 100) => Math.round(v * k) / k;
+// How far from the spawn a spot can be, in metres: past the whole world (640 km × 400 km, see
+// world-layout.mjs), so a spot anywhere on the map is kept as it is. (It was 100 km, which pulled
+// everyone in the far lands, Mirehaven, the Fae Isles, the Dragon Peaks, out into the open sea.)
+export const SPOT_FAR = 4e5;
 
 // Where you are: 'out' in the open world, 'cave:<id>' underground, 'in:<what>:<x>,<z>' in a building,
 // or 'arena:<fight>' in a Colosseum fight (the two fighters and those watching that fight)
@@ -24,7 +28,7 @@ export const placeKey = (v) => (/^(out|cave:[\w-]{1,40}|in:[\w-]{1,40}:-?\d{1,6}
 // A player's spot and pose, cleaned up (whatever a game sends, only these fields, in range)
 export function cleanSpot(s = {}) {
   return {
-    x: round(num(s.x, -1e5, 1e5)), y: round(num(s.y, -1e4, 1e4)), z: round(num(s.z, -1e5, 1e5)),
+    x: round(num(s.x, -SPOT_FAR, SPOT_FAR)), y: round(num(s.y, -1e4, 1e4)), z: round(num(s.z, -SPOT_FAR, SPOT_FAR)),
     heading: round(num(s.heading, -100, 100), 1000),
     speed: round(num(s.speed, 0, 12)),
     place: placeKey(s.place),
@@ -41,7 +45,7 @@ export function cleanPet(p) {
   if (!p || typeof p !== 'object' || !/^([hmb]:)?\w{1,24}$/.test(String(p.k || ''))) return null;
   return {
     k: String(p.k),
-    x: round(num(p.x, -1e5, 1e5)), y: round(num(p.y, -1e4, 1e4)), z: round(num(p.z, -1e5, 1e5)),
+    x: round(num(p.x, -SPOT_FAR, SPOT_FAR)), y: round(num(p.y, -1e4, 1e4)), z: round(num(p.z, -SPOT_FAR, SPOT_FAR)),
     h: round(num(p.h, -100, 100), 1000), air: round(num(p.air, 0, 700)),
     s: round(num(p.s, 0, 5, 0), 1000),
   };
@@ -53,7 +57,7 @@ export const TORCH_SEE_FAR = 240; // metres: torches further away than this are 
 export function cleanTorches(list) {
   if (!Array.isArray(list)) return null;
   return list.slice(0, TORCHES_MAX).map((t) => [Number(t?.x ?? t?.[0]), Number(t?.z ?? t?.[1])])
-    .filter(([x, z]) => Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < 1e5 && Math.abs(z) < 1e5)
+    .filter(([x, z]) => Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < SPOT_FAR && Math.abs(z) < SPOT_FAR)
     .map(([x, z]) => [round(x, 10), round(z, 10)]);
 }
 

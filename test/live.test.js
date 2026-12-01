@@ -212,3 +212,16 @@ test('end to end: two games over real connections see each other move', async ()
     await new Promise((r) => server.close(r));
   }
 });
+
+// Far lands: a player in Mirehaven (196 km east, 152 km south) is seen where they stand, not pulled
+// back to 100 km from the spawn out in the open sea
+test('spots in the far lands are kept as they are', () => {
+  const P = require('../public/js/data/presence.mjs');
+  const s = P.cleanSpot({ x: 195997, y: 12.5, z: 151970, place: 'out' });
+  assert.equal(s.x, 195997); assert.equal(s.z, 151970);
+  const w = P.cleanSpot({ x: -319000, z: -207000 });
+  assert.equal(w.x, -319000); assert.equal(w.z, -207000);
+  const m = N.cleanMove({ x: 195997, y: 3, z: 151970, h: 0, s: 0, pl: 'out', pt: { k: 'm:riding_horse', x: 196000, y: 3, z: 151972, h: 0 } });
+  assert.equal(m.x, 195997); assert.equal(m.pet.x, 196000);
+  assert.deepEqual(P.cleanTorches([[195990, 151960]]), [[195990, 151960]]);
+});
