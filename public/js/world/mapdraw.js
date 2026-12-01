@@ -440,7 +440,7 @@ function paint(ctx, W, H, known, labels, rel = null) {
 
   // paper vignette and the chart's frame: a dark rule, a gilt line, and a corner piece at each corner
   const vg = ctx.createRadialGradient(W / 2, H / 2, W * 0.38, W / 2, H / 2, W * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, rel ? 'rgba(40,25,5,0.32)' : 'rgba(40,25,5,0.45)');
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, rel ? 'rgba(30,20,10,0.2)' : 'rgba(40,25,5,0.45)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = '#2e2010'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W - 10, H - 10);
   ctx.strokeStyle = '#c9a24e'; ctx.lineWidth = 1.6; ctx.strokeRect(13, 13, W - 26, H - 26);

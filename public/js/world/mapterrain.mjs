@@ -51,18 +51,19 @@ const fbm2 = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 7, y * 2.1 - 3) * 
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const PAL = {
-  // open ground, by the kind of land (the Heartland by its parts)
-  plains: hex('#b7b06a'), forest: hex('#86a058'), hills: hex('#94a05e'), highland: hex('#9d9673'), lakeland: hex('#83a468'),
-  jungle: hex('#64994a'), darkwood: hex('#566244'), heart: hex('#8fa25c'),
-  peaks: hex('#8b7c66'), volcanic: hex('#6e5f55'), warrens: hex('#b4946a'), badlands: hex('#b98a5e'), steppe: hex('#a99a6a'),
-  fae: hex('#82b28c'), mire: hex('#76814f'), swamp: hex('#66754a'), frost: hex('#e6ecef'), icefield: hex('#eef2f4'),
-  sun: hex('#dcc08a'), desert: hex('#dfc48e'), oasis: hex('#9fb36a'),
+  // open ground, by the kind of land (the Heartland by its parts): rich, sunlit colours
+  plains: hex('#d2c35a'), forest: hex('#7fb04a'), hills: hex('#8fba52'), highland: hex('#a99c74'), lakeland: hex('#74b65a'),
+  jungle: hex('#4fae3e'), darkwood: hex('#4c6a3a'), heart: hex('#86b850'),
+  peaks: hex('#9a7a5e'), volcanic: hex('#6a4f45'), warrens: hex('#c79a68'), badlands: hex('#c7875a'), steppe: hex('#c2a462'),
+  fae: hex('#6cc79a'), mire: hex('#7c9a48'), swamp: hex('#5f8a4c'), frost: hex('#eef4f8'), icefield: hex('#f4f8fb'),
+  sun: hex('#f0cf86'), desert: hex('#f2d18a'), oasis: hex('#8cc85a'),
   // tree crowns (light and dark), by land
-  crownHeart: [hex('#4f7434'), hex('#2e4a22')], crownDark: [hex('#2c3c24'), hex('#141f12')], crownJungle: [hex('#4a8a3c'), hex('#26532a')],
-  crownFae: [hex('#5a9c7c'), hex('#2e6a54')], crownMire: [hex('#56663a'), hex('#323f22')], crownFrost: [hex('#4b6658'), hex('#24382f')],
-  rock: hex('#8f8676'), dune: hex('#c9a46c'), rim: hex('#f4ead0'), meadow: hex('#a9b86a'), olive: hex('#6f7f45'), scree: hex('#a69b86'), snow: hex('#f6f7f5'), sand: hex('#e6d6a6'), ink: hex('#3a2a18'),
-  shallow: hex('#86bdb8'), mid: hex('#5c9aa6'), deep: hex('#2d5a72'), abyss: hex('#244b62'), foam: hex('#eef4ea'),
-  lake: hex('#5a95a6'), lakeDeep: hex('#3f7488'), ice: hex('#d3e5ec'), marshWater: hex('#5d8a7c'),
+  crownHeart: [hex('#4f9a36'), hex('#1f5a24')], crownDark: [hex('#2f5a36'), hex('#0f2a1c')], crownJungle: [hex('#3fae3c'), hex('#135e2a')],
+  crownFae: [hex('#48c49a'), hex('#167a62')], crownMire: [hex('#5c8a38'), hex('#25481f')], crownFrost: [hex('#3f7a62'), hex('#173e34')],
+  rock: hex('#9a8f80'), dune: hex('#e0a95e'), rim: hex('#fff4d6'), meadow: hex('#b4d062'), olive: hex('#6a9440'), scree: hex('#b6a993'), snow: hex('#ffffff'), sand: hex('#f6e2a8'), ink: hex('#3a2a18'),
+  shallow: hex('#5fd6cc'), mid: hex('#2c9cc0'), deep: hex('#1f6a9e'), abyss: hex('#174a7c'), foam: hex('#f2fbff'),
+  lake: hex('#3aa6c8'), lakeDeep: hex('#1f6ea6'), ice: hex('#d8eef8'), marshWater: hex('#3f8a86'),
+  sunlit: hex('#ffe2a0'), shadow: hex('#2a3f78'),
 };
 const mixInto = (o, a, b, t) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; };
 const mixOn = (o, b, t) => { o[0] += (b[0] - o[0]) * t; o[1] += (b[1] - o[1]) * t; o[2] += (b[2] - o[2]) * t; };
@@ -262,11 +263,19 @@ export function* reliefSteps(F, visible) {
       if (d <= 1.01) mixOn(c, PAL.foam, 0.38); // surf on the shore
     }
     // the chart's paper shows through everything a little
-    const paper = 0.95 + fbm2(i / 110, j / 80) * 0.07 + (grain - 0.5) * 0.03;
+    const paper = 0.98 + fbm2(i / 110, j / 80) * 0.04 + (grain - 0.5) * 0.025;
+    // painted light: slopes facing the sun warm and golden, slopes away from it cool blue
+    // (a painter's light, not grey: Mohammed, 2026-12-01, the first map was too dull)
+    if (shade > 1) mixOn(c, PAL.sunlit, Math.min(0.35, (shade - 1) * 0.8));
+    else if (shade < 1) mixOn(c, PAL.shadow, Math.min(0.4, (1 - shade) * 0.75));
+    let r = c[0] * shade, gg = c[1] * shade, b = c[2] * shade;
+    // richer colour: pushed away from grey a little
+    const lum = r * 0.3 + gg * 0.59 + b * 0.11;
+    r = lum + (r - lum) * 1.12; gg = lum + (gg - lum) * 1.12; b = lum + (b - lum) * 1.12;
     const o = k * 4;
-    out[o] = (c[0] * shade * 0.9 + 222 * 0.1) * paper;
-    out[o + 1] = (c[1] * shade * 0.9 + 202 * 0.1) * paper;
-    out[o + 2] = (c[2] * shade * 0.9 + 160 * 0.1) * paper;
+    out[o] = r * paper;
+    out[o + 1] = gg * paper;
+    out[o + 2] = b * paper;
     out[o + 3] = 255;
   }
   return out;
