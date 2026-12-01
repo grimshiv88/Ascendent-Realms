@@ -814,6 +814,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
       c.hunger = Math.min(HUNGER_MAX, c.hunger + fillOf(id, it));
       changed('hp');
     },
+    // a night in your own bed at home (world.js sleepInBed): you wake whole
+    restAtHome() {
+      const s = this.stats();
+      c.hp = s.hp; c.sp = s.sp; c.fatigue = 0;
+      changed('hp');
+    },
     sleepInRoom() {
       if (!this.room()) return 'none';
       const s = this.stats();

@@ -2531,6 +2531,7 @@ function startGame(character) {
           ui.castleFloor = null;
           castleMini().show(true);
         }
+        else if (data.kind === 'home') showArea(`${data.shop.name}: walk through the rooms, sit on a chair or sofa ({key:use_sit}), and sleep in your bed ({key:use_sit} beside it) to wake fully rested.${data.shop.home?.grade === 'dump' ? '' : ' The stairs lead up.'}`);
         else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter ({key:use_talk}), then train on the red mat beside the teacher.`)

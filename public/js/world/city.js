@@ -569,6 +569,7 @@ export function* buildCitySteps(place, opts = {}) {
   // the folk of each home: its size (storeys and door) suits them (RACE_HOME)
   const homeAt = opts.home?.city === place.id ? opts.home.house : -1;
   const homeRace = (h) => (h.i === homeAt ? opts.home.race : S.guards[h.i % S.guards.length]);
+  const homeDoors = []; // { sale, id, i, tier, x, z }: every house's door (see putHome)
   const putHome = (h, key) => {
     const [wall, roof] = tones[(h.i * 7 + Math.floor(h.i / 3) + (key === 'sale' ? 3 : 0)) % tones.length];
     const size = key === 'sale' ? 1 : RACE_HOME[homeRace(h)] ?? 1, k = homeFootprint(size);
@@ -577,6 +578,9 @@ export function* buildCitySteps(place, opts = {}) {
       : buildHouse({ w, d, floors: h.floors, wall: h.style === 'manor' && !monster ? '#ece4d4' : wall, roof, seed: `${place.id}:${key}${h.i}`, doorX, over: 0.1, style: h.style === 'manor' ? 'manor' : 'house', size });
     const at = raise(hb, h.x, h.z, h.fx, h.fz, w, d);
     if (h.tilt) hb.rotation.y += h.tilt;
+    // the spot on the street in front of its door, where you go in (if it is yours: world.js)
+    const out = d / 2 + 1.2;
+    homeDoors.push({ sale: key === 'sale', id: key === 'sale' ? h.id : null, i: h.i, tier: h.tier, x: cx + at.bx + doorX * Math.cos(at.rot) + h.fx * out, z: cz + at.bz - doorX * Math.sin(at.rot) + h.fz * out });
     // your family's house carries a sign high over its roof, seen across the city
     if (!key && h.i === homeAt) { const sign = homeSign(); sign.position.set(at.bx, hb.position.y + (hb.userData.height || 6) + 2.4, at.bz); g.add(sign); }
     if (h.style === 'manor') garden(fixed, h, solid, cx, cz);
@@ -974,7 +978,7 @@ export function* buildCitySteps(place, opts = {}) {
   setOwners({});
   // the city itself never moves (what moves in it keeps working out its own place)
   g.updateMatrix(); g.matrixAutoUpdate = false;
-  return { group: g, update, gather, shops, solid, gates, innerGates, npcs, hideNpc, setRaised, deckAt, inMoat, rescue, setOwners, doors, colosseum, centre: { x: cx, z: cz }, checkpoint: { x: cx + plan.checkpoint.x + plan.checkpoint.fx * 3.4, z: cz + plan.checkpoint.z + plan.checkpoint.fz * 3.4 } };
+  return { group: g, update, gather, shops, solid, gates, innerGates, npcs, hideNpc, setRaised, deckAt, inMoat, rescue, setOwners, doors, homeDoors, colosseum, centre: { x: cx, z: cz }, checkpoint: { x: cx + plan.checkpoint.x + plan.checkpoint.fx * 3.4, z: cz + plan.checkpoint.z + plan.checkpoint.fz * 3.4 } };
 }
 
 // The city's ground (see buildCitySteps): one floor for the whole city level, a polar grid coloured

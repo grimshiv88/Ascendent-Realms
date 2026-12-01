@@ -26,6 +26,9 @@ import { buildCitySteps, buildVillage, setCityDetail } from './city.js';
 import { finish } from './merge.js';
 import { GUILD_HALL_LEVEL } from '../data/guildcard.mjs';
 import { buildInterior } from './interiors.js';
+import { buildHome } from './homeinterior.js';
+import { roomEnv, setLeanFinish } from './finish.js';
+import { homeScale, gradeOf } from '../data/homes.mjs';
 import { mayEnterCastle, castleDay } from '../data/interiors.mjs';
 import { buildCave } from './caves.js';
 import { createCreatures, KINDS, monsterHit, gapShrink, GOBLIN_LINE } from './creatures.js';
@@ -82,7 +85,7 @@ import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
 import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
 import { ITEMS, weaponReach, weaponEffect, EFFECTS, MARKETS, stoneChance, randomStone } from '../data/items.mjs';
-import { ageOf, isChild, parentAlive, ceremonyDue, CEREMONY_SHOW_MS } from '../data/birth.mjs';
+import { ageOf, isChild, parentAlive, ceremonyDue, CEREMONY_SHOW_MS, familyHome } from '../data/birth.mjs';
 import { mayEnter, cityPass, PASS_NAME } from '../data/citypass.mjs';
 import { visaFor } from '../data/visas.mjs';
 import { rampAt, RAMP_WALL, INNER_R, HILL, TIERS, tierAt } from '../data/citylevels.mjs';
@@ -143,6 +146,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
   setLeanDetail(isMobile()); // phones skip the cities' smallest parts (see merge.js)
+  setLeanFinish(isMobile()); // and a home's furniture is rounded more lightly (finish.js)
   // (smoothing the edges is chosen once, as the page starts: it can't change later)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
@@ -453,8 +457,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // who owns the houses for sale in each great city: { city: { house: owner } }
   let cityHomes = {};
+  let myHouses = new Set(); // "city:house" of the houses you own
   function setHomes(list = []) {
     cityHomes = {};
+    myHouses = new Set(list.filter((h) => h.mine).map((h) => `${h.city}:${h.house}`));
     for (const h of list) (cityHomes[h.city] ||= {})[h.house] = h.owner;
     for (const s of sites) if (s.place.city && s.built?.setOwners) s.built.setOwners(cityHomes[s.place.id] || {});
   }
@@ -537,11 +543,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       for (const r of b.bedrooms || []) list.push([r.bed.x, r.bed.y + 0.3, r.bed.z, 1.9, useIndoors]);
       for (const r of b.rooms || []) if (onFloorOf(r)) list.push([r.door.x, pos.y + 1.2, r.door.z, 2, useIndoors]);
       for (const q of b.seats || []) if (Math.abs(q.y - pos.y) < 1) list.push([q.x, q.y + 0.5, q.z, 2.4, () => sitDown(q)]);
-      if (!inHall) list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => leaveBuilding()]);
+      for (const bd of b.beds || []) if (bd.mine) list.push([bd.x, bd.top + 0.3, bd.z, bd.half + 1.2, useIndoors]);
+      if (!inHall) list.push([b.exit.x, pos.y + 1.2, b.exit.z, 3, () => goOutside()]);
     } else if (!depth) {
       for (const s of sites) for (const shop of s.built?.shops || []) {
         if (Math.abs(shop.x - pos.x) > 14 || Math.abs(shop.z - pos.z) > 14) continue;
-        list.push([shop.x, g(shop.x, shop.z) + 1.4, shop.z, 4.5, () => (shop.building ? enterBuilding(shop) : onEvent?.(shop.id === 'guild' ? 'guild' : 'market', shop.id))]);
+        list.push([shop.x, g(shop.x, shop.z) + 1.4, shop.z, 4.5, () => (shop.building ? goInside(shop) : onEvent?.(shop.id === 'guild' ? 'guild' : 'market', shop.id))]);
+      }
+      for (const hm of homesNear(pos.x, pos.z, 14)) {
+        list.push([hm.x, g(hm.x, hm.z) + 1.4, hm.z, 3.5, () => goInside(hm)]);
       }
       for (const it of doorsNear(pos.x, pos.z, 14)) list.push([it.d.x, it.d.y, it.d.z, 6, () => useDoor(it)]);
     }
@@ -1158,6 +1168,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!game || dead) return;
     if (sleeping) { sleeping = false; say('You wake up', 'note'); return; }
     if (!isSafe(pos.x, pos.z)) { say('Too dangerous to sleep here. Pitch a tent ({key:tent}), find a fire, or place a torch ({key:torch})', 'hurt'); return; }
+    if ((game.character.fatigue || 0) >= TIRED_HOME && carryHome('sleep')) return;
     sleeping = true;
     inTent = nearTent(pos.x, pos.z, TENT_IN + 1);
     if (inTent) { const tn = game.character.tent; pos.x = tn.x; pos.z = tn.z; }
@@ -2209,14 +2220,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     renderer.toneMappingExposure = 1;
     scene.fog.color.set('#1a120a');
     scene.fog.density = 0.004;
-    scene.environment = null;
+    scene.environment = inside?.built.home ? roomEnv(renderer) : null; // (a home's polished wood and brass show a warm room)
     stillAir();
     scene.background = new THREE.Color('#1a120a');
     lantern.intensity = 0;
     sky.setVisible(false);
   }
   let castleAccess = {}; // { emperor, guildMaster, guest } from the game
-  function enterBuilding(shop) {
+  // the door won't open for you: why (a guard's words), or null
+  function refused(shop) {
+    if (shop.id === 'castle' && !mayEnterCastle(castleAccess)) return 'castle';
+    if (shop.id === 'guild' && (game.character.level || 1) < GUILD_HALL_LEVEL) return 'guild';
+    return null;
+  }
+  function enterBuilding(shop, quiet = false) {
     if (!game || inside || depth) return;
     if (shop.id === 'castle' && !mayEnterCastle(castleAccess)) {
       say(castleDay() === 'council' ? 'Guard: "Emperors and Guild Masters only today."' : 'Guard: "Emperors and their invited guests only today."', 'hurt');
@@ -2229,7 +2246,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return;
     }
     if (sleeping) toggleSleep();
-    const built = buildInterior(shop);
+    const built = shop.home ? buildHome(shop) : buildInterior(shop);
     setUnderground(built.sample);
     scene.add(built.group);
     colliders.add(built.solid);
@@ -2243,7 +2260,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
     void out;
     applyIndoor();
-    say(shop.name, 'note');
+    if (!quiet) say(shop.name, 'note');
     onEvent?.('indoors', { shop, kind: built.kind });
   }
   function leaveBuilding(toHall = false) {
@@ -2267,6 +2284,260 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     onEvent?.('outdoors');
     void toHall;
   }
+
+  // ---------- homes, and going through doors ----------
+  // Your homes in the great cities: your family's house (where you were born) and the houses you
+  // own. Each is { id, name, x, z, building, home } like a shop with an inside (see buildHome)
+  let homeCache = null; // city id -> the doors of your homes there
+  const homeKey = () => `${[...myHouses].join(',')}|${JSON.stringify(game ? familyHome(game.character) : null)}|${game?.character.race}|${game?.character.form}`;
+  function myHomeDoors(s) {
+    const key = homeKey();
+    if (!homeCache || homeCache.key !== key) homeCache = { key, by: new Map() };
+    if (homeCache.by.has(s.place.id)) return homeCache.by.get(s.place.id);
+    const fam = game && familyHome(game.character);
+    const c = game?.character || character;
+    const scale = homeScale(c.race, c.form);
+    const list = [];
+    for (const d of s.built.homeDoors || []) {
+      const owned = d.sale && myHouses.has(`${s.place.id}:${d.id}`);
+      const family = !d.sale && fam?.city === s.place.id && fam.house === d.i;
+      if (!owned && !family) continue;
+      list.push({ id: `home_${s.place.id}_${d.sale ? d.id : `f${d.i}`}`, name: owned ? 'Your home' : 'Your family home', x: d.x, z: d.z, building: true,
+        home: { grade: gradeOf(d.tier), scale, seed: `${s.place.id}:${d.sale ? d.id : `f${d.i}`}`, role: owned ? 'owner' : 'child' }, city: s.place.id });
+    }
+    homeCache.by.set(s.place.id, list);
+    return list;
+  }
+  function homesNear(x, z, r) {
+    if (inside || depth || !game) return [];
+    const out = [];
+    for (const s of builtCities()) {
+      if (Math.hypot(s.place.x - x, s.place.z - z) > CITY_R + r) continue;
+      for (const h of myHomeDoors(s)) if (Math.abs(h.x - x) < r && Math.abs(h.z - z) < r) out.push(h);
+    }
+    return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+  }
+  // The door scene, every time you go in or out of a building: you walk up to the door, reach out
+  // and push it, it swings open, you step through and it shuts behind you (the screen dims for the
+  // moment the inside is built). Outdoors the doors themselves swing as you come near (city.js).
+  let doorway = null; // { shop, out, t, from, dir, reach, phase }
+  const fadeEl = document.createElement('div');
+  fadeEl.className = 'door-fade';
+  document.body.appendChild(fadeEl);
+  let fadeNow = 0, fadeWant = 0, fadeSpeed = 4;
+  function fadeTo(v, speed = 4) { fadeWant = v; fadeSpeed = speed; }
+  function tickFade(dt) {
+    if (fadeNow === fadeWant) return;
+    fadeNow = fadeWant > fadeNow ? Math.min(fadeWant, fadeNow + dt * fadeSpeed) : Math.max(fadeWant, fadeNow - dt * fadeSpeed);
+    fadeEl.style.opacity = fadeNow.toFixed(3);
+    fadeEl.style.display = fadeNow > 0.001 ? 'block' : 'none';
+  }
+  function goInside(shop) {
+    if (!game || inside || depth || doorway || dead || resting()) return;
+    const no = refused(shop);
+    if (no) { enterBuilding(shop); return; } // (the guard turns you away, as before)
+    if (sitting) standUp();
+    if (riding?.riding) riding.dismount(true);
+    const dx = shop.x - pos.x, dz = shop.z - pos.z, far = Math.hypot(dx, dz);
+    // the door is past the spot on the street, the way the building faces you: walk that way
+    const dir = far > 0.3 ? Math.atan2(dx, dz) : heading;
+    doorway = { shop, out: false, t: 0, dir, walk: Math.max(0, far - 0.4), reach: 0, from: heading };
+    autoWalk = false;
+  }
+  function goOutside() {
+    if (!inside || doorway || dead) return;
+    doorway = { shop: inside.shop, out: true, t: 0, dir: heading, walk: 0, reach: 0, from: heading };
+    fadeTo(1, 3);
+  }
+  const DOOR_WALK = 1.7; // m/s, a calm walk up to the door
+  function tickDoorway(dt) {
+    const d = doorway;
+    d.t += dt;
+    if (d.out) {
+      // leaving: a step out through the open door as the light from outside fills the screen
+      move.set(Math.sin(heading), 0, Math.cos(heading)); speedNow = 0.9;
+      if (fadeNow >= 0.999) { doorway = null; speedNow = 0; leaveBuilding(); fadeTo(0, 2.2); }
+      return;
+    }
+    // 1: walk up to the spot in front of the door, turning to face it
+    const turnTo = (a, k) => { heading += wrapA(a - heading) * Math.min(1, dt * k); yaw = heading + Math.PI; };
+    if (d.walk > 0) {
+      turnTo(d.dir, 9);
+      const step = Math.min(d.walk, DOOR_WALK * dt);
+      d.walk -= step;
+      move.set(Math.sin(d.dir), 0, Math.cos(d.dir)); speedNow = DOOR_WALK;
+      if (d.t > 2.2) d.walk = 0; // (something in the way: on with the rest)
+      if (d.walk <= 0) d.t2 = 0;
+      return;
+    }
+    d.t2 = (d.t2 || 0) + dt;
+    turnTo(d.dir, 12);
+    // 2: reach out and push the door (it swings open: the house's own door keeper)
+    if (d.t2 < 0.5) { d.reach = Math.min(1, d.t2 / 0.3); speedNow = 0; return; }
+    // 3: step through, the arm still on the door; the screen dims as you cross the threshold
+    d.reach = Math.max(0, 1 - (d.t2 - 0.5) / 0.6);
+    move.set(Math.sin(d.dir), 0, Math.cos(d.dir)); speedNow = 1.3;
+    if (d.t2 > 0.62 && fadeWant < 1) fadeTo(1, 3.2);
+    if (fadeNow >= 0.999) {
+      doorway = null; speedNow = 0;
+      enterBuilding(d.shop, true);
+      fadeTo(0, 2);
+      if (inside) say(d.shop.name, 'note');
+    }
+  }
+  // the arm out in front, hand at the height of a door's handle, pushing
+  function reachPose(rig, k) {
+    const arm = rig.arms?.[0];
+    if (!arm) return;
+    arm.shoulder.rotation.x = -1.35 * k + arm.shoulder.rotation.x * (1 - k);
+    if (arm.elbow) arm.elbow.rotation.x = -0.25 * k + arm.elbow.rotation.x * (1 - k);
+  }
+  // Lie down in your bed at home: you sleep till you are rested (much faster than anywhere else),
+  // and wake with full health and SP. Move to get up.
+  const HOME_REST = 10; // fatigue gone per second asleep in your own bed (out in a tent: 3)
+  function sleepInBed(bed, quiet = false) {
+    if (sitting) standUp();
+    // where you will stand up: whichever side of the bed is free
+    const s = homeScale((game?.character || character).race, (game?.character || character).form);
+    const rx = Math.cos(bed.rot), rz = -Math.sin(bed.rot), fx = Math.sin(bed.rot), fz = Math.cos(bed.rot);
+    const wide = { pallet: 0.45, bed_single: 0.5, bed_double: 0.85, bed_four: 0.95 }[bed.kind] * s + bodyR + 0.15;
+    const tries = [[rx * wide, rz * wide], [-rx * wide, -rz * wide], [fx * (bed.half + bodyR + 0.2), fz * (bed.half + bodyR + 0.2)], [rx * wide + fx * bed.half * 0.6, rz * wide + fz * bed.half * 0.6], [-rx * wide + fx * bed.half * 0.6, -rz * wide + fz * bed.half * 0.6]];
+    const free = tries.find(([ox, oz]) => !blockedAt(bed.x + ox, bed.z + oz, bodyR, bed.y)) || tries[0];
+    sleeping = true; inTent = false;
+    inBed = { ...bed.lie, home: true, out: { x: bed.x + free[0], y: bed.y, z: bed.z + free[1] } };
+    collapsed = 0;
+    if (!quiet) say('You lie down in your own bed… (move to get up)', 'note');
+    onEvent?.('slept-home');
+  }
+  // ---------- carried home ----------
+  // Collapsing from exhaustion in a great city (or lying down to sleep in its street when you are
+  // very tired), with no camp of your own near: two townsfolk of your race lift you onto their
+  // shoulders and carry you home, and lay you in your own bed. Only if you have a home in that city.
+  const TIRED_HOME = 85;
+  let carry = null; // { home, t, phase, bearers, dir }
+  function homeInThisCity() {
+    for (const s of builtCities()) {
+      if (Math.hypot(pos.x - s.place.x, pos.z - s.place.z) > CITY_R) continue;
+      const list = myHomeDoors(s);
+      return list.find((h) => h.home.role === 'owner') || list[0] || null;
+    }
+    return null;
+  }
+  const nearCamp = () => nearTent(pos.x, pos.z, TENT_SAFE) || torchLights.some((tl) => Math.hypot(tl.x - pos.x, tl.z - pos.z) < TORCH_SAFE) || !!husbandry?.nearCampfire(pos.x, pos.z);
+  function carryHome(why) {
+    if (!game || inside || depth || dead || carry || riding?.flying || swimming || sailing?.aboard || nearCamp()) return false;
+    const home = homeInThisCity();
+    if (!home) return false;
+    const c = game.character;
+    const H = bodyH;
+    const bearers = [0, 1].map(() => {
+      const b = buildCharacter({ race: c.race, form: c.form === 'humanoid' || RACES[c.race]?.side !== 'monster' ? 'humanoid' : c.form, look: {} });
+      b.userData.h = b.userData.height || H;
+      scene.add(b);
+      return b;
+    });
+    const dir = Math.atan2(home.x - pos.x, home.z - pos.z);
+    // they come up the street, one from behind you and one from ahead (the camera watches from the side)
+    bearers.forEach((b, i) => { const k = i ? 4.5 : -3; b.position.set(pos.x + Math.sin(dir) * k, groundAt(pos.x, pos.z), pos.z + Math.cos(dir) * k); });
+    carry = { home, t: 0, dir, bearers, why, from: { x: pos.x, z: pos.z } };
+    // the camera swings round to watch from the side of the street with room for it
+    const roomy = (sg) => { const a = dir + sg * Math.PI / 2; for (let d = 1; d <= 5; d++) if (blockedAt(pos.x + Math.sin(a) * d, pos.z + Math.cos(a) * d, 0.3, pos.y)) return d; return 6; };
+    yaw = dir + (roomy(1) >= roomy(-1) ? 1 : -1) * Math.PI / 2; pitch = Math.max(pitch, 0.35);
+    collapsed = 999; sleeping = false; autoWalk = false; speedNow = 0;
+    say(why === 'collapse' ? 'You collapse… townsfolk come running to carry you home' : 'Too tired to stand: townsfolk carry you home to your bed', 'note');
+    return true;
+  }
+  // the scene, a frame at a time (called with the avatar's pose: it places the body and the bearers)
+  function carryPose(dt, t) {
+    const k = carry;
+    k.t += dt;
+    const [a, b] = k.bearers, bh = a.userData.h;
+    const fx = Math.sin(k.dir), fz = Math.cos(k.dir);
+    // where the two of them stand, one behind the other: one past your head, holding you under the
+    // shoulders with their hands behind them, and one at your feet, holding them out in front
+    const under = (i) => { const along = i ? bodyH + 0.28 : -0.32; return { x: pos.x + fx * along, z: pos.z + fz * along }; };
+    const walkTo = (body, at, speed) => {
+      const dx = at.x - body.position.x, dz = at.z - body.position.z, d = Math.hypot(dx, dz);
+      if (d > 0.05) { const st = Math.min(d, speed * dt); body.position.x += (dx / d) * st; body.position.z += (dz / d) * st; body.rotation.y = Math.atan2(dx, dz); }
+      body.position.y = groundAt(body.position.x, body.position.z);
+      animateCharacter(body, t, d > 0.05 ? 1.6 : 0);
+      return d;
+    };
+    let lift = 0;
+    if (k.t < 1.8) { walkTo(a, under(0), 3); walkTo(b, under(1), 3); }
+    else if (k.t < 2.6) {
+      // they turn the way they will go, bend and lift you between them
+      lift = (k.t - 1.8) / 0.8;
+      for (const body of k.bearers) { body.rotation.y = k.dir; animateCharacter(body, t, 0); }
+    } else {
+      // and carry you off down the street towards your door, in step (the screen dims on the way)
+      lift = 1;
+      const go = 1.2 * dt, nx = pos.x + fx * go, nz = pos.z + fz * go;
+      if (!blockedAt(nx, nz, bodyR, pos.y)) { pos.x = nx; pos.z = nz; }
+      walkTo(a, under(0), 1.5); walkTo(b, under(1), 1.5);
+      for (const body of k.bearers) body.rotation.y = k.dir;
+      if (k.t > 4.2 && fadeWant < 1) fadeTo(1, 1.4);
+    }
+    const ease = lift * lift * (3 - 2 * lift);
+    k.bearers.forEach((body, i) => {
+      const rig = body.userData.rig;
+      if (!(lift > 0 && rig.arms)) return;
+      // the one at your feet reaches forward, the one at your head reaches back; both bend at the elbow
+      for (const arm of rig.arms) { arm.shoulder.rotation.x = (i ? 0.38 : -0.95) * Math.min(1, lift * 1.5); if (arm.elbow) arm.elbow.rotation.x = (i ? -0.15 : -0.55) * Math.min(1, lift * 1.5); }
+      // (a little dip at the knees while they take your weight)
+      body.position.y = groundAt(body.position.x, body.position.z) - Math.sin(Math.PI * Math.min(1, lift)) * bh * 0.05;
+    });
+    // you lie along the way they go, head first, held between their hands at about their hips
+    heading = k.dir + Math.PI / 2;
+    avatar.rotation.y = heading;
+    avatar.rotation.z = Math.PI / 2;
+    avatar.position.set(pos.x, groundAt(pos.x, pos.z) + bh * 0.5 * ease + bodyH * 0.12 * (1 - ease), pos.z);
+    if (fadeNow >= 0.999 && k.t > 4.2) endCarry();
+  }
+  function endCarry() {
+    const k = carry;
+    for (const body of k.bearers) { scene.remove(body); body.traverse((o) => o.geometry?.dispose()); }
+    carry = null;
+    collapsed = 0;
+    enterBuilding(k.home, true);
+    const bed = inside?.built.beds?.find((q) => q.mine);
+    if (bed) {
+      sleepInBed(bed, true);
+      // inside, the pair who carried you set you down in your bed and see themselves out
+      laidDown = inside.built.beds && layingScene(bed);
+    }
+    fadeTo(0, 0.8);
+    say('You were carried home and laid in your bed. Sleep well (move to get up)', 'exp');
+  }
+  // the two bearers inside, by the bed, walking back out of the room after they lay you down
+  let laidDown = null;
+  function layingScene(bed) {
+    const c = game.character;
+    const fx = Math.sin(bed.rot), fz = Math.cos(bed.rot), rx = Math.cos(bed.rot), rz = -Math.sin(bed.rot);
+    const s = homeScale(c.race, c.form);
+    const bodies = [-1, 1].map((side) => {
+      const b = buildCharacter({ race: c.race, form: c.form === 'humanoid' || RACES[c.race]?.side !== 'monster' ? 'humanoid' : c.form, look: {} });
+      b.position.set(bed.x + fx * (bed.half + 0.6 * s) + rx * side * 0.5 * s, bed.y, bed.z + fz * (bed.half + 0.6 * s) + rz * side * 0.5 * s);
+      b.rotation.y = bed.rot + Math.PI;
+      scene.add(b);
+      return b;
+    });
+    return { bodies, t: 0, away: bed.rot };
+  }
+  function tickLaidDown(dt, t) {
+    const L = laidDown;
+    L.t += dt;
+    for (const b of L.bodies) {
+      // a moment by the bed, then they turn and step away into the room, and are gone
+      if (L.t > 2.2) {
+        b.rotation.y = L.away;
+        b.position.x += Math.sin(L.away) * 1.1 * dt; b.position.z += Math.cos(L.away) * 1.1 * dt;
+        animateCharacter(b, t, 1.2);
+      } else animateCharacter(b, t, 0);
+    }
+    if (L.t > 3.4 || !inside) { for (const b of L.bodies) { scene.remove(b); b.traverse((o) => o.geometry?.dispose()); } laidDown = null; }
+  }
+
   // inside a building: the counter, a spot, your bed, a meeting room's door or a chair (see useHere)
   function indoorUse(ok = ANY_PART) {
     const b = inside.built;
@@ -2279,6 +2550,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     const spot = ok('use_talk') && (b.spots || []).find((q) => Math.hypot(pos.x - q.x, pos.z - q.z) < q.r && Math.abs(pos.y - q.y) < 1);
     if (spot) return [{ guild: 'Guild requests', assess: 'Read your card at the crystal', recruit: 'Find a guild, or players for yours', 'castle-train': 'Training Master', crown: "The Emperor's seat" }[spot.event] || 'Use', () => onEvent?.(spot.event, inside.shop.id), 'use_talk'];
+    // your own bed at home: lie down in it and sleep till you are rested (move to get up)
+    const myBed = ok('use_sit') && (b.beds || []).find((q) => q.mine && Math.abs(pos.y - q.y) < 1.5 && Math.hypot(pos.x - q.x, pos.z - q.z) < q.half + 1.2);
+    if (myBed) return ['Sleep in your bed', () => sleepInBed(myBed), 'use_sit'];
     // the bed in your room at the tavern: lie down and wake fully rested
     const bed = ok('use_sit') && (b.bedrooms || []).find((r) => Math.hypot(pos.x - r.bed.x, pos.z - r.bed.z) < 1.9 && pos.y > 2);
     if (bed) {
@@ -2336,7 +2610,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // You walk out of the Training Hall (or the castle): the bout is over
   function endBout() { const b = inside?.bout; if (!b) return; b.stop(); b.onLeave?.(); }
   // Are you on a room's own floor (the castle has rooms above rooms), and within its walls?
-  const onFloorOf = (r) => r.y === undefined || Math.abs(pos.y - r.y) < 3;
+  const onFloorOf = (r) => r.y === undefined || (pos.y > r.y - 0.9 && (r.top === undefined ? Math.abs(pos.y - r.y) < 3 : pos.y < r.top - 0.9));
   const inRoom = (r) => onFloorOf(r) && pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1;
   function checkRooms() {
     const b = inside.built;
@@ -2687,7 +2961,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const npc = npcNear(pos.x, pos.z);
       if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc), 'use_talk'];
       const shop = shopNear(pos.x, pos.z);
-      if (shop?.building) return [`Go into ${shop.name || 'the building'}`, () => enterBuilding(shop), 'use_talk'];
+      const home = homesNear(pos.x, pos.z, 3.2)[0];
+      if (home && (!shop || Math.hypot(home.x - pos.x, home.z - pos.z) < Math.hypot(shop.x - pos.x, shop.z - pos.z))) return [`Go into ${home.name.toLowerCase()}`, () => goInside(home), 'use_talk'];
+      if (shop?.building) return [`Go into ${shop.name || 'the building'}`, () => goInside(shop), 'use_talk'];
       if (shop?.id === 'bank_kiosk') return ['Bank kiosk', () => onEvent?.('kiosk', shop.place), 'use_talk'];
       if (shop) return [shop.name || 'Shop', () => onEvent?.(shop.id === 'guild' ? 'guild' : 'market', shop.id), 'use_talk'];
     }
@@ -4692,7 +4968,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // Movement relative to the camera, in any direction
     let fx = 0, fz = 0;
     if (dead || sleeping) autoWalk = false;
-    if (!dead && !resting()) {
+    if (doorway || carry) autoWalk = false;
+    if (!dead && !resting() && !doorway && !carry) {
       if (held('forward') || autoWalk) fz += 1;
       if (held('back')) fz -= 1;
       if (held('left')) fx -= 1;
@@ -4887,6 +5164,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       speedNow = ROLL_SPEED * Math.sqrt(agiSpeed()) * (1 - 0.6 * k);
       if (k >= 1) { rollT = -1; rolled = true; speedNow = Math.min(speedNow, target); }
     }
+    if (doorway) tickDoorway(dt);
+    tickFade(dt);
+    if (laidDown) tickLaidDown(dt, t);
     const preX = pos.x, preZ = pos.z;
     if (speedNow > 0.01 && !feat) {
       // Moved in short steps, each checked against everything solid: fast (sprinting, a slow frame,
@@ -5055,8 +5335,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     avatar.rotation.order = 'YXZ'; // (so a lean or a tilt is about the body's own axes)
     avatar.rotation.y = climbing ? climbFace : heading; // on a cliff you face into it
     avatar.rotation.x = climbing ? 0.3 : 0;
-    if (!sleeping) inBed = null;
-    if (inBed) { avatar.position.set(inBed.x, inBed.y, inBed.z); avatar.rotation.y = 0; } // lying in the bed
+    if (!sleeping && inBed) { if (inBed.out) { pos.set(inBed.out.x, inBed.out.y, inBed.out.z); velY = 0; } inBed = null; } // (out of bed: you stand up beside it)
+    if (inBed) { avatar.position.set(inBed.x, inBed.y, inBed.z); avatar.rotation.y = inBed.heading ?? 0; } // lying in the bed (along it, head on the pillow)
+    if (carry) carryPose(dt, t);
     avatar.rotation.z = dead || resting() ? Math.min(Math.PI / 2, (avatar.rotation.z || 0) + dt * 3) : lean;
     avatar.visible = !(sleeping && inTent); // hidden inside the tent
     const rig = avatar.userData.rig;
@@ -5079,6 +5360,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       avatar.updateMatrixWorld(true);
       seatRider(avatar, riding.animal());
     }
+    if (doorway?.reach) reachPose(rig, doorway.reach);
     if (sitting) { poseSit(rig); avatar.position.y = sitting.y + 0.5 - bodyH * 0.27; }
     // swimming: a front crawl when you move, treading water when you stay still (moves.js); in first
     // person you stay upright so the view doesn't tip
@@ -5161,16 +5443,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const step = fatigueAcc;
         fatigueAcc = 0;
         if (sleeping) {
-          c.fatigue = Math.max(0, c.fatigue - step * (inTent ? 3 : 1.6));
-          restHeal(game.stats().hp * 0.03 * step, true);
-          if (c.fatigue <= 0) { sleeping = false; say('You wake up rested', 'exp'); }
+          c.fatigue = Math.max(0, c.fatigue - step * (inTent ? 3 : inBed?.home ? HOME_REST : 1.6));
+          restHeal(game.stats().hp * (inBed?.home ? 0.12 : 0.03) * step, true);
+          if (c.fatigue <= 0) { if (inBed?.home) game.restAtHome(); sleeping = false; say(inBed?.home ? 'You wake up in your own bed, fully rested' : 'You wake up rested', 'exp'); }
         } else if (collapsed > 0) {
           collapsed -= step;
           c.fatigue = Math.max(0, c.fatigue - step * 0.6);
           if (collapsed <= 0) say('You get back on your feet', 'note');
         } else {
           c.fatigue = Math.min(100, c.fatigue + step * (100 / 5400) * (riding?.riding ? RIDE_FATIGUE : running && speedNow > WALK ? 2.5 : 1) * (night ? 1.3 : 1) * (outside ? tiringIn(weather) : 1));
-          if (c.fatigue >= 100) { collapsed = 25; say('Exhausted! You collapse', 'hurt'); onEvent?.('collapsed'); }
+          if (c.fatigue >= 100) { collapsed = 25; say('Exhausted! You collapse', 'hurt'); onEvent?.('collapsed'); carryHome('collapse'); }
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
         }
@@ -5187,7 +5469,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         } else starveAcc = 0;
         game.touch('fatigue');
       }
-      if (sleeping && (held('forward') || held('back') || held('left') || held('right') || Math.hypot(stick.x + sticks.lx, stick.y + sticks.ly) > 0.3)) { sleeping = false; say('You wake up', 'note'); }
+      if (sleeping && !carry && (held('forward') || held('back') || held('left') || held('right') || Math.hypot(stick.x + sticks.lx, stick.y + sticks.ly) > 0.3)) { sleeping = false; say('You wake up', 'note'); }
     }
 
     // Rest heals you when nothing has hit you for a while
@@ -5262,7 +5544,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       checkInn();
       const d = Math.hypot(pos.x - inside.built.exit.x, pos.z - inside.built.exit.z);
       if (d > 3) inside.leftExit = true;
-      else if (inside.leftExit && d < 1.2 && !dead && !inHall) leaveBuilding();
+      else if (inside.leftExit && d < 1.2 && !dead && !inHall && !doorway) goOutside();
     }
     for (const q of portals) q.built?.update(t);
     if (!depth && !inside) oil?.animate(t);
@@ -5328,6 +5610,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const pp = eyes ? pitch : Math.max(0, pitch);
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pp), Math.sin(pp), Math.cos(yaw) * Math.cos(pp));
     let want = dist + (helm?.cam || 0); // (further back from a ship, to see all of her)
+    if (carry) want = Math.max(want, 4.5 + bodyH); // (carried home: back far enough to see you and the two bearing you)
     // (indoors the walls keep the camera in instead: pulling it in for every chair and table made it shake)
     // (down a cave the rock is checked in finer steps, so the camera eases along the tunnel walls
     // instead of hopping in and out by most of a metre at a time)
@@ -5369,7 +5652,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       inside.built.clampCam(cam, inside.built.upstairs(pos), pos);
       // in a meeting room (or the Assessment Room and its hallway) the camera stays in the room
       const rm = [...inside.built.rooms, ...(inside.built.nooks || [])].find(inRoom);
-      if (rm) { cam.x = Math.max(rm.x0 + 0.4, Math.min(rm.x1 - 0.4, cam.x)); cam.z = Math.max(rm.z0 + 0.4, Math.min(rm.z1 - 0.4, cam.z)); }
+      const cp = inside.built.camPad ?? 0.4; // (a home's room keeps it clear of the curtains and lamps on its walls)
+      if (rm) { cam.x = Math.max(rm.x0 + cp, Math.min(rm.x1 - cp, cam.x)); cam.z = Math.max(rm.z0 + cp, Math.min(rm.z1 - cp, cam.z)); }
       cam.y = Math.min(cam.y, inside.built.roofAt(cam.x, cam.z, pos.y) - 0.2); }
     if (!eyes && !inside) { offMount(cam, focus, dir); cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.5); }
     const near = eyes || camDist < 1.2 ? 0.08 : 0.2; // (close up to a wall, the near edge of the view stays out of it)
@@ -6271,6 +6555,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugDie(name = 'Goblin') { defeated({ kind: { name } }); },
     debugDeaths: () => creatures.list.filter((m) => m.death).map((m) => m.death.t),
     debugLeave() { if (inside) leaveBuilding(); },
+    // for testing: your home doors in the built cities, the door scene, being carried home
+    debugHomes: () => builtCities().flatMap((s) => myHomeDoors(s)),
+    debugGoHome(h) { pos.set(h.x - 1.5, groundAt(h.x - 1.5, h.z), h.z); goInside(h); },
+    debugCarry: (why = 'collapse') => carryHome(why),
+    debugRest: () => ({ yaw, heading, cdir: carry?.dir, inside: inside?.built.kind || null, sleeping, inBed: !!inBed, home: !!inBed?.home, doorway: !!doorway, carry: !!carry, fade: fadeNow, x: pos.x, y: pos.y, z: pos.z }),
     debugHitTrial(dmg) { const m = creatures.list.find((q) => q.trial && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg)); return { hp: Math.round(m.hp), max: m.maxHp, x: Math.round(m.x - pos.x), z: Math.round(m.z - pos.z) }; },
     debugCounter() { const c = inside?.built?.counter; if (!c) return false; pos.set(c.x, c.y, c.z); useIndoors(); return true; },
     // for testing: the Academy's practice monster (where it is) and a swing

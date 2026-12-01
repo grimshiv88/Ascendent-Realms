@@ -2,6 +2,7 @@
 // Monster races have two forms: 'monster' (their creature body) and 'humanoid' (a person-shaped
 // body that keeps the monster's look). `stage` 0–5 is the evolution stage: each one makes the
 // body clearly bigger and adds new parts. `growth` 0–1 is the small growth between evolutions.
+import { bodyHeight } from '../data/bodies.mjs';
 import * as THREE from 'three';
 import { GlowLight } from '../world/lightpool.js';
 import { childSize } from '../data/birth.mjs';
@@ -1026,15 +1027,7 @@ function applyEvolution(rig, raceId, form, stage, m) {
 
 // ---------- public API ----------
 
-export function bodyHeight(raceId, form) {
-  const table = {
-    elf: 1.95, dwarf: 1.35, hobbit: 1.05, giant: 4.0, beastkin: 2.0,
-    goblin: form === 'humanoid' ? 1.55 : 1.0, slime: form === 'humanoid' ? 1.7 : 0.75,
-    fairy: form === 'humanoid' ? 1.6 : 0.3, lizardman: form === 'humanoid' ? 2.0 : 0.7,
-    naga: form === 'humanoid' ? 1.9 : 1.4, dragonewt: form === 'humanoid' ? 1.9 : 1.6,
-  };
-  return table[raceId] || 1.8;
-}
+export { bodyHeight }; // (how tall each race stands: data/bodies.mjs)
 
 // `age` is set for a child (4 to 7): a smaller body, and no beard yet
 export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, look = {}, age = null }) {
