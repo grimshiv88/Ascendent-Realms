@@ -328,12 +328,14 @@ const adminGate = (method, route) => async (req, res, next) => {
   if (!staff.canBoard(a) && !ST.IN_GAME_ROUTES.includes(key)) return res.status(403).json({ error: 'Only the owner can give you access to the Admin Board website.', noBoard: true });
   const body = req.body || {};
   if (!ST.allowed(a.perms, key, body)) return res.status(403).json({ error: 'Only the owner can do that (or give you permission for it).' });
-  // an admin the owner made can't use their powers on the owner, on another admin, or on themselves
+  // an admin the owner made can't use their powers on the owner or on another admin, and on
+  // themselves only if the owner ticked "Use these on their own character"
   if (ST.ON_A_PLAYER.includes(key)) {
     const target = await db.get('SELECT id, email, email_verified, admin_perms FROM accounts WHERE id = ?', Number(body.id) || 0);
-    // (moving themselves to a player or a spot is fine: "Take me there")
-    const self = key === 'POST move' && target?.id === req.account.id;
-    if (target && !self && (staff.isOwner(target) || staff.staffOf(target))) return res.status(403).json({ error: 'Only the owner can do that to an admin.' });
+    const self = target?.id === req.account.id;
+    // (moving themselves to a player or a spot is always fine: "Take me there")
+    const guarded = !!target && !(self && key === 'POST move') && (staff.isOwner(target) || !!staff.staffOf(target));
+    if (!ST.mayActOn(a.perms, self, guarded)) return res.status(403).json({ error: self ? 'Only the owner can let you change your own character.' : 'Only the owner can do that to an admin.' });
   }
   next();
 };
