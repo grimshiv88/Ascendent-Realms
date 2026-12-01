@@ -194,40 +194,51 @@ async function setPurpose(accountId, body) {
   return { ok: true, coins: paid.coins, ...(await list(accountId)) };
 }
 
+// An admin with the Shape the land power (data/staff.mjs) clears and flattens anyone's plot for nothing
+async function shaper(accountId) {
+  const row = await db.get('SELECT email, email_verified, admin_perms FROM accounts WHERE id = ?', accountId);
+  return require('./staff').powersOf(row).includes('land');
+}
+// what it costs: nothing for such an admin
+const pay = (accountId, cost, free) => (free ? characters.load(accountId).then((c) => (c ? { coins: c.coins } : { error: 'No character yet.' })) : spend(accountId, cost));
+
 async function prepare(accountId, body) {
+  const admin = body.admin === true;
+  if (admin && !(await shaper(accountId))) return { error: 'Only an admin with the Shape the land power can do that.' };
+  const ofMine = admin ? '' : ' AND account_id = ?', who = admin ? [] : [accountId];
   // several plots at once: { plots: [{ ix, iz }], how }
   if (Array.isArray(body.plots)) {
     const wanted = body.plots.map(plotArgs);
     if (wanted.some((p) => !p)) return { error: 'Choose some of your land.' };
     const c = await characters.load(accountId);
     const everyone = await all();
-    const plan = planPrepare(wanted, body.how === 'clear' ? 'clear' : 'flatten', everyone, (p) => p.accountId === accountId, c?.cls);
+    const plan = planPrepare(wanted, body.how === 'clear' ? 'clear' : 'flatten', everyone, (p) => admin || p.accountId === accountId, c?.cls);
     if (plan.error) return plan;
-    const paid = await spend(accountId, plan.cost);
+    const paid = await pay(accountId, plan.cost, admin);
     if (paid.error) return paid;
     await db.tx(async (t) => {
       for (const p of plan.done) {
-        if (p.flat === null) await t.run('UPDATE lands SET cleared = 1 WHERE ix = ? AND iz = ? AND account_id = ?', p.ix, p.iz, accountId);
-        else await t.run('UPDATE lands SET flat = ?, cleared = 1 WHERE ix = ? AND iz = ? AND account_id = ?', p.flat, p.ix, p.iz, accountId);
+        if (p.flat === null) await t.run(`UPDATE lands SET cleared = 1 WHERE ix = ? AND iz = ?${ofMine}`, p.ix, p.iz, ...who);
+        else await t.run(`UPDATE lands SET flat = ?, cleared = 1 WHERE ix = ? AND iz = ?${ofMine}`, p.flat, p.ix, p.iz, ...who);
       }
     });
     return { ok: true, coins: paid.coins, done: plan.done.length, ...(await list(accountId)) };
   }
   const at = plotArgs(body);
-  const plot = at && await ownPlot(accountId, at.ix, at.iz);
-  if (!plot) return { error: 'That is not your plot.' };
+  const plot = at && (admin ? await db.get('SELECT * FROM lands WHERE ix = ? AND iz = ?', at.ix, at.iz) : await ownPlot(accountId, at.ix, at.iz));
+  if (!plot) return { error: admin ? 'Nobody owns that plot.' : 'That is not your plot.' };
   const c = await characters.load(accountId);
   await sync();
   // 'clear' takes away trees, rocks and grass but keeps the ground's shape; 'flatten' also levels it
   if (body.how === 'clear') {
     if (plot.cleared || plot.flat !== null) return { error: 'This plot is already cleared.' };
-    const paid = await spend(accountId, clearCost(c?.cls));
+    const paid = await pay(accountId, clearCost(c?.cls), admin);
     if (paid.error) return paid;
     await db.run('UPDATE lands SET cleared = 1 WHERE ix = ? AND iz = ?', at.ix, at.iz);
     return { ok: true, coins: paid.coins, ...(await list(accountId)) };
   }
   if (plot.flat !== null) return { error: 'This plot is already cleared and level.' };
-  const paid = await spend(accountId, prepareCost(at.ix, at.iz, c?.cls));
+  const paid = await pay(accountId, prepareCost(at.ix, at.iz, c?.cls), admin);
   if (paid.error) return paid;
   await db.run('UPDATE lands SET flat = ?, cleared = 1 WHERE ix = ? AND iz = ?', levelHeight(at.ix, at.iz), at.ix, at.iz);
   return { ok: true, coins: paid.coins, ...(await list(accountId)) };
