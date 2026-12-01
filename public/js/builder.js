@@ -6,7 +6,7 @@ import { heightAt, sample, PLOT } from './data/world-layout.mjs';
 import { colourOf } from './world/terrainmap.js';
 import {
   CELL, STOREY, MAX_LEVEL, PIECES, BUILDINGS, isRuler, homePlot, pieceKey, placeBuilding, buildingSize,
-  piecesCost, removeCost, buildingCost, hireMinutes, applyBuild, READY_MARKUP, PIECE_GROUPS, BUILDING_GROUPS, buildingNeeds,
+  piecesCost, removeCost, buildingCost, hireMinutes, applyBuild, READY_MARKUP, PIECE_GROUPS, BUILDING_GROUPS, buildingNeeds, MASTER_FEE, unknownFor,
   RULER_TEXT, WALL_STYLES, WALL_SHAPES, MAX_PATH, fitWall, wallSize, wallCost, minutesFor, MATERIALS, sizeName, matOrDef, sizeOrDef,
 } from './data/building.mjs';
 import { DISCOVERIES, DISCOVERY_IDS, inSight } from './data/discoveries.mjs';
@@ -24,6 +24,9 @@ const digPost = new THREE.BoxGeometry(1.2, 1, 1.2);
 
 // What still locks something that needs these discoveries: named if you can see it coming, a mystery if not
 export const lockText = (lacks, known) => `🔒 Needs ${lacks.map((id) => (inSight(id, known) ? DISCOVERIES[id].name : 'something not discovered yet')).join(' and ')}`;
+// A ready building or wall you don't know how to make yet: a hired builder can still raise it, for more
+const FEE_PCT = Math.round((MASTER_FEE - 1) * 100);
+export const hireOnlyText = (lacks, known) => `${lockText(lacks, known)} to build it yourself. Hire a builder and they bring the know-how and materials (+${FEE_PCT}%).`;
 // a little picture of each shape, drawn from the same outline the pieces follow
 const shapeIcon = (kind) => {
   if (kind === 'one') return '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="6" height="6"/></svg>';
@@ -266,7 +269,8 @@ export function openBuilder(host, opts) {
   const flatOf = (p) => { const h = homePlot(p, groundOk) || homePlot(p, () => true); return flatAt(h.ix, h.iz); };
   const builtPieces = () => mineOf().flatMap((p) => p.pieces || []);
   const say = (t) => { $('.bv-msg').textContent = t || ''; };
-  const designLocked = (id) => (BUILDINGS[id].ruler && !ruler()) || buildingNeeds(id, 0).some((k) => !opts.known().includes(k));
+  // only the ruler's buildings are shut: what you haven't discovered yet a hired builder can still raise
+  const designLocked = (id) => BUILDINGS[id].ruler && !ruler();
   const wallLacks = (id) => [...new Set(WALL_STYLES[id].rows.map((t) => PIECES[t].know).filter((k) => k && !opts.known().includes(k)))];
 
   // ---------- drawing what's built, the plan and the ghost ----------
@@ -303,6 +307,8 @@ export function openBuilder(host, opts) {
     $('.bv-coins').textContent = `${money(opts.coins())}`;
     for (const b of root.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     const builder = opts.cls === 'builder', known = opts.known();
+    // "build it now" needs the know-how; while you lack it only hiring is open
+    const selfButton = (lacks, cost) => `<button type="button" class="${builder && !lacks.length ? 'gold-button' : ''}" data-bv="self" ${busy || lacks.length ? 'disabled' : ''}>${lacks.length ? `Build it yourself: ${lockText(lacks, known)}` : `${builder ? 'Build it now (Builder price)' : 'Build it now yourself'}: ${money(cost)}`}</button>`;
     const downCost = removeCost(builtPieces().filter((q) => removing.has(pieceKey(q))), opts.cls);
     const planCost = piecesCost(plan, opts.cls) + downCost;
     const groups = tab === 'ready' ? BUILDING_GROUPS : tab === 'pieces' ? PIECE_GROUPS : null;
@@ -334,23 +340,24 @@ export function openBuilder(host, opts) {
       $('.bv-cards').innerHTML = `
         <div class="bv-offer">
           <p><b>${esc(wallName(wall))}</b> ${wall.kind === 'free' ? 'drawn by hand' : `in a ${esc(shapeName(wall.kind).toLowerCase())}`}: ${sizeText(wallSize(wall))}, ${fit.add.length} pieces.${fit.left ? ` ${fit.left} spot${fit.left === 1 ? ' is' : 's are'} left out (built on, or not your levelled land).` : ''} How do you want it built?</p>
-          <button type="button" class="gold-button" data-bv="hire" ${busy ? 'disabled' : ''}>Hire builders (quest): ${money(wallCost(fit.add, opts.cls, 'hire'))} <small>ready in ${minutesFor(fit.add.length)} min</small></button>
-          <button type="button" class="${builder ? 'gold-button' : ''}" data-bv="self" ${busy ? 'disabled' : ''}>${builder ? 'Build it now (Builder price)' : 'Build it now yourself'}: ${money(wallCost(fit.add, opts.cls, 'self'))}</button>
+          <button type="button" class="gold-button" data-bv="hire" ${busy ? 'disabled' : ''}>Hire builders (quest): ${money(wallCost(fit.add, opts.cls, 'hire', known))} <small>ready in ${minutesFor(fit.add.length)} min</small></button>
+          ${selfButton(unknownFor(fit.add, known), wallCost(fit.add, opts.cls, 'self'))}
           <button type="button" data-bv="cancel">Cancel</button>
-          <p class="bv-hint">The bigger you draw it, and the finer its material, the more it costs. Nothing is paid until you choose.</p>
+          <p class="bv-hint">${unknownFor(fit.add, known).length ? hireOnlyText(unknownFor(fit.add, known), known) : 'The bigger you draw it, and the finer its material, the more it costs. Nothing is paid until you choose.'}</p>
         </div>`;
       return;
     }
     if (offer) {
       const b = BUILDINGS[offer.type];
-      const self = buildingCost(offer.type, opts.cls, 'self', offer.s, offer.m), hire = buildingCost(offer.type, opts.cls, 'hire', offer.s, offer.m);
+      const self = buildingCost(offer.type, opts.cls, 'self', offer.s, offer.m), hire = buildingCost(offer.type, opts.cls, 'hire', offer.s, offer.m, known);
+      const lacks = buildingNeeds(offer.type, offer.s, offer.m).filter((k) => !known.includes(k));
       $('.bv-cards').innerHTML = `
         <div class="bv-offer">
           <p><b>${esc(b.name)}</b> (${esc(designText(offer.type, offer.s, offer.m))}) here. How do you want it built?</p>
           <button type="button" class="gold-button" data-bv="hire" ${busy ? 'disabled' : ''}>Hire a builder (quest): ${money(hire)} <small>ready in ${hireMinutes(offer.type, offer.s)} min</small></button>
-          <button type="button" class="${builder ? 'gold-button' : ''}" data-bv="self" ${busy ? 'disabled' : ''}>${builder ? 'Build it now (Builder price)' : 'Build it now yourself'}: ${money(self)}</button>
+          ${selfButton(lacks, self)}
           <button type="button" data-bv="cancel">Cancel</button>
-          <p class="bv-hint">${builder ? 'As a Builder you raise ready buildings for less than hiring one.' : `Raising it yourself costs ${READY_MARKUP}× what a hired builder charges. A Builder pays far less.`}</p>
+          <p class="bv-hint">${lacks.length ? hireOnlyText(lacks, known) : builder ? 'As a Builder you raise ready buildings for less than hiring one.' : `Raising it yourself costs ${READY_MARKUP}× what a hired builder charges. A Builder pays far less.`}</p>
         </div>`;
       return;
     }
@@ -362,38 +369,36 @@ export function openBuilder(host, opts) {
       const first = b.sizes[0].size, last = b.sizes.at(-1).size;
       const sizes = b.sizes.length > 1 ? `${b.sizes.length} sizes, ${first[0] * CELL} × ${first[1] * CELL} to ${last[0] * CELL} × ${last[1] * CELL} m` : `${first[0] * CELL} × ${first[1] * CELL} m`;
       return `<div class="bv-card bv-info on">${picImg(...buildingPic(id))}<b>${esc(b.name)}</b><small>${esc(b.text)}</small><small>${sizes}</small>
-        <span>Hire: from ${money(buildingCost(id, opts.cls, 'hire', 0, b.mats[0]))}</span>${b.mats.length > 1 ? `<small>${b.mats.map((m) => MATERIALS[m].name).join(', ')}</small>` : ''}
-        ${lacks.length ? `<small class="bv-lock">🔒 ${lockText(lacks, known)}</small>` : b.ruler && !ruler() ? `<small class="bv-lock">🔒 ${RULER_TEXT}</small>` : ''}</div>`;
+        <span>Hire: from ${money(Math.min(...b.mats.map((m) => buildingCost(id, opts.cls, 'hire', 0, m, known))))}</span>${b.mats.length > 1 ? `<small>${b.mats.map((m) => MATERIALS[m].name).join(', ')}</small>` : ''}
+        ${b.ruler && !ruler() ? `<small class="bv-lock">🔒 ${RULER_TEXT}</small>` : lacks.length ? `<small class="bv-lock">${hireOnlyText(lacks, known)}</small>` : ''}</div>`;
     };
     const wallInfo = (id) => {
       const w = WALL_STYLES[id], lacks = wallLacks(id);
       return `<div class="bv-card bv-info on">${picImg(...wallPic(id))}<b>${esc(w.name)}</b><small>${esc(w.text)}</small>
-        <span>Hire: from ${money(wallCost(w.rows.map((t) => ({ t })), opts.cls, 'hire'))} per 4 m</span>${w.mats.length > 1 ? `<small>${w.mats.map((m) => MATERIALS[m].name).join(', ')}</small>` : ''}
-        ${lacks.length ? `<small class="bv-lock">🔒 ${lockText(lacks, known)}</small>` : ''}</div>`;
+        <span>Hire: from ${money(wallCost(w.rows.map((t) => ({ t })), opts.cls, 'hire', known))} per 4 m</span>${w.mats.length > 1 ? `<small>${w.mats.map((m) => MATERIALS[m].name).join(', ')}</small>` : ''}
+        ${lacks.length ? `<small class="bv-lock">${hireOnlyText(lacks, known)}</small>` : ''}</div>`;
     };
     const back = (to, text) => `<button type="button" class="bv-card bv-back" ${to}><b>‹ Back</b><small>${text}</small></button>`;
     const matCard = (id, on, attr, price) => {
       const M = MATERIALS[id], lacks = M.know && !known.includes(M.know) ? [M.know] : [];
-      return `<button type="button" class="bv-card${on ? ' on' : ''}" ${attr} ${lacks.length ? 'disabled' : ''}><b>${esc(M.name)}</b><span>${price}</span><small>${lacks.length ? lockText(lacks, known) : esc(M.text)}</small></button>`;
+      return `<button type="button" class="bv-card${on ? ' on' : ''}" ${attr}><b>${esc(M.name)}</b><span>${price}</span><small>${esc(M.text)}</small>${lacks.length ? `<small class="bv-lock">${lockText(lacks, known)} to build yourself · hire only (+${FEE_PCT}%)</small>` : ''}</button>`;
     };
     if (tab === 'ready' && walls) {
       const st = WALL_STYLES[wallStyle];
-      const per = (m) => `Hire: ${money(wallCost(st.rows.map((t) => ({ t, ...(m && m !== 'stone' && t !== 'palisade' ? { m } : {}) })), opts.cls, 'hire'))} per 4 m`;
+      const per = (m) => `Hire: ${money(wallCost(st.rows.map((t) => ({ t, ...(m && m !== 'stone' && t !== 'palisade' ? { m } : {}) })), opts.cls, 'hire', known))} per 4 m`;
       if (!ruler()) {
         $('.bv-cards').innerHTML = back('data-walls="off"', 'To the walls and fences') + `<div class="bv-card bv-info on">${picImg(...wallPic('castle', true))}<b>Walls round your city</b><small>Pick the wall and its material, then pull out a ready shape (square, circle, hexagon, star...) or draw it by hand along any path. The price grows with its size.</small><small class="bv-lock">🔒 ${RULER_TEXT}</small></div>`;
-      } else if (wallStep === 'info') {
-        $('.bv-cards').innerHTML = back('data-wstep="style"', 'Other kinds of wall') + wallInfo(wallStyle);
       } else if (wallStep === 'material') {
         $('.bv-cards').innerHTML = back('data-wstep="style"', 'Other kinds of wall') + wallInfo(wallStyle) + st.mats.map((id) => matCard(id, wallMat === id, `data-wmat="${id}"`, per(id))).join('');
       } else if (wallStep === 'draw') {
         $('.bv-cards').innerHTML = back(`data-wstep="${st.mats.length > 1 ? 'material' : 'style'}"`, st.mats.length > 1 ? 'Another material' : 'Other kinds of wall')
           + `<div class="bv-card on"><b>${esc(wallName({ style: wallStyle, m: wallMat }))}</b><span>${per(wallMat)}</span><small>${wallShape === 'free' ? 'Press on your land and drag along where the wall goes. A great gate goes in halfway along.' : `Pick a shape above, press on your land and pull it out as big as you want. A great gate goes in the south side.`}</small></div>`;
       } else {
-        $('.bv-cards').innerHTML = back('data-walls="off"', 'To the walls and fences') + Object.entries(WALL_STYLES).map(([id, w]) => picCard(w.name, wallPic(id), `data-wstyle="${id}"`, wallStyle === id, wallLacks(id).length > 0)).join('');
+        $('.bv-cards').innerHTML = back('data-walls="off"', 'To the walls and fences') + Object.entries(WALL_STYLES).map(([id, w]) => picCard(w.name, wallPic(id), `data-wstyle="${id}"`, wallStyle === id, false)).join('');
       }
     } else if (tab === 'ready' && step !== 'design') {
       const b = BUILDINGS[choice];
-      const price = (s, m) => `Hire: ${money(buildingCost(choice, opts.cls, 'hire', s, m))} · ${builder ? 'Builder' : 'Yourself'}: ${money(buildingCost(choice, opts.cls, 'self', s, m))}`;
+      const price = (s, m) => `Hire: ${money(buildingCost(choice, opts.cls, 'hire', s, m, known))} · ${builder ? 'Builder' : 'Yourself'}: ${buildingNeeds(choice, s, m).some((k) => !known.includes(k)) ? '🔒 hire only' : money(buildingCost(choice, opts.cls, 'self', s, m))}`;
       if (step === 'info') {
         $('.bv-cards').innerHTML = back('data-step="design"', `Other ${esc(BUILDING_GROUPS[section.ready][0].toLowerCase())}`) + designInfo(choice);
       } else if (step === 'material') {
@@ -750,7 +755,7 @@ export function openBuilder(host, opts) {
     if ((v = t('data-section')) != null) { section[tab] = Number(v); walls = false; step = 'design'; offer = null; hover = null; drawGhost(null); cards.scrollLeft = 0; drawPanel(); return; }
     if ((v = t('data-walls'))) { walls = v === 'on'; wallStep = 'style'; offer = null; hover = null; drawGhost(null); drawPanel(); say(walls ? 'Pick the kind of wall first.' : 'Pick a design.'); return; }
     if ((v = t('data-wshape'))) { wallShape = v; drawPanel(); say(v === 'free' ? 'Press on your land and drag along where the wall goes, then let go.' : `${shapeName(v)}: press where its middle goes${v === 'square' ? ' (a corner, for a square)' : ''} and pull.`); return; }
-    if ((v = t('data-wstyle'))) { wallStyle = v; wallMat = WALL_STYLES[v].mats[0]; wallStep = wallLacks(v).length ? 'info' : WALL_STYLES[v].mats.length > 1 ? 'material' : 'draw'; drawPanel(); say(wallStep === 'info' ? `${WALL_STYLES[v].name}: you can't build this yet.` : wallStep === 'material' ? 'Now pick what it is built of.' : 'Pick a shape, or draw it by hand, then press on your land and pull.'); return; }
+    if ((v = t('data-wstyle'))) { wallStyle = v; wallMat = WALL_STYLES[v].mats[0]; wallStep = WALL_STYLES[v].mats.length > 1 ? 'material' : 'draw'; drawPanel(); say(wallStep === 'material' ? 'Now pick what it is built of.' : 'Pick a shape, or draw it by hand, then press on your land and pull.'); return; }
     if ((v = t('data-wmat'))) { wallMat = v; wallStep = 'draw'; drawPanel(); say('Pick a shape, or draw it by hand, then press on your land and pull.'); return; }
     if ((v = t('data-digedge'))) { digEdge = v; drawPanel(); say(DIG_EDGES[v].text); return; }
     if ((v = t('data-wstep'))) { wallStep = v; drag = null; drawGhost(null); drawPanel(); return; }
