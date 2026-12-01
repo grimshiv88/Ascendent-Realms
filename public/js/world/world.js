@@ -122,7 +122,7 @@ import { createDrops } from './drops.js';
 import { createHost } from './host.js';
 import { BIND_SECS, BIND_REACH, REST_SECS, HOST_ORDERS, hostCap, fieldCap, bindChance, bindCost, unbindable, newSoul, soldierStats } from '../data/host.mjs';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
-import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
+import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, OVER_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
 const RUN = 8;
@@ -4660,7 +4660,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let speedNow = 0;
   // Moving with weight (parkour.js): sprint (tap Run twice and hold), cliffs to climb, ledges to pull
   // up onto, low things to vault, slides. They use the same stamina as the dodge roll (fight, combatfeel.js)
-  const parkour = createParkour({ groundAt, colliders, blockedAt });
+  // (room for a body to land: nothing solid overlapping it, the big round things too, and no stone)
+  const fitsAt = (x, z, r, y) => !stoneAt(x, z, y, r) && !colliders.near(x, z, r + 3).some((e) => e.r > 0 && !e.step && !e.camOnly && e.kind !== 'chest' && (e.x - x) ** 2 + (e.z - z) ** 2 < (e.r + r) ** 2 && solidAt(e, y, depth ? null : surfaceAt));
+  const parkour = createParkour({ groundAt, colliders, blockedAt, roomAt: fitsAt });
   let sprintTap = 0, sprintOn = false, sprinting = false;
   let feat = null; // a pull-up or vault carrying you along: { kind, t, dur, x0, y0, z0, x, y, z, top }
   let slide = null; // { t, v, dx, dz }
@@ -4669,15 +4671,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // free to climb, vault and slide: on your own feet, out of the water and up and about
   const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly && !sailing?.aboard;
   function startFeat(kind, to) {
-    feat = { kind, t: 0, dur: kind === 'mantle' ? MANTLE_S * Math.max(1, Math.sqrt(bodyH / 1.8)) : VAULT_S, x0: pos.x, y0: pos.y, z0: pos.z, ...to };
+    feat = { kind, t: 0, dur: kind === 'mantle' ? MANTLE_S * Math.max(1, Math.sqrt(bodyH / 1.8)) : kind === 'over' ? OVER_S * Math.max(1, Math.sqrt(bodyH / 1.8)) : VAULT_S, x0: pos.x, y0: pos.y, z0: pos.z, ...to };
     slide = null; velY = 0; airborne = false; autoWalk = false;
-    if (kind === 'mantle') speedNow = 0;
+    if (kind !== 'vault') speedNow = 0;
   }
   // Jump pressed: vault the low thing in front of you, or pull up onto a ledge your hands reach
   function tryFeat(t) {
     if (!canParkour() || feat) return false;
-    const v = speedNow > WALK * 0.5 ? parkour.vaultAhead(pos.x, pos.y, pos.z, heading, bodyR, bodyH) : null;
-    if (v) { if (!fight.useStamina(COST.vault, t)) return false; startFeat('vault', v); return true; }
+    const v = parkour.vaultAhead(pos.x, pos.y, pos.z, heading, bodyR, bodyH, speedNow > WALK * 0.5);
+    // never over a city's line (that is the guards' business, at the gate) or out of a Colosseum fight
+    const crosses = v && (arenaLock || sites.some((s) => s.place.city && s.built?.gates && (Math.hypot(pos.x - s.built.centre.x, pos.z - s.built.centre.z) < CITY_R) !== (Math.hypot(v.x - s.built.centre.x, v.z - s.built.centre.z) < CITY_R)));
+    if (v && !crosses) {
+      if (!fight.useStamina(v.high ? COST.over : COST.vault, t)) return false;
+      startFeat(v.high ? 'over' : 'vault', v);
+      return true;
+    }
     const l = parkour.ledgeAhead(pos.x, pos.y, pos.z, heading, bodyR, bodyH);
     if (l && fight.useStamina(COST.mantle, t)) { startFeat('mantle', l); return true; }
     return false;
@@ -5177,6 +5185,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (feat.kind === 'mantle') {
         const up = sm(k / 0.6), fwd = sm((k - 0.45) / 0.55);
         pos.set(feat.x0 + (feat.x - feat.x0) * fwd, feat.y0 + (feat.y - feat.y0) * up, feat.z0 + (feat.z - feat.z0) * fwd);
+      } else if (feat.kind === 'over') {
+        // up the face with your hands on the top, a leg over, across it, and down the far side
+        const top = feat.top + 0.05, fwd = sm((k - 0.35) / 0.4);
+        const y = k < 0.75 ? feat.y0 + (top - feat.y0) * sm(k / 0.45) : top + (feat.y - top) * sm((k - 0.75) / 0.25);
+        pos.set(feat.x0 + (feat.x - feat.x0) * fwd, y, feat.z0 + (feat.z - feat.z0) * fwd);
       } else {
         const mid = feat.y0 + (feat.y - feat.y0) * k;
         pos.set(feat.x0 + (feat.x - feat.x0) * k, mid + Math.sin(Math.PI * k) * Math.max(0.3, feat.top + 0.05 - (feat.y0 + feat.y) / 2), feat.z0 + (feat.z - feat.z0) * k);
@@ -5291,6 +5304,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // climbing, pulling up, vaulting and sliding (parkour.js)
     if (!swimming && !onHorse && !dead && rollT < 0) {
       if (feat?.kind === 'mantle') poseMantle(rig, feat.t / feat.dur);
+      else if (feat?.kind === 'over') { const k = feat.t / feat.dur; if (k < 0.5) poseMantle(rig, k / 0.5 * 0.8); else poseVault(rig, 0.35 + (k - 0.5) * 1.3); }
       else if (feat) { const k = feat.t / feat.dur; poseVault(rig, k); avatar.rotation.z = -0.45 * Math.sin(Math.PI * Math.min(1, k)); }
       else if (climbing) poseClimb(rig, climbP);
       else if (slide) {
