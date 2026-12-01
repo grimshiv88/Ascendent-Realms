@@ -17,7 +17,7 @@ import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, fami
 import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
 import { cityPlan, knightPosts, castleName, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
-import { mentorsIn, mentorRank, knightTitle, RANK_LEVEL } from '../data/mentors.mjs';
+import { knightsOnDuty, knightTitle } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
@@ -949,8 +949,7 @@ export function* buildCitySteps(place, opts = {}) {
   // ---------- the knights who teach secret techniques (data/mentors.mjs) ----------
   // High-rank soldiers of the city in its guard's armour, the highest rank first. In the Central
   // City they stand guard in the forecourt of the city's castle (knightPosts).
-  const RANK_ORDER = Object.keys(RANK_LEVEL);
-  const knights = mentorsIn(place.id).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
+  const knights = knightsOnDuty(place.id);
   const posts = knightPosts(knights.length);
   knights.forEach((m, i) => addNpc(m.race, posts[i].x, posts[i].z, posts[i].face, { kind: 'mentor', mentor: m.id, name: m.name, title: knightTitle(m), still: true, gear: guardGear }));
   // a knight steps off their post for a sparring bout (their bout self fights you instead)

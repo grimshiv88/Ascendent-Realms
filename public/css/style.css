@@ -706,6 +706,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-key .k-home { border-radius: 2px 2px 3px 3px; background: #ff7a8a; border: 2px solid #3a0d14; box-sizing: border-box; clip-path: polygon(0 40%, 50% 0, 100% 40%, 100% 100%, 0 100%); }
 .map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
 .map-key .k-pin { font-size: 12px; }
+.map-key .k-quest, .map-list li i.quest { background: #ffb627; color: #2a1600; border: 1.5px solid #2a1600; box-sizing: border-box; font: 900 9px/1 Georgia, serif; display: inline-grid; place-items: center; }
+.map-list li i.quest { width: 13px; height: 13px; }
 
 /* EXP bar, points and stat + buttons */
 .hud-bar.exp { height: 10px; }
@@ -2400,6 +2402,8 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .cb-dot small { font: 600 0.48rem/1 'Oswald', sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; margin: 0 5px; white-space: nowrap; }
 .cb-dot.edge i { border-radius: 2px; clip-path: polygon(100% 50%, 0 0, 0 100%); width: 8px; margin: 0 -4px; box-shadow: none; }
 .cb-dot.edge.left i { clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.cb-dot.quest:not(.edge) i { width: 11px; height: 11px; margin: 0 -5.5px; box-shadow: 0 0 0 1.5px #2a1600, 0 0 8px var(--c); }
+.cb-dot.quest:not(.edge) i::after { content: '!'; display: block; font: 900 9px/11px Georgia, serif; text-align: center; color: #2a1600; font-style: normal; }
 .cb-dot.home:not(.edge) i { width: 11px; height: 10px; margin: 0 -5.5px; border-radius: 1px; box-shadow: none; clip-path: polygon(0 45%, 50% 0, 100% 45%, 100% 100%, 0 100%); filter: drop-shadow(0 0 2px #fff); }
 /* what sits at the top middle moves down out of its way */
 #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 28px; }
