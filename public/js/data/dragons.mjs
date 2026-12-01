@@ -107,3 +107,29 @@ export const NEST_LOOK = {
 };
 // Astrazhar's egg: one of a kind, bound to the Star Throne; it cannot be taken
 export const STAR_EGG = { shell: '#0c0814', mark: '#a040ff', glow: '#b060ff', size: 1.2 };
+
+// ---------- what a dragon player may choose for themselves (character.look) ----------
+// ('' = the bloodline's own colour)
+export const DRAGON_LOOK_OPTIONS = {
+  horns: { label: 'Horn style', options: [['swept', 'Swept back'], ['curled', 'Curled'], ['straight', 'Straight up'], ['crown', 'Crown of points']] },
+  hornColor: { label: 'Horn colour', options: [['', 'Bloodline'], ['#e8dcc4', 'Bone'], ['#16141a', 'Obsidian'], ['#d9a93a', 'Gold'], ['#9aa4b0', 'Silver'], ['#7a2a1e', 'Blood red']] },
+  belly: { label: 'Belly plates', options: [['', 'Bloodline'], ['#d89a4a', 'Amber'], ['#b8c8dc', 'Pale silver'], ['#e8d6a0', 'Cream gold'], ['#6a6070', 'Smoke'], ['#3a2a24', 'Dark umber']] },
+  wing: { label: 'Wing skin', options: [['', 'Bloodline'], ['#5a1414', 'Wine'], ['#16264a', 'Ink blue'], ['#1a141e', 'Night'], ['#4a2e14', 'Rust'], ['#2a4a2e', 'Moss']] },
+};
+// how each horn style bends and stands (bend, tilt back, length)
+export const HORN_STYLES = {
+  swept: { bend: 0.9, rx: -1.25, len: 1 },
+  curled: { bend: 2.6, rx: -0.9, len: 1.15 },
+  straight: { bend: 0.25, rx: -0.55, len: 0.95 },
+  crown: { bend: 0.5, rx: -0.4, len: 0.7, ring: true },
+};
+// only known choices are kept (anything else falls back to the bloodline's)
+export function cleanDragonLook(look = {}) {
+  const out = {};
+  for (const [k, f] of Object.entries(DRAGON_LOOK_OPTIONS)) {
+    const v = String(look[k] ?? '').toLowerCase();
+    const ok = f.options.some(([id]) => id === v);
+    if (ok && v) out[k] = v;
+  }
+  return out;
+}

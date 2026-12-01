@@ -13,15 +13,25 @@ export const SCALE_KIND = { back: 0, belly: 1, fine: 2, shield: 3 };
 
 const VERT_HEAD = `
 varying vec3 vScP;
-varying vec3 vScN;`;
+varying vec3 vScN;
+#ifdef SC_MULTI
+attribute vec3 scW;
+varying vec3 vScW;
+#endif`;
 const VERT_BODY = `
   // (the surface's place on its body, in metres: the mesh's own size taken in, never where it stands)
   vScP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
-  vScN = normal;`;
+  vScN = normal;
+#ifdef SC_MULTI
+  vScW = scW;
+#endif`;
 
 const FRAG_HEAD = `
 varying vec3 vScP;
 varying vec3 vScN;
+#ifdef SC_MULTI
+varying vec3 vScW;
+#endif
 uniform float uScSize;
 uniform float uScKind;
 uniform float uScBump;
@@ -64,36 +74,56 @@ float scPebble(vec2 p) {
   scRim = min(scRim, d);
   return max(0.0, 1.0 - d * d);
 }
-float scPlane(vec2 p) {
-  if (uScKind < 0.5) return scOverlap(p);
-  if (uScKind < 2.5) return scPebble(p);
+float scPlane(vec2 p, float kind) {
+  if (kind < 0.5) return scOverlap(p);
+  if (kind < 2.5) return scPebble(p);
   return scHex(p);
 }
-void scDo(vec3 P, vec3 N) {
+void scOne(vec3 P, vec3 N, float kind, float size) {
   scRim = 1.0;
-  if (uScKind > 0.5 && uScKind < 1.5) {
+  if (kind > 0.5 && kind < 1.5) {
     // belly plates: wide bands across the body, edges raised a little
-    float f = fract(P.y / uScSize);
+    float f = fract(P.y / size);
     scRim = min(f, 1.0 - f) * 2.0;
-    scH = smoothstep(0.0, 0.14, f) * (1.0 - smoothstep(0.82, 1.0, f)) * 0.9 + 0.1 * scPebble(P.xz / uScSize * 7.0);
+    scH = smoothstep(0.0, 0.14, f) * (1.0 - smoothstep(0.82, 1.0, f)) * 0.9 + 0.1 * scPebble(P.xz / size * 7.0);
     return;
   }
   vec3 w = pow(abs(N), vec3(4.0));
   w /= (w.x + w.y + w.z + 1e-4);
-  vec3 q = P / uScSize;
+  vec3 q = P / size;
   float r = 1.0, h = 0.0;
-  scRim = 1.0; h += w.x * scPlane(q.zy); r = min(r, mix(1.0, scRim, w.x * 2.0));
-  scRim = 1.0; h += w.z * scPlane(q.xy); r = min(r, mix(1.0, scRim, w.z * 2.0));
-  scRim = 1.0; h += w.y * scPlane(q.xz); r = min(r, mix(1.0, scRim, w.y * 2.0));
+  scRim = 1.0; h += w.x * scPlane(q.zy, kind); r = min(r, mix(1.0, scRim, w.x * 2.0));
+  scRim = 1.0; h += w.z * scPlane(q.xy, kind); r = min(r, mix(1.0, scRim, w.z * 2.0));
+  scRim = 1.0; h += w.y * scPlane(q.xz, kind); r = min(r, mix(1.0, scRim, w.y * 2.0));
   scH = h; scRim = r;
+}
+// one kind of scale, or (a sculpted body) each part its own: back scales, belly plates, fine wing skin,
+// none on horns and claws
+void scDo(vec3 P, vec3 N) {
+#ifdef SC_MULTI
+  float h = 0.0, r = 0.0, tot = 0.0;
+  if (vScW.x > 0.01) { scOne(P, N, 0.0, uScSize); h += vScW.x * scH; r += vScW.x * scRim; tot += vScW.x; }
+  if (vScW.y > 0.01) { scOne(P, N, 1.0, uScSize * 2.6); h += vScW.y * scH; r += vScW.y * scRim; tot += vScW.y; }
+  if (vScW.z > 0.01) { scOne(P, N, 2.0, uScSize * 0.55); h += vScW.z * scH * 0.6; r += vScW.z * scRim; tot += vScW.z; }
+  scH = h + (1.0 - tot) * 0.5; scRim = r + (1.0 - tot);
+#else
+  scOne(P, N, uScKind, uScSize);
+#endif
 }`;
 
 // (after the colour: the grooves between scales darker, the ridges a touch lighter)
 const FRAG_COLOR = `
 #include <color_fragment>
-scDo(vScP, normalize(vScN));
-float scSeen = clamp(1.6 - length(fwidth(vScP)) / uScSize * 6.5, 0.0, 1.0); // (smaller than a pixel: gone)
-diffuseColor.rgb *= mix(1.0, 0.7 + 0.32 * smoothstep(0.0, 0.5, scH) + 0.08 * smoothstep(0.75, 1.0, scH), scSeen);`;
+// (four looks a quarter of a pixel apart, averaged: the scales stay crisp up close and never sparkle)
+vec3 scDx = dFdx(vScP) * 0.3, scDy = dFdy(vScP) * 0.3, scNn = normalize(vScN);
+float scSum = 0.0, scRimSum = 0.0;
+scDo(vScP + scDx + scDy, scNn); scSum += scH; scRimSum += scRim;
+scDo(vScP - scDx + scDy, scNn); scSum += scH; scRimSum += scRim;
+scDo(vScP + scDx - scDy, scNn); scSum += scH; scRimSum += scRim;
+scDo(vScP - scDx - scDy, scNn); scSum += scH; scRimSum += scRim;
+scH = scSum * 0.25; scRim = scRimSum * 0.25;
+float scSeen = clamp(1.7 - length(fwidth(vScP)) / uScSize * 4.5, 0.0, 1.0); // (smaller than a pixel: gone)
+diffuseColor.rgb *= mix(1.0, 0.74 + 0.28 * smoothstep(0.0, 0.5, scH) + 0.05 * smoothstep(0.75, 1.0, scH), scSeen);`;
 // (after the normal maps: each scale bends the light like a raised plate)
 const FRAG_NORMAL = `
 #include <normal_fragment_maps>
@@ -102,17 +132,21 @@ const FRAG_NORMAL = `
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1) * faceDirection;
-  vec3 grad = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2);
+  // (the jump where one scale's edge meets the next is clipped, so edges catch the light without sparkling)
+  float lim = 0.9 * max(length(sx), length(sy));
+  vec3 grad = sign(det) * (clamp(dFdx(hh), -lim, lim) * r1 + clamp(dFdy(hh), -lim, lim) * r2);
   normal = normalize(abs(det) * normal - grad);
 }
-roughnessFactor = clamp(roughnessFactor - 0.12 * smoothstep(0.4, 1.0, scH) * scSeen, 0.04, 1.0);`;
+roughnessFactor = clamp(roughnessFactor - 0.06 * smoothstep(0.4, 1.0, scH) * scSeen, 0.04, 1.0);`;
 
 // Give `mat` a coat of scales. `size`: one scale's width in metres; `bump`: how raised they look.
 // Returns the same material.
-export function scaled(mat, kind = 'back', size = 0.012, bump = 0.6) {
+// (`multi`: the mesh carries an `scW` attribute, how much of each kind every point has)
+export function scaled(mat, kind = 'back', size = 0.012, bump = 0.6, multi = false) {
   if (mat.userData.scales) { const u = mat.userData.scales; u.uScKind.value = SCALE_KIND[kind] ?? 0; u.uScSize.value = size; u.uScBump.value = bump; return mat; }
   const u = { uScSize: { value: size }, uScKind: { value: SCALE_KIND[kind] ?? 0 }, uScBump: { value: bump } };
   mat.userData.scales = u;
+  if (multi) mat.defines = { ...(mat.defines || {}), SC_MULTI: '' };
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
@@ -122,7 +156,7 @@ export function scaled(mat, kind = 'back', size = 0.012, bump = 0.6) {
       .replace('#include <color_fragment>', FRAG_COLOR).replace('#include <normal_fragment_maps>', FRAG_NORMAL);
   };
   const key = mat.customProgramCacheKey?.bind(mat);
-  mat.customProgramCacheKey = () => `dscale${key ? `|${key()}` : ''}`;
+  mat.customProgramCacheKey = () => `dscale${multi ? 'm' : ''}${key ? `|${key()}` : ''}`;
   mat.needsUpdate = true;
   return mat;
 }

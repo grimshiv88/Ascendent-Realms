@@ -240,6 +240,8 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   const shoulderAt = new THREE.Vector3(...J.shoulder);
   const beard = REGIONS[race].indexOf('hair'); // (a dwarf's; the dragon has none)
   const part = new Uint8Array(S.nv); // which bone mostly moves each vertex (for armour covers)
+  // how much of each kind of scale every point has (characters/scales.js): back, belly, fine wing skin
+  const SCW = { scales: 0, wingbone: 0, belly: 1, wing: 2 }, scw = race === 'dragon' ? new Float32Array(S.nv * 3) : null;
   for (let i = 0; i < S.nv; i++) {
     const x = S.pos[i * 3], y = S.pos[i * 3 + 1], z = S.pos[i * 3 + 2];
     const k = broad(y);
@@ -254,6 +256,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
       const wt = S.soft[i * S.R + r];
       if (wt > 0) { cr += palette[r].r * wt; cg += palette[r].g * wt; cb += palette[r].b * wt; }
     }
+    if (scw) for (let r = 0; r < palette.length; r++) { const k = SCW[REGIONS[race][r]]; if (k != null) scw[i * 3 + k] += S.soft[i * S.R + r]; }
     const o = S.ao[i];
     col[i * 3] = cr * o; col[i * 3 + 1] = cg * o; col[i * 3 + 2] = cb * o;
     const side = x < 0 ? 0 : 1, ax = Math.abs(x);
@@ -326,6 +329,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(S.nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (scw) geo.setAttribute('scW', new THREE.BufferAttribute(scw, 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
