@@ -13,6 +13,7 @@ import { CORPSE_SECS, animalWounds, tickAnimalOil } from './deaths.js';
 import { TAMEABLE, TAME_FEEDS, BEAST_TAME } from '../data/mounts.mjs';
 import { natureOf, rollSeed, tint, tintAll, REVIVE_SECS, REVIVE_HP, OFFER_CALM } from '../data/pets.mjs';
 import { BEASTS, lairsNear, beastNumbers, beastReturns } from '../data/beasts.mjs';
+import { wildBreathReach, breathFalloff } from '../data/dragons.mjs';
 import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
@@ -416,7 +417,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   function breathe(m, p, secs) {
     endBreath(m);
     const b = m.kind.beast;
-    m.breath = makeBreath(b.breath, b.king ? 30 : b.shape === 'wyvern' ? 13 : b.shape === 'spirit' ? 30 : 19, b.king ? 5 : b.shape === 'spirit' ? 1.2 : 3);
+    const reach = wildBreathReach(b);
+    m.breath = makeBreath(b.breath, reach, b.shape === 'spirit' ? 1.2 : reach * 0.16);
     m.breathT = secs; m.breathHit = 0.4;
     scene.add(m.breath);
   }
@@ -437,8 +439,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // it scorches (or freezes) you if you are still in its path
     if (m.breathHit > 0) {
       m.breathHit -= dt;
-      const reach = m.kind.beast.king ? 33 : m.kind.beast.shape === 'spirit' ? 32 : m.kind.beast.shape === 'wyvern' ? 15 : 21;
-      if (m.breathHit <= 0 && !p.dead && Math.hypot(p.x - mouthAt.x, p.z - mouthAt.z) < reach && Math.abs((p.y ?? mouthAt.y) + 1 - mouthAt.y) < reach * 0.7) onHitPlayer(m, m.kind.beast.breath);
+      // (hardest up close, weaker the further it reaches: data/dragons.mjs)
+      const reach = wildBreathReach(m.kind.beast);
+      const d = Math.hypot(p.x - mouthAt.x, (p.y ?? mouthAt.y) + 1 - mouthAt.y, p.z - mouthAt.z), f = breathFalloff(d, reach);
+      if (m.breathHit <= 0 && !p.dead && f > 0) onHitPlayer(m, m.kind.beast.breath, f);
     }
   }
   const turnTo = (m, want, rate, dt) => {
@@ -503,7 +507,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       speed = dist > 25 ? fly : Math.max(0, Math.min(fly * 0.5, dist - close));
       rate = dist < 30 ? 3 : 1.6;
       const facing = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - m.heading), Math.cos(Math.atan2(dx, dz) - m.heading)));
-      if (b.breath && dist > (b.king ? 10 : 6) && dist < (b.king ? 28 : b.shape === 'wyvern' ? 13 : 18) && m.breathCd <= 0 && facing < 0.5) { breathe(m, p, 1.6); m.breathCd = 6 + Math.random() * 3; }
+      if (b.breath && dist > (b.king ? 10 : 6) && dist < wildBreathReach(b) * 0.85 && m.breathCd <= 0 && facing < 0.5) { breathe(m, p, 1.6); m.breathCd = 6 + Math.random() * 3; }
       if (dist < close + 1.5 && Math.abs(m.y - (p.y ?? m.y)) < 7 && m.attackCd <= 0 && !p.dead) { m.attackCd = 2; m.lunge = 0.3; onHitPlayer(m); }
       // after a pass or two it may come down and fight you on the ground (not the King, and not if you fly)
       if (m.modeT > 14) { m.mode = !b.king && !p.flying && Math.random() < 0.55 ? 'land' : 'climb'; m.modeT = 0; }
@@ -523,7 +527,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const facing = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - m.heading), Math.cos(Math.atan2(dx, dz) - m.heading)));
       m.tailCd = (m.tailCd || 0) - dt;
       if (facing > 2.2 && dist < b.len * 0.65 && m.tailCd <= 0 && !p.dead) { m.tailCd = 3.5; m.swipe = 0.6; onHitPlayer(m, 'tail'); }
-      else if (b.breath && dist > 5 && dist < (b.shape === 'wyvern' ? 12 : 16) && m.breathCd <= 0 && facing < 0.5) { breathe(m, p, 1.4); m.breathCd = 6 + Math.random() * 3; }
+      else if (b.breath && dist > 5 && dist < wildBreathReach(b) * 0.6 && m.breathCd <= 0 && facing < 0.5) { breathe(m, p, 1.4); m.breathCd = 6 + Math.random() * 3; }
       else if (dist < close + 1.8 && facing < 0.8 && m.attackCd <= 0 && !p.dead) { m.attackCd = 1.7; m.lunge = 0.3; onHitPlayer(m); }
       if (m.modeT > 16 + Math.random() * 6 || p.flying || dist > 80) { m.mode = 'climb'; m.modeT = 0; } // (back into the sky)
     } else if (m.mode === 'downed') {

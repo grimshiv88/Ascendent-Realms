@@ -68,6 +68,7 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
+import { breathFalloff, BREATH_FOES } from '../data/dragons.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
@@ -1330,7 +1331,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Spirit King sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
     },
     // `breath`: fire, frost, storm or water from a great beast (half again as strong as a bite)
-    onHitPlayer(m, breath = null) {
+    onHitPlayer(m, breath = null, scale = 1) {
       if (!game || dead) return;
       // flying on a dragon or wyvern, out of reach above it: a monster on the ground can't bite or
       // claw you (only great beasts in the sky, and ranged attacks, reach you up there)
@@ -1344,7 +1345,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
-      const dmg = Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1));
+      const dmg = Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * scale); // (scale: a breath is weaker far off)
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
@@ -3318,7 +3319,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const off = Math.hypot(from.x + (aimTo.x - from.x) * k - m.x, from.y + (aimTo.y - from.y) * k - cy, from.z + (aimTo.z - from.z) * k - m.z);
         if (off < m.radius + m.height * 0.4 + 1.2 + k * 2) hits.push(m);
       }
-      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22, 0.6);
+      // (hardest up close, weaker the further along the breath: data/dragons.mjs)
+      const reach = breathReach(c);
+      for (const m of hits.slice(0, BREATH_FOES)) {
+        const f = breathFalloff(Math.max(0, Math.hypot(m.x - from.x, m.y + m.height * 0.5 - from.y, m.z - from.z) - m.radius), reach);
+        if (f > 0) dragonHit(m, c, 0.22 * f, 0.6);
+      }
       // fire sets what it reaches alight (frost and lightning don't)
       lightT -= 0.3;
       if (lightT <= 0 && aim.ground && (c.breath === 'fire' || c.breath === 'cosmic') && Math.hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) < breathReach(c)) {
@@ -3754,7 +3760,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (sk.effect) applyEffect(m, sk.effect, Math.max(1, hp - m.hp), 1 + sk.tier * 0.3);
       };
     }
-    if (sk.type === 'strike' || sk.type === 'bolt') {
+    if (sk.breath) {
+      // dragon breath (data/dragons.mjs): a cone that burns every foe along it, hardest up close and
+      // weaker the further it reaches
+      const foes = foesAt(pos.x, pos.z, heading, sk.reach, 0.32).slice(0, BREATH_FOES);
+      for (const m of foes) hitFoe(m, sk.mult * breathFalloff(Math.max(0, gapTo(m, pos.x, pos.z)), sk.reach), sk.magic || null);
+      const d = sk.reach, x = pos.x + Math.sin(heading) * d, z = pos.z + Math.cos(heading) * d;
+      look.to = { x, y: heightAt(x, z), z, h: bodyH };
+      look.breath = true;
+    } else if (sk.type === 'strike' || sk.type === 'bolt') {
       // with nobody in reach the skill still goes off, into the air in front of you
       const m = foeAt(pos.x, pos.z, heading, sk.type === 'bolt' ? sk.reach : reachNear + 0.4);
       if (m) {
