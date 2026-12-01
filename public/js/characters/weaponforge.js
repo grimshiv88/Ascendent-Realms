@@ -811,14 +811,16 @@ const DESIGNS = {
     s.m(rock, s.stone(), (o) => { o.position.z = 0.56; });
     for (const x of [-0.05, 0.05]) s.m(new THREE.TorusGeometry(0.085, 0.008, 6, 20), s.metal('iron'), (o) => { o.rotation.y = Math.PI / 2; o.position.set(x, 0, 0.56); o.scale.set(1, 1, 0.95); });
   },
-  // a stone head carved into a horned block with deep grooves (no face)
+  // the Granite Maul (its id is still skull_maul, so saved bags keep it): a plain block of dark
+  // granite bound with three iron bands and capped with iron at both ends. No skull, no horns,
+  // no face (Mohammed, 2026-12-01)
   skull_maul(s) {
     s.haft(0.72, 0.022, s.wood('#3a2818'));
     s.grip(0.18, 0.024, 'cord', '#2a1e14');
-    const bone = s.own('paleStone', { color: '#d8ceb4', roughness: 0.8, map: stoneTex() });
-    s.m(new THREE.BoxGeometry(0.14, 0.11, 0.12), bone, (o) => { o.position.z = 0.56; });
-    for (const z of [0.52, 0.56, 0.6]) s.m(new THREE.BoxGeometry(0.145, 0.115, 0.006), s.metal('dark'), (o) => { o.position.z = z; });
-    for (const sd of [-1, 1]) s.m(new THREE.ConeGeometry(0.02, 0.12, 8), bone, (o) => { o.position.set(sd * 0.09, 0, 0.62); point(o, sd * 0.7, 0, 0.7); });
+    const granite = s.own('granite', { color: '#6f6a66', roughness: 0.85, map: stoneTex() });
+    s.m(new THREE.BoxGeometry(0.15, 0.11, 0.12), granite, (o) => { o.position.z = 0.56; });
+    for (const z of [0.515, 0.56, 0.605]) s.m(new THREE.BoxGeometry(0.155, 0.116, 0.008), s.metal('iron'), (o) => { o.position.z = z; });
+    for (const sd of [-1, 1]) s.m(new THREE.BoxGeometry(0.008, 0.096, 0.106), s.metal('dark'), (o) => { o.position.set(sd * 0.078, 0, 0.56); });
   },
   // its head glows like the rising sun: gold faces round a burning core
   dawn_hammer(s) {

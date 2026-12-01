@@ -31,7 +31,7 @@ export const CASTLE_THEMES = {
   goblin: {
     wall: '#6a5a48', wall2: '#5a4a3a', trim: '#4a3624', roof: '#4e3a26', floor: '#3e342a', pave: '#5e5040',
     carpet: '#3d5a22', banner: '#4a7a24', mark: '#e8e0c0', gold: '#b08a40', glow: '#ff9a30', light: '#ffa040',
-    window: '#ffb050', roofStyle: 'spike', statue: 'skull', special: 'bonfire', kingH: 2.8,
+    window: '#ffb050', roofStyle: 'spike', statue: 'boulder', special: 'bonfire', kingH: 2.8,
   },
   slime: {
     wall: '#4a8aa8', wall2: '#3a7a98', trim: '#bdeaf8', roof: '#2a90b8', floor: '#2c5a6c', pave: '#5a8a9a',
@@ -392,8 +392,8 @@ function throne(B, T, x, y, z, H) {
         B.mesh(new THREE.ExtrudeGeometry(wing, { depth: 0.25, bevelEnabled: false }), plain(T.roof, 0.6), x + s * (w / 2 - 0.2), top - H * 0.8, z - d - 0.9 + (s < 0 ? 0.25 : 0), 0, s < 0 ? Math.PI : 0, 0);
       }
       break;
-    case 'skull':
-      B.mesh(new THREE.SphereGeometry(H * 0.55, 12, 10), plain('#e4dabc', 0.7), x, top + H * 0.3, z - d - 0.3).scale.set(1.2, 1, 0.8);
+    case 'boulder': // a great rounded standing stone
+      B.mesh(new THREE.SphereGeometry(H * 0.55, 12, 10), plain('#8a7e6e', 0.9), x, top + H * 0.3, z - d - 0.3).scale.set(1.2, 1, 0.8);
       break;
     case 'crystal': case 'gel':
       B.mesh(new THREE.OctahedronGeometry(H * 0.4, 0), glowing(T.glow, 1.6), x, top + H * 0.6, z - d - 0.3).scale.set(0.7, 1.8, 0.7);
