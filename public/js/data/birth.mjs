@@ -10,7 +10,7 @@
 import { RACES, CLASSES, STARTER_CLASSES, APPEARANCE, newCharacter } from './game-data.mjs';
 import { PLACES, toWorld } from './world-layout.mjs';
 import { cityPlan } from './citylayout.mjs';
-import { COLOSSEUM, underColosseum } from './arena.mjs';
+import { COLOSSEUM_CITIES, underColosseum } from './arena.mjs';
 
 export const BORN_AGE = 4;
 export const CEREMONY_AGE = 7;
@@ -33,11 +33,11 @@ export { CASTLE_SPOT, ACADEMY_W, ACADEMY_D } from './citylayout.mjs';
 // The family houses (shacks, town houses and manors). Each: { i, x, z, rot (facing), fx, fz (the
 // way the door faces), w (its front), d, floors, doorX (the door's place along the front), door:
 // { x, z } (the door's offset from the middle), tier ('dump', 'common' or 'noble'), style }
-// (in the Central City, the shacks where the Colosseum now stands are gone: nobody is born there)
+// (the shacks where a city's Colosseum now stands are gone: nobody is born there)
 const CLEARED = new Map();
 export function cityHouses(placeId) {
   const list = cityPlan().family;
-  if (placeId !== COLOSSEUM.city) return list;
+  if (!COLOSSEUM_CITIES.includes(placeId)) return list;
   if (!CLEARED.has(placeId)) CLEARED.set(placeId, list.map((h) => (underColosseum(placeId, h.x, h.z, Math.max(h.w, h.d) / 2 + 2) ? { ...h, gone: true } : h)));
   return CLEARED.get(placeId);
 }
