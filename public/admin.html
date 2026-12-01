@@ -990,7 +990,7 @@ function drawCard(p) {
 
       <div class="card" data-need="world">
         <h3>Factions</h3>
-        <p class="quiet">${p.leads ? `Leads the ${p.leads === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}.` : 'Leads no faction.'} The leader of the Shadow faction sees every syndicate and member and casts shadow Element Arts; the leader of the Dawn faction sees everyone in the Order and gets the Book of the Dawn. Appointing someone takes the title from whoever had it.</p>
+        <p class="quiet">${p.leads ? `Leads the ${p.leads === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}.` : 'Leads no faction.'} The leader of the Shadow faction sees every syndicate and member and uses shadow Element Arts; the leader of the Dawn faction sees everyone in the Order and gets the Book of the Dawn. Appointing someone takes the title from whoever had it.</p>
         <div class="row">
           <button type="button" data-act="lead-dark"${p.leads === 'dark' ? ' disabled' : ''}>Make leader of the Shadow faction</button>
           <button type="button" data-act="lead-light"${p.leads === 'light' ? ' disabled' : ''}>Make leader of the Dawn faction</button>
@@ -1193,7 +1193,7 @@ async function savePicks(kind, rank) {
   if (kind === 'skill' || kind === 'spell') {
     const els = ($('pcard').dataset.elements || '').split(',').filter(Boolean);
     const out = ids.map((id) => (kind === 'skill' ? catalogue.skills : catalogue.spells).find((k) => k.id === id)).filter((x) => x?.element && !els.includes(x.element));
-    if (out.length && !confirm(`${out.map((x) => `${x.name} (${x.element})`).join(', ')} ${out.length === 1 ? 'is' : 'are'} outside ${name}'s elements (${els.join(', ') || 'none'}). Players only get skills and spells of their own element. Give ${out.length === 1 ? 'it' : 'them'} anyway? ${out.length === 1 ? 'It' : 'They'} will stay with them.`)) return;
+    if (out.length && !confirm(`${out.map((x) => `${x.name} (${x.element})`).join(', ')} ${out.length === 1 ? 'is' : 'are'} outside ${name}'s elements (${els.join(', ') || 'none'}). Players only get skills and element arts of their own element. Give ${out.length === 1 ? 'it' : 'them'} anyway? ${out.length === 1 ? 'It' : 'They'} will stay with them.`)) return;
     body[kind === 'skill' ? 'addSkills' : 'addSpells'] = ids;
     body.anyElement = out.map((x) => x.id);
   } else if (kind === 'title') body.giveTitles = ids;

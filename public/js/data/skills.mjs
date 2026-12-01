@@ -98,7 +98,7 @@ add('void_spear', 'Spear of the Void', '🕳️', 'master', ['assassin', 'mage']
 add('lunge', 'Lunge', '🤺', 'basic', ['swordsman', 'any'], 'Steel', 'charge', { type: 'dash', mult: 1.3, dist: 5, sp: 6, cd: 5 }, 'Spring forward with a thrust.');
 add('evasive_roll', 'Evasive Roll', '🔄', 'basic', ['any'], 'Wind', 'shadow', { type: 'dash', mult: 0.5, dist: 5, sp: 4, cd: 4 }, 'Roll clear of danger, nicking whatever is in the way.');
 add('shoulder_tackle', 'Shoulder Tackle', '🏈', 'basic', ['tank', 'farmer'], 'Steel', 'charge', { type: 'dash', mult: 1.4, dist: 6, sp: 8, cd: 6, stun: 1 }, 'Barge into a foe and knock it off balance.');
-add('bull_rush', 'Bull Rush', '🐂', 'advanced', ['tank', 'farmer'], 'Earth', 'charge', { type: 'dash', mult: 2, dist: 9, sp: 15, cd: 9, stun: 1.5 }, 'Run a foe down like a bull.');
+add('bull_rush', 'Boulder Rush', '💥', 'advanced', ['tank', 'farmer'], 'Earth', 'charge', { type: 'dash', mult: 2, dist: 9, sp: 15, cd: 9, stun: 1.5 }, 'Run a foe down like a bull.');
 add('lightning_step', 'Lightning Step', '⚡', 'advanced', ['assassin', 'swordsman'], 'Lightning', 'shadow', { type: 'dash', mult: 2.1, dist: 11, sp: 16, cd: 9 }, 'Move like a flash of lightning.');
 add('wind_walk', 'Wind Walk', '🍃', 'advanced', ['any'], 'Wind', 'shadow', { type: 'dash', mult: 1.6, dist: 12, sp: 12, cd: 8 }, 'Ride the wind a long way at once.');
 add('phantom_rush', 'Phantom Rush', '💨', 'expert', ['assassin'], 'Shadow', 'shadow', { type: 'dash', mult: 3.2, dist: 13, sp: 26, cd: 13, drain: 0.1 }, 'Become a shadow and pass through a foe.');
@@ -139,7 +139,7 @@ add('adrenaline', 'Adrenaline', '💓', 'basic', ['assassin', 'farmer'], 'Fire',
 add('arcane_focus', 'Force Focus', '💠', 'basic', ['mage', 'healer', 'potion_maker'], 'Lightning', 'channel', { type: 'buff', stat: 'matk', pct: 30, secs: 15, sp: 10, cd: 30 }, 'Gather your element power.');
 add('berserk', 'Berserk', '😤', 'advanced', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 50, secs: 12, sp: 20, cd: 40 }, 'Fight in a blind rage.');
 add('commanders_call', 'Commander\'s Call', '📣', 'advanced', ['businessman', 'any'], 'Gold', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 20, sp: 18, cd: 40 }, 'Shout orders that steel your arm.');
-add('predators_focus', 'Predator\'s Focus', '🐆', 'advanced', ['assassin'], 'Shadow', 'breathe', { type: 'buff', stat: 'atk', pct: 45, secs: 12, sp: 18, cd: 40 }, 'See only the prey.');
+add('predators_focus', 'Predator\'s Focus', '🎯', 'advanced', ['assassin'], 'Shadow', 'breathe', { type: 'buff', stat: 'atk', pct: 45, secs: 12, sp: 18, cd: 40 }, 'See only the prey.');
 add('mana_surge', 'Power Surge', '💫', 'advanced', ['mage', 'healer'], 'Lightning', 'channel', { type: 'buff', stat: 'matk', pct: 50, secs: 15, sp: 20, cd: 40 }, 'Element power floods through you.');
 add('blood_rage', 'Overdrive', '🔥', 'expert', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 80, secs: 12, sp: 30, cd: 50 }, 'The more damage you take, the harder you hit.');
 add('golden_hour', 'Golden Hour', '🌅', 'expert', ['businessman'], 'Gold', 'coin', { type: 'buff', stat: 'atk', pct: 70, secs: 20, sp: 30, cd: 55 }, 'Fortune favours you for a while.');
@@ -171,7 +171,7 @@ add('iron_palm', 'Iron Palm', '✋', 'advanced', ['iron_fist'], 'Steel', 'thrust
 add('moonless_step', 'Moonless Step', '🌘', 'advanced', ['nightblade'], 'Shadow', 'shadow', { type: 'dash', mult: 2.6, dist: 10, sp: 16, cd: 8, effect: { id: 'bleed', chance: 0.5 }, secret: 'nightblade' }, 'Only for a Nightblade: gone into the dark, and out of it behind the foe.');
 add('titan_breaker', 'Titan Breaker', '🪨', 'advanced', ['giant_slayer'], 'Earth', 'hammer', { type: 'strike', mult: 3.4, sp: 18, cd: 8, stun: 1.5, secret: 'giant_slayer' }, 'Only for a Giant Slayer: a blow aimed at the knees of something huge.');
 add('defiant_breath', 'Defiant Breath', '😤', 'advanced', ['brinkwalker'], 'Fire', 'breathe', { type: 'heal', pct: 45, sp: 20, cd: 60, secret: 'brinkwalker' }, 'Only for a Brinkwalker: refuse to fall, and get half your HP back.');
-add('pack_howl', 'Pack Howl', '🐺', 'advanced', ['beast_lord'], 'Nature', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 15, sp: 16, cd: 40, secret: 'beast_lord' }, 'Only for a Beast Lord: a howl the wild answers.');
+add('pack_howl', 'Pack Howl', '📯', 'advanced', ['beast_lord'], 'Nature', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 15, sp: 16, cd: 40, secret: 'beast_lord' }, 'Only for a Beast Lord: a howl the wild answers.');
 add('field_feast', 'Field Charge', '🔋', 'advanced', ['grand_chef'], 'Nature', 'breathe', { type: 'heal', pct: 40, sp: 14, cd: 35, secret: 'grand_chef' }, 'Only for a Grand Charger: a quick charge made from whatever is to hand.');
 add('lucky_strike', 'Lucky Strike', '🍀', 'advanced', ['treasure_seeker'], 'Gold', 'coin', { type: 'strike', mult: 2.8, sp: 12, cd: 6, secret: 'treasure_seeker' }, 'Only for a Treasure Seeker: the blow that finds the weak spot.');
 

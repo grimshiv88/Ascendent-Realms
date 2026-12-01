@@ -48,7 +48,7 @@ const mins = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >=
 // Farm animals: how many of each kind you own, how many are out on your land, and how many are ready
 function farmHtml(game, herd) {
   const kinds = Object.entries(LIVESTOCK).filter(([, k]) => game.count(k.item) > 0);
-  if (!kinds.length) return '<p class="sys-hint">You keep no farm animals yet. Cows, goats, sheep, chickens and turkeys are sold at any Farm Stand. Buy a plot of land (L), set it to Farm, and let them out there.</p>';
+  if (!kinds.length) return '<p class="sys-hint">You keep no farm creatures yet. Bloomhorns, Springhorns, Coilfleece, Sparkplumes and Fanplumes are sold at any Farm Stand. Buy a plot of land (L), set it to Farm, and let them out there.</p>';
   const now = Date.now(), total = herd.length;
   return `<p class="sys-hint">Stand on your own land set to Farm to let one out (${PER_PLOT} to a plot, ${MAX_STOCK} in all). Out on your land: <b>${total}</b>. Walk up to one and press ${esc(keyName(codeFor('interact')))} when it is ready.</p>
     ${kinds.map(([id, k]) => {
@@ -96,7 +96,7 @@ function hatchlingsHtml(game) {
   }).join('');
 }
 
-export const PET_TABS = [['pets', 'Pets & mounts'], ['farm', 'Farm animals'], ['ships', 'Ships']];
+export const PET_TABS = [['pets', 'Pets & mounts'], ['farm', 'Farm creatures'], ['ships', 'Ships']];
 
 // `pets`: world.pets(); `places`: world.petPlaces(); `names`: what you named them; `freeing`: the pet you are about to set free;
 // `tab`: which part is open; `herd`: world.herd(); `ships`: { out: world.boatOut(), harbour: world.harbourHere(), dist: world.distTo }
@@ -155,10 +155,10 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     </section>`;
   }).join('');
   const babies = hatchlingsHtml(game);
-  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down horse takes them first. Left standing on open ground, a horse, donkey or camel recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their gems when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
+  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down Galemane takes them first. Left standing on open ground, a Galemane, Packling or Dunestrider recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
       ${host ? hostHtml(host, freeing) : ''}
       ${cards}${babies}
-      ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a horse, a donkey or a camel at a Farm Stand, give a wild horse or camel a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;
+      ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a Galemane, a Packling or a Dunestrider at a Farm Stand, give a wild Galemane or Dunestrider a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;
   const part = tab === 'farm' ? farmHtml(game, herd) : tab === 'ships' ? shipsHtml(game, ships) : petsPart;
   el.innerHTML = `
     <div class="system-window quest-window pets-window" role="dialog" aria-label="Pets, mounts and ships">

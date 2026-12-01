@@ -1,5 +1,6 @@
 // Character creation and saving. The rules live in the shared game-data module.
 const db = require('./db');
+const anticheat = require('./anticheat');
 const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
 const { cleanVisas } = require('../public/js/data/visas.mjs');
@@ -283,13 +284,16 @@ function cleanItem(s) {
   return item;
 }
 
-// Saves level, EXP, coins, HP, stats and the bag. The game runs these rules in the browser for now;
-// once multiplayer arrives the server will check every change itself.
-async function saveProgress(accountId, p) {
+// Saves level, EXP, coins, HP, stats and the bag. The game runs these rules in the browser for now,
+// so every save is checked against what is possible since the last (see server/anticheat.js).
+async function saveProgress(accountId, p, now = Date.now()) {
   const character = await load(accountId);
   if (!character) return { error: 'No character yet.' };
   const stale = staleCopy(character, p);
   if (stale) return stale;
+  // the character's growth as the server has it (kept when a save asks for more than play can give)
+  const kept = { level: character.level, exp: character.exp, coins: character.coins, unspentPoints: character.unspentPoints, uniquePoints: character.uniquePoints,
+    stats: character.stats, trained: character.trained, growth: character.growth };
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
   const fields = {
     level: int(p.level, 1, 10000), exp: int(p.exp, 0, 1e12), coins: int(p.coins, 0, 1e12), hp: int(p.hp, 0, 1e12), sp: int(p.sp, 0, 1e12),
@@ -519,13 +523,30 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
+  const verdict = anticheat.check(character, { ...fields, stats, trained, growth, inventory }, now);
   Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
+  // an impossible save: the rest is kept, the growth stays as it was, and the game loads the
+  // server's copy (as after an admin's change); the admins see why in the log
+  const held = verdict.hold.length > 0;
+  if (held) {
+    for (const [k, v] of Object.entries(kept)) if (v === undefined) delete character[k]; else character[k] = v;
+    character.adminRev = (character.adminRev || 0) + 1;
+  }
+  // (a "watch" line at most every 10 minutes for each character, so the log isn't flooded)
+  const watchNow = verdict.watch.length > 0 && now - (verdict.ac.watched || 0) > 10 * 60 * 1000;
+  if (watchNow) verdict.ac.watched = now;
+  character.ac = verdict.ac;
   character.titles = earnedTitles(character);
   // everything but the spot, which saveLocation keeps (see there)
   await db.run("UPDATE characters SET data = (?::jsonb || jsonb_build_object('location', data::jsonb -> 'location'))::text, updated_at = now() WHERE account_id = ?", JSON.stringify(character), accountId);
+  const notes = [...verdict.hold, ...(watchNow ? verdict.watch : [])];
+  if (notes.length) {
+    require('./admin').log({ username: 'Anti-cheat' }, held ? 'held a save' : 'watch', character.name, notes.join('; ').slice(0, 500)).catch((e) => console.error('anti-cheat log:', e));
+  }
+  if (held) return { error: 'Your progress didn\'t add up, so the server kept its own copy.', adminChanged: true, held: true };
   return { ok: true };
 }
 

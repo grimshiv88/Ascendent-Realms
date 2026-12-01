@@ -292,8 +292,8 @@ export const BUILDINGS = {
   smithy: { name: 'Smithy', size: [3, 3], pieces: () => [...box(3, 3, 1, { doors: [[0, 3], [1, 3], [2, 3]], windows: false }), { t: 'anvil', x: 1, z: 1, l: 0 }, { t: 'stand', x: 0, z: 2, l: 0 }, { t: 'stand', x: 2, z: 2, l: 0 }], text: 'Open to the street, with an anvil and forge inside, and two display stands at the front to show off your work.' },
   // places for your creatures: `rest` is which of them rest there ('steed': horses, camels and
   // donkeys; 'beast': dragons and wyverns; 'small': small pets), and the Pets window names it
-  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: ['steed'], text: 'Tall and wide, for animals and crops. Your horses, camels and donkeys can rest in it.' },
-  stable: { name: 'Stable', def: 1, sizes: boxes([[4, 3, 1], [6, 3, 1], [8, 4, 1]], (w, d) => ({ doors: Array.from({ length: w }, (_, x) => [x, d]), windows: false })), rest: ['steed'], text: 'A row of stalls, each open to the yard. Your horses, camels and donkeys rest here.' },
+  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: ['steed'], text: 'Tall and wide, for creatures and crops. Your Galemanes, Dunestriders and Packlings can rest in it.' },
+  stable: { name: 'Stable', def: 1, sizes: boxes([[4, 3, 1], [6, 3, 1], [8, 4, 1]], (w, d) => ({ doors: Array.from({ length: w }, (_, x) => [x, d]), windows: false })), rest: ['steed'], text: 'A row of stalls, each open to the yard. Your Galemanes, Dunestriders and Packlings rest here.' },
   kennel: { name: 'Kennel', def: 0, sizes: boxes([[2, 2, 1], [3, 2, 1]], () => ({ windows: false })), rest: ['small'], text: 'A snug shelter for small pets, ready for when you have one.' },
   dragon_roost: { name: 'Dragon Roost', def: 1, sizes: [[4, 3, 3], [6, 5, 4], [8, 6, 5]].map(([w, d, h]) => ({ size: [w, d], pieces: () => roost(w, d, h) })), rest: ['beast'], text: 'A great open hall, roofed and walled at the back, tall enough for a dragon to fly straight in. Your dragons and wyverns rest here (small size: wyverns only).' },
   market_hall: { name: 'Market hall', def: 1, sizes: [4, 6, 8, 10].map((w) => ({ size: [w, 4], pieces: () => box(w, 4, 1, { doors: Array.from({ length: w }, (_, x) => [x, 4]), windows: false }) })), text: 'A long hall open to the street all along its front, for stalls.' },
@@ -379,7 +379,7 @@ export const matOrDef = (type, m) => (BUILDINGS[type].mats.includes(m) ? m : BUI
 export const BUILDING_GROUPS = [
   ['Houses', ['hut', 'cottage', 'house', 'manor', 'row_houses']],
   ['Shops and work', ['shop', 'smithy', 'market_hall', 'inn']],
-  ['For your animals', ['barn', 'stable', 'kennel', 'dragon_roost']],
+  ['For your creatures', ['barn', 'stable', 'kennel', 'dragon_roost']],
   ['Walls and fences', ['fence_run', 'railings', 'palisade_run', 'fortress_wall', 'castle_wall', 'gatehouse']],
   ['Towers and forts', ['tower', 'turret', 'fort', 'stone_keep']],
   ['Castles', ['castle', 'great_castle', 'town_hall']],

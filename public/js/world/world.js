@@ -1545,7 +1545,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       groundAt: (x, z) => groundAt(x, z, pos.y),
       riderHeight: () => bodyH,
       riderLegs: () => { const l = avatar?.userData.rig?.legs?.[0]; return l?.thighLen ? l.thighLen + (l.shinLen || 0) : null; },
-      canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : inLobby() ? 'No animal may enter the Tower of Ascent' : null),
+      canRide: () => (inside ? 'Your mount waits outside' : depth ? 'Mounts can\'t go underground' : dead ? 'You can\'t ride now' : inLobby() ? 'No creature may enter the Tower of Ascent' : null),
     });
     riding.restore();
     // your boat (see boats.js): sailed from its helm, left lying where you step off it
@@ -2725,7 +2725,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (bed) return [bed, () => crops.interactFirst(), 'use_farm'];
     if (ok('use_animal')) {
       // food it eats in your hand, on foot beside your own hungry mount: feed it that (never while you
-      // ride it: Mohammed saw "Feed your horse" all the time in the saddle)
+      // ride it: Mohammed saw "Feed your Galemane" all the time in the saddle)
       const food = heldNow(), mine = food && riding?.eats(food) && riding.mount();
       if (mine && !mine.riding && !mine.coming && mine.fed < 95 && Math.hypot(mine.x - pos.x, mine.z - pos.z) < (riding.companion() ? riding.companion().reach + 1 : 3.5)) {
         return [`Give your ${ITEMS[mine.item]?.name.toLowerCase() || 'mount'} the ${ITEMS[food].name.toLowerCase()}`, () => riding.feed(food), 'use_animal'];
@@ -3003,7 +3003,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
-    floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🐴'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
+    floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🦄'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
     const r = creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
     if (foe === huntOn) { if (r) preyDown(foe, c); return; } // (its own meal: nothing for you, no EXP for it)
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
@@ -3015,7 +3015,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- a dragon or wyvern left to itself hunts when it is hungry (riding.js prowl) ----------
   // Told to stay, or waiting on your land, it looks round its spot every HUNT_EVERY seconds for the
   // weakest wild creature within HUNT_R metres (never above its own level), outside every safe zone:
-  // never a player, another player's pet, a farm animal, a town's folk, a boss, a royal or another
+  // never a player, another player's pet, a farm creature, a town's folk, a boss, a royal or another
   // great beast. It kills it, eats it where it lies (the body is gone after), and goes back to its spot.
   const HUNT_R = 70, HUNT_EVERY = 3;
   let huntOn = null, huntHome = null, huntT = 0, huntMeal = null;
@@ -3253,7 +3253,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else { sicOn = null; lastFoe = null; say(`Your ${name} comes back to your side`, 'note'); }
   }
   // ---------- orders spoken aloud (see voicecmd.js and data/voicecmd.mjs) ----------
-  // attack: the foe you face, or the nearest one whose name you said ("attack the wolf");
+  // attack: the foe you face, or the nearest one whose name you said ("attack the Ashfang");
   // breathe: a burst of breath at what you face; back: stop and come to you (a horse is called);
   // stay: wait on this spot; follow: come along again. Returns what happened, as a line to show.
   function petOrder(order, what = null) {
@@ -5162,7 +5162,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     rig.root.position.z = 0;
     // in the saddle you get off to go in, sit, sleep, or when you are knocked down
     if (riding?.riding && (inside || depth || sitting || sleeping || dead || collapsed > 0)) riding.dismount(true);
-    else if (riding?.riding && inLobby()) { riding.dismount(true); say('No animal may enter the Tower of Ascent. Your mount waits at the door', 'note'); }
+    else if (riding?.riding && inLobby()) { riding.dismount(true); say('No creature may enter the Tower of Ascent. Your mount waits at the door', 'note'); }
     if (onBoat && (sleeping || dead || collapsed > 0)) sailing.leave(true); // (you lie where you fell, on her deck)
     const onHorse = !!riding?.riding;
     animateCharacter(avatar, t, onHorse ? 0 : airborne ? 0.3 : speedNow / WALK * 1.6);
@@ -5779,17 +5779,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function guideToStand() {
     const st = nearestStand(pos.x, pos.z);
-    if (!st) { say('You have no mount. Buy a horse or a donkey at a Farm Stand (on the farm outside every town), or tame a wild horse', 'note'); return; }
+    if (!st) { say('You have no mount. Buy a Galemane or a Packling at a Farm Stand (on the farm outside every town), or tame a wild Galemane', 'note'); return; }
     horseGuide = { x: st.x, z: st.z, farm: st.farm };
     showGuide(horseGuide);
     const d = st.d < 1000 ? `${Math.round(st.d)} m` : `${(st.d / 1000).toFixed(1)} km`;
-    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Horse for ${money(ITEMS.riding_horse.price)}, a Riding Camel for ${money(ITEMS.riding_camel.price)} and a Riding Donkey for ${money(ITEMS.riding_donkey.price)}. Or tame a wild horse: stand still with a carrot or a button cell in your bag and give it one 3 times`, 'note');
+    say(`You have no mount yet. Follow the gold beam to the Farm Stand at ${st.farm.name} (${d}): it sells a Riding Galemane for ${money(ITEMS.riding_horse.price)}, a Riding Dunestrider for ${money(ITEMS.riding_camel.price)} and a Riding Packling for ${money(ITEMS.riding_donkey.price)}. Or tame a wild Galemane: stand still with a carrot or a button cell in your bag and give it one 3 times`, 'note');
   }
   function checkHorseGuide() {
     if (!horseGuide) return;
     const owned = MOUNT_ITEMS.some((id) => game?.has(id));
     if (owned || Math.hypot(pos.x - horseGuide.x, pos.z - horseGuide.z) < 5) {
-      if (!owned) say('This is the Farm Stand. Press {key:use_talk} to buy a Riding Horse or a Riding Donkey, then {key:mount} to call it', 'note');
+      if (!owned) say('This is the Farm Stand. Press {key:use_talk} to buy a Riding Galemane or a Riding Packling, then {key:mount} to call it', 'note');
       horseGuide = null;
       showGuide(journeyGuide);
     }
@@ -6330,7 +6330,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     refreshGear() { if (game) { wearGear(avatar, game.worn()); showWeapon(); } },
     holdTorch() { setHolding(!holding); },
     // hold a food out to feed animals (null puts it away); heldFood() is what you hold
-    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out ${aAn(ITEMS[heldFood].name.toLowerCase())}. Go up to your horse or an animal and press ${keyName(codeFor('interact'))} to charge it`, 'note'); },
+    holdFood(id) { holdFood(id === heldFood ? null : id); if (heldFood) say(`You hold out ${aAn(ITEMS[heldFood].name.toLowerCase())}. Go up to your Galemane or a creature and press ${keyName(codeFor('interact'))} to charge it`, 'note'); },
     heldFood: () => heldNow(),
     // the hotbar took food in hand (or put it down): no message, no toggling
     setHeldFood(id) { if ((id || null) !== heldFood) holdFood(id); },
