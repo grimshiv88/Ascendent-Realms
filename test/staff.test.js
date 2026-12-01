@@ -27,3 +27,16 @@ test('the website permission alone opens the Admin Board', async () => {
   assert.strictEqual(ST.allowed(['teleport'], 'POST worldboss', {}), false);
   assert.strictEqual(ST.allowed(['world'], 'POST worldboss', {}), true);
 });
+
+test('an admin uses powers on their own character only with the self permission, never on other admins', async () => {
+  const ST = await import('../public/js/data/staff.mjs');
+  assert.deepStrictEqual(ST.cleanStaff({ perms: ['website', 'edit', 'self'] }).perms, ['website', 'edit', 'self']);
+  assert.ok(!ST.POWER_IDS.includes(ST.SELF));
+  // a player who is not an admin: always
+  assert.strictEqual(ST.mayActOn(['edit'], false, false), true);
+  // themselves (an admin): only with 'self'
+  assert.strictEqual(ST.mayActOn(['edit'], true, true), false);
+  assert.strictEqual(ST.mayActOn(['edit', 'self'], true, true), true);
+  // another admin or the owner: never, even with 'self'
+  assert.strictEqual(ST.mayActOn(['edit', 'self'], false, true), false);
+});

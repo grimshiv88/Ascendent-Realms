@@ -343,7 +343,7 @@ async function saveProgress(accountId, p) {
       && int(v.x, -1e6, 1e6) !== null && int(v.z, -1e6, 1e6) !== null && VILLAGE_RACES.includes(v.race)
       && Array.isArray(v.folk) && v.folk.length <= 16 && v.folk.every((f) => Array.isArray(f) && int(f[0], 0, 3) !== null && int(f[1], 1, 499) !== null)
       && Array.isArray(v.dead) && v.dead.every((i) => int(i, 0, 15) !== null))
-      .map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, size: ['small', 'village', 'big'].includes(v.size) ? v.size : 'village', folk: v.folk.map(([a, b]) => [a, b]), dead: [...new Set(v.dead)], looted: false,
+      .map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, size: ['small', 'village', 'big'].includes(v.size) ? v.size : 'village', ...(int(v.level, 1, 499) !== null ? { level: v.level } : {}), folk: v.folk.map(([a, b]) => [a, b]), dead: [...new Set(v.dead)], looted: false,
         ruined: int(v.ruined, 1, 1e15) !== null ? v.ruined : null, fell: int(v.fell, 1, 1e15) !== null ? v.fell : null })), // (in ruins until; when the last of its folk fell)
   };
   // a Potion-Maker hired by a Businessman, and the potions brewing
