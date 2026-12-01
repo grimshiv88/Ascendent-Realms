@@ -698,3 +698,41 @@ input { text-overflow: ellipsis; }
 .danger-zone summary { cursor: pointer; color: var(--ember); padding: 0.4rem 0; }
 .delete-account { display: grid; gap: 0.8rem; margin-top: 0.6rem; }
 .delete-account .button { background: transparent; border-color: var(--ember); color: var(--ember); }
+
+/* "Inside a body": the cutaway of the machine under the skin (js/data/inside.mjs) */
+.inside { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.8rem 1.2rem; align-items: start; text-transform: none; letter-spacing: 0; text-align: left; }
+.inside-pic { padding: 0.4rem; border: 1px solid var(--in-line); border-radius: 6px; background: var(--in-bed); }
+.inside-svg { display: block; width: 100%; height: auto; }
+.inside-svg .in-skin { fill: #c9a27a; fill-opacity: 0.16; }
+.inside-svg .in-limb { stroke: #c9a27a; stroke-opacity: 0.16; stroke-width: 34; stroke-linecap: round; }
+.inside-svg .in-muscle { fill: none; stroke: #b5483f; stroke-opacity: 0.75; stroke-width: 6; stroke-linecap: round; }
+.inside-svg .in-m { stroke-width: 18; stroke-opacity: 0.5; }
+.inside-svg .in-bone { fill: none; stroke: #e9e2cf; stroke-width: 3; stroke-linecap: round; }
+.inside-svg .in-b { stroke-width: 5; }
+.inside-svg .in-joint { fill: #e9e2cf; stroke: none; }
+.inside-svg .in-skull { stroke-width: 2.5; }
+.inside-svg .in-pipe { fill: none; stroke: #6fd0ff; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 5 3; }
+.inside-svg .in-tank > rect:first-child { fill: #0d141c; stroke: #9fb4c8; stroke-width: 2; }
+.inside-svg .in-cell { fill: #1c2733; }
+.inside-svg .in-gem circle { fill: #ff9a5a; fill-opacity: 0.25; }
+.inside-svg .in-gem path { fill: #ffcf6a; stroke: #fff3cf; stroke-width: 1.5; }
+.inside-svg .in-vent { fill: #0d141c; stroke: #6fd0ff; stroke-width: 2.5; }
+.inside-svg .in-mark circle { fill: #0b0804; stroke: #f2b51e; stroke-width: 1.5; }
+.inside-svg .in-mark text { fill: #f2b51e; font: 600 11px 'Oswald', 'Arial Narrow', sans-serif; }
+.inside-note { margin: 0; font: 0.95rem/1.5 Georgia, serif; color: var(--in-ink); }
+.inside-parts { margin: 0.6rem 0 0; padding-left: 1.4rem; font: 0.9rem/1.45 Georgia, serif; color: var(--in-quiet); }
+.inside-parts b { color: var(--in-ink); font-weight: 600; }
+.inside-parts li::marker { color: #f2b51e; font-weight: 600; }
+.inside-cells { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.inside-cells li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 0.45rem 0.6rem; border: 1px solid var(--in-line); border-left: 3px solid var(--el); border-radius: 4px; background: var(--in-bed); }
+.inside-cells .in-el { font: 600 0.9rem 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: 0.06em; color: var(--in-ink); }
+.inside-cells .in-n { font: 0.85rem 'Oswald', 'Arial Narrow', sans-serif; color: var(--in-ink); }
+.inside-cells .low .in-n { color: #ff8a70; }
+.inside-cells .in-track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #1c2733; overflow: hidden; }
+.inside-cells .in-track i { display: block; height: 100%; background: var(--el); }
+.inside-cells small { grid-column: 1 / -1; font: 0.78rem/1.35 Georgia, serif; color: var(--in-quiet); }
+.inside > .inside-note { grid-column: 1 / -1; color: var(--in-quiet); font-size: 0.85rem; }
+@media (max-width: 640px) { .inside { grid-template-columns: 1fr; } .inside-pic { max-width: 15rem; margin: 0 auto; } }
+.inside { --in-line: var(--line); --in-bed: var(--deep); --in-ink: var(--ink); --in-quiet: var(--ink-quiet); }
+.home-inside { width: 100%; max-width: 72rem; margin: clamp(3rem, 7vw, 5rem) auto 0; padding: 0 var(--gutter); }
+.home-inside h2 { margin-bottom: 1.2rem; }

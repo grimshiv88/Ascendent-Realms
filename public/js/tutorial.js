@@ -140,8 +140,8 @@ function buildSteps(character, T) {
   if (child && T?.academy) steps.push({ id: 'academies', title: `${ACADEMIES.length} Academies to choose from`, map: 'academies', target: T.academy, label: 'Academy Street', button: 'Got it', when: { near: 25 },
     text: `On <b>Academy Street</b> there are <b>${ACADEMIES.length} Academies side by side</b> (in gold on the map below; you are the red arrow), one for each way of life: ${ACADEMIES.map((a) => `${SCHOOLS[a.school].icon} ${esc(SCHOOLS[a.school].academy.replace(/^Academy of (the )?/, '').replace(/'? Academy$/, ''))}`).join(', ')}. Pick one, go in and register at the counter (${key('interact')}).` });
   steps.push(
-    { id: 'status', title: 'Your Status', text: `Press ${key('status')} (or ☰ then Status) to see your level, HP, SP and stats.`, point: '.menu-btn', when: { panel: 'status' } },
-    { id: 'bars', title: 'Your bars', text: '<b>HP</b> is health, <b>SP</b> is for skills, <b>Fatigue</b> means sleep soon, <b>Energy</b> means charge up soon, and <b>EXP</b> fills up to level you up.', point: '.hud-card', when: 'next' },
+    { id: 'status', title: 'Your Status', text: `Press ${key('status')} (or ☰ then Status) to see your level, HP, GP and stats.`, point: '.menu-btn', when: { panel: 'status' } },
+    { id: 'bars', title: 'Your bars', text: '<b>HP</b> is health, <b>GP</b> is for skills, <b>Fatigue</b> means sleep soon, <b>Energy</b> means charge up soon, and <b>EXP</b> fills up to level you up.', point: '.hud-card', when: 'next' },
     { id: 'bag', title: 'Your Bag', text: `Press ${key('bag')} to open your Bag. ${child ? 'Your parents packed you energy cells: tap one to use it when your Energy runs low.' : 'Tap an item to use it or wear it.'}`, point: '.menu-btn', when: { panel: 'bag' } },
     { id: 'map', title: 'The map', text: `Tap the little map, or press ${key('map')}, for the world map. Zoom in on a city to see every building by name.`, point: '#minimap', when: { panel: 'map' } },
   );

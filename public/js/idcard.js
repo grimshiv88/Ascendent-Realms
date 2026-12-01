@@ -147,12 +147,12 @@ export function renderParents(el, game, { visited = false } = {}) {
   const hours = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
   const note = c.child ? 'Your parents look after you until the Ceremony. After it, visit them often.'
     : due === null ? 'Your parents have both gone dark. Their house is quiet now.'
-    : `${visited ? 'They are glad you came. ' : ''}Visit again within ${hours(due)} of play (every ${VISIT_EVERY_MS / 3600000} hours), or you will be counted a sinner.`;
+    : `${visited ? 'They are glad you came. ' : ''}Visit again within ${hours(due)} of play (every ${VISIT_EVERY_MS / 3600000} hours), or it goes on your record.`;
   el.innerHTML = `
     <div class="status-window id-window parents-window" role="dialog" aria-label="Your parents">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>Your parents</h2>
-      ${c.neglect ? '<p class="bag-hint bad">You left your parents unvisited for too long. You are a sinner in this life, and your next life starts weaker.</p>' : ''}
+      ${c.neglect ? '<p class="bag-hint bad">You left your parents unvisited for too long. It is on your record, and your next character starts weaker.</p>' : ''}
       <div class="parent-cards">${cards}</div>
       <p class="bag-hint">${esc(note)}</p>
     </div>`;

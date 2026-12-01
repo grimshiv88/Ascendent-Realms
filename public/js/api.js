@@ -1720,10 +1720,10 @@ export async function cultAct(body) {
       case 'done': r = C.finishMission(s, w, Number(body.id)); break;
       case 'ack': r = C.ackStrip(s, w.name); break;
       case 'mage': {
-        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Dark Side may become Mages.');
+        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Shadow Side may become Elementalists.');
         const { becomeMage } = await import('./data/game-data.mjs');
         r = updatePreviewAccount((acc) => {
-          if (!becomeMage(acc.character)) throw new Error('You are a Mage already.');
+          if (!becomeMage(acc.character)) throw new Error('You are an Elementalist already.');
           return { ok: true, mage: { cls: acc.character.cls, stats: acc.character.stats } };
         });
         break;

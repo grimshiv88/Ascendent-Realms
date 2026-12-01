@@ -19,7 +19,7 @@ const count = (one, many) => (n) => `${n.toLocaleString('en')} ${n === 1 ? one :
 export const LIFE_SKILLS = {
   blade: { name: 'Weapon Fighting', group: 'fight', grows: 'Beat monsters with a sword, dagger, axe, mace, spear or your bare hands. Stronger monsters and bosses teach more.', done: count('monster beaten', 'monsters beaten') },
   archery: { name: 'Archery', group: 'fight', grows: 'Beat monsters with a bow in your hand.', done: count('monster shot down', 'monsters shot down') },
-  magic: { name: 'Spellcraft', group: 'fight', grows: 'Beat monsters with a staff in your hand.', done: count('monster beaten by magic', 'monsters beaten by magic') },
+  magic: { name: 'Element Craft', group: 'fight', grows: 'Beat monsters with a staff in your hand.', done: count('monster beaten by element arts', 'monsters beaten by element arts') },
   hunting: { name: 'Hunting', group: 'gather', grows: 'Bring down wild creatures. Bigger and stronger creatures teach more.', done: count('creature hunted', 'creatures hunted') },
   butchery: { name: 'Salvage', group: 'gather', grows: 'Strip a beaten creature or monster yourself, or keep a trophy with a Trophy Kit.', done: count('wreck stripped', 'wrecks stripped') },
   woodcutting: { name: 'Woodcutting', group: 'gather', grows: 'Fell trees. Every log counts.', done: count('tree felled', 'trees felled') },

@@ -425,7 +425,7 @@ function startGame(character) {
     if (!list.length) return;
     const nm = (id) => SKILLS[id]?.name || (SPELLS[id] ? spellName(SPELLS[id], character) : id);
     const one = ([a, b]) => (!b ? `${nm(a)} is gone` : ITEMS[b] ? `the ${ITEMS[b].name} came out of your gear into your bag` : `${nm(a)} became ${nm(b)}`);
-    showArea(`Only skills and spells of your own element stay with you: ${list.map(one).join(', ')}.`);
+    showArea(`Only skills and element arts of your own element stay with you: ${list.map(one).join(', ')}.`);
     drawSkillBar();
     game.saveNow().catch(() => {}); // (so the same swap isn't made again, differently, next time)
   }
@@ -454,7 +454,7 @@ function startGame(character) {
     },
     onEvent(type, data) {
       // (an upgrade or evolution has its own window for the same level)
-      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and SP come back.', 'Place your points in Status (C).'] });
+      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and GP come back.', 'Place your points in Status (C).'] });
       if (type === 'level') tryFirsts();
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       // a knight's secret quest (data/mentors.mjs): their letter, then their summons
@@ -472,12 +472,12 @@ function startGame(character) {
       if (type === 'element-swaps') tellSwaps(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
-      if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
+      if (type === 'neglect') showArea('You have not visited your parents for too long. It is now on your record.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
         const sp = SPELLS[data.id];
         game.attachSpell(data.id);
-        world?.say(`New spell: ${sp.name}`, 'exp');
+        world?.say(`New element art: ${sp.name}`, 'exp');
         newPower({ kind: 'spell', id: data.id });
       }
       if (type === 'upgrade') {
@@ -626,17 +626,17 @@ function startGame(character) {
     if (!v) return;
     ui.cult = v;
     // the Cult / Order window shows in the menu only for those who have had the call (or could found a cult)
-    const menu = v.cult ? 'Cult' : v.order ? 'The Order' : v.canFound ? 'Cult' : null;
+    const menu = v.cult ? 'Syndicate' : v.order ? 'The Order' : v.canFound ? 'Syndicate' : null;
     if (menu !== (character.secretMenu || null)) { character.secretMenu = menu; drawHud(); }
     // gave the cult away: its powers and its coins are gone
     if (v.stripped && !ui.stripping) {
       ui.stripping = true;
       game.loseCult(v.stripped.reduce((a, x) => a + (x.coins || 0), 0));
-      showArea('You gave the cult away. Its dark powers and every coin it gave you are gone.');
+      showArea('You gave the syndicate away. Its shadow powers and every coin it gave you are gone.');
       api.cultAct({ action: 'ack' }).then((r) => { ui.stripping = false; takeCult(r); }).catch(() => { ui.stripping = false; });
     }
     // the call comes out of nowhere: the message springs open at once
-    if (v.invited && !ui.cultOffered) { ui.cultOffered = true; world?.say('A voice speaks in the dark…', 'hurt'); openPanel('cult'); return; }
+    if (v.invited && !ui.cultOffered) { ui.cultOffered = true; world?.say('A voice speaks in the shadows…', 'hurt'); openPanel('cult'); return; }
     if (overlay.dataset.panel === 'cult' && !overlay.classList.contains('hidden')) drawPanel();
   }
   function loadCult() { api.cultsView().then(takeCult).catch(() => {}); }
@@ -728,7 +728,7 @@ function startGame(character) {
     if (SKILLS[id] && !game.knownSkills().includes(id)) { world.say(`${sk.name}: put on the gear that holds it`, 'hurt'); return; }
     if (cooling(id) > 0) { world.say(`${sk.name}: ready in ${(cooling(id) * sk.cd).toFixed(1)}s`, 'hurt'); return; }
     const r = world.useSkill(sk);
-    if (r === 'sp') world.say(`Not enough SP (${sk.name} needs ${sk.sp})`, 'hurt');
+    if (r === 'sp') world.say(`Not enough GP (${sk.name} needs ${sk.sp})`, 'hurt');
     else if (r === 'none') world.say('Nothing in reach', 'hurt');
     else if (r === 'ok') readyAt[id] = performance.now() + sk.cd * 1000;
   }
@@ -745,7 +745,7 @@ function startGame(character) {
     if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
     // horse and animal food in hand: fed to the horse or animal beside you, else eaten
     if (it.feed && world?.feedHere()) { /* fed */ }
-    else if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    else if (it.kind === 'food') world?.say(game.use(e.uid || e.id) === 'full' ? `Your ${it.tank.el} cell is already full` : `${it.name}: used`, 'note');
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
@@ -1285,7 +1285,7 @@ function startGame(character) {
       if (Number.isFinite(r?.downUntil)) until = r.downUntil;
     } catch { /* offline: the wait is kept here until the next save */ }
     const waits = until > realmNow();
-    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
+    const note = (out.renewed ? `The Beacon renews you at the age of ${RENEW_AGE}. ` : '')
       + (waits ? `<b class="death-lives">You must rest ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Hall of Rest before you play again.</b>`
         : deathWaitOff(character) || out.waitMs ? 'The death wait is switched off. <b>You rise at once.</b>'
         : character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`);
@@ -1714,12 +1714,14 @@ function startGame(character) {
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
   window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
+  // use a food, drink or bottle from the Bag (a bottle of an element is refused when that cell is full)
+  const useFood = (key) => { const it = ITEMS[game.entry(key)?.id]; if (game.use(key) === 'full') world?.say(`Your ${it.tank.el} cell is already full`, 'note'); };
   // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
   wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
     hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
-    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
+    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') useFood(key); drawPanel(); },
     takeOff: (key) => { game.equip(key); drawPanel(); },
     drop: (key) => dropFromBag(key, 1),
   });
@@ -1991,7 +1993,7 @@ function startGame(character) {
     if ((v = t('data-marry')) != null) {
       const s2 = suitorsFor(character, realmTime().day)[Number(v)];
       const r = s2 ? game.marryNpc(s2) : 'gone';
-      ui.familyMsg = { married: `You and ${s2?.name} are married at the shrine!`, coins: 'You cannot afford the wedding.', young: `You must be ${MARRY_AGE} to marry.`, 'married-already': 'You are already married.' }[r] || '';
+      ui.familyMsg = { married: `You and ${s2?.name} are married at the Beacon!`, coins: 'You cannot afford the wedding.', young: `You must be ${MARRY_AGE} to marry.`, 'married-already': 'You are already married.' }[r] || '';
       drawPanel(); drawHud(); return;
     }
     if ((v = t('data-answer')) != null) {
@@ -2057,7 +2059,7 @@ function startGame(character) {
       return;
     }
     if (t('data-awaken-trial') != null) { const why = awakening.start(); if (why) { ui.skillMsg = why; drawPanel(); } else { ui.skillMsg = ''; closePanel(); } return; }
-    if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
+    if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach an element art first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
     if ((v = t('data-barmove')) != null) { game.moveBarSkill(v, Number(e.target.closest('[data-dir]').dataset.dir)); drawPanel(); return; }
@@ -2184,10 +2186,10 @@ function startGame(character) {
       api.cultAct(body).then((r) => {
         if (r.reward) {
           // the Dark Side's magic: a spell in each of your elements, at once
-          for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New spell: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
+          for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New element art: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
         }
-        if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are a Mage now', 'exp'); }
-        ui.cultMsg = { mage: 'You are a Mage now. The Mage ranks are yours to climb.', answer: { dark: 'You have joined the Dark Side. Dark magic fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your cult is founded. You are its Cult Leader.',
+        if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are an Elementalist now', 'exp'); }
+        ui.cultMsg = { mage: 'You are an Elementalist now. The Elementalist ranks are yours to climb.', answer: { dark: 'You have joined the Shadow Side. Shadow element power fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your syndicate is founded. You are its Syndicate Boss.',
           ask: 'A new mission.', give: 'The mission has gone down to them.' }[v] || '';
         takeCult(r);
         if (v === 'answer' && body.choice === 'none') closePanel(); else drawPanel();
@@ -2273,7 +2275,7 @@ function startGame(character) {
     // a plan fills the placed points as a preview: nothing is spent until Confirm
     if ((v = t('data-spread')) != null) { ui.pending = spreadPoints(character, character.unspentPoints, v); drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
-    if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
+    if ((v = t('data-use')) != null) { useFood(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
     if ((v = t('data-drop-all')) != null) { if (v.startsWith('gear:')) dropStack(v.slice(5)); else dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
@@ -2475,7 +2477,7 @@ function startGame(character) {
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
       if (type === 'depths' && data.cave.tower) { showArea(`${data.cave.name}: a maze. Find the green Rising Gate to go up${data.cave.tower % 5 === 0 ? ' (dark and sealed until the Floor Boss is beaten)' : ''}. Watch for trap plates, chasms and chests that bite. The red light where you arrived takes you back down to the Lobby.`); return; }
-      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Shadow: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
       if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
@@ -2916,8 +2918,8 @@ function startGame(character) {
     useSkill: (id) => trySkill(id),
     castSpell(id) {
       const r = world?.castSpellNamed(id);
-      const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That spell';
-      const why = { staff: `${n}: hold a staff to cast spells`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough SP for ${n}` }[r];
+      const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That element art';
+      const why = { staff: `${n}: hold a staff to use element arts`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough GP for ${n}` }[r];
       if (why) world.say(why, 'hurt');
     },
     onOpen: () => world?.releaseMouse(),
@@ -3001,7 +3003,7 @@ function startGame(character) {
     if (!ceremonyDue(character) || overlay.dataset.panel === 'ceremony' && !overlay.classList.contains('hidden')) return;
     if (world?.atShrine()) { if (!ui.ceremonyShown) { ui.ceremonyShown = true; ui.grown = null; openPanel('ceremony'); } return; }
     ui.ceremonyShown = false;
-    if (Date.now() - ceremonyNag > 90000) { ceremonyNag = Date.now(); showArea('You are 7! Go to the shrine in the middle of your city for your Ceremony of Revealing.'); }
+    if (Date.now() - ceremonyNag > 90000) { ceremonyNag = Date.now(); showArea('You are 7! Go to the Beacon in the middle of your city for your Ceremony of Revealing.'); }
   }, 2000);
   // the bridges over the city moats: raised in times of war or attack (set by the realm's keepers)
   const loadCityGates = () => api.cityGates().then((r) => { world?.setCityGates(r.raised); world?.setCeremonies(r.ceremonies || []); }).catch(() => {});
@@ -3071,7 +3073,7 @@ function startGame(character) {
   runJourney();
   openPanel('welcome');
   // back before a death's wait is over: lying at the shrine, with the countdown again
-  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the shrine after your death.', character.downUntil, realmNow);
+  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the Beacon after your death.', character.downUntil, realmNow);
   // the loading clouds stay up until the world has caught up (see world.settle)
   return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }

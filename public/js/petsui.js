@@ -32,9 +32,9 @@ function hostHtml(h, freeing) {
       ${freeing === `s${q.id}` ? `<button type="button" class="gold-button small" data-host-free-yes="${q.id}">Yes, set it free for good</button> <button type="button" class="link-button" data-pet-free="">Keep it</button>` : `<button type="button" class="link-button" data-pet-free="s${q.id}">Set free</button>`}</span>
     </li>`).join('');
   return `<section class="pet-card host-card">
-      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} souls</small></h3>
+      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} gems</small></h3>
         <p>${h.field} can stand beside you at once; the rest wait in your Gem Lantern. More of both as you level.</p></div></header>
-      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its gem (it costs SP, and stronger gems slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
+      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its gem (it costs GP, and stronger gems slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
       <h4>Orders</h4>
       <div class="pet-orders">${Object.keys(HOST_ORDERS).map(order).join('')}</div>
       <div class="pet-actions"><button type="button" class="gold-button small" data-host-out="all">Call them all out</button> <button type="button" class="gold-button small" data-host-in="all">All into the lantern</button></div>
