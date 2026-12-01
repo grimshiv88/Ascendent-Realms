@@ -375,6 +375,18 @@ function* farGeometrySteps(centreX, centreZ) {
 
 // ---------- collisions with trees and rocks ----------
 
+// Does a solid thing stop a body whose feet are at `y`? Only between its foot and its drawn top:
+// something built on an upper storey (`y` given) stops you only on that storey, a thing standing
+// on the ground stops you only below its top (`groundOf` gives the ground under it), and a low thing
+// you can climb onto (a log, a step) doesn't stop you once you are up to it.
+export function solidAt(t, y, groundOf = null) {
+  const top = t.y !== undefined ? t.y + (t.height || 8) : groundOf ? groundOf(t.x, t.z) + (t.height || 8) : Infinity;
+  if (y >= top - 0.4) return false;
+  if (t.y !== undefined && y + 1.7 < t.y - (t.sink || 0)) return false;
+  if (t.step && t.y + t.height <= y + 0.8) return false;
+  return true;
+}
+
 export function makeColliderGrid() {
   const cell = 8;
   const grid = new Map();
@@ -411,7 +423,9 @@ export function makeColliderGrid() {
       }
       return out;
     },
-    // `groundOf(x, z)` (while flying): things that stand on the ground only stop you below their top
+    // `groundOf(x, z)`: the ground as drawn, under things that stand on it without a height of their
+    // own (`y`). With it, everything stops you only up to its drawn top (a low wall, a planter, a
+    // fence: you go over it once you are above it); without it (bodies with no height) they always do
     push(pos, radius, groundOf = null) {
       const cx = Math.floor(pos.x / cell), cz = Math.floor(pos.z / cell);
       for (let dx = -1; dx <= 1; dx++) {
@@ -420,20 +434,15 @@ export function makeColliderGrid() {
           if (!arr) continue;
           for (let i = 0; i < arr.length; i++) {
             const t = arr[i];
-            if (t.camOnly) continue; // (an awning or roof you walk under: it only stops the camera)
+            if (t.camOnly || !(t.r > 0)) continue; // (an awning or roof you walk under: it only stops the camera)
             const ox = pos.x - t.x, oz = pos.z - t.z;
             const min = t.r + radius;
             if (ox * ox + oz * oz >= min * min) continue; // (not touching: the usual case)
             const d = Math.sqrt(ox * ox + oz * oz);
-            // something built on an upper storey only stops you on that storey (you walk under or over it)
-            if (t.y !== undefined && pos.y !== undefined && (pos.y >= t.y + (t.height || 8) - 0.4 || pos.y + 1.7 < t.y - (t.sink || 0))) continue;
-            if (groundOf && t.y === undefined && pos.y >= groundOf(t.x, t.z) + (t.height || 8) - 0.4) continue;
-            // low things you can climb onto (a log, a step) don't stop you: you walk up onto them
-            if (t.step && pos.y !== undefined && t.y + t.height <= pos.y + 0.8) continue;
-            if (t.r > 0 && d < min && d > 1e-4) {
-              pos.x = t.x + (ox / d) * min;
-              pos.z = t.z + (oz / d) * min;
-            }
+            if (d <= 1e-4) continue;
+            if (pos.y !== undefined && !solidAt(t, pos.y, groundOf)) continue;
+            pos.x = t.x + (ox / d) * min;
+            pos.z = t.z + (oz / d) * min;
           }
         }
       }

@@ -107,6 +107,31 @@ export function buildDepths(cave) {
       near[v] = s.d < 5 ? 1 : 0;
     }
   }
+  // The ground exactly as the sheet draws it (each square split along the same diagonal as below):
+  // what you stand on and bump into. Shaped by `shape` alone, the rock between two of the sheet's
+  // points (up to a step apart) was solid where the floor was drawn open, an unseen wall, and open
+  // where the drawn slope rose, so you sank into the rock.
+  function drawnAt(x, z) {
+    const fx = (x - minX) / step, fz = (z - minZ) / step, i = Math.floor(fx), j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return sampleAt(x, z, tmp).h;
+    const u = fx - i, w = fz - j, H = (a, b) => floorPos[((j + b) * nx + i + a) * 3 + 1];
+    return u + w <= 1 ? H(0, 0) + (H(1, 0) - H(0, 0)) * u + (H(0, 1) - H(0, 0)) * w
+      : H(1, 1) + (H(0, 1) - H(1, 1)) * (1 - u) + (H(1, 0) - H(1, 1)) * (1 - w);
+  }
+  // Open floor where a body of radius r can stand at (x, z): the drawn ground there and round its
+  // edge no higher than a step above the floor of the chamber or tunnel (the rock's foot rises from
+  // there), so the walls are solid exactly where they are drawn
+  function openAt(x, z, r = 0) {
+    const lim = shape(x, z).floor + 0.8;
+    if (drawnAt(x, z) > lim) return false;
+    if (r > 0) for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (drawnAt(x + dx, z + dz) > lim) return false;
+    return true;
+  }
+  function drawnSample(x, z, out = {}) {
+    sampleAt(x, z, out);
+    out.h = drawnAt(x, z);
+    return out;
+  }
   const idx = [];
   for (let j = 0; j < nz - 1; j++) {
     for (let i = 0; i < nx - 1; i++) {
@@ -430,9 +455,9 @@ export function buildDepths(cave) {
 
   return {
     cave, layout: L, theme: T, world: W, group: g, solid, veins, nests, chest, gate, exit, start,
-    shape, sample: sampleAt,
+    shape, sample: drawnSample, openAt,
     bossChamber: last,
-    floorAt: (x, z) => sampleAt(x, z, tmp).h,
+    floorAt: drawnAt,
     roofAt: (x, z) => roofAt(shape(x, z)),
     // take a mined-out vein or broken nest away
     removeSolid(e) { g.remove(e.mesh); const i = solid.indexOf(e); if (i >= 0) solid.splice(i, 1); },

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GlowLight, lightPool } from './lightpool.js';
 import { sharedNotices } from '../notices.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
-import { createLand } from './land.js';
+import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
@@ -573,7 +573,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function blockedAt(x, z, r, y) {
     for (const e of colliders.near(x, z, r)) {
       if (e.r <= 0 || e.step || e.camOnly || e.kind === 'chest') continue;
-      if (e.y !== undefined && (y === undefined || y >= e.y + (e.height || 8) - 0.4 || y + 1.2 < e.y - (e.sink || 0))) continue;
+      if (e.y !== undefined && y === undefined) continue;
+      if (y !== undefined && !solidAt(e, y, inside || depth ? null : surfaceAt)) continue;
       const dx = e.x - x, dz = e.z - z, min = e.r + r;
       if (dx * dx + dz * dz < min * min) return e;
     }
@@ -1725,7 +1726,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     colliders.push(pos, bodyR, tops);
     if (depth) {
       // the cave walls: slide along them instead of walking in
-      const open = (x, z) => depth.built.shape(x, z).d < -bodyR * 0.6;
+      const open = (x, z) => depth.built.openAt(x, z, bodyR * 0.6);
       if (!open(pos.x, pos.z)) {
         if (open(pos.x, pz)) pos.z = pz;
         else if (open(px, pos.z)) pos.x = px;
@@ -2335,8 +2336,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dead) return;
     // never stuck in the rock: whatever put you there (a dash, a blow, a roll, a lag spike), if you
     // stand inside a wall or under the floor for a moment you are put back where you last stood clear
-    const inRock = b.shape(pos.x, pos.z).d > 0.3, under = !b.inPit(pos.x, pos.z) && pos.y < b.floorAt(pos.x, pos.z) - 1.5;
-    if (!inRock && !under) { stuckT = 0; if (b.shape(pos.x, pos.z).d < -bodyR) openAt = { x: pos.x, z: pos.z }; }
+    const inRock = !b.openAt(pos.x, pos.z), under = !b.inPit(pos.x, pos.z) && pos.y < b.floorAt(pos.x, pos.z) - 1.5;
+    if (!inRock && !under) { stuckT = 0; if (b.openAt(pos.x, pos.z, bodyR)) openAt = { x: pos.x, z: pos.z }; }
     else if ((stuckT += dt) > 0.25) {
       const to = openAt || b.start;
       pos.set(to.x, b.floorAt(to.x, to.z), to.z);
@@ -3708,7 +3709,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const px = pos.x, pz = pos.z;
         pos.x += Math.sin(heading) * 0.4; pos.z += Math.cos(heading) * 0.4;
         // (a dash stops at a cave's or a Gate's wall, or a room's, instead of running on into it)
-        if (depth && depth.built.shape(pos.x, pos.z).d > -bodyR * 0.6) { pos.x = px; pos.z = pz; break; }
+        if (depth && !depth.built.openAt(pos.x, pos.z, bodyR * 0.6)) { pos.x = px; pos.z = pz; break; }
         if (inside) inside.built.clampPos(pos);
         colliders.push(pos, bodyR);
         look.path.push(new THREE.Vector3(pos.x, heightAt(pos.x, pos.z) + bodyH * 0.5, pos.z));
@@ -4821,7 +4822,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // Moved in short steps, each checked against everything solid: fast (sprinting, a slow frame,
       // a dragon at full speed) you never jump past a wall or a tree in one step and out the far side
       const aloft = riding?.flying; // (flying a dragon or wyvern: over the trees, rocks and roofs, not through them)
-      const tops = aloft ? (x, z) => sample(x, z, tmpS).h : null;
+      // (on foot too: a low wall, a planter or a fence stops you only up to its drawn top, so from a
+      // terrace, a stair or a jump you go over it; there is no unseen wall standing above it)
+      const tops = inside ? null : depth ? heightAt : surfaceAt;
       const go = speedNow * dt, steps = Math.min(MAX_STEPS, Math.ceil(go / STEP)), d = go / steps;
       if (onBoat) { const at = sailing.walk(move.x * go, move.z * go); pos.set(at.x, at.y, at.z); } // (on her deck: its own floor, rails and stairs)
       else {

@@ -1203,7 +1203,7 @@ function junkPile(fixed, j, solid, cx, cz) {
   }
   if (R() < 0.5) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.06, 5, 12), woods[0]); w.position.set(-0.8 * k, 0.5, 0.6 * k); w.rotation.set(0.3, R() * 3, 0.2); g.add(w); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  solid.push({ x: cx + j.x, z: cz + j.z, r: 1.1 * k, kind: 'wall', height: 1.2 * k, y: undefined });
+  solid.push({ x: cx + j.x, z: cz + j.z, r: 1.1 * k, kind: 'wall', height: k });
 }
 
 // The Colosseum's notice board outside its city gate: the fights on now, challenges, the championship

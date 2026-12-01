@@ -235,14 +235,17 @@ export function buildPieces(pieces, flatOf, { look = null, now = Date.now(), sto
 
 // Solid spots for walking into: walls and pillars on every storey (each only stops you on its own
 // storey), as small circles along each edge, and the things that stand on floors
+// How high each edge piece is drawn (see the switch in buildPiece): a fence or battlements stop you
+// only up to their top, not a whole storey
+const EDGE_TOP = { fence: 1.2, iron_fence: 1.9, battlement: 1.7, palisade: 2.85 };
 export function pieceColliders(pieces, flatOf) {
   const out = [];
   for (const p of pieces) {
     const y = storeyY(flatOf(p), p.l || 0);
     if (PIECES[p.t].on === 'edge') {
       const spots = p.t === 'door' ? [0.6, CELL - 0.6] : p.t === 'gate' ? [0.25, CELL - 0.25] : [0.6, CELL / 2, CELL - 0.6];
-      for (const s of spots) out.push({ x: p.e === 'n' ? p.x * CELL + s : p.x * CELL, z: p.e === 'n' ? p.z * CELL : p.z * CELL + s, r: 0.75, kind: 'wall', built: true, height: STOREY, y });
-    } else if (p.t === 'lantern' || p.t === 'electric_lamp') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.2, kind: 'wall', built: true, height: STOREY, y });
+      for (const s of spots) out.push({ x: p.e === 'n' ? p.x * CELL + s : p.x * CELL, z: p.e === 'n' ? p.z * CELL : p.z * CELL + s, r: 0.75, kind: 'wall', built: true, height: EDGE_TOP[p.t] ?? STOREY, y });
+    } else if (p.t === 'lantern' || p.t === 'electric_lamp') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.2, kind: 'wall', built: true, height: p.t === 'lantern' ? 2.5 : 3.6, y });
     else if (p.t === 'pillar') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.4, kind: 'wall', built: true, height: STOREY, y });
     else if (p.t === 'wall_tower') out.push({ x: p.x * CELL, z: p.z * CELL, r: 1.2, kind: 'wall', built: true, height: STOREY, y });
     else if (PIECES[p.t].chest) out.push({ x: (p.x + 0.5) * CELL, z: (p.z + 0.5) * CELL, r: p.t === 'strongbox' ? 0.75 : 0.55, kind: 'wall', built: true, height: 0.9, y });
