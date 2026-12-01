@@ -22,7 +22,7 @@ test.before(async () => {
   await db.run("DELETE FROM rate_hits WHERE key LIKE '%203.0.113.%'");
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await auth.signUp({ email: `${NAME}@example.com`, username: NAME, password: PASS, birthdate: '1994-02-03', terms: TERMS_VERSION });
+  const r = await auth.signUp({ email: `${NAME}@example.com`, username: NAME, password: PASS, birthdate: '1994-02-03', terms: TERMS_VERSION, gender: 'male' });
   assert.ok(r.token, r.error);
   token = r.token;
   id = (await db.get('SELECT id FROM accounts WHERE username = ?', NAME)).id;

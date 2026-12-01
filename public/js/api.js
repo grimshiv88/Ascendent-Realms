@@ -14,7 +14,10 @@ import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
-import { FIRST_SERVER } from './data/servers.mjs';
+import { FIRST_SERVER, isGender, whoFor, genderBlock } from './data/servers.mjs';
+// The preview has no real servers: a men's one and a women's one, both in this browser
+const PREVIEW_SERVERS = [FIRST_SERVER, { ...FIRST_SERVER, code: 'GULF-W1', name: 'Gulf Sisters 1', who: 'women', sort: 1 }];
+const previewServerFor = (gender) => PREVIEW_SERVERS.find((s) => s.who === whoFor(gender)) || FIRST_SERVER;
 import { riftById, breakRaids, canBuy as canBuyRift } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
@@ -214,7 +217,8 @@ const previewAccount = (a) => ({
   mustVerify: !realEmail(a) || (!a.verified && !a.welcomed), twofa: a.twofa || null, mail: true, preview: true,
   birthdate: a.birthdate || null, age: ageOf(a.birthdate), needsBirthdate: !a.birthdate, keys: a.keys || null, tutorialDone: !!a.tutorialDone,
   ...ageRules(a.birthdate), termsVersion: a.terms || 0, needsTerms: (a.terms || 0) < TERMS_VERSION,
-  server: { code: FIRST_SERVER.code, name: FIRST_SERVER.name, continent: FIRST_SERVER.continent, region: FIRST_SERVER.region },
+  server: ((s) => ({ code: s.code, name: s.name, continent: s.continent, region: s.region, who: s.who }))(previewServerFor(a.gender)),
+  gender: a.gender || null, needsGender: !a.gender, wrongServer: false, notice: null,
 });
 
 // Authenticator-app codes (TOTP, the same as server/totp.js), for the preview
@@ -257,7 +261,10 @@ const preview = {
     email = email.toLowerCase();
     return this.accounts().some((a) => a !== me && a.email !== me?.email && (a.email.toLowerCase() === email || (a.mail || '').toLowerCase() === email));
   },
-  async signUp({ email, password, username, remember, country, birthdate, terms }) {
+  async signUp({ email, password, username, remember, country, birthdate, terms, gender, server }) {
+    if (!isGender(gender)) throw new Error('Please choose Male or Female. Men and women play on separate servers.');
+    const s = PREVIEW_SERVERS.find((x) => x.code === server) || previewServerFor(gender);
+    if (genderBlock(s, gender)) throw new Error(genderBlock(s, gender));
     email = (email || '').trim(); username = username.trim();
     if (!email) throw new Error('Please enter your email. It is needed to confirm your account and to get it back if you forget your password.');
     if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
@@ -272,7 +279,7 @@ const preview = {
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
     const digest = await sha256(password);
-    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now() };
+    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now(), gender };
     list.push(acc);
     this.save(list, acc);
     token.set(`preview:${email}`, remember);
@@ -344,10 +351,11 @@ export function deviceAccounts() {
   }));
 }
 
-// The official servers a new player chooses from: { servers, mine } (the preview has just the one)
-export async function servers() {
-  if (await isPreviewMode()) return { servers: [{ ...FIRST_SERVER, online: 1, accounts: preview.accounts().length }], mine: FIRST_SERVER.code };
-  return request('api/servers');
+// The official servers a new player chooses from: { servers, mine } (the preview has a men's and a
+// women's one). `code`: a private Realm's code typed by the player (Realms are left out otherwise).
+export async function servers(code = '') {
+  if (await isPreviewMode()) return { servers: PREVIEW_SERVERS.map((s) => ({ ...s, online: 1, accounts: preview.accounts().filter((a) => previewServerFor(a.gender).code === s.code).length })), mine: FIRST_SERVER.code };
+  return request(code ? `api/servers?code=${encodeURIComponent(code)}` : 'api/servers');
 }
 
 // `remember` (the "Keep me signed in" box) decides whether this browser keeps the sign-in
@@ -454,6 +462,31 @@ export async function setBirthdate(birthdate) {
     });
   }
   return request('api/birthdate', { method: 'POST', body: { birthdate } });
+}
+
+// Men and women play on separate servers: an account from before gives its gender once. The answer has
+// `account`, or `moved` ({ code, name, url }: the account went to a server for its gender), or
+// `waiting` (no server for it is open yet).
+export async function setGender(gender) {
+  if (await isPreviewMode()) {
+    if (!isGender(gender)) throw new Error('Please choose Male or Female.');
+    return updatePreviewAccount((acc) => {
+      if (acc.gender) throw new Error('Your gender is already saved. It can\'t be changed.');
+      acc.gender = gender;
+      return { ok: true, account: previewAccount(acc) };
+    });
+  }
+  return request('api/gender', { method: 'POST', body: { gender } });
+}
+// An account on a server that isn't for its gender asks again to be moved
+export async function moveToMyServer() {
+  if (await isPreviewMode()) return updatePreviewAccount((acc) => ({ ok: true, account: previewAccount(acc) }));
+  return request('api/gender/move', { method: 'POST', body: {} });
+}
+// The one-time message (the warning after being moved) was read
+export async function noticeSeen() {
+  if (await isPreviewMode()) return { ok: true };
+  return request('api/notice/seen', { method: 'POST', body: {} });
 }
 
 // the game's terms and privacy policy were read and accepted (data/terms.mjs)
