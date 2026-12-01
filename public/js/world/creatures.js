@@ -13,7 +13,8 @@ import { CORPSE_SECS, animalWounds, tickAnimalOil } from './deaths.js';
 import { TAMEABLE, TAME_FEEDS, BEAST_TAME } from '../data/mounts.mjs';
 import { natureOf, rollSeed, tint, tintAll, REVIVE_SECS, REVIVE_HP, OFFER_CALM } from '../data/pets.mjs';
 import { BEASTS, lairsNear, beastNumbers, beastReturns } from '../data/beasts.mjs';
-import { wildBreathReach, breathFalloff } from '../data/dragons.mjs';
+import { wildBreathReach, breathFalloff, warriorFormOf, SHIFT_AFTER, SHIFT_HP } from '../data/dragons.mjs';
+import { buildWarrior, makePillar, makeShockRing } from './warriorform.js';
 import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
@@ -419,7 +420,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const b = m.kind.beast;
     const reach = wildBreathReach(b);
     m.breath = makeBreath(b.breath, reach, b.shape === 'spirit' ? 1.2 : reach * 0.16);
-    m.breathT = secs; m.breathHit = 0.4;
+    m.breathT = secs; m.breathHit = 0.4; m.breathReach = 0;
     scene.add(m.breath);
   }
   function endBreath(m) {
@@ -431,8 +432,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (!m.breath) return;
     m.breathT -= dt;
     if (m.breathT <= 0 || m.dead) { endBreath(m); return; }
-    m.body.updateMatrixWorld(true);
-    m.body.userData.beast.mouth.getWorldPosition(mouthAt);
+    if (m.war) { const W = m.war.body; W.updateMatrixWorld(true); W.userData.rig.head.getWorldPosition(mouthAt); }
+    else { m.body.updateMatrixWorld(true); m.body.userData.beast.mouth.getWorldPosition(mouthAt); }
     m.breath.position.copy(mouthAt);
     m.breath.lookAt(p.x, (p.y ?? m.y) + 1, p.z);
     m.breath.userData.tick(t);
@@ -440,7 +441,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.breathHit > 0) {
       m.breathHit -= dt;
       // (hardest up close, weaker the further it reaches: data/dragons.mjs)
-      const reach = wildBreathReach(m.kind.beast);
+      const reach = m.breathReach || wildBreathReach(m.kind.beast);
       const d = Math.hypot(p.x - mouthAt.x, (p.y ?? mouthAt.y) + 1 - mouthAt.y, p.z - mouthAt.z), f = breathFalloff(d, reach);
       if (m.breathHit <= 0 && !p.dead && f > 0) onHitPlayer(m, m.kind.beast.breath, f);
     }
@@ -481,6 +482,14 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     else if (m.mode === 'circle' && !(m.calmT > 0) && (m.angry || grudge || dist < b.notice || fromLair < b.circle * 0.8)) { m.mode = 'dive'; m.modeT = 0; m.angry = true; onBeast?.(m, grudge ? 'grudge' : 'notice'); } // (close to it, or into the lair it circles)
     m.modeT += dt;
     m.attackCd -= dt; m.breathCd -= dt;
+    // the warrior form (data/dragons.mjs): after a while in a hard fight it comes down in a pillar of its
+    // element and fights on two legs, fast and close, where swords can reach it
+    if (m.angry && sees && m.mode !== 'circle') m.fightT = (m.fightT || 0) + dt;
+    if (m.war || m.mode === 'shift') { if (stepWarrior(m, dt, t, p, dx, dz, dist)) return; }
+    else if (m.fightT > SHIFT_AFTER && m.hp < m.maxHp * SHIFT_HP && warriorFormOf(m.kind.beastId) && !p.flying && !m.nova && !m.friend && (m.mode === 'dive' || m.mode === 'ground' || m.mode === 'land' || m.mode === 'climb')) {
+      endBreath(m); m.mode = 'shift'; m.modeT = 0; onBeast?.(m, 'shifting');
+      if (stepWarrior(m, dt, t, p, dx, dz, dist)) return;
+    }
     let tx = p.x, tz = p.z, wantAir = b.cruise, speed = fly, rate = 1.4;
     if (calmKing && sees && fromLair < b.notice && !m.hover) {
       // he comes down from the sky to look at you, and hangs in the air a little way off
@@ -570,6 +579,150 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     m.tag.sprite.position.set(m.x, m.y + m.height + 1, m.z);
   }
 
+  // ---------- the warrior form ----------
+  // shift: down to the ground, a pillar of its element round it, and out steps the warrior. warrior: it
+  // runs at you and round you, and fights with its form's moves (each has a wind-up you can see and
+  // roll out of). It takes its dragon shape again if you fly off or get away, is worn out (tameable)
+  // in its dragon shape, and dies in it.
+  const warPos = new THREE.Vector3();
+  function stepWarrior(m, dt, t, p, dx, dz, dist) {
+    // (you flew off, got away or fell: it takes to the sky again, and changes again sooner if you come back down)
+    if (m.mode === 'circle' || p.flying || p.dead) {
+      if (m.war) endWarrior(m, 'revert');
+      endPillar(m);
+      m.fightT = SHIFT_AFTER * 0.5;
+      if (m.mode !== 'circle') { m.mode = 'climb'; m.modeT = 0; }
+      return false;
+    }
+    if (m.mode === 'shift') {
+      const F = warriorFormOf(m.kind.beastId);
+      if (!m.pillar) {
+        // down out of the sky first
+        m.air = Math.max(0, m.air - dt * 22);
+        m.y = groundH(m.x, m.z) + m.air;
+        turnTo(m, Math.atan2(dx, dz), 2, dt);
+        m.body.position.set(m.x, m.y, m.z); m.body.rotation.y = m.heading;
+        animateBeast(m.body, t, { air: m.air, speed: 0, open: true });
+        m.tag.sprite.position.set(m.x, m.y + m.height + 1, m.z);
+        if (m.air > 0.3) return true;
+        m.pillar = makePillar(F.colors.glow, F.height * 3, Math.max(2.2, m.radius * 0.9));
+        m.pillar.position.set(m.x, m.y, m.z); scene.add(m.pillar);
+        m.modeT = 0;
+      }
+      const k = m.modeT / 1.6;
+      m.pillar.userData.tick(Math.min(1, k), t);
+      if (!m.war && k > 0.45) {
+        const body = buildWarrior(F);
+        scene.add(body);
+        m.body.visible = false;
+        m.war = { F, body, cd: {}, act: null, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0, back: 0, beastR: m.radius, beastH: m.height };
+        m.radius = 0.32 * F.height * F.bulk; m.height = F.height;
+        onBeast?.(m, 'shifted', F);
+      }
+      if (k >= 1) { endPillar(m); m.mode = 'warrior'; m.modeT = 0; }
+      if (m.war) poseWarrior(m, t, 0);
+      return true;
+    }
+    if (!m.war) { m.mode = 'climb'; return false; }
+    const W = m.war, F = W.F;
+    for (const id in W.cd) W.cd[id] -= dt;
+    turnTo(m, Math.atan2(dx, dz), W.act ? 3 : 7, dt);
+    let vx = 0, vz = 0;
+    const toX = dist > 0.01 ? dx / dist : 0, toZ = dist > 0.01 ? dz / dist : 1;
+    const reachOf = (mv) => mv.range + m.radius + p.radius;
+    if (W.act) {
+      const A = W.act, mv = A.mv;
+      const T = mv.windup / BLOW_LANDS;
+      const was = A.k; A.k += dt / T;
+      const lands = was < BLOW_LANDS && A.k >= BLOW_LANDS;
+      if (mv.id === 'combo') {
+        if (dist > reachOf(mv) * 0.6) { vx = toX * F.run * 0.3; vz = toZ * F.run * 0.3; }
+        if (lands && dist <= reachOf(mv) + 0.4) onHitPlayer(m, null, mv.mult);
+        if (A.k >= 0.8 && A.n < mv.hits) { A.n++; A.k = 0; A.blow = { n: A.n, style: 'claw' }; } // (the next blow follows straight on)
+      } else if (mv.id === 'lunge') {
+        // a crouch, then the leap: it covers the ground in an instant
+        if (A.k > BLOW_LANDS - 0.2 && A.k < BLOW_LANDS) { const left = Math.max(0, dist - (m.radius + p.radius + 0.6)); const v = left / Math.max(dt, (BLOW_LANDS - A.k) * T); vx = toX * Math.min(v, 60); vz = toZ * Math.min(v, 60); }
+        if (lands) { if (dist <= m.radius + p.radius + 2) onHitPlayer(m, null, mv.mult); if (mv.back) W.back = 0.35; }
+      } else if (mv.id === 'ring') {
+        A.ring?.position.set(m.x, groundH(m.x, m.z) + 0.15, m.z);
+        A.ring?.userData.tick(Math.min(1, A.k / BLOW_LANDS), A.k > BLOW_LANDS ? (A.k - BLOW_LANDS) / 0.4 : 0);
+        if (lands) { onBeast?.(m, 'quake', mv); if (dist <= mv.radius + p.radius) onHitPlayer(m, null, mv.mult, { slow: mv.slow, stun: mv.stun, kind: mv.kind }); }
+      } else if (mv.id === 'breath') {
+        if (lands) { breathe(m, p, 1.1); m.breathReach = mv.reach; }
+      } else if (mv.id === 'blink') {
+        // it flickers, then is gone and behind you, striking as it lands
+        W.body.visible = A.k < BLOW_LANDS - 0.25 || Math.sin(t * 60) > 0 || A.k >= BLOW_LANDS;
+        if (lands) {
+          const bx = p.x + toX * (p.radius + m.radius + 0.8), bz = p.z + toZ * (p.radius + m.radius + 0.8);
+          m.x = bx; m.z = bz; m.heading = Math.atan2(p.x - bx, p.z - bz);
+          onBeast?.(m, 'blink', mv);
+          onHitPlayer(m, null, mv.mult);
+        }
+      }
+      if (A.k >= 1 && !(mv.id === 'combo' && A.n < mv.hits)) {
+        if (A.ring) { scene.remove(A.ring); A.ring.userData.dispose(); }
+        W.body.visible = true;
+        W.act = null;
+      }
+    } else {
+      // choose its next move: the first that is ready and fits how far off you are
+      let pick = null;
+      for (const mv of F.moves) {
+        if ((W.cd[mv.id] || 0) > 0) continue;
+        const ok = mv.id === 'combo' ? dist <= reachOf(mv)
+          : mv.id === 'lunge' ? dist > 5 && dist <= mv.range + m.radius
+            : mv.id === 'ring' ? dist <= mv.radius * 0.8
+              : mv.id === 'breath' ? dist > 4 && dist <= mv.reach * 0.8
+                : mv.id === 'blink' ? dist > 7 && dist <= mv.range : false;
+        if (ok && (!pick || mv.id !== 'combo')) pick = mv; // (a special move before a plain combo)
+      }
+      if (pick && dist < 40) {
+        W.cd[pick.id] = pick.cd;
+        W.act = { mv: pick, k: 0, n: 1, blow: { n: 1, style: { combo: 'claw', lunge: 'claw', ring: 'smash', breath: 'bite', blink: 'claw' }[pick.id] } };
+        if (pick.id === 'ring') { W.act.ring = makeShockRing(F.crack, pick.radius); scene.add(W.act.ring); }
+        onBeast?.(m, 'move', pick);
+      } else if (W.back > 0) {
+        W.back -= dt; vx = -toX * F.run * 1.4; vz = -toZ * F.run * 1.4; // (the Rimeblade's step back out of reach)
+      } else if (dist > 3.5 + m.radius) {
+        vx = toX * F.run; vz = toZ * F.run;
+      } else {
+        // close in, waiting on its moves: it circles you, now one way, now the other
+        W.strafeT -= dt;
+        if (W.strafeT <= 0) { W.strafeT = 1.2 + Math.random() * 1.8; W.strafe = -W.strafe; }
+        vx = toZ * W.strafe * F.run * 0.45 - toX * 0.6; vz = -toX * W.strafe * F.run * 0.45 - toZ * 0.6;
+      }
+    }
+    if (W.back > 0 && W.act) W.back -= dt;
+    m.x += vx * dt; m.z += vz * dt;
+    m.air = 0; m.y = groundH(m.x, m.z);
+    m.hurt = Math.max(0, m.hurt - dt);
+    poseWarrior(m, t, Math.hypot(vx, vz) / (F.run * 0.5));
+    stepBreath(m, dt, t, p, dist);
+    return true;
+  }
+  function poseWarrior(m, t, speed) {
+    const W = m.war, body = W.body;
+    body.position.set(m.x, m.y, m.z); body.rotation.y = m.heading;
+    animateCharacter(body, t, Math.min(2.2, speed));
+    if (W.act) poseBlow({ kind: m.kind, body, weapon: null }, W.act.blow, Math.min(1, W.act.k));
+    if (body.userData.spin) body.userData.spin.rotation.y = t * 0.7;
+    m.tag.sprite.position.set(m.x, m.y + m.height + 0.6, m.z);
+  }
+  function endPillar(m) { if (m.pillar) { scene.remove(m.pillar); m.pillar.userData.dispose(); m.pillar = null; } }
+  // back into its dragon shape (`why`: 'revert' it flies again, 'fall' worn out or dying)
+  function endWarrior(m, why) {
+    const W = m.war;
+    if (!W) return;
+    if (W.act?.ring) { scene.remove(W.act.ring); W.act.ring.userData.dispose(); }
+    endBreath(m); endPillar(m);
+    scene.remove(W.body);
+    m.body.visible = true;
+    m.radius = W.beastR; m.height = W.beastH;
+    m.war = null;
+    m.body.position.set(m.x, m.y, m.z);
+    if (why !== 'gone') onBeast?.(m, why === 'fall' ? 'unshift' : 'revert', W.F);
+  }
+
   // The powers of the stars (the King of the Wild Dragons, once you have struck him):
   //   - Starfall: stars fall round you; a ring of light shows where each will strike
   //   - Supernova (below a third of his health): he gathers the light of the stars, then it bursts
@@ -586,7 +739,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       }
       onBeast?.(m, 'starfall');
     }
-    if (!m.nova && m.novaCd <= 0 && m.hp < m.maxHp * 0.35) {
+    if (!m.nova && !m.war && m.novaCd <= 0 && m.hp < m.maxHp * 0.35) {
       m.nova = { k: 0, g: makeNova(45) }; scene.add(m.nova.g);
       endBreath(m);
       onBeast?.(m, 'nova');
@@ -1004,6 +1157,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     }
     if (m.breath) endBreath(m);
     if (m.nova) endNova(m);
+    if (m.war) endWarrior(m, 'gone');
+    endPillar(m);
     if (m.carry) { onSpill?.(m, m.carry); m.carry = null; } // (one that wanders off leaves what it took behind)
     clearDeath(m);
     scene.remove(m.body, m.tag.sprite);
@@ -1482,6 +1637,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.kind.beast.king && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
       if (m.mode === 'circle' || m.mode === 'feed') { m.mode = 'dive'; m.modeT = 0; m.calmT = 0; m.trust = 0; m.eatT = 0; }
       // a dragon or wyvern beaten below 15% of its health lands, worn out, and can be tamed
+      if (m.war && (m.hp <= 0 || (BEAST_TAME[m.kind.beastId] && !m.downedOnce && m.hp < m.maxHp * 0.15))) endWarrior(m, 'fall'); // (it falls back into its dragon shape)
       if (m.hp > 0 && BEAST_TAME[m.kind.beastId] && !m.downedOnce && m.hp < m.maxHp * 0.15) { m.downedOnce = true; m.mode = 'downed'; m.modeT = 0; endBreath(m); onBeast?.(m, 'downed'); }
       if (m.hp > 0) return null;
       m.dead = 0.001;
