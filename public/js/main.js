@@ -1,6 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { aAn } from './data/words.mjs';
-import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT, spreadPoints } from './data/game-data.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
@@ -2247,6 +2247,8 @@ function startGame(character) {
     }
     if (t('data-confirm-points') != null) { game.spendPoints(ui.pending); ui.pending = {}; drawPanel(); return; }
     if (t('data-reset-points') != null) { ui.pending = {}; drawPanel(); return; }
+    // a plan fills the placed points as a preview: nothing is spent until Confirm
+    if ((v = t('data-spread')) != null) { ui.pending = spreadPoints(character, character.unspentPoints, v); drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
     if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }

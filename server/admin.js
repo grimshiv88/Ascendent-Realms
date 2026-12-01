@@ -452,7 +452,7 @@ async function editCharacter(id, fn) {
   return { ok: true, acc, said: r?.said || '' };
 }
 
-// body: { id, coins, addCoins, level, exp, stat: {key, value}, points, addItem: {id, n}, removeItem: {index, n}, heal, lives,
+// body: { id, coins, addCoins, level, exp, stat: {key, value}, points, spread (a SPREAD_PLANS id), addItem: {id, n}, removeItem: {index, n}, heal, lives,
 //   rename, race, cls, extraHp, cityAccess, addSkill(s), removeSkill, addSpell(s), removeSpell,
 //   anyElement (true, or the ids given outside their element on purpose), unique: {name, rank}, giveTitle(s), takeTitle }
 async function edit(body, me) {
@@ -469,6 +469,17 @@ async function edit(body, me) {
     }
     const more = morePowers(c, body, said);
     if (more?.error) return more;
+    // spread all their unspent Stat Points by a plan (after any level raise above, so the new ones count)
+    if (body.spread != null) {
+      if (!G.SPREAD_PLANS[body.spread]) return { error: 'No such way to spread points.' };
+      const n = c.unspentPoints || 0;
+      if (n > 0) {
+        const add = G.spreadPoints(c, n, body.spread);
+        for (const k of G.MAIN_STATS) c.stats[k] = (c.stats[k] || 0) + add[k];
+        c.unspentPoints = 0;
+        said.push(`${n} Stat Points spread (${G.SPREAD_PLANS[body.spread].name}): ${G.MAIN_STATS.map((k) => `${k} +${add[k]}`).join(', ')}`);
+      }
+    }
     if (body.heal) { c.injury = null; c.hp = Math.max(c.hp || 0, 1e6); c.fatigue = 0; said.push('healed (HP full, bones mended, rested)'); }
     if (body.addItem) {
       const n = int(body.addItem.n ?? 1, 1, 1e6);

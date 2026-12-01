@@ -43,12 +43,18 @@ function itemFilterHtml(which, ids) {
   const opt = (v, label) => `<option value="${esc(v)}"${String(f.rank) === String(v) ? ' selected' : ''}>${esc(label)}</option>`;
   const chip = (id, label) => `<button type="button" class="sk-chip${f.group === id ? ' on' : ''}" data-if-group="${id}">${label}</button>`;
   const types = ITEM_TYPES[f.group];
+  const busy = f.q || f.group !== 'all' || f.rank !== 'all' || f.sub !== 'all' || f.min !== '' || f.max !== '' || f.afford;
   return `<div class="sk-filter item-filter" role="search" data-if="${which}">
+    <div class="if-search">
+      <input type="search" data-if-q placeholder="Search items by name" value="${esc(f.q)}" aria-label="Search items by name" autocomplete="off" spellcheck="false">
+      <button type="button" data-if-clear${busy ? '' : ' disabled'}>Clear</button>
+    </div>
     <div class="sk-chips">${chip('all', 'All')}${ITEM_GROUPS.filter((g) => have.has(g.id)).map((g) => chip(g.id, `${g.icon} ${esc(g.name)}`)).join('')}</div>
     <div class="sk-filter-row">
       <select data-if-rank aria-label="Rank">${opt('all', 'Every rank')}${ITEM_RANKS.filter((r) => ranks.has(Number(r.id))).map((r) => opt(r.id, r.name)).join('')}${stones.size ? `<optgroup label="Skill Stones">${STONE_RANKS.filter((r) => stones.has(r)).map((r) => opt(`stone:${r}`, `Stone ${r}`)).join('')}</optgroup>` : ''}</select>
       ${types ? `<select data-if-sub aria-label="Type"><option value="all">Every type</option>${Object.values(types).map((t) => `<option${f.sub === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
-      <input type="search" data-if-q placeholder="Search items" value="${esc(f.q)}" aria-label="Search items by name">
+      <input type="number" data-if-min min="0" placeholder="From Lv" value="${esc(f.min)}" aria-label="From level">
+      <input type="number" data-if-max min="0" placeholder="Up to Lv" value="${esc(f.max)}" aria-label="Up to level">
       ${which === 'shop' ? `<label class="if-afford"><input type="checkbox" data-if-afford${f.afford ? ' checked' : ''}> Only what I can afford</label>` : ''}
     </div>
     <p class="bag-hint sk-filter-none" hidden>Nothing matches. Try another kind or rank.</p>
@@ -73,25 +79,37 @@ function wireItemFilter(el, which, coins) {
   const box = el.querySelector(`[data-if="${which}"]`);
   if (!box) return;
   const f = ifilt[which];
+  // the bar is drawn again when the kind changes (the Type list changes with it) or all is cleared
+  const rebuild = (focus) => {
+    const ids = [...el.querySelectorAll('[data-fid]')].map((x) => x.dataset.fid);
+    box.outerHTML = itemFilterHtml(which, ids);
+    wireItemFilter(el, which, coins);
+    if (focus) el.querySelector(`[data-if="${which}"] [data-if-q]`)?.focus();
+  };
+  const busy = () => { box.querySelector('[data-if-clear]').disabled = !(f.q || f.group !== 'all' || f.rank !== 'all' || f.sub !== 'all' || f.min !== '' || f.max !== '' || f.afford); };
   box.addEventListener('click', (e) => {
+    if (e.target.closest('[data-if-clear]')) { e.stopPropagation(); Object.assign(f, emptyItemFilter(), which === 'shop' ? { afford: false } : {}); return rebuild(true); }
     const b = e.target.closest('[data-if-group]');
     if (!b) return;
     e.stopPropagation();
     const changed = f.group !== b.dataset.ifGroup;
     f.group = b.dataset.ifGroup;
-    if (changed) { f.sub = 'all'; const ids = [...el.querySelectorAll('[data-fid]')].map((x) => x.dataset.fid); box.outerHTML = itemFilterHtml(which, ids); wireItemFilter(el, which, coins); }
-    applyItemFilter(el, which, coins);
+    if (changed) { f.sub = 'all'; return rebuild(); }
   });
   box.addEventListener('change', (e) => {
     if (e.target.matches('[data-if-rank]')) f.rank = e.target.value;
     if (e.target.matches('[data-if-sub]')) f.sub = e.target.value;
     if (e.target.matches('[data-if-afford]')) f.afford = e.target.checked;
-    applyItemFilter(el, which, coins);
+    applyItemFilter(el, which, coins); busy();
   });
-  const q = box.querySelector('[data-if-q]');
-  q.addEventListener('input', () => { f.q = q.value; applyItemFilter(el, which, coins); });
-  // typing a name mustn't move you or open other windows
-  for (const t of ['keydown', 'keyup']) q.addEventListener(t, (e) => e.stopPropagation());
+  box.addEventListener('input', (e) => {
+    const k = e.target.matches('[data-if-q]') ? 'q' : e.target.matches('[data-if-min]') ? 'min' : e.target.matches('[data-if-max]') ? 'max' : null;
+    if (!k) return;
+    f[k] = e.target.value;
+    applyItemFilter(el, which, coins); busy();
+  });
+  // typing a name or a level mustn't move you or open other windows
+  for (const t of ['keydown', 'keyup']) box.addEventListener(t, (e) => { if (e.target.matches('input:not([type="checkbox"])')) e.stopPropagation(); });
   applyItemFilter(el, which, coins);
 }
 
