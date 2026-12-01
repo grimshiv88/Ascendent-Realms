@@ -71,6 +71,37 @@ export const ANIMALS = {
     coat: '#4a4448', belly: '#8a8288', dark: '#141214', ears: 'fox', tail: 'brush', tails: 2, boneMane: true, glow: '#ff5a3a', snout: 1.2, neck: 0.35, girth: 0.9, where: ['heart', 'frost', 'warrens', 'peaks'], woods: true, herd: [2, 4], night: true },
   bear: { name: 'Stonehide Brute', shape: 'quad', len: 2.2, tall: 1.2, legs: 0.42, temper: 'fierce', speed: 8, hp: 160, atk: 1.6, meat: null, hide: 4, fang: 2,
     coat: '#3e4a34', belly: '#2e3826', dark: '#14180e', ears: 'round', tail: 'stub', plates: true, moss: true, claws: true, glow: '#ffb03a', snout: 0.9, neck: 0.25, girth: 1.5, hump: 0.15, where: ['heart', 'frost', 'peaks'], woods: true, herd: [1, 1] },
+  // The creatures of a single land (`lands`: they turn up only there, and more often than the
+  // region's other creatures, so each land has a life of its own)
+  // Goldmane Savannah
+  skyneck: { name: 'Skyreach', shape: 'quad', len: 2.4, tall: 2.0, legs: 0.74, temper: 'calm', speed: 9, hp: 110, meat: 'venison', cuts: 6, hide: 3,
+    coat: '#d9a85a', belly: '#f4e2b8', dark: '#4a2a12', patches: '#7a4a22', ears: 'deer', tail: 'tuft', horns: 'crystal', hornColor: '#ffe6a0', glow: '#ffcf5a', neck: 1.5, neckUp: 0.6, girth: 0.85, where: ['sun'], lands: ['savannah'], herd: [2, 4] },
+  duskstripe: { name: 'Duskstripe', shape: 'quad', len: 2.1, tall: 1.35, legs: 0.6, temper: 'shy', speed: 12, hp: 70, meat: 'venison', cuts: 5, hide: 2,
+    coat: '#e8e2d0', belly: '#f6f2e6', dark: '#2a2420', maneColor: '#2a2420', ears: 'horse', tail: 'long', mane: true, runes: true, glow: '#ff9a3a', neck: 0.72, hooves: '#2a2420', where: ['sun'], lands: ['savannah'], herd: [4, 7] },
+  sunmane: { name: 'Sunmane Stalker', shape: 'quad', len: 1.9, tall: 1.0, legs: 0.55, temper: 'fierce', speed: 10, hp: 90, atk: 1.3, meat: null, hide: 3, fang: 2,
+    coat: '#c89040', belly: '#f0d8a8', dark: '#3a2410', maneColor: '#ffb040', ears: 'round', tail: 'long', tipGlow: true, mane: true, maneGlow: true, claws: true, glow: '#ffb040', snout: 0.85, neck: 0.35, girth: 1.0, where: ['sun'], lands: ['savannah'], herd: [1, 2] },
+  // Jadewild (the jungle)
+  canopyglider: { name: 'Canopy Glider', shape: 'bird', len: 0.7, tall: 0.5, temper: 'shy', speed: 5, hp: 6, meat: 'poultry', cuts: 1, hide: 0,
+    coat: '#1a8a5a', belly: '#f0e04a', dark: '#2a2a6a', head: '#d8302a', beak: '#2a2a2a', plume: 'fin', streamers: true, tails: 2, glow: '#5affa0', where: ['heart'], lands: ['jungle'], herd: [2, 4] },
+  mossrooter: { name: 'Mossback Rooter', shape: 'quad', len: 1.9, tall: 1.0, legs: 0.45, temper: 'calm', speed: 6, hp: 80, meat: 'beef', cuts: 5, hide: 2,
+    coat: '#3a4a3a', belly: '#8a9a7a', dark: '#1a221a', ears: 'round', tail: 'stub', moss: true, flowers: true, fronds: true, glow: '#7affb0', snout: 1.5, neck: 0.3, girth: 1.2, where: ['heart'], lands: ['jungle'], woods: true, herd: [1, 3] },
+  jadeclaw: { name: 'Jadeclaw', shape: 'quad', len: 1.6, tall: 0.85, legs: 0.55, temper: 'fierce', speed: 10, hp: 70, atk: 1.2, meat: null, hide: 2, fang: 2,
+    coat: '#2a5a3a', belly: '#8ac8a0', dark: '#0a1a10', ears: 'fox', earBlades: true, tail: 'long', runes: true, claws: true, crest: 'spines', glow: '#3affa0', snout: 0.85, neck: 0.32, girth: 0.95, where: ['heart'], lands: ['jungle'], woods: true, herd: [1, 1] },
+  // Silvermere Vale (the lakes) and the fens
+  mirestilt: { name: 'Mirestilt', shape: 'bird', len: 0.9, tall: 1.1, temper: 'shy', speed: 5, hp: 8, meat: 'poultry', cuts: 1, hide: 0,
+    coat: '#7a8aa0', belly: '#e8eef4', dark: '#2a3a5a', head: '#2a3a5a', beak: '#e0b040', longNeck: true, plume: 'tuft', glow: '#8ad8ff', where: ['heart', 'mire'], lands: ['lakeland', 'swamp'], water: true, herd: [1, 2] },
+  // the birch and autumn groves of Greenwood and Northmarch
+  ambertail: { name: 'Ambertail', shape: 'hopper', len: 0.38, tall: 0.22, temper: 'shy', speed: 7, hp: 5, meat: 'rabbit', cuts: 1, hide: 1,
+    coat: '#c8702a', belly: '#f8e0b0', dark: '#3a1a0a', ears: 'fox', tail: 'brush', tails: 2, fronds: true, glow: '#ffb040', where: ['heart'], lands: ['forest', 'hills'], woods: true, herd: [1, 3] },
+  // Stonecrown Highlands
+  cloudhorn: { name: 'Cloudhorn', shape: 'quad', len: 2.2, tall: 1.4, legs: 0.5, temper: 'calm', speed: 7, hp: 120, meat: 'goat', cuts: 6, hide: 3,
+    coat: '#8a7a68', belly: '#c8bca8', dark: '#3a3028', ears: 'goat', tail: 'short', horns: 'sweep', hornColor: '#e8e4dc', shag: true, beard: true, glow: '#c8e0ff', neck: 0.4, girth: 1.25, where: ['heart'], lands: ['highland'], herd: [2, 4] },
+  // The Dark Forests (only at night)
+  hollowgaze: { name: 'Hollowgaze', shape: 'quad', len: 1.5, tall: 0.85, legs: 0.6, temper: 'fierce', speed: 9, hp: 75, atk: 1.25, meat: null, hide: 2, fang: 2,
+    coat: '#24222a', belly: '#3a3842', dark: '#0a0a0e', ears: 'fox', earBlades: true, tail: 'brush', tipGlow: true, motes: true, boneMane: true, glow: '#9a7aff', snout: 1.1, neck: 0.35, girth: 0.85, where: ['heart'], lands: ['darkwood'], woods: true, herd: [1, 2], night: true },
+  // Cinder Steppe
+  cinderrunner: { name: 'Cinderrunner', shape: 'quad', len: 1.5, tall: 0.95, legs: 0.66, temper: 'shy', speed: 12, hp: 40, meat: 'venison', cuts: 3, hide: 2,
+    coat: '#5a5650', belly: '#8a8680', dark: '#1e1c1a', ears: 'deer', tail: 'short', legs6: true, runes: true, horn: 'spiral', hornColor: '#ff9a5a', glow: '#ff6a2a', neck: 0.5, girth: 0.8, where: ['peaks'], lands: ['steppe'], herd: [3, 6] },
   // kept on the farms: they belong to the farmer, so you charge and pet them, you don't hunt them
   horse: { name: 'Galemane', shape: 'quad', len: 2.4, tall: 1.6, legs: 0.58, temper: 'calm', speed: 6, hp: 90, meat: null, hide: 0, farm: true,
     coat: '#3a4a6a', belly: '#4a5a7a', dark: '#1a2234', maneColor: '#dff0ff', ears: 'horse', tail: 'long', mane: true, maneGlow: true, horn: 'crystal', wingfins: true, glow: '#7ac8ff', neck: 0.8, hooves: '#1a2234', where: ['farm'] },
@@ -98,13 +129,15 @@ export function baitDraws(region, size) {
 }
 
 // Wild animals by region; woodland kinds only where trees are thick
-export function wildAnimalsAt(region, forest = 0, nearWater = false) {
+// (`land`: the kind of land there, e.g. 'savannah', for the creatures that live only in one land)
+export function wildAnimalsAt(region, forest = 0, nearWater = false, land = null) {
   const out = [];
   for (const [id, a] of Object.entries(ANIMALS)) {
     if (a.farm || !a.where.includes(region)) continue;
+    if (a.lands && !a.lands.includes(land)) continue;
     if (a.woods && forest < 0.35) continue;
     if (a.water && !nearWater) continue;
-    const n = a.rare ? 1 : a.temper === 'fierce' ? 2 : 4; // how often it turns up (out of the others)
+    const n = a.rare ? 1 : (a.temper === 'fierce' ? 2 : 4) * (a.lands ? 2 : 1); // how often it turns up (out of the others)
     for (let i = 0; i < n; i++) out.push(id);
   }
   return out;

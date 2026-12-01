@@ -784,7 +784,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (let tries = 0; tries < 6; tries++) {
       const at = spot(p.x, p.z, SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN));
       if (!at) continue;
-      const kinds = wildAnimalsAt(at.region, at.s.forest || 0, nearWater(at.x, at.z));
+      const kinds = wildAnimalsAt(at.region, at.s.forest || 0, nearWater(at.x, at.z), at.s.biome);
       if (!kinds.length) continue;
       const id = pickOne(kinds), a = ANIMALS[id];
       const level = a.temper === 'fierce' ? levelFor(at.x, at.z) : 1;
