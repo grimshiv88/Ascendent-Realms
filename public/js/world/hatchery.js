@@ -15,9 +15,14 @@ import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { BEASTS, lairsNear } from '../data/beasts.mjs';
 import { NEST_LOOK, STAR_EGG } from '../data/dragons.mjs';
+import { keepOf, levelKeeps } from '../data/dragonkeeps.mjs';
+
+levelKeeps(); // (the ground under the Dragon Keeps is level before any land is built)
 import { EGGS, HEAT, NEST_EGGS, EGG_RETURNS, TURN_EVERY, GROW_SECS, EGG_NEAR } from '../data/eggs.mjs';
 import { ITEMS } from '../data/items.mjs';
 import { buildBeast, animateBeast, makeBreath } from './beasts.js';
+import { joinStill } from '../characters/dragonform.js';
+import { stoneWallMat, stoneBox } from './city.js';
 
 // ---------- an egg ----------
 // standing on its base at y = 0, `size` metres tall; the markings are its kind's (veins of light,
@@ -175,7 +180,117 @@ const nestTick = (glows, motes) => (t) => {
   if (motes) motes.rotation.y = t * 0.25;
 };
 
-export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, groundAt, landAt, fireNear, angerParent, canPlace, onGrown }) {
+// ---------- the Dragon Keep: a small castle on low, walkable ground below the lair ----------
+// (Mohammed, 2026-12-01: no more climbing to a nest on a peak.) A square courtyard open to the sky (the
+// dragon flies straight in) behind laid-stone walls on a broad plinth, a jutting course under the
+// merlons, a round tower at each corner with arrow slits, a corbelled top and a cone roof, an arched
+// gateway with its doors swung open, and the nest on a stone dais in the middle. Built in its
+// beast's stone, with its element's touches: magma braziers, icicles, iron spikes, or pennants.
+export const KEEP = { half: 13, wallH: 7, wallT: 1.4, towerR: 2.8, towerH: 11, gate: 7 };
+const KEEP_LOOK = {
+  //           wall stone, darker trim, slit/brazier glow, roof,   extra
+  basalt:    { wall: '#3a3230', trim: '#221c1a', glow: '#ff6a1a', roof: '#1a1414', extra: 'braziers' },
+  icespires: { wall: '#bcd0dc', trim: '#8aa4b6', glow: '#7ad8ff', roof: '#5a86a8', extra: 'icicles' },
+  lodestone: { wall: '#4a505c', trim: '#2e323c', glow: '#9ae8ff', roof: '#23272f', extra: 'spikes' },
+  scorched:  { wall: '#5e4a3e', trim: '#3c2c24', glow: null, roof: '#5a2418', extra: 'pennants', cloth: '#8a2a1a' },
+  snowring:  { wall: '#ccd6de', trim: '#9aacb8', glow: null, roof: '#3e5a74', extra: 'pennants', cloth: '#3e6a9a' },
+  stones:    { wall: '#86806f', trim: '#5e5a50', glow: null, roof: '#4a4038', extra: 'pennants', cloth: '#6a5a2a' },
+};
+// `lo`/`hi`: the lowest and highest ground under it, relative to its centre; `gate`: the angle the
+// gateway faces. Returns { g, solids (in its own space, turned), floorY (the dais top) }
+export function buildKeep(kind, lo = 0, hi = 0, gate = 0) {
+  const S = KEEP_LOOK[NEST_LOOK[kind]] || KEEP_LOOK.stones;
+  const g = new THREE.Group(), body = new THREE.Group(); body.rotation.y = gate; g.add(body);
+  const stone = stoneWallMat(S.wall), trim = stoneWallMat(S.trim);
+  const roofM = new THREE.MeshStandardMaterial({ color: S.roof, roughness: 0.8 });
+  const slitM = S.glow ? new THREE.MeshStandardMaterial({ color: S.glow, emissive: S.glow, emissiveIntensity: 1.4 }) : new THREE.MeshStandardMaterial({ color: '#0c0a08', roughness: 1 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: 0.9 }), iron = new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.5, metalness: 0.7 });
+  const K = KEEP, base = lo - 4, top = hi + K.wallH; // (the walls reach down into the slope: no gaps)
+  const solids = [];
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; body.add(o); return o; };
+  const box = (m, x, y0, z, w, h, d) => add(m.map ? stoneBox(w, h, d) : new THREE.BoxGeometry(w, h, d), m, x, y0 + h / 2, z);
+  // (a stone cylinder whose blocks are their true size, like the walls')
+  const tube = (m, r, h, rTop = r, seg = 18) => { const geo = new THREE.CylinderGeometry(rTop, r, h, seg); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (Math.PI * 2 * r) / 2.4, uv.getY(i) * h / 2.4); return geo; };
+  const solidLine = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.7); for (let i = 0; i <= n; i++) { const t = i / n; solids.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, r: 0.85 }); } };
+  const H = K.half, T = K.wallT, gw = K.gate / 2, seg = H - gw, plinthTop = hi + 1.1;
+  // the walls (the front one, +z, in two halves round the gateway) on a broad plinth, with a course
+  // jutting out under the merlons
+  const runs = [[0, -H, H * 2, 'x'], [-H, 0, H * 2, 'z'], [H, 0, H * 2, 'z'], [-(gw + seg / 2), H, seg, 'x'], [gw + seg / 2, H, seg, 'x']];
+  for (const [x, z, L, ax] of runs) {
+    const w = ax === 'x' ? L : T, d = ax === 'x' ? T : L, pw = ax === 'x' ? L : T + 0.7, pd = ax === 'x' ? T + 0.7 : L;
+    box(stone, x, base, z, w, top - base, d);
+    box(trim, x, base, z, pw, plinthTop - base, pd);
+    box(trim, x, top - 0.45, z, ax === 'x' ? L : T + 0.5, 0.45, ax === 'x' ? T + 0.5 : L);
+    // merlons with gaps between, a little proud of the course
+    const n = Math.floor(L / 1.8);
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n - 0.5; box(stone, x + (ax === 'x' ? t * L : 0), top, z + (ax === 'z' ? t * L : 0), ax === 'x' ? 0.95 : T, 1.0, ax === 'x' ? T : 0.95); }
+  }
+  solidLine(-H, -H, H, -H); solidLine(-H, -H, -H, H); solidLine(H, -H, H, H);
+  for (const s of [-1, 1]) solidLine(s * gw, H, s * H, H);
+  // arrow slits along the outer faces, lit from within by the element if it has one
+  for (const s of [-1, 1]) for (const t of [-0.5, 0, 0.5]) {
+    box(slitM, s * (H + T / 2 + 0.01), hi + 3, t * H * 1.3, 0.06, 1.3, 0.22);
+    box(slitM, t * H * 1.3, hi + 3, -(H + T / 2 + 0.01), 0.22, 1.3, 0.06);
+  }
+  // the gateway: a round stone arch over the opening, its jambs, and two heavy doors swung open
+  const arch = add(new THREE.TorusGeometry(gw + 0.35, 0.55, 8, 20, Math.PI), trim, 0, top - gw - 1.6, H); arch.scale.z = (T + 0.5) / 1.1;
+  box(stone, 0, top - 1.6, H, K.gate + 1.4, 1.6, T + 0.2); // (the wall above it)
+  for (const s of [-1, 1]) {
+    box(trim, s * (gw + 0.35), base, H, 0.7, top - gw - 1.6 - base, T + 0.5);
+    const door = new THREE.Group(); door.position.set(s * (gw - 0.1), hi, H - T / 2 - 0.1); door.rotation.y = s * 1.25; body.add(door);
+    const dh = top - gw - 1.8 - hi;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(gw - 0.1, dh, 0.25), wood); leaf.position.set(-s * (gw - 0.1) / 2, dh / 2, 0); leaf.castShadow = true; door.add(leaf);
+    for (const y of [0.2, 0.55, 0.85]) { const band = new THREE.Mesh(new THREE.BoxGeometry(gw - 0.15, 0.16, 0.3), iron); band.position.set(-s * (gw - 0.1) / 2, dh * y, 0); door.add(band); }
+  }
+  // round corner towers: plinth ring, laid stone, slits, a corbelled top with merlons, a cone roof
+  const towerTop = hi + K.towerH;
+  for (const [x, z] of [[-H, -H], [H, -H], [-H, H], [H, H]]) {
+    const R = K.towerR;
+    add(tube(stone, R, towerTop - base), stone, x, (towerTop + base) / 2, z);
+    add(tube(trim, R + 0.35, plinthTop - base, R + 0.3), trim, x, (plinthTop + base) / 2, z);
+    add(tube(trim, R + 0.45, 0.6, R + 0.5), trim, x, towerTop - 0.3, z);
+    const out = Math.atan2(x, z); // (slits face outward)
+    for (const da of [-0.7, 0, 0.7]) for (const y of [hi + 3.2, hi + 7.2]) { const a = out + da; box(slitM, x + Math.sin(a) * (R + 0.01), y, z + Math.cos(a) * (R + 0.01), 0.22, 1.2, 0.22).rotation.y = a; }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; box(stone, x + Math.cos(a) * (R + 0.15), towerTop, z + Math.sin(a) * (R + 0.15), 0.85, 1.0, 0.7).rotation.y = -a; }
+    add(new THREE.ConeGeometry(R * 1.12, R * 1.7, 18), roofM, x, towerTop + 1.0 + R * 0.85, z);
+    const tipY = towerTop + 1.0 + R * 1.7;
+    if (S.extra === 'spikes') add(new THREE.ConeGeometry(0.12, 2.6, 6), iron, x, tipY + 1.2, z);
+    else if (S.extra === 'pennants') {
+      add(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), iron, x, tipY + 1.1, z);
+      const f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(1.6, -0.35); f.lineTo(0, -0.7);
+      const flag = add(new THREE.ShapeGeometry(f), new THREE.MeshStandardMaterial({ color: S.cloth, roughness: 0.9, side: THREE.DoubleSide }), x, tipY + 2.3, z); flag.rotation.y = out - Math.PI / 2;
+    } else add(new THREE.SphereGeometry(0.28, 10, 8), S.extra === 'icicles' ? slitM : trim, x, tipY + 0.1, z);
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; solids.push({ x: x + Math.cos(a) * (R - 0.6), z: z + Math.sin(a) * (R - 0.6), r: 1.1 }); }
+  }
+  // the element's touches
+  if (S.extra === 'braziers') {
+    // two braziers of magma either side of the gate
+    for (const s of [-1, 1]) {
+      const bx = s * (gw + 2), bz = H + 1.6;
+      add(new THREE.CylinderGeometry(0.15, 0.2, 1.4, 8), iron, bx, hi + 0.7, bz);
+      add(new THREE.CylinderGeometry(0.6, 0.3, 0.5, 12), iron, bx, hi + 1.6, bz);
+      add(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), slitM, bx, hi + 1.7, bz);
+    }
+  } else if (S.extra === 'icicles') {
+    const ice = new THREE.MeshStandardMaterial({ color: '#e4f6ff', roughness: 0.1, transparent: true, opacity: 0.85, emissive: '#7ad8ff', emissiveIntensity: 0.15 });
+    let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (const [x, z, L, ax] of runs) for (let i = 0; i < Math.floor(L / 1.2); i++) {
+      const t = (i + rnd()) / Math.floor(L / 1.2) - 0.5, len = 0.4 + rnd() * 1.1, sx = ax === 'x' ? 0 : (x > 0 ? 1 : -1), sz = ax === 'x' ? (z > 0 ? 1 : -1) : 0;
+      const o = add(new THREE.ConeGeometry(0.09, len, 5), ice, x + (ax === 'x' ? t * L : sx * (T / 2 + 0.25)), top - 0.45 - len / 2, z + (ax === 'z' ? t * L : sz * (T / 2 + 0.25))); o.rotation.x = Math.PI; o.castShadow = false;
+    }
+  }
+  // the round dais the nest stands on (the courtyard is the ground itself, picked flat), and a ring of
+  // flagstones round it
+  add(tube(trim, 5.6, 0.12 - lo, 5.6, 28), trim, 0, (0.12 + lo) / 2, 0);
+  add(tube(stone, 4.8, 0.3 - lo, 4.4, 24), stone, 0, (0.3 + lo) / 2, 0);
+  joinStill(body); // (a few draw calls, not hundreds)
+  // (solids into its turned space)
+  const c = Math.cos(gate), sn = Math.sin(gate);
+  for (const q of solids) { const x = q.x * c + q.z * sn, z = -q.x * sn + q.z * c; q.x = x; q.z = z; q.y = base; q.height = top - base + 4; q.kind = 'wall'; q.built = true; }
+  return { g, solids, floorY: 0.3 };
+}
+
+export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, groundAt, landAt, fireNear, angerParent, canPlace, onGrown, solid }) {
   const c = () => game.character;
   const nests = new Map(); // lair id -> { L, kind, x, z, y, group, eggs: [{ mesh, slot }] }
   const placed = new Map(); // a placed egg (its record in the character) -> its mesh
@@ -183,28 +298,33 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
 
   // ---------- the nests at the lairs ----------
   // (for the Fire Dragons, on the crater's rim, away from the lava)
-  function nestSpot(L) {
-    // (the Star Throne's dais stands beside where Astrazhar rests)
-    if (L.kind === 'dragon_king') return { x: L.x + 22, z: L.z + 8 };
-    if (L.kind !== 'fire_dragon') return { x: L.x, z: L.z };
-    let best = null;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      for (const d of [215, 240, 270]) { const x = L.x + Math.cos(a) * d, z = L.z + Math.sin(a) * d; const h = landAt(x, z); if (!best || h > best.h) best = { x, z, h }; }
-    }
-    return best;
-  }
+  // (the Star Throne's dais stands beside where Astrazhar rests; every other egg is in its Dragon Keep:
+  //  data/dragonkeeps.mjs)
+  const nestSpot = (L) => (L.kind === 'dragon_king' ? { x: L.x + 22, z: L.z + 8 } : keepOf(L.id));
   const taken = (id) => ((c().nests ||= {})[id] ||= []).filter((at) => Date.now() - at < EGG_RETURNS);
   function scanNests(p) {
-    for (const [id, n] of nests) if (Math.hypot(n.x - p.x, n.z - p.z) > 650) { scene.remove(n.group); nests.delete(id); }
-    for (const L of lairsNear(p.x, p.z, 520)) {
+    for (const [id, n] of nests) if (Math.hypot(n.x - p.x, n.z - p.z) > 1100) { scene.remove(n.group); if (n.keep) { scene.remove(n.keep); solid?.remove(n.solids); } nests.delete(id); }
+    for (const L of lairsNear(p.x, p.z, 2500)) {
       const bound = L.kind === 'dragon_king'; // (Astrazhar's own egg: it is never taken)
       if ((!EGGS[L.kind] && !bound) || nests.has(L.id)) continue;
-      const at = nestSpot(L), y = landAt(at.x, at.z);
+      const at = nestSpot(L);
+      if (!at || Math.hypot(at.x - p.x, at.z - p.z) > 900) continue;
+      let y = landAt(at.x, at.z), keep = null, solids = null;
+      if (!bound) {
+        // the Dragon Keep round it, on its levelled ground (any rise left is met by its plinth)
+        let lo = Infinity, hi = -Infinity;
+        const R = KEEP.half + KEEP.towerR;
+        for (let ox = -R; ox <= R; ox += R / 3) for (let oz = -R; oz <= R; oz += R / 3) { const h = landAt(at.x + ox, at.z + oz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+        const k = buildKeep(L.kind, lo - y, hi - y, at.gate);
+        k.g.position.set(at.x, y, at.z); scene.add(k.g); keep = k.g;
+        solids = k.solids.map((q) => ({ ...q, x: q.x + at.x, z: q.z + at.z, y: q.y + y }));
+        solid?.add(solids);
+        y += k.floorY;
+      }
       const { g, slots, tick, r } = buildNest(L.kind);
       g.position.set(at.x, y, at.z);
       scene.add(g);
-      nests.set(L.id, { L, kind: L.kind, x: at.x, z: at.z, y, group: g, slots, tick, bound, reach: Math.max(3.5, r + 1.4), eggs: [] });
+      nests.set(L.id, { L, kind: L.kind, x: at.x, z: at.z, y, group: g, keep, solids, slots, tick, bound, reach: Math.max(3.5, r + 1.4), eggs: [] });
     }
     for (const n of nests.values()) {
       // as many eggs as the nest has now
@@ -418,9 +538,9 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     tick, interact, useLabel, tapTargets, placeEgg,
     // where your hatchling is (for other players to see it)
     petSpot: () => (pet ? { kind: pet.kind, x: pet.x, y: pet.root.position.y, z: pet.z, heading: pet.heading, air: pet.air, scale: pet.root.scale.x } : null),
-    clear() { for (const n of nests.values()) scene.remove(n.group); nests.clear(); for (const m of placed.values()) scene.remove(m); placed.clear(); clearPet(); },
+    clear() { for (const n of nests.values()) { scene.remove(n.group); if (n.keep) { scene.remove(n.keep); solid?.remove(n.solids); } } nests.clear(); for (const m of placed.values()) scene.remove(m); placed.clear(); clearPet(); },
     // (tests)
-    debug: () => ({ nests: [...nests.values()].map((n) => ({ id: n.L.id, kind: n.kind, x: Math.round(n.x), z: Math.round(n.z), y: Math.round(n.y), eggs: n.eggs.length })), eggs: eggs().map((e) => ({ ...e, heat: heatOk(e) })), pet: pet ? { kind: pet.kind, x: Math.round(pet.x), z: Math.round(pet.z), air: Math.round(pet.air), grow: Math.round(c().petGrow?.[pet.kind] || 0) } : null }),
+    debug: () => ({ nests: [...nests.values()].map((n) => ({ id: n.L.id, kind: n.kind, keep: !!n.keep, fromLair: Math.round(Math.hypot(n.x - n.L.x, n.z - n.L.z)), lairH: Math.round(landAt(n.L.x, n.L.z)), x: Math.round(n.x), z: Math.round(n.z), y: Math.round(n.y), eggs: n.eggs.length })), eggs: eggs().map((e) => ({ ...e, heat: heatOk(e) })), pet: pet ? { kind: pet.kind, x: Math.round(pet.x), z: Math.round(pet.z), air: Math.round(pet.air), grow: Math.round(c().petGrow?.[pet.kind] || 0) } : null }),
     debugWarm(secs) { for (const e of eggs()) { e.warm = Math.min(EGGS[e.kind].secs, e.warm + secs); e.needTurn = false; } },
     debugGrow(secs) { const g = (c().petGrow ||= {}); if (pet) g[pet.kind] = (g[pet.kind] || 0) + secs; },
     nestNear: (x, z, r) => nestNear(x, z, r),

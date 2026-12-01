@@ -1571,6 +1571,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       angerParent: (lairId) => creatures.angerLair(lairId),
       canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: eggs need the open air' : riding?.flying ? 'Land first' : null),
       onGrown: (item, x, z, h) => riding?.adopt(item, x, z, h),
+      solid: { add: (l) => colliders.add(l), remove: (l) => colliders.remove(l) }, // (the Dragon Keeps' walls)
     });
   }
   husbandry.updateFarms(pos.x, pos.z);

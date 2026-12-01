@@ -511,7 +511,8 @@ export function joinStill(root, keep = []) {
       if (list.length < 2) continue;
       let nv = 0, ni = 0;
       for (const c of list) { nv += c.geometry.attributes.position.count; ni += c.geometry.index.count; }
-      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+      const withUv = list.every((c) => c.geometry.attributes.uv); // (textured stone keeps its blocks)
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni), uvs = withUv ? new Float32Array(nv * 2) : null;
       const v = new THREE.Vector3(), nm = new THREE.Matrix3();
       let ov = 0, oi = 0;
       for (const c of list) {
@@ -521,6 +522,7 @@ export function joinStill(root, keep = []) {
         for (let i = 0; i < P.count; i++) {
           v.fromBufferAttribute(P, i).applyMatrix4(c.matrix); pos.set([v.x, v.y, v.z], (ov + i) * 3);
           v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (ov + i) * 3);
+          if (uvs) { const U = g.attributes.uv; uvs[(ov + i) * 2] = U.getX(i); uvs[(ov + i) * 2 + 1] = U.getY(i); }
         }
         for (let i = 0; i < I.count; i++) idx[oi + i] = I.getX(i) + ov;
         ov += P.count; oi += I.count;
@@ -529,8 +531,9 @@ export function joinStill(root, keep = []) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      if (uvs) g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
-      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = false;
+      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = list[0].receiveShadow;
       j.add(m);
     }
   }

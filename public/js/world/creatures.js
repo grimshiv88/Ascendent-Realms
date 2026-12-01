@@ -19,6 +19,7 @@ import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
+import { inDragonKeep } from '../data/dragonkeeps.mjs';
 import { inTower } from '../data/ascent.mjs';
 import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footing.mjs';
 import { mobWeapon, armedAtk, weaponDropChance } from '../data/mobweapons.mjs';
@@ -939,7 +940,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   function spot(px, pz, d, a = Math.random() * Math.PI * 2) {
     const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
     const s = sample(x, z, tmp);
-    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3)) return null; // never in the water, a safe zone (the Tower of Ascent's door is one), built land or a portal's hall
+    if (s.h < s.water + 0.4 || safeZoneAt(x, z) || wardedAt(x, z) || inPortalHall(x, z, 3) || inDragonKeep(x, z, 3)) return null; // never in the water, a safe zone (the Tower of Ascent's door is one), built land or a portal's hall
     const y = feet(x, z, s.h, s.h);
     if (footing.steepAt(x, z) > STEEP || blockedAt?.(x, z, 1, y)) return null; // (nor on a cliff face, or in a rock, tree or wall)
     return { x, z, y, region: s.look, s: { ...s } };
@@ -1180,7 +1181,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const s = sample(nx, nz, tmp);
     if (s.h <= s.water + 0.2 || (isInsideCave?.(nx, nz) && !isInsideCave?.(m.x, m.z))
       || (!m.kind.royal && ((safeZoneAt(nx, nz) && !safeZoneAt(m.x, m.z)) || (wardedAt(nx, nz) && !wardedAt(m.x, m.z))))
-      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z)) || (inTower(nx, nz) && !inTower(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall, or the Tower of Ascent)
+      || (inPortalHall(nx, nz) && !inPortalHall(m.x, m.z)) || (inDragonKeep(nx, nz) && !inDragonKeep(m.x, m.z) && !m.kind.beast) || (inTower(nx, nz) && !inTower(m.x, m.z))) return true; // (no animal or monster wanders into a portal's hall, or the Tower of Ascent)
     if (m.depth) {
       const r = m.radius * 0.8, q = sample(nx + Math.sin(h) * r, nz + Math.cos(h) * r, tmpN);
       if (q.h <= q.water + 0.2) return true;
@@ -1240,7 +1241,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const a = Math.random() * Math.PI * 2, d = m.storey || m.floorY != null ? rand(2, 5) : rand(5, ROAM);
       const x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d;
       const s = sample(x, z, tmp);
-      if (s.h <= s.water + 0.3 || !!isInsideCave?.(x, z) !== inCave || (!m.kind.royal && safeZoneAt(x, z)) || inPortalHall(x, z, 2)) continue;
+      if (s.h <= s.water + 0.3 || !!isInsideCave?.(x, z) !== inCave || (!m.kind.royal && safeZoneAt(x, z)) || inPortalHall(x, z, 2) || inDragonKeep(x, z, 2)) continue;
       r.tx = x; r.tz = z; r.left = (d / (m.speed * 0.45)) * 2 + 3;
       return;
     }

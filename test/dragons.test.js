@@ -34,3 +34,31 @@ test('every colour finds a bloodline, stages clamp', () => {
   assert.equal(dragonStage(-3).name, 'Dragonewt');
   assert.equal(dragonStage(99).name, 'Ancient Dragon');
 });
+
+// ---------- the Dragon Keeps ----------
+import { KEEP_SPOTS, keepOf, levelKeeps, inDragonKeep } from '../public/js/data/dragonkeeps.mjs';
+import { allLairs } from '../public/js/data/beasts.mjs';
+import { EGGS, EGG_ITEMS } from '../public/js/data/eggs.mjs';
+import { heightAt } from '../public/js/data/world-layout.mjs';
+
+test('every lair with eggs has a keep, well below and away from it, on level ground', () => {
+  levelKeeps();
+  for (const L of allLairs()) {
+    if (!EGGS[L.kind]) continue;
+    const k = keepOf(L.id);
+    assert.ok(k, `${L.id} has a keep`);
+    const d = Math.hypot(k.x - L.x, k.z - L.z);
+    assert.ok(d >= 450 && d <= 1600, `${L.id} keep ${Math.round(d)} m out`);
+    assert.ok(k.y < heightAt(L.x, L.z), `${L.id} keep is lower than its lair`);
+    for (const [ox, oz] of [[0, 0], [15, 15], [-15, 15], [15, -15], [-15, -15]]) assert.ok(Math.abs(heightAt(k.x + ox, k.z + oz) - k.y) < 0.05, `${L.id} keep ground is level`);
+    assert.ok(inDragonKeep(k.x + 10, k.z - 10) && !inDragonKeep(k.x + 40, k.z));
+  }
+  assert.equal(Object.keys(KEEP_SPOTS).length, allLairs().filter((L) => EGGS[L.kind]).length);
+});
+
+test('a Dragon Egg says how to hatch it, step by step', () => {
+  for (const id of Object.keys(EGGS)) {
+    const t = EGG_ITEMS[`egg_${id}`].text;
+    for (const step of ['How to hatch it', '1. ', '2. ', '3. ', '4. ', '5. ', 'Set it down here to hatch it']) assert.ok(t.includes(step), `${id}: ${step}`);
+  }
+});

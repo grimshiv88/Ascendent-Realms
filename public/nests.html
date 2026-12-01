@@ -3,13 +3,15 @@
 <script type="module">
 // dev page: every dragon and wyvern nest with its eggs (?x=<script type="module">y=<script type="module">z= camera, ?lx=<script type="module">ly=<script type="module">lz= look at)
 import * as THREE from 'three';
-import { buildNest, buildEgg } from './js/world/hatchery.js';
+import { buildNest, buildEgg, buildKeep } from './js/world/hatchery.js';
 const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
 const s = new THREE.Scene(); s.background = new THREE.Color('#9ab0c8');
 s.add(new THREE.HemisphereLight('#fff', '#554', 1.2)); const d = new THREE.DirectionalLight('#fff', 2); d.position.set(5, 10, 6); s.add(d);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#6a7a5a' })); ground.rotation.x = -Math.PI / 2; s.add(ground);
 const kinds = ['fire_dragon', 'frost_dragon', 'storm_dragon', 'dragon_king', 'fire_wyvern', 'frost_wyvern', 'peak_wyvern'];
-const nests = kinds.map((k, i) => { const n = buildNest(k); n.g.position.set((i % 4) * 11 - 16, 0, Math.floor(i / 4) * 11); s.add(n.g);
+const Q0 = new URLSearchParams(location.search), keeps = Q0.has('keep'), sp = keeps ? 40 : 11;
+const nests = kinds.map((k, i) => { const n = buildNest(k); n.g.position.set((i % 4) * sp - sp * 1.5, keeps && k !== 'dragon_king' ? 0.3 : 0, Math.floor(i / 4) * sp); s.add(n.g);
+  if (keeps && k !== 'dragon_king') { const K = buildKeep(k, -1.5, 1, 0.4); K.g.position.set(n.g.position.x, 0, n.g.position.z); s.add(K.g); }
   const want = k === 'dragon_king' ? 1 : 2; for (let j = 0; j < want; j++) { const e = buildEgg(k); e.position.copy(n.slots[j]); n.g.add(e); } return n; });
 const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 500); const Q=new URLSearchParams(location.search); cam.position.set(+Q.get('x')||0, +Q.get('y')||18, +Q.get('z')||30); cam.lookAt(+Q.get('lx')||0, +Q.get('ly')||0, +Q.get('lz')||4);
 const t0 = performance.now();
