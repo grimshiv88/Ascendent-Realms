@@ -161,7 +161,20 @@ function wing(span, mat, kind) {
   return g;
 }
 
-function addEyes(head, r, mats, { spacing = 0.42, forward = 0.82, height = 0.12, size = 0.17, slit = false } = {}) {
+function addEyes(head, r, mats, { spacing = 0.42, forward = 0.82, height = 0.12, size = 0.17, slit = false, solid = false } = {}) {
+  if (solid) {
+    // one solid glowing colour, almond-shaped and tilted up at the outer corner: no white, no pupil
+    const glow = mats.eye.clone();
+    glow.emissiveIntensity = mats.eye.emissiveIntensity + 0.5;
+    for (const side of [-1, 1]) {
+      const eye = ellipsoid(r * size * 1.2, r * size * 0.62, r * size * 0.6, glow);
+      eye.position.set(side * r * spacing, r * height, r * forward);
+      eye.rotation.set(0, side * 0.32, side * 0.22);
+      eye.castShadow = false;
+      head.add(eye);
+    }
+    return;
+  }
   for (const side of [-1, 1]) {
     const eye = ellipsoid(r * size, r * size, r * size * 0.7, mats.eye);
     eye.position.set(side * r * spacing, r * height, r * forward);
@@ -786,9 +799,11 @@ const DRAGON_HEIGHT = [0, 0, 0, 0, 2.9, 3.3];
 
 const BUILDERS = {
   elf(m, stage) {
+    // porcelain skin: smooth and faintly glossy, whatever its colour
+    m.skin.roughness = 0.38;
     const rig = humanoid({ height: 1.95, bulk: 0.88, legFrac: 0.5, headScale: 0.95, armFrac: 0.37 }, m);
-    headFeatures(rig, m, { ears: 'elf', hair: 'long', eyes: { size: 0.2, spacing: 0.4 } });
-    barkMarkings(rig, m, 1.95);
+    headFeatures(rig, m, { ears: 'elf', eyes: { size: 0.2, spacing: 0.4, solid: true } });
+    elfFace(rig, m, stage);
     return rig;
   },
   dwarf(m, stage) {
@@ -938,13 +953,100 @@ const BUILDERS = {
   },
 };
 
-function barkMarkings(rig, m, H) {
-  for (let i = 0; i < 5; i++) {
-    const line = ellipsoid(H * 0.004, H * 0.05, H * 0.004, m.dark);
-    line.position.set((i - 2) * H * 0.018, H * 0.2 + (i % 2) * H * 0.02, H * 0.08);
-    line.rotation.z = (i - 2) * 0.2;
-    line.userData.under = 'body';
-    rig.spine.add(line);
+// ---------- the Elf's face and leaf-frond hair ----------
+// Several small shapes joined into one mesh per material (fixed to `parent`), so a head of leaves
+// costs a few draw calls, not dozens. The joined shapes are kept by `key` and shared.
+const LEAF = new THREE.SphereGeometry(1, 10, 8);
+const joined = new Map();
+function joinParts(parts, key) {
+  if (joined.has(key)) return joined.get(key);
+  let n = 0;
+  const flat = parts.map(([geo, matrix]) => { const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(matrix); n += g.attributes.position.count; return g; });
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  let at = 0;
+  for (const g of flat) { pos.set(g.attributes.position.array, at * 3); nor.set(g.attributes.normal.array, at * 3); at += g.attributes.position.count; g.dispose(); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.computeBoundingSphere();
+  joined.set(key, out);
+  return out;
+}
+const placed = (pos, rot, scale) => new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(rot), scale);
+
+// Instead of hair, long leaf-like fronds (in the hair colour) sweep back from the brow: a layer over
+// the crown (hidden under a helm, like hair) and longer ones falling down the back, with small
+// crystals set among them. Thin lines of light (the eye colour) run like leaf veins at the temples
+// and round the wrists, and the nose is only a small smooth ridge.
+function elfFace(rig, m, stage) {
+  const { head, headR: r } = rig;
+  const k = Math.round(r * 1000);
+  const V = (x, y, z) => new THREE.Vector3(x * r, y * r, z * r);
+  const E = (x, y, z) => new THREE.Euler(x, y, z, 'YXZ');
+  // the crown: fronds lying on the skull, each pointing back and a little down, the way hair is
+  // combed, overlapping like roof tiles; they leave the face clear and reach lower behind
+  const crown = [], fall = [], gems = [], veins = [];
+  const comb = new THREE.Vector3(0, -0.55, -1).normalize();
+  for (let theta = 0.18; theta < 1.75; theta += 0.3) {
+    const ring = Math.max(1, Math.round(Math.sin(theta) * 9));
+    for (let j = 0; j < ring; j++) {
+      const phi = ((j + (Math.round(theta * 10) % 2) * 0.5) / ring) * TAU - Math.PI; // 0 = straight ahead
+      const front = Math.cos(phi);                                                  // 1 at the face
+      if (theta > 0.95 - front * 0.1 + (1 - front) * 0.45) continue;              // keep the brow, temples and ears bare
+      const n = new THREE.Vector3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi));
+      const along = comb.clone().addScaledVector(n, -comb.dot(n));
+      if (along.lengthSq() < 1e-4) along.set(0, 0, -1).addScaledVector(n, n.z);
+      along.normalize();
+      const wide = new THREE.Vector3().crossVectors(along, n).normalize();
+      const at = new THREE.Vector3(n.x * 0.93, n.y * 1.01, n.z * 0.99).multiplyScalar(r).addScaledVector(along, r * 0.22);
+      const basis = new THREE.Matrix4().makeBasis(wide, along, n);
+      crown.push([LEAF, basis.setPosition(at).multiply(new THREE.Matrix4().makeScale(r * 0.2, r * 0.5, r * 0.045))]);
+    }
+  }
+  // the long fronds down the back, fanned, the outer ones shorter
+  for (let i = 0; i < 7; i++) {
+    const u = i / 6 - 0.5, len = 1.35 - Math.abs(u) * 0.9;
+    fall.push([LEAF, placed(V(u * 1.1, -0.15 - len * 0.45, -0.86 - Math.abs(u) * 0.05),
+      E(0.18 + Math.abs(u) * 0.2, u * 0.5, -u * 0.55), V(0.19, len, 0.045))]);
+  }
+  // small crystals at the roots of the fronds, over the temples and the crown
+  for (const [x, y, z, rz] of [[-0.55, 0.62, 0.38, 0.5], [0.55, 0.62, 0.38, -0.5], [0, 0.98, 0.05, 0], [-0.3, 0.5, -0.75, 0.3], [0.3, 0.5, -0.75, -0.3]]) {
+    gems.push([CONE, placed(V(x, y, z), E(-0.4, 0, rz), V(0.06, 0.2, 0.06))]);
+  }
+  // leaf-vein lines at the temples: a stem and two branches on each side
+  for (const side of [-1, 1]) {
+    for (const [dy, len, tilt] of [[0, 0.42, 0.15], [0.1, 0.2, 0.75], [-0.08, 0.18, -0.45]]) {
+      veins.push([LEAF, placed(V(side * 0.9, 0.2 + dy, 0.28 - len * 0.2),
+        E(0, side * 0.95, side * (Math.PI / 2 + tilt)), V(0.018, len * 0.5, 0.018))]);
+    }
+  }
+  const leaf = m.accent.clone();
+  leaf.roughness = 0.55;
+  leaf.side = THREE.DoubleSide;
+  const light = new THREE.MeshStandardMaterial({ color: m.eye.color, emissive: m.eye.color, emissiveIntensity: 0.9 + stage * 0.15, roughness: 0.3 });
+  const gem = new THREE.MeshStandardMaterial({ color: m.eye.color.clone().lerp(new THREE.Color('#ffffff'), 0.4), emissive: m.eye.color, emissiveIntensity: 0.35 + stage * 0.1, roughness: 0.1, metalness: 0.2 });
+  const add = (parts, key, mat, helm, shadow = true) => {
+    const mesh = new THREE.Mesh(joinParts(parts, `${key}|${k}`), mat);
+    mesh.castShadow = shadow;
+    if (helm) mesh.userData.under = 'helm';
+    head.add(mesh);
+    return mesh;
+  };
+  add(crown, 'elfCrown', leaf, true);
+  add(fall, 'elfFall', leaf, false);
+  add(gems, 'elfGems', gem, true, false);
+  add(veins, 'elfVeins', light, false, false);
+  // the nose: a small smooth ridge, no nostrils
+  const ridge = ellipsoid(r * 0.075, r * 0.2, r * 0.07, m.skin);
+  ridge.position.set(0, -r * 0.06, r * 0.9);
+  ridge.rotation.x = -0.25;
+  head.add(ridge);
+  // a thin band of light round each wrist
+  for (const a of rig.arms) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(rig.H * 0.017, rig.H * 0.0016, 4, 18), light);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = rig.H * 0.012;
+    a.hand.add(band);
   }
 }
 
