@@ -17,7 +17,7 @@ export const BEAST_POWERS = {
   slime: { name: 'Engulf', icon: '🫧', element: 'Water', type: 'strike', how: 'devour', sp: 12, cd: 18,
     base: { mult: 1.6, drain: 0.35 }, grow: { mult: 0.3, drain: 0.05 },
     text: 'The gel body surges over the foe in front and swallows it, healing the slime by part of the harm done.' },
-  fairy: { name: 'Pixie Dust', icon: '✨', element: 'Light', type: 'sweep', how: 'light', sp: 10, cd: 16,
+  fairy: { name: 'Glimmer Dust', icon: '✨', element: 'Light', type: 'sweep', how: 'light', sp: 10, cd: 16,
     base: { mult: 0.8, radius: 4, hold: 4 }, grow: { mult: 0.2, radius: 0.6, hold: 0.5 },
     text: 'Beats its wings hard and showers glittering dust all around. Every foe it touches goes slow and dazed.' },
   lizardman: { name: 'Tail Sweep', icon: '🦎', element: 'Water', type: 'sweep', how: 'blunt', sp: 12, cd: 15,

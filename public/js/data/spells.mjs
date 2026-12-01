@@ -48,7 +48,7 @@ export const SPELLS = {
   ember_shield: { name: 'Ember Shield', element: 'Fire', level: 10, kind: 'ward', pct: 30, secs: 15, sp: 8, cd: 25 },
   kindle_the_soul: { name: 'Kindle the Core', element: 'Fire', level: 30, kind: 'empower', pct: 40, secs: 15, sp: 14, cd: 35 },
   wall_of_fire: { name: 'Wall of Fire', element: 'Fire', level: 40, kind: 'nova', power: 1.6, sp: 16, cd: 8, effect: { id: 'burn', chance: 0.5 } },
-  phoenix_flame: { name: 'Phoenix Flame', element: 'Fire', level: 90, kind: 'heal', pct: 40, sp: 26, cd: 35 },
+  phoenix_flame: { name: 'Emberwing Flame', element: 'Fire', level: 90, kind: 'heal', pct: 40, sp: 26, cd: 35 },
   sun_collapse: { name: 'Sun Collapse', element: 'Fire', level: 200, kind: 'burst', power: 6, sp: 70, cd: 30, effect: { id: 'burn', chance: 1 } },
   soothing_water: { name: 'Soothing Water', element: 'Water', level: 5, kind: 'heal', pct: 15, sp: 6, cd: 18 },
   ice_shield: { name: 'Ice Shield', element: 'Water', level: 10, kind: 'ward', pct: 35, secs: 15, sp: 8, cd: 25 },

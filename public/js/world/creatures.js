@@ -39,11 +39,11 @@ export const KINDS = {
   hobgoblin: { name: 'Hobgoblin', body: { race: 'goblin', form: 'monster', stage: 1 }, levels: [8, 18], aggressive: true, speed: 2.8, pack: [2, 4], drops: [['goblin_ear', 0.8, 1, 2], ['herb', 0.2, 1, 1], ['rusty_sword', 0.05, 1, 1]] },
   chieftain: { name: 'Goblin Chieftain', body: { race: 'goblin', form: 'monster', stage: 2 }, levels: [18, 35], aggressive: true, speed: 3, pack: [1, 3], drops: [['goblin_ear', 1, 2, 3], ['potion', 0.2, 1, 1], ['hand_axe', 0.06, 1, 1], ['iron_dagger', 0.05, 1, 1]] },
   goblinlord: { name: 'Goblin Lord', body: { race: 'goblin', form: 'monster', stage: 3 }, levels: [35, 60], aggressive: true, speed: 3.2, pack: [1, 2], drops: [['goblin_ear', 1, 3, 4], ['potion', 0.35, 1, 2], ['iron_sword', 0.06, 1, 1], ['chainmail', 0.03, 1, 1]] },
-  ogrelord: { name: 'Ogre Lord', body: { race: 'goblin', form: 'monster', stage: 4 }, levels: [60, 100], aggressive: true, speed: 3, pack: [1, 1], drops: [['goblin_ear', 1, 4, 6], ['big_potion', 0.3, 1, 1], ['war_axe', 0.06, 1, 1], ['iron_mace', 0.08, 1, 1]] },
+  ogrelord: { name: 'Cragmaul Lord', body: { race: 'goblin', form: 'monster', stage: 4 }, levels: [60, 100], aggressive: true, speed: 3, pack: [1, 1], drops: [['goblin_ear', 1, 4, 6], ['big_potion', 0.3, 1, 1], ['war_axe', 0.06, 1, 1], ['iron_mace', 0.08, 1, 1]] },
   emperor: { name: 'Goblin Emperor', body: { race: 'goblin', form: 'monster', stage: 5 }, levels: [100, 150], aggressive: true, speed: 3.6, pack: [1, 1], drops: [['big_potion', 1, 1, 2], ['knight_blade', 0.1, 1, 1], ['steel_plate', 0.08, 1, 1]] },
   lizard: { name: 'Marsh Lizard', body: { race: 'lizardman', form: 'monster' }, levels: [6, 11], aggressive: true, speed: 2.6, drops: [['lizard_scale', 0.7, 1, 2]] },
   serpent: { name: 'Swamp Serpent', body: { race: 'naga', form: 'monster', size: 0.6 }, levels: [10, 15], aggressive: true, speed: 2.2, drops: [['serpent_fang', 0.6, 1, 1]] },
-  wisp: { name: 'Fae Wisp', body: { race: 'fairy', form: 'monster', size: 1.6 }, levels: [4, 8], aggressive: false, speed: 2.5, drops: [['fae_dust', 0.7, 1, 2]] },
+  wisp: { name: 'Glimmermote', body: { race: 'fairy', form: 'monster', size: 1.6 }, levels: [4, 8], aggressive: false, speed: 2.5, drops: [['fae_dust', 0.7, 1, 2]] },
   drake: { name: 'Young Drake', body: { race: 'dragonewt', form: 'monster', size: 0.7 }, levels: [20, 30], aggressive: true, speed: 3.2, drops: [['drake_horn', 0.4, 1, 1], ['potion', 0.2, 1, 1]] },
   frostslime: { name: 'Frost Slime', body: { race: 'slime', form: 'monster', look: { skin: '#dff3ff' }, size: 0.9 }, levels: [14, 20], aggressive: true, speed: 1.5, drops: [['frost_core', 0.5, 1, 1], ['slime_gel', 0.6, 1, 2]] },
   // the Colosseum's practice fighter (see world.js practice): no loot, it yields when beaten

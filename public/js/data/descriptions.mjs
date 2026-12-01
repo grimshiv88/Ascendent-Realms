@@ -97,7 +97,7 @@ export const SKILL_DESC = {
   life_surge: 'A flood of life fills you and pushes the pain out. A very large heal.',
   elixir_of_life: 'You drink a dose that heals almost anything. A very large heal.',
   divine_grace: 'Light pours down from above and mends you almost whole. Keep it for the worst moment.',
-  phoenix_rebirth: 'You burst into flame and rise from it nearly whole, like a phoenix. The largest heal there is, with the longest rest.',
+  phoenix_rebirth: 'You burst into flame and rise from it nearly whole, like an emberwing. The largest heal there is, with the longest rest.',
   // defence
   guard: 'You raise your guard and brace. Anyone can use it when a blow is coming.',
   parry_stance: 'You stand ready to turn any blow aside with your blade. Short but cheap.',
@@ -281,12 +281,12 @@ export const UNIQUE_ELEMENT_LOOK = {
 };
 // the word at the front of the name: what it calls up
 export const UNIQUE_WORD_LOOK = {
-  Ember: 'glowing embers', Inferno: 'a raging inferno', Cinder: 'hot cinders and ash', Phoenix: 'the fire of a phoenix', Blaze: 'a bright blaze',
+  Ember: 'glowing embers', Inferno: 'a raging inferno', Cinder: 'hot cinders and ash', Phoenix: 'the fire of an emberwing', Blaze: 'a bright blaze',
   Molten: 'molten rock', Pyre: 'the flames of a great pyre', Scorch: 'scorching heat', Ashen: 'grey ash and smouldering heat', 'Solar Flame': 'the flame of the sun',
   Tidal: 'the pull of the tide', Abyssal: 'the cold of the deep sea', Rain: 'a driving rain', Frost: 'white frost', Glacier: 'the slow crush of a glacier',
   Mist: 'a cold, clinging mist', Deluge: 'a flood', Coral: 'sharp coral', Riptide: 'a riptide', Leviathan: 'the might of the great sea beast',
   Stone: 'hard stone', Granite: 'grey granite', Quake: 'a quaking of the earth', Iron: 'cold iron', Obsidian: 'black, glass-sharp obsidian',
-  Mountain: 'the weight of a mountain', Titan: 'the strength of a titan', Crystal: 'gleaming crystal', Bedrock: 'the bedrock under the world', Golem: 'the body of a stone golem',
+  Mountain: 'the weight of a mountain', Titan: 'the strength of a colossus', Crystal: 'gleaming crystal', Bedrock: 'the bedrock under the world', Golem: 'the body of a stone sentinel',
   Gale: 'a strong gale', Tempest: 'a tempest', Zephyr: 'a soft but quick west wind', Cyclone: 'a turning cyclone', Sky: 'the open sky',
   Falcon: 'the speed of a falcon', Whisper: 'a wind so quiet nobody hears it', Squall: 'a sudden squall', Feather: 'the lightness of a feather', Vortex: 'a spinning vortex',
   Thunder: 'rolling thunder', Storm: 'a storm', Volt: 'raw lightning', Spark: 'bright sparks', Arc: 'arcs of lightning',

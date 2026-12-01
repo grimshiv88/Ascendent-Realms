@@ -121,7 +121,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       <header><span class="pet-icon" aria-hidden="true">${it.icon}</span>
         <div><h3>${esc(names[item] || it.name)} <small>Lv ${rec.level}</small></h3>
         <p>${names[item] ? `${esc(it.name)} · ` : ''}${esc(WHERE[where])}${doing ? ` · ${esc(DOING[doing])}` : ''}${words ? ` · <b>${esc(words)}</b>` : ''}</p></div></header>
-      ${fallen ? `<p class="pet-fallen" role="alert">It has fallen. ${left} s left: use a Phoenix Feather beside it (${esc(keyName(codeFor('interact')))}), or it is lost for good.</p>` : ''}
+      ${fallen ? `<p class="pet-fallen" role="alert">It has fallen. ${left} s left: use a Emberwing Feather beside it (${esc(keyName(codeFor('interact')))}), or it is lost for good.</p>` : ''}
       ${bar('hp', hp, st.maxHp, `Health ${Math.max(0, Math.round(hp))} / ${st.maxHp}`)}
       ${bar('xp', rec.exp, petExpToNext(rec.level), `EXP ${rec.exp} / ${petExpToNext(rec.level)}`)}
       ${fed != null ? bar('fed', fed, 100, `Charge ${Math.round(fed)}%${fed < 15 ? (beast ? ' · too low to fly fast' : ' · too low to gallop') : ''}`) : ''}
@@ -155,7 +155,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     </section>`;
   }).join('');
   const babies = hatchlingsHtml(game);
-  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Phoenix Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down Galemane takes them first. Left standing on open ground, a Galemane, Packling or Dunestrider recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
+  const petsPart = `<p class="sys-hint">No two creatures are alike: each has its own size, colour, speed, strength and health. Emberwing Feathers in your bag: <b>${feathers}</b> (one brings a fallen pet, friend or creature back within ${REVIVE_SECS} seconds). Hold a mount cell, hay or carrots in your hand (from the bag) and a run-down Galemane takes them first. Left standing on open ground, a Galemane, Packling or Dunestrider recharges by itself; a dragon or wyvern told to stay (or waiting on your land) hunts weaker wild creatures nearby for their cores when it runs low. One key works for every mount (${mountKey}, change it in Controls): press it and your chosen mount comes, press it beside it to get on, and again to get off.</p>
       ${host ? hostHtml(host, freeing) : ''}
       ${cards}${babies}
       ${cards || babies ? '' : '<p class="sys-hint">You have no pets yet. Buy a Galemane, a Packling or a Dunestrider at a Farm Stand, give a wild Galemane or Dunestrider a cell three times, or tame a wyvern or dragon: offer it drained cells again and again, or wear it down and use a Dragon Bridle.</p>'}`;

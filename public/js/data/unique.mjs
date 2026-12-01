@@ -122,9 +122,9 @@ const MADE = [
 
 // The rest: every element word with every kind's name
 const WORDS = {
-  Fire: ['Ember', 'Inferno', 'Cinder', 'Phoenix', 'Blaze', 'Molten', 'Pyre', 'Scorch', 'Ashen', 'Solar Flame'],
-  Water: ['Tidal', 'Abyssal', 'Rain', 'Frost', 'Glacier', 'Mist', 'Deluge', 'Coral', 'Riptide', 'Leviathan'],
-  Earth: ['Stone', 'Granite', 'Quake', 'Iron', 'Obsidian', 'Mountain', 'Titan', 'Crystal', 'Bedrock', 'Golem'],
+  Fire: ['Ember', 'Inferno', 'Cinder', 'Emberwing', 'Blaze', 'Molten', 'Pyre', 'Scorch', 'Ashen', 'Solar Flame'],
+  Water: ['Tidal', 'Abyssal', 'Rain', 'Frost', 'Glacier', 'Mist', 'Deluge', 'Coral', 'Riptide', 'Tidemaw'],
+  Earth: ['Stone', 'Granite', 'Quake', 'Iron', 'Obsidian', 'Mountain', 'Colossus', 'Crystal', 'Bedrock', 'Sentinel'],
   Wind: ['Gale', 'Tempest', 'Zephyr', 'Cyclone', 'Sky', 'Falcon', 'Whisper', 'Squall', 'Feather', 'Vortex'],
   Lightning: ['Thunder', 'Storm', 'Volt', 'Spark', 'Arc', 'Static', 'Skyfire', 'Bolt', 'Plasma', 'Thunderbird'],
   Nature: ['Thorn', 'Verdant', 'Wildwood', 'Bloom', 'Elder Oak', 'Briar', 'Moss', 'Beast', 'Spore', 'Ivy'],

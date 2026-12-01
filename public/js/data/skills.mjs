@@ -60,7 +60,7 @@ add('thunder_strike', 'Thunder Strike', '⚡', 'advanced', ['swordsman', 'tank']
 add('crushing_blow', 'Crushing Blow', '🪨', 'advanced', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 2.7, sp: 16, cd: 7, effect: { id: 'frost', chance: 0.35 } }, 'A blow that cracks armour and leaves the foe reeling.');
 add('assassinate', 'Assassinate', '🗡️', 'expert', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 3.8, sp: 28, cd: 14, effect: { id: 'bleed', chance: 0.6 } }, 'One silent strike at a weak point.');
 add('dragon_fang', 'Dragon Fang', '🐉', 'expert', ['swordsman'], 'Fire', 'overhead', { type: 'strike', mult: 3.5, sp: 26, cd: 12, effect: { id: 'burn', chance: 0.6 } }, 'A cut with a dragon\'s fire behind it.');
-add('titan_smash', 'Titan Smash', '🗿', 'expert', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 3.6, sp: 27, cd: 13 }, 'Strike with the strength of a giant.');
+add('titan_smash', 'Colossus Smash', '🗿', 'expert', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 3.6, sp: 27, cd: 13 }, 'Strike with the strength of a giant.');
 add('heaven_splitter', 'Sky Splitter', '🌟', 'master', ['swordsman'], 'Light', 'overhead', { type: 'strike', mult: 5, sp: 48, cd: 25 }, 'A cut said to split the sky.');
 add('death_mark', 'Death Mark', '💀', 'master', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 4.6, sp: 45, cd: 24, drain: 0.2, effect: { id: 'poison', chance: 1 } }, 'Mark a foe for death and feed on its life.');
 add('worldbreaker', 'Worldbreaker', '🌋', 'master', ['blacksmith', 'tank'], 'Earth', 'hammer', { type: 'strike', mult: 5.2, sp: 50, cd: 28 }, 'A hammer blow that shakes the world.');
@@ -113,11 +113,11 @@ add('meditate', 'Meditate', '🧘', 'basic', ['mage', 'any'], 'Wind', 'breathe',
 add('greater_mend', 'Greater Mend', '💖', 'advanced', ['healer'], 'Light', 'channel', { type: 'heal', pct: 45, sp: 24, cd: 30 }, 'A strong healing pulse.');
 add('regrowth', 'Regrowth', '🌱', 'advanced', ['farmer', 'potion_maker'], 'Nature', 'mend', { type: 'heal', pct: 40, sp: 22, cd: 30 }, 'Your wounds close like new leaves.');
 add('feast', 'Full Charge', '🔋', 'advanced', ['farmer', 'businessman'], 'Gold', 'eat', { type: 'heal', pct: 38, sp: 20, cd: 30 }, 'A full battery in the middle of a fight.');
-add('troll_blood', 'Troll Frame', '🔩', 'advanced', ['tank'], 'Nature', 'breathe', { type: 'heal', pct: 35, sp: 18, cd: 25 }, 'Your frame knits itself back together.');
+add('troll_blood', 'Boghulk Frame', '🔩', 'advanced', ['tank'], 'Nature', 'breathe', { type: 'heal', pct: 35, sp: 18, cd: 25 }, 'Your frame knits itself back together.');
 add('life_surge', 'Life Surge', '💗', 'expert', ['healer'], 'Light', 'channel', { type: 'heal', pct: 60, sp: 34, cd: 40 }, 'A flood of life fills you.');
 add('elixir_of_life', 'Full Restorative', '🧪', 'expert', ['potion_maker'], 'Water', 'eat', { type: 'heal', pct: 55, sp: 30, cd: 40 }, 'Drink a dose that heals almost anything.');
 add('divine_grace', 'Radiant Grace', '💛', 'master', ['healer'], 'Light', 'channel', { type: 'heal', pct: 75, sp: 45, cd: 60 }, 'The light itself mends you.');
-add('phoenix_rebirth', 'Phoenix Rise', '🐦‍🔥', 'master', ['healer', 'mage'], 'Fire', 'channel', { type: 'heal', pct: 90, sp: 50, cd: 90 }, 'Rise from the flames, nearly whole.');
+add('phoenix_rebirth', 'Emberwing Rise', '🐦‍🔥', 'master', ['healer', 'mage'], 'Fire', 'channel', { type: 'heal', pct: 90, sp: 50, cd: 90 }, 'Rise from the flames, nearly whole.');
 // DEFENCE: guards that raise DEF
 add('guard', 'Guard', '🛡️', 'basic', ['any'], 'Steel', 'brace', { type: 'buff', stat: 'def', pct: 30, secs: 10, sp: 8, cd: 20 }, 'Raise your guard.');
 add('parry_stance', 'Parry Stance', '🤺', 'basic', ['swordsman'], 'Steel', 'brace', { type: 'buff', stat: 'def', pct: 35, secs: 8, sp: 8, cd: 18 }, 'Ready to turn any blow aside.');
@@ -169,7 +169,7 @@ add('noble_grace', 'Noble\'s Bearing', '👑', 'basic', ['any'], 'Gold', 'brace'
 // at random and never held in a Skill Stone
 add('iron_palm', 'Iron Palm', '✋', 'advanced', ['iron_fist'], 'Steel', 'thrust', { type: 'strike', mult: 3.2, sp: 14, cd: 6, stun: 1, secret: 'iron_fist' }, 'Only for an Iron Fist: an open palm that lands like a hammer.');
 add('moonless_step', 'Moonless Step', '🌘', 'advanced', ['nightblade'], 'Shadow', 'shadow', { type: 'dash', mult: 2.6, dist: 10, sp: 16, cd: 8, effect: { id: 'bleed', chance: 0.5 }, secret: 'nightblade' }, 'Only for a Nightblade: gone into the dark, and out of it behind the foe.');
-add('titan_breaker', 'Titan Breaker', '🪨', 'advanced', ['giant_slayer'], 'Earth', 'hammer', { type: 'strike', mult: 3.4, sp: 18, cd: 8, stun: 1.5, secret: 'giant_slayer' }, 'Only for a Giant Slayer: a blow aimed at the knees of something huge.');
+add('titan_breaker', 'Colossus Breaker', '🪨', 'advanced', ['giant_slayer'], 'Earth', 'hammer', { type: 'strike', mult: 3.4, sp: 18, cd: 8, stun: 1.5, secret: 'giant_slayer' }, 'Only for a Giant Slayer: a blow aimed at the knees of something huge.');
 add('defiant_breath', 'Defiant Breath', '😤', 'advanced', ['brinkwalker'], 'Fire', 'breathe', { type: 'heal', pct: 45, sp: 20, cd: 60, secret: 'brinkwalker' }, 'Only for a Brinkwalker: refuse to fall, and get half your HP back.');
 add('pack_howl', 'Pack Howl', '📯', 'advanced', ['beast_lord'], 'Nature', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 15, sp: 16, cd: 40, secret: 'beast_lord' }, 'Only for a Beast Lord: a howl the wild answers.');
 add('field_feast', 'Field Charge', '🔋', 'advanced', ['grand_chef'], 'Nature', 'breathe', { type: 'heal', pct: 40, sp: 14, cd: 35, secret: 'grand_chef' }, 'Only for a Grand Charger: a quick charge made from whatever is to hand.');

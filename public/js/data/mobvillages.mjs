@@ -27,7 +27,7 @@ export const VILLAGE_RACES = ['goblin', 'slime', 'fairy', 'lizardman', 'naga', '
 export const VILLAGE_KIND = { goblin: 'goblin', slime: 'slime', fairy: 'wisp', lizardman: 'lizard', naga: 'serpent', dragonewt: 'drake' };
 // the races that settle in each part of the land
 const REGION_RACES = { heart: ['goblin', 'slime'], warrens: ['goblin'], peaks: ['dragonewt'], fae: ['fairy'], mire: ['lizardman', 'naga'], frost: ['slime'], sun: ['lizardman'] };
-export const VILLAGE_NAME = { goblin: 'Goblin Village', slime: 'Slime Pools', fairy: 'Fae Hollow', lizardman: 'Lizardfolk Camp', naga: 'Naga Nest', dragonewt: 'Dragonewt Roost' };
+export const VILLAGE_NAME = { goblin: 'Goblin Village', slime: 'Slime Pools', fairy: 'Lumari Hollow', lizardman: 'Lizardfolk Camp', naga: 'Naga Nest', dragonewt: 'Dragonewt Roost' };
 
 export const raceForRegion = (region, rnd = Math.random) => {
   const list = REGION_RACES[region] || REGION_RACES.heart;

@@ -153,7 +153,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
 
   const near = (item) => { const p = getPos(); return !!horse && (!item || horse.item === item) && Math.hypot(horse.x - p.x, horse.z - p.z) < (horse.reach || MOUNT_REACH); };
   // Get on beside your mount, off once it is on the ground; in the air it lands first
-  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Phoenix Feather can bring it back now`, 'hurt'); return true; };
+  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Emberwing Feather can bring it back now`, 'hurt'); return true; };
   function ride(want = null) {
     if (fallen()) return 'no';
     if (riding) {

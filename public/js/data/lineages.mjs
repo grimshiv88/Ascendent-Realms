@@ -35,7 +35,7 @@ export const LINEAGES = {
                  build: { height: 1.9, bulk: 0.95, muscle: 0.6 },
                  horns: { count: 2, len: 1.15, curve: 0.55, sweep: 0.8, spread: 0.36, thick: 1, from: 'brow', branch: true },
                  glow: '#ff4a3a', eyes: '#e8302a', iris: '#ffb070', hair: '#b8322a', horn: '#141216', skin: '#eccaae' },
-    ogre:      { rank: 'noble', name: 'Ogre', blurb: 'Broad, calm and immensely strong, with two short thick horns.',
+    ogre:      { rank: 'noble', name: 'Cragmaul', blurb: 'Broad, calm and immensely strong, with two short thick horns.',
                  build: { height: 2.05, bulk: 1.18, muscle: 0.9, shoulders: 1.14 },
                  horns: { count: 2, len: 0.6, curve: 0.25, sweep: 0.25, spread: 0.55, thick: 1.6, from: 'brow' },
                  glow: '#ff8a2a', eyes: '#e0902a', iris: '#ffd080', hair: '#5a2a7a', horn: '#e8dcc4', skin: '#d6a888', fangs: true },
@@ -55,7 +55,7 @@ export const LINEAGES = {
   // Giants: stone titans. build as above; skin = face and hand stone, plate = the plate stone,
   // crest: 'spines' | 'slate' | 'ice' | 'magma' | 'crystal' | 'moss' | 'none'; tusks 0-1
   giant: {
-    stoneborn:   { rank: 'base', name: 'Stoneborn', blurb: 'The common stone titans: smooth plates and faint seams.',
+    stoneborn:   { rank: 'base', name: 'Stoneborn', blurb: 'The common stone colossi: smooth plates and faint seams.',
                    build: { height: 4.0, bulk: 1.28, muscle: 0.72, shoulders: 1.18 }, crest: 'spines',
                    skin: '#8d877c', plate: '#6f6a62', glow: '#e0a050', eyes: '#ffb04a', tusks: 0.5 },
     fieldstone:  { rank: 'common', name: 'Fieldstone', blurb: 'Weathered brown stone, patient and plain.',
@@ -67,7 +67,7 @@ export const LINEAGES = {
     ironvein:    { rank: 'common', name: 'Ironvein', blurb: 'Grey stone with veins of rust-red ore.',
                    build: { height: 4.0, bulk: 1.32, muscle: 0.78, shoulders: 1.2 }, crest: 'spines',
                    skin: '#7e7a76', plate: '#5e5652', glow: '#d06a40', eyes: '#ff8a50', tusks: 0.6, veins: '#9a4a2a' },
-    graniteborn: { rank: 'noble', name: 'Graniteborn', blurb: 'The classic mountain titan, a crest of stone spines.',
+    graniteborn: { rank: 'noble', name: 'Graniteborn', blurb: 'The classic mountain colossus, a crest of stone spines.',
                    build: { height: 4.0, bulk: 1.34, muscle: 0.85, shoulders: 1.24 }, crest: 'spines',
                    skin: '#9a958c', plate: '#7c766c', glow: '#ffb040', eyes: '#ffb040', tusks: 0.7, speckle: true },
     rimeborn:    { rank: 'noble', name: 'Rimeborn', blurb: 'Cold and patient, pale plates edged with ice crystals.',

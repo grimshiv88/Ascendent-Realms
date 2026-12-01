@@ -28,7 +28,7 @@ export const OTHER_POWER = 0.6;
 // Names changed on 2026-12-01 (no religious or occult words): the Dark element is Shadow, and a few
 // words in Unique Skill names. A character saved before then is brought up to date when loaded;
 // returns true when something changed.
-const OLD_WORDS = { Alchemist: 'Chemist', Halo: 'Beacon', Seraph: 'Daybreak', Holy: 'Lumen', Grave: 'Murk', Wraith: 'Gloom', Blessing: 'Uplift', Rebirth: 'Reboot', Tomb: 'Vault' };
+const OLD_WORDS = { Alchemist: 'Chemist', Phoenix: 'Emberwing', Titan: 'Colossus', Leviathan: 'Tidemaw', Golem: 'Sentinel', Halo: 'Beacon', Seraph: 'Daybreak', Holy: 'Lumen', Grave: 'Murk', Wraith: 'Gloom', Blessing: 'Uplift', Rebirth: 'Reboot', Tomb: 'Vault' };
 const OLD_NAMES = { 'Blade Saint': 'Blade Paragon', 'Saint\'s Grace': 'Lifewarden\'s Grace', 'Ox Strength': 'Boulder Strength' };
 export function renameOld(c) {
   if (!c) return false;

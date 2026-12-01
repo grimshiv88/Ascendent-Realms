@@ -1245,7 +1245,7 @@ function startGame(character) {
     el.id = 'death-screen';
     el.setAttribute('role', 'alert');
     el.innerHTML = `<div class="death-box"><h2>You have fallen</h2>
-      <p>A player near you can still bring you back with a Phoenix Feather.</p>
+      <p>A player near you can still bring you back with a Emberwing Feather.</p>
       <p class="death-wait"><span data-count>${REVIVE_SECS}</span> seconds left…</p>
       <p><button type="button" class="gold-button small" data-give-up>Don't wait</button></p></div>`;
     document.body.append(el);
@@ -1268,7 +1268,7 @@ function startGame(character) {
     game.heal(Math.ceil(game.stats().hp * REVIVE_HP));
     world.stand();
     drawHud();
-    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Phoenix Feather. No wait.`);
+    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Emberwing Feather. No wait.`);
   }
   async function diedNow(by, cause) {
     const out = game.die(cause);

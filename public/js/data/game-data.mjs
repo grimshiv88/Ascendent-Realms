@@ -28,8 +28,8 @@ export const RACES = {
                home: 'Goblin Warrens', blurb: 'Small, cunning and green, with huge ears. The easiest monster race to grow.' },
   slime:     { side: 'monster', name: 'Slime',     stats: { str: 8,  agi: 8,  dex: 8,  sta: 14, int: 12 }, element: 'Water',     expMult: 1.15,
                home: 'Slime Caves', blurb: 'A living blob of gel that can take a person-like shape. Absorbs what it defeats.' },
-  fairy:     { side: 'monster', name: 'Fairy',     stats: { str: 4,  agi: 14, dex: 11, sta: 6,  int: 15 }, element: 'Light',     expMult: 1.2,
-               home: 'Fairy Glade', blurb: 'A tiny glowing sprite with insect wings. Fragile, fast and full of element power.' },
+  fairy:     { side: 'monster', name: 'Lumari',     stats: { str: 4,  agi: 14, dex: 11, sta: 6,  int: 15 }, element: 'Light',     expMult: 1.2,
+               home: 'Lumari Glade', blurb: 'A tiny glowing mote with insect wings. Fragile, fast and full of element power.' },
   lizardman: { side: 'monster', name: 'Lizardman', stats: { str: 12, agi: 9,  dex: 9,  sta: 13, int: 7  }, element: 'Water',     expMult: 1.25,
                home: 'Lizardman Marsh', blurb: 'Scaled marsh warriors with a heavy tail. Tough, patient and dangerous in water.' },
   naga:      { side: 'monster', name: 'Naga',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
@@ -137,11 +137,11 @@ export const CLASS_GUIDE = {
 
 // Shown only in the designer gallery. Players never see the next form's name.
 export const EVOLUTIONS = {
-  goblin:    ['Goblin', 'Hobgoblin', 'Goblin Chieftain', 'Goblin Lord', 'Ogre Lord', 'Goblin Emperor'],
+  goblin:    ['Goblin', 'Hobgoblin', 'Goblin Chieftain', 'Goblin Lord', 'Cragmaul Lord', 'Goblin Emperor'],
   slime:     ['Slime', 'Greater Slime', 'Elemental Slime', 'Slime Lord', 'Primordial Slime', 'Devourer Slime'],
-  fairy:     ['Fairy', 'High Fairy', 'Fae Knight', 'Fae Noble', 'Fae Monarch', 'Heart of the Wild'],
+  fairy:     ['Lumari', 'High Lumari', 'Lumari Knight', 'Lumari Noble', 'Lumari Monarch', 'Heart of the Wild'],
   lizardman: ['Lizardman', 'Lizard Warrior', 'Dragon Lizard', 'Lizard Lord', 'Wyrm Lord', 'Dragonborn Lord'],
-  naga:      ['Naga', 'Serpent Naga', 'Naga Sage', 'Naga Lord', 'Abyss Naga', 'Leviathan'],
+  naga:      ['Naga', 'Serpent Naga', 'Naga Sage', 'Naga Lord', 'Abyss Naga', 'Tidemaw'],
   dragonewt: ['Dragonewt', 'Drake Knight', 'Dragon Knight', 'Lesser Dragon', 'True Dragon', 'Ancient Dragon'],
 };
 export const EVOLUTION_LEVELS = [1, 20, 50, 100, 200, 500];
