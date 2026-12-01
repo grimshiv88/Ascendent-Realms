@@ -9,6 +9,7 @@ import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
 import { GEM_ITEMS } from './gems.mjs';
+import { BOTTLE_ITEMS, BOTTLE_IDS } from './tank.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
@@ -87,7 +88,7 @@ const CATALOGUE = {
   // the Order of the Dawn's gift to those who become Light: it can't be sold or traded
   // a gift sent by the realm's keepers (Admin Board): it waits in the bag until you open it
   gift_box: { name: 'Gift', icon: '🎁', kind: 'gift', price: 0, bound: true, text: 'A gift from the keepers of the realm, tied with a ribbon. Open it to see what is inside.' },
-  dawn_book: { name: 'Book of the Dawn', icon: '📖', kind: 'material', price: 0, bound: true, text: 'A worn holy book. Kept in your bag, it stops Dark Side spells that hit you. Its level is your Intelligence: the whole hit when that reaches the spell\'s strength, part of it otherwise.' },
+  dawn_book: { name: 'Book of the Dawn', icon: '📖', kind: 'material', price: 0, bound: true, text: 'A worn holy book. Kept in your bag, it stops Dark Side element arts that hit you. Its level is your Intelligence: the whole hit when that reaches the element art\'s strength, part of it otherwise.' },
   moonstone: { name: 'Moonstone', icon: '🌙', kind: 'material', rank: 8, price: 450, text: 'Found only in the deepest chambers of high-level Dungeons. Said to hold moonlight.' },
   diamond: { name: 'Diamond', icon: '💎', kind: 'material', rank: 8, price: 800, text: 'The hardest stone there is. Set into an edge, it never dulls. Found only deep in high-level Dungeons: drake lairs, warrens and glimmer caves.' },
   orichalcum: { name: 'Orichalcum', icon: '🔶', kind: 'material', rank: 10, price: 1500, text: 'A legendary red-gold metal, lighter than steel and harder than diamond. Found only in the deepest chambers of high-level Dungeons.' },
@@ -98,14 +99,14 @@ const CATALOGUE = {
   water_flask: { name: 'Coolant Flask', icon: '🫗', kind: 'food', heal: 12, price: 2, text: 'Clean coolant for a warm frame. Restores 12 HP.' },
   apple: { name: 'Button Cell', icon: '🔘', kind: 'food', heal: 18, feed: true, price: 3, text: 'A small round cell. Restores 18 HP. Mounts and animals take them too.' },
   bread: { name: 'Energy Cell', icon: '🔋', kind: 'food', heal: 25, price: 6, text: 'A plain cell. Restores 25 HP.' },
-  herbal_tea: { name: 'Spark Can', icon: '🥫', kind: 'food', sp: 15, price: 4, text: 'A can that clears the circuits. Restores 15 SP.' },
-  honey_cake: { name: 'Amber Cell', icon: '🔋', kind: 'food', sp: 35, heal: 10, price: 12, text: 'A rich amber cell. Restores 35 SP and 10 HP.' },
+  herbal_tea: { name: 'Spark Can', icon: '🥫', kind: 'food', sp: 15, price: 4, text: 'A can that clears the circuits. Restores 15 GP.' },
+  honey_cake: { name: 'Amber Cell', icon: '🔋', kind: 'food', sp: 35, heal: 10, price: 12, text: 'A rich amber cell. Restores 35 GP and 10 HP.' },
   roast_meat: { name: 'Energy Can', icon: '🥫', kind: 'food', heal: 70, price: 20, text: 'A full can of charge. Restores 70 HP.' },
   stew: { name: 'Large Battery', icon: '🔋', kind: 'food', heal: 180, price: 55, text: 'Heavy and long-lasting. Restores 180 HP.' },
   herb: { name: 'Repair Herb', icon: '🌿', kind: 'food', heal: 50, price: 15, text: 'Its sap seals a damaged frame. Restores 50 HP.' },
   potion: { name: 'Health Potion', icon: '🧪', kind: 'food', heal: 150, price: 45, text: 'Restores 150 HP.' },
   big_potion: { name: 'Greater Health Potion', icon: '⚗️', kind: 'food', heal: 500, price: 160, text: 'Restores 500 HP.' },
-  sp_potion: { name: 'SP Potion', icon: '🔵', kind: 'food', sp: 60, price: 30, text: 'Restores 60 SP.' },
+  sp_potion: { name: 'GP Potion', icon: '🔵', kind: 'food', sp: 60, price: 30, text: 'Restores 60 GP.' },
   strength_potion: { name: 'Strength Potion', icon: '💪', kind: 'food', buff: { stat: 'atk', pct: 25, minutes: 2 }, price: 70, text: '+25% ATK for 2 minutes.' },
   stone_potion: { name: 'Stoneskin Potion', icon: '🪨', kind: 'food', buff: { stat: 'def', pct: 35, minutes: 2 }, price: 70, text: '+35% DEF for 2 minutes.' },
   swift_potion: { name: 'Swiftness Potion', icon: '🪽', kind: 'food', buff: { stat: 'speed', pct: 25, minutes: 2 }, price: 60, text: 'Run 25% faster for 2 minutes.' },
@@ -116,9 +117,9 @@ const CATALOGUE = {
   frost_oil: { name: 'Frost Oil', icon: '🧊', kind: 'coating', coat: 'frost', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits slow foes with cold.' },
   // only a Potion-Maker can brew these
   elixir_might: { name: 'Elixir of Might', icon: '🏺', kind: 'food', buff: { stat: 'atk', pct: 50, minutes: 5 }, price: 400, brewOnly: true, text: '+50% ATK for 5 minutes. Only a Potion-Maker can brew it.' },
-  elixir_life: { name: 'Elixir of Life', icon: '❤️‍🔥', kind: 'food', heal: 9999, sp: 9999, rest: 100, price: 600, brewOnly: true, text: 'Fills HP and SP and clears all Fatigue. Only a Potion-Maker can brew it.' },
+  elixir_life: { name: 'Elixir of Life', icon: '❤️‍🔥', kind: 'food', heal: 9999, sp: 9999, rest: 100, price: 600, brewOnly: true, text: 'Fills HP and GP and clears all Fatigue. Only a Potion-Maker can brew it.' },
   air_pearl: { name: 'Air Pearl', icon: '🫧', kind: 'food', buff: { stat: 'breath', pct: 100, minutes: 10 }, price: 150, text: 'A pearl of the Merfolk, full of air. Swallow it and you breathe under water for 10 minutes.' },
-  sp_booster: { name: 'SP Booster', icon: '💠', kind: 'food', sp: 9999, boost: { sp: 50, minutes: 10 }, price: 120, text: 'Fills your SP and raises max SP by 50 for 10 minutes.' },
+  sp_booster: { name: 'GP Booster', icon: '💠', kind: 'food', sp: 9999, boost: { sp: 50, minutes: 10 }, price: 120, text: 'Fills your GP and raises max GP by 50 for 10 minutes.' },
   // armour
   leather_cap: { name: 'Leather Cap', icon: '🧢', kind: 'armour', rank: 0, slot: 'head', def: 2, price: 25, look: { color: '#6b4a2e' }, text: 'A simple leather cap.' },
   cloth_tunic: { name: 'Cloth Tunic', icon: '👕', kind: 'armour', rank: 0, slot: 'body', def: 3, price: 30, look: { color: '#5a6a8a' }, text: 'Better than nothing.' },
@@ -126,8 +127,8 @@ const CATALOGUE = {
   leather_pants: { name: 'Leather Trousers', icon: '👖', kind: 'armour', rank: 0, slot: 'legs', def: 3, price: 45, look: { color: '#5e4430' }, text: 'Tough leather trousers.' },
   wooden_shield: { name: 'Wooden Shield', icon: '🛡️', kind: 'armour', rank: 0, slot: 'shield', def: 4, price: 50, look: { color: '#7a5634' }, text: 'Planks bound with iron.' },
   leather_armor: { name: 'Leather Armour', icon: '🦺', kind: 'armour', rank: 1, slot: 'body', def: 6, price: 90, look: { color: '#6b4a2e' }, text: 'Hardened leather.' },
-  mage_hat: { name: 'Mage Hat', icon: '🎩', kind: 'armour', rank: 1, slot: 'head', def: 1, mdef: 5, price: 80, look: { color: '#3a2a6a', hat: true }, text: 'A pointed hat that wards off spells.' },
-  mage_robe: { name: 'Mage Robe', icon: '🥻', kind: 'armour', slot: 'body', rank: 2, def: 3, mdef: 10, price: 200, look: { color: '#3a2a6a', robe: true }, text: 'Woven with protective runes.' },
+  mage_hat: { name: 'Elementalist Hat', icon: '🎩', kind: 'armour', rank: 1, slot: 'head', def: 1, mdef: 5, price: 80, look: { color: '#3a2a6a', hat: true }, text: 'A pointed hat that wards off element arts.' },
+  mage_robe: { name: 'Elementalist Robe', icon: '🥻', kind: 'armour', slot: 'body', rank: 2, def: 3, mdef: 10, price: 200, look: { color: '#3a2a6a', robe: true }, text: 'Woven with protective runes.' },
   iron_helm: { name: 'Iron Helm', icon: '⛑️', kind: 'armour', slot: 'head', rank: 2, def: 6, price: 140, look: { color: '#8f949c', metal: true }, text: 'A solid iron helmet.' },
   iron_boots: { name: 'Iron Boots', icon: '🥾', kind: 'armour', slot: 'feet', rank: 2, def: 5, price: 120, look: { color: '#8f949c', metal: true }, text: 'Heavy iron-shod boots.' },
   chainmail: { name: 'Chainmail', icon: '🦺', kind: 'armour', slot: 'body', rank: 2, def: 12, price: 320, look: { color: '#9aa0a8', metal: true }, text: 'Thousands of iron rings.' },
@@ -145,9 +146,9 @@ const CATALOGUE = {
   falafel_wrap: { name: 'Swift Cell', icon: '🔋', kind: 'food', heal: 90, buff: { stat: 'speed', pct: 10, minutes: 5 }, price: 30, text: 'Restores 90 HP and +10% speed for 5 minutes.' },
   lamb_kebab: { name: 'Power Cell', icon: '🔋', kind: 'food', heal: 140, buff: { stat: 'atk', pct: 10, minutes: 5 }, price: 45, text: 'A hard-driving cell. Restores 140 HP and +10% ATK for 5 minutes.' },
   chicken_rice: { name: 'Guard Battery', icon: '🔋', kind: 'food', heal: 220, buff: { stat: 'def', pct: 10, minutes: 5 }, price: 70, text: 'A battery that stiffens the frame. Restores 220 HP and +10% DEF for 5 minutes.' },
-  date_bowl: { name: 'Quick-Charge Can', icon: '🥫', kind: 'food', sp: 40, heal: 20, price: 22, text: 'Small and quick. Restores 40 SP and 20 HP.' },
-  mint_tea: { name: 'Cool Can', icon: '🥫', kind: 'food', sp: 25, rest: 15, price: 10, text: 'A cooling can. Restores 25 SP and eases Fatigue.' },
-  fruit_juice: { name: 'Fruit-Fuel Can', icon: '🥫', kind: 'food', sp: 30, heal: 30, price: 14, text: 'Pressed from fuel fruit this morning. Restores 30 SP and 30 HP.' },
+  date_bowl: { name: 'Quick-Charge Can', icon: '🥫', kind: 'food', sp: 40, heal: 20, price: 22, text: 'Small and quick. Restores 40 GP and 20 HP.' },
+  mint_tea: { name: 'Cool Can', icon: '🥫', kind: 'food', sp: 25, rest: 15, price: 10, text: 'A cooling can. Restores 25 GP and eases Fatigue.' },
+  fruit_juice: { name: 'Fruit-Fuel Can', icon: '🥫', kind: 'food', sp: 30, heal: 30, price: 14, text: 'Pressed from fuel fruit this morning. Restores 30 GP and 30 HP.' },
   ayran: { name: 'Coolant Can', icon: '🥫', kind: 'food', heal: 35, rest: 20, price: 9, text: 'Cold coolant. Restores 35 HP and eases Fatigue.' },
   // hunting and farming (see data/animals.mjs). A beaten animal's cells come out drained, and must be
   // recharged over a fire (or by a Salvager) before they can be used.
@@ -272,7 +273,7 @@ const CATALOGUE = {
   runed_plate: { name: 'Runed Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 4, def: 28, mdef: 6, price: 1800, forged: true, look: { color: '#a9b4c4', metal: true }, text: 'Steel plate with warding runes.' },
   runeblade: { name: 'Runeblade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', power: 46, speed: 0.48, chop: 1.1, rank: 6, effect: { id: 'drain', chance: 1 }, price: 5200, forged: true, text: 'Its runes drink a little life with every cut.' },
   titan_axe: { name: 'Titan Axe', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 54, speed: 0.75, chop: 4, rank: 6, effect: { id: 'bleed', chance: 0.3 }, price: 6000, forged: true, text: 'Made for giants; a strong arm can swing it.' },
-  runic_aegis: { name: 'Runic Aegis', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 6, def: 30, mdef: 12, price: 5500, forged: true, look: { color: '#8fa8d8', metal: true }, text: 'A shield that hums when spells come near.' },
+  runic_aegis: { name: 'Runic Aegis', icon: '🛡️', kind: 'armour', slot: 'shield', rank: 6, def: 30, mdef: 12, price: 5500, forged: true, look: { color: '#8fa8d8', metal: true }, text: 'A shield that hums when element arts come near.' },
   diamond_edge: { name: 'Diamond Edge', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', metal: 'diamond', ore: 'diamond', power: 50, speed: 0.47, chop: 1.2, rank: 6, effect: { id: 'bleed', chance: 0.35 }, price: 6500, forged: true, text: 'Steel with a cutting edge of set diamonds. It never dulls.' },
   orichalcum_blade: { name: 'Orichalcum Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', metal: 'orichalcum', ore: 'orichalcum', power: 84, speed: 0.45, chop: 1.3, rank: 9, effect: { id: 'burn', chance: 0.4 }, price: 26000, forged: true, text: 'Red-gold and feather-light. It glows like a coal when it bites.' },
   orichalcum_plate: { name: 'Orichalcum Plate', icon: '🦺', kind: 'armour', slot: 'body', rank: 9, def: 64, mdef: 24, ore: 'orichalcum', price: 27000, forged: true, look: { color: '#d9773a', metal: true }, text: 'Armour of the legendary red-gold metal: light as leather, harder than any steel.' },
@@ -288,7 +289,7 @@ const CATALOGUE = {
   rusty_sword: { name: 'Rusty Sword', icon: '🗡️', kind: 'weapon', type: 'sword', power: 6, speed: 0.55, chop: 1, rank: 0, price: 40, text: 'Old, but still sharp enough.' },
   hand_axe: { name: 'Hand Axe', icon: '🪓', kind: 'weapon', type: 'axe', power: 8, speed: 0.65, chop: 3, rank: 1, price: 90, text: 'Chops young trees in one or two swings.' },
   iron_dagger: { name: 'Iron Dagger', icon: '🔪', kind: 'weapon', type: 'dagger', power: 7, speed: 0.35, chop: 0.7, rank: 2, price: 75, text: 'Quick, light strikes.' },
-  oak_staff: { name: 'Oak Staff', icon: '🪄', kind: 'weapon', type: 'staff', power: 8, speed: 0.6, chop: 0.8, magic: true, rank: 2, price: 90, text: 'Channels magic: uses MATK.' },
+  oak_staff: { name: 'Oak Staff', icon: '🪄', kind: 'weapon', type: 'staff', power: 8, speed: 0.6, chop: 0.8, magic: true, rank: 2, price: 90, text: 'Channels element power: uses EATK.' },
   iron_sword: { name: 'Iron Sword', icon: '⚔️', kind: 'weapon', type: 'sword', power: 11, speed: 0.55, chop: 1, rank: 2, price: 160, text: 'A soldier\'s blade.' },
   iron_mace: { name: 'Iron Mace', icon: '🔨', kind: 'weapon', type: 'mace', power: 14, speed: 0.75, chop: 1.6, rank: 2, price: 260, text: 'Slow, crushing blows.' },
   steel_sword: { name: 'Steel Sword', icon: '⚔️', kind: 'weapon', type: 'sword', power: 19, speed: 0.5, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.2 }, price: 650, text: 'Well balanced steel.' },
@@ -316,9 +317,9 @@ const CATALOGUE = {
   earthshaker: { name: 'Earthshaker', icon: '🏏', kind: 'weapon', type: 'club', model: 'wooden_club', power: 68, speed: 0.72, chop: 2.2, rank: 7, effect: { id: 'frost', chance: 0.35 }, price: 18000, workshop: true, text: 'The ground shakes where it lands.' },
   flanged_mace: { name: 'Flanged Mace', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 45, speed: 0.76, chop: 1.8, rank: 6, effect: { id: 'frost', chance: 0.2 }, price: 5000, workshop: true, text: 'Steel flanges that crack plate.' },
   dawn_hammer: { name: 'Dawn Hammer', icon: '🔨', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 74, speed: 0.78, chop: 2, rank: 8, effect: { id: 'burn', chance: 0.35 }, price: 21000, workshop: true, text: 'Its head glows like the rising sun.' },
-  ash_staff: { name: 'Ash Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 7, speed: 0.6, chop: 0.7, magic: true, rank: 1, price: 70, workshop: true, text: 'Straight ash wood. Channels magic: uses MATK.' },
-  runed_staff: { name: 'Runed Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 16, speed: 0.6, chop: 0.8, magic: true, rank: 3, effect: { id: 'burn', chance: 0.2 }, price: 900, workshop: true, text: 'Runes burned down its length. Uses MATK.' },
-  starwood_staff: { name: 'Starwood Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 46, speed: 0.6, chop: 0.8, magic: true, rank: 8, effect: { id: 'drain', chance: 0.35 }, price: 20000, workshop: true, text: 'Wood from a tree struck by a falling star. Uses MATK.' },
+  ash_staff: { name: 'Ash Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 7, speed: 0.6, chop: 0.7, magic: true, rank: 1, price: 70, workshop: true, text: 'Straight ash wood. Channels element power: uses EATK.' },
+  runed_staff: { name: 'Runed Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 16, speed: 0.6, chop: 0.8, magic: true, rank: 3, effect: { id: 'burn', chance: 0.2 }, price: 900, workshop: true, text: 'Runes burned down its length. Uses EATK.' },
+  starwood_staff: { name: 'Starwood Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 46, speed: 0.6, chop: 0.8, magic: true, rank: 8, effect: { id: 'drain', chance: 0.35 }, price: 20000, workshop: true, text: 'Wood from a tree struck by a falling star. Uses EATK.' },
   studded_leggings: { name: 'Studded Leggings', icon: '👖', kind: 'armour', slot: 'legs', rank: 1, def: 5, price: 110, workshop: true, look: { color: '#5e4430' }, text: 'Leather with iron studs.' },
   knight_greaves: { name: 'Knight\'s Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 5, def: 24, mdef: 5, price: 2400, workshop: true, look: { color: '#d9c27a', metal: true }, text: 'Gold-trimmed leg plates.' },
   dragonscale_greaves: { name: 'Dragonscale Greaves', icon: '👖', kind: 'armour', slot: 'legs', rank: 7, def: 42, mdef: 14, price: 17000, workshop: true, look: { color: '#7a2a24', metal: true }, text: 'Dragon scales over steel.' },
@@ -338,7 +339,7 @@ export const ITEMS = new Proxy(CATALOGUE, {
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
 // Heart Gems: what every beaten creature leaves (see data/gems.mjs)
-Object.assign(ITEMS, GEM_ITEMS);
+Object.assign(ITEMS, GEM_ITEMS, BOTTLE_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever
@@ -381,13 +382,13 @@ Object.assign(ITEMS, {
   sinew_bow: { name: 'Sinew Bow', human: 'Hunter\'s Sinew Bow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'sinew_bow', power: 5, speed: 0.9, chop: 0.3, rank: 0, price: 40, beast: true, text: 'Bent bone strung with beast sinew. Shoots Arrows.' },
   horn_warbow: { name: 'Horn Warbow', human: 'Horned Warbow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'composite_bow', power: 16, speed: 0.85, chop: 0.3, rank: 2, price: 380, beast: true, text: 'Two great horns bound at the grip. Shoots Arrows far.' },
   tusk_spear: { name: 'Tusk Spear', human: 'Tusk-Headed Spear', icon: '🔱', kind: 'weapon', type: 'spear', model: 'iron_spear', power: 10, speed: 0.6, chop: 0.6, rank: 2, price: 140, beast: true, text: 'A boar tusk on a long shaft.' },
-  shaman_totem: { name: 'Shaman Totem', human: 'Carved Totem Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 8, speed: 0.6, chop: 0.8, magic: true, rank: 2, price: 90, beast: true, text: 'Feathers, bones and old magic. Uses MATK.' },
+  shaman_totem: { name: 'Shaman Totem', human: 'Carved Totem Staff', icon: '🪄', kind: 'weapon', type: 'staff', model: 'oak_staff', power: 8, speed: 0.6, chop: 0.8, magic: true, rank: 2, price: 90, beast: true, text: 'Feathers, bones and old element craft. Uses EATK.' },
   crude_cleaver: { name: 'Crude Cleaver', human: 'Heavy Cleaver', icon: '🗡️', kind: 'weapon', type: 'sword', model: 'iron_sword', power: 11, speed: 0.55, chop: 1, rank: 2, price: 160, beast: true, text: 'More slab than sword, and it does the job.' },
   skull_maul: { name: 'Skull Maul', human: 'Skull-Headed Maul', icon: '💀', kind: 'weapon', type: 'mace', model: 'iron_mace', power: 14, speed: 0.75, chop: 1.6, rank: 2, price: 260, beast: true, text: 'A skull of something huge on a stout pole.' },
   serrated_fang: { name: 'Serrated Fang', human: 'Sawtooth Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'steel_sword', power: 19, speed: 0.5, chop: 1, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 650, beast: true, text: 'Teeth along the whole edge.' },
   troll_cleaver: { name: 'Troll Cleaver', human: 'War Cleaver', icon: '🪓', kind: 'weapon', type: 'axe', model: 'war_axe', power: 24, speed: 0.7, chop: 4, rank: 3, effect: { id: 'bleed', chance: 0.25 }, price: 950, beast: true, text: 'Made for a troll\'s grip.' },
   wyrm_glaive: { name: 'Wyrmtooth Glaive', human: 'Wyrmtooth Glaive', icon: '🔱', kind: 'weapon', type: 'spear', model: 'steel_glaive', power: 22, speed: 0.65, chop: 1, rank: 4, effect: { id: 'poison', chance: 0.25 }, price: 1000, beast: true, text: 'A wyrm\'s tooth on a pole; the tip still weeps venom.' },
-  spirit_totem: { name: 'Spirit Totem', human: 'Spirit Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 26, speed: 0.6, chop: 0.8, magic: true, rank: 5, effect: { id: 'drain', chance: 0.3 }, price: 1800, beast: true, text: 'The spirits in it whisper back. Uses MATK.' },
+  spirit_totem: { name: 'Spirit Totem', human: 'Spirit Staff', icon: '🔮', kind: 'weapon', type: 'staff', model: 'crystal_staff', power: 26, speed: 0.6, chop: 0.8, magic: true, rank: 5, effect: { id: 'drain', chance: 0.3 }, price: 1800, beast: true, text: 'The spirits in it whisper back. Uses EATK.' },
   warlord_fang: { name: 'Warlord\'s Fang', human: 'Warlord\'s Blade', icon: '⚔️', kind: 'weapon', type: 'sword', model: 'knight_blade', power: 32, speed: 0.5, chop: 1, rank: 5, effect: { id: 'drain', chance: 1 }, price: 2200, beast: true, text: 'Carried by the warlords of the monster races.' },
   hide_cap: { name: 'Hide Hood', human: 'Hide Cap', icon: '🧢', kind: 'armour', rank: 0, slot: 'head', def: 2, price: 25, beast: true, look: { color: '#5a4a32' }, text: 'Rough hide, cut around horns and ears.' },
   hide_wrap: { name: 'Hide Wrap', human: 'Hide Jerkin', icon: '👕', kind: 'armour', rank: 0, slot: 'body', def: 3, price: 30, beast: true, look: { color: '#6a5236' }, text: 'Wrapped around a body of any shape.' },
@@ -396,7 +397,7 @@ Object.assign(ITEMS, {
   bone_shield: { name: 'Bone Shield', human: 'Bone Shield', icon: '🛡️', kind: 'armour', rank: 0, slot: 'shield', def: 4, price: 50, beast: true, look: { color: '#d8ccb0' }, text: 'Ribs lashed into a round.' },
   scale_harness: { name: 'Scale Harness', human: 'Scale Vest', icon: '🦺', kind: 'armour', rank: 1, slot: 'body', def: 6, price: 90, beast: true, look: { color: '#4a6a4a' }, text: 'Scales sewn to straps.' },
   bone_mask: { name: 'Bone Mask', human: 'Bone Helm', icon: '💀', kind: 'armour', rank: 2, slot: 'head', def: 6, price: 140, beast: true, look: { color: '#e0d6bc' }, text: 'A skull worn as a face.' },
-  shaman_mantle: { name: 'Shaman Mantle', human: 'Shaman Robe', icon: '🥻', kind: 'armour', rank: 2, slot: 'body', def: 3, mdef: 10, price: 200, beast: true, look: { color: '#4a2a4a', robe: true }, text: 'Feathers and charms against magic.' },
+  shaman_mantle: { name: 'Shaman Mantle', human: 'Shaman Robe', icon: '🥻', kind: 'armour', rank: 2, slot: 'body', def: 3, mdef: 10, price: 200, beast: true, look: { color: '#4a2a4a', robe: true }, text: 'Feathers and charms against element power.' },
   scale_mail: { name: 'Scale Mail', human: 'Scale Mail', icon: '🦺', kind: 'armour', rank: 2, slot: 'body', def: 12, price: 320, beast: true, look: { color: '#3e6a50', metal: true }, text: 'Overlapping scales over a hide coat.' },
   chitin_greaves: { name: 'Chitin Greaves', human: 'Chitin Greaves', icon: '👖', kind: 'armour', rank: 2, slot: 'legs', def: 8, price: 220, beast: true, look: { color: '#3a3a4a', metal: true }, text: 'Shell plates from a giant beetle.' },
   claw_boots: { name: 'Clawed Boots', human: 'Spiked Boots', icon: '🥾', kind: 'armour', rank: 2, slot: 'feet', def: 5, price: 120, beast: true, look: { color: '#3a3a3a', metal: true }, text: 'Iron caps for claws.' },
@@ -798,7 +799,7 @@ export const MARKETS = {
   hills: { name: 'Hillfort Outfitters', text: 'Armour and shields.', kinds: ['armour'], extra: ['iron_ore', 'copper_ore', 'silver_ore', 'log'] },
   warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and cells.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
   slimecaves: { name: 'Gloomhollow Exchange', text: 'Ore, gel and potions.', kinds: ['food', 'coating'], extra: ['slime_gel', 'copper_ore', 'iron_ore', 'crystal_shard'] },
-  glade: { name: 'Glade Bazaar', text: 'Magic: staves, robes and fae goods.', kinds: ['weapon', 'armour', 'food'], only: (it) => it.kind === 'food' || it.magic || /mage/.test(it.id || ''), extra: ['fae_dust', 'herb', 'crystal_shard'] },
+  glade: { name: 'Glade Bazaar', text: 'Element power: staves, robes and fae goods.', kinds: ['weapon', 'armour', 'food'], only: (it) => it.kind === 'food' || it.magic || /mage/.test(it.id || ''), extra: ['fae_dust', 'herb', 'crystal_shard'] },
   temple: { name: 'Temple Market', text: 'Potions and gems from the lake.', kinds: ['food', 'coating'], extra: ['sapphire', 'emerald', 'serpent_fang', 'herb'] },
   marsh: { name: 'Marsh Market', text: 'Scale armour and spears.', kinds: ['armour', 'weapon'], only: (it) => it.kind === 'armour' || it.type === 'spear', extra: ['lizard_scale', 'reed', 'herb'] },
   nests: { forge: true, name: 'Peak Forge', text: 'The finest weapons and armour, for those who can afford them.', kinds: ['weapon', 'armour'], extra: ['drake_horn', 'gold_ore', 'iron_ore'] }, // (rare ores and gems are never sold: only strong Dungeons hold them)
@@ -810,7 +811,7 @@ const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (IT
 Object.assign(MARKETS, {
   // the Pearl Trader of an underwater city (data/seacities.mjs)
   merfolk: { name: 'The Pearl Grotto', text: 'The Merfolk trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
-  city_potions: { bot: true, name: 'The Green Vial', text: 'Small potions and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion'] },
+  city_potions: { bot: true, name: 'The Green Vial', text: 'Small potions and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
   city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
@@ -825,7 +826,7 @@ Object.assign(MARKETS, {
   stall_drinks: { bot: true, name: 'Cans & Coolant', text: 'Cool cans, fruit-fuel and coolant.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask'] },
   stall_cloth: { bot: true, name: 'Cloth Stall', text: 'Plain clothes at market prices.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'turban'] },
   stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent'] },
-  stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small potions.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion'] },
+  stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small potions.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion', ...BOTTLE_IDS.filter((id) => !id.endsWith('_great'))] },
   stall_soup: { bot: true, name: 'Charging Post', text: 'A cheap charge for anyone.', items: ['lentil_soup', 'stew', 'bread', 'water_flask'] },
   stall_sweets: { bot: true, name: 'Quick Charge', text: 'Amber cells, quick-charge cans and fuel berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Battery Stall', text: 'Energy cans and charged cells.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
@@ -833,7 +834,7 @@ Object.assign(MARKETS, {
   farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fuel plants, hay, grain, mount cells, spark cubes and mount batteries for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Salvager', text: 'Cells, drained and charged. Bring a beaten animal (drag its wreck here) and he will strip it for you, wasting nothing. Snare traps, arrows and trophy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   // the stalls in the Lobby of the Tower of Ascent (data/ascent.mjs LOBBY_STALLS), run by the tower
-  tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Potions and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion'] },
+  tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Potions and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
   tower_forge: { bot: true, forge: true, name: 'Tower Forge', text: 'Weapons for the climb, and a forge to work at.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'arrow_bundle'] },
   tower_kitchen: { bot: true, name: "Climbers' Charging Post", text: 'Cells, batteries and cans before you go up.', items: ['bread', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'stew', 'date_bowl', 'mint_tea', 'fruit_juice', 'water_flask'] },
   tower_armoury: { bot: true, name: 'Tower Armoury', text: 'Plain armour and shields.', items: basicGear('armour') },
@@ -901,7 +902,7 @@ const MYTHIC_ARTS = {
   club: { type: 'sweep', mult: 7, radius: 6, names: ['Earthbreaker', 'Titan\'s Fall', 'Quake Heart', 'Giant\'s Wrath'] },
   mace: { type: 'sweep', mult: 7, radius: 6, names: ['Judgement', 'Holy Hammerfall', 'Doom Bell', 'Sun Crusher'] },
   bow: { type: 'bolt', mult: 7, reach: 50, names: ['Star Arrow', 'Heaven\'s Volley', 'Falcon\'s Eye', 'Arrow of Dawn'] },
-  staff: { type: 'bolt', mult: 7, reach: 36, magic: true, names: ['Star Fall', 'Eye of the Storm', 'Arcane Cataclysm', 'Moon Collapse'] },
+  staff: { type: 'bolt', mult: 7, reach: 36, magic: true, names: ['Star Fall', 'Eye of the Storm', 'Force Cataclysm', 'Moon Collapse'] },
 };
 const EFFECT_ELEMENT = { burn: 'Fire', frost: 'Water', poison: 'Nature', drain: 'Dark', bleed: 'Light' };
 export const isMythic = (it, plus = 0) => it?.kind === 'weapon' && rankOf(it, plus) >= RANK.MYTHIC;
@@ -914,6 +915,6 @@ export function mythicSkill(it, plus = 0) {
     id: 'mythic', unique: true, tier: 4, name: it.art || art.names[h % art.names.length], icon: '🌟', type: art.type, sp: 30, cd: 40,
     mult: art.mult, radius: art.radius, reach: art.reach, dist: art.dist, magic: !!art.magic,
     element: EFFECT_ELEMENT[fx?.id] || 'Light', effect: fx?.id && fx.id !== 'drain' ? fx.id : null, drain: fx?.id === 'drain' ? 0.3 : null,
-    text: `${it.name}'s own skill: ${art.mult}× damage${art.radius ? ` to every foe within ${art.radius} m` : art.reach ? ` up to ${art.reach} m away` : art.dist ? ` after a ${art.dist} m rush` : ''}. 30 SP, rests 40 s.`,
+    text: `${it.name}'s own skill: ${art.mult}× damage${art.radius ? ` to every foe within ${art.radius} m` : art.reach ? ` up to ${art.reach} m away` : art.dist ? ` after a ${art.dist} m rush` : ''}. 30 GP, rests 40 s.`,
   };
 }

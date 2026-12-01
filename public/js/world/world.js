@@ -114,6 +114,7 @@ import { RIDE_FATIGUE } from '../data/mounts.mjs';
 import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet, petPlace } from '../data/pets.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
+import { TANK_ELEMENTS, TANK_LOW, tankLevel, tankCost, drawTank, soak, emptyText } from '../data/tank.mjs';
 import { createPractice } from './practice.js';
 import { awakenLook } from '../data/awakening.mjs';
 import { createDrops } from './drops.js';
@@ -2892,7 +2893,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const c = game.character, h = hostOf(), cap = hostCap(c.level), name = (m.title || m.kind.name).replace(/^Wild /, '');
     if (h.souls.length >= cap) { say(`Your host is full (${cap} gems). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
     const cost = bindCost(m.level);
-    if (c.sp < cost) { say(`Binding this gem takes ${cost} SP`, 'note'); return; }
+    if (c.sp < cost) { say(`Binding this gem takes ${cost} GP`, 'note'); return; }
     c.sp -= cost;
     game.touch('sp');
     m.bindTried = true;
@@ -3300,6 +3301,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (clock.elapsedTime < (spellReady[id] || 0)) return 'cooling';
     const cost = Math.max(1, Math.round(sp.sp * (game.character.cls === 'mage' ? 0.9 : 1)));
     if (game.character.sp < cost) return 'sp';
+    if (tankLevel(game.character, sp.element) < tankCost(sp.sp)) { tankEmpty(sp.element, sp.name); return 'busy'; }
     castSpell(sp);
     cooldown = Math.max(cooldown, (game.weapon() || FIST).speed);
     return 'ok';
@@ -3779,6 +3781,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (pw !== 1) sk = { ...sk, mult: sk.mult * pw };
     }
     if (c.sp < sk.sp) return 'sp';
+    // an element skill draws on that element's cell of your Element Tank too (a weapon skill has none)
+    if (!sk.unique && TANK_ELEMENTS.includes(sk.el) && tankLevel(c, sk.el) < tankCost(sk.sp)) { tankEmpty(sk.el, sk.name); return 'busy'; }
     blowKind = { k: 'skill', id: sk.id };
     faceLock();
     const reachNear = bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8);
@@ -3850,6 +3854,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       buffs[sk.stat] = { pct: sk.pct, until: clock.elapsedTime + sk.secs };
     }
     c.sp = Math.max(0, c.sp - sk.sp);
+    if (!sk.unique) spendTank(c, sk.el, sk.sp);
     game.touch('sp');
     // the body acts it out with the skill's own move (skillmoves.js), and its effect shows the
     // moment the blow lands: the dust flies as the stamping foot comes down
@@ -3870,6 +3875,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let spellTurn = 0;
   const SPELL_REACH = 14;
   const spellReady = {}; // spell id -> clock time it can be cast again
+  // The Element Tank (data/tank.mjs): each use of an element takes a little from its cell
+  let tankSaid = 0;
+  const WOODS = ['forest', 'jungle', 'darkwood', 'swamp', 'fae'];
+  function tankEmpty(el, name) {
+    if (clock.elapsedTime < tankSaid) return;
+    tankSaid = clock.elapsedTime + 3;
+    say(emptyText(el, name), 'hurt');
+  }
+  function spendTank(c, el, gp) {
+    if (!TANK_ELEMENTS.includes(el)) return;
+    const was = tankLevel(c, el);
+    drawTank(c, el, Math.min(was, tankCost(gp)));
+    if (was > TANK_LOW && tankLevel(c, el) <= TANK_LOW) say(`Your ${el} cell is running low`, 'note');
+  }
   function castSpell(pick = null) {
     const c = game.character;
     const els = c.elements?.length ? c.elements : [RACES[c.race].element];
@@ -3878,6 +3897,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const at = (m) => new THREE.Vector3(m.x, m.y + m.height * 0.6, m.z);
     let sp = pick || game.chosenSpell();
     if (sp && !elementPower(c, sp.element)) { say(blockedText(c, sp.element, sp.name), 'hurt'); sp = null; }
+    // an Element Art drives the stored element out of your Element Tank: no element in the cell, no Art
+    if (sp && tankLevel(c, sp.element) < tankCost(sp.sp)) { tankEmpty(sp.element, sp.name); sp = null; }
     const cost = sp ? Math.max(1, Math.round(sp.sp * (c.cls === 'mage' ? 0.9 : 1))) : 0;
     if (sp && SELF_KINDS.includes(sp.kind) && clock.elapsedTime >= (spellReady[sp.id] || 0) && c.sp >= cost) {
       // a spell on yourself: heal, guard (+DEF) or empower (+MATK); the Dark Side's are stronger too
@@ -3892,6 +3913,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       skillFx.play({ id: sp.id, unique: true, element: look, tier: 1, type: sp.kind === 'heal' ? 'heal' : 'buff' }, { p: pos.clone(), h: bodyH, heading });
       share({ k: 'self', el: look, heal: sp.kind === 'heal' });
       c.sp = Math.max(0, c.sp - cost);
+      spendTank(c, sp.element, sp.sp);
       game.touch('sp');
       spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor(sp.kind === 'heal' ? { type: 'heal' } : { type: 'buff', stat: 'def' }), t: 0, dur: 0.8 };
@@ -3928,13 +3950,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       else for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; skillFx.spell(look, from, new THREE.Vector3(pos.x + Math.sin(a) * 6, pos.y + 0.4, pos.z + Math.cos(a) * 6)); }
       share({ k: 'spell', el: look, f: vec(from), t: to ? vec(to) : null });
       c.sp = Math.max(0, c.sp - cost);
+      spendTank(c, sp.element, sp.sp);
       game.touch('sp');
       spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor({ type: 'bolt' }), t: 0, dur: 0.6 };
       say(spellName(sp, c), 'exp');
       return;
     }
-    if (sp && c.sp < cost && !castSpell.warned) { castSpell.warned = true; say(`Not enough SP for ${sp.name}`, 'hurt'); setTimeout(() => { castSpell.warned = false; }, 3000); }
+    if (sp && c.sp < cost && !castSpell.warned) { castSpell.warned = true; say(`Not enough GP for ${sp.name}`, 'hurt'); setTimeout(() => { castSpell.warned = false; }, 3000); }
     const element = els[spellTurn++ % els.length];
     blowKind = { k: 'swing' }; // (a staff's plain bolt: the server works it out in your first element)
     const m = foeAt(pos.x, pos.z, heading, SPELL_REACH);
@@ -4113,7 +4136,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the spell the Spell key (X) moves on to
   function nextSpell() {
     const sp = game?.nextSpell();
-    say(sp ? `Spell: ${sp.name}` : game?.staff() ? 'No spells on this staff yet: attach some in Skills ({key:skills})' : 'Hold a staff to cast spells', sp ? 'exp' : 'note');
+    say(sp ? `Element Art: ${sp.name}` : game?.staff() ? 'No element arts on this staff yet: attach some in Skills ({key:skills})' : 'Hold a staff to use element arts', sp ? 'exp' : 'note');
   }
   // the practice monster of the Academy you are in (made the first time it is needed)
   function practiceHere() {
@@ -5261,6 +5284,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const calm = t - lastHurt > healDelay(c.hunger ?? 100);
         if (c.sp < spCap) { c.sp = Math.min(spCap, c.sp + s.sp * (calm ? 0.03 : 0.012)); game.touch('sp'); }
         if (calm && c.hp < s.hp) restHeal(s.hp * 0.015, false);
+        // the Element Tank takes in whatever element is around you (data/tank.mjs SOURCES)
+        const open = !depth && !inside, k = open ? weather.kind : '';
+        const filled = soak(c, {
+          fire: open && !!husbandry?.nearCampfire(pos.x, pos.z), swim: swimming, rain: k === 'rain' || k === 'storm', snow: k === 'snow' || k === 'blizzard',
+          storm: k === 'storm', wind: !!riding?.flying || k === 'storm' || k === 'tornado' || k === 'blizzard' || k === 'sand', high: open && pos.y > 400,
+          cave: !!depth, woods: open && WOODS.includes(sample(pos.x, pos.z, tmpS).biome), day: open && !night && k !== 'storm', night: open && night,
+          heat: k === 'heat', ash: k === 'ash', dust: k === 'sand',
+        });
+        if (filled.length) { say(`${filled.join(' and ')} cell${filled.length > 1 ? 's' : ''} full`, 'note'); game.touch('sp'); }
       }
     }
 

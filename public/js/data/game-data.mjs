@@ -12,7 +12,7 @@ export const STAT_NAMES = { str: 'Strength', agi: 'Agility', dex: 'Dexterity (AI
 export const RACES = {
   // Player races
   elf:       { side: 'player',  name: 'Elf',       stats: { str: 7,  agi: 13, dex: 14, sta: 8,  int: 8  }, element: 'Wind',      expMult: 1.0, skillGift: true,
-               home: 'Central forest', blurb: 'Tall and graceful forest folk with long ears and bark-patterned skin. Quick, precise and gifted with skills: theirs are ready 20% sooner and cost 15% less SP.' },
+               home: 'Central forest', blurb: 'Tall and graceful forest folk with long ears and bark-patterned skin. Quick, precise and gifted with skills: theirs are ready 20% sooner and cost 15% less GP.' },
   dwarf:     { side: 'player',  name: 'Dwarf',     stats: { str: 14, agi: 6,  dex: 10, sta: 13, int: 7  }, element: 'Earth',     expMult: 1.0,
                home: 'Central forest', blurb: 'Short, broad and stone-skinned, with heavy braided beards. Strong and hard to knock down.' },
   hobbit:    { side: 'player',  name: 'Hobbit',    stats: { str: 6,  agi: 13, dex: 13, sta: 8,  int: 10 }, element: 'Nature',    expMult: 1.0,
@@ -27,7 +27,7 @@ export const RACES = {
   slime:     { side: 'monster', name: 'Slime',     stats: { str: 8,  agi: 8,  dex: 8,  sta: 14, int: 12 }, element: 'Water',     expMult: 1.15,
                home: 'Slime Caves', blurb: 'A living blob of gel that can take a person-like shape. Absorbs what it defeats.' },
   fairy:     { side: 'monster', name: 'Fairy',     stats: { str: 4,  agi: 14, dex: 11, sta: 6,  int: 15 }, element: 'Light',     expMult: 1.2,
-               home: 'Fairy Glade', blurb: 'A tiny glowing sprite with insect wings. Fragile, fast and full of magic.' },
+               home: 'Fairy Glade', blurb: 'A tiny glowing sprite with insect wings. Fragile, fast and full of element power.' },
   lizardman: { side: 'monster', name: 'Lizardman', stats: { str: 12, agi: 9,  dex: 9,  sta: 13, int: 7  }, element: 'Water',     expMult: 1.25,
                home: 'Lizardman Marsh', blurb: 'Scaled marsh warriors with a heavy tail. Tough, patient and dangerous in water.' },
   naga:      { side: 'monster', name: 'Naga',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
@@ -39,7 +39,7 @@ export const RACES = {
 export const CLASSES = {
   // a class like any other (it has its own school): Mages cast spells in their elements with a staff.
   // A Mage on the Dark Side casts the same spells in their dark, stronger form (see data/spells.mjs).
-  mage:        { name: 'Mage',        bonus: { int: 6, dex: 4 },         main: 'int', blurb: 'Casts spells in their elements with a staff. Spells cost 10% less SP.' },
+  mage:        { name: 'Elementalist',        bonus: { int: 6, dex: 4 },         main: 'int', blurb: 'Uses element arts in their elements with a staff. Element Arts cost 10% less GP.' },
   swordsman:   { name: 'Swordsman',   bonus: { str: 5, dex: 3, agi: 2 }, main: 'str', blurb: '+10% ATK with swords.' },
   tank:        { name: 'Tank',        bonus: { sta: 7, str: 3 },         main: 'sta', blurb: 'Taunts enemies. +15% DEF with shields.' },
   assassin:    { name: 'Assassin',    bonus: { agi: 6, dex: 4 },         main: 'agi', blurb: 'Stealth. +20% critical damage from behind.' },
@@ -106,8 +106,8 @@ export function changeRace(c, raceId) {
 export const CLASS_GUIDE = {
   child: { can: ['See your stats and your Unique Skill', 'Train at a school in the Academy: it raises the odds of that class', 'Explore your city (children may not leave it)'],
     goals: ['Choose the school that suits you and your Unique Skill', 'Grow up: at 7 the Ceremony of Revealing tells you your class'] },
-  mage: { can: ['Cast spells in your elements with a staff (attack from a distance)', 'Spells cost 10% less SP', 'Learn new skills as you level'],
-    goals: ['Clear caves other classes can\'t reach', 'Protect farmers and builders from monsters', 'Rise through the six Mage ranks and become the Mage King'] },
+  mage: { can: ['Use element arts in your elements with a staff (attack from a distance)', 'Element Arts cost 10% less GP', 'Learn new skills as you level'],
+    goals: ['Clear caves other classes can\'t reach', 'Protect farmers and builders from monsters', 'Rise through the six Elementalist ranks and become the Elementalist King'] },
   swordsman: { can: ['Hit harder with swords (+10% ATK)', 'Fight at the front, up close', 'Merge and evolve your sword with a Blacksmith'],
     goals: ['Hunt the strongest monsters and their bosses', 'Take on quests and guild work for coins', 'Rise through the six ranks and become the Swordsman King'] },
   tank: { can: ['Draw monsters onto yourself (taunt)', '+15% DEF with a shield', 'Take hits that would beat other classes'],
@@ -145,7 +145,7 @@ export const EVOLUTIONS = {
 export const EVOLUTION_LEVELS = [1, 20, 50, 100, 200, 500];
 
 export const ADVANCEMENTS = {
-  mage:        ['Mage', 'Battle Mage', 'Archmage', 'Sage', 'Grand Sage', 'Arcane Sovereign'],
+  mage:        ['Elementalist', 'Battle Elementalist', 'Arch-Elementalist', 'Sage', 'Grand Sage', 'Element Sovereign'],
   swordsman:   ['Swordsman', 'Knight', 'Sword Master', 'Blade Saint', 'Sword Emperor', 'Sword Sovereign'],
   tank:        ['Tank', 'Guardian', 'Iron Wall', 'Fortress', 'Bastion Lord', 'Unbreakable'],
   assassin:    ['Assassin', 'Shadow', 'Nightblade', 'Phantom', 'Reaper', "Death's Shadow"],
@@ -292,7 +292,7 @@ export const SPREAD_PLANS = {
   even:  { name: 'Even',        text: 'The same into all five stats' },
   might: { name: 'Warrior',     text: 'Strength and Stamina first' },
   swift: { name: 'Swift',       text: 'Agility and Dexterity first' },
-  magic: { name: 'Magic',       text: 'Intelligence first, some Stamina' },
+  magic: { name: 'Element power',       text: 'Intelligence first, some Stamina' },
   tough: { name: 'Tough',       text: 'Stamina first, then Strength' },
 };
 const PLAN_WEIGHTS = {

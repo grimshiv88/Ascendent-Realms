@@ -137,7 +137,7 @@ export const SCHOOLS = {
   builder: { name: 'Builders\' School', academy: 'Builders\' Academy', roof: '#8a3a2a', icon: '🏗️', text: 'Stone, timber and how a house stands.' },
   potion_maker: { name: 'Herbalists\' School', academy: 'Herbalists\' Academy', roof: '#5a3a8a', icon: '⚗️', text: 'Herbs, brews and what each plant can do.' },
   farmer: { name: 'Farming School', academy: 'Farmers\' Academy', roof: '#3a6a2a', icon: '🌾', text: 'Soil, seed and the care of animals.' },
-  mage: { name: 'School of Magic', academy: 'Mages\' Academy', roof: '#3a2a6a', icon: '🔮', text: 'Spells, staves and the elements.' },
+  mage: { name: 'School of Elements', academy: 'Elementalists\' Academy', roof: '#3a2a6a', icon: '🔮', text: 'Element Arts, staves and the elements.' },
 };
 export const ACADEMY_NAME = 'The Academies';
 // Every city has an Academy for each class, side by side along Academy Street in the Civic Quarter.

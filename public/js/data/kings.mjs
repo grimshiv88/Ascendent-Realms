@@ -26,7 +26,7 @@ export const CASTLES = {
   fairy: {
     title: 'King of the Fae', race: 'fairy', home: 'glade', castle: 'The Moonlit Spire',
     king: 'Oberyl of the Thousand Lights', weapon: 'Starthorn Wand (Mythic staff)',
-    unique: 'Wild Court: turns the light of the glade into blinding, healing or binding magic at will.',
+    unique: 'Wild Court: turns the light of the glade into blinding, healing or binding element power at will.',
     skills: ['Starfall', 'Fae Ward', 'Charm', 'Blink'],
     names: ['Lumi', 'Thistle', 'Wren', 'Briar', 'Sorrel', 'Pip', 'Gossamer', 'Fen', 'Lark', 'Moth'],
   },

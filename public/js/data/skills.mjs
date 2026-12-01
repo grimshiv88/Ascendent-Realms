@@ -17,7 +17,7 @@ import { affinity, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from './elements.mj
 import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
 import { SECRET_SKILLS } from './mentors.mjs';
 const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it leak', frost: 'slow it (enough frost freezes it)', drain: 'drain its charge', shock: 'shock it', soak: 'soak it', quake: 'knock it down', gust: 'stagger it', dazzle: 'dazzle it', wither: 'wither it' };
-const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'MATK' };
+const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'EATK' };
 export const SKILLS = {
   power_strike: { name: 'Power Strike', icon: '💥', type: 'strike', mult: 2, sp: 8, cd: 4, text: 'One heavy blow: double damage.', rank: 'basic', cls: ['swordsman', 'blacksmith', 'businessman', 'any'] },
   whirlwind: { name: 'Whirlwind', icon: '🌀', type: 'sweep', mult: 1.3, radius: 3.5, sp: 14, cd: 8, text: 'Spin and hit every foe around you.', rank: 'advanced', cls: ['swordsman', 'assassin', 'any'] },
@@ -25,9 +25,9 @@ export const SKILLS = {
   battle_cry: { name: 'Battle Cry', icon: '📯', type: 'buff', stat: 'atk', pct: 30, secs: 15, sp: 15, cd: 30, text: '+30% ATK for 15 seconds.', rank: 'basic', cls: ['swordsman', 'assassin', 'any'] },
   iron_skin: { name: 'Iron Skin', icon: '🛡️', type: 'buff', stat: 'def', pct: 50, secs: 15, sp: 15, cd: 30, text: '+50% DEF for 15 seconds.', rank: 'basic', cls: ['tank', 'blacksmith', 'builder', 'any'] },
   second_wind: { name: 'Second Wind', icon: '💨', type: 'heal', pct: 25, sp: 18, cd: 40, text: 'Catch your breath: restore 25% of your HP.', rank: 'basic', cls: ['healer', 'farmer', 'businessman', 'potion_maker', 'any'] },
-  fire_bolt: { name: 'Fire Bolt', icon: '🔥', type: 'bolt', mult: 1.8, reach: 16, magic: true, sp: 10, cd: 3, text: 'Hurl fire at a foe up to 16 m away (MATK).', rank: 'basic', cls: ['mage', 'healer', 'potion_maker'] },
-  frost_nova: { name: 'Frost Nova', icon: '❄️', type: 'sweep', mult: 1.4, radius: 5, magic: true, sp: 20, cd: 10, text: 'A burst of cold hits every foe within 5 m (MATK).', rank: 'advanced', cls: ['mage', 'potion_maker'] },
-  arcane_lance: { name: 'Arcane Lance', icon: '🔮', type: 'bolt', mult: 2.6, reach: 22, magic: true, sp: 22, cd: 8, text: 'A spear of pure magic, up to 22 m (MATK).', rank: 'advanced', cls: ['mage'] },
+  fire_bolt: { name: 'Fire Bolt', icon: '🔥', type: 'bolt', mult: 1.8, reach: 16, magic: true, sp: 10, cd: 3, text: 'Hurl fire at a foe up to 16 m away (EATK).', rank: 'basic', cls: ['mage', 'healer', 'potion_maker'] },
+  frost_nova: { name: 'Frost Nova', icon: '❄️', type: 'sweep', mult: 1.4, radius: 5, magic: true, sp: 20, cd: 10, text: 'A burst of cold hits every foe within 5 m (EATK).', rank: 'advanced', cls: ['mage', 'potion_maker'] },
+  arcane_lance: { name: 'Force Lance', icon: '🔮', type: 'bolt', mult: 2.6, reach: 22, magic: true, sp: 22, cd: 8, text: 'A spear of pure force, up to 22 m (EATK).', rank: 'advanced', cls: ['mage'] },
   mend: { name: 'Mend', icon: '✚', type: 'heal', pct: 35, sp: 16, cd: 20, text: 'Restore 35% of your HP.', rank: 'basic', cls: ['mage', 'healer', 'potion_maker'] },
   blessing: { name: 'Blessing', icon: '✨', type: 'buff', stat: 'def', pct: 35, secs: 20, sp: 14, cd: 30, text: '+35% DEF for 20 seconds.', rank: 'basic', cls: ['healer'] },
   backstab: { name: 'Backstab', icon: '🗡️', type: 'strike', mult: 2.8, sp: 12, cd: 6, text: 'A precise strike for nearly triple damage.', rank: 'advanced', cls: ['assassin'] },
@@ -136,16 +136,16 @@ add('dragon_scales', 'Dragon Scales', '🐲', 'master', ['any'], 'Fire', 'brace'
 add('focus', 'Focus', '🎯', 'basic', ['any'], 'Steel', 'breathe', { type: 'buff', stat: 'atk', pct: 20, secs: 15, sp: 8, cd: 25 }, 'Breathe in and aim true.');
 add('sharpen_blade', 'Sharpen Blade', '🔪', 'basic', ['blacksmith', 'swordsman'], 'Steel', 'coin', { type: 'buff', stat: 'atk', pct: 25, secs: 20, sp: 10, cd: 30 }, 'A quick stroke of the whetstone.');
 add('adrenaline', 'Adrenaline', '💓', 'basic', ['assassin', 'farmer'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 25, secs: 10, sp: 8, cd: 25 }, 'Your heart pounds and your arms grow strong.');
-add('arcane_focus', 'Arcane Focus', '🔮', 'basic', ['mage', 'healer', 'potion_maker'], 'Lightning', 'pray', { type: 'buff', stat: 'matk', pct: 30, secs: 15, sp: 10, cd: 30 }, 'Gather your magic.');
+add('arcane_focus', 'Force Focus', '🔮', 'basic', ['mage', 'healer', 'potion_maker'], 'Lightning', 'pray', { type: 'buff', stat: 'matk', pct: 30, secs: 15, sp: 10, cd: 30 }, 'Gather your element power.');
 add('berserk', 'Berserk', '😤', 'advanced', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 50, secs: 12, sp: 20, cd: 40 }, 'Fight in a blind rage.');
 add('commanders_call', 'Commander\'s Call', '📣', 'advanced', ['businessman', 'any'], 'Gold', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 20, sp: 18, cd: 40 }, 'Shout orders that steel your arm.');
 add('predators_focus', 'Predator\'s Focus', '🐆', 'advanced', ['assassin'], 'Dark', 'breathe', { type: 'buff', stat: 'atk', pct: 45, secs: 12, sp: 18, cd: 40 }, 'See only the prey.');
-add('mana_surge', 'Mana Surge', '💫', 'advanced', ['mage', 'healer'], 'Lightning', 'pray', { type: 'buff', stat: 'matk', pct: 50, secs: 15, sp: 20, cd: 40 }, 'Magic floods through you.');
+add('mana_surge', 'Power Surge', '💫', 'advanced', ['mage', 'healer'], 'Lightning', 'pray', { type: 'buff', stat: 'matk', pct: 50, secs: 15, sp: 20, cd: 40 }, 'Element power floods through you.');
 add('blood_rage', 'Overdrive', '🔥', 'expert', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 80, secs: 12, sp: 30, cd: 50 }, 'The more damage you take, the harder you hit.');
 add('golden_hour', 'Golden Hour', '🌅', 'expert', ['businessman'], 'Gold', 'coin', { type: 'buff', stat: 'atk', pct: 70, secs: 20, sp: 30, cd: 55 }, 'Fortune favours you for a while.');
-add('archmage_focus', 'Archmage\'s Focus', '📘', 'expert', ['mage', 'healer'], 'Light', 'pray', { type: 'buff', stat: 'matk', pct: 85, secs: 15, sp: 32, cd: 55 }, 'Think as the great mages think.');
+add('archmage_focus', 'Arch-Elementalist\'s Focus', '📘', 'expert', ['mage', 'healer'], 'Light', 'pray', { type: 'buff', stat: 'matk', pct: 85, secs: 15, sp: 32, cd: 55 }, 'Think as the great elementalists think.');
 add('avatar_of_war', 'Avatar of War', '⚔️', 'master', ['swordsman'], 'Light', 'roar', { type: 'buff', stat: 'atk', pct: 130, secs: 15, sp: 50, cd: 90 }, 'Become war itself.');
-add('arcane_ascension', 'Arcane Ascension', '🌌', 'master', ['mage'], 'Dark', 'pray', { type: 'buff', stat: 'matk', pct: 140, secs: 15, sp: 50, cd: 90 }, 'Rise above every mage alive, for a while.');
+add('arcane_ascension', 'Force Ascension', '🌌', 'master', ['mage'], 'Dark', 'pray', { type: 'buff', stat: 'matk', pct: 140, secs: 15, sp: 50, cd: 90 }, 'Rise above every elementalist alive, for a while.');
 // CONTROL: pinning foes in place (stun) and slowing them (hold)
 add('trip', 'Trip', '🦵', 'basic', ['any'], 'Steel', 'bash', { type: 'strike', mult: 1.1, sp: 6, cd: 8, stun: 1.5 }, 'Sweep a foe\'s legs out from under it.');
 add('pommel_strike', 'Pommel Strike', '🗡️', 'basic', ['swordsman', 'tank'], 'Steel', 'bash', { type: 'strike', mult: 1.3, sp: 7, cd: 8, stun: 1.5 }, 'Knock a foe dizzy with the hilt.');
@@ -223,7 +223,7 @@ export const rankIndex = (id) => Math.max(0, SKILL_RANKS.findIndex((r) => r.id =
 
 // What a skill's numbers do, in words: "2.4× ATK to one foe in front, 50% chance to burn it"
 export function skillDetails(s) {
-  const pow = `${s.mult}× ${s.magic ? 'MATK' : 'ATK'}`;
+  const pow = `${s.mult}× ${s.magic ? 'EATK' : 'ATK'}`;
   let t = { strike: `${pow} to one foe in front`, sweep: `${pow} to every foe within ${s.radius} m`, bolt: `${pow} to a foe up to ${s.reach} m away`,
     dash: `rush ${s.dist} m and strike for ${pow}`, heal: `restore ${s.pct}% of your HP`, buff: `+${s.pct}% ${STAT_WORDS[s.stat] || s.stat} for ${s.secs} s` }[s.type] || '';
   if (s.stun) t += `, pins it for ${s.stun} s`;

@@ -107,7 +107,7 @@ export const spellEvery = (cls) => (cls === 'mage' ? SPELL_EVERY.mage : SPELL_EV
 // how many spells a staff holds: 3, or 5 for an Exalted or better staff (rank index 7 and up)
 export const staffSlots = (rank) => (rank >= 7 ? 5 : 3);
 export const KIND_TEXT = { bolt: 'one foe at range', burst: 'a foe and those round it', nova: 'everything round you', beam: 'up to three foes in a line',
-  heal: 'heals you', ward: 'guards you (+DEF)', empower: 'strengthens your magic (+MATK)' };
+  heal: 'heals you', ward: 'guards you (+DEF)', empower: 'strengthens your element power (+EATK)' };
 // the spells that work on yourself, not on a foe
 export const SELF_KINDS = ['heal', 'ward', 'empower'];
 
@@ -129,8 +129,8 @@ const EFFECT_WORDS = { burn: 'set foes burning', poison: 'poison foes', bleed: '
 export function spellText(sp) {
   if (sp.kind === 'heal') return `Restore ${sp.pct}% of your HP`;
   if (sp.kind === 'ward') return `+${sp.pct}% DEF for ${sp.secs} s`;
-  if (sp.kind === 'empower') return `+${sp.pct}% MATK for ${sp.secs} s`;
-  let t = `${sp.power}× MATK to ${KIND_TEXT[sp.kind]}`;
+  if (sp.kind === 'empower') return `+${sp.pct}% EATK for ${sp.secs} s`;
+  let t = `${sp.power}× EATK to ${KIND_TEXT[sp.kind]}`;
   if (sp.stun) t += `, pins them for ${sp.stun} s`;
   // (one with no effect of its own carries its element's: data/elements.mjs)
   const fx = sp.effect || (ELEMENT_FX[sp.element] && { id: ELEMENT_FX[sp.element], chance: ELEMENT_CHANCE });

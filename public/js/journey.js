@@ -30,7 +30,7 @@ const FIGHT = {
   tank: () => 'Let it come to you. Take the blow on your shield and strike back: you can take far more hits than most.',
   assassin: () => 'Creep up behind it before you strike: hits from behind do far more damage.',
   healer: () => 'Fight with care and keep your HP up: heal yourself with your skills between blows.',
-  mage: () => `Stay back and cast with your staff (${key('attack')} casts, ${key('spell')} changes spell). Keep your distance.`,
+  mage: () => `Stay back and use with your staff (${key('attack')} uses, ${key('spell')} changes element art). Keep your distance.`,
   blacksmith: () => `Swing hard with your hammer or blade (${key('attack')}). Your strong arms hit hard.`,
   builder: () => `Hit hard and steady (${key('attack')}). You are tough: stand your ground.`,
   farmer: () => `Strike with what you carry (${key('attack')}). You are sturdy and can take a few hits.`,
@@ -90,7 +90,7 @@ function buildSteps(c, P, game, getWorld) {
   return [
     { id: 'street', child: true, goal: 'Go to Academy Street (10 Academies)', target: P.street, near: 22,
       skip: () => !isChild(c) || !!school(),
-      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Magic, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
+      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Element power, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
     { id: 'join', child: true, goal: 'Pick one of the 10 Academies on this street and register at its counter', target: P.street,
       skip: () => !isChild(c), done: () => !!school(),
       after: () => ({ title: `Welcome to the ${school().academy}`, text: `${esc(school().text)} Stand on the red mat beside your teacher to train. Here you learn to fight the way of your school, and the more you train, the likelier you are to be given this class at your Ceremony.` }) },

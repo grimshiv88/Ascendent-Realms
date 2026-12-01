@@ -49,7 +49,7 @@ export function beastPower(c, any = false) {
     sp: p.sp + t * 3, cd: p.cd, mult: at('mult'), dist: at('dist'), reach: at('reach'), radius: at('radius'),
     hold: at('hold'), stun: at('stun'), drain: at('drain'), effect: p.effect || null,
   };
-  sk.text = `${p.text} Now: ${powerWhat(sk)}. ${sk.sp} SP, rests ${sk.cd} s. Monster form only.`;
+  sk.text = `${p.text} Now: ${powerWhat(sk)}. ${sk.sp} GP, rests ${sk.cd} s. Monster form only.`;
   return sk;
 }
 

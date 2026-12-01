@@ -377,17 +377,17 @@ function morePowers(c, body, said) {
     said.push(`took skill ${SKILLS[body.removeSkill]?.name || body.removeSkill}`);
   }
   for (const id of several(body.addSpell, body.addSpells)) {
-    if (!SPELLS[id]) return { error: 'No such spell.' };
+    if (!SPELLS[id]) return { error: 'No such element art.' };
     c.spells ||= [];
     if (c.spells.includes(id)) return { error: `They know ${SPELLS[id].name} already.` };
     if (outside(c, id, SPELLS[id].element, waive(id), said)) return { error: `${SPELLS[id].name} is ${SPELLS[id].element}, not one of their elements.` };
     c.spells.push(id);
-    said.push(`gave spell ${SPELLS[id].name}`);
+    said.push(`gave element art ${SPELLS[id].name}`);
   }
   if (body.removeSpell) {
     c.spells = (c.spells || []).filter((x) => x !== body.removeSpell);
     c.elementWaived = (c.elementWaived || []).filter((x) => x !== body.removeSpell);
-    said.push(`took spell ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
+    said.push(`took element art ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
   }
   // titles (data/titles.mjs): a given title is held whatever the deeds; a taken one is not, even if earned
   for (const id of several(body.giveTitle, body.giveTitles)) {

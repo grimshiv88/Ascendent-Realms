@@ -26,7 +26,7 @@ function leader(p, side) {
   const crown = p.king ? '<span class="tag">👑 King</span>' : `<span class="tag bad">not King yet</span>`;
   return `<div>${look(p.id, p.name)} ${crown}</div>
     <div class="quiet">Lv ${p.level} ${esc(nice(p.race))} · ${esc(p.username)}${p.king ? '' : ` · leads the class (King from Lv ${data.kingLevel + 1})`}</div>
-    <div class="kd-nums"><span>HP <b>${big(p.hp)}</b>/${big(p.maxHp)}</span><span>ATK <b>${big(p.atk)}</b></span><span>MATK <b>${big(p.matk)}</b></span><span>DEF <b>${big(p.def)}</b></span></div>
+    <div class="kd-nums"><span>HP <b>${big(p.hp)}</b>/${big(p.maxHp)}</span><span>ATK <b>${big(p.atk)}</b></span><span>EATK <b>${big(p.matk)}</b></span><span>DEF <b>${big(p.def)}</b></span></div>
     <div class="kd-nums">${STATS.map(([k, n]) => `<span>${n} <b>${big(p.stats[k])}</b></span>`).join('')}${p.unspent ? `<span>unspent <b>${p.unspent}</b></span>` : ''}</div>
     <div class="quiet">Where: ${place(p.where)}</div>
     ${fold('Change', `<form class="statgrid" data-form="leader" data-id="${p.id}">

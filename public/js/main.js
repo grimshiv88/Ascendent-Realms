@@ -413,7 +413,7 @@ function startGame(character) {
     if (!list.length) return;
     const nm = (id) => SKILLS[id]?.name || (SPELLS[id] ? spellName(SPELLS[id], character) : id);
     const one = ([a, b]) => (!b ? `${nm(a)} is gone` : ITEMS[b] ? `the ${ITEMS[b].name} came out of your gear into your bag` : `${nm(a)} became ${nm(b)}`);
-    showArea(`Only skills and spells of your own element stay with you: ${list.map(one).join(', ')}.`);
+    showArea(`Only skills and element arts of your own element stay with you: ${list.map(one).join(', ')}.`);
     drawSkillBar();
     game.saveNow().catch(() => {}); // (so the same swap isn't made again, differently, next time)
   }
@@ -442,7 +442,7 @@ function startGame(character) {
     },
     onEvent(type, data) {
       // (an upgrade or evolution has its own window for the same level)
-      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and SP come back.', 'Place your points in Status (C).'] });
+      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and GP come back.', 'Place your points in Status (C).'] });
       if (type === 'level') tryFirsts();
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       // a knight's secret quest (data/mentors.mjs): their letter, then their summons
@@ -465,7 +465,7 @@ function startGame(character) {
       if (type === 'spell') {
         const sp = SPELLS[data.id];
         game.attachSpell(data.id);
-        world?.say(`New spell: ${sp.name}`, 'exp');
+        world?.say(`New element art: ${sp.name}`, 'exp');
         newPower({ kind: 'spell', id: data.id });
       }
       if (type === 'upgrade') {
@@ -716,7 +716,7 @@ function startGame(character) {
     if (SKILLS[id] && !game.knownSkills().includes(id)) { world.say(`${sk.name}: put on the gear that holds it`, 'hurt'); return; }
     if (cooling(id) > 0) { world.say(`${sk.name}: ready in ${(cooling(id) * sk.cd).toFixed(1)}s`, 'hurt'); return; }
     const r = world.useSkill(sk);
-    if (r === 'sp') world.say(`Not enough SP (${sk.name} needs ${sk.sp})`, 'hurt');
+    if (r === 'sp') world.say(`Not enough GP (${sk.name} needs ${sk.sp})`, 'hurt');
     else if (r === 'none') world.say('Nothing in reach', 'hurt');
     else if (r === 'ok') readyAt[id] = performance.now() + sk.cd * 1000;
   }
@@ -733,7 +733,7 @@ function startGame(character) {
     if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
     // horse and animal food in hand: fed to the horse or animal beside you, else eaten
     if (it.feed && world?.feedHere()) { /* fed */ }
-    else if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    else if (it.kind === 'food') world?.say(game.use(e.uid || e.id) === 'full' ? `Your ${it.tank.el} cell is already full` : `${it.name}: used`, 'note');
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
@@ -1694,12 +1694,14 @@ function startGame(character) {
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
   window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
+  // use a food, drink or bottle from the Bag (a bottle of an element is refused when that cell is full)
+  const useFood = (key) => { const it = ITEMS[game.entry(key)?.id]; if (game.use(key) === 'full') world?.say(`Your ${it.tank.el} cell is already full`, 'note'); };
   // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
   wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
     hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
-    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
+    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') useFood(key); drawPanel(); },
     takeOff: (key) => { game.equip(key); drawPanel(); },
     drop: (key) => dropFromBag(key, 1),
   });
@@ -2037,7 +2039,7 @@ function startGame(character) {
       return;
     }
     if (t('data-awaken-trial') != null) { const why = awakening.start(); if (why) { ui.skillMsg = why; drawPanel(); } else { ui.skillMsg = ''; closePanel(); } return; }
-    if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
+    if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach an element art first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
     if ((v = t('data-barmove')) != null) { game.moveBarSkill(v, Number(e.target.closest('[data-dir]').dataset.dir)); drawPanel(); return; }
@@ -2164,10 +2166,10 @@ function startGame(character) {
       api.cultAct(body).then((r) => {
         if (r.reward) {
           // the Dark Side's magic: a spell in each of your elements, at once
-          for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New spell: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
+          for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New element art: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
         }
-        if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are a Mage now', 'exp'); }
-        ui.cultMsg = { mage: 'You are a Mage now. The Mage ranks are yours to climb.', answer: { dark: 'You have joined the Dark Side. Dark magic fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your cult is founded. You are its Cult Leader.',
+        if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are an Elementalist now', 'exp'); }
+        ui.cultMsg = { mage: 'You are an Elementalist now. The Elementalist ranks are yours to climb.', answer: { dark: 'You have joined the Dark Side. Dark element power fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your cult is founded. You are its Cult Leader.',
           ask: 'A new mission.', give: 'The mission has gone down to them.' }[v] || '';
         takeCult(r);
         if (v === 'answer' && body.choice === 'none') closePanel(); else drawPanel();
@@ -2251,7 +2253,7 @@ function startGame(character) {
     // a plan fills the placed points as a preview: nothing is spent until Confirm
     if ((v = t('data-spread')) != null) { ui.pending = spreadPoints(character, character.unspentPoints, v); drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
-    if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
+    if ((v = t('data-use')) != null) { useFood(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
     if ((v = t('data-drop-all')) != null) { if (v.startsWith('gear:')) dropStack(v.slice(5)); else dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
@@ -2891,8 +2893,8 @@ function startGame(character) {
     useSkill: (id) => trySkill(id),
     castSpell(id) {
       const r = world?.castSpellNamed(id);
-      const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That spell';
-      const why = { staff: `${n}: hold a staff to cast spells`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough SP for ${n}` }[r];
+      const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That element art';
+      const why = { staff: `${n}: hold a staff to use element arts`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough GP for ${n}` }[r];
       if (why) world.say(why, 'hurt');
     },
     onOpen: () => world?.releaseMouse(),

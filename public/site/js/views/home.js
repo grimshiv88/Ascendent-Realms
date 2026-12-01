@@ -3,6 +3,7 @@
 import { h, fill, number } from '../dom.js';
 import { api } from '../api.js';
 import { address } from '../app.js';
+import { insideHtml } from '../../../js/data/inside.mjs';
 
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -113,9 +114,10 @@ export default function home() {
     h('section.home-search', null,
       h('h1', null, 'Search the realm'),
       search,
-      h('p.home-lede', null, 'Every weapon, skill, spell, race, creature and place a traveller can learn of, in one book.')),
+      h('p.home-lede', null, 'Every weapon, skill, element art, race, creature and place a traveller can learn of, in one book.')),
     h('section.home-index', null, h('h2', null, 'The catalogue'), index, total),
     top,
+    h('section.home-inside', null, h('h2', null, 'No magic: how a body works'), h('div', { innerHTML: insideHtml() })),
     h('section.home-play', null,
       h('h2', null, 'Your account, outside the game'),
       h('p', null, 'Sign in with your game account to see your achievements, talk with friends, answer challenges and write to the Support Team.'),

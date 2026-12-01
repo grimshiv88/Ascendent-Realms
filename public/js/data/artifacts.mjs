@@ -103,7 +103,7 @@ export const ARTIFACT_MAX = 3;                          // how many one characte
 export const ARTIFACT_AWAY_MS = 30 * 24 * 3600 * 1000;  // a bearer gone this long loses theirs
 export const ARTIFACT_NO = 'An artifact can\'t be sold, traded, dropped, merged or put away. It leaves only when its bearer dies for good.';
 
-const GIFT_NAMES = { hp: 'HP', sp: 'SP', atk: 'ATK', matk: 'MATK', def: 'DEF', mdef: 'MDEF' };
+const GIFT_NAMES = { hp: 'HP', sp: 'GP', atk: 'ATK', matk: 'EATK', def: 'DEF', mdef: 'EDEF' };
 export const giftText = (it) => Object.entries(it?.gift || {}).map(([k, v]) => `${GIFT_NAMES[k]} +${v}`).join(' · ');
 
 // Why this character may not take the artifact (null if they may). `held` is the ids they bear now.
