@@ -1,6 +1,6 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { aAn } from './data/words.mjs';
-import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT } from './data/game-data.mjs';
+import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT, spreadPoints } from './data/game-data.mjs';
 import { applyBeastRules } from './data/beasts.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
@@ -17,7 +17,7 @@ import { chestWindow } from './chestui.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
 import { startWorld } from './world/world.js';
-import { renderMap, createMinimap, mapShowsFriends, warmMap } from './mapview.js';
+import { renderMap, createMinimap, mapShowsFriends, warmMap, QUEST_GOLD } from './mapview.js';
 import { createCoords } from './coords.js';
 import { createCompassBar } from './compassbar.js';
 import { FRIEND_SPOTS_MS, cleanMarks } from './data/social.mjs';
@@ -33,7 +33,7 @@ import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
 import { qualityName } from './data/forging.mjs';
 import { renderAssess, renderParents } from './idcard.js';
-import { renderQuests, renderGuild } from './quests.js';
+import { renderQuests, renderGuild, questTargets } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
 import { setCityHomes, setFamilyHome } from './world/cityplan.js';
 import { renderBank, renderDerrick, renderOilSpot } from './bankui.js';
@@ -282,11 +282,25 @@ function startGame(character) {
   const home = familyHome(character);
   setFamilyHome(home);
   const homeDot = home && { id: 'home', x: home.x, z: home.z, colour: '#ff7a8a', name: 'Home', home: true };
+  // where your quests send you (quests.js questTargets): a gold "!" on the world map and the minimap
+  // always, and, like your marks, a pillar of light and a dot on the compass bar. Checked once a
+  // second; the lists only change when the places do (a quest taken, reached or done).
+  let questDots = NO_MARKS, questKey = '';
+  const markLights = () => (settings.marks === 'map' ? NO_MARKS : [...marksAbroad(), ...questDots]);
   let compassFrom = null, compassList = [];
-  const compassMarks = () => { // (your marks, and Home unless one of them already stands on it; worked out only when the marks change)
+  const compassMarks = () => { // (your marks, your quests' places, and Home unless a mark already stands on it; worked out only when they change)
     const list = marksAbroad();
-    if (list !== compassFrom) { compassFrom = list; compassList = homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [...list, homeDot] : list; }
+    if (list !== compassFrom) { compassFrom = list; compassList = [...list, ...questDots, ...(homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [homeDot] : [])]; }
     return compassList;
+  };
+  const refreshQuestDots = () => {
+    const list = questTargets(character);
+    const key = list.map((m) => `${m.id}|${m.x}|${m.z}`).join(',');
+    if (key === questKey) return;
+    questKey = key;
+    questDots = list.map((m) => ({ ...m, colour: QUEST_GOLD, quest: true }));
+    compassFrom = null;
+    world?.setMarkBeams?.(markLights());
   };
   $('game').classList.remove('hidden');
   const overlay = $('overlay');
@@ -316,7 +330,7 @@ function startGame(character) {
       list: () => character?.mapMarks || [],
       save(list) {
         character.mapMarks = cleanMarks(list);
-        world?.setMarkBeams?.(marksAbroad());
+        world?.setMarkBeams?.(markLights());
         clearTimeout(marksTimer);
         marksTimer = setTimeout(() => api.saveMapMarks(character.mapMarks).catch((err) => showArea(err.message)), 700);
       },
@@ -1134,7 +1148,7 @@ function startGame(character) {
     else if (name === 'map' && world?.indoors()?.kind === 'castle') renderCastlePlan(overlay, world.indoors(), ui.castleFloor);
     else if (name === 'castletrain') renderCastleTrain(overlay, ui.train ||= {}, castleTraining().bout, character.level);
     else if (name === 'crown') renderCrown(overlay, { emperor: castleRights().emperor || castleRights().admin, nation: ui.groups?.nation?.name });
-    else if (name === 'map') renderMap(overlay, () => world?.position(), (character.quests || []).filter((q) => q.accepted && q.type === 'explore' && !q.have).map((q) => ({ ...q.place, label: q.title.replace('Explore: ', '') })),
+    else if (name === 'map') renderMap(overlay, () => world?.position(), questDots,
       { plots: ui.myPlots || [], others: ui.otherPlots || [], chosen: () => ui.basket, picked: () => ui.minePick, sweep: (list) => sweepPlots(list, true, true), reach: REACH, caves: (ui.caves || []).filter((q) => q.mine).map((q) => { const cv = caveById(q.cave); return cv && { x: cv.place.x, z: cv.place.z, name: cv.name }; }).filter(Boolean) },
       world?.landMode ? (x, z) => {
         // tapping squares on the map chooses them to buy together; your own land opens in the Land window
@@ -2204,7 +2218,7 @@ function startGame(character) {
     if (e.target.closest('[data-prayer-setup]')) { closePanel(); prayer?.openSetup(); return; }
     if ((v = t('data-awaken-rings')) != null) { settings.awakenRings = v; saveSettings(); world?.setAwakenRings(v); drawPanel(); return; }
     if ((v = t('data-cam-follow')) != null) { settings.camFollow = v; saveSettings(); world?.setCameraFollow(v); drawPanel(); return; }
-    if ((v = t('data-marks')) != null) { settings.marks = v; saveSettings(); world?.setMarkBeams?.(marksAbroad()); drawPanel(); return; }
+    if ((v = t('data-marks')) != null) { settings.marks = v; saveSettings(); world?.setMarkBeams?.(markLights()); drawPanel(); return; }
     if ((v = t('data-coords')) != null) { settings.coords = v; saveSettings(); coordsHud?.show(v !== 'off'); drawPanel(); return; }
     // the skill buttons at the bottom of the screen, all shown or all hidden (the keys work either way)
     if ((v = t('data-skillbar')) != null) { settings.skillBar = v; saveSettings(); skillBar.classList.toggle('bar-off', v === 'off'); ui.skillMsg = v === 'off' ? 'Skill bar hidden. Every skill still works with its key.' : 'Skill bar shown.'; drawPanel(); return; }
@@ -2234,6 +2248,8 @@ function startGame(character) {
     }
     if (t('data-confirm-points') != null) { game.spendPoints(ui.pending); ui.pending = {}; drawPanel(); return; }
     if (t('data-reset-points') != null) { ui.pending = {}; drawPanel(); return; }
+    // a plan fills the placed points as a preview: nothing is spent until Confirm
+    if ((v = t('data-spread')) != null) { ui.pending = spreadPoints(character, character.unspentPoints, v); drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
     if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
@@ -2638,7 +2654,7 @@ function startGame(character) {
   if (ui.groups) { world.setParty(ui.groups.party?.members.map((m) => m.name) || []); world.setRiftGuild(ui.groups.guild?.id); }
   if (ui.nations) takeNations(ui.nations);
   ui.nationTimer ||= setInterval(loadNations, 5 * 60 * 1000); // (wars begin and end, armies grow: keep the world true)
-  world.setMarkBeams?.(marksAbroad()); // a pillar of light over each place you marked on the map
+  refreshQuestDots(); world.setMarkBeams?.(markLights()); // a pillar of light over each place you marked on the map, and where your quests send you
   if (/[?&]debug\b/.test(location.search)) { window.__world = world; window.__game = game; window.__revived = revived; } // for tests
 
   window.addEventListener('pagehide', () => game.saveNow());
@@ -2973,7 +2989,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, quests: () => questDots, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // your coordinates and the way you face, under the minimap (Settings → Coordinates)
   coordsHud?.stop();
   // (made here if the page has none, so an older index.html can't stop the game from starting)
@@ -2986,6 +3002,7 @@ function startGame(character) {
   clearInterval(markReachTimer);
   const markAway = new Set();
   markReachTimer = setInterval(() => {
+    refreshQuestDots();
     const p = world?.position(), list = character?.mapMarks;
     if (!p || !list?.length || $('minimap').classList.contains('hidden')) return;
     for (const m of list) if (Math.hypot(m.x - p.x, m.z - p.z) > 50) markAway.add(m.id);
