@@ -863,7 +863,8 @@ function drawCard(p) {
         <dl>
           <dt>Coins</dt><dd>${c.coins} Copper</dd>
           <dt>EXP</dt><dd>${c.exp}</dd>
-          <dt>HP · SP</dt><dd>${c.hp ?? "—"} · ${c.sp ?? "—"}</dd>
+          <dt>HP</dt><dd>${c.hp.toLocaleString()} / ${c.maxHp.toLocaleString()}</dd>
+          <dt>SP</dt><dd>${c.sp.toLocaleString()} / ${c.maxSp.toLocaleString()}</dd>
           <dt>Life</dt><dd>number ${c.lives}${c.deathWaitOff ? ' · <b>no death wait</b>' : ''}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}

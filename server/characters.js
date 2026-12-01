@@ -289,7 +289,9 @@ async function saveProgress(accountId, p) {
   if (stale) return stale;
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
   const fields = {
-    level: int(p.level, 1, 10000), exp: int(p.exp, 0, 1e12), coins: int(p.coins, 0, 1e12), hp: int(p.hp, 0, 1e9), sp: int(p.sp, 0, 1e9),
+    level: int(p.level, 1, 10000), exp: int(p.exp, 0, 1e12), coins: int(p.coins, 0, 1e12), hp: int(p.hp, 0, 1e12), sp: int(p.sp, 0, 1e12),
+    // (the full HP and SP the game works out with gear and titles, for the admin board: 0 when an old game doesn't send them)
+    maxHp: int(p.maxHp ?? 0, 0, 1e12), maxSp: int(p.maxSp ?? 0, 0, 1e12),
     unspentPoints: int(p.unspentPoints, 0, 1e6), uniquePoints: int(p.uniquePoints, 0, 1e6),
     fatigue: int(p.fatigue ?? 0, 0, 100), hunger: int(p.hunger ?? 100, 0, 100), savedAt: int(p.savedAt ?? 0, 0, 1e15),
   };

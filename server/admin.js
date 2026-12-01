@@ -91,6 +91,7 @@ const P = require('../public/js/data/citypass.mjs');
 const cults = require('./cults');
 const artifacts = require('./artifacts');
 const { settleBag } = require('../public/js/data/artifacts.mjs');
+const { duelStats } = require('../public/js/data/arena.mjs');
 const CU = require('../public/js/data/cults.mjs');
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -137,7 +138,7 @@ async function player({ id }) {
       owner: staff.isOwner(a), staff: staff.staffOf(a),
       owns: { plots: a.plots, caves: a.caves, homes: a.homes },
       character: c && {
-        name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, hp: c.hp, sp: c.sp,
+        name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, ...health(c),
         stats: c.stats, unspentPoints: c.unspentPoints, downUntil: Number(c.downUntil) > Date.now() ? c.downUntil : null, downBy: c.downBy || null, deathWaitOff: !!c.deathWaitOff, injury: c.injury || null, location: c.location || null,
         inventory: (c.inventory || []).map((s) => ({ ...s, name: ITEMS[s.id]?.name || s.id, icon: ITEMS[s.id]?.icon || '' })),
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
@@ -152,6 +153,16 @@ async function player({ id }) {
     },
   };
 }
+// HP and SP as the player's game shows them: now and full. The game saves its full numbers (gear and
+// titles included); until it has, after an admin change, they are worked out here from level, stats
+// and training. No HP saved (null) means full.
+function health(c) {
+  const d = duelStats(c), full = G.derivedStats(c.stats || {}, c.level || 1, c.trained || {}, c.extraHp || 0);
+  const maxHp = c.maxHp || d.hp, maxSp = c.maxSp || full.sp;
+  return { hp: Math.min(c.hp ?? maxHp, maxHp), maxHp, sp: Math.min(c.sp ?? maxSp, maxSp), maxSp };
+}
+// a change to the body (level, stats, race, class, extra HP) heals to its new full HP and SP
+const refill = (c) => { c.hp = null; c.sp = null; delete c.maxHp; delete c.maxSp; };
 const cultsState = async () => { const r = await db.get("SELECT data FROM world_state WHERE key = 'cults'"); return r ? JSON.parse(r.data) : { leaders: {} }; };
 
 // ---------- past lives ----------
@@ -188,7 +199,7 @@ async function restoreLife(body, me) {
   back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
   markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
   back.downUntil = null;
-  back.hp = null; back.injury = null;
+  refill(back); back.injury = null;
   delete back.tuning;
   await db.tx(async (t) => {
     if (now) await t.run('INSERT INTO past_lives (account_id, at, cause, data) VALUES (?, ?, ?, ?)', acc.id, Date.now(), 'set aside by an admin', JSON.stringify(now));
@@ -292,6 +303,7 @@ function changeCharacter(c, body, said) {
     said.push(`level ${c.level} → ${v}${pts ? ` (+${pts} Stat Points)` : ''}`);
     c.unspentPoints = (c.unspentPoints || 0) + pts;
     c.level = v; c.exp = 0;
+    refill(c);
   }
   if (body.coins != null) { const v = int(body.coins, 0, 1e12); if (v === null) return { error: 'Coins must be a whole number, 0 or more.' }; said.push(`coins ${c.coins} → ${v}`); c.coins = v; }
   // the death wait for this one player: switched off (they rise at once after any death) or back on
@@ -304,6 +316,7 @@ function changeCharacter(c, body, said) {
     if (!G.RACES[body.race]) return { error: 'No such race.' };
     const from = c.race;
     G.changeRace(c, body.race);
+    refill(c);
     said.push(`race ${from} → ${body.race}`);
   }
   if (body.cls != null && body.cls !== c.cls) {
@@ -311,6 +324,7 @@ function changeCharacter(c, body, said) {
     const from = c.cls;
     if (c.cls === 'child') { if (!G.growUp(c, body.cls)) return { error: 'That class can\'t be given.' }; }
     else G.changeClass(c, body.cls);
+    refill(c);
     said.push(`class ${from} → ${body.cls}`);
   }
   return null;
@@ -330,7 +344,7 @@ function outside(c, id, el, anyElement, said) {
 function morePowers(c, body, said) {
   const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake, deathWaitOff: body.deathWaitOff }, said);
   if (r?.error) return r;
-  if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; c.hp = null; }
+  if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; refill(c); }
   if (body.cityAccess !== undefined) {
     const v = body.cityAccess || null;
     if (v !== null && !P.PASS_ORDER.includes(v)) return { error: 'No such ring of the city.' };
@@ -459,11 +473,11 @@ async function edit(body, me) {
     if (body.stat) {
       const k = String(body.stat.key || ''), v = int(body.stat.value, 0, 1e6);
       if (!c.stats || !(k in c.stats) || v === null) return { error: 'Choose a stat and a number.' };
-      said.push(`${k} ${c.stats[k]} → ${v}`); c.stats[k] = v;
+      said.push(`${k} ${c.stats[k]} → ${v}`); c.stats[k] = v; refill(c);
     }
     const more = morePowers(c, body, said);
     if (more?.error) return more;
-    if (body.heal) { c.injury = null; c.hp = Math.max(c.hp || 0, 1e6); c.fatigue = 0; said.push('healed (HP full, bones mended, rested)'); }
+    if (body.heal) { c.injury = null; c.hp = null; c.fatigue = 0; said.push('healed (HP full, bones mended, rested)'); }
     if (body.addItem) {
       const n = int(body.addItem.n ?? 1, 1, 1e6);
       const it = ITEMS[body.addItem.id];
