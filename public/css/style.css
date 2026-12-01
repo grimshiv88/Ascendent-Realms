@@ -2250,9 +2250,16 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .boss-bar .bb-track { height: 12px; margin-top: 4px; border: 1px solid #c8921a; border-radius: 3px; background: rgba(20, 6, 4, 0.85); overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
 .boss-bar .bb-track i { display: block; height: 100%; background: linear-gradient(180deg, #e8402a, #8a1a10); transform-origin: left center; transition: transform 0.2s; }
 .boss-bar .bb-hp { margin-top: 2px; font: 600 0.75rem 'Oswald', sans-serif; color: #e8d8b0; }
-.boss-near #area { top: 78px; }
-.boss-near .notices { top: 120px; }
-@media (max-width: 700px) { .boss-near #area { top: 150px; } }
+:is(.boss-near, .evac-on) #area { top: 78px; }
+:is(.boss-near, .evac-on) .notices { top: 120px; }
+@media (max-width: 700px) { :is(.boss-near, .evac-on) #area { top: 150px; } }
+/* the evacuation timer of a collapsing Gate (evactimer.js), in the boss bar's place at the top middle */
+.evac-timer { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: baseline; gap: 10px; padding: 5px 14px; pointer-events: none; color: #f5e6c0; background: rgba(30, 8, 6, 0.78); border: 1px solid #c8921a; border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9); white-space: nowrap; }
+.evac-timer span { font: 700 0.85rem 'Cinzel', Georgia, serif; letter-spacing: 0.05em; }
+.evac-timer b { font: 700 1.15rem 'Oswald', sans-serif; color: #f5c84c; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.evac-timer.low b { color: #ff6a4a; animation: evac-pulse 1s infinite; }
+@keyframes evac-pulse { 50% { opacity: 0.55; } }
+.evac-timer[hidden], #game:has(> #overlay:not(.hidden)) .evac-timer { display: none; }
 
 /* The prayer pause (prayer.js): covers the whole game, above every window, until the prayer is over */
 .prayer-pause { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 16px;
@@ -2399,12 +2406,12 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .cb-dot.edge.left i { clip-path: polygon(0 50%, 100% 0, 100% 100%); }
 .cb-dot.home:not(.edge) i { width: 11px; height: 10px; margin: 0 -5.5px; border-radius: 1px; box-shadow: none; clip-path: polygon(0 45%, 50% 0, 100% 45%, 100% 100%, 0 100%); filter: drop-shadow(0 0 2px #fff); }
 /* what sits at the top middle moves down out of its way */
-#game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 28px; }
+#game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .evac-timer, .notices) { translate: 0 28px; }
 /* (between phones and wide screens: kept left of Find a player, Friends and the online count) */
 @media (min-width: 701px) and (max-width: 960px) and (min-height: 501px) { .compass-bar { left: 12px; transform: none; width: min(300px, calc(100% - 400px)); } }
 @media (max-width: 700px), (max-height: 500px) {
   .compass-bar { top: calc(max(12px, env(safe-area-inset-top)) + 50px); left: max(12px, env(safe-area-inset-left)); transform: none; width: min(220px, calc(100% - 175px)); min-width: 0; height: 28px; }
-  #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .notices) { translate: 0 0; }
+  #game:has(.compass-bar:not([hidden])) :is(#area, .boss-bar, .evac-timer, .notices) { translate: 0 0; }
 }
 
 /* how far a player is toward founding a nation (Party, Guild and Nation window) */
