@@ -209,7 +209,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
   const stone = it.kind === 'stone' ? SKILLS[it.skill] : null;
   return `<div class="item-pop-box" role="dialog" aria-label="${esc(name)}">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <div class="bag-detail"><span class="bag-big">${pic(id, plus, '')}</span><div>
+      <div class="bag-detail"${isGear(it) || it.rank != null ? ` style="--rank:${RANKS[rankOf(it, plus)].color}"` : ''}><span class="bag-big">${pic(id, plus, '')}</span><div>
         <h3>${esc(name)}</h3>
         <p>${esc(withKeys(it.text))}</p>
         ${infoBlock(it, e, e?.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : '')}
