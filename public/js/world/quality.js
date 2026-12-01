@@ -1,14 +1,13 @@
 // Graphics quality: how much of the world is drawn, and how sharply. Phones and tablets get a
-// lighter setting so they stay cool and save battery; computers can see much further.
-// 'auto' picks for the device; the player can choose another in Settings.
+// lighter setting so they stay cool and save battery; computers can see much further, and the
+// strongest computers and the new consoles draw the most of all.
+// 'auto' picks for the device (see data/device.mjs); the player can choose another in Settings.
+import { thisDevice } from '../data/device.mjs';
 
-// a phone or tablet: a touch screen with no fine pointer (mouse), or a mobile browser
-export function isMobile() {
-  try {
-    const coarse = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-    return coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
-  } catch { return false; }
-}
+// a phone or tablet (a touch screen with no fine pointer, or a mobile browser)
+export const isMobile = () => ['phone', 'tablet'].includes(thisDevice().kind);
+// short of memory: phones and tablets, and the consoles and TVs that start on Battery saver
+export const isLean = () => isMobile() || (thisDevice().kind !== 'computer' && thisDevice().tier === 'low');
 
 // crowdFar: townsfolk, guards and monsters further than this (metres) aren't drawn or animated;
 // crowdMax: and never more than this many of them at once, the nearest first (see characters/crowd.js);
@@ -34,28 +33,56 @@ export const QUALITY = {
     name: 'Far view', pixelRatio: 1.5, shadows: true, shadowSize: 2048, fps: 0,
     lods: [[2, 64], [4, 32], [7, 16], [11, 8]], veg: 3, grass: 2, grassDensity: 1, nearTrees: 140, fog: 0.00022, crowdFar: 100, crowdMax: 64, detailFar: 120, cityFar: 650, lights: 8, rays: 24, drops: 3000,
   },
+  // the strongest computers and the new consoles: the sharpest picture, the finest shadows, thicker
+  // grass, more lamps lit at once and the furthest view (the fog thins to match, so the edge of the
+  // land is as hidden as on Far view)
+  ultra: {
+    name: 'Finest detail', pixelRatio: 2, shadows: true, shadowSize: 4096, fps: 0,
+    lods: [[2, 64], [4, 32], [8, 16], [13, 8]], veg: 3, grass: 2, grassDensity: 1.3, nearTrees: 180, fog: 0.00019, crowdFar: 125, crowdMax: 80, detailFar: 160, cityFar: 850, lights: 10, rays: 32, drops: 5000,
+  },
 };
+// from the most to the least drawn
+export const TIERS = ['ultra', 'high', 'medium', 'low'];
+
+// What Automatic chose for this device last time it had to lower the graphics to keep the game
+// smooth: it starts there from then on, instead of lagging again first. Kept in this browser.
+const LEARNT = 'ar.autoGraphics';
+function learnt() {
+  try { const v = localStorage.getItem(LEARNT); return QUALITY[v] ? v : null; } catch { return null; }
+}
+export function learnLower(key) { try { localStorage.setItem(LEARNT, key); } catch { /* private window */ } }
+// one step less drawn than `key` (null at the bottom)
+export const lowerTier = (key) => TIERS[TIERS.indexOf(key) + 1] || null;
 
 export function pickQuality(choice) {
-  // 'auto': phones save battery; computers get the balanced setting (Far view is a choice in Settings)
-  const key = QUALITY[choice] ? choice : isMobile() ? 'low' : 'medium';
+  // 'auto': what suits this device (its kind and graphics chip), or less if it had to come down here before
+  let key = choice;
+  if (!QUALITY[key]) {
+    key = thisDevice().tier;
+    const was = learnt();
+    if (was && TIERS.indexOf(was) > TIERS.indexOf(key)) key = was;
+  }
   return { key, auto: !QUALITY[choice], ...QUALITY[key] };
 }
 
 // On Automatic, the game watches how smoothly it runs and lowers the sharpness (fewer pixels to
 // draw) when frames come too slowly, then raises it again once there is room. It never goes
 // below 60% of the setting's sharpness, and it waits a few seconds between changes so the picture
-// doesn't flicker. Returns the new scale (1 = the setting's own sharpness).
+// doesn't flicker. Returns the new scale (1 = the setting's own sharpness), or 'lower' when the
+// game stays slow even at the lowest sharpness (or on a computer, where the sharpness can't drop
+// below one dot per pixel: `canSharpen` false): then the whole setting should come down a step.
 export function createSmoothness() {
   const floor = 0.6;
-  let scale = 1, frames = 0, since = 0, goodFor = 0, slowSpans = 0, graceUntil = 0;
+  let scale = 1, frames = 0, since = 0, goodFor = 0, slowSpans = 0, graceUntil = 0, stuckSpans = 0;
   return {
     get scale() { return scale; },
     // start counting afresh; `grace` also ignores the next few seconds (just after the world opens,
     // the browser is still tidying up from loading and a slow moment there is no sign of lag)
-    reset(grace = false) { frames = 0; since = 0; goodFor = 0; slowSpans = 0; if (grace) graceUntil = performance.now() + 5000; },
+    reset(grace = false) { frames = 0; since = 0; goodFor = 0; slowSpans = 0; stuckSpans = 0; if (grace) graceUntil = performance.now() + 5000; },
+    // after the setting came down a step: start again from its own sharpness
+    restart() { scale = 1; this.reset(true); },
     // call once per drawn frame; `want` is the frames per second aimed for
-    frame(now, want) {
+    frame(now, want, canSharpen = true) {
       if (now < graceUntil) { since = 0; return null; }
       if (!since) { since = now; frames = 0; return null; }
       frames++;
@@ -66,7 +93,7 @@ export function createSmoothness() {
       if (span > 6000) return null; // the tab was hidden or the game paused: not a fair count
       // only lower the sharpness when it stays slow (two counts in a row), never for one hitch:
       // a lowered sharpness is what made the picture look blurry after a refresh
-      if (fps < want * 0.75 && scale > floor) {
+      if (fps < want * 0.75 && scale > floor && canSharpen) {
         goodFor = 0;
         if (++slowSpans < 2) return null;
         slowSpans = 0;
@@ -74,6 +101,10 @@ export function createSmoothness() {
         return scale;
       }
       slowSpans = 0;
+      // already as soft as it goes and still well under: four slow counts in a row (12 seconds or
+      // more) bring the setting itself down, never one bad moment
+      if (fps < want * 0.6) { goodFor = 0; if (++stuckSpans >= 4) { stuckSpans = 0; return 'lower'; } return null; }
+      stuckSpans = 0;
       if (fps > want * 0.95 && scale < 1) {
         goodFor += span;
         if (goodFor >= 6000) { scale = Math.min(1, +(scale + 0.15).toFixed(2)); goodFor = 0; return scale; }
