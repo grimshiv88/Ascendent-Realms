@@ -4,16 +4,16 @@
 // Guards stand at its door. Inside, the ground floor is the Lobby: a potion shop, a forge, a kitchen
 // and a supply stall round its walls, climbers resting between them, and the Teleporter in the
 // middle. No animal may enter the tower: mounts and pets wait outside.
-// Every floor is a maze of its own, far bigger than the tower looks from outside and closed off from
-// the others (nobody sees the floors above): wide passages, great halls, traps in the floor, chasms
-// to jump, dead ends, and chests, some of them traps. Somewhere in it is the Rising Gate: step into
-// it and you are taken to the next floor, whose monsters are stronger. Every 5th floor has a Floor
-// Boss in a hall at the end of its maze, and its Rising Gate stays sealed until the boss is beaten.
+// Every floor is a whole land of its own, kilometres across, far bigger than the tower looks from
+// outside (data/floorlands.mjs, world/floorland.js): a town in the middle, forests, hills, a river
+// and a lake, creatures in four strengths, and a boss room somewhere out in it that each climber
+// has to find. Its Floor Boss guards the Rising Gate: step into it and you are taken to the next
+// floor, whose creatures are stronger. Every 5th floor's boss is a Great Boss.
 // Beating a Floor Boss is a checkpoint: the Teleporter takes you to Floor 1, or to the floor just
 // above any boss you have beaten (stopped on Floor 78: next time you start on Floor 76).
 // Climbers on the same floor meet the same monsters and the same boss, and can clear it as a team.
-// There is no last floor. Falling in the tower costs no life and none of your things: you wake in
-// the Lobby.
+// There is no last floor. Falling below Floor 10 costs no life and none of your things: you wake in
+// the Lobby (from Floor 10 up a fall costs a life, as anywhere else).
 //
 // The highest floor each climber has cleared goes on the Climbers' Board for the whole realm.
 import { placesWithPositions, addClearing, addSafeZone, CITY_R } from './world-layout.mjs';
@@ -80,7 +80,7 @@ export const canStartAt = (from, best, last) => Number.isInteger(from) && from >
 // and marsh, and so on.
 const FLOOR_WORLDS = ['tower_stone', 'tower_moss', 'tower_crystal', 'tower_sand', 'tower_frost', 'tower_lava', 'tower_shadow', 'tower_gold'];
 export const floorWorld = (n) => FLOOR_WORLDS[Math.floor((Math.max(1, n) - 1) / BOSS_EVERY) % FLOOR_WORLDS.length];
-// A floor as the dungeon builder knows it (world/depths.js builds it, like a cave's depths)
+// A floor as the game knows it (world/floorland.js builds its land, world.js goes down into it like a cave's depths)
 export const floorCave = (n) => ({
   id: `ascent${n}`, tower: n, theme: 'goblin', world: floorWorld(n), size: 'deep', dungeon: true, level: floorLevel(n),
   name: `${ASCENT_NAME} · Floor ${n}`,
