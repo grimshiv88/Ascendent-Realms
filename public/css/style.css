@@ -1322,6 +1322,7 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .land-basket { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; max-height: 120px; overflow-y: auto; }
 .land-chip { padding: 4px 8px; font: 0.82rem Georgia, serif; color: var(--sys-ink); background: rgba(61, 155, 255, 0.18); border: 1px solid rgba(61, 155, 255, 0.5); cursor: pointer; }
 .land-chip small { color: var(--sys-dim); }
+.land-chip.paid { background: rgba(255, 176, 61, 0.2); border-color: rgba(255, 176, 61, 0.75); }
 .map-basket { position: absolute; left: 10px; right: 64px; bottom: 34px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: rgba(10, 20, 40, 0.85); border: 1px solid rgba(61, 155, 255, 0.5); color: #e8f2ff; }
 .map-basket[hidden] { display: none; }
 .map-basket span { flex: 1; min-width: 160px; }
