@@ -63,7 +63,7 @@ export function accountSteps({ el, show, enter }) {
     async ({ birthdate }) => next({ ...r, account: (await api.setBirthdate(birthdate)).account }), { '[data-logout]': logOut });
   }
 
-  // nobody under 12 plays (the server refuses too)
+  // nobody under 13 plays (the server refuses too)
   function tooYoung() {
     render(`<h2>Not yet</h2><form novalidate>
       <p class="hint">${esc(TOO_YOUNG)}</p>
@@ -71,17 +71,17 @@ export function accountSteps({ el, show, enter }) {
       <button class="gold-button" type="submit">Log out</button></form>`, logOut);
   }
 
-  // the game's terms and privacy policy: accepted at sign-up, and again whenever they change
+  // the game's four policies (data/terms.mjs): accepted at sign-up, and again whenever they change
   function askTerms(r) {
-    render(`<h2>Game terms</h2><form novalidate>
-      <p class="hint">${r.account.termsVersion ? 'The game\'s terms have changed' : 'Before you play, please read the game\'s terms'} (version ${TERMS_VERSION}, ${esc(TERMS_DATE)}). They include the age rules, how to behave, the automatic bans for bad words, and what the game keeps about you.</p>
-      <p><button type="button" class="link-inline" data-terms="terms">Read the Terms and Regulations</button><br><button type="button" class="link-inline" data-terms="privacy">Read the Privacy Policy</button></p>
-      <label class="remember terms-ok"><input name="ok" type="checkbox"> <span>I have read and accept them. If I am 12 to 17, a parent or guardian agrees too.</span></label>
+    render(`<h2>Game policies</h2><form novalidate>
+      <p class="hint">${r.account.termsVersion ? 'The game\'s policies have changed' : 'Before you play, please read the game\'s policies'} (version ${TERMS_VERSION}, ${esc(TERMS_DATE)}). They cover the age rules, how to behave, the automatic bans for bad words, what the game keeps about you and how to delete it, refunds, and what is kept on your device.</p>
+      <label class="remember terms-ok"><input name="ok" type="checkbox"> <span>I have read and accept the <button type="button" class="link-inline" data-terms="terms">Terms of Service</button>, <button type="button" class="link-inline" data-terms="privacy">Privacy Policy</button>, <button type="button" class="link-inline" data-terms="refunds">Refund Policy</button> and <button type="button" class="link-inline" data-terms="cookies">Cookie Policy</button>. If I am under 18, a parent or guardian agrees too.</span></label>
+      <p class="hint">Select a policy's name to read it.</p>
       <p class="error" role="alert"></p>
       <button class="gold-button" type="submit">Accept and play</button>
       <button class="link-button" type="button" data-logout>Log out</button></form>`,
     async ({ ok }) => {
-      if (ok === undefined) throw new Error('Tick the box to accept the terms, or log out.');
+      if (ok === undefined) throw new Error('Tick the box to accept the policies, or log out.');
       next({ ...r, account: (await api.acceptTerms(TERMS_VERSION)).account });
     }, { '[data-logout]': logOut });
   }

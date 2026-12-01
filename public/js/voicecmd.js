@@ -1,5 +1,5 @@
 // Voice commands: switch them on (the 🗣 button above the chat button, or its key, 8) and the game listens
-// to your microphone. Say your pet's name and an order ("Ignis, attack that wolf", "Dragon, come
+// to your microphone. Say your pet's name and an order ("Ignis, attack that Ashfang", "Dragon, come
 // back") and it does it; say a skill's or a spell's name ("Fireball!") and it is used. What counts
 // is worked out in data/voicecmd.mjs: in a party only orders that start with your pet's name, or a
 // skill or spell name said on its own, count, so talking with your friends sets nothing off.
@@ -65,7 +65,7 @@ export function createVoiceCommands(root, hooks) {
       : (party ? 'In a party: say your pet\'s name first ("Ignis, attack"), and a skill or spell name on its own.' : 'On your own: "attack", "come back", or any skill or spell name works.');
     const tip = ar
       ? 'قول الأمر بعد اسمه: "تنين، ضو"، "تنين، اهجم الذيب"، "تنين، انطر". المهارات والتعويذات: قول اسمها بالعربي ("كرة نار"، "ضربة رعد") أو بالإنجليزي. التعويذات تنطلق من العصا اللي في يدك.'
-      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the wolf", "Ignis, stay". Skills and spells: just say the name. Spells are cast from the staff in your hand.';
+      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the Ashfang", "Ignis, stay". Skills and spells: just say the name. Spells are cast from the staff in your hand.';
     panel.innerHTML = `
       <div class="vc-head"><b>Voice commands</b><button type="button" data-act="close" aria-label="Close">✕</button></div>
       ${canListen() ? `<button type="button" class="vc-switch" data-act="switch" aria-pressed="${on}">${on ? 'Listening: on' : 'Listening: off'}</button>` : '<p class="vc-hint">This browser can\'t listen for commands. Use Chrome or Edge (or Safari).</p>'}

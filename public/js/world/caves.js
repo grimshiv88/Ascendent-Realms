@@ -7,6 +7,9 @@ const R = 14;        // inner radius in metres
 const OPENING = 1.0; // width of the entrance, radians
 const DOOR_W = R * Math.sin(OPENING / 2), DOOR_H = 5; // the doorway's half width and height (metres)
 
+// how far the rock bulges out (over 1) or in (under 1) at a point of the dome
+const lump = (x, y, z) => 1 + (Math.sin(x * 0.9) * Math.cos(z * 0.8) + Math.sin(y * 1.3 + x * 0.4) * 0.6) * 0.07;
+
 export function buildCave(place) {
   const g = new THREE.Group();
   g.position.set(place.x, place.y - 0.3, place.z);
@@ -20,9 +23,7 @@ export function buildCave(place) {
   const full = new THREE.SphereGeometry(R, 72, 24, 0, Math.PI * 2, 0, Math.PI / 2);
   let p = full.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const n = Math.sin(x * 0.9) * Math.cos(z * 0.8) + Math.sin(y * 1.3 + x * 0.4) * 0.6;
-    const k = 1 + n * 0.07;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = lump(x, y, z);
     p.setXYZ(i, x * k, y * k, z * k);
   }
   const flat = full.toNonIndexed(), fp = flat.attributes.position.array, keep = [];
@@ -137,11 +138,26 @@ export function buildCave(place) {
   g.updateMatrixWorld(true);
   const solid = [];
   const v = new THREE.Vector3();
-  const steps = 40;
-  for (let i = 0; i < steps; i++) {
-    const a = OPENING / 2 + 0.1 + (i / (steps - 1)) * (Math.PI * 2 - OPENING - 0.2);
-    v.set(-Math.cos(a) * (R + 0.6), 0, Math.sin(a) * (R + 0.6)).applyMatrix4(g.matrixWorld);
-    solid.push({ x: v.x, z: v.z, r: 1.4, kind: 'wall', height: 9 });
+  // (a close row of posts just outside the rock where it comes in furthest, from the feet to over
+  // the head: 40 big posts round the middle left the rock half a metre soft where it bulges in
+  // between them, as the dome leans in and its lumps come and go. The rock's corners nearest each
+  // post are measured: the dome's rows of corners, 5 degrees apart round it)
+  const COL = (Math.PI * 2) / 72, ROW = Math.PI / 48;
+  const steps = Math.ceil(((Math.PI * 2 - 0.88) * R) / 0.9);
+  for (let i = 0; i <= steps; i++) {
+    const a = 0.44 + (i / steps) * (Math.PI * 2 - 0.88); // (from the doorway's sides at head height)
+    let near = Infinity, far = 0;
+    for (const c of [Math.floor(a / COL), Math.ceil(a / COL)]) for (let j = 0; j <= 4; j++) {
+      const yl = R * Math.sin(j * ROW), ring = R * Math.cos(j * ROW), ph = c * COL, out = ring * lump(-Math.cos(ph) * ring, yl, Math.sin(ph) * ring);
+      near = Math.min(near, out - 0.05);
+      if (j < 2) far = Math.max(far, out + 0.05);
+    }
+    // (and where its foot stands out further than that row reaches, another just inside the foot,
+    // for walking up to it from outside)
+    for (const at of far - near > 1.1 ? [near + 0.45, far - 0.45] : [near + 0.45]) {
+      v.set(-Math.cos(a) * at, 0, Math.sin(a) * at).applyMatrix4(g.matrixWorld);
+      solid.push({ x: v.x, z: v.z, r: 0.6, kind: 'wall', height: 9 });
+    }
   }
   // the boulders outside, the arch's feet and the crystals are solid too
   for (const [x, z, r, top] of lumps) {

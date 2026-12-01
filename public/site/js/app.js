@@ -2,6 +2,8 @@
 // Addresses are kept after the # (#/codex?q=fire), so the site works from any plain file host.
 import { h, fill } from './dom.js';
 import { session } from './api.js';
+import { DOCS, ownerLines } from '../../js/data/terms.mjs';
+import { cookieNotice } from '../../js/cookienotice.js';
 
 // page name -> the file that draws it (loaded the first time it is opened)
 const PAGES = {
@@ -19,6 +21,7 @@ const PAGES = {
   news: () => import('./views/news.js'),
   world: () => import('./views/world.js'),
   media: () => import('./views/media.js'),
+  legal: () => import('./views/legal.js'),
 };
 // the bar across the top: the game's own pages. Your account's pages sit in the menu under your name
 // (and on phones in the five tabs along the bottom: Home, Activity, Bag, Chat, Profile).
@@ -132,6 +135,13 @@ session.watch((me) => {
   if (now !== who && current?.account) { current.leave?.(); current = null; show(); }
   who = now;
 });
+// the foot of every page: the policies and who runs the game
+fill(document.getElementById('foot-legal'),
+  h('p.foot-head', null, 'Legal'),
+  h('nav.foot-links', { 'aria-label': 'Policies' }, DOCS.map((d) => h('a', { href: address('legal', [d.id]) }, d.title)), h('a', { href: address('support') }, 'Contact')),
+  ownerLines().map((l) => h('p.foot-quiet', null, l)));
+// the first visit: what the site keeps on the device
+cookieNotice(() => { location.hash = address('legal', ['cookies']); });
 drawNav(null);
 show();
 session.refresh();
