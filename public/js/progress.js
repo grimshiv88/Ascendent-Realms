@@ -1062,7 +1062,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return n;
     },
     // Made to order: at a market with a forge, anyone can ask the smith for any design of their
-    // own side's gear, at the rank and level they want (up to Legendary, and no more than a few
+    // own side's gear, at the rank and level they want (up to Heroic, and no more than a few
     // levels above their own). The price is fair for what was asked: all coins, or fewer coins
     // with the materials brought (items.mjs orderCost). A hired smith's work is always Plain.
     orderDesigns: (market) => (MARKETS[market]?.forge ? orderDesigns(c) : []),
