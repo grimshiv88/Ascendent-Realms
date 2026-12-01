@@ -17,7 +17,7 @@ import { money } from './data/money.mjs';
 import { SHAPES, MAX_SHAPE, outline, shapeSpots } from './data/shapes.mjs';
 import { planDig, digLine, MAX_DEPTH, MAX_DIG_PATH, DIG_EDGES, DIG_PRICE } from './data/dig.mjs';
 
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+import { esc } from './esc.mjs';
 const ghost = (color) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false });
 const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040'), plan: ghost('#6ab4ff'), remove: ghost('#ff9a30') };
 const digPost = new THREE.BoxGeometry(1.2, 1, 1.2);

@@ -21,11 +21,11 @@ const PALETTES = {
   Earth: ['#f8e2b0', '#c08640', '#5a3414', '#1a0c04'],
   Wind: ['#f4fffa', '#8ae8d0', '#1e6a68', '#061a1a'],
   Light: ['#ffffff', '#ffe9a0', '#c09a3a', '#3a2a0c'],
-  Dark: ['#f0d8ff', '#9a5ae8', '#3a1468', '#0a0414'],
+  Shadow: ['#f0d8ff', '#9a5ae8', '#3a1468', '#0a0414'],
   Gold: ['#fff6c8', '#f0c040', '#8a5a10', '#201004'],
   Steel: ['#ffffff', '#b8c4d4', '#4a5464', '#10141a'],
 };
-const palette = (el) => PALETTES[el] || PALETTES.Steel;
+const palette = (el) => PALETTES[el === 'Dark' ? 'Shadow' : el] || PALETTES.Steel; // ('Dark' is the old name of Shadow)
 // the frame by rank: [light, mid, dark] metal and whether it carries stones or shines
 const FRAMES = {
   F: ['#b8bcc2', '#6b6f75', '#2a2c30'], E: ['#c4c8cc', '#767a80', '#2e3034'],
@@ -149,7 +149,7 @@ function motif(g, el, rnd) {
     case 'Light':
       for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a - 0.08) * 90, c + Math.sin(a - 0.08) * 90); g.lineTo(c + Math.cos(a + 0.08) * 90, c + Math.sin(a + 0.08) * 90); g.fill(); }
       break;
-    case 'Dark':
+    case 'Shadow': case 'Dark':
       g.beginPath(); g.arc(c, c, 42, 0, Math.PI * 2); g.arc(c + 16, c - 10, 36, 0, Math.PI * 2, true); g.fill();
       for (let i = 0; i < 10; i++) { g.beginPath(); g.arc(rnd() * SIZE, rnd() * SIZE, 1 + rnd() * 1.5, 0, Math.PI * 2); g.fill(); }
       break;
@@ -388,7 +388,7 @@ export const spellCrestUrl = (sp, rank, id = sp?.id) => crestUrl({ glyph: SPELL_
 // a Unique Skill (data/unique.mjs uniqueAbility), a Mythic weapon's power and a monster form's power
 export const uniqueCrestUrl = (u) => crestUrl({ glyph: skillGlyph(u), el: u?.element || 'Light', rank: u?.rank || 'F', seed: `u|${u?.name}` });
 export const mythicCrestUrl = (m) => crestUrl({ glyph: 'star', el: 'Gold', rank: 'SSS', seed: `m|${m?.name}` });
-export const beastCrestUrl = (b) => crestUrl({ glyph: 'burst', el: b?.element || 'Dark', rank: 'S', seed: `b|${b?.name}` });
+export const beastCrestUrl = (b) => crestUrl({ glyph: 'burst', el: b?.element || 'Shadow', rank: 'S', seed: `b|${b?.name}` });
 // an <img> of the crest, or the old emoji where a crest can't be drawn
 export function crestHtml(url, fallback = '', cls = 'crest') {
   return url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : fallback;

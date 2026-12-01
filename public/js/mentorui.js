@@ -9,7 +9,7 @@ import { fitsElement } from './data/elements.mjs';
 import { what, rankTag } from './skillsui.js';
 import { crestHtml, skillCrestUrl } from './crests.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export function createMentors({ root, overlay, world, game, say, showArea, openPanel, closePanel, drawPanel }) {

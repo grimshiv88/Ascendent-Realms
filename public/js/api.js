@@ -393,12 +393,6 @@ export async function signInByEmail(ticket) {
   return request('api/signin/by-email', { method: 'POST', body: { ticket } });
 }
 
-// whether the game can send emails (on the live game, only once the email service is set up)
-export async function mailOn() {
-  if (await isPreviewMode()) return true;
-  try { return !!(await (await fetch('api/health')).json()).mail; } catch { return false; }
-}
-
 // the email that confirms the address: send it (again), or confirm with its code (or its link's ticket)
 // `ifNone`: only send when no code that still works is waiting (the confirm screen opening after a sign-in)
 export async function sendVerify({ ifNone = false } = {}) {
@@ -1720,10 +1714,10 @@ export async function cultAct(body) {
       case 'done': r = C.finishMission(s, w, Number(body.id)); break;
       case 'ack': r = C.ackStrip(s, w.name); break;
       case 'mage': {
-        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Dark Side may become Mages.');
+        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Shadow Side may become Elementalists.');
         const { becomeMage } = await import('./data/game-data.mjs');
         r = updatePreviewAccount((acc) => {
-          if (!becomeMage(acc.character)) throw new Error('You are a Mage already.');
+          if (!becomeMage(acc.character)) throw new Error('You are an Elementalist already.');
           return { ok: true, mage: { cls: acc.character.cls, stats: acc.character.stats } };
         });
         break;

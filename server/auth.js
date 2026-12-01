@@ -482,7 +482,7 @@ async function twofaOff(row, { password }) {
 // CASCADE), and so do its chat lines; the email is free to join a server again. The owner's account
 // can't be deleted this way (another owner, or the database, has to do it).
 async function deleteAccount(row, { password, confirm }) {
-  if (!checkPassword(password, row.password_hash)) return { error: 'Your password isn\'t right.' };
+  if (!(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
   if (String(confirm || '').trim().toLowerCase() !== String(row.username || '').toLowerCase()) return { error: `Type your username (${row.username}) to confirm.` };
   if (require('./staff').isOwner(row)) return { error: 'This is an owner account: remove its email from ADMIN_EMAILS first.' };
   await db.run("DELETE FROM chat WHERE from_id = ? OR channel LIKE ? OR channel LIKE ?", row.id, `dm:${row.id}:%`, `dm:%:${row.id}`);

@@ -6,7 +6,7 @@ import { buildBridge, GHOST } from './bridges.js';
 import { money } from '../data/money.mjs';
 import { actionFor, codeFor, keyName, closeKey } from '../data/controls.mjs';
 
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+import { esc } from '../esc.mjs';
 
 // `opts`: { cls, coins(), known(), at() -> { x, z, heading }, mine() -> your bridges, nearMine() -> your
 //   bridge here or null, build(body) -> Promise, remove(id) -> Promise, onClose() }

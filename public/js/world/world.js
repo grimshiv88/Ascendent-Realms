@@ -63,6 +63,7 @@ import { BREAKABLE, breakNeeds, treeShadowPass } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
 import { createCombatFeel } from './combatfeel.js';
+import { GUARD, GUARD_RAISE, GUARD_DROP, PARRY_WINDOW, GUARD_PACE, RECOIL_TIME, GUARD_BROKEN, FLINCH_TIME, guardKind, guardFaces, poseGuard, endGuard, guardOf, poseFlinch, createSwingTrail, weaponIn } from '../characters/fightmotion.js';
 import { createSeaCities } from './seacity.js';
 import { allSeaCities, CITY_NEAR } from '../data/seacities.mjs';
 import { createOthers } from './others.js';
@@ -114,6 +115,7 @@ import { RIDE_FATIGUE } from '../data/mounts.mjs';
 import { petOf, newPet, petStats, petGainExp, PET_SKILLS, ORDERS, REVIVE_SECS, REVIVE_ITEM, REVIVE_HP, habitatOf, OFFER_FEEDS, OFFER_BRIDLE, offerItem, mountOf, isBeastPet, petPlace } from '../data/pets.mjs';
 import { allFarms, nearestStand } from '../data/farms.mjs';
 import { HUNGER_DRAIN, HUNGRY, STARVE_HIT, STARVE_FLOOR, healRate, healDelay } from '../data/hunger.mjs';
+import { TANK_ELEMENTS, TANK_LOW, tankLevel, tankCost, drawTank, soak, emptyText } from '../data/tank.mjs';
 import { createPractice } from './practice.js';
 import { awakenLook } from '../data/awakening.mjs';
 import { createDrops } from './drops.js';
@@ -765,7 +767,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     pose(o, a) {
       const rig = o.body.userData.rig, h = o.body.userData.height || 1.8;
       if (!rig?.root) return;
-      if (a.kind === 'swing') poseAttack(rig, Math.min(1, a.t / a.dur), a.armed, a.bow, a.blade, h);
+      if (a.kind === 'swing') {
+        const k = Math.min(1, a.t / a.dur);
+        poseAttack(rig, k, a.armed, a.bow, a.blade, h);
+        // their blade's streak too (a few streaks are shared out between the players swinging)
+        if (a.armed && !a.bow && k > 0.2 && k < 0.85) {
+          if (!a.trail) { a.trail = otherTrails.length < 3 ? otherTrails[otherTrails.push(createSwingTrail(scene)) - 1] : otherTrails[(trailTurn = (trailTurn + 1) % 3)]; }
+          a.trail.sample(weaponIn(rig));
+        }
+      }
       else if (a.kind === 'roll') { const b = o.body; poseRoll(b, b.position.x, b.position.y, b.position.z, b.rotation.y, Math.min(1, a.t / a.dur)); }
       else try { poseSkill(rig, a, { bodyH: h, avatar: o.body, heading: o.body.rotation.y }); } catch (e) { a.t = a.dur; } // (never stops your game)
     },
@@ -1011,6 +1021,60 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     floaters.push({ el, at: at.clone(), t: 0, dx: num ? (Math.random() - 0.5) * 50 : 0, pop: num ? (kind === 'crit' ? 0.8 : 0.35) : 0 });
   }
   const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel });
+  // ---------- guard, flinching, swing trails (characters/fightmotion.js) ----------
+  // guardUp 0..1 how far your guard is raised; it is up (blows meet it) past GUARD_AT
+  const GUARD_AT = 0.6;
+  let guardUp = 0, guardFrom = -9, parryOk = true, guardWas = false, guardRecoil = -1, guardBrokenTill = -9, guardWith = 'fists';
+  let flinchT = -1, flinchS = 1, flinchSide = 0; // (you were struck: your body jolts back)
+  const swingTrail = createSwingTrail(scene);
+  const otherTrails = []; let trailTurn = 0; // (a few for other players' swings, handed out in turn)
+  function flinch(s = 1, from = null) {
+    flinchT = 0; flinchS = s;
+    flinchSide = from ? Math.max(-1, Math.min(1, Math.sin(Math.atan2(from.x - pos.x, from.z - pos.z) - heading))) : 0;
+    share({ k: 'flinch', s: Math.round(s * 10) / 10 });
+  }
+  // A blow from `m` meets your guard: what share of it still gets through (1 none stopped, 0 all).
+  // `breath`: a great beast's breath (only a shield stops some of it). `heavy`: a world boss's slam
+  // (it can't be parried). A guard raised just before the blow lands parries it.
+  function guardTake(m, breath = null, heavy = false) {
+    if (guardUp < GUARD_AT || !game || dead) return 1;
+    if (!guardFaces(heading, pos.x, pos.z, m.x, m.z)) return 1; // (from behind or the side)
+    const t = clock.elapsedTime, G = GUARD[guardWith];
+    const at = guardPoint(), kind = guardWith === 'fists' ? 'blunt' : 'blade';
+    if (!breath && !heavy && parryOk && !m.kind?.beast && t - guardFrom <= PARRY_WINDOW) {
+      // a parry: the blow is turned aside, and the foe staggers back off balance
+      fight.sparks(at.x, at.y, at.z, kind, 26);
+      fight.hitStop(0.09); fight.shake(0.16);
+      floatText('Parried!', pos.clone().add(new THREE.Vector3(0, bodyH + 0.1, 0)), 'crit');
+      m.stun = Math.max(m.stun || 0, 1.1);
+      creatures.stagger?.(m, 1.7);
+      guardRecoil = 0;
+      share({ k: 'parry', at: vec(at) });
+      return 0;
+    }
+    const stops = breath ? G.breath : G.stops * (heavy ? 0.6 : 1);
+    if (stops <= 0) return 1;
+    if (!fight.useStamina(G.cost * (breath || heavy ? 1.5 : 1), t)) {
+      // no strength left to hold it: the guard is knocked aside and the blow lands in full
+      guardBrokenTill = t + GUARD_BROKEN; guardUp = 0;
+      fight.sparks(at.x, at.y, at.z, kind, 14);
+      floatText('Guard broken!', pos.clone().add(new THREE.Vector3(0, bodyH + 0.1, 0)), 'hurt');
+      return 1;
+    }
+    fight.sparks(at.x, at.y, at.z, kind, guardWith === 'shield' ? 16 : 12);
+    fight.shake(0.1);
+    guardRecoil = 0;
+    return 1 - stops;
+  }
+  // where a blow meets your guard: the shield, the blade's middle, or the fists
+  const guardAt = new THREE.Vector3();
+  function guardPoint() {
+    const rig = avatar.userData.rig;
+    const o = guardWith === 'shield' ? rig.fit?.arms?.[1]?.fore?.on : guardWith === 'weapon' ? weaponIn(rig) : rig.arms?.[0]?.hand;
+    if (o) { o.updateWorldMatrix(true, false); return o.getWorldPosition(guardAt); }
+    return guardAt.set(pos.x + Math.sin(heading) * 0.4, pos.y + bodyH * 0.7, pos.z + Math.cos(heading) * 0.4);
+  }
+  const canGuard = () => !!game && !dead && !windowOpen?.() && !riding?.riding && !sailing?.aboard && !swimming && !climbing && !sitting && !sleeping && !inBed && rollT < 0 && attackT < 0 && !feat && !slide && !skillPose && collapsed <= 0;
   const hpMax = () => game.stats().hp; // (asked for only when your health changes, or twice a second)
   // messages to you go to the readable stack at the top of the screen (notices.js), not floating off your head
   const say = (text, kind = 'note') => sharedNotices(canvas.parentElement).say(text, kind);
@@ -1328,7 +1392,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
       else if (what === 'rise') say('The still water of the lake begins to glow…', 'note');
-      else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
+      else if (what === 'greet' && !m.kind.beast.king) say('The Tide Warden rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
       else if (what === 'greet' && m.kind.beast.king) say(`${name}, ${m.kind.beast.title}, comes down from the stars to look at you: "Small one. I have watched your world turn since before your cities were stone. Go in peace, or strike, and learn what the sky can do."`, 'note');
       else if (what === 'land') say(`The ${name} lands with a crash and comes at you on foot! Watch its tail`, 'hurt');
       else if (what === 'downed') say(`The ${name} sinks to the ground, worn out! Use a Dragon Bridle on it now ({key:use_animal} beside it) to tame it, or finish it off`, 'exp');
@@ -1341,7 +1405,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (what === 'slain') onEvent?.('guard-beaten', `beast:${m.kind.beastId}`);
       if (what === 'slain' && m.lair && game?.character.grudges?.[m.lair.id]) { delete game.character.grudges[m.lair.id]; game.touch('bag'); }
       if (what === 'slain' && m.kind.beast.king) say(`${name}, ${m.kind.beast.title}, falls from the sky! His Star Throne will stand empty for a day.`, 'exp');
-      else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Spirit King sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
+      else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Tide Warden sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
     },
     // `breath`: fire, frost, storm or water from a great beast (half again as strong as a bite)
     onHitPlayer(m, breath = null) {
@@ -1358,12 +1422,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
-      const dmg = Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1));
+      // your guard, if it is up and facing the blow, stops some (or, parried, all) of it
+      const through = guardTake(m, breath);
+      if (through <= 0) return;
+      const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through));
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(dmg)) defeated(m);
-      else knockBack(m, breath || (m.kind.ranged ? 'ranged' : null));
+      // (a blow your guard took doesn't throw you: you hold your ground behind it)
+      else if (through >= 1) { knockBack(m, breath || (m.kind.ranged ? 'ranged' : null)); flinch(1 + Math.min(1, (dmg / s.hp) * 5), m); }
     },
   });
 
@@ -1386,11 +1454,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       fight.shake(0.6);
       fight.fought(clock.elapsedTime);
-      const dmg = Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')) * 2.2);
+      const through = guardTake(m, null, true);
+      const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')) * 2.2 * through));
       lastHurt = clock.elapsedTime;
       floatText(`💥 -${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(dmg)) defeated(m);
-      else knockBack(m, 'slam');
+      else if (through >= 1) { knockBack(m, 'slam'); flinch(2, m); }
     },
     // your share once it falls
     onReward(r, b) {
@@ -2873,7 +2942,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
       finishHit(m, creatures.hit(m, dmg, 'slash'));
     },
-    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
+    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its gem goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
   const isBinder = () => game?.character.cls === 'soulbinder';
@@ -2903,7 +2972,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const c = game.character, h = hostOf(), cap = hostCap(c.level), name = (m.title || m.kind.name).replace(/^Wild /, '');
     if (h.souls.length >= cap) { say(`Your host is full (${cap} gems). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
     const cost = bindCost(m.level);
-    if (c.sp < cost) { say(`Binding this gem takes ${cost} SP`, 'note'); return; }
+    if (c.sp < cost) { say(`Binding this gem takes ${cost} GP`, 'note'); return; }
     c.sp -= cost;
     game.touch('sp');
     m.bindTried = true;
@@ -3311,6 +3380,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (clock.elapsedTime < (spellReady[id] || 0)) return 'cooling';
     const cost = Math.max(1, Math.round(sp.sp * (game.character.cls === 'mage' ? 0.9 : 1)));
     if (game.character.sp < cost) return 'sp';
+    if (tankLevel(game.character, sp.element) < tankCost(sp.sp)) { tankEmpty(sp.element, sp.name); return 'busy'; }
     castSpell(sp);
     cooldown = Math.max(cooldown, (game.weapon() || FIST).speed);
     return 'ok';
@@ -3595,6 +3665,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       lastHurt = clock.elapsedTime;
       floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
+      else flinch(m.crit ? 1.6 : 1.1);
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
     else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
@@ -3740,6 +3811,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (Math.hypot(p.x - pos.x, p.z - pos.z) > 150) return;
     const pose = (move, dur) => others.act(m.i, { move, t: 0, dur });
     if (m.k === 'roll') others.act(m.i, { kind: 'roll', t: 0, dur: ROLL_TIME });
+    else if (m.k === 'flinch') others.flinch(m.i, Math.max(0.5, Math.min(2, Number(m.s) || 1)));
+    else if (m.k === 'parry') { const at = toVec(m.at); if (at && at.distanceTo(p) < 4) fight.sparks(at.x, at.y, at.z, 'blade', 20); }
     else if (m.k === 'swing') others.act(m.i, { kind: 'swing', t: 0, dur: Math.min(2, Math.max(0.2, Number(m.d) || 0.4)), armed: !!m.armed, blade: !!m.blade, bow: false });
     else if (m.k === 'arrow') {
       const from = toVec(m.f), to = toVec(m.t);
@@ -3790,6 +3863,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (pw !== 1) sk = { ...sk, mult: sk.mult * pw };
     }
     if (c.sp < sk.sp) return 'sp';
+    // an element skill draws on that element's cell of your Element Tank too (a weapon skill has none)
+    if (!sk.unique && TANK_ELEMENTS.includes(sk.el) && tankLevel(c, sk.el) < tankCost(sk.sp)) { tankEmpty(sk.el, sk.name); return 'busy'; }
     blowKind = { k: 'skill', id: sk.id };
     faceLock();
     const reachNear = bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8);
@@ -3861,6 +3936,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       buffs[sk.stat] = { pct: sk.pct, until: clock.elapsedTime + sk.secs };
     }
     c.sp = Math.max(0, c.sp - sk.sp);
+    if (!sk.unique) spendTank(c, sk.el, sk.sp);
     game.touch('sp');
     // the body acts it out with the skill's own move (skillmoves.js), and its effect shows the
     // moment the blow lands: the dust flies as the stamping foot comes down
@@ -3881,6 +3957,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let spellTurn = 0;
   const SPELL_REACH = 14;
   const spellReady = {}; // spell id -> clock time it can be cast again
+  // The Element Tank (data/tank.mjs): each use of an element takes a little from its cell
+  let tankSaid = 0;
+  const WOODS = ['forest', 'jungle', 'darkwood', 'swamp', 'fae'];
+  function tankEmpty(el, name) {
+    if (clock.elapsedTime < tankSaid) return;
+    tankSaid = clock.elapsedTime + 3;
+    say(emptyText(el, name), 'hurt');
+  }
+  function spendTank(c, el, gp) {
+    if (!TANK_ELEMENTS.includes(el)) return;
+    const was = tankLevel(c, el);
+    drawTank(c, el, Math.min(was, tankCost(gp)));
+    if (was > TANK_LOW && tankLevel(c, el) <= TANK_LOW) say(`Your ${el} cell is running low`, 'note');
+  }
   function castSpell(pick = null) {
     const c = game.character;
     const els = c.elements?.length ? c.elements : [RACES[c.race].element];
@@ -3889,6 +3979,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const at = (m) => new THREE.Vector3(m.x, m.y + m.height * 0.6, m.z);
     let sp = pick || game.chosenSpell();
     if (sp && !elementPower(c, sp.element)) { say(blockedText(c, sp.element, sp.name), 'hurt'); sp = null; }
+    // an Element Art drives the stored element out of your Element Tank: no element in the cell, no Art
+    if (sp && tankLevel(c, sp.element) < tankCost(sp.sp)) { tankEmpty(sp.element, sp.name); sp = null; }
     const cost = sp ? Math.max(1, Math.round(sp.sp * (c.cls === 'mage' ? 0.9 : 1))) : 0;
     if (sp && SELF_KINDS.includes(sp.kind) && clock.elapsedTime >= (spellReady[sp.id] || 0) && c.sp >= cost) {
       // a spell on yourself: heal, guard (+DEF) or empower (+MATK); the Dark Side's are stronger too
@@ -3899,10 +3991,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         game.heal(amt);
         floatText(`+${amt} HP`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'exp');
       } else buffs[sp.kind === 'ward' ? 'def' : 'matk'] = { pct, until: clock.elapsedTime + sp.secs };
-      const look = darkSpells(c) ? 'Dark' : sp.element;
+      const look = darkSpells(c) ? 'Shadow' : sp.element;
       skillFx.play({ id: sp.id, unique: true, element: look, tier: 1, type: sp.kind === 'heal' ? 'heal' : 'buff' }, { p: pos.clone(), h: bodyH, heading });
       share({ k: 'self', el: look, heal: sp.kind === 'heal' });
       c.sp = Math.max(0, c.sp - cost);
+      spendTank(c, sp.element, sp.sp);
       game.touch('sp');
       spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor(sp.kind === 'heal' ? { type: 'heal' } : { type: 'buff', stat: 'def' }), t: 0, dur: 0.8 };
@@ -3934,18 +4027,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (sp.stun && !m.dead && m.hp > 0) pinFoe(m, sp.stun);
       }
       // the Dark Side's spells come out black with shadow (the Dark element's look)
-      const look = darkSpells(c) ? 'Dark' : sp.element;
+      const look = darkSpells(c) ? 'Shadow' : sp.element;
       if (to) skillFx.spell(look, from, to);
       else for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; skillFx.spell(look, from, new THREE.Vector3(pos.x + Math.sin(a) * 6, pos.y + 0.4, pos.z + Math.cos(a) * 6)); }
       share({ k: 'spell', el: look, f: vec(from), t: to ? vec(to) : null });
       c.sp = Math.max(0, c.sp - cost);
+      spendTank(c, sp.element, sp.sp);
       game.touch('sp');
       spellReady[sp.id] = clock.elapsedTime + sp.cd * (swimming ? WATER_FIGHT : 1);
       skillPose = { move: moveFor({ type: 'bolt' }), t: 0, dur: 0.6 };
       say(spellName(sp, c), 'exp');
       return;
     }
-    if (sp && c.sp < cost && !castSpell.warned) { castSpell.warned = true; say(`Not enough SP for ${sp.name}`, 'hurt'); setTimeout(() => { castSpell.warned = false; }, 3000); }
+    if (sp && c.sp < cost && !castSpell.warned) { castSpell.warned = true; say(`Not enough GP for ${sp.name}`, 'hurt'); setTimeout(() => { castSpell.warned = false; }, 3000); }
     const element = els[spellTurn++ % els.length];
     blowKind = { k: 'swing' }; // (a staff's plain bolt: the server works it out in your first element)
     const m = foeAt(pos.x, pos.z, heading, SPELL_REACH);
@@ -4027,7 +4121,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (may.ok) {
       if (inner.nodded !== G || t - inner.asked > 20) {
         inner.nodded = G; inner.asked = t;
-        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', summons: 'Guard: "A summons from the guard. Go on up, you are expected."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the shrine, young one."' }[may.how], 'exp');
+        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', summons: 'Guard: "A summons from the guard. Go on up, you are expected."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the Beacon, young one."' }[may.how], 'exp');
       }
       return;
     }
@@ -4124,7 +4218,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // the spell the Spell key (X) moves on to
   function nextSpell() {
     const sp = game?.nextSpell();
-    say(sp ? `Spell: ${sp.name}` : game?.staff() ? 'No spells on this staff yet: attach some in Skills ({key:skills})' : 'Hold a staff to cast spells', sp ? 'exp' : 'note');
+    say(sp ? `Element Art: ${sp.name}` : game?.staff() ? 'No element arts on this staff yet: attach some in Skills ({key:skills})' : 'Hold a staff to use element arts', sp ? 'exp' : 'note');
   }
   // the practice monster of the Academy you are in (made the first time it is needed)
   function practiceHere() {
@@ -4644,14 +4738,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t !== len) p.copy(focus).addScaledVector(mDir, t);
   }
 
+  // The canvas's size on the page, kept here: reading canvas.clientWidth in the frame loop, after the
+  // name tags and numbers have moved, made the browser lay out the whole page again every frame.
+  let viewW = 0, viewH = 0;
   function resize() {
-    const w = canvas.clientWidth || window.innerWidth;
-    const h = canvas.clientHeight || window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    viewW = canvas.clientWidth || window.innerWidth;
+    viewH = canvas.clientHeight || window.innerHeight;
+    renderer.setSize(viewW, viewH, false);
+    camera.aspect = viewW / viewH;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
+  // (the canvas can also change size without the window doing so: a panel opening, the phone turning)
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(canvas);
   resize();
 
   // The arm swing: punch straight ahead, or a downward slash with a weapon
@@ -4814,7 +4913,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     runningNow = running;
     if (!held('run')) sprintOn = false;
     // sprinting uses stamina; when it runs out you drop back to a run (tap Run twice again to sprint)
-    sprinting = sprintOn && fz > 0.3 && !aloftNow && !riding?.riding && !swimming && !climbing && !slide && !feat;
+    sprinting = sprintOn && guardUp <= 0 && fz > 0.3 && !aloftNow && !riding?.riding && !swimming && !climbing && !slide && !feat;
     if (sprinting && !fight.useStamina(COST.sprint * dt, t)) { sprinting = sprintOn = false; }
     // swimming tires you: moving through the water uses a little stamina, and with none left you swim slower
     fight.setWet(swimming);
@@ -4898,6 +4997,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     if (sprinting) target *= SPRINT;
     if (powers.speed && target > FAST_CAP) target = FAST_CAP; // (an admin's Run fast never outruns the world loading round you)
+    if (guardUp > GUARD_AT) target = Math.min(target, WALK * GUARD_PACE); // (behind a raised guard you step, never run)
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
     // slowly, holding on with stamina, or slide back down when it runs out
     const wasClimbing = climbing;
@@ -5212,10 +5312,30 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       attackT += dt;
       const k = attackT / dur;
       poseAttack(rig, Math.min(1, k), !!game?.weapon());
+      // the edge leaves a streak through the cut (not a bow's shot, not bare fists)
+      const wpn = game?.weapon();
+      if (wpn && wpn.type !== 'bow' && k > 0.2 && k < 0.85 && !firstNow()) swingTrail.sample(weaponIn(rig), wpn.magic ? '#9cc4ff' : null);
       // (the Lunge lands as the blade drives home, a little later than a cut)
       if (!swingDone && k > (comboStep === 3 && meleeNow() ? 0.5 : 0.45)) { swingDone = true; resolveSwing(); }
       if (k >= 1) { attackT = -1; sinceSwing = 0; }
     } else sinceSwing += dt;
+    // Guard (fightmotion.js): raised while the Guard key is held; blows meet it in guardTake. Raised
+    // again too soon after the last time it can't parry (no parrying by tapping it).
+    const wantGuard = held('guard') && canGuard() && t >= guardBrokenTill;
+    if (wantGuard && !guardWas) { parryOk = t - guardFrom >= 0.7; guardFrom = t; guardWith = guardKind(game.worn(), sheathed); }
+    guardWas = wantGuard;
+    guardUp = wantGuard ? Math.min(1, guardUp + dt / GUARD_RAISE) : Math.max(0, guardUp - dt / GUARD_DROP);
+    if (guardRecoil >= 0) { guardRecoil += dt; if (guardRecoil >= RECOIL_TIME) guardRecoil = -1; }
+    if (guardUp > 0 && attackT < 0 && rollT < 0 && !dead) poseGuard(rig, guardWith, guardUp, guardRecoil >= 0 ? guardRecoil / RECOIL_TIME : 0);
+    else endGuard(rig);
+    // struck: the body jolts back from the blow, then gathers itself
+    if (flinchT >= 0) {
+      flinchT += dt;
+      if (!dead && rollT < 0) poseFlinch(rig, flinchT / FLINCH_TIME, flinchS, flinchSide);
+      if (flinchT >= FLINCH_TIME) flinchT = -1;
+    }
+    swingTrail.tick(dt);
+    for (const tr of otherTrails) tr.tick(dt);
     checkSheathed();
     if ((held('attack') || comboQueued) && cooldown <= 0 && attackT < 0 && !riding?.flyer()) attack();
     // on a dragon's back: it breathes at the dot while you hold the button, and stops when you let go
@@ -5278,6 +5398,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const calm = t - lastHurt > healDelay(c.hunger ?? 100);
         if (c.sp < spCap) { c.sp = Math.min(spCap, c.sp + s.sp * (calm ? 0.03 : 0.012)); game.touch('sp'); }
         if (calm && c.hp < s.hp) restHeal(s.hp * 0.015, false);
+        // the Element Tank takes in whatever element is around you (data/tank.mjs SOURCES)
+        const open = !depth && !inside, k = open ? weather.kind : '';
+        const filled = soak(c, {
+          fire: open && !!husbandry?.nearCampfire(pos.x, pos.z), swim: swimming, rain: k === 'rain' || k === 'storm', snow: k === 'snow' || k === 'blizzard',
+          storm: k === 'storm', wind: !!riding?.flying || k === 'storm' || k === 'tornado' || k === 'blizzard' || k === 'sand', high: open && pos.y > 400,
+          cave: !!depth, woods: open && WOODS.includes(sample(pos.x, pos.z, tmpS).biome), day: open && !night && k !== 'storm', night: open && night,
+          heat: k === 'heat', ash: k === 'ash', dust: k === 'sand',
+        });
+        if (filled.length) { say(`${filled.join(' and ')} cell${filled.length > 1 ? 's' : ''} full`, 'note'); game.touch('sp'); }
       }
     }
 
@@ -5521,7 +5650,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, canvas.clientWidth, canvas.clientHeight, seenTags(creatures.tags(), t));
+    placeTags(camera, viewW, viewH, seenTags(creatures.tags(), t));
     const outdoors = !depth && !inside;
     if (outdoors) {
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
@@ -5529,7 +5658,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       mistGround = mistGround === null ? g : mistGround + (g - mistGround) * Math.min(1, dt * 0.5);
       if (underNow) stillAir(); else { setAir(camera, skyLight, glow, mist, mistGround); scene.fog.density = quality.fog + air.haze; } // (under water: no sun or mist in the deep's own blue)
     }
-    fight.placeMark(lockOn, camera, canvas.clientWidth, canvas.clientHeight);
+    fight.placeMark(lockOn, camera, viewW, viewH);
     fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
@@ -5540,7 +5669,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hiddenTags.length = 0;
 
     // floating text rises and fades
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const w = viewW, h = viewH;
     for (const f of [...floaters]) {
       f.t += dt;
       v3.copy(f.at); v3.y += f.t * 0.8; v3.project(camera);
@@ -5860,7 +5989,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
       const place = placeNow();
-      const pose = dead && revivable ? 'dead' : dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : '';
+      const pose = dead && revivable ? 'dead' : dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : guardUp > GUARD_AT ? 'guard' : '';
       // your dragon (ridden or beside you) or your hatchling, for everyone to see
       // (or your horse, donkey or camel, under you or waiting where you left it; one animal is shown:
       // the one you ride, else your hatchling, else the horse left waiting)
@@ -6128,6 +6257,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
+    // a foe beside you, angry (tests); and how your guard and flinch stand
+    debugSpawnFoe(kind = 'goblin', level = 5, dx = 0, dz = 2.2) { const m = creatures.spawnAt(kind, level, pos.x + dx, pos.z + dz, { angry: true, keep: true }); return m && { hp: m.hp, atk: m.atk }; },
+    debugGuard(up, since = 1, kind = null) { guardUp = up; guardFrom = clock.elapsedTime - since; parryOk = true; guardWith = kind || guardKind(game.worn(), sheathed); },
+    debugHitMe() { const m = creatures.list.filter((q) => !q.dead && q.angry).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (m) creatures.debugHitPlayer(m); return !!m; },
+    debugFoeStrike() { const m = creatures.list.filter((q) => !q.dead && q.angry).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (m) creatures.debugBlow(m); return !!m; },
+    debugFight: () => ({ held: held('guard'), can: canGuard(), win: !!windowOpen?.(), stopped: [...stoppedFor], keys: [...keys], dead, child: !!game?.character.child, guardUp, guardWith, parryOk, flinchT, stamina: fight.stamina, hp: game?.character.hp, heading, foes: creatures.list.filter((m) => !m.dead && m.angry).map((m) => ({ k: m.kindId, d: Math.hypot(m.x - pos.x, m.z - pos.z), stun: m.stun || 0, flinch: !!m.flinch, blow: !!m.blow })) }),
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
     debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },

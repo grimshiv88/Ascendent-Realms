@@ -61,7 +61,7 @@ const SPELL_HOW = {
   light_ray: 'light', radiance: 'light', holy_lance: 'light', judgement: 'light',
   shadow_bolt: 'dark', curse: 'dark', void_nova: 'void', oblivion: 'void',
 };
-const ELEMENT_HOW = { Fire: 'fire', Water: 'frost', Ice: 'frost', Earth: 'crack', Wind: 'wind', Lightning: 'shock', Nature: 'nature', Light: 'light', Dark: 'dark', Arcane: 'arcane' };
+const ELEMENT_HOW = { Fire: 'fire', Water: 'frost', Ice: 'frost', Earth: 'crack', Wind: 'wind', Lightning: 'shock', Nature: 'nature', Light: 'light', Shadow: 'dark', Arcane: 'arcane' };
 const UNIQUE_HOW = { devour: 'devour', freeze: 'frost', sweep: null, strike: null, bolt: null, dash: null };
 const WEAPON_HOW = { sword: 'slash', dagger: 'pierce', axe: 'slash', hatchet: 'slash', spear: 'pierce', hammer: 'blunt', mace: 'blunt', staff: 'blunt', bow: 'pierce' };
 

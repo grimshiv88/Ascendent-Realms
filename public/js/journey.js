@@ -19,7 +19,7 @@ import { MOUNT_ITEMS } from './data/mounts.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 // (Attack has no key at first: a click attacks)
 const key = (id) => `<kbd>${esc(codeFor(id) ? keyName(codeFor(id)) : id === 'attack' ? 'Click' : '—')}</kbd>`;
 const metres = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
@@ -30,7 +30,7 @@ const FIGHT = {
   tank: () => 'Let it come to you. Take the blow on your shield and strike back: you can take far more hits than most.',
   assassin: () => 'Creep up behind it before you strike: hits from behind do far more damage.',
   healer: () => 'Fight with care and keep your HP up: heal yourself with your skills between blows.',
-  mage: () => `Stay back and cast with your staff (${key('attack')} casts, ${key('spell')} changes spell). Keep your distance.`,
+  mage: () => `Stay back and use with your staff (${key('attack')} uses, ${key('spell')} changes element art). Keep your distance.`,
   blacksmith: () => `Swing hard with your hammer or blade (${key('attack')}). Your strong arms hit hard.`,
   builder: () => `Hit hard and steady (${key('attack')}). You are tough: stand your ground.`,
   farmer: () => `Strike with what you carry (${key('attack')}). You are sturdy and can take a few hits.`,
@@ -90,7 +90,7 @@ function buildSteps(c, P, game, getWorld) {
   return [
     { id: 'street', child: true, goal: 'Go to Academy Street (10 Academies)', target: P.street, near: 22,
       skip: () => !isChild(c) || !!school(),
-      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Magic, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
+      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Element power, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
     { id: 'join', child: true, goal: 'Pick one of the 10 Academies on this street and register at its counter', target: P.street,
       skip: () => !isChild(c), done: () => !!school(),
       after: () => ({ title: `Welcome to the ${school().academy}`, text: `${esc(school().text)} Stand on the red mat beside your teacher to train. Here you learn to fight the way of your school, and the more you train, the likelier you are to be given this class at your Ceremony.` }) },
@@ -107,8 +107,8 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'checkpoint', goal: 'Find the checkpoint in the Dump', target: P.checkpoint, near: 14,
       reach: { title: 'The checkpoint', text: 'This waystone in the Dump, by the south road, is where you rise again if you fall. The Dump is the poorest quarter: mind your coins.' } },
     { id: 'grow', child: true, goal: 'Train at your Academy and visit your parents until you turn 7', skip: () => !isChild(c), done: () => ceremonyDue(c) || !isChild(c),
-      after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow to the shrine in the garden plaza at the middle of the city.' }) },
-    { id: 'shrine', child: true, goal: 'Go to the shrine for your Ceremony', target: P.shrine, done: () => !isChild(c), skip: () => !isChild(c) && !c.journey?.seen?.includes('grow'),
+      after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow to the Beacon in the garden plaza at the middle of the city.' }) },
+    { id: 'shrine', child: true, goal: 'Go to the Beacon for your Ceremony', target: P.shrine, done: () => !isChild(c), skip: () => !isChild(c) && !c.journey?.seen?.includes('grow'),
       after: () => ({ title: `You are ${esc(aAn(CLASSES[c.cls]?.name || 'grown-up'))}!`, text: 'Your class is revealed and your childhood is over. Now the world beyond the walls is open to you.' }) },
     { id: 'wilds', goal: 'Leave the city by the south gate', target: P.wilds, near: 30, skip: () => isChild(c),
       reach: { title: 'The wilds', text: `Beyond the walls monsters roam, and nights are dangerous away from the light. <b>Hunt your first monster: a goblin or a slime.</b> ${fightTip(c.cls)}` } },

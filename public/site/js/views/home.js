@@ -8,6 +8,7 @@ import { icon } from '../icons.js';
 import { NEWS, LANDS, GALLERY, shot } from '../news.js';
 import { watchTrailer } from './trailer.js';
 import { crest, newsCard } from '../parts.js';
+import { insideHtml } from '../../../js/data/inside.mjs';
 
 function hero(counts) {
   // a still from the game behind the name (the trailer itself opens from "Watch the trailer"): one
@@ -84,6 +85,7 @@ export default function home() {
     h('section.band.band-codex', null, h('div.wrap', null, head('The Codex', 'Everything a traveller can learn', ['#/codex', 'Open the Codex']),
       search, tiles)),
     ladder,
+    h('section.band', null, h('div.wrap', null, h('p.eyebrow', null, 'No magic'), h('h2', null, 'How a body works'), h('div', { innerHTML: insideHtml() }))),
     h('section.band', null, h('div.wrap', null, head('Media', 'Pictures from the realm', ['#/media', 'See the gallery']),
       h('ul.strip', null, GALLERY.slice(0, 4).map(([pic, caption]) => h('li', null, h('a', { href: address('media', [], { pic }) },
         h('img', { src: shot(pic, true), alt: caption, loading: 'lazy', decoding: 'async', width: 640, height: 360 }))))))),

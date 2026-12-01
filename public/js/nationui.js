@@ -7,7 +7,7 @@ import { VISAS, PURPOSES } from './data/visas.mjs';
 import { RACES } from './data/game-data.mjs';
 import { landNameHere, emperorIsles } from './data/land.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const coin = (n) => (n ? money(n) : 'nothing');
 const num = (f, { min = 0, max = '', value = '', hint = '', step = 1 } = {}) => `<input type="number" data-f="${f}" min="${min}" max="${max}" step="${step}" inputmode="${step % 1 ? 'decimal' : 'numeric'}" value="${value}" placeholder="${esc(hint)}">`;
 const btn = (op, label, extra = '', cls = 'gold-button small') => `<button type="button" class="${cls}" data-nation-op="${op}" ${extra}>${label}</button>`;

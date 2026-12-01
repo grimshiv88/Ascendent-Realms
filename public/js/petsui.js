@@ -14,7 +14,7 @@ import { LIVESTOCK, PER_PLOT, MAX_STOCK, readyAt } from './data/livestock.mjs';
 import { BOATS, BOAT_IDS, boatItem, harbourById } from './data/boats.mjs';
 import { EGG_ITEMS } from './data/eggs.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const pct = (v) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
 const bar = (cls, now, max, label) => `<div class="pet-bar ${cls}" role="img" aria-label="${esc(label)}"><i style="width:${Math.max(0, Math.min(100, (now / max) * 100)).toFixed(1)}%"></i><span>${esc(label)}</span></div>`;
 const DOING = { grazing: 'Recharging', hunting: 'Hunting for a gem', eating: 'Taking in a gem' };
@@ -32,9 +32,9 @@ function hostHtml(h, freeing) {
       ${freeing === `s${q.id}` ? `<button type="button" class="gold-button small" data-host-free-yes="${q.id}">Yes, set it free for good</button> <button type="button" class="link-button" data-pet-free="">Keep it</button>` : `<button type="button" class="link-button" data-pet-free="s${q.id}">Set free</button>`}</span>
     </li>`).join('');
   return `<section class="pet-card host-card">
-      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} souls</small></h3>
+      <header><span class="pet-icon" aria-hidden="true">🏮</span><div><h3>Your host <small>${h.souls.length} of ${h.cap} gems</small></h3>
         <p>${h.field} can stand beside you at once; the rest wait in your Gem Lantern. More of both as you level.</p></div></header>
-      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its gem (it costs SP, and stronger gems slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
+      <p class="sys-hint">Beat a monster, then stand beside its wreck and press ${esc(keyName(codeFor('interact')))} within a few seconds to bind its gem (it costs GP, and stronger gems slip away more often). A beaten soldier is not lost: it rests ${REST_SECS / 60} minutes in the lantern.</p>
       <h4>Orders</h4>
       <div class="pet-orders">${Object.keys(HOST_ORDERS).map(order).join('')}</div>
       <div class="pet-actions"><button type="button" class="gold-button small" data-host-out="all">Call them all out</button> <button type="button" class="gold-button small" data-host-in="all">All into the lantern</button></div>

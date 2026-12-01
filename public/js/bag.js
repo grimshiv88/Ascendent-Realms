@@ -19,7 +19,7 @@ import { DAY_TEXT } from './data/clock.mjs';
 import { fillIcons } from './characters/icons.js';
 import { ITEM_GROUPS, ITEM_RANKS, ITEM_TYPES, STONE_RANKS, itemInfo, itemMatches, emptyItemFilter } from './data/itemfilter.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const keyOf = (e) => e.uid || e.id;
 // An item picture: the rendered model fills in later (see icons.js); the emoji shows until then
 const pic = (id, plus = 0, cls = 'bag-icon') => `<img class="item-pic" data-icon="${id}" data-plus="${plus}" alt=""><span class="${cls}">${ITEMS[id]?.icon || '?'}</span>`;
@@ -144,7 +144,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'weapon') {
     const fx = effectText(it, plus);
     const next = [3, 6, 9].find((n) => n > plus);
-    return `${rankTag(it, plus)} ${it.magic ? 'MATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next && !it.artifact ? `<br><span class="faint">Evolves at +${next}</span>` : ''}${it.artifact ? '' : `<br>⚔ Needs level <b>${gearLevel(it, plus)}</b> to buy or wield`}`;
+    return `${rankTag(it, plus)} ${it.magic ? 'EATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next && !it.artifact ? `<br><span class="faint">Evolves at +${next}</span>` : ''}${it.artifact ? '' : `<br>⚔ Needs level <b>${gearLevel(it, plus)}</b> to buy or wield`}`;
   }
   if (it.chest) return `🗄️ Storage chest · ${it.chest} spaces · set it down on a floor or foundation on your own land`;
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
@@ -153,12 +153,12 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🦄 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
   if (it.kind === 'livestock') return '🌸 Yours to keep on your own Farm land';
   if (it.kind === 'boat') return `⛵ Yours to sail · up to ${Math.round(BOATS[it.boat].full * 3.6)} km/h near land, ${Math.round(BOATS[it.boat].sea * 3.6)} km/h on the open sea · needs water ${BOATS[it.boat].draft} m deep`;
-  if (it.kind === 'egg') return '🔮 Set it down to wake it (it needs the right place, and turning now and then)';
+  if (it.kind === 'egg') return '💠 Set it down to wake it (it needs the right place, and turning now and then)';
   if (it.kind === 'pet') return '🐣 Follows you everywhere, and grows up into a beast you can fly';
   if (it.kind === 'stone') return `💠 Skill Stone · set it into Refined or better gear`;
   if (it.kind === 'coating') return `${EFFECTS[it.coat].icon} Coats a weapon for ${it.hits} hits (Blacksmith)`;
-  if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${withQuality(upgraded(it.def || 0, plus), q)}${it.mdef ? ` · MDEF +${withQuality(upgraded(it.mdef, plus), q)}` : ''}${it.artifact || it.fashion ? '' : `<br>🛡 Needs level <b>${gearLevel(it, plus)}</b> to buy or wear`}`;
-  if (it.kind === 'food') return [it.heal && (it.heal > 999 ? 'Fills HP' : `Restores ${it.heal} HP`), it.sp && (it.sp > 999 ? 'Fills SP' : `Restores ${it.sp} SP`), it.boost && `+${it.boost.sp} max SP for ${it.boost.minutes} min`,
+  if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${withQuality(upgraded(it.def || 0, plus), q)}${it.mdef ? ` · EDEF +${withQuality(upgraded(it.mdef, plus), q)}` : ''}${it.artifact || it.fashion ? '' : `<br>🛡 Needs level <b>${gearLevel(it, plus)}</b> to buy or wear`}`;
+  if (it.kind === 'food') return [it.tank && `${it.tank.n >= 100 ? 'Fills' : `+${it.tank.n} to`} the ${it.tank.el} cell of your Element Tank`, it.heal && (it.heal > 999 ? 'Fills HP' : `Restores ${it.heal} HP`), it.sp && (it.sp > 999 ? 'Fills GP' : `Restores ${it.sp} GP`), it.boost && `+${it.boost.sp} max GP for ${it.boost.minutes} min`,
     it.buff && (it.buff.stat === 'breath' ? `Breathe under water for ${it.buff.minutes} min` : `+${it.buff.pct}% ${it.buff.stat === 'speed' ? 'speed' : it.buff.stat.toUpperCase()} for ${it.buff.minutes} min`), it.rest && (it.rest >= 100 ? 'Clears Fatigue' : `-${it.rest} Fatigue`)].filter(Boolean).join(' · ');
   if (it.id === 'torch') return `Hold it in the dark caves (${keyOrName('torch')}), or stand it in the ground; it keeps monsters away`;
   if (it.rank != null) return `${rankTag(it)} Mined in the caves`;
@@ -172,14 +172,14 @@ function gearInfoHtml(it, plus = 0, q = 0, w = 0, by = null, inl = null) {
   const rows = it.artifact || it.fashion ? [] : [['Needs', `Level ${gearLevel(it, plus)}`]];
   if (it.kind === 'weapon') {
     const reach = reachText(it).split(' · ');
-    rows.push([it.magic ? 'MATK' : 'ATK', `+${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)}`],
+    rows.push([it.magic ? 'EATK' : 'ATK', `+${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)}`],
       ['Swing', `${Math.round(it.speed * makeOf(w).speed * 100) / 100}s`],
       [reach[0].startsWith('Reach') ? 'Reach' : 'Range', esc(reach[0].replace(/^Reach /, '').replace(/^Shoots arrows up to /, ''))]);
     if (it.chop >= 1.5) rows.push(['Chops', it.chop >= 4 ? 'even great trees' : it.chop >= 3 ? 'big trees' : 'young trees fast']);
   } else if (it.kind === 'armour') {
     rows.unshift(['Slot', SLOTS.find(([sl]) => sl === it.slot)[1]]);
     rows.push(['DEF', `+${withQuality(upgraded(it.def || 0, plus), q)}`]);
-    if (it.mdef) rows.push(['MDEF', `+${withQuality(upgraded(it.mdef, plus), q)}`]);
+    if (it.mdef) rows.push(['EDEF', `+${withQuality(upgraded(it.mdef, plus), q)}`]);
   }
   const next = it.kind === 'weapon' && !it.artifact ? [3, 6, 9].find((n) => n > plus) : null;
   const swing = it.kind === 'weapon' ? reachText(it).split(' · ').slice(1).join(' · ') : '';
@@ -312,8 +312,8 @@ export function renderBag(el, game, selected, held = null) {
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       ${tabsHtml('bag')}
       <h2>Bag</h2>
-      <p class="bag-top"><span>Coins: <b>${money(c.coins)}</b></span><span>HP: <b>${Math.round(c.hp)} / ${s.hp}</b></span><span>SP: <b>${Math.round(c.sp)} / ${s.sp}</b></span>
-        <span>ATK <b>${s.atk}</b> · DEF <b>${s.def}</b> · MATK <b>${s.matk}</b> · MDEF <b>${s.mdef}</b></span></p>
+      <p class="bag-top"><span>Coins: <b>${money(c.coins)}</b></span><span>HP: <b>${Math.round(c.hp)} / ${s.hp}</b></span><span>GP: <b>${Math.round(c.sp)} / ${s.sp}</b></span>
+        <span>ATK <b>${s.atk}</b> · DEF <b>${s.def}</b> · EATK <b>${s.matk}</b> · EDEF <b>${s.mdef}</b></span></p>
       <div class="bag-layout">
         <div class="bag-doll">
           <div class="bag-preview" data-preview aria-label="Your character"></div>
@@ -459,7 +459,7 @@ function orderHtml(game, market) {
   const it = ITEMS[madeId(ask.design, ask.rank, ask.level)], cost = orderCost(it, ask.parts);
   const short = cost.needs.filter(([n, k]) => game.count(n) < k), poor = c.coins < cost.coins;
   const opt = (v, label, on) => `<option value="${v}"${on ? ' selected' : ''}>${esc(label)}</option>`;
-  const stat = it.kind === 'weapon' ? `${it.magic ? 'MATK' : 'ATK'} +${it.power}` : `DEF +${it.def}${it.mdef ? ` · MDEF +${it.mdef}` : ''}`;
+  const stat = it.kind === 'weapon' ? `${it.magic ? 'EATK' : 'ATK'} +${it.power}` : `DEF +${it.def}${it.mdef ? ` · EDEF +${it.mdef}` : ''}`;
   const fx = it.kind === 'weapon' ? effectText(it) : '';
   return `<div class="order-form">
       <label>Piece <select data-order="kind">${kinds.map(([k, label]) => opt(k, label, k === ask.kind)).join('')}</select></label>
@@ -549,7 +549,7 @@ function roomHtml(game) {
   const room = game.room();
   const price = game.roomPrice();
   return `<h3 class="sys-sub">Rooms</h3>
-    <div class="sys-row"><span class="sys-name"><b>${room ? `Your room: Room ${room.n}, upstairs · ${room.minutes} min left` : 'A room for the day'}</b><small>${room ? 'Go up the stairs to your room and lie on the bed (E) to wake with full HP and SP and no Fatigue.' : `No land or money for a house? Rent a room upstairs for a day of the realm (${DAY_TEXT}). Sleep in its bed to wake fully rested.`}</small></span>
+    <div class="sys-row"><span class="sys-name"><b>${room ? `Your room: Room ${room.n}, upstairs · ${room.minutes} min left` : 'A room for the day'}</b><small>${room ? 'Go up the stairs to your room and lie on the bed (E) to wake with full HP and GP and no Fatigue.' : `No land or money for a house? Rent a room upstairs for a day of the realm (${DAY_TEXT}). Sleep in its bed to wake fully rested.`}</small></span>
       ${room ? '' : `<button type="button" class="sys-button" data-room="rent">Rent · ${money(price)}</button>`}</div>
     <p class="sys-hint">Cans are filled to order: pay here, find a seat, and the waiter brings yours to you. A fresh can does a little more than one from your bag.</p>`;
 }

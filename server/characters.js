@@ -13,6 +13,8 @@ const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rank
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR, cleanKnightQuests } = require('../public/js/data/mentors.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, gearLevel } = require('../public/js/data/items.mjs');
+const { cleanTank } = require('../public/js/data/tank.mjs');
+const { renameOld } = require('../public/js/data/elements.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
@@ -56,7 +58,8 @@ async function load(accountId) {
   if (!row) return null;
   const c = JSON.parse(row.data);
   // saved before the world grew: carried to the same spot on the new map
-  if (moveToNewWorld(c)) await db.run('UPDATE characters SET data = ? WHERE account_id = ?', JSON.stringify(c), accountId);
+  const renamed = renameOld(c); // (the Dark element is Shadow now: data/elements.mjs)
+  if (moveToNewWorld(c) || renamed) await db.run('UPDATE characters SET data = ? WHERE account_id = ?', JSON.stringify(c), accountId);
   return c;
 }
 
@@ -521,7 +524,7 @@ async function saveProgress(accountId, p, now = Date.now()) {
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
   const verdict = anticheat.check(character, { ...fields, stats, trained, growth, inventory }, now);
-  Object.assign(character, fields, { deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
@@ -551,13 +554,17 @@ async function store(accountId, character) {
   await db.run('UPDATE characters SET data = ?, updated_at = now() WHERE account_id = ?', JSON.stringify(character), accountId);
 }
 
-// The highest-level characters on the server (EXP breaks ties)
-async function top(limit = 10) {
-  return (await db.all('SELECT data FROM characters'))
-    .map((r) => JSON.parse(r.data))
-    .map((c) => ({ name: c.name, race: c.race, cls: c.cls, side: c.side, level: c.level || 1, exp: c.exp || 0 }))
-    .sort((a, b) => b.level - a.level || b.exp - a.exp)
-    .slice(0, limit);
+// The highest-level characters on the server (EXP breaks ties). The database picks them, so only ten
+// small rows come back instead of every save; the answer is kept for half a minute.
+let topMemo = null;
+async function top(limit = 10, now = Date.now()) {
+  if (topMemo && topMemo.limit === limit && now - topMemo.at < 30000) return topMemo.list;
+  const rows = await db.all(`SELECT d->>'name' AS name, d->>'race' AS race, d->>'cls' AS cls, d->>'side' AS side,
+      COALESCE((d->>'level')::numeric, 1) AS level, COALESCE((d->>'exp')::numeric, 0) AS exp
+    FROM (SELECT data::jsonb AS d FROM characters) c ORDER BY level DESC, exp DESC LIMIT ?`, limit);
+  const list = rows.map((r) => ({ name: r.name, race: r.race, cls: r.cls, side: r.side, level: Number(r.level) || 1, exp: Number(r.exp) || 0 }));
+  topMemo = { at: now, limit, list };
+  return list;
 }
 
 module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };

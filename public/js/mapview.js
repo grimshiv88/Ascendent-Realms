@@ -21,7 +21,7 @@ import { drawCityPlan, myHomeSpots, homeMark, familyHomeSpot, familyMark } from 
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
 import { where, xz, readXZ } from './coords.js';
 
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+import { esc } from './esc.mjs';
 
 const W = 1600, H = 1000;          // the map canvas, in map pixels at zoom 1
 const MAX_ZOOM = 2560;             // at the closest, the window is about 250 m across

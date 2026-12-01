@@ -16,7 +16,7 @@ import { cityPlan } from './data/citylayout.mjs';
 import { xz, readXZ } from './coords.js';
 
 const board = () => window.adminBoard; // (call, say, openId: from the board's own script)
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const key = (ix, iz) => `${ix},${iz}`;
 const H = 440;                  // the map's height on screen (px)

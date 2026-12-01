@@ -169,6 +169,8 @@ function addEyes(head, r, mats, { spacing = 0.42, forward = 0.82, height = 0.12,
     const pupil = ellipsoid(r * size * (slit ? 0.22 : 0.5), r * size * (slit ? 0.8 : 0.5), r * size * 0.3, mats.pupil);
     pupil.position.set(side * r * spacing, r * height, r * forward + r * size * 0.62);
     head.add(pupil);
+    // (they shut for a blink: see idleLife)
+    (head.userData.eyes ??= []).push(eye, pupil);
   }
 }
 
@@ -1140,6 +1142,55 @@ function walkCycle(rig, t, speed) {
     rig.headX0 ??= rig.head.rotation.x;
     rig.head.rotation.x = rig.headX0 - 0.15 * r; // eyes stay on the road ahead
   }
+  idleLife(rig, t, dt, a);
+}
+
+// Standing, a body is never quite still: it breathes (the chest rises and the shoulders lift a
+// little, about 16 breaths a minute), now and then shifts its weight onto the other foot (that
+// hip drops, the free knee eases), looks about, and blinks. All of it fades out as it walks
+// off; the look comes back to straight ahead. Each body keeps its own rhythm, so a crowd
+// doesn't breathe in step. `a` 0 standing .. 1 walking.
+function idleLife(rig, t, dt, a) {
+  const L = (rig.life ??= { seed: Math.random() * 100, rate: 0.85 + Math.random() * 0.3, look: 0, lookTo: 0, tilt: 0, next: 0, shift: 0, shiftTo: 1, blink: -1, blinkAt: 1 + Math.random() * 3 });
+  const still = 1 - a;
+  if (t >= L.next) {
+    L.next = t + (2.5 + Math.random() * 5) / L.rate;
+    const glance = Math.random();
+    L.lookTo = glance < 0.35 ? 0 : (Math.random() - 0.5) * 1.1; // (often just ahead again)
+    L.tiltTo = (Math.random() - 0.5) * 0.12;
+    if (Math.random() < 0.45) L.shiftTo = -L.shiftTo;
+  }
+  const ease = 1 - Math.exp(-dt * 2.4);
+  L.look += (L.lookTo * still - L.look) * ease;
+  L.tilt += ((L.tiltTo || 0) * still - L.tilt) * ease;
+  L.shift += (L.shiftTo - L.shift) * (1 - Math.exp(-dt * 1.6));
+  if (rig.head) { rig.head.rotation.y = L.look; rig.head.rotation.x += L.tilt; }
+  // blinking: every 2 to 6 seconds, the lids shut for about an eighth of a second (sometimes twice)
+  const eyes = rig.head?.userData.eyes;
+  if (eyes) {
+    if (L.blink < 0 && t >= L.blinkAt) { L.blink = t; L.blinkAt = t + (Math.random() < 0.15 ? 0.3 : 2 + Math.random() * 4); }
+    const k = L.blink < 0 ? 1 : (t - L.blink) / 0.13;
+    const open = k >= 1 ? 1 : Math.max(0.08, Math.abs(1 - 2 * k));
+    if (k >= 1) L.blink = -1;
+    if (open !== L.open) {
+      L.open = open;
+      for (const e of eyes) { e.userData.sy ??= e.scale.y; e.scale.y = e.userData.sy * open; }
+    }
+  }
+  if (still < 0.01 || !rig.arms) return; // (a beast on four legs stands square; it breathes in beasts.js's own way)
+  const br = Math.sin((t * L.rate + L.seed) * (Math.PI * 2 / 3.8)) * still;
+  if (rig.spine) rig.spine.rotation.x -= 0.02 * br; // (the chest lifts as it breathes in)
+  if (rig.head) rig.head.rotation.x += 0.012 * br;
+  for (const arm of rig.arms) arm.shoulder.rotation.z += arm.side * 0.012 * (br + 1) * 0.5;
+  // the weight on one foot: that hip rises, the other knee softens
+  const w = L.shift * still;
+  if (rig.hips) rig.hips.rotation.z += 0.028 * w;
+  for (const leg of rig.legs) {
+    const free = Math.max(0, -w * Math.sign(leg.side || 1));
+    leg.hip.rotation.x -= 0.05 * free;
+    leg.knee.rotation.x += 0.12 * free;
+    if (leg.ankle) leg.ankle.rotation.x -= 0.07 * free; // (the sole stays flat)
+  }
 }
 
 export function animateCharacter(character, t, speed = 0) {
@@ -1205,6 +1256,12 @@ export function animateCharacter(character, t, speed = 0) {
     rig.baseTorsoY ??= rig.torso.position.y;
     rig.torso.position.y = rig.baseTorsoY + (speed > 0.05 ? Math.abs(Math.cos(cycle)) * 0.03 * Math.min(speed, 2) : 0);
     if (rig.head) rig.head.rotation.x = Math.sin(cycle * 2) * swing * 0.05;
+    // standing, a beast looks about, now and then lowers its head to sniff the ground, and blinks
+    const G = (rig.gait ??= { last: t });
+    const dt = Math.max(0, Math.min(0.1, t - G.last));
+    G.last = t;
+    idleLife(rig, t, dt, Math.min(1, speed));
+    if (rig.head && speed < 0.05) rig.head.rotation.x += 0.18 * Math.max(0, Math.sin((t + rig.life.seed) * 0.45)) ** 8;
   }
   // fliers lean into the way they go, and beat their wings harder
   if (rig.hovers && rig.wings) rig.root.rotation.x = Math.min(speed, 2) * 0.12;

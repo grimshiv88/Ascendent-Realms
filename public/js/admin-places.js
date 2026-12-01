@@ -10,7 +10,7 @@ import { REGIONS, PLACES } from './data/world-layout.mjs';
 import { xz } from './coords.js';
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const land = Object.fromEntries(REGIONS.map((r) => [r.id, r.name]));
 const townLand = Object.fromEntries(PLACES.map((p) => [p.id, land[p.region] || p.region]));
 const mins = (ms) => (ms >= 3600000 ? `${Math.floor(ms / 3600000)} h ${Math.round((ms % 3600000) / 60000)} min` : `${Math.max(1, Math.round(ms / 60000))} min`);

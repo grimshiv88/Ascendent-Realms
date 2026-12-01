@@ -1,6 +1,8 @@
 // The in-game HUD and the Status Window (laid out like Mohammed's black-and-gold design).
 import { aAn } from './data/words.mjs';
 import { HUNGRY, hungerWord } from './data/hunger.mjs';
+import { TANK_ELEMENTS, TANK_ICON, TANK_LOW, tankLevel } from './data/tank.mjs';
+import { insideHtml } from './data/inside.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
 import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault, keyDevice, setChanged } from './data/controls.mjs';
 import { DEVICE_KINDS, thisDevice, uiScaleFor } from './data/device.mjs';
@@ -31,10 +33,11 @@ import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
 import { setHtml } from './morph.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 
 // The ☰ menu in the top right; the letter keys open the same windows directly
 let menuOpen = false;
+let insideOpen = false; // (the "what is inside you" fold in Status stays as you left it across redraws)
 export const toggleMenu = (open = !menuOpen) => { menuOpen = open; };
 
 // The status card in the top left can be dragged anywhere by its grip, or hidden behind a small
@@ -76,7 +79,7 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
       <p class="hud-name">${esc(c.name)} <span>LVL ${c.level} · ${rankFor(c.level)}</span></p>
       <p class="hud-clock">${(() => { const t = gameTime(); const [sky, icon] = KINDS[HERE.kind]; return `${t.night ? '🌙' : '☀️'} ${clockText(t)}${icon ? ` · ${icon} ${sky}` : ''}${t.night ? ' · Night: stay near light' : ''}`; })()}</p>
       <div class="hud-bar hp" title="HP"><span style="width:${(hp / d.hp) * 100}%"></span><b>HP ${hp} / ${d.hp}</b></div>
-      <div class="hud-bar sp" title="SP"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>SP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
+      <div class="hud-bar sp" title="GP: Gem Power, made by your Heart Gem and spent on skills and Element Arts"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>GP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
       <div class="hud-bar fatigue" title="Fatigue: sleep (${esc(keyOrName('sleep'))}) by a fire or torch before it fills"><span style="width:${Math.min(100, c.fatigue || 0)}%"></span><b>FATIGUE ${Math.round(c.fatigue || 0)} / 100</b></div>
       <div class="hud-bar hunger${(c.hunger ?? 100) < HUNGRY ? ' low' : ''}" title="Energy: charge up before it runs out. Use a cell, a can, a battery or a Heart Gem"><span style="width:${Math.max(0, Math.min(100, c.hunger ?? 100))}%"></span><b>ENERGY ${Math.round(c.hunger ?? 100)} / 100 · ${hungerWord(c.hunger ?? 100).toUpperCase()}</b></div>
       <div class="hud-bar exp" title="EXP"><span style="width:${Math.min(100, (c.exp / need) * 100)}%"></span><b>EXP ${c.exp} / ${need}</b></div>
@@ -199,7 +202,7 @@ const STAT_ICONS = {
   int: '<path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3zM9 19h6M10 22h4"/>',
 };
 const MAIN_STATS = [['str', 'Strength', 'Harder blows, more HP'], ['agi', 'Agility', 'Speed and dodging'], ['dex', 'Dex', 'Aim with bows and blades'],
-  ['sta', 'Stamina', 'HP, SP and long runs'], ['int', 'Intelligence', 'Magic power and SP']];
+  ['sta', 'Stamina', 'HP, GP and long runs'], ['int', 'Intelligence', 'Element power and GP']];
 // what confirming the placed points would do to HP, SP, ATK, DEF, MATK and MDEF (the gain only, as gear
 // and training add the same either way)
 function afterLine(c, pending) {
@@ -257,10 +260,11 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           </div>
           <div class="st-bars">
             ${gauge('HP', `${hp} / ${d.hp}`, hp / d.hp, 'hp')}
-            ${gauge('SP', `${sp} / ${d.sp}`, sp / d.sp, 'sp')}
+            ${gauge('GP', `${sp} / ${d.sp}`, sp / d.sp, 'sp')}
             ${gauge('Energy', `${hunger} · ${hungerWord(hunger)}`, hunger / 100, 'food')}
             ${gauge('Fatigue', `${tired} / 100`, tired / 100, 'tired')}
           </div>
+          <p class="st-tank" title="Your Element Tank: each element you use is drawn from its cell. Open 'Element Tank and what is inside you' below for more">${TANK_ELEMENTS.map((el) => { const n = Math.round(tankLevel(c, el)); return `<span class="${n <= TANK_LOW ? 'low' : ''}">${TANK_ICON[el]} ${n}</span>`; }).join('')}</p>
           ${c.injury ? `<p class="st-injury">Injured: ${INJURY[c.injury.part].name} <small>(${c.injury.left} treatment${c.injury.left > 1 ? 's' : ''} left)</small></p>` : ''}
           <h3 class="st-h">Stats <span class="st-points${left > 0 ? ' some' : ''}">Points to place <b>${left}</b></span></h3>
           <ul class="st-stats">${MAIN_STATS.map(statRow).join('')}</ul>
@@ -270,11 +274,15 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${placed ? `<p class="sw-confirm">Points left to place: <b>${left}</b>. Points can't be taken back once confirmed.
             <button type="button" class="gold-button small" data-confirm-points>Confirm</button>
             <button type="button" class="link-button" data-reset-points>Undo</button></p>` : ''}
-          <div class="st-tiles">${tile('atk', 'ATK')}${tile('def', 'DEF')}${tile('matk', 'MATK')}${tile('mdef', 'MDEF')}</div>
-          <p class="st-note">HP, SP, ATK, DEF, MATK and MDEF grow from the stats above.</p>
+          <div class="st-tiles">${tile('atk', 'ATK')}${tile('def', 'DEF')}${tile('matk', 'EATK')}${tile('mdef', 'EDEF')}</div>
+          <p class="st-note">HP, GP, ATK, DEF, EATK and EDEF grow from the stats above.</p>
         </div>
       </div>
       <div class="st-cards">
+        <details class="st-inside" data-inside${insideOpen ? ' open' : ''}>
+          <summary>Element Tank and what is inside you</summary>
+          ${insideHtml(c)}
+        </details>
         <section class="st-card">
           <h3>Who you are</h3>
           <dl class="st-facts">
@@ -285,7 +293,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
             ${row('Social class', socialText(c))}
             ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', gone dark'})</small>`).join(', ')) : ''}
             ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
-            ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
+            ${c.neglect ? row('Record', 'Marked <small>(left parents unvisited)</small>') : ''}
             ${passRows(c, perks)}
           </dl>
         </section>
@@ -297,7 +305,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
             ${row('Elements', c.elements.join(', '))}
             ${row(isMonster ? 'Next evolution' : 'Next advancement', `??? <small>at Lv ${KEY_LEVELS.find((k) => k > c.level) ?? '—'}</small>`)}
             ${row('Next upgrade', `Lv ${nextUpgrade(c.level)} <small>(stronger, + a new skill)</small>`)}
-            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
+            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the Beacon renews you at ${RENEW_AGE})</small>`)}
           </dl>
         </section>
         <section class="st-card">
@@ -341,6 +349,8 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       ${view.page === 'skills' ? skillsPage(c, view.open) : view.page === 'titles' ? titlesPage(c, view.firsts) : characterPage}
     </div>`;
   fillFlags(el);
+  const fold = el.querySelector('[data-inside]');
+  if (fold) fold.ontoggle = () => { insideOpen = fold.open; };
 }
 
 // The account part of Settings: the email (confirmed or not), 2-step sign-in, the game's policies
@@ -600,8 +610,8 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       </div>
       <h3 class="bag-sub">Status panel on screen</h3>
       <div class="setting-opts">
-        ${hudOpt(settings, 'hudFade', false, 'Always show it', 'Your name, level, the day and weather, HP, SP, Fatigue, Energy and EXP stay in the corner all the time.')}
-        ${hudOpt(settings, 'hudFade', true, 'Fade when not needed', 'The panel fades away while you are calm, and comes back in a fight, when your health or SP changes, or when something needs you (low bars, an injury, points to place). Point at it or tap it to see it.')}
+        ${hudOpt(settings, 'hudFade', false, 'Always show it', 'Your name, level, the day and weather, HP, GP, Fatigue, Energy and EXP stay in the corner all the time.')}
+        ${hudOpt(settings, 'hudFade', true, 'Fade when not needed', 'The panel fades away while you are calm, and comes back in a fight, when your health or GP changes, or when something needs you (low bars, an injury, points to place). Point at it or tap it to see it.')}
       </div>
       <h3 class="bag-sub">Stamina bar</h3>
       <div class="setting-opts">
@@ -769,7 +779,8 @@ export function helpHtml() {
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press ${u('use_farm')} by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. ${u('use_farm')} again when ripe to harvest.</dd></div>
       <div class="sw-row"><dt>Pets, mounts &amp; ships</dt><dd>${k('pets')} opens the Pets, mounts &amp; ships window (they are not kept in the bag). Pets &amp; mounts: every Galemane, Packling, Dunestrider, wyvern, dragon and hatchling you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${u('use_animal')} beside it). Dragons and wyverns can be tamed by offering them drained cells (${u('use_animal')}) again and again, or by wearing them down and using a Dragon Bridle. Farm creatures: how many of each you have and how many are out, and letting one out on your Farm land. Ships: every boat you own, where the one in the water lies, and putting one in the water when you stand at a harbour</dd></div>
       <div class="sw-row"><dt>Riding</dt><dd>Buy a Galemane, Dunestrider or Packling at a Farm Stand (only farms sell them), or tame a wild Galemane or Dunestrider: stand still with a carrot or a button cell in your bag and give it one 3 times. One key for every mount: ${k('mount')} calls the mount you chose in the Pets, mounts &amp; ships window, gets you on beside it, and gets you off. Run to gallop. To charge it, pick a mount cell, hay, grain, a carrot or a button cell in your bag, press "Hold in hand", then ${u('use_animal')} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${k('mount')} in the air lands.</dd></div>
-      <div class="sw-row"><dt>Energy</dt><dd>Every being is a Construct run by a Heart Gem. Use a cell, a can, a battery or a Heart Gem before the Energy bar runs out. Low: your frame repairs slowly. Drained: you slowly lose HP and hit softer.</dd><dt>Heart Gems</dt><dd>Every creature you beat leaves its Heart Gem, brighter the higher its level. Sell it, or use it for Energy and SP.</dd></div>
+      <div class="sw-row"><dt>Energy</dt><dd>Every being is a Construct run by a Heart Gem. Use a cell, a can, a battery or a Heart Gem before the Energy bar runs out. Low: your frame repairs slowly. Drained: you slowly lose HP and hit softer.</dd><dt>Heart Gems</dt><dd>Every creature you beat leaves its Heart Gem, brighter the higher its level. Sell it, or use it for Energy and GP.</dd></div>
+      <div class="sw-row"><dt>Elements</dt><dd>Nothing here is magic. Your body stores each element in a cell of the Element Tank in your chest, and your Heart Gem drives it out through your palms or a staff. Every Element Art and element skill takes GP and a little of its element. Refill a cell with a bottle of that element (sold with the potions), or stand where the element is: by a lit campfire, in the rain or the sea, in a thunderstorm, on a high peak, in a cave, among trees, in daylight, in the dark. See it all in Status, under "Element Tank and what is inside you".</dd></div>
       <div class="sw-row"><dt>Sleep</dt><dd>${k('sleep')}, inside your tent, by a campfire or by a torch (lowers Fatigue; fastest in a tent)</dd></div>
       <div class="sw-row"><dt>Tent</dt><dd>${k('tent')} pitches your tent in front of you (buy one in the shop, or craft it from 8 logs). Press ${k('tent')} beside it to pack it up</dd></div>
       <div class="sw-row"><dt>Torches</dt><dd>${k('torch')} places one (buy them in the shop; they keep monsters away at night). Press ${k('torch')} beside one to pick it back up</dd></div>

@@ -43,9 +43,3 @@ export function clockText(t = gameTime()) {
   const h = Math.floor(t.hour), m = Math.floor((t.hour % 1) * 60);
   return `Day ${t.day} · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
-
-// Real minutes until night falls (or 0 if it is night now)
-export function minutesToNight(t = gameTime()) {
-  if (t.night) return 0;
-  return Math.round(((NIGHT_START - t.hour) / 24) * DAY_MINUTES);
-}

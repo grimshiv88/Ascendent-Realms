@@ -240,7 +240,7 @@ export const DOCS = [
 ];
 export const docOf = (id) => DOCS.find((d) => d.id === id) || DOCS[0];
 
-const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from '../esc.mjs';
 // one policy as HTML (for the game's reading window)
 export function docHtml(id) {
   const doc = docOf(id);

@@ -6,7 +6,7 @@ import { cleanText, MAX_MESSAGE } from './data/social.mjs';
 import { RACES, CLASSES } from './data/game-data.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const POLL_MS = 3000;
 const KEEP = 150; // messages kept per tab
 // each message is checked once (messages come cleaned already; this also covers older ones)
@@ -301,7 +301,7 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
               <dt>Level</dt><dd>${s.level}</dd>
               <dt>Race</dt><dd>${esc(RACES[s.race]?.name || s.race)}</dd>
               <dt>Class</dt><dd>${esc(CLASSES[s.cls]?.name || s.cls)}</dd>
-              ${p.cult ? `<dt>Cult</dt><dd>${esc(p.cult.rankName)} of ${esc(p.cult.name)} <small>(only you can see this)</small></dd>` : ''}
+              ${p.cult ? `<dt>Syndicate</dt><dd>${esc(p.cult.rankName)} of ${esc(p.cult.name)} <small>(only you can see this)</small></dd>` : ''}
               ${s.stats ? `<dt>Stats</dt><dd>STR ${s.stats.str} · AGI ${s.stats.agi} · DEX (AIM) ${s.stats.dex} · STA ${s.stats.sta} · INT ${s.stats.int}</dd>` : ''}
             </dl>`
           : `<p class="so-empty">${esc(p.name)} ${why}.</p>`}
