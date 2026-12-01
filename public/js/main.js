@@ -115,6 +115,7 @@ import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
+import { cookieNotice } from './cookienotice.js';
 import { serverPicker } from './serverpick.js';
 import { TERMS_VERSION } from './data/terms.mjs';
 import { setGore } from './world/deaths.js';
@@ -1506,6 +1507,12 @@ function startGame(character) {
     else if (kind === 'twofa') { if ((r = await acctDo(() => api.twofaAppStart(f.password)))) ui.acct = { app: { secret: r.secret, uri: r.uri } }; }
     else if (kind === 'app-confirm') { if ((r = await acctDo(() => api.twofaAppConfirm(f.code)))) ui.acct = { msg: '2-step sign-in is on: you will need a code from the app each time you sign in.' }; }
     else if (kind === 'off') { if ((r = await acctDo(() => api.twofaOff(f.password)))) ui.acct = { msg: '2-step sign-in is off.' }; }
+    else if (kind === 'delete') {
+      if (!(await acctDo(() => api.deleteAccount(f.password, f.confirm)))) return;
+      ui.acct = { msg: 'Your account was deleted. Goodbye, traveller.' }; drawPanel();
+      setTimeout(() => { api.leaveQuietly(); location.reload(); }, 2500);
+      return;
+    }
     if (r) drawPanel();
   });
   overlay.addEventListener('click', async (e) => {
@@ -3256,12 +3263,14 @@ $('signup-btn').addEventListener('click', chooseServer);
 $('signup-server-change').addEventListener('click', chooseServer);
 wireForm('signup-form', ({ confirm, terms, ...fields }) => {
   if (fields.password !== confirm) throw new Error('The two passwords don\'t match.');
-  if (terms === undefined) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
+  if (terms === undefined) throw new Error('Please tick the box to accept the game\'s policies to make an account.');
   if (!picker.chosen()) throw new Error('Please choose your server first.');
   return api.signUp({ ...fields, terms: TERMS_VERSION, server: picker.chosen().code });
 });
-// the Terms and Privacy Policy, read from the sign-up form
+// the game's policies, opened by their names on the sign-up form and the accept screen
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
+// the first visit: what the game keeps on the device (on the title screen only)
+cookieNotice(() => openTerms('cookies'), $('ui'));
 wireForm('signin-form', api.signIn);
 wireForm('forgot-form', ({ login }) => api.forgotPassword(login), (f) => steps.askReset(f));
 
