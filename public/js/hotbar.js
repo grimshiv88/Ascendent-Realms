@@ -5,7 +5,7 @@ import { HOT_SLOTS } from './data/hotbar.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 import { fillIcons } from './characters/icons.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const keyOf = (e) => e.uid || e.id;
 
 // one slot's button, for the screen (`inBag` false) or for the Bag window's hotbar row

@@ -141,7 +141,6 @@ export function allCaves() {
 }
 export const caveById = (id) => allCaves().find((c) => c.id === id) || null;
 export const cavePrice = (cave) => SIZES[cave.size].price;
-export const caveWord = (cave) => (cave.dungeon ? 'dungeon' : 'cave');
 // The level of a cave's monsters: the cave's own level, the one written by it on the map, whoever
 // goes in (Mohammed, 2026-11-30: a Lv 26 den held Lv 50 goblins because they used to rise to your
 // level). The further from Central City a cave is, the higher its level.

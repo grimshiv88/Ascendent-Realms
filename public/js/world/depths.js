@@ -9,7 +9,6 @@ import { setLayer } from './depthlayer.js';
 import { mergeStill } from './merge.js';
 import { GlowLight } from './lightpool.js';
 import { caveLayout, THEMES, pickOre, pickVein, caveOres, strongCave, greatCave, GREAT, ORICHALCUM_CHANCE, CHASM_DEPTH, TRAPS } from '../data/depths.mjs';
-import { ITEMS } from '../data/items.mjs';
 import { WORLDS } from '../data/rifts.mjs';
 import { dressWorld } from './riftworlds.js';
 
@@ -388,8 +387,6 @@ export function buildDepths(cave) {
     },
   };
 }
-
-export const oreName = (id) => ITEMS[id]?.name || id;
 
 // ---------- traps: a plate in the floor (look closely, or jump it) sets off spikes, darts, arrows,
 // rocks, flame, blades or a collapse. In a cave's depths and in the lands of the Tower of Ascent's

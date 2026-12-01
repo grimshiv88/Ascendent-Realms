@@ -71,7 +71,7 @@ export function changeBlocked(c, { cls = null, race = null, crowned = false } = 
   if (cls) {
     // (a hidden class only for one who once awakened it: data/hiddenclasses.mjs)
     if (!CLASSES[cls] || (CLASSES[cls].hidden && !(CLASSES[cls].secret && (c.awakened || []).includes(cls)))) return 'There is no such class.';
-    if (CLASSES[cls].dark) return 'That class is the Dark Side\'s own: it can\'t be bought.';
+    if (CLASSES[cls].dark) return 'That class is the Shadow Side\'s own: it can\'t be bought.';
     if (cls === c.cls) return 'You are that class already.';
     if (CLASSES[cls].minLevel && (c.level || 1) < CLASSES[cls].minLevel) return `The Guild takes on ${CLASSES[cls].name}s from level ${CLASSES[cls].minLevel}.`;
     if ((c.coins || 0) < CLASS_CHANGE) return `A change of class costs ${moneyWords(CLASS_CHANGE)}.`;

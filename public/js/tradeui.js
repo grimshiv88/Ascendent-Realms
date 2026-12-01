@@ -6,7 +6,7 @@ import { ITEMS, stacksOf, isPlainGear } from './data/items.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { fillIcons } from './characters/icons.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const itemName = (id) => ITEMS[id]?.name || id;
 const pic = (id, plus = 0) => `<span class="trade-pic"><img class="item-pic" data-icon="${esc(id)}" data-plus="${plus}" alt=""><span class="bag-icon">${ITEMS[id]?.icon || '?'}</span></span>`;
 const words = (o) => T.offerWords(o, itemName, moneyWords);

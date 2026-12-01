@@ -23,7 +23,14 @@ export function createCombatFeel({ scene, layer, feel }) {
   const vel = new Float32Array(SPARKS * 3), life = new Float32Array(SPARKS);
   geo.setAttribute('position', new THREE.BufferAttribute(at, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.13, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  // each spark a soft round glow with a white-hot middle (not a square dot)
+  const dot = document.createElement('canvas');
+  dot.width = dot.height = 32;
+  const dg = dot.getContext('2d'), grad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.25, 'rgba(255,255,255,0.85)'); grad.addColorStop(0.6, 'rgba(255,255,255,0.25)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  dg.fillStyle = grad; dg.fillRect(0, 0, 32, 32);
+  const glowTex = new THREE.CanvasTexture(dot);
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.11, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   points.frustumCulled = false;
   points.visible = false;
   scene.add(points);
@@ -32,6 +39,7 @@ export function createCombatFeel({ scene, layer, feel }) {
   // `kind`: 'blade' (hot orange sparks), 'blunt' (pale dust), 'magic' (blue)
   function sparks(x, y, z, kind = 'blade', n = 10) {
     tint.set({ blade: '#ffcf7a', blunt: '#e8e0cc', magic: '#8fc8ff' }[kind] || '#ffcf7a');
+    if (kind !== 'blunt') burst(x, y, z, tint, Math.min(1.6, 0.5 + n / 20));
     for (let i = 0; i < n; i++) {
       const j = next; next = (next + 1) % SPARKS;
       at[j * 3] = x; at[j * 3 + 1] = y; at[j * 3 + 2] = z;
@@ -43,7 +51,32 @@ export function createCombatFeel({ scene, layer, feel }) {
     alive = 0.5;
     points.visible = true;
   }
+  // the flash where steel meets steel: a bright star that swells and is gone in a tenth of a second
+  // (a few reused sprites, one material each)
+  const flashes = [];
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    f.visible = false; f.userData.t = 1; f.renderOrder = 3;
+    scene.add(f); flashes.push(f);
+  }
+  let nextFlash = 0;
+  function burst(x, y, z, color, size) {
+    const f = flashes[nextFlash]; nextFlash = (nextFlash + 1) % flashes.length;
+    f.position.set(x, y, z); f.material.color.copy(color).lerp(WHITE, 0.4);
+    f.userData.t = 0; f.userData.size = size * 0.55; f.visible = true;
+  }
+  const WHITE = new THREE.Color('#ffffff');
+  function tickFlashes(dt) {
+    for (const f of flashes) {
+      if (!f.visible) continue;
+      const k = (f.userData.t += dt) / 0.12;
+      if (k >= 1) { f.visible = false; continue; }
+      f.scale.setScalar(f.userData.size * (0.4 + 0.6 * Math.sqrt(k)));
+      f.material.opacity = 1 - k * k;
+    }
+  }
   function tickSparks(dt) {
+    tickFlashes(dt);
     if (alive <= 0) return;
     alive -= dt;
     for (let j = 0; j < SPARKS; j++) {
@@ -171,7 +204,7 @@ export function createCombatFeel({ scene, layer, feel }) {
     tick(dt, t, c, locked, hpMax) { tickSparks(dt); tickStamina(dt, t); tickHud(t, c, locked); tickHurt(dt, t, c, hpMax); },
     dispose() {
       document.removeEventListener('pointerdown', poke, true);
-      scene.remove(points); geo.dispose(); points.material.dispose(); bar.remove(); mark.remove(); edge.remove();
+      scene.remove(points); geo.dispose(); points.material.dispose(); glowTex.dispose(); for (const f of flashes) { scene.remove(f); f.material.dispose(); } bar.remove(); mark.remove(); edge.remove();
       document.getElementById('hud')?.classList.remove('hud-quiet');
     },
   };

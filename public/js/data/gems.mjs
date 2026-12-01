@@ -37,7 +37,7 @@ export const FAMILIES = {
   verdant: { name: 'Verdant Gem', color: '#3fae5a', icon: '🍃', does: 'heal', from: 'elves and hobbits' },
   valour: { name: 'Valour Gem', color: '#d8dce8', icon: '⚪', does: 'power', from: 'beastkin and soldiers' },
   wild: { name: 'Wild Gem', color: '#e0a030', icon: '🟡', does: 'energy', from: 'animals' },
-  tide: { name: 'Tide Gem', color: '#2a7ad8', icon: '🔵', does: 'breath', from: 'sea creatures and water spirits' },
+  tide: { name: 'Tide Gem', color: '#2a7ad8', icon: '🔵', does: 'breath', from: 'sea creatures and the Tide Warden' },
   star: { name: 'Star Gem', color: '#7a3ad8', icon: '🌌', does: 'atk', from: 'the King of the Wild Dragons' },
 };
 const BY_RACE = { slime: 'gel', goblin: 'brute', lizardman: 'scale', naga: 'venom', fairy: 'glimmer', dragonewt: 'ember',
@@ -67,23 +67,23 @@ export const GEM_SHARD = 'core_shard';
 const DOES = {
   atk: (r) => `+${r.pct}% ATK for ${r.minutes} minutes`, def: (r) => `+${r.pct}% DEF for ${r.minutes} minutes`,
   speed: (r) => `+${r.pct}% speed for ${r.minutes} minutes`, breath: (r) => `+${r.pct * 4}% breath under water for ${r.minutes} minutes`,
-  heal: (r) => (r.heal > 9000 ? 'mends all your HP' : `mends ${r.heal} HP`), energy: () => 'twice the Energy of other gems', power: () => 'twice the SP of other gems',
+  heal: (r) => (r.heal > 9000 ? 'mends all your HP' : `mends ${r.heal} HP`), energy: () => 'twice the Energy of other gems', power: () => 'twice the GP of other gems',
 };
 export const GEM_ITEMS = {};
 for (const [fam, f] of Object.entries(FAMILIES)) {
   RANKS.forEach((r, i) => {
     const fill = Math.min(100, r.fill * (f.does === 'energy' ? 2 : 1)), sp = f.does === 'power' ? Math.min(9999, r.sp * 2) : r.sp;
     const it = { name: `${f.name} (${r.rank})`, icon: f.icon, kind: 'food', gem: fam, grade: r.rank, color: f.color, fill, sp, price: r.price,
-      text: `The Heart Gem of ${f.from}, rank ${r.rank}. Use it: ${fill} Energy, ${sp > 9000 ? 'full SP' : `${sp} SP`}, and ${DOES[f.does](r)}. Or sell it.` };
+      text: `The Heart Gem of ${f.from}, rank ${r.rank}. Use it: ${fill} Energy, ${sp > 9000 ? 'full GP' : `${sp} GP`}, and ${DOES[f.does](r)}. Or sell it.` };
     if (f.does === 'heal') it.heal = r.heal;
     if (['atk', 'def', 'speed'].includes(f.does)) it.buff = { stat: f.does, pct: r.pct, minutes: r.minutes };
     if (f.does === 'breath') it.buff = { stat: 'breath', pct: r.pct * 4, minutes: r.minutes };
     GEM_ITEMS[gemId(fam, i)] = it;
   });
 }
-GEM_ITEMS[GEM_SHARD] = { name: 'Gem Shard', icon: '🔹', kind: 'food', fill: 10, sp: 20, price: 20, text: 'A splinter chipped from the Heart Gem of a player you beat. Their gem re-forms; the shard is yours. Use it (10 Energy, 20 SP) or sell it.' };
+GEM_ITEMS[GEM_SHARD] = { name: 'Gem Shard', icon: '🔹', kind: 'food', fill: 10, sp: 20, price: 20, text: 'A splinter chipped from the Heart Gem of a player you beat. Their gem re-forms; the shard is yours. Use it (10 Energy, 20 GP) or sell it.' };
 // The Core Crystals of the first Construct update: kept so that bags holding them still open them
 for (const [id, name, fill, sp, price] of [['core_dim', 'Dim', 15, 10, 5], ['core_clear', 'Clear', 25, 25, 25], ['core_bright', 'Bright', 40, 60, 90],
   ['core_radiant', 'Radiant', 60, 120, 300], ['core_blazing', 'Blazing', 80, 250, 900], ['core_sovereign', 'Sovereign', 100, 9999, 3000]]) {
-  GEM_ITEMS[id] = { name: `${name} Core Crystal`, icon: '💎', kind: 'food', fill, sp, price, old: true, text: `An old Core Crystal, from before Heart Gems were told apart by kind and rank. Use it (${fill} Energy, ${sp > 9000 ? 'full SP' : `${sp} SP`}) or sell it.` };
+  GEM_ITEMS[id] = { name: `${name} Core Crystal`, icon: '💎', kind: 'food', fill, sp, price, old: true, text: `An old Core Crystal, from before Heart Gems were told apart by kind and rank. Use it (${fill} Energy, ${sp > 9000 ? 'full GP' : `${sp} GP`}) or sell it.` };
 }

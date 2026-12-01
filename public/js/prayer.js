@@ -11,7 +11,7 @@ import { countryName } from './data/countries.mjs';
 const KEY = 'ar.prayer.spot';
 const REFRESH_MS = 6 * 3600000; // times asked again this often (and whenever the spot changes)
 const MOVED_KM = 15; // a shared location this far from the last one counts as a new spot
-const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+import { esc } from './esc.mjs';
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function savedSpot() {

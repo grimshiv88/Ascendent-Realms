@@ -6,7 +6,7 @@ import { stopName } from './data/caravans.mjs';
 import { standing } from './data/goods.mjs';
 import { regionName } from './data/world-layout.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const NOTE = { rare: 'Not found in this land', import: 'Brought in', home: 'From this land' };
 
 // `van`: what world.caravanTrader() gave (the merchant beside you)

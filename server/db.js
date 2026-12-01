@@ -25,6 +25,11 @@ function connection() {
   return { connectionString: url.toString(), ssl: local ? false : { rejectUnauthorized: false } };
 }
 
+// DB_SCHEMA: this world's own section of the database (a Postgres schema), so two worlds (the
+// men's and the women's servers) can share one database and never see each other's tables
+const WORLD = String(process.env.DB_SCHEMA || '').trim().toLowerCase();
+if (WORLD && !/^[a-z][a-z0-9_]{0,30}$/.test(WORLD)) throw new Error('DB_SCHEMA is a short name of small letters, numbers or _, like women.');
+
 let pool = null;
 let ready = null;
 function getPool() {
@@ -32,6 +37,8 @@ function getPool() {
     // one serverless instance handles one request at a time, so a few connections are plenty
     pool = new Pool({ ...connection(), max: Number(process.env.DB_POOL_MAX) || 3, idleTimeoutMillis: 10000 });
     pool.on('error', () => {}); // a dropped idle connection is simply replaced
+    // every connection of this world looks in its own section first (asked before anything else on it)
+    if (WORLD) pool.on('connect', (client) => { client.query(`SET search_path TO "${WORLD}"`).catch(() => {}); });
   }
   return pool;
 }
@@ -43,7 +50,10 @@ function prepare() {
   if (!ready) {
     ready = (async () => {
       for (let tries = 0; ; tries++) {
-        try { await getPool().query(SCHEMA); return; } catch (e) {
+        try {
+          if (WORLD) await getPool().query(`CREATE SCHEMA IF NOT EXISTS "${WORLD}"`);
+          await getPool().query(SCHEMA); return;
+        } catch (e) {
           // two new servers starting at the same moment can trip over each other; try again
           if (tries >= 3) { ready = null; throw e; }
           await new Promise((r) => setTimeout(r, 200 * (tries + 1)));

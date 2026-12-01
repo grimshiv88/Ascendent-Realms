@@ -26,7 +26,7 @@ export const BOATS = {
   sailboat: { name: 'Sailboat', icon: '⛵', len: 8.6, beam: 2.8, draft: 0.55, cruise: 11, full: 20, sea: 220, turn: 0.8, price: 2200, level: 10, hire: 90,
     build: { needs: [['log', 60], ['sailcloth', 2], ['steel_ingot', 2]], fee: 600, mins: 10 }, text: 'One mast, one sail and a tiller. The smallest boat that can cross the sea to another continent.' },
   cog: { name: 'Merchant Cog', icon: '🚢', len: 19, beam: 6, draft: 1.3, cruise: 13, full: 24, sea: 300, turn: 0.42, price: 14000, level: 30, hire: 500,
-    build: { needs: [['log', 300], ['sailcloth', 8], ['steel_ingot', 12]], fee: 4000, mins: 30 }, text: 'A broad trading ship with a great square sail and castles fore and aft. As fast as a galloping horse with the wind behind it.' },
+    build: { needs: [['log', 300], ['sailcloth', 8], ['steel_ingot', 12]], fee: 4000, mins: 30 }, text: 'A broad trading ship with a great square sail and castles fore and aft. As fast as a galloping Galemane with the wind behind it.' },
   galleon: { name: 'Great Galleon', icon: '⛴️', len: 36, beam: 9, draft: 2.4, cruise: 15, full: 28, sea: 400, turn: 0.26, price: 70000, level: 60, hire: 2000,
     build: { needs: [['log', 900], ['sailcloth', 24], ['steel_ingot', 40]], fee: 20000, mins: 120 }, text: 'Three masts and a high stern: the greatest ship on the sea, and the fastest. It needs deep water.' },
   // The luxury ships: modern motor yachts with engines, not sails (the wind doesn't matter to them),

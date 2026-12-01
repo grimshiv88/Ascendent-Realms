@@ -7,7 +7,7 @@ import * as api from './api.js';
 import { ITEMS } from './data/items.mjs';
 import { withKeys } from './data/controls.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 export const giftUid = (id) => `gift${id}`;
 export const giftIdOf = (uid) => (/^gift\d+$/.test(uid || '') ? Number(uid.slice(4)) : null);
 
