@@ -2299,7 +2299,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       n.timer = 16;
       if (Math.hypot(pos.x - n.x, pos.z - n.z) > 35) continue;
       if (creatures.list.filter((m) => m.nest === n && !m.dead).length >= 3) continue;
-      const m = creatures.spawnAt(depth.built.theme.nest, (depth.rift?.level ?? game?.character.level ?? 1) - 1, n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
+      // (a nest's young are the cave's own level, a little under it; they used to hatch at YOUR level,
+      //  so a Lv 10 den sent a Lv 183 player Lv 183 goblins: Mohammed, 2026-12-01)
+      const lvl = depth.rift?.level ?? (depth.cave.tower ? towerLevel(depth.cave.tower) : caveLevel(depth.cave));
+      const m = creatures.spawnAt(depth.built.theme.nest, lvl - 1 - Math.floor(Math.random() * 2), n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
       m.state = 'chase';
     }
   }
