@@ -502,8 +502,8 @@ function startGame(character) {
       const moved = notes.some((n) => n.moved) && Number.isFinite(fresh.location?.x) && Number.isFinite(fresh.location?.z);
       const healed = fresh.hp == null || fresh.hp >= 1e6;
       // what is fresher here than in the server's copy stays: where you stand (unless you were moved),
-      // SP and hunger, and HP and tiredness (unless you were healed)
-      const keep = ['sp', 'hunger', ...(moved ? [] : ['location']), ...(healed ? [] : ['hp', 'fatigue'])];
+      // hunger, SP (unless it was filled: a new level, stats or class) and HP and tiredness (unless you were healed)
+      const keep = ['hunger', ...(fresh.sp == null ? [] : ['sp']), ...(moved ? [] : ['location']), ...(healed ? [] : ['hp', 'fatigue'])];
       const bodyWas = bodyOf(character);
       game.replace(fresh, keep);
       if (bodyOf(character) !== bodyWas) world.rebuildAvatar(); else world.refreshGear();

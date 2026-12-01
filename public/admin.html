@@ -869,7 +869,7 @@ function drawCard(p) {
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
-          ${c.child ? `<dt>Childhood</dt><dd>a child of ${c.child.age}</dd>` : ''}
+          ${c.child ? `<dt>Childhood</dt><dd>a child of ${c.child.age}: <b>can't fight or leave their city yet</b>, whatever their level. Use Skip childhood (Ceremony next), or give them a class below.</dd>` : ''}
           ${c.injury ? `<dt>Injury</dt><dd>${esc(c.injury.name || c.injury.kind || 'hurt')}</dd>` : ''}
           ${c.uniqueSkill ? `<dt>Unique Skill</dt><dd>${esc(c.uniqueSkill.name)} (${esc(c.uniqueSkill.rank)})</dd>` : ''}
           <dt>Where</dt><dd>${c.location ? `${esc(c.location.area || '?')} (${Math.round(c.location.x)}, ${Math.round(c.location.z)})` : '—'}</dd>
