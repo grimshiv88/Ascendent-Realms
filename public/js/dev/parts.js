@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LINEAGES } from '../data/lineages.mjs';
 import { kagariHornParts, crestParts } from '../characters/parts/horns.js';
+import { giantPlateParts } from '../characters/parts/stone.js';
 
 const P = new URLSearchParams(location.search);
 const canvas = document.getElementById('c');
@@ -23,11 +24,41 @@ const stage = Number(P.get('stage') || 3);
 const lod = P.get('lod') || 'high';
 const r = 0.11;
 const row = new THREE.Group();
-ids.forEach((id, i) => {
+const grey = new THREE.MeshStandardMaterial({ color: '#8a8078', roughness: 0.8 });
+let span = r * 3.2; let lookY = r * 0.7; let camY = r * 0.9;
+const readies = [];
+if (race === 'giant') {
+  const t0 = performance.now();
+  // one bone's plates on a plain grey stand-in limb (?bone=forearm|shoulder|shin|spine|...)
+  const bone = P.get('bone') || 'forearm';
+  const H = 4;
+  ids.forEach((id, i) => {
+    const L = { id, ...LINEAGES[race][id] };
+    const g = new THREE.Group();
+    const all = giantPlateParts(L, stage, H, lod);
+    readies.push(all.ready);
+    const parts = all.filter((p) => p.bone === bone && p.side >= 0);
+    const plate = parts[0];
+    if (!plate) return;
+    const [cu, cv] = plate.geometry.userData.curve;
+    const R = 1 / Math.max(cu, 0.5);
+    const limb = cv > 1.2 ? new THREE.SphereGeometry(R * 0.985, 64, 48) : new THREE.CylinderGeometry(R * 0.985, R * 0.95, 0.6, 64, 1);
+    const stand = new THREE.Mesh(limb, grey);
+    stand.position.z = -R;
+    g.add(stand);
+    for (const part of parts) g.add(new THREE.Mesh(part.geometry, part.material));
+    g.position.x = (i - (ids.length - 1) / 2) * 0.42;
+    g.position.y = 0;
+    g.rotation.y = Number(P.get('turn') || 0.35);
+    row.add(g);
+  });
+  span = 0.42; lookY = 0; camY = 0.05;
+  window.__buildMs = performance.now() - t0;
+} else ids.forEach((id, i) => {
   const L = { id, ...LINEAGES[race][id] };
   const g = new THREE.Group();
   // a plain grey head so the horns sit where they would
-  const head = new THREE.Mesh(new THREE.SphereGeometry(r * 0.9, 48, 32), new THREE.MeshStandardMaterial({ color: '#8a8078', roughness: 0.8 }));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(r * 0.9, 48, 32), grey);
   g.add(head);
   for (const part of [...kagariHornParts(L, stage, r, lod), ...crestParts(L, r, lod)]) {
     const m = new THREE.Mesh(part.geometry, part.material);
@@ -40,10 +71,14 @@ ids.forEach((id, i) => {
   row.add(g);
 });
 scene.add(row);
-const w = ids.length * r * 3.2;
-camera.position.set(0, r * 0.9, Math.max(w * 1.2, r * 5));
-camera.lookAt(0, r * 0.7, 0);
+const w = ids.length * span;
+camera.position.set(0, camY, Math.max(w * (race === 'giant' ? 0.62 : 1.2), span * 1.6));
+camera.lookAt(0, lookY, 0);
 renderer.render(scene, camera);
 let tris = 0;
 row.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
-window.__parts = { tris };
+const t1 = performance.now();
+Promise.all(readies).then(() => {
+  renderer.render(scene, camera);
+  window.__parts = { tris, buildMs: Math.round(window.__buildMs || 0), paintMs: Math.round(performance.now() - t1) };
+});
