@@ -842,8 +842,31 @@ function skillGroups(ids) {
   return catalogue.categories.map((k) => ({ ...k, list: catalogue.skills.filter((sk) => sk.category === k.id && ids.includes(sk.id)).sort((a, b) => b.power - a.power) })).filter((g) => g.list.length);
 }
 const STAT_NAMES = { str: 'Strength', agi: 'Agility', dex: 'Dexterity', sta: 'Stamina', int: 'Intellect' };
+
+// ---------- spreading Stat Points by a plan (instead of placing thousands by hand) ----------
+// The plans and the split come from js/data/game-data.mjs, the same as in the game's Status window.
+let GD = null, cardChar = null;
+import('./js/data/game-data.mjs').then((m) => { GD = m; document.querySelectorAll('select[name="spread"]').forEach((el) => { el.innerHTML = spreadOptions(); }); }).catch(() => {});
+const spreadOptions = () => `<option value="">Leave them for the player to place</option>${GD ? Object.entries(GD.SPREAD_PLANS).map(([id, p]) => `<option value="${id}">Spread them: ${esc(p.name)} (${esc(p.text)})</option>`).join('') : ''}`;
+// how many points a save of the numbers form would leave them, and how a plan would split them
+function spreadPlan(f) {
+  const c = cardChar, plan = f.elements.spread?.value;
+  if (!GD || !c?.stats || !plan) return null;
+  const pts = f.elements.points.value.trim(), lv = Number(f.elements.level.value.trim());
+  const n = (pts ? Math.max(0, Math.floor(Number(pts)) || 0) : (c.unspentPoints || 0)) + (lv > (c.level || 1) ? GD.pointsForLevels(c.level || 1, Math.min(10000, Math.floor(lv))) : 0);
+  return { n, plan, add: GD.spreadPoints(c, n, plan) };
+}
+function showSpread(f) {
+  const out = f.querySelector('[data-spread-preview]');
+  if (!out) return;
+  const s = spreadPlan(f);
+  if (!s) { out.textContent = ''; return; }
+  if (!s.n) { out.textContent = 'They have no Stat Points to spread.'; return; }
+  out.innerHTML = `Preview: ${s.n.toLocaleString()} points go in as ${GD.MAIN_STATS.map((k) => `${esc(STAT_NAMES[k])} ${cardChar.stats[k]} → <b>${(cardChar.stats[k] + s.add[k]).toLocaleString()}</b> (+${s.add[k].toLocaleString()})`).join(', ')}. Placed points can't be taken back.`;
+}
 function drawCard(p) {
   const c = p.character;
+  cardChar = c;
   const banned = p.banned ? `<span class="tag bad">banned ${p.banned.until === -1 ? 'forever' : `until ${when(p.banned.until)}`}</span>` : '';
   const muted = p.muted ? `<span class="tag bad">muted until ${when(p.muted.until)}</span>` : '';
   const equippedUids = new Set(Object.values(c?.equipped || {}).filter(Boolean));
@@ -883,7 +906,7 @@ function drawCard(p) {
 
       <form class="card" data-form="numbers" data-need="edit">
         <h3>Change numbers</h3>
-        <p class="quiet">Leave a box empty to keep it as it is. Raising the level also gives the Stat Points of every level gained (3 a level, 10 at key levels).</p>
+        <p class="quiet">Leave a box empty to keep it as it is. Raising the level also gives the Stat Points of every level gained (3 a level, 10 at key levels). Under "Their Stat Points" you can have them all spread for the player by a plan, with a preview first.</p>
         <div class="statgrid">
           <label>Coins (set) <input name="coins" type="number" min="0" placeholder="${c.coins}"></label>
           <label>Coins (+/−) <input name="addCoins" type="number" placeholder="e.g. 500"></label>
@@ -896,6 +919,9 @@ function drawCard(p) {
         <div class="statgrid">
           ${Object.entries(c.stats || {}).map(([k, v]) => `<label>${esc(STAT_NAMES[k] || k)} <input name="stat_${esc(k)}" type="number" min="0" placeholder="${v}"></label>`).join('')}
         </div>
+        <h3 style="margin-top:10px">Their Stat Points</h3>
+        <label>Unspent and new points <select name="spread">${spreadOptions()}</select></label>
+        <p class="quiet" data-spread-preview></p>
         <div class="row" style="margin-top:10px"><button class="primary" type="submit">Save changes</button></div>
       </form>
     </div>
@@ -1132,6 +1158,8 @@ $('pcard').addEventListener('click', async (e) => {
     try { await call('api/admin/delete', { id: open }); say(`${name}'s account was deleted.`, true); open = null; $('pcard').innerHTML = '<div class="card empty">Choose a player on the left.</div>'; drawPlayers(); drawStats(); } catch (err) { say(err.message); }
   }
 });
+$('pcard').addEventListener('input', (e) => { if (e.target.form?.dataset.form === 'numbers') showSpread(e.target.form); });
+$('pcard').addEventListener('change', (e) => { if (e.target.form?.dataset.form === 'numbers') showSpread(e.target.form); });
 $('pcard').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target, kind = f.dataset.form, name = $('pcard').dataset.name;
@@ -1139,6 +1167,11 @@ $('pcard').addEventListener('submit', async (e) => {
   if (kind === 'numbers') {
     const body = {};
     for (const k of ['coins', 'addCoins', 'level', 'exp', 'points', 'extraHp']) if (v(k)) body[k] = Number(v(k));
+    const spread = spreadPlan(f);
+    if (spread) {
+      if (spread.n && !confirm(`Spread ${spread.n.toLocaleString()} Stat Points for ${name} (${GD.SPREAD_PLANS[spread.plan].name})? Placed points can't be taken back.`)) return;
+      body.spread = spread.plan;
+    }
     const stats = [...f.elements].filter((el) => el.name?.startsWith('stat_') && el.value.trim());
     if (!Object.keys(body).length && !stats.length) return say('Type a number in a box first.');
     try {

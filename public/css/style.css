@@ -719,6 +719,11 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .sw-plus:disabled { opacity: 0.3; cursor: default; }
 .sw-pending { color: #8fe36a; font-weight: 600; }
 .sw-gear { color: #8fd8ff !important; }
+.sw-spread { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 0.8rem; color: #c9a24a; }
+.sw-spread button { padding: 3px 9px; border: 1px solid #6b4e12; border-radius: 4px; background: #241a06; color: #fff3cf; font: inherit; cursor: pointer; }
+.sw-spread button:hover, .sw-spread button:focus-visible { border-color: #f2b51e; color: #f2b51e; }
+.sw-after { margin: 8px 0 0; font-size: 0.8rem; text-transform: none; color: #c9a24a; }
+.sw-after b { color: #8fe36a; font-weight: 500; }
 .sw-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 0; font-size: 0.85rem; text-transform: none; color: #fff3cf; }
 .gold-button.small { width: auto; margin: 0; padding: 6px 14px; font-size: 0.85rem; }
 .gold-button.small:disabled { cursor: not-allowed; }
