@@ -148,13 +148,16 @@ export function buildHead(o) {
   upper.castShadow = lower.castShadow = false;
   head.add(upper); jaw.add(lower);
   // eyes set to the sides under the brows: a glowing iris and a slit pupil
-  const eyeR = hs * 0.15;
+  // (big enough to read from afar, with a soft glow round each so they stand out on a dark face)
+  const eyeR = hs * 0.19;
   const pupilM = mat('#050505', { roughness: 0.2 });
+  const haloM = new THREE.MeshBasicMaterial({ color: eye.color, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
   for (const s of [-1, 1]) {
-    const e = put(new THREE.SphereGeometry(1, 14, 10), eye, head, s * hs * 0.55, hs * 0.18, hs * 0.62);
+    const e = put(new THREE.SphereGeometry(1, 16, 12), eye, head, s * hs * 0.56, hs * 0.18, hs * 0.62);
     e.scale.set(eyeR * 0.55, eyeR * 0.8, eyeR);
-    const pu = put(new THREE.SphereGeometry(1, 8, 6), pupilM, e, s * 0.62, 0, 0.18);
-    pu.scale.set(0.42, 0.85, 0.16);
+    const pu = put(new THREE.SphereGeometry(1, 10, 8), pupilM, e, s * 0.66, 0, 0.18);
+    pu.scale.set(0.38, 0.9, 0.14);
+    const halo = put(new THREE.SphereGeometry(1, 12, 8), haloM, e, s * 0.2, 0, 0); halo.scale.setScalar(1.45); halo.castShadow = false;
     // nostrils on the nose shield
     const ns = put(new THREE.SphereGeometry(1, 8, 6), pupilM, head, s * hs * 0.17, hs * 0.1, front * 0.93);
     ns.scale.set(hs * 0.05, hs * 0.03, hs * 0.06); ns.rotation.z = s * 0.5;
@@ -190,14 +193,14 @@ export function buildHead(o) {
 //        horns (2/4/6/8), frill?, crown?, spines (row count), tailTip ('spade'|'blade'|'fork'|'star'), young? }
 export function buildDragonBody(def) {
   const L = def.len, C = def.colors, wyvern = !!def.wyvern, young = !!def.young;
-  const skin = scaleMat(C.scales, 'back', L * 0.0095, { rough: 0.45, metal: 0.18, bump: 0.75 });
-  const bellyM = scaleMat(C.belly, 'belly', L * 0.016, { rough: 0.6, metal: 0.05, bump: 0.55 });
-  const shield = scaleMat(C.scales, 'shield', L * 0.011, { rough: 0.4, metal: 0.2, bump: 0.6 });
+  const skin = scaleMat(C.scales, 'back', L * 0.012, { rough: 0.42, metal: 0.18, bump: 0.45 });
+  const bellyM = scaleMat(C.belly, 'belly', L * 0.016, { rough: 0.6, metal: 0.05, bump: 0.4 });
+  const shield = scaleMat(C.scales, 'shield', L * 0.011, { rough: 0.4, metal: 0.2, bump: 0.4 });
   const hornM = mat(C.horn, { roughness: 0.35, metalness: 0.1 });
   const spineM = mat(C.spine || C.horn, { roughness: 0.4 });
   const clawM = mat(C.tip || '#16110e', { roughness: 0.25, metalness: 0.2 });
   const eyeM = new THREE.MeshStandardMaterial({ color: C.eye, emissive: C.eye, emissiveIntensity: 2.2, roughness: 0.15 });
-  const wingM = scaleMat(C.wing, 'fine', L * 0.006, { rough: 0.75, metal: 0, bump: 0.3 });
+  const wingM = scaleMat(C.wing, 'fine', L * 0.009, { rough: 0.75, metal: 0, bump: 0.2 });
   if (!wingM.userData.ds) { wingM.side = THREE.DoubleSide; wingM.userData.ds = true; }
 
   const root = new THREE.Group();
@@ -341,6 +344,7 @@ export function buildDragonBody(def) {
       put(JOINT, skin, knee).scale.set(thick * 0.6, thick * 0.66, thick * 0.66);
       put(loft(lo * 1.08, (k) => { const c = capped(k, 0.08, 0.1); const r = thick * (0.7 - k * 0.18); return [r * 0.8 * c, r * c]; }, 10, 10), skin, knee, 0, lo * 0.08, 0).rotation.x = Math.PI / 2;
       let foot = new THREE.Group(); foot.position.y = -lo * 0.97; knee.add(foot);
+      if (front) foot.rotation.x = -knee.rotation.x; // (the front foot stays flat on the ground, toes forward)
       put(JOINT, skin, foot).scale.setScalar(thick * 0.5);
       if (!front) {
         // the raised heel: a long foot bone angled down to the toes

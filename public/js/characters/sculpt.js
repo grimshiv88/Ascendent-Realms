@@ -348,17 +348,25 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   const white = new THREE.MeshStandardMaterial({ color: '#ece6da', roughness: 0.15 });
   const iris = new THREE.MeshStandardMaterial({ color: irisCol, emissive: irisCol, emissiveIntensity: Math.max(0, mats.eye.emissiveIntensity - 0.6) * 0.6, roughness: 0.1 });
   const pupil = new THREE.MeshStandardMaterial({ color: '#080808', roughness: 0.05 });
+  // (a dragon's eye is all iris, burning, with a tall slit pupil and a soft glow, so it stands out)
+  const dragonEye = race === 'dragon';
+  if (dragonEye) { iris.emissiveIntensity = 0.9 + stage * 0.15; white.color.copy(irisCol).multiplyScalar(0.55); }
   for (const side of [-1, 1]) {
-    const r = H * J.eyeR;
+    const r = H * J.eyeR * (dragonEye ? 1.5 : 1);
     const eye = new THREE.Group();
     eye.position.copy(v3(J.eyes, side)).sub(v3(J.head));
     eye.add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), white));
-    const ir = new THREE.Mesh(new THREE.SphereGeometry(r * 0.62, 14, 10), iris);
-    ir.scale.z = 0.45; ir.position.z = r * 0.72;
+    const ir = new THREE.Mesh(new THREE.SphereGeometry(r * (dragonEye ? 0.9 : 0.62), 14, 10), iris);
+    ir.scale.z = 0.45; ir.position.z = r * (dragonEye ? 0.62 : 0.72);
     eye.add(ir);
     const pu = new THREE.Mesh(new THREE.SphereGeometry(r * 0.3, 10, 8), pupil);
     pu.scale.z = 0.4; pu.position.z = r * 0.92;
+    if (dragonEye) pu.scale.set(0.35, 2.2, 0.4);
     eye.add(pu);
+    if (dragonEye) {
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ color: irisCol, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.castShadow = false; eye.add(halo);
+    }
     eye.rotation.y = side * 0.12;
     head.add(eye);
   }

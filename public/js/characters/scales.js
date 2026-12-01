@@ -37,6 +37,7 @@ uniform float uScKind;
 uniform float uScBump;
 float scH;
 float scRim;
+float scAA; // (how soft an edge must be at this distance, in scale widths: no stair-steps, no sparkle)
 // overlapping scales pointing down; the row above lies on top, so test it first
 float scOverlap(vec2 p) {
   p.y *= 1.3;
@@ -50,8 +51,9 @@ float scOverlap(vec2 p) {
       float e = length(vec2(d.x / 0.6, d.y / (d.y < 0.0 ? 1.08 : 0.58)));
       if (e < 1.0) {
         scRim = min(scRim, e);
-        // a dome with a ridge (keel) down the middle
-        return sqrt(1.0 - e * e) * 0.75 + 0.35 * max(0.0, 1.0 - abs(d.x) / 0.1) * (1.0 - e);
+        // a gentle dome with a soft ridge (keel) down the middle, its edge eased into the groove
+        float edge = 1.0 - smoothstep(1.0 - scAA - 0.12, 1.0, e);
+        return ((1.0 - e * e) * 0.8 + 0.25 * max(0.0, 1.0 - abs(d.x) / 0.16) * (1.0 - e)) * edge;
       }
     }
   }
@@ -65,14 +67,14 @@ float scHex(vec2 p) {
   vec2 q = abs(g);
   float d = max(dot(q, normalize(s)), q.x) * 2.0; // 0 middle, 1 edge
   scRim = min(scRim, d);
-  return 1.0 - smoothstep(0.78, 0.98, d) + (1.0 - d) * 0.25;
+  return 1.0 - smoothstep(0.86 - scAA, 0.98, d) + (1.0 - d) * 0.2;
 }
 float scPebble(vec2 p) {
   vec2 c = floor(p), f = fract(p) - 0.5;
   float j = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453);
   float d = length(f + (j - 0.5) * 0.2) * 2.1;
   scRim = min(scRim, d);
-  return max(0.0, 1.0 - d * d);
+  return max(0.0, 1.0 - d * d) * (1.0 - smoothstep(1.0 - scAA - 0.1, 1.0, d));
 }
 float scPlane(vec2 p, float kind) {
   if (kind < 0.5) return scOverlap(p);
@@ -85,7 +87,8 @@ void scOne(vec3 P, vec3 N, float kind, float size) {
     // belly plates: wide bands across the body, edges raised a little
     float f = fract(P.y / size);
     scRim = min(f, 1.0 - f) * 2.0;
-    scH = smoothstep(0.0, 0.14, f) * (1.0 - smoothstep(0.82, 1.0, f)) * 0.9 + 0.1 * scPebble(P.xz / size * 7.0);
+    float soft = 0.1 + scAA * 0.5;
+    scH = smoothstep(0.0, soft + 0.06, f) * (1.0 - smoothstep(1.0 - soft, 1.0, f)) * 0.95;
     return;
   }
   vec3 w = pow(abs(N), vec3(4.0));
@@ -104,7 +107,7 @@ void scDo(vec3 P, vec3 N) {
   float h = 0.0, r = 0.0, tot = 0.0;
   if (vScW.x > 0.01) { scOne(P, N, 0.0, uScSize); h += vScW.x * scH; r += vScW.x * scRim; tot += vScW.x; }
   if (vScW.y > 0.01) { scOne(P, N, 1.0, uScSize * 2.6); h += vScW.y * scH; r += vScW.y * scRim; tot += vScW.y; }
-  if (vScW.z > 0.01) { scOne(P, N, 2.0, uScSize * 0.55); h += vScW.z * scH * 0.6; r += vScW.z * scRim; tot += vScW.z; }
+  if (vScW.z > 0.01) { scOne(P, N, 2.0, uScSize * 0.8); h += vScW.z * scH * 0.45; r += vScW.z * scRim; tot += vScW.z; }
   scH = h + (1.0 - tot) * 0.5; scRim = r + (1.0 - tot);
 #else
   scOne(P, N, uScKind, uScSize);
@@ -116,6 +119,7 @@ const FRAG_COLOR = `
 #include <color_fragment>
 // (four looks a quarter of a pixel apart, averaged: the scales stay crisp up close and never sparkle)
 vec3 scDx = dFdx(vScP) * 0.3, scDy = dFdy(vScP) * 0.3, scNn = normalize(vScN);
+scAA = clamp(length(fwidth(vScP)) / uScSize * 2.0, 0.04, 0.6);
 float scSum = 0.0, scRimSum = 0.0;
 scDo(vScP + scDx + scDy, scNn); scSum += scH; scRimSum += scRim;
 scDo(vScP - scDx + scDy, scNn); scSum += scH; scRimSum += scRim;
@@ -123,7 +127,7 @@ scDo(vScP + scDx - scDy, scNn); scSum += scH; scRimSum += scRim;
 scDo(vScP - scDx - scDy, scNn); scSum += scH; scRimSum += scRim;
 scH = scSum * 0.25; scRim = scRimSum * 0.25;
 float scSeen = clamp(1.7 - length(fwidth(vScP)) / uScSize * 4.5, 0.0, 1.0); // (smaller than a pixel: gone)
-diffuseColor.rgb *= mix(1.0, 0.74 + 0.28 * smoothstep(0.0, 0.5, scH) + 0.05 * smoothstep(0.75, 1.0, scH), scSeen);`;
+diffuseColor.rgb *= mix(1.0, 0.84 + 0.18 * smoothstep(0.0, 0.6, scH) + 0.03 * smoothstep(0.75, 1.0, scH), scSeen);`;
 // (after the normal maps: each scale bends the light like a raised plate)
 const FRAG_NORMAL = `
 #include <normal_fragment_maps>
@@ -133,7 +137,7 @@ const FRAG_NORMAL = `
   vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1) * faceDirection;
   // (the jump where one scale's edge meets the next is clipped, so edges catch the light without sparkling)
-  float lim = 0.9 * max(length(sx), length(sy));
+  float lim = 0.5 * max(length(sx), length(sy));
   vec3 grad = sign(det) * (clamp(dFdx(hh), -lim, lim) * r1 + clamp(dFdy(hh), -lim, lim) * r2);
   normal = normalize(abs(det) * normal - grad);
 }

@@ -930,7 +930,7 @@ const BUILDERS = {
       const young = [1.16, 1.08, 1.03, 1, 1, 1][stage];
       if (young > 1) rig.head.scale.setScalar(young);
       // (the same coat of scales as every dragon: characters/scales.js)
-      rig.root.traverse((o) => { if (o.isSkinnedMesh) scaled(o.material, 'back', H * 0.011, 0.6, true); });
+      rig.root.traverse((o) => { if (o.isSkinnedMesh) scaled(o.material, 'back', H * 0.012, 0.4, true); });
       rig.tier = MONSTER_TIERS[Math.min(3, stage)];
       if (stage >= 4) delete rig.tier;
       return rig;
