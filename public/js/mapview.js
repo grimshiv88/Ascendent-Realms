@@ -269,8 +269,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   const pins = !pick && !travel ? extra.pins : null;
   const myLevel = () => extra.level?.() ?? travel?.level;
   const pals = !travel ? extra.friends : null;
+  const party = pins ? extra.party || null : null; // (your party's lights, and sharing yours)
   const know = extra.know || null;
-  let marking = false;   // the next tap puts a mark down
   let picked = null;     // the id of the mark being named or moved
   const portals = allPortals();
   const reachable = travel ? portalsFrom(travel.from) : [];
@@ -305,7 +305,6 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
           ${pins && familyHomeSpot() ? '<button type="button" data-map-tool="home" title="Show your family\'s house on the map and put a pillar of light over it">🏠 Home</button>' : ''}
-          ${pins ? '<button type="button" data-map-tool="mark" aria-pressed="false" title="Tap this, then tap the map to mark a place">📍 Mark a place</button>' : ''}
           ${pals ? `<button type="button" data-map-tool="friends" aria-pressed="${mapShowsFriends()}" title="Show or hide your friends on the map">👥 Friends: ${mapShowsFriends() ? 'ON' : 'OFF'}</button>` : ''}
         </div>` : ''}
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
@@ -749,6 +748,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     for (const g of extra.rifts?.() || []) { const q = toMap(g.x, g.z); riftMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
     for (const g of extra.marching?.() || []) { const q = toMap(g.at.x, g.at.z); marchMark(ctx, ...toCanvas(q.x, q.y), g, view.zoom < 2 ? 1 : 1.3, view.zoom >= 2); }
     for (const m of marks) { const q = toMap(m.x, m.z); questMark(ctx, ...toCanvas(q.x, q.y), m.name, view.zoom < 2 ? 1 : 1.25, t); }
+    if (party) for (const m of party.lights()) { const q = toMap(m.x, m.z); drawPin(ctx, ...toCanvas(q.x, q.y), m.colour, m.name, 1, false); }
     if (pins) for (const m of pins.list()) { const q = toMap(m.x, m.z); drawPin(ctx, ...toCanvas(q.x, q.y), m.colour, m.name, 1, m.id === picked); }
     if (pals && mapShowsFriends()) for (const f of pals.spots()) { const q = toMap(f.x, f.z); drawFriend(ctx, ...toCanvas(q.x, q.y), f); }
     if (me) drawMe(ctx, ...toCanvas(me.x, me.y), p.heading, 11, t);
@@ -864,28 +864,31 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         else zoomAt(4, x, y); // too small to tap a square: zoom in on it first
       }
     }
-    // your own marks: a tap on one opens it (rename, colour, remove); with 📍 on, a tap puts one down
+    // your own marks: a tap on one opens it (rename, colour, remove). A tap anywhere else puts a mark
+    // there at once: a pillar of light rises over it in the world, and your party sees it too
+    // (Mohammed, 2026-12-01: no key or button first). With a mark open, a tap elsewhere just closes it.
     let used = false;
     if (pins && tap && e.type === 'pointerup' && touches.size === 1) {
       const [x, y] = pointer(e);
       if (Math.hypot(x - tap[0], y - tap[1]) < 6) {
         let best = null, bd = 18;
         for (const m of pins.list()) { const q = toMap(m.x, m.z); const [px, py] = toCanvas(q.x, q.y); const d = Math.hypot(px - x, py + 12 - y); if (d < bd) { bd = d; best = m; } }
-        if (best && !marking) { picked = best.id; used = true; drawPinEdit(); }
-        else if (marking) {
+        if (best) { picked = best.id; used = true; drawPinEdit(); }
+        else if (picked) { picked = null; used = true; drawPinEdit(); }
+        else if (!warp) {
           used = true;
           const w = worldAt(x, y);
           const list = pins.list();
-          if (list.length >= MAX_MAP_MARKS) note(`You already have ${MAX_MAP_MARKS} marks. Remove one first.`);
+          if (list.length >= MAX_MAP_MARKS) note(`You already have ${MAX_MAP_MARKS} marks. Remove one first (tap it, then Remove).`);
           else {
             const m = { id: Math.random().toString(36).slice(2, 10), x: Math.round(w.x * 10) / 10, z: Math.round(w.z * 10) / 10, name: `Mark ${list.length + 1}`, colour: MARK_COLOURS[list.length % MARK_COLOURS.length] };
             pins.save([...list, m]);
+            if (party?.on) party.share(m);
             picked = m.id;
-            setMarking(false);
-            drawPinEdit(true);
-            drawLists();
+            note(party?.on ? `${m.name}: a pillar of light rises there, for you and your party.` : `${m.name}: a pillar of light rises there.`);
+            drawPinEdit();
           }
-        } else if (picked) { picked = null; drawPinEdit(); }
+        }
       }
     }
     // an admin's Teleport power: a tap anywhere goes there
@@ -918,12 +921,6 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   const centreOn = (x, z, zoom = 12) => { const q = toMap(x, z); view.follow = false; view.cx = q.x; view.cy = q.y; if (view.zoom < zoom) view.zoom = zoom; clampView(); saveView(); };
   let noteText = '';
   const note = (t) => { noteText = t; drawLists(); };
-  function setMarking(on) {
-    marking = on;
-    const b = toolsEl?.querySelector('[data-map-tool="mark"]');
-    if (b) { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '📍 Tap the map…' : '📍 Mark a place'; }
-    cv.classList.toggle('marking', on);
-  }
   function drawPinEdit(focus = false) {
     if (!editEl) return;
     const m = pins.list().find((q) => q.id === picked);
@@ -933,11 +930,14 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       <input type="text" maxlength="${MARK_NAME}" value="${esc(m.name)}" aria-label="Name of this mark" data-pin-name>
       <span class="map-pin-colours" role="radiogroup" aria-label="Colour">${MARK_COLOURS.map((c) => `<button type="button" role="radio" aria-checked="${c === m.colour}" data-pin-colour="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</span>
       ${warp ? '<button type="button" data-pin-act="go" title="Teleport onto this mark">Go there</button>' : ''}
+      ${party?.on ? (party.shared === m.id ? '<small class="map-pin-shared">Your party sees this light</small>' : '<button type="button" data-pin-act="share" title="Light this place for your party (instead of your last one)">Show my party</button>') : ''}
       <button type="button" data-pin-act="remove">Remove</button>
       <button type="button" data-pin-act="done">Done</button>`;
     if (focus) { const i = editEl.querySelector('input'); i.focus(); i.select(); }
   }
   const change = (id, fn) => pins.save(pins.list().map((q) => (q.id === id ? { ...q, ...fn(q) } : q)));
+  // a mark your party sees, removed: its light goes out for them too
+  const unshare = (id) => { if (party?.shared === id) party.clear(); };
   // The uncharted lands you found: name each one and claim it, sell its chart to the Guild, or
   // leave it be and it stays your secret (see data/discovery.mjs)
   const typed = {}; // isle id -> the name being typed
@@ -975,7 +975,9 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         <ul>${marks.map((m, i) => `<li><i class="quest">!</i><button type="button" class="map-link" data-quest-go="${i}">${esc(m.name)}</button></li>`).join('')}</ul></details>` : ''}
       ${pins ? `<details class="map-list" ${list.length ? '' : 'open'}><summary>Your marks (${list.length}/${MAX_MAP_MARKS})</summary>
         ${list.length ? `<ul>${list.map((m) => `<li><i style="background:${m.colour}"></i><button type="button" class="map-link" data-pin-go="${m.id}">${esc(m.name)}</button><button type="button" class="map-x" data-pin-del="${m.id}" aria-label="Remove ${esc(m.name)}">×</button></li>`).join('')}</ul>`
-        : '<p>Press 📍 Mark a place, then tap anywhere on the map. A pillar of light in its colour rises there in the world. Only you can see your marks.</p>'}</details>` : ''}
+        : `<p>Tap anywhere on the map to mark it: a pillar of light in its colour rises there in the world.${party?.on ? ' Your party sees your newest mark too.' : ' In a party, your party sees your newest mark too.'}</p>`}</details>` : ''}
+      ${party?.on && party.lights().length ? `<details class="map-list" open><summary>Your party's lights (${party.lights().length})</summary>
+        <ul>${party.lights().map((m) => `<li><i style="background:${m.colour}"></i><button type="button" class="map-link" data-party-go="${esc(m.id)}">${esc(m.name)}</button></li>`).join('')}</ul></details>` : ''}
       ${pals && mapShowsFriends() ? `<details class="map-list"><summary>Friends on the map (${spots.length})</summary>
         ${spots.length ? `<ul>${spots.map((f) => `<li><i class="pal"></i><button type="button" class="map-link" data-pal-go="${esc(f.name)}">${esc(f.name)}</button><small>${esc(f.where || '')}</small></li>`).join('')}</ul>`
         : '<p>None of your friends are in the game right now, or they keep where they are hidden.</p>'}</details>` : ''}`;
@@ -1005,7 +1007,6 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   }
   toolsEl?.addEventListener('click', (e) => {
     const tool = e.target.closest('[data-map-tool]')?.dataset.mapTool;
-    if (tool === 'mark') { setMarking(!marking); if (marking) { picked = null; drawPinEdit(); } }
     // Home: the map goes to your family's house, and a "Home" mark there leads you to it (a pillar of
     // light, a dot on the compass bar; it clears itself when you get there, like any mark)
     if (tool === 'home') {
@@ -1036,7 +1037,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (c && picked) { change(picked, () => ({ colour: c })); drawPinEdit(); drawLists(); return; }
     const act = e.target.closest('[data-pin-act]')?.dataset.pinAct;
     if (act === 'go' && picked) { const m = pins.list().find((q) => q.id === picked); if (m) warp(m.x, m.z); return; }
-    if (act === 'remove' && picked) { pins.save(pins.list().filter((q) => q.id !== picked)); picked = null; drawPinEdit(); drawLists(); }
+    if (act === 'share' && picked) { const m = pins.list().find((q) => q.id === picked); if (m) { party.share(m); drawPinEdit(); } return; }
+    if (act === 'remove' && picked) { unshare(picked); pins.save(pins.list().filter((q) => q.id !== picked)); picked = null; drawPinEdit(); drawLists(); }
     if (act === 'done') { picked = null; drawPinEdit(); drawLists(); }
   });
   listsEl?.addEventListener('input', (e) => { if (e.target.matches('[data-isle-name]')) typed[e.target.dataset.isleName] = e.target.value; });
@@ -1056,7 +1058,9 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     const go = e.target.closest('[data-pin-go]')?.dataset.pinGo;
     if (go) { const m = pins.list().find((q) => q.id === go); if (m) { centreOn(m.x, m.z); picked = m.id; drawPinEdit(); } return; }
     const del = e.target.closest('[data-pin-del]')?.dataset.pinDel;
-    if (del) { pins.save(pins.list().filter((q) => q.id !== del)); if (picked === del) { picked = null; drawPinEdit(); } drawLists(); return; }
+    if (del) { unshare(del); pins.save(pins.list().filter((q) => q.id !== del)); if (picked === del) { picked = null; drawPinEdit(); } drawLists(); return; }
+    const pg = e.target.closest('[data-party-go]')?.dataset.partyGo;
+    if (pg) { const m = party?.lights().find((q) => q.id === pg); if (m) centreOn(m.x, m.z); return; }
     const qi = e.target.closest('[data-quest-go]')?.dataset.questGo;
     if (qi != null) { const m = marks[qi]; if (m) centreOn(m.x, m.z); return; }
     const pal = e.target.closest('[data-pal-go]')?.dataset.palGo;
@@ -1180,7 +1184,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
       const fam = familyHomeSpot(); // (your family's house: on the rim when it is far, pointing the way home)
       if (fam) { const [x, y, edge] = rim(fam.x, fam.z); familyMark(ctx, x, y, edge ? 6 : 7); }
-      for (const m of extra.pins?.() || []) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
+      for (const m of [...(extra.pins?.() || []), ...(extra.party?.() || [])]) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }
       for (const m of extra.quests?.() || []) { const [x, y, edge] = rim(m.x, m.z); questMark(ctx, x, y, edge ? '' : m.name, edge ? 0.7 : 0.8, t); } // (a far one on the rim, pointing the way)
       for (const g of extra.rifts?.() || []) { const [x, y, edge] = rim(g.x, g.z); riftMark(ctx, x, y, g, edge ? 0.6 : 0.8); } // (every open Gate: a far one sits on the rim, pointing the way)
       for (const g of extra.marching?.() || []) { const [x, y, edge] = rim(g.at.x, g.at.z); marchMark(ctx, x, y, g, edge ? 0.6 : 0.8); }

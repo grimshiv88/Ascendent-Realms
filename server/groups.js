@@ -40,7 +40,7 @@ async function list(me) {
   const name = (await account(me))?.username;
   return { ...(await view(s, me)), territory: await territory(me), isles: await isles(name) };
 }
-// body: { action: 'invite'|'respond'|'leave'|'remove'|'lead'|'disband'|'found', kind, name, id, accept }
+// body: { action: 'invite'|'respond'|'leave'|'ping'|'remove'|'lead'|'disband'|'found', kind, name, id, accept, x, z, clear }
 async function act(me, body = {}) {
   const s = await load();
   const name = (await account(me))?.username;
@@ -60,6 +60,7 @@ async function act(me, body = {}) {
       r = G.invite(s, name, kind, t?.username || null, Date.now(), t ? await isMonster(t.id) : null); break; }
     case 'respond': r = G.respond(s, name, body.id, body.accept === true); break;
     case 'leave': r = G.leave(s, name, kind); break;
+    case 'ping': r = G.ping(s, name, body.clear ? null : { x: body.x, z: body.z, name: body.name }); break; // (a party light: see data/groups.mjs)
     case 'remove': case 'lead': case 'disband': r = G.manage(s, name, kind, body.action, body.name); break;
     case 'nation': r = G.foundNation(s, name, body.name, await territory(me), await isles(name)); break;
     case 'rename-nation': {

@@ -286,11 +286,13 @@ function startGame(character) {
   // always, and, like your marks, a pillar of light and a dot on the compass bar. Checked once a
   // second; the lists only change when the places do (a quest taken, reached or done).
   let questDots = NO_MARKS, questKey = '';
-  const markLights = () => (settings.marks === 'map' ? NO_MARKS : [...marksAbroad(), ...questDots]);
+  // the places your party lit on their maps (data/groups.mjs ping): a pillar of light in each one's colour
+  let partyDots = NO_MARKS, partyKey = '';
+  const markLights = () => (settings.marks === 'map' ? NO_MARKS : [...marksAbroad(), ...questDots, ...partyDots]);
   let compassFrom = null, compassList = [];
   const compassMarks = () => { // (your marks, your quests' places, and Home unless a mark already stands on it; worked out only when they change)
     const list = marksAbroad();
-    if (list !== compassFrom) { compassFrom = list; compassList = [...list, ...questDots, ...(homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [homeDot] : [])]; }
+    if (list !== compassFrom) { compassFrom = list; compassList = [...list, ...questDots, ...partyDots, ...(homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [homeDot] : [])]; }
     return compassList;
   };
   const refreshQuestDots = () => {
@@ -336,6 +338,14 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    // your party's lights: a place you tap on the map lights up for them too (data/groups.mjs ping)
+    party: {
+      get on() { return !!ui.groups?.party; },
+      lights: () => partyDots,
+      shared: null, // (the id of your mark the party sees)
+      share(m) { this.shared = m.id; api.groupsAct({ action: 'ping', kind: 'party', x: m.x, z: m.z, name: m.name }).then(takeGroups).catch((err) => showArea(err.message)); },
+      clear() { this.shared = null; api.groupsAct({ action: 'ping', kind: 'party', clear: true }).then(takeGroups).catch(() => {}); },
+    },
     rifts: () => world?.openRifts?.() || [], // (the Gates open now: data/rifts.mjs)
     marching: () => world?.marchingRifts?.() || [], // (dungeon breaks on the march to their towns)
     // what your map shows (data/discovery.mjs); an admin with See hidden places on sees it all
@@ -565,6 +575,16 @@ function startGame(character) {
   let seenInvites = null;
   function takeGroups(v) {
     ui.groups = v;
+    // the others' party lights (yours is one of your own marks already)
+    const me = myAccount?.username || '';
+    const lights = (v.party?.lights || []).filter((q) => q.by.toLowerCase() !== me.toLowerCase());
+    const key = lights.map((q) => `${q.by}|${q.x}|${q.z}|${q.name}|${q.colour}`).join(',');
+    if (key !== partyKey) {
+      partyKey = key;
+      partyDots = lights.map((q) => ({ id: `party${q.by.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 11)}`, x: q.x, z: q.z, name: `${q.by}: ${q.name}`, colour: q.colour, party: q.by }));
+      compassFrom = null;
+      world?.setMarkBeams?.(markLights());
+    }
     world?.setParty(v.party?.members.map((m) => m.name) || []); // (the others in your party glow for you)
     world?.setRiftGuild(v.guild?.id); // (a Gate your guild bought lets you in)
     const ids = new Set(v.invites.map((i) => i.id));
@@ -2989,7 +3009,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, quests: () => questDots, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, party: () => (settings.marks === 'map' ? NO_MARKS : partyDots), quests: () => questDots, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // your coordinates and the way you face, under the minimap (Settings → Coordinates)
   coordsHud?.stop();
   // (made here if the page has none, so an older index.html can't stop the game from starting)

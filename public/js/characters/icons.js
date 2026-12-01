@@ -24,7 +24,11 @@ function setup() {
   renderer.toneMappingExposure = 1.15;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
+  lightStudio(renderer, scene);
+}
 
+// The lights the item pictures are taken in (also the Codex's turning models, site/js/viewer.js)
+export function lightStudio(renderer, scene) {
   // A studio for reflections: a dark room with a few bright panels, so metal shows highlights
   const studio = new THREE.Scene();
   studio.background = new THREE.Color('#36404e');
@@ -43,6 +47,8 @@ function setup() {
   panel('#e8eef8', 1.6, new THREE.Vector3(0.5, 1.5, 6), 10, 6);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(studio, 0.02).texture;
+  pmrem.dispose();
+  studio.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
 
   scene.add(new THREE.HemisphereLight('#dbe8ff', '#1a1410', 0.8));
   const key = new THREE.DirectionalLight('#ffffff', 2.2);

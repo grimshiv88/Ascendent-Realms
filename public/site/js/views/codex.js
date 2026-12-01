@@ -3,7 +3,7 @@ import { h, fill, number } from '../dom.js';
 import { address, replaceAddress } from '../app.js';
 import { CATEGORIES, ENTRIES, entry, itemEntry } from '../codex.js';
 import { search, SORTS } from '../search.js';
-import { ITEMS } from '../../../js/data/items.mjs';
+import { ITEMS, EFFECTS, weaponProfile } from '../../../js/data/items.mjs';
 import { moneyWords } from '../../../js/data/money.mjs';
 
 const PAGE = 60; // results shown at first, and added by "Show more"
@@ -14,6 +14,36 @@ const row = (e, back) => h('li', null, h('a.result', { href: address('codex', [e
   h('span.result-icon', { 'aria-hidden': 'true' }, e.icon),
   h('span.result-main', null, h('span.result-name', null, e.name), h('span.result-kind', null, e.kind, rankChip(e.rank))),
   h('span.result-text', null, e.text)));
+
+// ---------- the item itself, turning, and how it handles ----------
+// (the turning model and three.js load only when an item's page opens: see ../viewer.js)
+const meter = (label, value, max, text) => h('div.stat', null,
+  h('span.stat-name', null, label),
+  h('span.stat-bar', { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': max, 'aria-valuenow': value, 'aria-label': label }, h('span.stat-fill', { style: { '--v': `${Math.max(0, Math.min(1, value / max)) * 100}%` } })),
+  h('span.stat-value', null, text));
+function handling(it) {
+  const p = weaponProfile(it);
+  if (!p) return null;
+  const effect = p.effect && EFFECTS[p.effect.id];
+  return h('section.handling', null, h('h2', null, 'How it handles'),
+    meter('Attack power', p.power, 170, number(p.power)),
+    meter('Sharpness', p.sharpness, 100, p.sharpness ? `${p.sharpness} / 100` : p.edge),
+    meter('Speed', p.perSecond || 0, 3.2, p.perSecond ? `${p.perSecond} ${p.range ? 'shots' : 'swings'} a second` : '—'),
+    p.range ? meter('Range', p.range, 60, `${p.range} m`) : meter('Reach', p.reach, 3, `${p.reach} m${p.hits > 1 ? `, up to ${p.hits} foes a swing` : ''}`),
+    meter('Weight', p.weight, 3, `${p.weight} kg`),
+    meter('Chopping', p.chop, 4, `${p.chop}× on trees`),
+    h('dl.facts', null, h('dt', null, 'Edge'), h('dd', null, p.edge), h('dt', null, 'Balance'), h('dd', null, p.balance),
+      effect ? [h('dt', null, 'On a hit'), h('dd', null, `${Math.round(p.effect.chance * 100)}% chance: ${effect.name}`)] : null));
+}
+function showcase(id, it) {
+  const spot = h('div.viewer-spot', { 'aria-busy': 'true' }, h('span.viewer-wait', { 'aria-hidden': 'true' }, it.icon || ''));
+  import('../viewer.js').then(({ itemViewer }) => {
+    const v = itemViewer(id, it.name);
+    if (v) fill(spot, v); else spot.classList.add('viewer-none');
+    spot.removeAttribute('aria-busy');
+  }).catch(() => { spot.classList.add('viewer-none'); spot.removeAttribute('aria-busy'); });
+  return h('div.showcase', null, spot, handling(it));
+}
 
 // ---------- one entry ----------
 // one ingredient: a link to its own page where the Codex has one
@@ -38,6 +68,7 @@ function entryPage(e, query) {
       h('span.entry-icon', { 'aria-hidden': 'true' }, e.icon),
       h('div', null, h('h1', null, e.name), h('p.entry-kind', null, [cat.one, e.kind].filter((x, i, a) => a.indexOf(x) === i).join(', '), rankChip(e.rank)))),
     h('p.entry-text', null, e.text),
+    ['weapons', 'armour', 'items'].includes(e.cat) && ITEMS[e.id] ? showcase(e.id, ITEMS[e.id]) : null,
     e.more && h('p.entry-more', null, e.more),
     making(e),
     e.facts.length ? h('dl.facts', null, e.facts.map(([k, v]) => [h('dt', null, k), h('dd', null, String(v))])) : null,

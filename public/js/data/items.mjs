@@ -439,6 +439,33 @@ export function weaponReach(it) {
   if (r.range) r.range = BOW_RANGE[it?.base || it?.id] || r.range;
   return r;
 }
+// A weapon's handling, as the Codex shows it beside the turning model. Every number comes from what
+// the game itself uses for the weapon: its power, swing time (speed), reach and sweep (weaponReach),
+// chopping (chop), rank and its edge. Sharpness is the edge's keenness on a 0-100 scale: none for a
+// blunt weapon, more for a finer rank, and a dagger's thin edge adds its real +30% (see REACH.sharp).
+// Weight is worked out from its kind and how long its swing takes (a heavier one swings slower), and
+// balance from where its weight sits (a blade near the hand, an axe or mace in its head).
+const EDGED = new Set(['sword', 'dagger', 'axe', 'spear']);
+const KIND_KG = { dagger: 0.45, sword: 1.3, axe: 1.6, spear: 2.2, staff: 1.8, mace: 2.4, club: 2.2, bow: 1.1 };
+const KIND_SWING = { dagger: 0.34, sword: 0.46, axe: 0.7, spear: 0.62, staff: 0.58, mace: 0.78, club: 0.68, bow: 0.85 };
+const BALANCE = { dagger: 'Light in the hand', sword: 'Balanced near the guard', axe: 'Weight in the head', spear: 'Balanced along the shaft', staff: 'Even along its length', mace: 'Weight in the head', club: 'Weight toward the end', bow: 'Steady in the grip' };
+export function weaponProfile(it, plus = 0) {
+  if (it?.kind !== 'weapon') return null;
+  const r = weaponReach(it), type = it.type;
+  const sharp = EDGED.has(type) ? Math.min(100, Math.round((35 + (it.rank || 0) * 5 + Math.min(plus, 10) * 1.5) * (r.sharp || 1))) : 0;
+  const kg = Math.round(KIND_KG[type] * Math.pow((it.speed || KIND_SWING[type]) / KIND_SWING[type], 1.4) * (1 + (LONGER[it.base || it.id] || 0) * 0.5) * 10) / 10;
+  return {
+    power: it.power || 0,
+    swing: it.speed || null,                                   // seconds a swing (or a shot) takes
+    perSecond: it.speed ? Math.round((1 / it.speed) * 10) / 10 : null,
+    reach: Math.round(r.reach * 10) / 10, range: r.range || null, hits: r.hits,
+    sharpness: sharp, edge: type === 'bow' ? 'Arrows' : EDGED.has(type) ? (type === 'axe' ? 'Cutting edge' : type === 'spear' ? 'Point' : 'Edge') : 'Blunt (it crushes)',
+    chop: it.chop || 0,
+    weight: kg,
+    balance: BALANCE[type] || 'Even',
+    effect: it.effect ? { id: it.effect.id, chance: it.effect.chance } : null,
+  };
+}
 export function reachText(it) {
   const r = weaponReach(it);
   if (r.range) return `Shoots arrows up to ${r.range} m · uses 1 Arrow a shot`;
