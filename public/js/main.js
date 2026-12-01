@@ -1283,7 +1283,7 @@ function startGame(character) {
     } catch { /* offline: the wait is kept here until the next save */ }
     const waits = until > realmNow();
     const note = (out.renewed ? `The Beacon renews you at the age of ${RENEW_AGE}. ` : '')
-      + (waits ? `<b class="death-lives">You must rest ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Hall of Rest before you play again.</b>`
+      + (waits ? `<b class="death-lives">You must wait ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Repair Bay before you play again.</b>`
         : deathWaitOff(character) || out.waitMs ? 'The death wait is switched off. <b>You rise at once.</b>'
         : character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`);
     character.downUntil = until || null;
@@ -2554,7 +2554,7 @@ function startGame(character) {
           ui.castleFloor = null;
           castleMini().show(true);
         }
-        else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
+        else if (data.kind === 'rest') showArea('Repair Bay: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter ({key:use_talk}), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);
