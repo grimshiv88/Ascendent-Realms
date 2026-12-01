@@ -22,19 +22,23 @@ function key(k, frames) {
   }
   return frames[frames.length - 1][1];
 }
+// Not every body has every joint: a four-legged or serpent monster form has legs with no knee
+// and may have no arms, so a joint that isn't there is simply left out (a missing one used to
+// throw, which stopped the game's whole loop: the game froze as the skill was used).
+const turn = (j, axis, v) => { if (j) j.rotation[axis] = v; };
 function arm(a, sx, sz, ex) {
   if (!a) return;
-  a.shoulder.rotation.x = sx;
-  a.shoulder.rotation.z = a.side * sz;
-  a.elbow.rotation.x = ex;
+  turn(a.shoulder, 'x', sx);
+  if (a.shoulder) a.shoulder.rotation.z = a.side * sz;
+  turn(a.elbow, 'x', ex);
 }
 // bend both knees by angle `a` and lower the body so the feet stay on the ground
 function crouch(r, a, only = null) {
   if (!r.legs) return;
   for (const [i, l] of r.legs.entries()) {
     if (only !== null && i !== only) continue;
-    l.hip.rotation.x = -a;
-    l.knee.rotation.x = 2 * a;
+    turn(l.hip, 'x', -a);
+    turn(l.knee, 'x', 2 * a);
   }
   if (only === null) r.root.position.y = r.baseY - r.bodyH * 0.47 * (1 - Math.cos(a));
 }
@@ -51,8 +55,8 @@ export const MOVES = {
     const sq = key(k, [[0, 0], [0.4, 0.12], [0.52, 0.45], [0.72, 0.4], [1, 0]]);
     crouch(r, sq);
     if (leg) {
-      leg.hip.rotation.x = L(L(-sq, -1.55, lift), -sq * 0.6, down) * (1 - back) + -sq * back;
-      leg.knee.rotation.x = L(L(2 * sq, 1.8, lift), sq * 1.2, down) * (1 - back) + 2 * sq * back;
+      turn(leg.hip, 'x', L(L(-sq, -1.55, lift), -sq * 0.6, down) * (1 - back) + -sq * back);
+      turn(leg.knee, 'x', L(L(2 * sq, 1.8, lift), sq * 1.2, down) * (1 - back) + 2 * sq * back);
     }
     lean(r, key(k, [[0, 0], [0.4, -0.18], [0.52, 0.4], [0.72, 0.35], [1, 0]]));
   } },
@@ -89,7 +93,7 @@ export const MOVES = {
     arm(A, key(k, [[0, -0.35], [0.35, -2.8], [0.5, -0.4], [0.75, -0.4], [1, -0.35]]), 0.1, key(k, [[0, -0.85], [0.35, -0.4], [0.5, -0.2], [1, -0.85]]));
     arm(B, -0.4 * Math.sin(k * Math.PI), 0.3, -1 * Math.sin(k * Math.PI));
     const st = key(k, [[0, 0], [0.35, 0.1], [0.5, 1], [0.75, 1], [1, 0]]);
-    if (r.legs?.[1]) { r.legs[1].hip.rotation.x = -0.6 * st; r.legs[1].knee.rotation.x = 0.4 * st; }
+    if (r.legs?.[1]) { turn(r.legs[1].hip, 'x', -0.6 * st); turn(r.legs[1].knee, 'x', 0.4 * st); }
     lean(r, key(k, [[0, 0], [0.35, -0.2], [0.5, 0.35], [0.75, 0.3], [1, 0]]));
     lunge(r, 0.12 * st);
   } },
@@ -115,7 +119,7 @@ export const MOVES = {
     arm(B, key(k, [[0, 0], [0.3, -1.3], [0.5, -1.6], [0.75, -1.5], [1, 0]]), -0.2, key(k, [[0, 0], [0.3, -1.5], [0.5, -0.3], [1, 0]]));
     arm(A, -0.3, 0.2, -1.2 * Math.sin(k * Math.PI));
     const st = key(k, [[0, 0], [0.3, 0], [0.5, 1], [0.75, 1], [1, 0]]);
-    if (r.legs?.[1]) { r.legs[1].hip.rotation.x = -0.7 * st; r.legs[1].knee.rotation.x = 0.5 * st; }
+    if (r.legs?.[1]) { turn(r.legs[1].hip, 'x', -0.7 * st); turn(r.legs[1].knee, 'x', 0.5 * st); }
     lean(r, 0.3 * st, -0.3 * st);
     lunge(r, 0.25 * st);
   } },
@@ -133,7 +137,7 @@ export const MOVES = {
     arm(A, key(k, [[0, 0], [0.35, 1.1], [0.5, -1.7], [0.7, -1.5], [1, 0]]), 0.25, key(k, [[0, 0], [0.35, -1.5], [0.5, 0], [1, 0]]));
     arm(B, key(k, [[0, 0], [0.35, -1.2], [0.5, 0.4], [1, 0]]), 0.2, -0.4);
     const st = key(k, [[0, 0], [0.35, 0], [0.5, 1], [0.75, 1], [1, 0]]);
-    if (r.legs?.[1]) { r.legs[1].hip.rotation.x = -0.55 * st; r.legs[1].knee.rotation.x = 0.35 * st; }
+    if (r.legs?.[1]) { turn(r.legs[1].hip, 'x', -0.55 * st); turn(r.legs[1].knee, 'x', 0.35 * st); }
     lean(r, key(k, [[0, 0], [0.35, -0.2], [0.5, 0.3], [1, 0]]), key(k, [[0, 0], [0.35, 0.6], [0.5, -0.3], [1, 0]]));
   } },
   // both hands drawn back to one side, charging, then thrust forward together
@@ -156,7 +160,7 @@ export const MOVES = {
     const up = Math.sin(k * Math.PI);
     const [A, B] = r.arms || [];
     arm(A, 0.6 * up, 0.25 * up, -1.2 * up); arm(B, -0.7 * up, -0.2 * up, -1.5 * up);
-    if (r.legs) r.legs.forEach((l, i) => { const s = Math.sin(k * Math.PI * 4 + i * Math.PI); l.hip.rotation.x = -0.6 * s * up; l.knee.rotation.x = 0.8 * Math.max(0, -s) * up; });
+    if (r.legs) r.legs.forEach((l, i) => { const s = Math.sin(k * Math.PI * 4 + i * Math.PI); turn(l.hip, 'x', -0.6 * s * up); turn(l.knee, 'x', 0.8 * Math.max(0, -s) * up); });
     lean(r, 0.55 * up, -0.25 * up);
   } },
   // a low, bent-over sprint with both arms swept back
@@ -180,7 +184,7 @@ export const MOVES = {
     const a = go * (1 - back);
     for (const x of r.arms || []) arm(x, -0.55 * a, (0.45 + pulse) * a, (-2 - pulse) * a);
     crouch(r, 0.35 * a);
-    if (r.legs) for (const l of r.legs) l.hip.rotation.z = l.side * 0.25 * a;
+    if (r.legs) for (const l of r.legs) turn(l.hip, 'z', l.side * 0.25 * a);
     lean(r, 0.12 * a);
   } },
   // crouch with the hands low, then rise and push both palms up and forward, raising the wall

@@ -3,9 +3,23 @@
 // Every effect is a few glowing shapes that grow, spin and fade, then are thrown away.
 import * as THREE from 'three';
 
-const glow = (color, opacity = 0.8) => new THREE.MeshBasicMaterial({
-  color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-});
+// The glowing materials are lent out and given back, never thrown away. three.js throws a shader
+// away together with the last material that uses it, so when every effect made new materials and
+// disposed of them, each skill (yours or another player's) rebuilt its shaders the moment it was
+// used: the whole game stood still for a moment. Now the shaders are built once, while the world
+// loads (the hidden keepers below), and stay.
+const spare = { glow: [], wind: [], line: [] };
+const newGlow = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+function glow(color, opacity = 0.8) {
+  const m = spare.glow.pop() || newGlow();
+  m.userData.fx = 'glow'; m.color.set(color); m.opacity = opacity;
+  return m;
+}
+function giveBack(m) {
+  const kind = m.userData.fx;
+  if (kind) spare[kind].push(m);
+  else m.dispose();
+}
 
 export function createSkillFx(scene) {
   const live = []; // { obj, t, life, step(k, dt), done? }
@@ -38,6 +52,26 @@ export function createSkillFx(scene) {
     t.repeat.set(3, 1);
     return t;
   })();
+
+  // the whirlwind's walls: a glow with its own copy of the stripes (each wall scrolls its own)
+  function windGlow(color, opacity) {
+    let m = spare.wind.pop();
+    if (!m) { m = newGlow(); m.map = windTex.clone(); m.map.needsUpdate = true; m.userData.fx = 'wind'; }
+    m.color.set(color); m.opacity = opacity; m.map.offset.x = 0;
+    return m;
+  }
+  function lineGlow(color) {
+    const m = spare.line.pop() || new THREE.LineBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending });
+    m.userData.fx = 'line'; m.color.set(color); m.opacity = 1;
+    return m;
+  }
+  // one hidden piece of each kind, never removed: the world's loading builds their shaders
+  // (world.js settle compiles hidden things too), and while they live those shaders are kept
+  const keepers = new THREE.Group();
+  keepers.visible = false;
+  keepers.add(new THREE.Mesh(geo.spark, newGlow()), new THREE.Mesh(geo.spark, windGlow('#ffffff', 0)),
+    new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), lineGlow('#ffffff')));
+  scene.add(keepers);
 
   function add(obj, life, step) {
     scene.add(obj);
@@ -112,8 +146,7 @@ export function createSkillFx(scene) {
     const g = new THREE.Group();
     const walls = [];
     for (const [r, hgt, op] of [[1, 1, 0.55], [0.75, 1.15, 0.4]]) {
-      const mat = glow(color, op);
-      mat.map = windTex.clone(); mat.map.needsUpdate = true;
+      const mat = windGlow(color, op);
       const w = new THREE.Mesh(geo.funnel, mat);
       w.scale.set(radius * r, h * 1.4 * hgt, radius * r);
       w.position.y = h * 0.7 * hgt;
@@ -294,7 +327,7 @@ export function createSkillFx(scene) {
         if (i > 0 && i < 10) q.add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6));
         pts.push(q);
       }
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: L.core, transparent: true, blending: THREE.AdditiveBlending }));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineGlow(L.core));
       line.userData.disposeGeo = true;
       add(line, 0.25, (k) => { line.material.opacity = (1 - k) * (Math.random() > 0.3 ? 1 : 0.3); });
       flash(to, L.hit, 0.9);
@@ -367,13 +400,17 @@ export function createSkillFx(scene) {
       const k = Math.min(1, e.t / e.life);
       e.step(k, dt);
       if (k >= 1) {
-        scene.remove(e.obj);
-        e.obj.traverse((m) => { if (m.material) { m.material.map?.dispose?.(); m.material.dispose(); } if (m.userData.disposeGeo) m.geometry.dispose(); });
         live.splice(i, 1);
+        drop(e.obj);
       }
     }
   }
-  function clear() { for (const e of live) scene.remove(e.obj); live.length = 0; }
+  // an effect is over: off the scene, its materials back to the spares (its own geometry thrown away)
+  function drop(obj) {
+    scene.remove(obj);
+    obj.traverse((m) => { if (m.material) giveBack(m.material); if (m.userData.disposeGeo) m.geometry.dispose(); });
+  }
+  function clear() { for (const e of live) drop(e.obj); live.length = 0; }
 
   return { play, spell, blessing, update, clear };
 }
