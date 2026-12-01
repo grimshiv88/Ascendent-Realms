@@ -10,6 +10,7 @@ const { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } = require('../publ
 const { checkText } = require('../public/js/data/social.mjs');
 const { TERMS_VERSION } = require('../public/js/data/terms.mjs');
 const servers = require('./servers');
+const { whoOf } = require('../public/js/data/servers.mjs');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -74,8 +75,15 @@ async function publicAccount(row) {
     termsVersion: Number(row.terms_version) || 0,
     needsTerms: (Number(row.terms_version) || 0) < TERMS_VERSION,
     tutorialDone: !!row.tutorial_done,
-    // the official server this account plays on (it can't change)
-    server: await servers.find(row.server_code || await servers.mine()).then((s) => (s ? { code: s.code, name: s.name, continent: s.continent, region: s.region } : null)),
+    // the official server this account plays on (it can't change), and who it is for
+    server: await servers.find(row.server_code || await servers.mine()).then((s) => (s ? { code: s.code, name: s.name, continent: s.continent, region: s.region, who: whoOf(s) } : null)),
+    // men and women play on separate servers: an account from before this gives its gender once; one
+    // on a server not for its gender waits to be moved (see server/genders.js)
+    gender: row.gender || null,
+    needsGender: !row.gender,
+    wrongServer: !!row.gender && !(await servers.fits(row)),
+    // a message shown once when the player next comes in (the warning after being moved)
+    notice: row.notice || null,
     keys: readKeys(row.keybinds),
     mail: mail.ready(),
     // admin access: the powers in the game this account has (fly, can't die, ...), and whether it can open the Admin Board
@@ -120,7 +128,7 @@ async function useCode(row, code, check = null) {
 const ticketRow = (ticket, kind) => db.get('SELECT * FROM auth_codes WHERE ticket = ? AND kind = ?', String(ticket || ''), kind);
 
 // ---------- sign up and sign in ----------
-async function signUp({ email, password, username, country, birthdate, terms, server, continent }) {
+async function signUp({ email, password, username, country, birthdate, terms, server, continent, gender }) {
   email = String(email || '').trim();
   username = String(username || '').trim();
   password = String(password || '');
@@ -141,14 +149,15 @@ async function signUp({ email, password, username, country, birthdate, terms, se
     return { error: 'That username is taken. Please choose another.' };
   }
   // the server they chose (its code, or any): the account is made on it and stays on it
-  const chosen = await servers.choose(server, continent);
+  // (men and women play on separate servers: the gender picks which, and stays with the email)
+  const chosen = await servers.choose(server, continent, gender);
   if (chosen.error) return chosen;
-  const place = await servers.take(email);
+  const place = await servers.take(email, { gender, username });
   if (place.error) return place;
 
   let row;
   try {
-    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at, server_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now(), chosen.server.code));
+    ({ rows: [row] } = await db.run('INSERT INTO accounts (email, username, password_hash, country, birthdate, terms_version, terms_at, server_code, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', email, username, hashPassword(password), cleanCountry(country), born.date, TERMS_VERSION, Date.now(), chosen.server.code, gender));
   } catch (e) {
     await servers.release(email);
     // someone else took the name in the same moment
@@ -279,7 +288,7 @@ async function setEmail(row, { email, password }) {
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?) AND id != ?', email, row.id)) return { error: 'Another account already uses this email.' };
   const old = row.email, wasReal = hasEmail(old) && row.email_verified;
   // the new email takes this account's place on the server (refused if it already plays on another)
-  const place = await servers.take(email);
+  const place = await servers.take(email, { gender: row.gender, username: row.username, was: hasEmail(old) ? old : null });
   if (place.error) return { error: place.error };
   let acc;
   try {
@@ -317,7 +326,12 @@ async function acceptTerms(row, { version }) {
 function mayNotPlay(row) {
   if (ageRules(row.birthdate).tooYoung) return { error: TOO_YOUNG, tooYoung: true };
   if ((Number(row.terms_version) || 0) < TERMS_VERSION) return { error: 'Please read and accept the Terms and the Privacy Policy first.', needsTerms: true };
+  if (!row.gender) return { error: 'Please choose Male or Female first.', needsGender: true };
   return null;
+}
+// An account on a server that isn't for its gender can't play here (it waits to be moved)
+async function wrongServer(row) {
+  return (await servers.fits(row)) ? null : { error: 'This server is not for your account. Please sign in again to be moved to the right one.', wrongServer: true };
 }
 
 // the tutorial for new players was finished or skipped (it is shown once per account)
@@ -416,7 +430,7 @@ async function twofaOff(row, { password }) {
 }
 
 module.exports = {
-  shownEmail, hasEmail, mustVerify, banned, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
+  shownEmail, hasEmail, mustVerify, banned, publicAccount, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
   makeCode, useCode, ticketRow, hideEmail,
-  sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff,
+  sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, wrongServer, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff,
 };

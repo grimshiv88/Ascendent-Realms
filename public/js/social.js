@@ -5,6 +5,7 @@ import * as api from './api.js';
 import { cleanText, MAX_MESSAGE } from './data/social.mjs';
 import { RACES, CLASSES } from './data/game-data.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
+import { GENDER_REASON } from './data/servers.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const POLL_MS = 3000;
@@ -196,6 +197,8 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
 
   // ---------- finding players and friends ----------
   const relText = { friend: '✓ Friends', sent: 'Request sent', received: 'Accept request', none: 'Add friend', self: 'You' };
+  // a player of another server: shown with a small tag (no trading, no Status; adding and chat only)
+  const farTag = (p) => (p.far ? ' <small class="so-far">other server</small>' : '');
   function relButton(name, rel) {
     if (rel === 'self') return '';
     if (rel === 'friend') return `<button type="button" data-chat="${esc(name)}">Chat</button>`;
@@ -229,7 +232,7 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
         const r = await api.playerSearch(q);
         if (search.value.trim() !== q) return;
         openDrop('search', r.players.length
-          ? `<ul class="so-list">${r.players.map((p) => `<li><button type="button" class="so-name" data-player="${esc(p.name)}">${p.online ? '<i class="on"></i>' : '<i></i>'}${esc(p.name)}</button>${relButton(p.name, p.relation)}</li>`).join('')}</ul>`
+          ? `<ul class="so-list">${r.players.map((p) => `<li><button type="button" class="so-name" data-player="${esc(p.name)}">${p.online ? '<i class="on"></i>' : '<i></i>'}${esc(p.name)}${farTag(p)}</button>${p.far ? '' : relButton(p.name, p.relation)}</li>`).join('')}</ul>`
           : `<p class="so-empty">No player called “${esc(q)}…”</p>`);
       } catch (err) { openDrop('search', `<p class="so-empty">${esc(err.message)}</p>`); }
     }, 250);
@@ -240,7 +243,7 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
   });
 
   function drawFriends() {
-    const row = (p, extra) => `<li><button type="button" class="so-name" data-player="${esc(p.name)}">${p.online ? '<i class="on"></i>' : '<i></i>'}${esc(p.name)}</button>${extra}</li>`;
+    const row = (p, extra) => `<li><button type="button" class="so-name" data-player="${esc(p.name)}">${p.online ? '<i class="on"></i>' : '<i></i>'}${esc(p.name)}${farTag(p)}</button>${extra}</li>`;
     openDrop('friends', `
       ${lists.received.length ? `<h4>Friend requests</h4><ul class="so-list">${lists.received.map((p) => row(p, `<button type="button" data-accept="${esc(p.name)}">Accept</button><button type="button" class="ghost" data-decline="${esc(p.name)}">No</button>`)).join('')}</ul>` : ''}
       <h4>Friends (${lists.friends.length})</h4>
@@ -269,7 +272,8 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
     banner.hidden = false;
   }
 
-  const REPORT_REASONS = ['Bad words', 'Bullying', 'Cheating', 'Scamming', 'Bad name', 'Other'];
+  // (pretending to be the other gender: an admin reviews it before anything happens, see server/genders.js)
+  const REPORT_REASONS = ['Bad words', 'Bullying', 'Cheating', 'Scamming', 'Bad name', GENDER_REASON, 'Other'];
   function showReport(name) {
     openDrop('profile', `
       <form class="so-profile so-report">
@@ -292,6 +296,16 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
   async function showProfile(name) {
     try {
       const { player: p } = await api.playerProfile(name);
+      // on another server: only that, and adding and chat (when the same gender may reach them)
+      if (p.far) {
+        openDrop('profile', `
+          <div class="so-profile">
+            <h4><i></i>${esc(p.name)}</h4>
+            <p class="so-empty">Not on this server. Trading and their Status are only for players on your own server.</p>
+            ${p.canAdd || p.relation !== 'none' ? `<div class="so-actions">${relButton(p.name, p.relation)}${p.relation === 'friend' ? `<button type="button" class="ghost" data-unfriend="${esc(p.name)}">Remove friend</button>` : ''}</div>` : '<p class="so-empty">You can\'t add this player.</p>'}
+          </div>`);
+        return;
+      }
       const s = p.status;
       const why = p.privacy === 'private' ? 'keeps their Status private' : 'only shows their Status to friends';
       openDrop('profile', `

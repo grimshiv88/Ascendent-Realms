@@ -1,5 +1,6 @@
 // The game's official servers (see public/js/data/servers.mjs): the list players choose from when
-// they sign up, and the rule that an account stays on the server it joined.
+// they sign up, the rule that an account stays on the server it joined, the gender kept with each
+// email (men and women play on separate servers), and every username on every server.
 //
 // Each server is its own copy of the game with its own database (its own world). ONE of them keeps
 // the list and the record of which email plays where: the main server. The others point at it:
@@ -22,9 +23,9 @@ const rightSecret = (given) => {
   const a = Buffer.from(given), b = Buffer.from(SECRET);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
-async function ask(base, path, body) {
+async function ask(base, path, body, ms = ASK_MS) {
   const res = await fetch(base + path, {
-    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(ASK_MS),
+    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(ms),
     headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify({ ...body, secret: SECRET }),
   });
   return res.json();
@@ -67,6 +68,13 @@ async function mine() {
     await db.run(`INSERT INTO server_claims (email_hash, code, at)
       SELECT encode(sha256(convert_to(lower(btrim(email)), 'UTF8')), 'hex'), ?, ? FROM accounts
       WHERE server_code IS NULL AND email NOT LIKE '%@no-email.local' ON CONFLICT (email_hash) DO NOTHING`, code, Date.now());
+    // and their usernames and genders join the list of every player on every server
+    await db.run(`INSERT INTO player_names (name_lower, username, email_hash, code)
+      SELECT lower(username), username, encode(sha256(convert_to(lower(btrim(email)), 'UTF8')), 'hex'), ? FROM accounts
+      WHERE email NOT LIKE '%@no-email.local' ON CONFLICT (name_lower) DO NOTHING`, code);
+    await db.run(`INSERT INTO email_genders (email_hash, gender, at)
+      SELECT encode(sha256(convert_to(lower(btrim(email)), 'UTF8')), 'hex'), gender, ? FROM accounts
+      WHERE gender IS NOT NULL AND email NOT LIKE '%@no-email.local' ON CONFLICT (email_hash) DO NOTHING`, Date.now());
   }
   await db.run('UPDATE accounts SET server_code = ? WHERE server_code IS NULL', code);
   return (myCode = code);
@@ -108,63 +116,163 @@ async function list() {
   listing ||= build().then((l) => { listMemo = l; listAt = Date.now(); return l; }).finally(() => { listing = null; });
   return listing;
 }
-const forGame = async () => ({ servers: await list(), mine: await mine() });
+// The list players get: private Realms are left out (they are joined only by their code), unless the
+// player typed that Realm's code
+const forGame = async (code = '') => {
+  const want = S.cleanCode(code);
+  return { servers: (await list()).filter((s) => !s.private || (want && s.code === want)), mine: await mine() };
+};
 const find = async (code) => (await list()).find((s) => s.code === code) || null;
 
-// ---------- which email plays where (kept by the main server) ----------
-// Take `code` for this email. { ok } or { taken: the code it already plays on }
-async function claimHere(hash, code) {
+// ---------- which email plays where, its gender and its names (kept by the main server) ----------
+const lowerName = (name) => String(name || '').trim().toLowerCase();
+const okName = (name) => /^[A-Za-z0-9_]{3,16}$/.test(String(name || ''));
+// Take `code` for this email, with its gender and username (each may be missing for an account from
+// before they were asked). { ok }, { taken: the code it already plays on }, { nameTaken } or { error }
+// `was`: the hash of the account's old email when it changes email (its gender, warnings and name go along)
+async function claimHere(hash, code, gender = null, name = null, was = null) {
+  if (was && was !== hash) await db.run('INSERT INTO email_genders (email_hash, gender, strikes, at) SELECT ?, gender, strikes, ? FROM email_genders WHERE email_hash = ? ON CONFLICT (email_hash) DO NOTHING', hash, Date.now(), was);
+  const g = S.isGender(gender) && await db.get('SELECT gender FROM email_genders WHERE email_hash = ?', hash);
+  if (g && g.gender !== gender) return { error: 'This email was signed up with the other gender before. A player\'s gender can\'t be changed.' };
+  const lower = okName(name) ? lowerName(name) : null;
+  const owner = lower && await db.get('SELECT email_hash FROM player_names WHERE name_lower = ?', lower);
+  if (owner && owner.email_hash !== hash && owner.email_hash !== was) return { nameTaken: true };
   await db.run('INSERT INTO server_claims (email_hash, code, at) VALUES (?, ?, ?) ON CONFLICT (email_hash) DO NOTHING', hash, code, Date.now());
   const row = await db.get('SELECT code FROM server_claims WHERE email_hash = ?', hash);
-  return row.code === code ? { ok: true } : { taken: row.code };
+  if (row.code !== code) return { taken: row.code };
+  if (S.isGender(gender)) await db.run('INSERT INTO email_genders (email_hash, gender, at) VALUES (?, ?, ?) ON CONFLICT (email_hash) DO NOTHING', hash, gender, Date.now());
+  if (lower) {
+    // (two players asking for one name at the same moment: the first keeps it)
+    await db.run(`INSERT INTO player_names (name_lower, username, email_hash, code) VALUES (?, ?, ?, ?) ON CONFLICT (name_lower)
+      DO UPDATE SET code = excluded.code, email_hash = excluded.email_hash WHERE player_names.email_hash IN (excluded.email_hash, ?)`, lower, name, hash, code, was || hash);
+    if ((await db.get('SELECT email_hash FROM player_names WHERE name_lower = ?', lower)).email_hash !== hash) { await releaseHere(hash, code); return { nameTaken: true }; }
+  }
+  return { ok: true };
 }
-const claim = (email, code) => (DIRECTORY ? ask(DIRECTORY, '/api/servers/claim', { hash: emailHash(email), code }) : claimHere(emailHash(email), code));
-// (the account was removed, or its sign-up did not go through)
-const releaseHere = (hash, code) => db.run('DELETE FROM server_claims WHERE email_hash = ? AND code = ?', hash, code).then(() => ({ ok: true }));
+// (the account was removed, or its sign-up did not go through). The gender is forgotten with it,
+// unless it was found pretending once: that stays, so a new account can't wipe the warning.
+async function releaseHere(hash, code) {
+  await db.run('DELETE FROM server_claims WHERE email_hash = ? AND code = ?', hash, code);
+  await db.run('DELETE FROM player_names WHERE email_hash = ? AND code = ?', hash, code);
+  await db.run('DELETE FROM email_genders WHERE email_hash = ? AND strikes = 0 AND NOT EXISTS (SELECT 1 FROM server_claims WHERE email_hash = ?)', hash, hash);
+  return { ok: true };
+}
+const whereHere = async (hash) => ({ code: (await db.get('SELECT code FROM server_claims WHERE email_hash = ?', hash))?.code || null });
+// A player by username, on whichever server: { username, code, gender } ({} when nobody has the name)
+async function whoisHere(name) {
+  const r = await db.get('SELECT p.username, p.code, g.gender FROM player_names p LEFT JOIN email_genders g ON g.email_hash = p.email_hash WHERE p.name_lower = ?', lowerName(name));
+  return r ? { username: r.username, code: r.code, gender: r.gender || null } : {};
+}
+// An account from before genders were asked gives its gender once: { gender: the one kept }
+async function genderHere(hash, gender) {
+  await db.run('INSERT INTO email_genders (email_hash, gender, at) VALUES (?, ?, ?) ON CONFLICT (email_hash) DO NOTHING', hash, gender, Date.now());
+  const r = await db.get('SELECT gender, strikes FROM email_genders WHERE email_hash = ?', hash);
+  return { gender: r.gender, strikes: r.strikes };
+}
+// What is kept about an email: { gender, strikes } (nulls when nothing)
+async function recordHere(hash) {
+  const r = await db.get('SELECT gender, strikes FROM email_genders WHERE email_hash = ?', hash);
+  return { gender: r?.gender || null, strikes: r?.strikes || 0 };
+}
+// The account went to another server (to the right one for its gender): its place, gender and name follow
+// it, with a strike when an admin found it pretending. A ban (`ban`) only counts the strike.
+async function movedHere(hash, { code, gender, strike, name, ban }) {
+  if (!ban) {
+    if (!S.isGender(gender) || !(await local()).some((s) => s.code === code)) return { error: 'No such server.' };
+    await db.run('INSERT INTO server_claims (email_hash, code, at) VALUES (?, ?, ?) ON CONFLICT (email_hash) DO UPDATE SET code = excluded.code, at = excluded.at', hash, code, Date.now());
+    await db.run('INSERT INTO email_genders (email_hash, gender, at) VALUES (?, ?, ?) ON CONFLICT (email_hash) DO UPDATE SET gender = excluded.gender', hash, gender, Date.now());
+    await db.run('DELETE FROM player_names WHERE email_hash = ?', hash);
+    if (okName(name)) await db.run('INSERT INTO player_names (name_lower, username, email_hash, code) VALUES (?, ?, ?, ?) ON CONFLICT (name_lower) DO NOTHING', lowerName(name), name, hash, code);
+  }
+  if (strike) await db.run('UPDATE email_genders SET strikes = strikes + 1 WHERE email_hash = ?', hash);
+  return recordHere(hash);
+}
+
+// Each of these asks the main server (this one, or the one at SERVER_DIRECTORY)
+const viaMain = (what, body, here) => (DIRECTORY ? ask(DIRECTORY, `/api/servers/${what}`, body) : here());
+const claim = (email, code, gender, name, was) => viaMain('claim', { hash: emailHash(email), code, gender, name, was: was ? emailHash(was) : null }, () => claimHere(emailHash(email), code, gender, name, was ? emailHash(was) : null));
 const release = async (email) => {
   const code = await mine();
-  return (DIRECTORY ? ask(DIRECTORY, '/api/servers/release', { hash: emailHash(email), code }) : releaseHere(emailHash(email), code)).catch((e) => { console.error('server release:', e.message); });
+  return viaMain('release', { hash: emailHash(email), code }, () => releaseHere(emailHash(email), code)).catch((e) => { console.error('server release:', e.message); });
 };
-const whereHere = async (hash) => ({ code: (await db.get('SELECT code FROM server_claims WHERE email_hash = ?', hash))?.code || null });
 // The other server this email plays on (someone signing in at the wrong one), or null
 async function elsewhere(email) {
   try {
-    const { code } = await (DIRECTORY ? ask(DIRECTORY, '/api/servers/where', { hash: emailHash(email) }) : whereHere(emailHash(email)));
+    const { code } = await viaMain('where', { hash: emailHash(email) }, () => whereHere(emailHash(email)));
     if (!code || code === await mine()) return null;
     return await find(code);
   } catch { return null; }
 }
+// A player of another server, by username: { username, code, gender, server } or null (nobody, or
+// the servers can't be reached)
+async function whois(name) {
+  if (!okName(name)) return null;
+  try {
+    const r = await viaMain('whois', { name: lowerName(name) }, () => whoisHere(name));
+    return r?.code ? { ...r, server: await find(r.code) } : null;
+  } catch { return null; }
+}
+const setGender = (email, gender) => viaMain('gender', { hash: emailHash(email), gender }, () => genderHere(emailHash(email), gender));
+const recordOf = (email) => viaMain('record', { hash: emailHash(email) }, () => recordHere(emailHash(email)));
+const moved = (email, what) => viaMain('moved', { hash: emailHash(email), ...what }, () => movedHere(emailHash(email), what));
+
 // The requests other servers make of the main one (each carries the shared secret)
 async function fromServer(what, body = {}) {
   if (DIRECTORY || !rightSecret(body.secret)) return { error: 'Not allowed.' };
+  if (what === 'whois') return whoisHere(body.name);
   const hash = String(body.hash || ''), code = S.cleanCode(body.code);
   if (!/^[0-9a-f]{64}$/.test(hash)) return { error: 'Not allowed.' };
   if (what === 'where') return whereHere(hash);
+  if (what === 'record') return recordHere(hash);
+  if (what === 'gender') return S.isGender(body.gender) ? genderHere(hash, body.gender) : { error: 'No gender.' };
+  if (what === 'moved') return movedHere(hash, { code, gender: body.gender, strike: body.strike === true, name: body.name, ban: body.ban === true });
   if (!(await local()).some((s) => s.code === code)) return { error: 'No such server.' };
-  return what === 'claim' ? claimHere(hash, code) : releaseHere(hash, code);
+  const was = /^[0-9a-f]{64}$/.test(String(body.was || '')) ? body.was : null;
+  return what === 'claim' ? claimHere(hash, code, S.isGender(body.gender) ? body.gender : null, body.name, was) : releaseHere(hash, code);
+}
+const MAIN_ASKS = ['claim', 'release', 'where', 'whois', 'gender', 'record', 'moved'];
+
+// ---------- one server asking another (any of them, with the shared secret) ----------
+// `code`'s server is asked `what` (an account arriving, a friend's message): its answer, or a throw
+async function peer(code, what, body) {
+  const s = await find(code);
+  if (!s?.url) throw new Error('That server can\'t be reached.');
+  return ask(s.url, `/api/servers/peer/${what}`, body, 8000);
+}
+// What another server asks of this one
+const PEER = { arrive: (b) => require('./genders').arrive(b), social: (b) => require('./social').fromFar(b) };
+async function fromPeer(what, body = {}) {
+  if (!rightSecret(body.secret) || !PEER[what]) return { error: 'Not allowed.' };
+  return PEER[what](body);
 }
 
 // ---------- signing up ----------
 // The server a new player asked for: its code, 'any' (with the continent their device seems to be
 // in), or nothing for this one. { server } when it is this one and has room; else { error } (and `goTo`, its address, when
 // the account has to be made on another server).
-async function choose(wanted, continent) {
+async function choose(wanted, continent, gender) {
+  if (!S.isGender(gender)) return { error: 'Please choose Male or Female. Men and women play on separate servers.' };
   const all = await list(), me = await mine();
   const code = wanted === 'any' ? '' : S.cleanCode(wanted) || me;
-  const server = code ? all.find((s) => s.code === code) : S.pickAny(all, continent);
-  if (!server) return { error: code ? 'No server has that code. Check it and try again.' : 'No server is taking new players right now. Please try again later.' };
+  const server = code ? all.find((s) => s.code === code) : S.pickAny(all, continent, gender);
+  if (!server) return { error: code ? 'No server has that code. Check it and try again.' : `No ${S.whoFor(gender) === 'women' ? "women's" : "men's"} server is taking new players right now. Please try again later.` };
+  const blocked = S.genderBlock(server, gender);
+  if (blocked) return { error: blocked };
   const state = S.fill(server);
   if (!state.joinable) return { error: `${server.name} is ${state.id === 'full' ? 'full' : state.id === 'soon' ? 'not open yet' : 'not taking new players'}. Please choose another server.` };
   if (server.code !== me) return { error: `${server.name} is at another address. Opening it for you...`, goTo: server.url || null, server: server.code };
   return { server };
 }
-// The email takes its place on this server (sign-up, or an account changing its email).
-// { ok } or { error } when it already plays on another server.
-async function take(email) {
+// The email takes its place on this server (sign-up, or an account changing its email), with the
+// player's gender and username. { ok } or { error } when it already plays on another server, was
+// signed up with the other gender, or the name belongs to a player on another server.
+// (`was`: the account's old email, when it changes email)
+async function take(email, { gender = null, username = null, was = null } = {}) {
   const me = await mine();
   let r;
-  try { r = await claim(email, me); } catch { return { error: 'The servers could not be reached just now. Please try again in a minute.' }; }
+  try { r = await claim(email, me, gender, username, was); } catch { return { error: 'The servers could not be reached just now. Please try again in a minute.' }; }
   if (r.ok) return { ok: true };
+  if (r.nameTaken) return { error: 'That username is taken by a player on another server. Please choose another.' };
   if (r.taken) { const s = await find(r.taken); return { error: `This email already plays on ${s ? `${s.name} (${s.code})` : 'another server'}. A player stays on one server.`, goTo: s?.url || null }; }
   return { error: r.error || 'The servers could not be reached just now. Please try again in a minute.' };
 }
@@ -172,7 +280,7 @@ async function take(email) {
 // ---------- the owner's Servers tab (Admin Board, on the main server) ----------
 const notMain = () => (DIRECTORY ? { error: `Servers are added and changed on the main server's Admin Board: ${DIRECTORY}/admin.html` } : null);
 async function adminList() {
-  return { servers: await list(), mine: await mine(), main: !DIRECTORY, mainAt: DIRECTORY || null, secret: !!SECRET, continents: S.CONTINENTS, statuses: S.STATUSES };
+  return { servers: await list(), mine: await mine(), main: !DIRECTORY, mainAt: DIRECTORY || null, secret: !!SECRET, continents: S.CONTINENTS, statuses: S.STATUSES, whos: S.WHO };
 }
 async function adminSave(body, me) {
   if (notMain()) return notMain();
@@ -200,4 +308,9 @@ async function adminRemove(body, me) {
   return { ok: true, ...(await adminList()) };
 }
 
-module.exports = { setOnline, mine, numbers, list, forGame, find, choose, take, release, elsewhere, fromServer, adminList, adminSave, adminRemove };
+// This server's own entry in the list (who it is for)
+const here = async () => (await find(await mine())) || { ...S.FIRST_SERVER, code: await mine() };
+// May this account play here? (its gender against who this server is for)
+const fits = async (row) => S.fitsGender(await here(), row.gender);
+
+module.exports = { setOnline, mine, here, fits, numbers, list, forGame, find, choose, take, release, elsewhere, whois, setGender, recordOf, moved, peer, fromServer, fromPeer, MAIN_ASKS, adminList, adminSave, adminRemove };

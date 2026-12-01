@@ -113,7 +113,16 @@ To add another server:
    server to "Open" on the Servers tab. It appears in every player's list within 15 seconds.
 
 A player who signs in at the wrong server is shown a link to their own. An email can only ever
-be on one server. To stop a full server taking new players, mark it "Closed to new players"
+be on one server.
+
+**Men's and women's servers.** Men and women never share an official server, so the game needs at
+least one of each: give every server "Who plays here" (Men's or Women's) on the Servers tab. The
+first server is a men's server. Until a women's server is open, women can't sign up (they are told
+it opens soon), and an older account that says it is female waits, kept safe, until one opens. A
+**Family Realm** (for both, for one family) must be ticked "Private Realm": it is joined only by its
+code, never by "Join any server". Moving an account between servers (a player found pretending to
+be the other gender, after an admin's review) and friends chatting across servers both need every
+server's address and the same `SERVER_SECRET` on all of them. To stop a full server taking new players, mark it "Closed to new players"
 (it also closes by itself when "Accounts at most" is reached).
 
 ## Vercel

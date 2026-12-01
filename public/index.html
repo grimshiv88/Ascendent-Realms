@@ -42,6 +42,12 @@
     <section id="servers" class="panel hidden" aria-labelledby="servers-heading">
       <h2 id="servers-heading">Choose your server</h2>
       <p class="hint">Each server is its own world, with its own players, lands and Kings. <b>You stay on the server you join: it can't be changed later.</b></p>
+      <fieldset class="gender-pick" id="server-gender">
+        <legend>You are</legend>
+        <label><input type="radio" name="gender" value="male"><span>Male</span></label>
+        <label><input type="radio" name="gender" value="female"><span>Female</span></label>
+      </fieldset>
+      <p class="hint">Men and women play on separate servers. It can't be changed later. Pretending to be the other gender gets an account moved with a warning, and banned the second time.</p>
       <button class="gold-button" type="button" id="server-any">Join any server</button>
       <button class="link-button" type="button" id="server-code-open">Join server with code</button>
       <form id="server-code-form" class="hidden" novalidate>
@@ -54,7 +60,7 @@
     <section id="signup" class="panel hidden" aria-labelledby="signup-heading">
       <h2 id="signup-heading">Sign Up</h2>
       <form id="signup-form" novalidate>
-        <p class="server-chosen">Your server: <b id="signup-server"></b> <button type="button" class="link-inline" id="signup-server-change">Change</button><br><small>You can't change server after you sign up.</small></p>
+        <p class="server-chosen">Your server: <b id="signup-server"></b> <button type="button" class="link-inline" id="signup-server-change">Change</button><br><small>You can't change server or gender after you sign up.</small></p>
         <label>Character username<input name="username" autocomplete="username" maxlength="16" required></label>
         <p class="hint">3 to 16 letters, numbers or underscores. This is the name others will see.</p>
         <label>Email<input name="email" type="email" autocomplete="email" required></label>

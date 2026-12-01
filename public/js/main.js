@@ -3229,6 +3229,7 @@ wireCountryPicker($('signup-country'), $('signup-flag'));
 // Signing up starts with the server (see serverpick.js): once one is chosen the form opens for it
 const picker = serverPicker({
   panel: $('servers'), load: api.servers, wanted: new URLSearchParams(location.search).get('server') || '',
+  wantedGender: ['male', 'female'].find((g) => g === new URLSearchParams(location.search).get('gender')) || '',
   onPick(s) { $('signup-server').textContent = picker.line(s); show('signup'); },
 });
 const chooseServer = async () => { show('servers'); await picker.refresh(); };
@@ -3237,8 +3238,8 @@ $('signup-server-change').addEventListener('click', chooseServer);
 wireForm('signup-form', ({ confirm, terms, ...fields }) => {
   if (fields.password !== confirm) throw new Error('The two passwords don\'t match.');
   if (terms === undefined) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
-  if (!picker.chosen()) throw new Error('Please choose your server first.');
-  return api.signUp({ ...fields, terms: TERMS_VERSION, server: picker.chosen().code });
+  if (!picker.chosen() || !picker.gender()) throw new Error('Please choose your server first.');
+  return api.signUp({ ...fields, terms: TERMS_VERSION, server: picker.chosen().code, gender: picker.gender() });
 });
 // the Terms and Privacy Policy, read from the sign-up form
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
