@@ -41,14 +41,20 @@ export function maker(cx, F, cz) {
     cone(mat, x, y, z, r, h, seg = 12) { return B.mesh(new THREE.ConeGeometry(r, h, seg), mat, x, y + h / 2, z); },
     solid(x, z, r, y, h) { solids.push({ x: cx + x, z: cz + z, r, kind: 'wall', built: true, y: F + y, height: h }); },
     solidLine(x0, z0, x1, z1, y, h, r) {
-      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / Math.max(0.5, r * 1.1)));
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / Math.max(0.5, r * 0.6))); // (close: no body slips in between two)
       for (let i = 0; i <= n; i++) { const t = i / n; B.solid(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r, y, h); }
+    },
+    // a solid square-cornered block hw by hd from its middle: rows of circles round its edge, a little
+    // proud of it, so its corners stop you as well as its sides
+    solidRect(x, z, hw, hd, y, h) {
+      const r = 0.6, i = r - 0.15;
+      for (const [a, b, c, d] of [[-1, -1, 1, -1], [-1, 1, 1, 1], [-1, -1, -1, 1], [1, -1, 1, 1]]) B.solidLine(x + a * (hw - i), z + b * (hd - i), x + c * (hw - i), z + d * (hd - i), y, h, r);
     },
     // a big round thing (a turret): a ring of small circles and one in the middle (the collision
     // grid only looks one 8 m square around you, so one huge circle could be missed)
     solidDisc(x, z, R, y, h) {
-      const n = Math.ceil((Math.PI * 2 * (R - 1.4)) / 2);
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; B.solid(x + Math.cos(a) * (R - 1.4), z + Math.sin(a) * (R - 1.4), 1.4, y, h); }
+      const n = Math.ceil((Math.PI * 2 * (R - 1.4)) / 1.2); // (1.2 m apart, a little proud of the face)
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; B.solid(x + Math.cos(a) * (R - 1.4), z + Math.sin(a) * (R - 1.4), 1.55, y, h); }
       B.solid(x, z, R - 2.6, y, h);
     },
     floor(x0, x1, z0, z1, y, t = 0.8) { floors.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y, t }); },
@@ -127,10 +133,11 @@ export function buildTower(site) {
   B.solidLine(DOOR + r, mid, mid, mid, 0, wallH, r);
   B.solidLine(-mid, -mid, -mid, mid, 0, wallH, r);
   B.solidLine(mid, -mid, mid, mid, 0, wallH, r);
+  for (const sx of [-1, 1]) B.solidLine(sx * (DOOR + 0.6), mid - 0.4, sx * (DOOR + 0.6), mid + 0.4, 0, wallH, 0.75); // (the jambs' faces, corners and all)
   // the gate: stone jambs, a heavy lintel and a hood over it, a brazier burning either side
   for (const sx of [-1, 1]) {
     B.box(wall2M, sx * (DOOR + 1), 0, S + 0.6, 2, DOOR_H + 1, 1.6);
-    B.solid(sx * (DOOR + 1), S + 0.8, 1.1, 0, DOOR_H + 1);
+    B.solidRect(sx * (DOOR + 1), S + 0.6, 1, 0.8, 0, DOOR_H + 1);
     B.cyl(trimM, sx * (DOOR + 4.5), 0, S + 2, 0.5, 2.2, 8, 0.8);
     B.cone(glowM, sx * (DOOR + 4.5), 2.2, S + 2, 0.7, 1.6, 8);
     B.solid(sx * (DOOR + 4.5), S + 2, 0.8, 0, 2.4);
@@ -141,8 +148,8 @@ export function buildTower(site) {
   // buttresses up the walls, a dark band at every floor, and tall glowing windows
   for (const t of [-12, 12]) {
     for (const s of [-1, 1]) {
-      B.box(wall2M, t, 0, s * (S + 0.7), 3, wallH * 0.82, 1.4); B.solid(t, s * (S + 0.7), 1.3, 0, wallH * 0.82);
-      B.box(wall2M, s * (S + 0.7), 0, t, 1.4, wallH * 0.82, 3); B.solid(s * (S + 0.7), t, 1.3, 0, wallH * 0.82);
+      B.box(wall2M, t, 0, s * (S + 0.7), 3, wallH * 0.82, 1.4); B.solidRect(t, s * (S + 0.7), 1.5, 0.7, 0, wallH * 0.82);
+      B.box(wall2M, s * (S + 0.7), 0, t, 1.4, wallH * 0.82, 3); B.solidRect(s * (S + 0.7), t, 0.7, 1.5, 0, wallH * 0.82);
     }
   }
   for (let f = 1; f <= N; f++) {
