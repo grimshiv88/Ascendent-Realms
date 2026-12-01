@@ -2,7 +2,9 @@
 import { aAn } from './data/words.mjs';
 import { HUNGRY, hungerWord } from './data/hunger.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
-import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault } from './data/controls.mjs';
+import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault, keyDevice, setChanged } from './data/controls.mjs';
+import { DEVICE_KINDS, thisDevice, uiScaleFor } from './data/device.mjs';
+const QUALITY_NAMES = { low: 'Battery saver', medium: 'Balanced', high: 'Far view', ultra: 'Finest detail' };
 import {
   RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL, SPREAD_PLANS,
 } from './data/game-data.mjs';
@@ -76,7 +78,7 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
       <div class="hud-bar hp" title="HP"><span style="width:${(hp / d.hp) * 100}%"></span><b>HP ${hp} / ${d.hp}</b></div>
       <div class="hud-bar sp" title="SP"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>SP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
       <div class="hud-bar fatigue" title="Fatigue: sleep (${esc(keyOrName('sleep'))}) by a fire or torch before it fills"><span style="width:${Math.min(100, c.fatigue || 0)}%"></span><b>FATIGUE ${Math.round(c.fatigue || 0)} / 100</b></div>
-      <div class="hud-bar hunger${(c.hunger ?? 100) < HUNGRY ? ' low' : ''}" title="Energy: charge up before it runs out. Use a cell, a can, a battery or a Core Crystal"><span style="width:${Math.max(0, Math.min(100, c.hunger ?? 100))}%"></span><b>ENERGY ${Math.round(c.hunger ?? 100)} / 100 · ${hungerWord(c.hunger ?? 100).toUpperCase()}</b></div>
+      <div class="hud-bar hunger${(c.hunger ?? 100) < HUNGRY ? ' low' : ''}" title="Energy: charge up before it runs out. Use a cell, a can, a battery or a Heart Gem"><span style="width:${Math.max(0, Math.min(100, c.hunger ?? 100))}%"></span><b>ENERGY ${Math.round(c.hunger ?? 100)} / 100 · ${hungerWord(c.hunger ?? 100).toUpperCase()}</b></div>
       <div class="hud-bar exp" title="EXP"><span style="width:${Math.min(100, (c.exp / need) * 100)}%"></span><b>EXP ${c.exp} / ${need}</b></div>
       ${c.injury ? `<p class="hud-injury" title="${esc(INJURY[c.injury.part].effect)}">🩹 ${INJURY[c.injury.part].name}: treat at The Green Vial</p>` : ''}
       ${c.unspentPoints ? `<button type="button" class="hud-points" data-open="status">${c.unspentPoints} Stat Points to place</button>` : ''}
@@ -473,9 +475,23 @@ export function renderControlsWindow(el, keys = {}) {
     <div class="status-window settings-window controls-window" role="dialog" aria-label="Controls">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>Controls</h2>
+      ${deviceBar()}
       ${renderControls(keys)}
       <p class="bag-hint ctl-more"><button type="button" class="link-button" data-open="settings">Settings</button><button type="button" class="link-button" data-switch>Switch account</button></p>
     </div>`;
+}
+// Which device the keys are for (each keeps its own), and its two sets
+function deviceBar() {
+  const d = keyDevice(), found = thisDevice().kind;
+  const second = d.kind === 'computer' ? 'Set 2 · touchpad' : 'Set 2';
+  return `<div class="ctl-device">
+      <label class="ctl-device-pick"><span>Keys for</span><select data-key-device aria-label="Which device these keys are for">
+        <option value="auto"${d.picked ? '' : ' selected'}>This device: ${esc(DEVICE_KINDS[found].name)}</option>
+        ${Object.entries(DEVICE_KINDS).map(([k, v]) => `<option value="${k}"${d.picked && d.kind === k ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}
+      </select></label>
+      <span class="ctl-sets" role="group" aria-label="Key set">${[0, 1].map((n) => `<button type="button" class="setting-chip" data-key-set="${n}" aria-pressed="${d.set === n}">${n ? second : 'Set 1'}${setChanged(n) ? ' ✎' : ''}</button>`).join('')}</span>
+    </div>
+    <p class="bag-hint">Every kind of device keeps its own keys, saved with your account: your computer's keys stay on your computer, and a PlayStation, Xbox or Switch uses the keys you saved on one (or its usual layout the first time). Each device has two sets to swap between${codeFor('keyset') ? ` (${esc(keyName(codeFor('keyset')))})` : ''}.${d.kind === 'computer' ? ' Set 2 starts as a touchpad layout: the arrow keys turn the camera and Right Ctrl attacks.' : ''}</p>`;
 }
 const SLOT_NAMES = ['Key', 'Second key', 'Gamepad button'];
 export function renderControls(keys = {}) {
@@ -512,7 +528,7 @@ export function renderControls(keys = {}) {
     ${tab === 'use' ? `<p class="bag-hint">The Use key (${esc(keyOrName('interact'))}) does all of these, whichever is in front of you, and the prompt on screen says which. Give one its own key and that key does it instead; the Use key then leaves it alone.</p>` : ''}
     ${tab === 'choices' ? '<p class="bag-hint">The numbered choices on small pop-up cards: a hunted animal\'s wreck, trophies, and seeds to plant.</p>' : ''}
     ${tab === 'forge' ? '<p class="bag-hint">Only at the anvil and the grinding wheel, so they may share keys with the rest of the game.</p>' : ''}
-    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, A (✕) presses, B (○) closes and the right stick scrolls.</p>
+    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation, Switch and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, ${esc(keyName(codesFor('ui_press')[PAD_SLOT]))} presses, ${esc(keyName(codesFor('ui_back')[PAD_SLOT]))} closes and the right stick scrolls.</p>
     ${ask}
     <p class="shop-msg" role="status">${esc(keys.message || '')}${Object.keys(bad).length ? `${keys.message ? ' ' : ''}<span class="ctl-warn">Keys in red are on two actions at once.</span>` : ''}</p>
     <div class="ctl-table" role="tabpanel">${rows}</div>
@@ -556,12 +572,19 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
-        ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
-          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
+        ${[['auto', 'Automatic', `Picks for your device (${QUALITY_NAMES[settings.graphicsNow] || 'Balanced'} on this ${esc(DEVICE_KINDS[thisDevice().kind].name.toLowerCase())}), draws a little less sharply for a while if the game starts to lag, and comes down a step by itself if it keeps lagging.`],
+          ['low', 'Battery saver', 'For phones, tablets and older consoles: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
           ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
-          ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
+          ['high', 'Far view', 'For gaming computers and the new consoles: sharp, with distant land, trees and grass drawn much further.'],
+          ['ultra', 'Finest detail', 'For the strongest computers: the sharpest picture, the finest shadows, thicker grass, more lamps lit at once, more townsfolk and the furthest view.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
       </div>
+      <h3 class="bag-sub">Size of windows and text</h3>
+      <div class="ui-sizes">
+        ${[['auto', `Automatic (${Math.round(uiScaleFor(thisDevice().kind) * 100)}%)`], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']]
+          .map(([v, title]) => `<button type="button" class="setting-chip" data-ui-size="${v}" aria-pressed="${String(settings.uiSize || 'auto') === v}">${title}</button>`).join('')}
+      </div>
+      <p class="bag-hint">The windows, buttons and text on screen. Automatic makes them bigger on a TV or console, which you watch from further away.</p>
       <h3 class="bag-sub">Sound</h3>
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
@@ -738,7 +761,7 @@ export function helpHtml() {
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press ${u('use_farm')} by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. ${u('use_farm')} again when ripe to harvest.</dd></div>
       <div class="sw-row"><dt>Pets, mounts &amp; ships</dt><dd>${k('pets')} opens the Pets, mounts &amp; ships window (they are not kept in the bag). Pets &amp; mounts: every horse, donkey, camel, wyvern, dragon and hatchling you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${u('use_animal')} beside it). Dragons and wyverns can be tamed by offering them drained cells (${u('use_animal')}) again and again, or by wearing them down and using a Dragon Bridle. Farm animals: how many of each you have and how many are out, and letting one out on your Farm land. Ships: every boat you own, where the one in the water lies, and putting one in the water when you stand at a harbour</dd></div>
       <div class="sw-row"><dt>Riding</dt><dd>Buy a horse, camel or donkey at a Farm Stand (only farms sell them), or tame a wild horse or camel: stand still with a carrot or a button cell in your bag and give it one 3 times. One key for every mount: ${k('mount')} calls the mount you chose in the Pets, mounts &amp; ships window, gets you on beside it, and gets you off. Run to gallop. To charge it, pick a mount cell, hay, grain, a carrot or a button cell in your bag, press "Hold in hand", then ${u('use_animal')} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${k('mount')} in the air lands.</dd></div>
-      <div class="sw-row"><dt>Energy</dt><dd>Every being is a Construct run by a Core Crystal. Use a cell, a can, a battery or a Core Crystal before the Energy bar runs out. Low: your frame repairs slowly. Drained: you slowly lose HP and hit softer.</dd><dt>Core Crystals</dt><dd>Every creature you beat leaves its Core Crystal, brighter the higher its level. Sell it, or use it for Energy and SP.</dd></div>
+      <div class="sw-row"><dt>Energy</dt><dd>Every being is a Construct run by a Heart Gem. Use a cell, a can, a battery or a Heart Gem before the Energy bar runs out. Low: your frame repairs slowly. Drained: you slowly lose HP and hit softer.</dd><dt>Heart Gems</dt><dd>Every creature you beat leaves its Heart Gem, brighter the higher its level. Sell it, or use it for Energy and SP.</dd></div>
       <div class="sw-row"><dt>Sleep</dt><dd>${k('sleep')}, inside your tent, by a campfire or by a torch (lowers Fatigue; fastest in a tent)</dd></div>
       <div class="sw-row"><dt>Tent</dt><dd>${k('tent')} pitches your tent in front of you (buy one in the shop, or craft it from 8 logs). Press ${k('tent')} beside it to pack it up</dd></div>
       <div class="sw-row"><dt>Torches</dt><dd>${k('torch')} places one (buy them in the shop; they keep monsters away at night). Press ${k('torch')} beside one to pick it back up</dd></div>

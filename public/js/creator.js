@@ -65,7 +65,7 @@ export function openCreator(root, { username, onBorn, onEnter }) {
     if (!born) {
       body.innerHTML = `
         <h2>A new Construct</h2>
-        <p class="blurb">Nobody chooses who they are born as. Every being in the realm is a Construct: a frame under its skin, run by a Core Crystal. You will be born, made by your two parents, with a small frame of ${BORN_AGE} years, in a family of one of the races, in their city.</p>
+        <p class="blurb">Nobody chooses who they are born as. Every being in the realm is a Construct: a frame under its skin, run by a Heart Gem. You will be born, made by your two parents, with a small frame of ${BORN_AGE} years, in a family of one of the races, in their city.</p>
         <p class="blurb">You will see your stats and your Unique Skill from the start. Train at a school to lean towards the class you want, and at ${CEREMONY_AGE} the Ceremony of Revealing will tell you what you have become.</p>`;
       return;
     }

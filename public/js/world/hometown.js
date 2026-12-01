@@ -109,7 +109,7 @@ const THEMES = {
       K.box(plain('#6a4a34', 0.9), 0, 0, 7.6, 4.6, 6, 0.8); K.box(DARK, 0, 0, 7.75, 3.6, 5.4, 0.8);
       for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.52; if (Math.abs(a) > 0.4) K.ball(glow('#ffe9a0', 1.3), Math.sin(a) * 7.3, 5 + (i % 2) * 3.5, Math.cos(a) * 7.3, 0.7, 1.2); }
       K.cyl(stem, 0, 24, 0, 0.7, 6, 8, 0.3); K.cone(glow('#e6a8ff', 1.8), 0, 29, 0, 1.6, 5, 6); K.cone(glow('#e6a8ff', 1.8), 0, 27.4, 0, 1.6, 1.6, 6).rotation.x = Math.PI;
-      return { r: 8.4, h: 25, sign: [7.9, 7] };
+      return { r: 8.4, h: 25, sign: [7.9, 7], posts: [[-11, 3, 3.2, 8], [11, 3, 2.8, 6.5]] };
     },
     tower(K) {
       K.cyl(plain('#efe6d6', 0.85), 0, -1.5, 0, 1.7, 18.5, 10, 1.1);
@@ -295,7 +295,7 @@ const THEMES = {
       K.box(wood, 0, P / 2 - 0.3, d / 2 + 2.2, 1.6, 0.14, 3.6, 0, 0.5); // the ramp of planks up to the door
       K.box(glow('#ffc060', 0.9), w / 2 - 1.4, P + 1.3, d / 2 + 0.06, 0.7, 0.7, 0.06);
       if (n % 2) { K.cyl(wood, w / 2 + 1.6, -0.5, d / 2 + 1.5, 0.3, 4, 8); for (let i = 0; i < 3; i++) K.box(plain(pick(['#b03a2a', '#2f8a6a', '#d8a030'], i + n), 0.8), w / 2 + 1.6, 1 + i * 0.9, d / 2 + 1.5, 0.75, 0.3, 0.75); }
-      return { w: w + 1.4, d: d + 1.4, h: P + 6 };
+      return { w: w + 1.4, d: d + 1.4, h: P + 6, posts: n % 2 ? [[w / 2 + 1.6, d / 2 + 1.5, 0.55, 3.5]] : [] };
     },
     hall(K) {
       const wood = plain('#5c4830', 0.95), reed = plain('#b8a468', 0.95), thatch = plain('#8a7a3e', 1), P = 2.4;
@@ -308,7 +308,7 @@ const THEMES = {
       K.box(DARK, 0, P, 5.6, 3.2, 3.8, 0.2);
       K.box(wood, 0, P / 2 - 0.4, 10.2, 4.6, 0.2, 6.8, 0, 0.36);
       for (const s of [-1, 1]) { K.cyl(wood, s * 4.4, -0.5, 13, 0.55, 8, 8); for (let i = 0; i < 6; i++) K.box(plain(pick(['#b03a2a', '#2f8a6a', '#d8a030'], i), 0.8), s * 4.4, 1 + i * 1.05, 13, 1.35, 0.4, 1.35); K.horn(plain('#d8d0b8', 0.7), s * 4.4, 7.5, 13, 0.3, 1.6, 0, 0); K.box(glow('#ffc060', 1), s * 8, P + 2, 5.56, 1.1, 1.1, 0.06); }
-      return { w: 30, d: 14, h: 15, sign: [5.75, 7.1] };
+      return { w: 30, d: 14, h: 15, sign: [5.75, 7.1], posts: [[-4.4, 13, 0.7, 7.5], [4.4, 13, 0.7, 7.5]] };
     },
     tower(K) {
       const wood = plain('#6a5a34', 0.95);
@@ -331,16 +331,28 @@ const THEMES = {
 // ---------- solid things ----------
 // circles covering a footprint standing at (x, z) and turned by `rot`, solid from y up h metres
 function footprint(out, x, z, rot, shape, y, h) {
-  const put = (lx, lz, r) => out.push({ x: x + lx * Math.cos(rot) + lz * Math.sin(rot), z: z - lx * Math.sin(rot) + lz * Math.cos(rot), r, kind: 'wall', built: true, y, height: h });
+  const put = (lx, lz, r, hh = h) => out.push({ x: x + lx * Math.cos(rot) + lz * Math.sin(rot), z: z - lx * Math.sin(rot) + lz * Math.cos(rot), r, kind: 'wall', built: true, y, height: hh });
+  // (posts standing out past the footprint, like a hall's totems by its steps: [x, z, r, h])
+  for (const [px, pz, pr, ph] of shape.posts || []) put(px, pz, pr + 0.1, ph + 1);
   if (shape.r) {
-    if (shape.r <= 3.6) { put(0, 0, shape.r); return; }
-    // (rings of small circles: the collision grid only looks 8 m round you, so one huge circle could be missed)
-    for (let R = shape.r - 1.5; R > 0.4; R -= 2.6) { const n = Math.max(1, Math.ceil((Math.PI * 2 * R) / 2.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; put(Math.cos(a) * R, Math.sin(a) * R, 1.5); } }
+    if (shape.r <= 3.6) { put(0, 0, shape.r + 0.1); return; }
+    // (rings of small circles: the collision grid only looks 8 m round you, so one huge circle could
+    // be missed. The outer ring close and right at the face, so it is solid as drawn all the way round:
+    // big circles a step apart left the face between them half a metre soft)
+    { const R = shape.r - 0.85, n = Math.ceil((Math.PI * 2 * R) / 1.2); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; put(Math.cos(a) * R, Math.sin(a) * R, 1); } }
+    for (let R = shape.r - 2.4; R > 0.4; R -= 2.6) { const n = Math.max(1, Math.ceil((Math.PI * 2 * R) / 2.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; put(Math.cos(a) * R, Math.sin(a) * R, 1.5); } }
     put(0, 0, 1.5);
     return;
   }
-  const r = Math.min(1.5, shape.w / 2, shape.d / 2), nx = Math.max(1, Math.ceil((shape.w - 2 * r) / (r * 1.5))), nz = Math.max(1, Math.ceil((shape.d - 2 * r) / (r * 1.5)));
-  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) put(-shape.w / 2 + r + ((shape.w - 2 * r) * i) / nx, -shape.d / 2 + r + ((shape.d - 2 * r) * j) / nz, r);
+  // a rectangle: a close row of circles round its edge, reaching a hair past each face (a grid of
+  // circles each just touching the face only met it at a point, and you sank in between), and the
+  // inside filled
+  const W = shape.w / 2, D = shape.d / 2, e = Math.min(1, W, D), i0 = e - 0.15;
+  const edge = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 1.2)); for (let k = 0; k <= n; k++) put(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, e); };
+  edge(-W + i0, -D + i0, W - i0, -D + i0); edge(-W + i0, D - i0, W - i0, D - i0);
+  edge(-W + i0, -D + i0, -W + i0, D - i0); edge(W - i0, -D + i0, W - i0, D - i0);
+  const r = Math.min(1.5, W, D), nx = Math.max(1, Math.ceil((shape.w - 2 * r) / (r * 1.5))), nz = Math.max(1, Math.ceil((shape.d - 2 * r) / (r * 1.5)));
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) put(-W + r + ((shape.w - 2 * r) * i) / nx, -D + r + ((shape.d - 2 * r) * j) / nz, r);
 }
 
 // A road that lies on the land: a ribbon `w` wide along the points [x, z] (from the waystone)

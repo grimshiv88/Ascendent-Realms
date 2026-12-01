@@ -50,7 +50,9 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
   const perIp = new Map();
   const sockets = new Set();
 
-  const addressOf = (req) => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
+  // (behind a proxy, the last address in X-Forwarded-For is the one the proxy itself saw: the ones
+  // before it are whatever the player's browser sent, so they could be made up to dodge MAX_PER_IP)
+  const addressOf = (req) => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress || '?';
 
   server.on('upgrade', (req, socket, head) => {
     let url;
