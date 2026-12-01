@@ -147,7 +147,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const parent = angerParent(n.L.id);
     if (parent) { (c().grudges ||= {})[n.L.id] = true; game.touch('bag'); }
     const back = Math.round(EGG_RETURNS / 3600e3);
-    say(parent ? `You take ${aAn(EGGS[n.kind].beast)} Core Pod… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take ${aAn(EGGS[n.kind].beast)} Core Pod from the nest. Set it down somewhere that suits it to wake it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
+    say(parent ? `You take ${aAn(EGGS[n.kind].beast)} Egg… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take ${aAn(EGGS[n.kind].beast)} Egg from the nest. Set it down somewhere that suits it to wake it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
     onEvent?.('egg-taken', { kind: n.kind });
   }
 
@@ -171,23 +171,23 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const e = { kind: id, x, z, warm: 0, sinceTurn: 0, needTurn: false, crack: 0 };
     eggs().push(e);
     game.touch('bag');
-    say(`You set the ${EGGS[id].beast} Core Pod down. To wake it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks ({key:use_animal} beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
+    say(`You set the ${EGGS[id].beast} Egg down. To hatch it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks ({key:use_animal} beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
     return true;
   }
   const eggNear = (x, z, r = 2.5) => eggs().find((e) => Math.hypot(e.x - x, e.z - z) < r) || null;
   let lastLook = null;
   function tendEgg(e) {
     const E = EGGS[e.kind], pct = Math.floor((e.warm / E.secs) * 100);
-    if (e.needTurn) { e.needTurn = false; e.sinceTurn = 0; game.touch('bag'); say(`You turn the ${E.beast} Core Pod gently. ${pct}% warm`, 'exp'); return; }
+    if (e.needTurn) { e.needTurn = false; e.sinceTurn = 0; game.touch('bag'); say(`You turn the ${E.beast} Egg gently. ${pct}% warm`, 'exp'); return; }
     // pressed twice in a row: pick it back up (it cools down and must start again)
     if (lastLook?.e === e && performance.now() - lastLook.at < 3000) {
       if (game.addItem(`egg_${e.kind}`, 1) === false) { say('Your bag is full', 'hurt'); return; }
       eggs().splice(eggs().indexOf(e), 1); game.touch('bag');
-      say(`You pick the ${E.beast} Core Pod back up. It cools down: it will have to warm from the start`, 'note');
+      say(`You pick the ${E.beast} Egg back up. It cools down: it will have to warm from the start`, 'note');
       lastLook = null; return;
     }
     lastLook = { e, at: performance.now() };
-    say(`${E.beast} Core Pod: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. ({key:use_animal} again to pick it up)`, 'note');
+    say(`${E.beast} Egg: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. ({key:use_animal} again to pick it up)`, 'note');
   }
   function hatch(e) {
     eggs().splice(eggs().indexOf(e), 1);
@@ -195,7 +195,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     game.addItem(item, 1);
     c().petGrow ||= {}; c().petGrow[e.kind] = c().petGrow[e.kind] || 0;
     game.touch('bag');
-    say(`The pod opens… a small ${EGGS[e.kind].beast.toLowerCase()} unfolds, its core lights, and it looks up at you! It will follow you everywhere`, 'exp');
+    say(`The egg cracks… a small ${EGGS[e.kind].beast.toLowerCase()} climbs out, its gem lights, and it looks up at you! It will follow you everywhere`, 'exp');
     onEvent?.('hatched', { kind: e.kind });
     makePet(item, e.x, e.z);
   }
@@ -214,9 +214,9 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       } else if (d < EGG_NEAR && !e.needTurn && heatOk(e)) {
         e.warm = Math.min(E.secs, e.warm + dt);
         e.sinceTurn += dt;
-        if (e.warm >= E.secs) say(`The ${E.beast} Core Pod is opening! It is about to wake`, 'exp');
-        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Core Pod rocks: turn it ({key:use_animal} beside it), or it won't warm any more`, 'note'); }
-      } else if (d < 12 && !e.needTurn && !heatOk(e) && t - sayT > 45) { sayT = t; say(`The ${E.beast} Core Pod is cold. It needs ${HEAT[E.heat]}`, 'note'); }
+        if (e.warm >= E.secs) say(`The ${E.beast} Egg is opening! It is about to hatch`, 'exp');
+        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Egg rocks: turn it ({key:use_animal} beside it), or it won't warm any more`, 'note'); }
+      } else if (d < 12 && !e.needTurn && !heatOk(e) && t - sayT > 45) { sayT = t; say(`The ${E.beast} Egg is cold. It needs ${HEAT[E.heat]}`, 'note'); }
       m.userData.tick(t, { rock: e.needTurn ? 1 : 0, crack: e.warm >= E.secs ? 1 : 0 });
     }
   }
@@ -317,7 +317,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     if (empty) {
       const next = Math.min(...taken(empty.L.id)) + EGG_RETURNS - Date.now();
       const mins = Math.max(1, Math.round(next / 60e3));
-      say(`The nest is empty. The ${EGGS[empty.kind].beast.toLowerCase()} will form another core pod in ${mins >= 90 ? `about ${Math.round(mins / 60)} hours` : `${mins} minutes`}`, 'note');
+      say(`The nest is empty. The ${EGGS[empty.kind].beast.toLowerCase()} will lay another egg in ${mins >= 90 ? `about ${Math.round(mins / 60)} hours` : `${mins} minutes`}`, 'note');
       return true;
     }
     return false;

@@ -8,7 +8,7 @@
 import { SKILLS } from './skills.mjs';
 import { ANIMALS } from './animals.mjs';
 import { EGG_ITEMS } from './eggs.mjs';
-import { CORE_ITEMS } from './cores.mjs';
+import { GEM_ITEMS } from './gems.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
@@ -55,7 +55,7 @@ const CATALOGUE = {
   goblin_ear: { name: 'Goblin Tag', icon: '🏷️', kind: 'material', price: 6, text: 'The stamped tag from a goblin\'s frame. Proof of a goblin defeated.' },
   lizard_scale: { name: 'Lizard Scale', icon: '🟢', kind: 'material', price: 8, text: 'A hard green scale.' },
   serpent_fang: { name: 'Serpent Fang', icon: '🦷', kind: 'material', price: 14, text: 'Still slightly venomous.' },
-  shark_tooth: { name: 'Shark Tooth', icon: '🦈', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
+  shark_tooth: { name: 'Razorfin Tooth', icon: '🦷', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
   sea_scale: { name: 'Sea Serpent Scale', icon: '🐉', kind: 'material', rank: 4, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
   pearl: { name: 'Pearl', icon: '⚪', kind: 'material', rank: 4, price: 220, text: 'Grown in the deep. The creatures of the open sea swallow them.' },
   kraken_ink: { name: 'Kraken Ink', icon: '🖤', kind: 'material', rank: 8, price: 900, text: 'Black as a night with no stars. It never dries out.' },
@@ -64,7 +64,7 @@ const CATALOGUE = {
   frost_core: { name: 'Frost Core', icon: '❄️', kind: 'material', price: 25, text: 'A cold heart from a frost slime.' },
   // from the great beasts (see data/beasts.mjs)
   dragon_scale: { name: 'Dragon Scale', icon: '🐉', kind: 'material', price: 900, text: 'A scale from a dragon or a wyvern, harder than steel. Smiths pay well for it.' },
-  dragon_heart: { name: 'Dragon Heart', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
+  dragon_heart: { name: 'Dragon Heartstone', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
   wyvern_fang: { name: 'Wyvern Fang', icon: '🦷', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
   star_scale: { name: 'Star Scale', icon: '✨', kind: 'material', price: 4000, text: 'A scale of Astrazhar, King of the Wild Dragons. Tiny stars still drift inside it.' },
   // the world bosses' own prizes (data/worldbosses.mjs): always to the fighter who did most, now and then to another
@@ -72,7 +72,7 @@ const CATALOGUE = {
   serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 8, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
   rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 8, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
   titan_ember: { name: 'Titan Ember', icon: '🔥', kind: 'material', rank: 10, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Titan. It still burns.' },
-  cosmic_heart: { name: 'Cosmic Heart', icon: '🌌', kind: 'material', price: 25000, text: 'The heart of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
+  cosmic_heart: { name: 'Cosmic Heartstone', icon: '🌌', kind: 'material', price: 25000, text: 'The heartstone of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
   spirit_pearl: { name: 'Spirit Pearl', icon: '🫧', kind: 'material', price: 9000, text: 'The glowing heart of the Spirit King of the great lake. There is only ever one at a time.' },
   // mined in the depths; rank shows how rare each one is
   copper_ore: { name: 'Copper Ore', icon: '🟠', kind: 'material', rank: 1, price: 3, text: 'Soft reddish ore, common in shallow caves. Minted into Copper coins, or forged into cheap copper gear.' },
@@ -96,7 +96,7 @@ const CATALOGUE = {
   torch: { name: 'Torch', icon: '🔥', kind: 'material', price: 12, text: 'Stand it in the ground with {key:torch}; press {key:torch} beside it to pick it back up. In the dark caves, T lights it in your hand instead. Its light keeps monsters away at night, and lets you sleep ({key:sleep}) beside it.' },
   tent: { name: 'Tent', icon: '⛺', kind: 'material', price: 60, text: 'Pitch it anywhere ({key:tent}, or from your bag) and sleep inside it ({key:sleep}) to clear your Fatigue. Monsters leave you alone near it. Pack it up again when you move on.' },
   water_flask: { name: 'Coolant Flask', icon: '🫗', kind: 'food', heal: 12, price: 2, text: 'Clean coolant for a warm frame. Restores 12 HP.' },
-  apple: { name: 'Button Cell', icon: '🔘', kind: 'food', heal: 18, feed: true, price: 3, text: 'A small round cell. Restores 18 HP. Mounts and animals take them too.' },
+  apple: { name: 'Button Cell', icon: '🔘', kind: 'food', heal: 18, feed: true, price: 3, text: 'A small round cell. Restores 18 HP. Mounts and creatures take them too.' },
   bread: { name: 'Energy Cell', icon: '🔋', kind: 'food', heal: 25, price: 6, text: 'A plain cell. Restores 25 HP.' },
   herbal_tea: { name: 'Spark Can', icon: '🥫', kind: 'food', sp: 15, price: 4, text: 'A can that clears the circuits. Restores 15 SP.' },
   honey_cake: { name: 'Amber Cell', icon: '🔋', kind: 'food', sp: 35, heal: 10, price: 12, text: 'A rich amber cell. Restores 35 SP and 10 HP.' },
@@ -151,47 +151,47 @@ const CATALOGUE = {
   ayran: { name: 'Coolant Can', icon: '🥫', kind: 'food', heal: 35, rest: 20, price: 9, text: 'Cold coolant. Restores 35 HP and eases Fatigue.' },
   // hunting and farming (see data/animals.mjs). A beaten animal's cells come out drained, and must be
   // recharged over a fire (or by a Salvager) before they can be used.
-  raw_rabbit: { name: 'Drained Small Cell', icon: '🪫', kind: 'material', raw: 'cooked_rabbit', price: 4, text: 'A spent cell from a rabbit. Recharge it over a campfire ({key:use_farm} by the fire).' },
-  raw_venison: { name: 'Drained Swift Cell', icon: '🪫', kind: 'material', raw: 'cooked_venison', price: 8, text: 'A spent cell from a deer. Recharge it over a campfire ({key:use_farm} by the fire).' },
-  raw_mutton: { name: 'Drained Dense Cell', icon: '🪫', kind: 'material', raw: 'cooked_mutton', price: 8, text: 'A spent cell from a sheep. Recharge it over a campfire ({key:use_farm} by the fire).' },
-  raw_goat: { name: 'Drained Cell', icon: '🪫', kind: 'material', raw: 'cooked_goat', price: 7, text: 'A spent cell from a goat. Recharge it over a campfire ({key:use_farm} by the fire).' },
-  raw_beef: { name: 'Drained Heavy Cell', icon: '🪫', kind: 'material', raw: 'cooked_beef', price: 10, text: 'A spent cell from a cow or bison. Recharge it over a campfire ({key:use_farm} by the fire).' },
-  raw_camel: { name: 'Drained Long-life Cell', icon: '🪫', kind: 'material', raw: 'cooked_camel', price: 9, text: 'A spent cell from a camel. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_rabbit: { name: 'Drained Small Cell', icon: '🪫', kind: 'material', raw: 'cooked_rabbit', price: 4, text: 'A spent cell from a Glimmerhop. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_venison: { name: 'Drained Swift Cell', icon: '🪫', kind: 'material', raw: 'cooked_venison', price: 8, text: 'A spent cell from a Bramblehorn. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_mutton: { name: 'Drained Dense Cell', icon: '🪫', kind: 'material', raw: 'cooked_mutton', price: 8, text: 'A spent cell from a Coilfleece. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_goat: { name: 'Drained Cell', icon: '🪫', kind: 'material', raw: 'cooked_goat', price: 7, text: 'A spent cell from a Springhorn. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_beef: { name: 'Drained Heavy Cell', icon: '🪫', kind: 'material', raw: 'cooked_beef', price: 10, text: 'A spent cell from a Bloomhorn or Boulderback. Recharge it over a campfire ({key:use_farm} by the fire).' },
+  raw_camel: { name: 'Drained Long-life Cell', icon: '🪫', kind: 'material', raw: 'cooked_camel', price: 9, text: 'A spent cell from a Dunestrider. Recharge it over a campfire ({key:use_farm} by the fire).' },
   raw_poultry: { name: 'Drained Light Cell', icon: '🪫', kind: 'material', raw: 'cooked_poultry', price: 5, text: 'A spent cell from a bird. Recharge it over a campfire ({key:use_farm} by the fire).' },
-  cooked_rabbit: { name: 'Charged Small Cell', icon: '🔋', kind: 'food', heal: 45, fill: 25, price: 12, text: 'A rabbit\'s cell, recharged over a fire. Restores 45 HP and a little Energy.' },
-  cooked_venison: { name: 'Charged Swift Cell', icon: '🔋', kind: 'food', heal: 90, fill: 40, price: 24, text: 'A deer\'s cell, recharged over a fire. Restores 90 HP.' },
-  cooked_mutton: { name: 'Charged Dense Cell', icon: '🔋', kind: 'food', heal: 85, fill: 40, price: 22, text: 'A sheep\'s cell, recharged over a fire. Restores 85 HP.' },
-  cooked_goat: { name: 'Charged Cell', icon: '🔋', kind: 'food', heal: 80, fill: 38, price: 20, text: 'A goat\'s cell, recharged over a fire. Restores 80 HP.' },
-  cooked_beef: { name: 'Charged Heavy Cell', icon: '🔋', kind: 'food', heal: 110, fill: 45, price: 28, text: 'A cow\'s cell, recharged over a fire. Restores 110 HP.' },
-  cooked_camel: { name: 'Charged Long-life Cell', icon: '🔋', kind: 'food', heal: 100, fill: 45, price: 26, text: 'A camel\'s cell, recharged slowly. Restores 100 HP.' },
+  cooked_rabbit: { name: 'Charged Small Cell', icon: '🔋', kind: 'food', heal: 45, fill: 25, price: 12, text: 'A Glimmerhop\'s cell, recharged over a fire. Restores 45 HP and a little Energy.' },
+  cooked_venison: { name: 'Charged Swift Cell', icon: '🔋', kind: 'food', heal: 90, fill: 40, price: 24, text: 'A Bramblehorn\'s cell, recharged over a fire. Restores 90 HP.' },
+  cooked_mutton: { name: 'Charged Dense Cell', icon: '🔋', kind: 'food', heal: 85, fill: 40, price: 22, text: 'A Coilfleece\'s cell, recharged over a fire. Restores 85 HP.' },
+  cooked_goat: { name: 'Charged Cell', icon: '🔋', kind: 'food', heal: 80, fill: 38, price: 20, text: 'A Springhorn\'s cell, recharged over a fire. Restores 80 HP.' },
+  cooked_beef: { name: 'Charged Heavy Cell', icon: '🔋', kind: 'food', heal: 110, fill: 45, price: 28, text: 'A Bloomhorn\'s cell, recharged over a fire. Restores 110 HP.' },
+  cooked_camel: { name: 'Charged Long-life Cell', icon: '🔋', kind: 'food', heal: 100, fill: 45, price: 26, text: 'A Dunestrider\'s cell, recharged slowly. Restores 100 HP.' },
   cooked_poultry: { name: 'Charged Light Cell', icon: '🔋', kind: 'food', heal: 55, fill: 30, price: 15, text: 'A bird\'s cell, recharged over a fire. Restores 55 HP.' },
-  animal_hide: { name: 'Animal Hide', icon: '🟫', kind: 'material', price: 6, text: 'The outer skin of a beaten animal Construct. Tailors and armourers buy it.' },
-  animal_fang: { name: 'Steel Fang', icon: '🦷', kind: 'material', price: 5, text: 'A steel fang from a wolf, fox or bear. They carry no cell worth taking.' },
+  animal_hide: { name: 'Creature Hide', icon: '🟫', kind: 'material', price: 6, text: 'The outer skin of a beaten creature Construct. Tailors and armourers buy it.' },
+  animal_fang: { name: 'Steel Fang', icon: '🦷', kind: 'material', price: 5, text: 'A steel fang from an Ashfang, Emberbrush or Stonehide Brute. They carry no cell worth taking.' },
   feather: { name: 'Feathers', icon: '🪶', kind: 'material', price: 1, text: 'Soft feathers from a bird Construct\'s skin.' },
   // bows shoot arrows (one used up with each shot); a bundle from the shop opens into 10 arrows
   arrow: { name: 'Arrow', icon: '🏹', kind: 'material', price: 1, text: 'A straight wooden shaft with an iron head and feathers. A bow uses one with every shot.' },
   arrow_bundle: { name: 'Bundle of 10 Arrows', icon: '🏹', kind: 'material', price: 10, unpack: ['arrow', 10], text: 'Ten arrows, tied together. They go into your bag as 10 Arrows.' },
   // a trap you set with a hunted animal's body as bait (see world/husbandry.js)
-  taxidermy_kit: { name: 'Trophy Kit', icon: '🧰', kind: 'material', price: 12, text: 'Wire, stuffing and glass lenses, to keep a beaten animal\'s frame as a trophy ({key:use_body} beside the wreck, then Trophy). A head takes 1 kit, a head with paws 2, the full body 3.' },
-  bait_trap: { name: 'Hunter\'s Snare Trap', icon: '🪤', kind: 'material', price: 25, text: 'Set it under a beaten animal\'s wreck ({key:use_body} beside it). The hum of its cell draws a bigger animal, and the snare holds it fast while you shoot or strike it.' },
-  hunting_knife: { name: 'Salvage Knife', icon: '🔪', kind: 'material', price: 15, text: 'For stripping a beaten animal. Keeps about three quarters of its cells. (A sword, dagger or axe in your hand works too, but a poor blade spoils more.)' },
+  taxidermy_kit: { name: 'Trophy Kit', icon: '🧰', kind: 'material', price: 12, text: 'Wire, stuffing and glass lenses, to keep a beaten creature\'s frame as a trophy ({key:use_body} beside the wreck, then Trophy). A head takes 1 kit, a head with paws 2, the full body 3.' },
+  bait_trap: { name: 'Hunter\'s Snare Trap', icon: '🪤', kind: 'material', price: 25, text: 'Set it under a beaten creature\'s wreck ({key:use_body} beside it). The hum of its cell draws a bigger creature, and the snare holds it fast while you shoot or strike it.' },
+  hunting_knife: { name: 'Salvage Knife', icon: '🔪', kind: 'material', price: 15, text: 'For stripping a beaten creature. Keeps about three quarters of its cells. (A sword, dagger or axe in your hand works too, but a poor blade spoils more.)' },
   butcher_knife: { name: 'Salvager\'s Tools', icon: '🔧', kind: 'material', price: 80, text: 'Fine tools made for stripping a wreck. Almost nothing is wasted, nearly as clean as a Salvager\'s own work.' },
   firewood: { name: 'Firewood', icon: '🔥', kind: 'material', price: 4, text: 'A bundle of dry wood. Light a campfire with it to recharge cells and keep warm (from your bag).' },
   // from the farms: fuel plants you can use as they are, or give to the animals (E beside one)
-  carrot: { name: 'Carrot', icon: '🥕', kind: 'food', heal: 8, fill: 8, feed: true, price: 2, text: 'A fuel root, pressed for a little charge. Horses and rabbits run well on them.' },
-  cabbage: { name: 'Cabbage', icon: '🥬', kind: 'food', heal: 10, fill: 10, feed: true, price: 3, text: 'A firm green fuel plant. Goats and sheep run well on it.' },
+  carrot: { name: 'Carrot', icon: '🥕', kind: 'food', heal: 8, fill: 8, feed: true, price: 2, text: 'A fuel root, pressed for a little charge. Galemanes and Glimmerhops run well on them.' },
+  cabbage: { name: 'Cabbage', icon: '🥬', kind: 'food', heal: 10, fill: 10, feed: true, price: 3, text: 'A firm green fuel plant. Springhorns and Coilfleece run well on it.' },
   lettuce: { name: 'Lettuce', icon: '🥬', kind: 'food', heal: 6, fill: 6, feed: true, price: 2, text: 'Crisp fuel leaves.' },
-  turnip: { name: 'Turnip', icon: '🧅', kind: 'food', heal: 9, fill: 9, feed: true, price: 2, text: 'A purple-topped fuel root. Cows take them too.' },
+  turnip: { name: 'Turnip', icon: '🧅', kind: 'food', heal: 9, fill: 9, feed: true, price: 2, text: 'A purple-topped fuel root. Bloomhorns take them too.' },
   potato: { name: 'Potato', icon: '🥔', kind: 'food', heal: 6, fill: 10, feed: true, price: 2, text: 'Slow-burning plant fuel, if plain.' },
   onion: { name: 'Onion', icon: '🧅', kind: 'food', heal: 4, fill: 4, price: 1, text: 'Weak fuel on its own.' },
   pumpkin: { name: 'Pumpkin', icon: '🎃', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Fuel for a whole farmyard.' },
-  hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass, burnt as fuel by horses, cows, sheep and goats.' },
-  grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Chickens, ducks and turkeys run on it.' },
+  hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass, burnt as fuel by Galemanes, Bloomhorns, Coilfleece and Springhorns.' },
+  grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Sparkplumes, Reedgliders and Fanplumes run on it.' },
   // cells sold in the Shop for horses, donkeys, camels and farm animals (mountFill: how much one charges a
   // run-down mount, out of 100; fuel without it gives 35. A treat counts twice when taming a wild one)
-  oats: { name: 'Mount Cell', icon: '🔋', kind: 'material', feed: true, mountFill: 50, price: 2, text: 'A cell made for mounts. A horse, donkey or camel is half charged on one. Chickens take them too.' },
-  sugar_cube: { name: 'Spark Cube', icon: '🧊', kind: 'food', heal: 3, fill: 2, feed: true, treat: true, mountFill: 15, price: 4, text: 'A little cube of bright charge. Horses go soft for it: a wild horse or camel being tamed counts one as two.' },
-  feed_sack: { name: 'Mount Battery', icon: '🔋', kind: 'material', feed: true, mountFill: 100, price: 10, text: 'A big battery for mounts. One charges a run-down horse, donkey or camel right up.' },
+  oats: { name: 'Mount Cell', icon: '🔋', kind: 'material', feed: true, mountFill: 50, price: 2, text: 'A cell made for mounts. A Galemane, Packling or Dunestrider is half charged on one. Sparkplumes take them too.' },
+  sugar_cube: { name: 'Spark Cube', icon: '🧊', kind: 'food', heal: 3, fill: 2, feed: true, treat: true, mountFill: 15, price: 4, text: 'A little cube of bright charge. Galemanes go soft for it: a wild Galemane or Dunestrider being tamed counts one as two.' },
+  feed_sack: { name: 'Mount Battery', icon: '🔋', kind: 'material', feed: true, mountFill: 100, price: 10, text: 'A big battery for mounts. One charges a run-down Galemane, Packling or Dunestrider right up.' },
   // growing your own (see data/crops.mjs): a packet plants one bed
   seed_carrot: { name: 'Carrot Seeds', icon: '🌱', kind: 'seed', crop: 'carrot', price: 3, text: 'Plant a bed of carrots. Ripe in about 8 minutes.' },
   seed_cabbage: { name: 'Cabbage Seeds', icon: '🌱', kind: 'seed', crop: 'cabbage', price: 4, text: 'Plant a bed of cabbages. Ripe in about 15 minutes.' },
@@ -205,22 +205,22 @@ const CATALOGUE = {
   hoe: { name: 'Hoe', icon: '⛏️', kind: 'material', price: 12, text: 'Digs a new bed on your own Farm land ({key:use_farm} where you want it).' },
   watering_can: { name: 'Watering Can', icon: '🪣', kind: 'material', price: 8, text: 'Fill it at a river, lake, well or trough ({key:use_farm}), then water a bed ({key:use_farm}) to make it grow faster.' },
   watering_can_full: { name: 'Watering Can (full)', icon: '🪣', kind: 'material', price: 8, text: 'Full of water. {key:use_farm} by a growing bed waters it: it grows half as fast again.' },
-  // mounts (see data/mounts.mjs): the animal is yours while you keep this in your bag
-  riding_horse: { name: 'Riding Horse', icon: '🐎', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled horse of your own. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, run to gallop, and the same key again gets you off.' },
-  riding_donkey: { name: 'Riding Donkey', icon: '🫏', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
-  tamed_horse: { name: 'Tamed Wild Horse', icon: '🐎', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild horse that came to trust you. The fastest mount there is.' },
-  // farm animals of your own (data/livestock.mjs): let one out on your Farm land from the bag
-  stock_cow: { name: 'Cow', icon: '🐄', kind: 'livestock', price: 300, text: 'A cow of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm animals). It makes 2 Coolant every 20 minutes: press the use key beside it.' },
-  stock_goat: { name: 'Goat', icon: '🐐', kind: 'livestock', price: 120, text: 'A goat of your own. Let it out on your Farm land. It makes Coolant every 15 minutes.' },
-  stock_sheep: { name: 'Sheep', icon: '🐑', kind: 'livestock', price: 150, text: 'A sheep of your own. Let it out on your Farm land. Shear it for 2 Wire Wool every 30 minutes.' },
-  stock_chicken: { name: 'Chicken', icon: '🐔', kind: 'livestock', price: 25, text: 'A hen of your own. Let it out on your Farm land. It makes a Spark Pod every 10 minutes.' },
-  stock_turkey: { name: 'Turkey', icon: '🦃', kind: 'livestock', price: 60, text: 'A turkey of your own. Let it out on your Farm land. It makes 2 Spark Pods every 20 minutes.' },
-  milk: { name: 'Coolant', icon: '🧴', kind: 'food', heal: 20, fill: 12, price: 4, text: 'Fresh coolant from your own animals. Restores 20 HP.' },
+  // mounts (see data/mounts.mjs): the creature is yours while you keep this
+  riding_horse: { name: 'Riding Galemane', icon: '🦄', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled Galemane of your own. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, run to gallop, and the same key again gets you off.' },
+  riding_donkey: { name: 'Riding Packling', icon: '🎒', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
+  tamed_horse: { name: 'Tamed Wild Galemane', icon: '🦄', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild Galemane that came to trust you. The fastest mount there is.' },
+  // farm creatures of your own (data/livestock.mjs): let one out on your Farm land
+  stock_cow: { name: 'Bloomhorn', icon: '🌸', kind: 'livestock', price: 300, text: 'A Bloomhorn of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm creatures). It makes 2 Coolant every 20 minutes: press the use key beside it.' },
+  stock_goat: { name: 'Springhorn', icon: '🌀', kind: 'livestock', price: 120, text: 'A Springhorn of your own. Let it out on your Farm land. It makes Coolant every 15 minutes.' },
+  stock_sheep: { name: 'Coilfleece', icon: '🧶', kind: 'livestock', price: 150, text: 'A Coilfleece of your own. Let it out on your Farm land. Shear it for 2 Wire Wool every 30 minutes.' },
+  stock_chicken: { name: 'Sparkplume', icon: '⚡', kind: 'livestock', price: 25, text: 'A Sparkplume of your own. Let it out on your Farm land. It makes a Spark Pod every 10 minutes.' },
+  stock_turkey: { name: 'Fanplume', icon: '🪶', kind: 'livestock', price: 60, text: 'A Fanplume of your own. Let it out on your Farm land. It makes 2 Spark Pods every 20 minutes.' },
+  milk: { name: 'Coolant', icon: '🧴', kind: 'food', heal: 20, fill: 12, price: 4, text: 'Fresh coolant from your own creatures. Restores 20 HP.' },
   egg: { name: 'Spark Pod', icon: '🔘', kind: 'material', raw: 'boiled_egg', price: 2, text: 'A small pod with a faint charge. Charge it over a campfire ({key:use_farm} by the fire).' },
   boiled_egg: { name: 'Charged Spark Pod', icon: '🔆', kind: 'food', heal: 15, fill: 10, price: 4, text: 'A fully charged pod. Restores 15 HP.' },
-  wool: { name: 'Wire Wool', icon: '🧶', kind: 'material', price: 6, text: 'Fine wire wool, shorn from your own sheep. Sells at any market.' },
-  riding_camel: { name: 'Riding Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled camel, tireless on sand. Press {key:mount} and it comes (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
-  tamed_camel: { name: 'Tamed Camel', icon: '🐪', kind: 'mount', mount: 'camel', price: 400, text: 'A camel that came to trust you. Tireless in the desert.' },
+  wool: { name: 'Wire Wool', icon: '🧶', kind: 'material', price: 6, text: 'Fine wire wool, shorn from your own Coilfleece. Sells at any market.' },
+  riding_camel: { name: 'Riding Dunestrider', icon: '🏜️', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled Dunestrider, tireless on sand. Press {key:mount} and it comes (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
+  tamed_camel: { name: 'Tamed Dunestrider', icon: '🏜️', kind: 'mount', mount: 'camel', price: 400, text: 'A Dunestrider that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
   tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🐉', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
   tamed_frost_wyvern: { name: 'Tamed Frost Wyvern', icon: '🐉', kind: 'mount', mount: 'frost_wyvern', price: 34000, text: 'An ice-blue wyvern of Frostreach that you beat and tamed. It flies and breathes frost.' },
@@ -237,7 +237,7 @@ const CATALOGUE = {
   boat_cog: { name: 'Merchant Cog', icon: '🚢', kind: 'boat', boat: 'cog', price: 14000, text: 'A broad trading ship with a great square sail. Ask any Harbour Master to launch it.' },
   boat_galleon: { name: 'Great Galleon', icon: '⛴️', kind: 'boat', boat: 'galleon', price: 70000, text: 'Three masts and a high stern: the greatest ship on the sea. Ask any Harbour Master to launch it.' },
   sailcloth: { name: 'Sailcloth', icon: '🧵', kind: 'material', price: 80, text: 'A bolt of heavy canvas. A Shipwright needs it to build you a boat with sails (he sells it too).' },
-  phoenix_feather: { name: 'Phoenix Feather', icon: '🪶', kind: 'material', price: 1500, text: 'A feather of gold fire. Used within 15 seconds of a death, it brings back your fallen pet or a fallen player beside you (press {key:use_animal} next to them), or a monster or animal that has just fallen (Use, here in your bag). It burns away as it works.' },
+  phoenix_feather: { name: 'Phoenix Feather', icon: '🪶', kind: 'material', price: 1500, text: 'A feather of gold fire. Used within 15 seconds of a death, it brings back your fallen pet or a fallen player beside you (press {key:use_animal} next to them), or a monster or creature that has just fallen (Use, here in your bag). It burns away as it works.' },
   dragon_bridle: { name: 'Dragon Bridle', icon: '🪢', kind: 'material', price: 12000, text: 'Chains and dragonhide straps. Beat a dragon or wyvern until it lands, worn out, then press {key:use_animal} beside it to tame it (the bridle is used up, whether it works or not). Every drained cell it has taken from you helps the bridle hold.' },
   // clothes: worn for looks, not protection (a little DEF at most)
   linen_shirt: { name: 'Linen Shirt', icon: '👕', kind: 'armour', slot: 'body', rank: 0, def: 1, fashion: true, price: 35, look: { color: '#e8e0cc' }, text: 'Light, clean linen.' },
@@ -337,8 +337,8 @@ export const ITEMS = new Proxy(CATALOGUE, {
 });
 // Dragon and wyvern eggs, and the hatchlings that come out of them (see data/eggs.mjs)
 Object.assign(ITEMS, EGG_ITEMS);
-// Core Crystals: what every beaten Construct leaves (see data/cores.mjs)
-Object.assign(ITEMS, CORE_ITEMS);
+// Heart Gems: what every beaten creature leaves (see data/gems.mjs)
+Object.assign(ITEMS, GEM_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
 // Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever
@@ -369,7 +369,7 @@ for (const [id, a] of Object.entries(ANIMALS)) {
   const base = Math.round((8 + a.len * a.tall * 20) * (a.temper === 'fierce' ? 2 : 1) * (a.rare ? 3 : 1));
   for (const [how, t] of Object.entries(TAXIDERMY)) {
     const about = typeof t.about === 'function' ? t.about(a) : t.about;
-    ITEMS[trophyId(how, id)] = { name: t.name(a), icon: how === 'full' ? '🦌' : '🏆', kind: 'furniture', trophy: how, animal: id, price: Math.round(base * t.mult),
+    ITEMS[trophyId(how, id)] = { name: t.name(a), icon: '🏆', kind: 'furniture', trophy: how, animal: id, price: Math.round(base * t.mult),
       text: `A ${a.name} Construct kept as a trophy: ${about}. Something to show off in a home, or to sell.` };
   }
 }
@@ -830,8 +830,8 @@ Object.assign(MARKETS, {
   stall_sweets: { bot: true, name: 'Quick Charge', text: 'Amber cells, quick-charge cans and fuel berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Battery Stall', text: 'Energy cans and charged cells.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
   stall_scrap: { bot: true, name: 'Second-hand', text: 'Old things, mended and sold again.', items: ['stool', 'rag_rug', 'candle_stub', 'crate_table', 'straw_bed', 'torch', 'firewood'] },
-  farm_stand: { name: 'Farm Stand', text: 'Horses, donkeys and camels to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), cows, goats, sheep, chickens and turkeys to keep on your own Farm land, fuel plants, hay, grain, mount cells, spark cubes and mount batteries for your animals, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
-  butcher: { name: 'Salvager', text: 'Cells, drained and charged. Bring a beaten animal (drag its wreck here) and he will strip it for you, wasting nothing. Snare traps, arrows and trophy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
+  farm_stand: { name: 'Farm Stand', text: 'Galemanes, Packlings and Dunestriders to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), Bloomhorns, Springhorns, Coilfleece, Sparkplumes and Fanplumes to keep on your own Farm land, fuel plants, hay, grain, mount cells, spark cubes and mount batteries for your creatures, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
+  butcher: { name: 'Salvager', text: 'Cells, drained and charged. Bring a beaten creature (drag its wreck here) and he will strip it for you, wasting nothing. Snare traps, arrows and trophy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   // the stalls in the Lobby of the Tower of Ascent (data/ascent.mjs LOBBY_STALLS), run by the tower
   tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Potions and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion'] },
   tower_forge: { bot: true, forge: true, name: 'Tower Forge', text: 'Weapons for the climb, and a forge to work at.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'arrow_bundle'] },

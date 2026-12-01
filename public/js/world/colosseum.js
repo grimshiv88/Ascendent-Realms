@@ -1,4 +1,5 @@
-// The Colosseum of the Central City (see data/arena.mjs for its size and the rules of the fights).
+// A great city's Colosseum (see data/arena.mjs for its size and the rules of the fights): the Central
+// City's in pale stone with red banners, each Monster City's in its own stone, cloth and ornaments.
 // A round sand floor inside a stone wall, twelve rows of stone seats rising behind it, and a great
 // outer wall of three tiers of arches. Four gates lead in to the floor at ground level; two stairways
 // climb the outside of the great wall to the top row. Townsfolk sit in the stands and cheer.
@@ -66,7 +67,9 @@ function between(r, pad = 0.3, skip = []) {
 // `fixed` is merged with the city's still parts; `g` holds the live ones (the crowd).
 // (lx, lz) is the middle in the city's own frame, `turn` the Colosseum's turn, `y` its floor's height
 // in the city's frame, and (cx, cityY, cz) the city's middle in the world (for the solid parts).
-export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races }) {
+// `look`: a Monster City's colours ({ stone, wall, trim, pale, cloth, gold } of its castle), the sand,
+// its name and its ornament ('lava', 'bones', 'crystals' or 'reeds'); none for the Central City's
+export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races, look = null }) {
   const col = new THREE.Group();
   col.position.set(lx, y, lz);
   col.rotation.y = turn;
@@ -74,8 +77,9 @@ export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid
   const live = new THREE.Group();
   live.position.copy(col.position); live.rotation.y = turn;
   g.add(live);
-  const stone = matOf('#c9b48e', 0.95), dark = matOf('#a89270', 0.95), deep = matOf('#3a2e24', 1), sand = matOf('#d9c28c', 1);
-  const cap = matOf('#b8a27c', 0.9), cloth = matOf('#8a1f1a', 0.8, { side: THREE.DoubleSide }), gold = matOf('#c8a040', 0.5, { metalness: 0.4 });
+  const L = look || { stone: '#c9b48e', wall: '#a89270', trim: '#3a2e24', pale: '#b8a27c', cloth: '#8a1f1a', gold: '#c8a040', sand: '#d9c28c', name: 'The Colosseum' };
+  const stone = matOf(L.stone, 0.95), dark = matOf(L.wall, 0.95), deep = matOf(L.trim, 1), sand = matOf(L.sand, 1);
+  const cap = matOf(L.pale, 0.9), cloth = matOf(L.cloth, 0.8, { side: THREE.DoubleSide }), gold = matOf(L.gold, 0.5, { metalness: 0.4 });
   const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; col.add(o); return o; };
   const footY = cityY + y; // the floor in the world
   const c = Math.cos(turn), s = Math.sin(turn);
@@ -174,7 +178,7 @@ export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid
   }
   // the name over the city gate, and gold shields over the others
   {
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.4), new THREE.MeshBasicMaterial({ map: textTexture('The Colosseum'), transparent: true }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.4), new THREE.MeshBasicMaterial({ map: textTexture(L.name), transparent: true }));
     sign.position.set(0, GATE_H + 2.2, WALL_R1 + 0.55);
     col.add(sign);
     for (const ga of GATES.slice(1)) {
@@ -184,6 +188,15 @@ export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid
       col.add(sh);
     }
   }
+
+  // ---------- a Monster City's ornaments, on the top of the great wall ----------
+  if (L.decor) ornaments(L.decor, (a, o) => {
+    if (inGate(WALL_R0, a, 1) || inDoor(a)) return;
+    const r = (WALL_R0 + WALL_R1) / 2;
+    o.position.x += Math.sin(a) * r; o.position.y += WALL_H + 0.7; o.position.z += Math.cos(a) * r;
+    o.rotation.y += a;
+    col.add(o);
+  }, matOf, deep);
 
   // ---------- the two stairways up the outside, and their landings ----------
   for (const sd of [-1, 1]) {
@@ -273,4 +286,35 @@ export function buildColosseum({ fixed, g, lx, lz, turn, y, cx, cz, cityY, solid
       }
     },
   };
+}
+
+// Twelve ornaments round the top of the wall (place(angle, mesh) puts each one): Emberfall's fire
+// bowls, Ashgrave's bone tusks, Lumenhollow's crystals, Mirehaven's green lanterns. Glowing ones
+// glow by their own colour (no lights), and they all join the city's still parts.
+function ornaments(kind, place, matOf, deep) {
+  const glow = (c, e) => matOf(c, 0.4, { emissive: e, emissiveIntensity: 1.8 });
+  for (let i = 0; i < 12; i++) {
+    const a = ((i + 0.25) / 12) * Math.PI * 2 - Math.PI;
+    const o = new THREE.Group();
+    if (kind === 'lava') {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.4, 0.6, 8), deep); bowl.position.y = 0.3;
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 7), glow('#ff8a2a', '#ff4a00')); fire.position.y = 1.2;
+      o.add(bowl, fire);
+    } else if (kind === 'bones') {
+      for (const sd of [-1, 1]) {
+        const t = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.6, 6), matOf('#e8dcc0', 0.7));
+        t.position.set(sd * 0.5, 1.2, 0); t.rotation.z = -sd * 0.35;
+        o.add(t);
+      }
+    } else if (kind === 'crystals') {
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), i % 2 ? glow('#c8a0ff', '#8a50ff') : glow('#90fff0', '#20c0b0'));
+      c.scale.set(1, 2, 1); c.position.y = 1.6;
+      o.add(c);
+    } else if (kind === 'reeds') {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 5), deep); pole.position.y = 1.1;
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), glow('#b0ffa0', '#40c060')); lamp.position.y = 2.3;
+      o.add(pole, lamp);
+    }
+    place(a, o);
+  }
 }

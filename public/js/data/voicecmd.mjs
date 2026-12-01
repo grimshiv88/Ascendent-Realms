@@ -1,8 +1,8 @@
 // Voice commands: what the player said, turned into an order (see voicecmd.js for the listening).
 // Nothing here touches the game; it only reads words.
 //
-// - "<pet's name> <order>": your dragon (or wyvern, or horse) does it. The name is the one you gave
-//   it, or simply what it is ("dragon", "wyvern", "horse"). In a party the name must be said, so
+// - "<pet's name> <order>": your dragon (or wyvern, or Galemane) does it. The name is the one you gave
+//   it, or simply what it is ("dragon", "wyvern", "galemane"). In a party the name must be said, so
 //   talking to your friends never sets it off; alone, a bare order ("attack!", "come back") works too.
 // - a skill's or a spell's name: it is used. Alone, the name can be anywhere in what you say
 //   ("okay, Fireball!"). In a party the name must be all you say, or come after "cast" or "use".
@@ -22,14 +22,15 @@ export const ORDERS = {
   follow: ['follow me', 'follow', 'with me', 'lets go', "let's go"],
 };
 export const ORDER_HELP = {
-  attack: 'goes for the foe you face (or the one you name: "attack the wolf")',
+  attack: 'goes for the foe you face (or the one you name: "attack the Ashfang")',
   breathe: 'breathes fire, frost or lightning at what you face',
-  back: 'stops fighting and comes back to your side (a horse is called over)',
+  back: 'stops fighting and comes back to your side (a Galemane or other mount is called over)',
   stay: 'waits where it is until you say "follow"',
   follow: 'follows you again',
 };
 // the word for each kind of pet, which also works as its name
-export const KIND_WORDS = ['dragon', 'wyvern', 'drake', 'horse', 'donkey', 'camel', 'hatchling', 'pet', ...KIND_AR];
+// (galemane, packling and dunestrider are the mounts; horse, donkey and camel are still heard for them)
+export const KIND_WORDS = ['dragon', 'wyvern', 'drake', 'galemane', 'packling', 'dunestrider', 'horse', 'donkey', 'camel', 'hatchling', 'pet', ...KIND_AR];
 
 // what was said, in one plain form: lower case, no marks, and Arabic words without their "ال"
 export function normal(text) {
@@ -133,7 +134,7 @@ function readOrder(words) {
     }
   }
   if (!best) return null;
-  // what to go for: the words after the order ("attack the big wolf" -> "big wolf"), or none
+  // what to go for: the words after the order ("attack the big ashfang" -> "big ashfang"), or none
   const what = words.slice(best.at[1]).filter((w) => !FILLER.has(w)).map((w) => FOE_WORD.get(w) || w).join(' ') || null;
   return { order: best.order, what, start: best.at[0] };
 }

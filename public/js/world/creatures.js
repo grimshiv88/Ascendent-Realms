@@ -178,7 +178,7 @@ export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
 
 // The safe zones (towns, waystones, harbours) are for players: no monster spawns in one, walks into
 // one or fights there. Only those that live there or are there on purpose may be inside: a monster
-// city's royals, sparring partners, farm animals, grazing animals, the sea's and the sky's creatures,
+// city's royals, sparring partners, farm creatures, grazing creatures, the sea's and the sky's creatures,
 // and anything under the ground or up a tower's floors.
 export const keptOut = (kind, m) => !(kind.royal || kind.sea || kind.beast || (kind.animal && !kind.aggressive)
   || m.practice || m.farm || m.pen || m.depth || m.ghost || m.site === 'ascent');
