@@ -9,6 +9,9 @@ import { uniqueAbility, nextTierLevel, TIER_NAMES, UNBOUND_LEVEL } from './data/
 import { beastPower, inMonsterForm } from './data/beastpower.mjs';
 import { awakeningHtml } from './awakening.js';
 import { affinity, affinityTag } from './data/elements.mjs';
+import { crestHtml, skillCrestUrl, spellCrestUrl, uniqueCrestUrl, mythicCrestUrl, beastCrestUrl } from './crests.js';
+// a skill's painted crest (crests.js), or its emoji where no canvas can draw one
+const ico = (sk, id) => crestHtml(skillCrestUrl(sk, id), sk.icon);
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // the longer description (what it looks like, when to use it): hidden under the numbers until you
@@ -121,14 +124,14 @@ export function renderSkills(el, game, { binding = null, message = '', barOff = 
   const stored = known.filter((id) => !c.skillBar.some((b) => b.id === id));
   const tag = (id) => (SKILLS[id].mastery ? '<em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? '<em class="forged-tag">gear</em>' : !known.includes(id) ? '<em class="forged-tag">gear not worn</em>' : '');
   const bar = c.skillBar.length ? `<div class="sk-grid">${c.skillBar.map((b) => { const sk = SKILLS[b.id]; return tileHtml({
-    key: `r:${b.id}`, icon: sk.icon, name: esc(sk.name), info: skillInfo(sk, c, tag(b.id)),
+    key: `r:${b.id}`, icon: ico(sk, b.id), name: esc(sk.name), info: skillInfo(sk, c, tag(b.id)),
     buttons: `<button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
       <button type="button" class="link-button" data-store="${b.id}">Store</button>` }); }).join('')}</div>`
     : `<p class="bag-hint">No skills ready yet. Your first comes at level ${UPGRADE_EVERY}.</p>`;
   // stored skills, sorted by kind from defence to attack, the strongest first in each
   const full = c.skillBar.length >= SKILL_BAR;
   const kept = stored.length ? byCategory(stored).map((k) => `<p class="bag-hint sk-kind">${k.icon} <b>${esc(k.name)}</b></p><div class="sk-grid">` + k.skills.map((id) => { const sk = SKILLS[id]; return tileHtml({
-    key: `s:${id}`, tags: rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name), icon: sk.icon, name: esc(sk.name), info: skillInfo(sk, c, tag(id)),
+    key: `s:${id}`, tags: rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name), icon: ico(sk, id), name: esc(sk.name), info: skillInfo(sk, c, tag(id)),
     buttons: `<button type="button" class="gold-button small" data-ready="${id}" ${full ? 'disabled title="Store a ready skill first"' : ''}>Get ready</button>` }); }).join('') + '</div>').join('')
     : '<p class="bag-hint">Skills you aren\'t using wait here. Nothing stored.</p>';
   el.innerHTML = `
@@ -166,7 +169,7 @@ function beastHtml(c) {
   if (!p) return '';
   const on = inMonsterForm(c), k = codeFor('beast');
   return `<h3 class="bag-sub">Monster form power</h3>
-    <div class="sk-row${on ? '' : ' sk-off'}"><span class="sk-icon">${p.icon}</span><span class="sk-name"><b>${esc(p.name)}</b>
+    <div class="sk-row${on ? '' : ' sk-off'}"><span class="sk-icon">${crestHtml(beastCrestUrl(p), p.icon)}</span><span class="sk-name"><b>${esc(p.name)}</b>
       <small>${esc(p.element)} · ${esc(p.text)} <span class="sk-cost">${on ? `key ${esc(k ? keyName(k) : 'none (Settings → Controls)')}` : 'Asleep: you are in humanoid form'}</span></small></span></div>
     <p class="bag-hint">It belongs to your monster body and grows stronger with each evolution. Your humanoid form can never use it.</p>`;
 }
@@ -175,7 +178,7 @@ function beastHtml(c) {
 export function uniqueHtml(c) {
   const u = uniqueAbility(c), next = nextTierLevel(c.level);
   return `<h3 class="bag-sub">Unique Skill <b class="u-rank u-${esc(u.rank)}">${esc(u.rank)}-Rank</b> <small>(${esc(TIER_NAMES[u.tier])})</small></h3>
-    <div class="sk-row sk-unique-row"><span class="sk-icon">${u.icon}</span><span class="sk-name"><b>${esc(u.name)}${kindTag(u)}</b>
+    <div class="sk-row sk-unique-row"><span class="sk-icon">${crestHtml(uniqueCrestUrl(u), u.icon)}</span><span class="sk-name"><b>${esc(u.name)}${kindTag(u)}</b>
       <small>${esc(u.element)} · ${esc(u.text)}${descHtml(u.desc)} <span class="sk-cost">No SP · key ${esc(keyName(codeFor('unique')))}</span></small></span></div>
     <p class="bag-hint">${next ? `It is held back. Each evolution lets out more of it${next === UNBOUND_LEVEL ? '' : ` (next at level ${next})`}, and at level ${UNBOUND_LEVEL} it is Unbound, used to the full.` : 'Unbound: nothing holds it back any more.'} It stays yours even if you fall and begin again.</p>`;
 }
@@ -198,7 +201,7 @@ function spellsHtml(game) {
       ? `<button type="button" class="link-button" data-unspell="${id}">Detach</button>`
       : `<button type="button" class="gold-button small" data-spell="${id}" ${st.spells.length >= st.slots ? 'disabled title="Your staff is full: detach one first"' : ''}>Attach</button>`;
     const k = SKILL_CATEGORIES.find((x) => x.id === spellCategory(sp));
-    return tileHtml({ key: `p:${id}`, tags: rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c)), icon: dark ? '🌑' : '✨', name: `${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''}`, buttons: btn,
+    return tileHtml({ key: `p:${id}`, tags: rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c)), icon: crestHtml(spellCrestUrl(dark ? { ...sp, element: 'Dark' } : sp, spellRank(sp), id), dark ? '🌑' : '✨'), name: `${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''}`, buttons: btn,
       info: `<p><em class="forged-tag">${k.icon} ${esc(k.name)}</em>${rankTag(spellRank(sp))}</p><p>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}</p>${sp.desc ? `<p class="sk-desc">${esc(sp.desc)}</p>` : ''}<span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span>${elTag(c, sp.element)}` });
   }).join('') + '</div>';
 }
@@ -211,14 +214,14 @@ export function renderSkillBar(el, game) {
   // each button where you put it (Skills window → Skill bar on screen); a hidden one is left off but its key still works
   const button = (id) => {
     if (id === 'unique') return `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
-      <span class="sk-icon">${u.icon}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+      <span class="sk-icon">${crestHtml(uniqueCrestUrl(u), u.icon)}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} SP)">
-      <span class="sk-icon">${myth.icon}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+      <span class="sk-icon">${crestHtml(mythicCrestUrl(myth), myth.icon)}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     if (id === 'beast') return `<button type="button" class="sk-btn sk-beast" data-skill="beast" aria-label="${esc(beast.name)}" title="${esc(beast.name)} (monster form power, ${beast.sp} SP)">
-      <span class="sk-icon">${beast.icon}</span>${bk ? `<kbd>${esc(keyLabel(bk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+      <span class="sk-icon">${crestHtml(beastCrestUrl(beast), beast.icon)}</span>${bk ? `<kbd>${esc(keyLabel(bk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     const sk = SKILLS[id], b = c.skillBar.find((x) => x.id === id);
     return `<button type="button" class="sk-btn${known.includes(id) ? '' : ' sk-off'}" data-skill="${id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} SP)">
-      <span class="sk-icon">${sk.icon}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+      <span class="sk-icon">${ico(sk, id)}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
   };
   el.innerHTML = game.barEntries().filter((e) => !e.hidden).map((e) => button(e.id)).join('');
   el.classList.remove('hidden');

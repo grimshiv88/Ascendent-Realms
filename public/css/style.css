@@ -2453,3 +2453,10 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .order-quote { border-color: var(--rank); }
 .order-quote .sys-name small { display: block; }
 .sys-lv { display: block; margin: 2px 0; font: 0.78rem Georgia, serif; color: var(--sys-dim); }
+
+/* painted crests for skills and spells (crests.js): they fill the icon's box */
+.sk-icon .crest { display: block; width: 100%; height: auto; border-radius: 7px; }
+.sk-btn .sk-icon { position: absolute; inset: 0; width: auto; display: grid; place-items: center; }
+.sk-btn .sk-icon .crest { width: 100%; height: 100%; border-radius: 8px; }
+.sk-row .sk-icon .crest { width: 34px; }
+.gs-icon .crest { display: inline-block; width: 26px; height: 26px; vertical-align: middle; border-radius: 5px; }
