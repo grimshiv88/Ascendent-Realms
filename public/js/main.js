@@ -68,7 +68,7 @@ import { LIFE_SKILLS } from './data/lifeskills.mjs';
 import { uniqueAbility, uniqueTier } from './data/unique.mjs';
 import { racePower } from './data/beastpower.mjs';
 import { awakenLook, awakened, trialState, awakeningsPassed, AWAKEN_NAMES } from './data/awakening.mjs';
-import { challengeBar } from './data/kings.mjs';
+import { challengeBar, applyCourtLooks } from './data/kings.mjs';
 import { renderCult } from './cultui.js';
 import { GATES_R } from './data/cults.mjs';
 import { gameTime as realmTime, DAY_TEXT, now as realmNow } from './data/clock.mjs';
@@ -93,8 +93,9 @@ const typing = (e) => e.target.closest?.('input, textarea, select, [contentedita
 document.addEventListener('contextmenu', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('selectstart', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (!typing(e)) e.preventDefault(); });
-import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys } from './data/controls.mjs';
+import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys, useKeySet, useKeyDevice } from './data/controls.mjs';
 import { createGamepad } from './gamepad.js';
+import { thisDevice, uiScaleFor } from './data/device.mjs';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome } from './data/birth.mjs';
@@ -114,6 +115,7 @@ import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
+import { cookieNotice } from './cookienotice.js';
 import { serverPicker } from './serverpick.js';
 import { TERMS_VERSION } from './data/terms.mjs';
 import { setGore } from './world/deaths.js';
@@ -226,10 +228,7 @@ function openCreation(username) {
   creator = openCreator($('creator-root'), {
     username,
     async onBorn() {
-      // reborn as one of your children (chosen on the screen of your final death)
-      let asChild = null;
-      try { const v = sessionStorage.getItem('ar.rebirth'); if (v != null) asChild = Number(v); sessionStorage.removeItem('ar.rebirth'); } catch { /* blocked */ }
-      return (await api.createCharacter(Number.isInteger(asChild) ? { asChild } : {})).character;
+      return (await api.createCharacter({})).character;
     },
     async onEnter(character) {
       await cloudTransition(async () => {
@@ -258,7 +257,7 @@ let adminTake = null; // takes in a change the game's owner made to the characte
 let adminHintAt = 0;
 // a save refused for being older than the owner's change (api.js)
 window.addEventListener('ar-admin-change', () => adminTake?.());
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
 let trade = null; // trading with other players (see tradeui.js)
@@ -270,6 +269,16 @@ let coordsHud = null; // the coordinates under the minimap (coords.js)
 let compassBar = null; // the compass bar across the top (compassbar.js)
 let markReachTimer = null; // clears a map mark once you reach it
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
+// The device the game is on (see data/device.mjs): the page knows it (body.dev-phone, dev-xbox ...),
+// and the windows, buttons and text are drawn bigger on a TV or console (Settings → Size of windows and text)
+function fitScreen() {
+  const kind = thisDevice().kind, b = document.body;
+  for (const c of [...b.classList]) if (c.startsWith('dev-')) b.classList.remove(c);
+  b.classList.add(`dev-${kind}`);
+  const size = Number(settings.uiSize) || uiScaleFor(kind);
+  document.documentElement.style.setProperty('--ui-zoom', String(Math.min(1.5, Math.max(1, size))));
+}
+fitScreen();
 setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9.5M20 4h-4l-8 8m12-8v4l-8 8M6.5 13.5l4 4M8 15l-4 4m0 0l1 1m-1-1l-1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -286,11 +295,13 @@ function startGame(character) {
   // always, and, like your marks, a pillar of light and a dot on the compass bar. Checked once a
   // second; the lists only change when the places do (a quest taken, reached or done).
   let questDots = NO_MARKS, questKey = '';
-  const markLights = () => (settings.marks === 'map' ? NO_MARKS : [...marksAbroad(), ...questDots]);
+  // the places your party lit on their maps (data/groups.mjs ping): a pillar of light in each one's colour
+  let partyDots = NO_MARKS, partyKey = '';
+  const markLights = () => (settings.marks === 'map' ? NO_MARKS : [...marksAbroad(), ...questDots, ...partyDots]);
   let compassFrom = null, compassList = [];
   const compassMarks = () => { // (your marks, your quests' places, and Home unless a mark already stands on it; worked out only when they change)
     const list = marksAbroad();
-    if (list !== compassFrom) { compassFrom = list; compassList = [...list, ...questDots, ...(homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [homeDot] : [])]; }
+    if (list !== compassFrom) { compassFrom = list; compassList = [...list, ...questDots, ...partyDots, ...(homeDot && !list.some((m) => Math.hypot(m.x - homeDot.x, m.z - homeDot.z) < 10) ? [homeDot] : [])]; }
     return compassList;
   };
   const refreshQuestDots = () => {
@@ -336,6 +347,14 @@ function startGame(character) {
       },
     },
     friends: { spots: () => friendSpots.list, refresh: () => refreshFriendSpots(true) },
+    // your party's lights: a place you tap on the map lights up for them too (data/groups.mjs ping)
+    party: {
+      get on() { return !!ui.groups?.party; },
+      lights: () => partyDots,
+      shared: null, // (the id of your mark the party sees)
+      share(m) { this.shared = m.id; api.groupsAct({ action: 'ping', kind: 'party', x: m.x, z: m.z, name: m.name }).then(takeGroups).catch((err) => showArea(err.message)); },
+      clear() { this.shared = null; api.groupsAct({ action: 'ping', kind: 'party', clear: true }).then(takeGroups).catch(() => {}); },
+    },
     rifts: () => world?.openRifts?.() || [], // (the Gates open now: data/rifts.mjs)
     marching: () => world?.marchingRifts?.() || [], // (dungeon breaks on the march to their towns)
     // what your map shows (data/discovery.mjs); an admin with See hidden places on sees it all
@@ -413,7 +432,7 @@ function startGame(character) {
     if (!list.length) return;
     const nm = (id) => SKILLS[id]?.name || (SPELLS[id] ? spellName(SPELLS[id], character) : id);
     const one = ([a, b]) => (!b ? `${nm(a)} is gone` : ITEMS[b] ? `the ${ITEMS[b].name} came out of your gear into your bag` : `${nm(a)} became ${nm(b)}`);
-    showArea(`Only skills and spells of your own element stay with you: ${list.map(one).join(', ')}.`);
+    showArea(`Only skills and element arts of your own element stay with you: ${list.map(one).join(', ')}.`);
     drawSkillBar();
     game.saveNow().catch(() => {}); // (so the same swap isn't made again, differently, next time)
   }
@@ -442,7 +461,7 @@ function startGame(character) {
     },
     onEvent(type, data) {
       // (an upgrade or evolution has its own window for the same level)
-      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and SP come back.', 'Place your points in Status (C).'] });
+      if (type === 'level' && ui.sysUpgrade !== data) sysWin({ kind: 'level', main: `Level ${data}`, lines: ['New Stat Points and a purse of coins.', 'A little health and GP come back.', 'Place your points in Status (C).'] });
       if (type === 'level') tryFirsts();
       if (type === 'title') sysWin({ kind: data.kind === 'hidden' ? 'cleared' : data.kind === 'first' ? 'first' : 'title', main: data.name, lines: [data.how, `Worn, it gives ${bonusText(data.bonus)}.`, 'Wear up to 3 titles from Status (C), Titles.'] });
       // a knight's secret quest (data/mentors.mjs): their letter, then their summons
@@ -460,12 +479,12 @@ function startGame(character) {
       if (type === 'element-swaps') tellSwaps(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
-      if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
+      if (type === 'neglect') showArea('You have not visited your parents for too long. It is now on your record.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
         const sp = SPELLS[data.id];
         game.attachSpell(data.id);
-        world?.say(`New spell: ${sp.name}`, 'exp');
+        world?.say(`New element art: ${sp.name}`, 'exp');
         newPower({ kind: 'spell', id: data.id });
       }
       if (type === 'upgrade') {
@@ -565,6 +584,16 @@ function startGame(character) {
   let seenInvites = null;
   function takeGroups(v) {
     ui.groups = v;
+    // the others' party lights (yours is one of your own marks already)
+    const me = myAccount?.username || '';
+    const lights = (v.party?.lights || []).filter((q) => q.by.toLowerCase() !== me.toLowerCase());
+    const key = lights.map((q) => `${q.by}|${q.x}|${q.z}|${q.name}|${q.colour}`).join(',');
+    if (key !== partyKey) {
+      partyKey = key;
+      partyDots = lights.map((q) => ({ id: `party${q.by.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 11)}`, x: q.x, z: q.z, name: `${q.by}: ${q.name}`, colour: q.colour, party: q.by }));
+      compassFrom = null;
+      world?.setMarkBeams?.(markLights());
+    }
     world?.setParty(v.party?.members.map((m) => m.name) || []); // (the others in your party glow for you)
     world?.setRiftGuild(v.guild?.id); // (a Gate your guild bought lets you in)
     const ids = new Set(v.invites.map((i) => i.id));
@@ -614,17 +643,17 @@ function startGame(character) {
     if (!v) return;
     ui.cult = v;
     // the Cult / Order window shows in the menu only for those who have had the call (or could found a cult)
-    const menu = v.cult ? 'Cult' : v.order ? 'The Order' : v.canFound ? 'Cult' : null;
+    const menu = v.cult ? 'Syndicate' : v.order ? 'The Order' : v.canFound ? 'Syndicate' : null;
     if (menu !== (character.secretMenu || null)) { character.secretMenu = menu; drawHud(); }
     // gave the cult away: its powers and its coins are gone
     if (v.stripped && !ui.stripping) {
       ui.stripping = true;
       game.loseCult(v.stripped.reduce((a, x) => a + (x.coins || 0), 0));
-      showArea('You gave the cult away. Its dark powers and every coin it gave you are gone.');
+      showArea('You gave the syndicate away. Its shadow powers and every coin it gave you are gone.');
       api.cultAct({ action: 'ack' }).then((r) => { ui.stripping = false; takeCult(r); }).catch(() => { ui.stripping = false; });
     }
     // the call comes out of nowhere: the message springs open at once
-    if (v.invited && !ui.cultOffered) { ui.cultOffered = true; world?.say('A voice speaks in the dark…', 'hurt'); openPanel('cult'); return; }
+    if (v.invited && !ui.cultOffered) { ui.cultOffered = true; world?.say('A voice speaks in the shadows…', 'hurt'); openPanel('cult'); return; }
     if (overlay.dataset.panel === 'cult' && !overlay.classList.contains('hidden')) drawPanel();
   }
   function loadCult() { api.cultsView().then(takeCult).catch(() => {}); }
@@ -657,6 +686,7 @@ function startGame(character) {
   // and a challenge (or its outcome) is shown straight away to both of them, once.
   function takeCourts(courts) {
     ui.courts = courts;
+    applyCourtLooks(courts); // (the titles, castle names and the rest as the owner wrote them: Admin Board)
     const me = character.name;
     const mine = courts.find((c) => c.race === character.race);
     if (mine && !challengeBar(mine, character) && !ui.challengeSent) {
@@ -716,7 +746,7 @@ function startGame(character) {
     if (SKILLS[id] && !game.knownSkills().includes(id)) { world.say(`${sk.name}: put on the gear that holds it`, 'hurt'); return; }
     if (cooling(id) > 0) { world.say(`${sk.name}: ready in ${(cooling(id) * sk.cd).toFixed(1)}s`, 'hurt'); return; }
     const r = world.useSkill(sk);
-    if (r === 'sp') world.say(`Not enough SP (${sk.name} needs ${sk.sp})`, 'hurt');
+    if (r === 'sp') world.say(`Not enough GP (${sk.name} needs ${sk.sp})`, 'hurt');
     else if (r === 'none') world.say('Nothing in reach', 'hurt');
     else if (r === 'ok') readyAt[id] = performance.now() + sk.cd * 1000;
   }
@@ -733,11 +763,11 @@ function startGame(character) {
     if (!it) { world?.say('Nothing in hand. Drag things from your Bag onto the hotbar.', 'note'); return; }
     // horse and animal food in hand: fed to the horse or animal beside you, else eaten
     if (it.feed && world?.feedHere()) { /* fed */ }
-    else if (it.kind === 'food') { game.use(e.uid || e.id); world?.say(`${it.name}: used`, 'note'); }
+    else if (it.kind === 'food') world?.say(game.use(e.uid || e.id) === 'full' ? `Your ${it.tank.el} cell is already full` : `${it.name}: used`, 'note');
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
-    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
+    else if (it.feed) world?.say(`Go up to your Galemane or a creature with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
     else world?.say(`Open your Bag to use the ${it.name}`, 'note');
     hotbar.draw();
   }
@@ -754,7 +784,7 @@ function startGame(character) {
   // the Potion-Maker's brewing: finished potions go into the bag
   setInterval(() => {
     const got = game.collectBrews();
-    if (got.length) world?.say(`Brewed: ${got.join(', ')}`, 'exp');
+    if (got.length) world?.say(`Mixed: ${got.join(', ')}`, 'exp');
     if (overlay.dataset.panel === 'potions' && !overlay.classList.contains('hidden')) drawPanel();
   }, 1000);
   // choosing a key for a skill or an action: the next key pressed is the one
@@ -1236,7 +1266,7 @@ function startGame(character) {
     el.id = 'death-screen';
     el.setAttribute('role', 'alert');
     el.innerHTML = `<div class="death-box"><h2>You have fallen</h2>
-      <p>A player near you can still bring you back with a Phoenix Feather.</p>
+      <p>A player near you can still bring you back with a Emberwing Feather.</p>
       <p class="death-wait"><span data-count>${REVIVE_SECS}</span> seconds left…</p>
       <p><button type="button" class="gold-button small" data-give-up>Don't wait</button></p></div>`;
     document.body.append(el);
@@ -1259,7 +1289,7 @@ function startGame(character) {
     game.heal(Math.ceil(game.stats().hp * REVIVE_HP));
     world.stand();
     drawHud();
-    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Phoenix Feather. No wait.`);
+    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Emberwing Feather. No wait.`);
   }
   async function diedNow(by, cause) {
     const out = game.die(cause);
@@ -1273,8 +1303,8 @@ function startGame(character) {
       if (Number.isFinite(r?.downUntil)) until = r.downUntil;
     } catch { /* offline: the wait is kept here until the next save */ }
     const waits = until > realmNow();
-    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
-      + (waits ? `<b class="death-lives">You must rest ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Hall of Rest before you play again.</b>`
+    const note = (out.renewed ? `The Beacon renews you at the age of ${RENEW_AGE}. ` : '')
+      + (waits ? `<b class="death-lives">You must wait ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Repair Bay before you play again.</b>`
         : deathWaitOff(character) || out.waitMs ? 'The death wait is switched off. <b>You rise at once.</b>'
         : character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`);
     character.downUntil = until || null;
@@ -1399,6 +1429,8 @@ function startGame(character) {
   });
   overlay.addEventListener('change', (e) => {
     if (e.target.dataset?.feel || e.target.matches?.('[data-syswin-time]')) { saveSettings(); return; }
+    // Controls: which device's keys to use here
+    if (e.target.matches?.('[data-key-device]')) { useKeyDevice(e.target.value); ui.bindingControl = null; ui.clash = null; ui.controlMsg = `Now using the keys for ${e.target.selectedOptions[0]?.textContent || 'this device'}.`; drawPanel(); return; }
     if (e.target.matches?.('[data-country]')) {
       game.setCountry(e.target.value);
       const f = overlay.querySelector('[data-country-flag]');
@@ -1493,6 +1525,12 @@ function startGame(character) {
     else if (kind === 'twofa') { if ((r = await acctDo(() => api.twofaAppStart(f.password)))) ui.acct = { app: { secret: r.secret, uri: r.uri } }; }
     else if (kind === 'app-confirm') { if ((r = await acctDo(() => api.twofaAppConfirm(f.code)))) ui.acct = { msg: '2-step sign-in is on: you will need a code from the app each time you sign in.' }; }
     else if (kind === 'off') { if ((r = await acctDo(() => api.twofaOff(f.password)))) ui.acct = { msg: '2-step sign-in is off.' }; }
+    else if (kind === 'delete') {
+      if (!(await acctDo(() => api.deleteAccount(f.password, f.confirm)))) return;
+      ui.acct = { msg: 'Your account was deleted. Goodbye, traveller.' }; drawPanel();
+      setTimeout(() => { api.leaveQuietly(); location.reload(); }, 2500);
+      return;
+    }
     if (r) drawPanel();
   });
   overlay.addEventListener('click', async (e) => {
@@ -1559,7 +1597,7 @@ function startGame(character) {
     world?.say(it.bagSlots ? `🎒 Bag upgraded: ${game.bagSlots} slots` : `Bought: ${it.name}`, 'exp');
     drawHud();
   }
-  const BREW_SAYS = { ok: 'Brewing…', class: 'Only a Potion Maker can brew.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already brewing as much as you can.', pick: '' };
+  const BREW_SAYS = { ok: 'Mixing…', class: 'Only a Medicine Maker can mix.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already mixing as much as you can.', pick: '' };
   const FORGE_SAYS = { class: 'Only a Blacksmith can forge.', forge: 'You need to be at a forge: a public one, or your own Anvil.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins for the smith\'s labour.', parts: 'You are missing some of the materials.', full: 'Your bag is full.', pick: '' };
   setTabsClass(character.cls);
   const SMITH_SAYS = { ok: 'Merged! The item is stronger.', evolved: 'Merged, and the weapon evolved! It climbed a rank.', coins: 'Not enough coins to pay for the merge.', parts: 'You need more monster parts for this merge.', class: 'Only a Blacksmith can merge.', pick: 'Pick two items.', kind: 'Those two are different kinds.', max: 'That item is already at its strongest.' };
@@ -1694,12 +1732,14 @@ function startGame(character) {
   overlay.addEventListener('pointerdown', () => { ui.pressing = true; });
   window.addEventListener('pointerup', () => { if (!ui.pressing) return; ui.pressing = false; if (ui.redrawAfterPress) { ui.redrawAfterPress = false; setTimeout(() => { if (overlay.dataset.panel === 'trade' && !overlay.classList.contains('hidden')) drawPanel(); }, 0); } }, true);
   window.addEventListener('pointercancel', () => { ui.pressing = false; }, true);
+  // use a food, drink or bottle from the Bag (a bottle of an element is refused when that cell is full)
+  const useFood = (key) => { const it = ITEMS[game.entry(key)?.id]; if (game.use(key) === 'full') world?.say(`Your ${it.tank.el} cell is already full`, 'note'); };
   // dragging in the Bag: swap slots, put gear on or take it off, drop things out of the window
   wireBagDrag(overlay, () => overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden'), {
     hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
-    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') game.use(key); drawPanel(); },
+    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') useFood(key); drawPanel(); },
     takeOff: (key) => { game.equip(key); drawPanel(); },
     drop: (key) => dropFromBag(key, 1),
   });
@@ -1971,7 +2011,7 @@ function startGame(character) {
     if ((v = t('data-marry')) != null) {
       const s2 = suitorsFor(character, realmTime().day)[Number(v)];
       const r = s2 ? game.marryNpc(s2) : 'gone';
-      ui.familyMsg = { married: `You and ${s2?.name} are married at the shrine!`, coins: 'You cannot afford the wedding.', young: `You must be ${MARRY_AGE} to marry.`, 'married-already': 'You are already married.' }[r] || '';
+      ui.familyMsg = { married: `You and ${s2?.name} are married at the Beacon!`, coins: 'You cannot afford the wedding.', young: `You must be ${MARRY_AGE} to marry.`, 'married-already': 'You are already married.' }[r] || '';
       drawPanel(); drawHud(); return;
     }
     if ((v = t('data-answer')) != null) {
@@ -2037,7 +2077,7 @@ function startGame(character) {
       return;
     }
     if (t('data-awaken-trial') != null) { const why = awakening.start(); if (why) { ui.skillMsg = why; drawPanel(); } else { ui.skillMsg = ''; closePanel(); } return; }
-    if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach a spell first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
+    if ((v = t('data-spell')) != null) { const r = game.attachSpell(v); ui.skillMsg = { ok: `${SPELLS[v].name} attached to your staff.`, full: 'Your staff is full: detach an element art first.', staff: 'Hold a staff first.' }[r] || ''; drawPanel(); return; }
     if ((v = t('data-unspell')) != null) { game.detachSpell(v); ui.skillMsg = `${SPELLS[v].name} detached.`; drawPanel(); return; }
     if ((v = t('data-ready')) != null) { game.readySkill(v); ui.skillMsg = ''; drawPanel(); return; }
     if ((v = t('data-barmove')) != null) { game.moveBarSkill(v, Number(e.target.closest('[data-dir]').dataset.dir)); drawPanel(); return; }
@@ -2164,10 +2204,10 @@ function startGame(character) {
       api.cultAct(body).then((r) => {
         if (r.reward) {
           // the Dark Side's magic: a spell in each of your elements, at once
-          for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New spell: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
+          for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New element art: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
         }
-        if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are a Mage now', 'exp'); }
-        ui.cultMsg = { mage: 'You are a Mage now. The Mage ranks are yours to climb.', answer: { dark: 'You have joined the Dark Side. Dark magic fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your cult is founded. You are its Cult Leader.',
+        if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are an Elementalist now', 'exp'); }
+        ui.cultMsg = { mage: 'You are an Elementalist now. The Elementalist ranks are yours to climb.', answer: { dark: 'You have joined the Shadow Side. Shadow element power fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your syndicate is founded. You are its Syndicate Boss.',
           ask: 'A new mission.', give: 'The mission has gone down to them.' }[v] || '';
         takeCult(r);
         if (v === 'answer' && body.choice === 'none') closePanel(); else drawPanel();
@@ -2192,6 +2232,7 @@ function startGame(character) {
       drawPanel(); return;
     }
     // Settings → Controls
+    if ((v = t('data-key-set')) != null) { useKeySet(Number(v)); ui.bindingControl = null; ui.clash = null; ui.controlMsg = `Set ${Number(v) + 1} is on.`; drawPanel(); return; }
     if ((v = t('data-ctl-tab')) != null) { ui.ctlTab = v; ui.bindingControl = null; ui.clash = null; ui.controlMsg = ''; drawPanel(); return; }
     if ((v = t('data-control')) != null) { ui.bindingControl = ui.bindingControl === v ? null : v; ui.clash = null; ui.controlMsg = ''; drawPanel(); return; }
     if ((v = t('data-control-clear')) != null) { const [id, sl] = v.split(':'); clearKey(id, Number(sl)); ui.clash = null; ui.controlMsg = `${CONTROL[id].name}: that key is now empty.`; drawPanel(); return; }
@@ -2208,6 +2249,7 @@ function startGame(character) {
     if ((v = t('data-controls-reset')) != null) { resetKeys(v || undefined); ui.clash = null; ui.controlMsg = v ? 'The keys on this tab are back to how they started.' : 'Every key is back to how it started.'; drawPanel(); return; }
     if ((v = t('data-mouse')) != null) { settings.mouse = v; saveSettings(); world?.setMouseMode(v); drawPanel(); return; }
     if ((v = t('data-view')) != null) { settings.view = v; saveSettings(); world?.setView(v); drawPanel(); return; }
+    if ((v = t('data-ui-size')) != null) { settings.uiSize = v === 'auto' ? undefined : v; saveSettings(); fitScreen(); drawPanel(); return; }
     if ((v = t('data-graphics')) != null) { settings.graphics = v; saveSettings(); settings.graphicsNow = world?.setGraphics(v); drawPanel(); return; }
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
@@ -2251,7 +2293,7 @@ function startGame(character) {
     // a plan fills the placed points as a preview: nothing is spent until Confirm
     if ((v = t('data-spread')) != null) { ui.pending = spreadPoints(character, character.unspentPoints, v); drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
-    if ((v = t('data-use')) != null) { game.use(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
+    if ((v = t('data-use')) != null) { useFood(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
     if ((v = t('data-drop-all')) != null) { if (v.startsWith('gear:')) dropStack(v.slice(5)); else dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
@@ -2364,7 +2406,7 @@ function startGame(character) {
   const gamepad = createGamepad({
     windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
     choosing: () => !!(ui.bindingControl || ui.binding),
-    onPad: (style) => showArea(`${style === 'ps' ? 'PlayStation' : 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
+    onPad: (style) => showArea(`${({ ps: 'PlayStation', nintendo: 'Switch' })[style] || 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
   });
   world = startWorld($('world'), character, {
     game,
@@ -2400,6 +2442,8 @@ function startGame(character) {
       // the phone took the graphics away for a moment (see world.js): wait, or reload if they don't come back
       if (type === 'graphicsLost') { showArea('Getting the graphics back...'); return; }
       if (type === 'graphicsBack') { showArea('Graphics are back'); return; }
+      // Automatic brought the graphics down a step to stop the lag (and this device starts there next time)
+      if (type === 'graphicsLowered') { settings.graphicsNow = world?.graphics; showArea(`The game was running slowly, so the graphics are now on ${data} (Settings to change it)`); return; }
       if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => { api.leaveQuietly(); location.reload(); }); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
@@ -2451,7 +2495,7 @@ function startGame(character) {
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
       if (type === 'depths' && data.cave.tower) { showArea(`${data.cave.name}: a maze. Find the green Rising Gate to go up${data.cave.tower % 5 === 0 ? ' (dark and sealed until the Floor Boss is beaten)' : ''}. Watch for trap plates, chasms and chests that bite. The red light where you arrived takes you back down to the Lobby.`); return; }
-      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Shadow: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
       if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
@@ -2531,7 +2575,7 @@ function startGame(character) {
           ui.castleFloor = null;
           castleMini().show(true);
         }
-        else if (data.kind === 'rest') showArea('Hall of Rest: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
+        else if (data.kind === 'rest') showArea('Repair Bay: walk about, or sit on a bench ({key:use_sit}), while you wait. The doors open when your wait is over.');
         else if (data.kind === 'academy') showArea(isChild(character)
           ? (character.child.school === data.shop.school ? `${data.shop.name}: stand on the red mat beside your teacher to train.` : `${data.shop.name}: register at the counter ({key:use_talk}), then train on the red mat beside the teacher.`)
           : `${data.shop.name}: the Academies are for children before their Ceremony.`);
@@ -2637,6 +2681,7 @@ function startGame(character) {
       }
       if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
       if (act === 'land') toggleLand();
+      if (act === 'keyset' && !e.repeat) { const n = useKeySet(); showArea(`Key set ${n + 1} is on`); if (overlay.dataset.panel === 'controls' && !overlay.classList.contains('hidden')) drawPanel(); }
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
       if (act === 'view') { e.preventDefault(); if (!e.repeat) world?.toggleView(); }
       if (act === 'chat') { e.preventDefault(); world?.releaseMouse(); social?.focusChat(); }
@@ -2891,8 +2936,8 @@ function startGame(character) {
     useSkill: (id) => trySkill(id),
     castSpell(id) {
       const r = world?.castSpellNamed(id);
-      const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That spell';
-      const why = { staff: `${n}: hold a staff to cast spells`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough SP for ${n}` }[r];
+      const sp = SPELLS[id], n = sp ? spellName(sp, game.character) : 'That element art';
+      const why = { staff: `${n}: hold a staff to use element arts`, off: `${n} is not on your staff. Put it on in the Skills window ({key:skills})`, unknown: `You don't know ${n}`, cooling: `${n} is not ready yet`, sp: `Not enough GP for ${n}` }[r];
       if (why) world.say(why, 'hurt');
     },
     onOpen: () => world?.releaseMouse(),
@@ -2976,7 +3021,7 @@ function startGame(character) {
     if (!ceremonyDue(character) || overlay.dataset.panel === 'ceremony' && !overlay.classList.contains('hidden')) return;
     if (world?.atShrine()) { if (!ui.ceremonyShown) { ui.ceremonyShown = true; ui.grown = null; openPanel('ceremony'); } return; }
     ui.ceremonyShown = false;
-    if (Date.now() - ceremonyNag > 90000) { ceremonyNag = Date.now(); showArea('You are 7! Go to the shrine in the middle of your city for your Ceremony of Revealing.'); }
+    if (Date.now() - ceremonyNag > 90000) { ceremonyNag = Date.now(); showArea('You are 7! Go to the Beacon in the middle of your city for your Ceremony of Revealing.'); }
   }, 2000);
   // the bridges over the city moats: raised in times of war or attack (set by the realm's keepers)
   const loadCityGates = () => api.cityGates().then((r) => { world?.setCityGates(r.raised); world?.setCeremonies(r.ceremonies || []); }).catch(() => {});
@@ -2989,7 +3034,7 @@ function startGame(character) {
     if (hp > 0 && hp < max * 0.25 && Date.now() - warnedAt > 60000) { warnedAt = Date.now(); world?.say('Low HP! Heal or run: a death means 30 minutes away', 'hurt'); }
   }, 1000);
   // the minimap in the corner follows you; tap it for the world map
-  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, quests: () => questDots, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
+  createMinimap($('minimap'), () => world?.position(), () => openPanel('map'), { plots: () => ui.myPlots || [], pins: marksAbroad, party: () => (settings.marks === 'map' ? NO_MARKS : partyDots), quests: () => questDots, friends: () => friendSpots.list, level: () => character?.level, know: mapExtra.know, rifts: mapExtra.rifts, marching: mapExtra.marching });
   // your coordinates and the way you face, under the minimap (Settings → Coordinates)
   coordsHud?.stop();
   // (made here if the page has none, so an older index.html can't stop the game from starting)
@@ -3046,7 +3091,7 @@ function startGame(character) {
   runJourney();
   openPanel('welcome');
   // back before a death's wait is over: lying at the shrine, with the countdown again
-  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the shrine after your death.', character.downUntil, realmNow);
+  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the Beacon after your death.', character.downUntil, realmNow);
   // the loading clouds stay up until the world has caught up (see world.settle)
   return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }
@@ -3058,10 +3103,10 @@ let areaTimer = null;
 // (keys: E or 1 drags, 2 cuts, 3 baits)
 function showCarcass(d) {
   world?.releaseMouse?.();
-  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted animal">
+  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted creature">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
-      ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
+      <h3>${esc(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${esc(d.sizeWord)}</span>` : ''}</h3>
+      ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${esc(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${esc(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
       <p class="bag-hint">${d.meat ? 'Take it whole to a Salvager on a farm (he strips it and recharges the cells for a small fee), or strip it here and recharge the cells over a fire.' : 'It carries no cell worth taking, but its hide and fangs can be sold.'}</p>
       <div class="pop-actions">
         <button type="button" class="gold-button small" data-carcass="drag">Drag it${pickKey(1)}</button>
@@ -3069,7 +3114,7 @@ function showCarcass(d) {
         ${d.baited ? '' : `<button type="button" class="gold-button small" data-carcass="bait"${d.snare ? '' : ' title="You need a Hunter\'s Snare Trap"'}>Set it as bait${pickKey(3)}${d.snare ? '' : ': needs a Snare Trap'}</button>`}
         ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Trophy${pickKey(4)}</button>` : ''}
       </div>
-      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger animal to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (a fox, jackal, lynx, wolf or bear, by the land), and the snare holds it fast.'}</p>
+      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger creature to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (an Emberbrush, jackal, lynx, Ashfang or bear, by the land), and the snare holds it fast.'}</p>
     </div>`, (e, close) => {
     const act = e.target.closest('[data-carcass]')?.dataset.carcass;
     if (!act) return;
@@ -3101,7 +3146,7 @@ function showTaxidermy(d) {
   ];
   const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Trophy">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <h3>Trophy: ${escHtml(d.name)}</h3>
+      <h3>Trophy: ${esc(d.name)}</h3>
       <p class="bag-hint">You have ${d.kits} Trophy Kit${d.kits === 1 ? '' : 's'}. You also need a blade in hand or a Salvage Knife. The trophy goes in your bag as furniture for a home, or to sell.</p>
       <div class="pop-actions" style="flex-direction:column;align-items:stretch">
         ${opts.map(([how, label, kits, about], i) => `<button type="button" class="gold-button small" data-stuff="${how}"${d.kits < kits ? ` title="Needs ${kits} kits"` : ''}>${label}${pickKey(i + 1)} · ${kits} kit${kits > 1 ? 's' : ''}</button><p class="bag-hint" style="margin:2px 0 8px">${about}</p>`).join('')}
@@ -3130,7 +3175,7 @@ function showPlant(d) {
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>🌱 What will you plant?</h3>
       <p class="bag-hint">One packet plants the whole bed. It grows even while you are away.</p>
-      <div class="pop-actions">${d.seeds.map((q, i) => `<button type="button" class="gold-button small" data-plant-seed="${q.id}">${escHtml(q.crop)} <small>${pickKey(i + 1)} · ${q.mins} min</small></button>`).join('')}</div>
+      <div class="pop-actions">${d.seeds.map((q, i) => `<button type="button" class="gold-button small" data-plant-seed="${q.id}">${esc(q.crop)} <small>${pickKey(i + 1)} · ${q.mins} min</small></button>`).join('')}</div>
     </div>`, (e, close) => {
     const id = e.target.closest('[data-plant-seed]')?.dataset.plantSeed;
     if (!id) return;
@@ -3151,8 +3196,7 @@ function showPlant(d) {
 // the choice keys on a pop-up card (Controls → Pop-up choices): which choice a key is (1-9, 0 for
 // none), and " (key)" to show on a choice's button
 const pickNumber = (code) => Number(/^pick(\d)$/.exec(actionFor(code, { ctx: 'card' }) || '')?.[1] || 0);
-const pickKey = (n) => (codeFor(`pick${n}`) ? ` (${escHtml(keyName(codeFor(`pick${n}`)))})` : '');
-const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const pickKey = (n) => (codeFor(`pick${n}`) ? ` (${esc(keyName(codeFor(`pick${n}`)))})` : '');
 
 function showItemPop(html, onClick = null) {
   let pop = document.getElementById('item-pop');
@@ -3229,6 +3273,7 @@ wireCountryPicker($('signup-country'), $('signup-flag'));
 // Signing up starts with the server (see serverpick.js): once one is chosen the form opens for it
 const picker = serverPicker({
   panel: $('servers'), load: api.servers, wanted: new URLSearchParams(location.search).get('server') || '',
+  wantedGender: ['male', 'female'].find((g) => g === new URLSearchParams(location.search).get('gender')) || '',
   onPick(s) { $('signup-server').textContent = picker.line(s); show('signup'); },
 });
 const chooseServer = async () => { show('servers'); await picker.refresh(); };
@@ -3236,12 +3281,14 @@ $('signup-btn').addEventListener('click', chooseServer);
 $('signup-server-change').addEventListener('click', chooseServer);
 wireForm('signup-form', ({ confirm, terms, ...fields }) => {
   if (fields.password !== confirm) throw new Error('The two passwords don\'t match.');
-  if (terms === undefined) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
-  if (!picker.chosen()) throw new Error('Please choose your server first.');
-  return api.signUp({ ...fields, terms: TERMS_VERSION, server: picker.chosen().code });
+  if (terms === undefined) throw new Error('Please tick the box to accept the game\'s policies to make an account.');
+  if (!picker.chosen() || !picker.gender()) throw new Error('Please choose your server first.');
+  return api.signUp({ ...fields, terms: TERMS_VERSION, server: picker.chosen().code, gender: picker.gender() });
 });
-// the Terms and Privacy Policy, read from the sign-up form
+// the game's policies, opened by their names on the sign-up form and the accept screen
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
+// the first visit: what the game keeps on the device (on the title screen only)
+cookieNotice(() => openTerms('cookies'), $('ui'));
 wireForm('signin-form', api.signIn);
 wireForm('forgot-form', ({ login }) => api.forgotPassword(login), (f) => steps.askReset(f));
 

@@ -393,7 +393,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     game.addItem(item, 1);
     c().petGrow ||= {}; c().petGrow[e.kind] = c().petGrow[e.kind] || 0;
     game.touch('bag');
-    say(`The egg cracks open… a small ${EGGS[e.kind].beast.toLowerCase()} pushes out of the shell, its eyes light, and it looks up at you! It will follow you everywhere`, 'exp');
+    say(`The egg cracks open… a small ${EGGS[e.kind].beast.toLowerCase()} pushes out of the shell, its gem lights, and it looks up at you! It will follow you everywhere`, 'exp');
     onEvent?.('hatched', { kind: e.kind });
     makePet(item, e.x, e.z);
   }

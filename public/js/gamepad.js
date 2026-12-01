@@ -8,7 +8,8 @@
 // While a window is open the pad works the window instead: the D-pad (or the buttons picked in
 // Controls → Windows) or left stick moves between its buttons, A presses, B closes, and the right
 // stick scrolls.
-import { usePad, actionFor, codesFor } from './data/controls.mjs';
+import { usePad, actionFor, codesFor, keyDevice } from './data/controls.mjs';
+import { DEVICE_KINDS } from './data/device.mjs';
 
 const DEAD = 0.18;            // a stick this close to its middle counts as let go
 // the window buttons' steps (Controls → Windows: ui_up ... ui_right)
@@ -19,7 +20,11 @@ const REST = { lx: 0, ly: 0, rx: 0, ry: 0 };
 
 const live = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
 const key = (type, code, on = document.body) => on.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
-const styleOf = (pad) => (/playstation|dualsense|dualshock|sony|054c/i.test(pad.id) ? 'ps' : 'xbox');
+// which kind of pad, by its name; one the name doesn't give away is taken to be the console's own
+// (on a Switch, a Switch pad) or, on anything else, an Xbox-style one
+const styleOf = (pad) => (/playstation|dualsense|dualshock|sony|054c/i.test(pad.id) ? 'ps'
+  : /nintendo|pro controller|joy-?con|057e/i.test(pad.id) ? 'nintendo'
+    : /xbox|xinput|045e/i.test(pad.id) ? 'xbox' : DEVICE_KINDS[keyDevice().kind].pad);
 
 // ---------- working a window ----------
 // the window on top: a pop-up over everything, else the open window, else the whole page

@@ -25,7 +25,7 @@ test.before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   for (const [i, username] of names.entries()) {
-    const r = await call('/api/signup', { body: { email: i ? `${username}@example.com` : OWNER, username, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION } });
+    const r = await call('/api/signup', { body: { email: i ? `${username}@example.com` : OWNER, username, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION, gender: 'male' } });
     assert.equal(r.status, 201, r.error);
     who[username] = r.token;
   }

@@ -25,6 +25,7 @@ import { createFooting, stepOk, findFree, BAD_STEEP, STEEP } from '../data/footi
 import { mobWeapon, armedAtk, weaponDropChance } from '../data/mobweapons.mjs';
 import { holdSharedWeapon } from '../characters/gear.js';
 import { BLOW_TIME, BLOW_LANDS, blowStyle, blowShove, poseBlow } from './mobstrike.js';
+import { FLINCH_TIME, poseFlinch, flinchCurve } from '../characters/fightmotion.js';
 import { buildBeast, animateBeast, makeBreath, buildLavaLake, buildStarThrone, makeStarfall, makeNova } from './beasts.js';
 
 // a monster struck down mid-blow is first put back at rest, so it falls from a plain stance
@@ -41,11 +42,11 @@ export const KINDS = {
   hobgoblin: { name: 'Hobgoblin', body: { race: 'goblin', form: 'monster', stage: 1 }, levels: [8, 18], aggressive: true, speed: 2.8, pack: [2, 4], drops: [['goblin_ear', 0.8, 1, 2], ['herb', 0.2, 1, 1], ['rusty_sword', 0.05, 1, 1]] },
   chieftain: { name: 'Goblin Chieftain', body: { race: 'goblin', form: 'monster', stage: 2 }, levels: [18, 35], aggressive: true, speed: 3, pack: [1, 3], drops: [['goblin_ear', 1, 2, 3], ['potion', 0.2, 1, 1], ['hand_axe', 0.06, 1, 1], ['iron_dagger', 0.05, 1, 1]] },
   goblinlord: { name: 'Goblin Lord', body: { race: 'goblin', form: 'monster', stage: 3 }, levels: [35, 60], aggressive: true, speed: 3.2, pack: [1, 2], drops: [['goblin_ear', 1, 3, 4], ['potion', 0.35, 1, 2], ['iron_sword', 0.06, 1, 1], ['chainmail', 0.03, 1, 1]] },
-  ogrelord: { name: 'Ogre Lord', body: { race: 'goblin', form: 'monster', stage: 4 }, levels: [60, 100], aggressive: true, speed: 3, pack: [1, 1], drops: [['goblin_ear', 1, 4, 6], ['big_potion', 0.3, 1, 1], ['war_axe', 0.06, 1, 1], ['iron_mace', 0.08, 1, 1]] },
+  ogrelord: { name: 'Cragmaul Lord', body: { race: 'goblin', form: 'monster', stage: 4 }, levels: [60, 100], aggressive: true, speed: 3, pack: [1, 1], drops: [['goblin_ear', 1, 4, 6], ['big_potion', 0.3, 1, 1], ['war_axe', 0.06, 1, 1], ['iron_mace', 0.08, 1, 1]] },
   emperor: { name: 'Goblin Emperor', body: { race: 'goblin', form: 'monster', stage: 5 }, levels: [100, 150], aggressive: true, speed: 3.6, pack: [1, 1], drops: [['big_potion', 1, 1, 2], ['knight_blade', 0.1, 1, 1], ['steel_plate', 0.08, 1, 1]] },
   lizard: { name: 'Marsh Lizard', body: { race: 'lizardman', form: 'monster' }, levels: [6, 11], aggressive: true, speed: 2.6, drops: [['lizard_scale', 0.7, 1, 2]] },
   serpent: { name: 'Swamp Serpent', body: { race: 'naga', form: 'monster', size: 0.6 }, levels: [10, 15], aggressive: true, speed: 2.2, drops: [['serpent_fang', 0.6, 1, 1]] },
-  wisp: { name: 'Fae Wisp', body: { race: 'fairy', form: 'monster', size: 1.6 }, levels: [4, 8], aggressive: false, speed: 2.5, drops: [['fae_dust', 0.7, 1, 2]] },
+  wisp: { name: 'Glimmermote', body: { race: 'fairy', form: 'monster', size: 1.6 }, levels: [4, 8], aggressive: false, speed: 2.5, drops: [['fae_dust', 0.7, 1, 2]] },
   drake: { name: 'Young Drake', body: { race: 'dragonewt', form: 'monster', size: 0.7 }, levels: [20, 30], aggressive: true, speed: 3.2, drops: [['drake_horn', 0.4, 1, 1], ['potion', 0.2, 1, 1]] },
   frostslime: { name: 'Frost Slime', body: { race: 'slime', form: 'monster', look: { skin: '#dff3ff' }, size: 0.9 }, levels: [14, 20], aggressive: true, speed: 1.5, drops: [['frost_core', 0.5, 1, 1], ['slime_gel', 0.6, 1, 2]] },
   // the Colosseum's practice fighter (see world.js practice): no loot, it yields when beaten
@@ -180,7 +181,7 @@ export const monsterExp = (level, stage = 0) => rollKillExp(level, stage);
 
 // The safe zones (towns, waystones, harbours) are for players: no monster spawns in one, walks into
 // one or fights there. Only those that live there or are there on purpose may be inside: a monster
-// city's royals, sparring partners, farm animals, grazing animals, the sea's and the sky's creatures,
+// city's royals, sparring partners, farm creatures, grazing creatures, the sea's and the sky's creatures,
 // and anything under the ground or up a tower's floors.
 export const keptOut = (kind, m) => !(kind.royal || kind.sea || kind.beast || (kind.animal && !kind.aggressive)
   || m.practice || m.farm || m.pen || m.depth || m.ghost || m.site === 'ascent');
@@ -264,9 +265,27 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
   // (after the walk has posed the body this frame)
   function poseStrike(m) {
-    if (!m.blow) return;
-    poseBlow(m, m.blow, m.blow.k);
-    if (m.blow.k >= 1) m.blow = null;
+    if (m.blow) {
+      poseBlow(m, m.blow, m.blow.k);
+      if (m.blow.k >= 1) m.blow = null;
+    }
+    // struck: the body jolts back from the blow (characters/fightmotion.js)
+    const f = m.flinch;
+    if (f) {
+      const k = (nowT - f.t) / FLINCH_TIME;
+      if (k >= 1 || m.dead) m.flinch = null;
+      else poseFlinch(m.body.userData.rig, k, f.s, f.side);
+    }
+  }
+  // how far back a struck body is thrown this moment (metres)
+  const shoved = (m) => (m.flinch ? flinchCurve((nowT - m.flinch.t) / FLINCH_TIME) * m.flinch.s * Math.min(0.25, 0.06 + m.height * 0.03) : 0);
+  // the body jolts back; `s` 0.4 (a scratch on a giant) .. 2 (a crushing blow)
+  function jolt(m, s) { m.flinch = { t: nowT, s: Math.max(0.3, Math.min(2, s)), side: Math.random() - 0.5 }; }
+  // thrown off balance (a parried blow): its own blow is cut short and it reels back
+  function stagger(m, s = 1.7) {
+    if (!m || m.dead) return;
+    if (m.blow) { poseBlow(m, m.blow, 1); m.blow = null; }
+    jolt(m, s);
   }
 
   // A wild monster's level comes from where it is, not from you: weak near towns, villages and
@@ -369,6 +388,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   const slain = new Map(); // lair id -> when a new beast comes to it
   let nowT = 0, beastTimer = 0;
   const groundH = (x, z) => { const s = sample(x, z, tmp); return Math.max(s.h, s.water); };
+  const lookOf = (b) => `${Object.values(b.colors).join()}|${b.len}|${b.height}`; // (what its body is built from)
   function makeBeast(kindId, level, x, y, z, extra = {}) {
     const kind = KINDS[kindId], b = kind.beast;
     const nature = natureFor(kind, kindId, extra);
@@ -383,7 +403,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
       atk, def, speed: b.fly * nature.spd,
       radius: (spirit ? b.height * 0.16 : b.len * 0.16) * nature.size, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
-      keep: true, boss: !!b.boss, tagName: b.name, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
+      keep: true, boss: !!b.boss, tagName: b.name, look: lookOf(b), air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
     };
     if (spirit) body.visible = false; // (until he rises from the lake)
     body.position.set(x, y + m.air, z);
@@ -397,9 +417,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const L of lairsNear(p.x, p.z, 2500)) {
       if (lavaLakes.has(L.id)) continue;
       let g;
-      if (L.kind === 'fire_dragon') { g = buildLavaLake(170); g.position.set(L.x, sample(L.x + 170, L.z, tmp).h - 6, L.z); }
+      if (L.kind === 'fire_dragon' && !L.moved) { g = buildLavaLake(170); g.position.set(L.x, sample(L.x + 170, L.z, tmp).h - 6, L.z); } // (in its volcano's crater only)
       else if (L.kind === 'dragon_king') { g = buildStarThrone(40); g.position.set(L.x, groundH(L.x, L.z), L.z); } // (the Star Throne)
       else continue;
+      g.userData.lair = L; g.userData.lairX = L.x; g.userData.lairZ = L.z;
       scene.add(g); lavaLakes.set(L.id, g);
     }
   }
@@ -474,7 +495,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const grudge = !!(m.lair && p.grudges?.[m.lair.id]);
     const sees = !p.dead && !p.underground && !p.zone && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
     // (the King of the Wild Dragons never strikes first: he only fights once you have struck him)
-    const calmKing = b.king && !m.angry;
+    const calmKing = b.peaceful && !m.angry; // (the owner may make any dragon or wyvern so, or the King not: Admin Board)
     // (one you set free, or brought back to life, leaves you be unless you strike it; one that has
     //  eaten your offering leaves you be for a while)
     if (m.calmT > 0) m.calmT -= dt;
@@ -1129,7 +1150,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.stun > 0) m.stun -= dt;
     m.hurt = Math.max(0, m.hurt - dt);
     const lunge = tickBlow(m, dt, p) * 0.4;
-    m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * lunge);
+    const fw = lunge - shoved(m); // (thrown forward by its own blow, back by yours)
+    m.body.position.set(m.x + Math.sin(m.heading) * fw, m.y + (m.hurt > 0 && !m.flinch ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * fw);
     m.body.rotation.y = m.heading;
     animate(m, t, m.state === 'lurk' ? 0 : Math.max(speed, g.speed * 0.3));
     poseStrike(m);
@@ -1460,7 +1482,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.crashT > 0) m.crashT -= dt;
       m.hurt = Math.max(0, m.hurt - dt);
       const lunge = tickBlow(m, dt, p) * (m.kind.animal ? Math.min(0.6, m.kind.animal.len * 0.25) : 0.4);
-      m.body.position.set(m.x + Math.sin(m.heading) * lunge, m.y + (m.hurt > 0 ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * lunge);
+      const fw = lunge - shoved(m);
+      m.body.position.set(m.x + Math.sin(m.heading) * fw, m.y + (m.hurt > 0 && !m.flinch ? Math.sin(m.hurt * 30) * 0.05 : 0), m.z + Math.cos(m.heading) * fw);
       m.body.rotation.y = m.heading;
       m.lastSpeed = speed;
       animate(m, t, speed);
@@ -1599,6 +1622,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // says when it falls; here it never drops below 1
     if (m.wb) {
       m.hp = Math.max(1, m.hp - dmg); m.hurt = 0.25; m.tag.draw(m.hp / m.maxHp);
+      jolt(m, 0.4);
       m.wb.blow(dmg);
       return null;
     }
@@ -1607,6 +1631,8 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const before = m.hp;
     m.hp = Math.max(0, m.hp - dmg);
     m.hurt = 0.25;
+    // a blow that takes a big share of its health (or a hard one) throws it further
+    if (m.hp > 0) jolt(m, (strong ? 1.5 : 0.8) + Math.min(0.6, (dmg / Math.max(1, m.maxHp)) * 3));
     m.angry = true;
     m.hurtBy = true; // it fights back even near a fire
     m.spared = false;
@@ -1635,7 +1661,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       return m.boss ? { ...r, exp: r.exp * 5, coins: r.coins * 10 } : m.kind.sea.temper === 'calm' ? { ...r, exp: Math.max(1, Math.round(m.maxHp / 12)), coins: 0 } : r;
     }
     if (m.kind.beast) {
-      if (m.kind.beast.king && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
+      if (m.kind.beast.peaceful && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
       if (m.mode === 'circle' || m.mode === 'feed') { m.mode = 'dive'; m.modeT = 0; m.calmT = 0; m.trust = 0; m.eatT = 0; }
       // a dragon or wyvern beaten below 15% of its health lands, worn out, and can be tamed
       if (m.war && (m.hp <= 0 || (BEAST_TAME[m.kind.beastId] && !m.downedOnce && m.hp < m.maxHp * 0.15))) endWarrior(m, 'fall'); // (it falls back into its dragon shape)
@@ -1678,19 +1704,25 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
 
   return {
-    update, target, targets, tags, hit, netState, netApply, netHit, netWon,
+    update, target, targets, tags, hit, stagger, debugBlow: (m) => startBlow(m), debugHitPlayer: (m) => onHitPlayer(m), netState, netApply, netHit, netWon,
     // how many seconds until a slain great beast's lair has a new one (0: it is there)
     slainIn: (lairId) => Math.max(0, (slain.get(lairId) || 0) - nowT),
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
     revive(lairIds) { let n = 0; for (const id of lairIds) if ((slain.get(id) || 0) > nowT) { slain.delete(id); n++; } beastTimer = 0; return n; },
     // the owner changed the great beasts (Admin Board, data/beasts.mjs applyBeastRules): the ones in
-    // the world now take their new names, levels, health, strength and speed at once (keeping how
-    // hurt they are); a slain one's lair keeps its wait
+    // the world now take their new names, levels, health, strength, speed, temper and drops at once
+    // (keeping how hurt they are) and fly to a moved lair; one with a new look or size is drawn anew;
+    // a slain one's lair keeps its wait
     retuneBeasts() {
-      for (const [id, b] of Object.entries(BEASTS)) Object.assign(KINDS[`b_${id}`], { name: b.name, levels: b.levels, speed: b.fly });
-      for (const m of list) {
+      for (const [id, b] of Object.entries(BEASTS)) Object.assign(KINDS[`b_${id}`], { name: b.name, levels: b.levels, speed: b.fly, aggressive: !b.peaceful, drops: b.drops });
+      // (a lair the owner moved: its lava lake or Star Throne is drawn again where it is now)
+      for (const [id, g] of lavaLakes) { const L = g.userData.lair; if (g.userData.lairX !== L.x || g.userData.lairZ !== L.z) { scene.remove(g); lavaLakes.delete(id); } }
+      for (const m of [...list]) { // (a copy: one may go)
         const b = m.kind.beast;
         if (!b || m.dead || m.friend) continue;
+        if (m.lair) m.home = { x: m.lair.x, z: m.lair.z }; // (it flies to its lair's new place)
+        // (a new look or size: one not fighting anyone goes, and its lair has it again at once, new)
+        if (m.lair && !m.angry && m.look !== lookOf(b)) { remove(m); continue; }
         const level = Math.max(b.levels[0], Math.min(b.levels[1], m.level)), n = beastNumbers(b, level, m.nature);
         retune(m, { level, maxHp: n.hp, atk: n.atk, def: n.def, title: b.name });
         m.speed = b.fly * m.nature.spd;

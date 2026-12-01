@@ -1,5 +1,5 @@
 // Voice commands: switch them on (the 🗣 button above the chat button, or its key, 8) and the game listens
-// to your microphone. Say your pet's name and an order ("Ignis, attack that wolf", "Dragon, come
+// to your microphone. Say your pet's name and an order ("Ignis, attack that Ashfang", "Dragon, come
 // back") and it does it; say a skill's or a spell's name ("Fireball!") and it is used. What counts
 // is worked out in data/voicecmd.mjs: in a party only orders that start with your pet's name, or a
 // skill or spell name said on its own, count, so talking with your friends sets nothing off.
@@ -11,11 +11,10 @@
 import { parseCommand, cleanPetName, ORDER_HELP, KIND_WORDS, PET_NAME_MAX } from './data/voicecmd.mjs';
 import { HELP_AR, KIND_NAME_AR } from './data/voicecmd-ar.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const ON_KEY = 'ar.voicecmd.on';
 const LANG_KEY = 'ar.voicecmd.lang';
 const Recognition = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition || null) : null;
-export const voiceCommandsSupported = () => !!Recognition;
 // Inside the claude.ai preview page the browser's own listening is blocked, so the page's
 // dictation (claude.use('dictation'), when the page is allowed it) is used instead.
 let dictation = null;
@@ -28,7 +27,7 @@ export function createVoiceCommands(root, hooks) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'vc-toggle';
-  btn.title = 'Voice commands: say your pet\'s name and an order, or a skill or spell name';
+  btn.title = 'Voice commands: say your pet\'s name and an order, or a skill or element art name';
   btn.setAttribute('aria-label', 'Voice commands');
   btn.textContent = '🗣';
   const panel = document.createElement('div');
@@ -62,10 +61,10 @@ export function createVoiceCommands(root, hooks) {
       : Object.entries(ORDER_HELP).map(([k, v]) => `<li><b>${k === 'back' ? 'come back' : k}</b>: ${esc(v)}</li>`).join('');
     const mode = ar
       ? (party ? 'في القروب: قول اسم حيوانك أول ("تنين، اهجم")، واسم المهارة أو التعويذة بروحه.' : 'بروحك: "اهجم"، "رد"، أو اسم أي مهارة أو تعويذة.')
-      : (party ? 'In a party: say your pet\'s name first ("Ignis, attack"), and a skill or spell name on its own.' : 'On your own: "attack", "come back", or any skill or spell name works.');
+      : (party ? 'In a party: say your pet\'s name first ("Ignis, attack"), and a skill or element art name on its own.' : 'On your own: "attack", "come back", or any skill or element art name works.');
     const tip = ar
       ? 'قول الأمر بعد اسمه: "تنين، ضو"، "تنين، اهجم الذيب"، "تنين، انطر". المهارات والتعويذات: قول اسمها بالعربي ("كرة نار"، "ضربة رعد") أو بالإنجليزي. التعويذات تنطلق من العصا اللي في يدك.'
-      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the wolf", "Ignis, stay". Skills and spells: just say the name. Spells are cast from the staff in your hand.';
+      : 'Say a pet\'s order after its name: "Dragon, breathe fire", "Ignis, attack the Ashfang", "Ignis, stay". Skills and element arts: just say the name. Element Arts are used from the staff in your hand.';
     panel.innerHTML = `
       <div class="vc-head"><b>Voice commands</b><button type="button" data-act="close" aria-label="Close">✕</button></div>
       ${canListen() ? `<button type="button" class="vc-switch" data-act="switch" aria-pressed="${on}">${on ? 'Listening: on' : 'Listening: off'}</button>` : '<p class="vc-hint">This browser can\'t listen for commands. Use Chrome or Edge (or Safari).</p>'}
@@ -208,7 +207,7 @@ export function createVoiceCommands(root, hooks) {
     if (dictation) start(); // (it must start straight from the click)
     await checkParty();
     if (!dictation) start();
-    hooks.say(party ? 'Voice commands on. In a party, say your pet\'s name first, or a skill or spell name on its own' : 'Voice commands on. Say your pet\'s name and an order, or a skill or spell name', 'exp');
+    hooks.say(party ? 'Voice commands on. In a party, say your pet\'s name first, or a skill or element art name on its own' : 'Voice commands on. Say your pet\'s name and an order, or a skill or element art name', 'exp');
   }
 
   // a new language: listening starts again in it (straight from this click, as the page's dictation needs)

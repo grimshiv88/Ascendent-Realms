@@ -1,4 +1,4 @@
-// Ascendant Realms game server: serves the game page and the account API.
+// Corecrown game server: serves the game page and the account API.
 // The database is Postgres (Supabase online): see db.js and schema.js.
 const path = require('node:path');
 const express = require('express');
@@ -25,11 +25,39 @@ const arena = require('./arena');
 const ascent = require('./ascent');
 const prayer = require('./prayer');
 const servers = require('./servers');
+const genders = require('./genders');
 const link = require('./live/link');
 
 const app = express();
-// (a save can carry up to 80 planted beds, so 64 kB rather than 10)
-app.use(express.json({ limit: '256kb' })); // (a long-played character's save is big)
+app.disable('x-powered-by');
+// On Vercel the player's own address comes in x-forwarded-for (Vercel writes it, so it can't be faked);
+// on the game's own server TRUST_PROXY=1 says the same of Caddy in front (see webServer below).
+// The limits on guessing passwords count by that address (server/limits.js).
+if (process.env.VERCEL) app.set('trust proxy', true);
+// Safety headers on every answer: no guessing file types, no showing the game inside another site's
+// frame (so no one can trick a player into clicking in a hidden copy), and no full address sent to
+// other sites. The microphone (voice chat) and location (prayer times) are only for the game's own pages.
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Content-Security-Policy': "frame-ancestors 'self'",
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'microphone=(self), geolocation=(self), camera=(), payment=()',
+  });
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  next();
+});
+// One of the game's servers asking this one (an account moving here with its whole character, a
+// friend's message from another server): a bigger body than a player may send, and the shared secret
+app.post('/api/servers/peer/:what', express.json({ limit: '4mb' }), async (req, res) => {
+  try {
+    const r = await servers.fromPeer(req.params.what, req.body || {});
+    res.status(r.error === 'Not allowed.' ? 403 : 200).json(r);
+  } catch (e) { console.error('server peer:', e.message); res.status(500).json({ error: 'That server had a problem. Please try again.' }); }
+});
+// (a long-played character's save is big: it can carry up to 80 planted beds)
+app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const bearer = (req) => (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -62,8 +90,8 @@ app.get('/api/health', async (req, res) => {
 });
 // The official servers a new player chooses from (see server/servers.js), and what the game's other
 // servers ask the main one (each request carries the secret they share)
-app.get('/api/servers', async (req, res) => res.json(await servers.forGame()));
-for (const what of ['claim', 'release', 'where']) {
+app.get('/api/servers', async (req, res) => res.json(await servers.forGame(String(req.query.code || ''))));
+for (const what of servers.MAIN_ASKS) {
   app.post(`/api/servers/${what}`, async (req, res) => {
     const r = await servers.fromServer(what, req.body || {});
     res.status(r.error ? 403 : 200).json(r);
@@ -71,12 +99,12 @@ for (const what of ['claim', 'release', 'where']) {
 }
 
 app.post('/api/signup', async (req, res) => {
-  const result = await auth.signUp(req.body || {});
+  const result = await auth.signUp(req.body || {}, req.ip);
   res.status(result.error ? 400 : 201).json(result);
 });
 
 app.post('/api/signin', async (req, res) => {
-  const result = await auth.signIn(req.body || {});
+  const result = await auth.signIn(req.body || {}, req.ip);
   res.status(result.error ? 401 : 200).json(result);
 });
 
@@ -87,8 +115,9 @@ const answer = (fn, bad = 400) => async (req, res) => {
 };
 app.post('/api/signin/code', answer(auth.signInCode, 401));
 app.post('/api/signin/by-email', answer(auth.signInByEmail));
-app.post('/api/password/forgot', answer(auth.forgotPassword));
-app.post('/api/password/reset', answer(auth.resetPassword));
+// (these two are limited per address, so they are given it)
+app.post('/api/password/forgot', (req, res) => answer((body) => auth.forgotPassword(body, req.ip))(req, res));
+app.post('/api/password/reset', (req, res) => answer((body) => auth.resetPassword(body, req.ip))(req, res));
 app.post('/api/email/verify', async (req, res) => {
   const result = await auth.verifyEmail(req.body || {}, await auth.accountRow(bearer(req)));
   res.status(result.error ? 400 : 200).json(result);
@@ -114,7 +143,7 @@ async function requireAccount(req, res, next) {
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account), banned: true });
   if (auth.mustVerify(req.account)) return res.status(403).json({ error: 'Please confirm your email first.', mustVerify: true });
   // too young to play, or the game's terms not accepted yet (the title screen asks for them)
-  const not = auth.mayNotPlay(req.account);
+  const not = auth.mayNotPlay(req.account) || await auth.wrongServer(req.account);
   if (not) return res.status(403).json(not);
   checkAppraisalNow();
   next();
@@ -126,6 +155,11 @@ app.post('/api/email/send', requireSession, async (req, res) => {
   res.status(result.error ? 400 : 200).json(result);
 });
 app.post('/api/birthdate', requireSession, answer((body, acc) => auth.setBirthdate(acc, body)));
+// Men's and women's servers (server/genders.js): an account from before gives its gender once, one on
+// the wrong server asks to be moved, and the warning after a move is seen
+app.post('/api/gender', requireSession, answer((body, acc) => genders.choose(acc, body)));
+app.post('/api/gender/move', requireSession, answer((body, acc) => genders.moveMe(acc)));
+app.post('/api/notice/seen', requireSession, answer((body, acc) => genders.noticeSeen(acc)));
 app.post('/api/terms', requireSession, answer((body, acc) => auth.acceptTerms(acc, body)));
 app.post('/api/tutorial', requireSession, answer((body, acc) => auth.setTutorialDone(acc)));
 app.post('/api/keys', requireSession, answer((body, acc) => auth.setKeys(acc, body)));
@@ -138,6 +172,14 @@ app.post('/api/2fa/email', requireSession, answer((body, acc) => auth.twofaEmail
 app.post('/api/2fa/app/start', requireSession, answer((body, acc) => auth.twofaAppStart(acc, body)));
 app.post('/api/2fa/app/confirm', requireSession, answer((body, acc) => auth.twofaAppConfirm(acc, body)));
 app.post('/api/2fa/off', requireSession, answer((body, acc) => auth.twofaOff(acc, body)));
+app.post('/api/account/delete', requireSession, answer((body, acc) => auth.deleteAccount(acc, body)));
+// "Unsubscribe" in the Colosseum's emails (server/arena.js): a page with one button, then done
+for (const m of ['get', 'post']) {
+  app[m]('/api/unsubscribe', express.urlencoded({ extended: false }), async (req, res) => {
+    const r = await arena.unsubscribe(req.query.t, m === 'post');
+    res.status(r.status).type('html').send(r.html);
+  });
+}
 
 app.post('/api/character', requireAccount, async (req, res) => {
   const result = await characters.create(req.account.id, req.account.username, req.body || {});
@@ -155,13 +197,6 @@ app.post('/api/gifts', requireAccount, answer((body, acc) => gifts.act(acc.id, b
 
 app.post('/api/character/ceremony', requireAccount, async (req, res) => {
   const result = await characters.ceremony(req.account.id);
-  res.status(result.error ? 400 : 200).json(result);
-});
-
-app.post('/api/character/fall', requireAccount, async (req, res) => {
-  await cults.forget(req.account.id);
-  const result = await characters.fall(req.account.id);
-  if (result.ok) await economy.forget(req.account.id); // the derricks of a life that ended come down
   res.status(result.error ? 400 : 200).json(result);
 });
 
@@ -319,7 +354,8 @@ for (const [route, fn] of [['friends/request', social.request], ['friends/respon
 const staff = require('./staff');
 const ST = require('../public/js/data/staff.mjs');
 const adminGate = (method, route) => async (req, res, next) => {
-  req.account = await auth.accountRow(bearer(req));
+  // (passed on from the main server's Admin Board, for this world: see servers.adminPass)
+  req.account = servers.adminFrom(req) || await auth.accountRow(bearer(req));
   if (!req.account) return res.status(401).json({ error: 'Please sign in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account) });
   const a = staff.access(req.account);
@@ -342,6 +378,25 @@ const adminGate = (method, route) => async (req, res, next) => {
   next();
 };
 app.get('/api/admin/accounts', adminGate('GET', 'accounts'), async (req, res) => res.json(await admin.accounts()));
+// The worlds this board can work on (the switch at its top): every admin may see the list
+app.get('/api/admin/worlds', async (req, res) => {
+  const acc = await auth.accountRow(bearer(req));
+  if (!acc || auth.banned(acc) || !staff.access(acc)) return res.status(403).json({ error: 'This account is not an admin.' });
+  res.json({ worlds: await servers.worlds() });
+});
+// One Admin Board for every world: a request for another world (the women's) is passed on to its
+// server by this one. Only an admin of this board may; that server checks the permissions again.
+for (const m of ['get', 'post']) {
+  app[m](/^\/api\/admin-world\/([A-Z0-9-]{3,16})\/(.+)$/, async (req, res) => {
+    const acc = await auth.accountRow(bearer(req));
+    if (!acc || auth.banned(acc) || !staff.access(acc)) return res.status(403).json({ error: 'This account is not an admin.' });
+    // who is an admin and the server list are kept by each board's own server only
+    if (/^(staff|servers|me)(\/|$)/.test(req.params[1])) return res.status(400).json({ error: 'That is done on this world only.' });
+    const q = req.url.indexOf('?');
+    const r = await servers.adminPass(req.params[0], acc, { method: m.toUpperCase(), path: req.params[1], query: q >= 0 ? req.url.slice(q) : '', body: req.body });
+    res.status(r.status).json(r.body);
+  });
+}
 // the official servers: only the owner adds, changes or removes them (see server/servers.js)
 app.get('/api/admin/servers', adminGate('GET', 'servers'), async (req, res) => res.json(await servers.adminList()));
 app.post('/api/admin/servers', adminGate('POST', 'servers'), answer((body, acc) => servers.adminSave(body, acc)));
@@ -362,7 +417,7 @@ for (const [route, fn] of [['password', admin.setPassword], ['birthdate', admin.
   ['announce', admin.announce], ['take', admin.take], ['kings/reset', admin.resetKing], ['skip/childhood', admin.skipChildhood],
   ['life/edit', admin.editPastLife], ['life/restore', admin.restoreLife], ['sects', admin.appointLeader], ['tuning', admin.setTuning], ['deathwait', admin.setDeathWait], ['staff', admin.setStaff],
   ['artifact', admin.artifact], ['gift', admin.gift], ['gift/unsend', admin.unsendGift], ['pet', admin.pet], ['raid', admin.raid], ['raid/end', admin.endRaid], ['revive', admin.revive], ['land', admin.changeLand], ['worldboss', (body, acc) => worldBosses.admin(body, acc)],
-  ['beast', adminKings.setBeast], ['court', adminKings.setCourt], ['dragon', adminKings.setDragon]]) {
+  ['beast', adminKings.setBeast], ['court', adminKings.setCourt], ['dragon', adminKings.setDragon], ['reports/gender', genders.review]]) {
   app.post(`/api/admin/${route}`, adminGate('POST', route), async (req, res) => {
     const result = await fn(req.body || {}, req.account);
     if (route === 'edit' && (req.body?.wake === true || req.body?.deathWaitOff === true) && !result.error) link.woke(Number(req.body.id));
@@ -480,7 +535,7 @@ app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action 
 const orders = require('./orders');
 app.get('/api/site/orders', requireAccount, answer((body, acc) => orders.list(acc)));
 app.post('/api/site/orders', requireAccount, answer((body, acc) => orders.act(acc, body)));
-app.post('/api/support/appeal', answer((body) => support.appeal(body)));
+app.post('/api/support/appeal', (req, res) => answer((body) => support.appeal(body, Date.now(), req.ip))(req, res));
 
 app.post('/api/signout', async (req, res) => {
   await auth.signOut(bearer(req));
@@ -506,6 +561,9 @@ async function liveSignIn(token) {
   const ban = auth.banned(row);
   if (ban) return { error: ban, banned: true };
   if (auth.mustVerify(row)) return { error: 'Please confirm your email first.' };
+  // (men and women play on separate servers: no gender yet, or the wrong server for it)
+  const not = (!row.gender && auth.mayNotPlay(row)) || await auth.wrongServer(row);
+  if (not) return { error: not.error };
   const staff = require('./staff').access(row);
   // (an admin's own powers let them fly fast and teleport, so their moves are not checked)
   return { account: { id: row.id, username: row.username }, staff: !!staff && (staff.owner || staff.perms.some((p) => ['speed', 'teleport', 'fly'].includes(p))),
@@ -594,7 +652,7 @@ function serve(port = Number(process.env.PORT) || 3000) {
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
   return new Promise((resolve) => server.listen(port, () => {
-    console.log(`Ascendant Realms running at http://localhost:${port}${live ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
+    console.log(`Corecrown running at http://localhost:${port}${live ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
     resolve(server);
   }));
 }
@@ -630,7 +688,7 @@ function serveSplit(workers, port = Number(process.env.PORT) || 3000, livePort =
   process.once('SIGINT', stop);
   for (let i = 0; i < workers; i++) start();
   return new Promise((resolve) => liveHttp.listen(livePort, () => {
-    console.log(`Ascendant Realms running at http://localhost:${port} on ${workers} API worker${workers === 1 ? '' : 's'}, live world on port ${livePort} (${LIVE.TICK_HZ} ticks a second)`);
+    console.log(`Corecrown running at http://localhost:${port} on ${workers} API worker${workers === 1 ? '' : 's'}, live world on port ${livePort} (${LIVE.TICK_HZ} ticks a second)`);
     resolve(liveHttp);
   }));
 }

@@ -27,6 +27,11 @@ export function createCompassBar(host, getView, getMarks, shown) {
   host.append(el);
   const scale = el.firstChild, marksEl = el.children[1];
   let k = 1, width = 0, lastLook = NaN, lastKey = '', dots = [], textAt = 0, alive = true;
+  // the bar's width, told by the browser when it changes (reading clientWidth every frame made the
+  // browser lay out the whole page again each frame, after the HUD's own changes)
+  let seenWidth = 0;
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(([e]) => { seenWidth = e.contentBoxSize?.[0]?.inlineSize ?? e.contentRect.width; }) : null;
+  sizes?.observe(el);
 
   function frame(t) {
     if (!alive) return;
@@ -35,8 +40,9 @@ export function createCompassBar(host, getView, getMarks, shown) {
     if (el.hidden === vis) { el.hidden = !vis; lastLook = NaN; }
     const v = vis && getView();
     if (!v) return;
-    if (el.clientWidth !== width) { // (first shown, or the screen turned: lay the scale out again)
-      width = el.clientWidth; k = width / SPAN; lastLook = NaN;
+    const w = sizes ? seenWidth : el.clientWidth;
+    if (w !== width) { // (first shown, or the screen turned: lay the scale out again)
+      width = w; k = width / SPAN; lastLook = NaN;
       for (const b of scale.children) b.style.left = `${b.dataset.d * k}px`;
     }
     const look = bearing(v.look);
@@ -70,5 +76,5 @@ export function createCompassBar(host, getView, getMarks, shown) {
     });
   }
   requestAnimationFrame(frame);
-  return { stop() { alive = false; el.remove(); } };
+  return { stop() { alive = false; sizes?.disconnect(); el.remove(); } };
 }

@@ -24,10 +24,10 @@ export const CASTLES = {
     names: ['Blorp', 'Quiv', 'Mire', 'Glimm', 'Sludge', 'Drip', 'Wob', 'Fizz', 'Gloam', 'Pudd'],
   },
   fairy: {
-    title: 'King of the Fae', race: 'fairy', home: 'glade', castle: 'The Moonlit Spire',
+    title: 'King of the Lumari', race: 'fairy', home: 'glade', castle: 'The Moonlit Spire',
     king: 'Oberyl of the Thousand Lights', weapon: 'Starthorn Wand (Mythic staff)',
-    unique: 'Wild Court: turns the light of the glade into blinding, healing or binding magic at will.',
-    skills: ['Starfall', 'Fae Ward', 'Charm', 'Blink'],
+    unique: 'Wild Court: turns the light of the glade into blinding, healing or binding element power at will.',
+    skills: ['Starfall', 'Lumari Ward', 'Dazzle', 'Blink'],
     names: ['Lumi', 'Thistle', 'Wren', 'Briar', 'Sorrel', 'Pip', 'Gossamer', 'Fen', 'Lark', 'Moth'],
   },
   lizardman: {
@@ -185,7 +185,26 @@ export function settleChallenge(court, now = Date.now()) {
 // the blows the King's level and weapon give (1 = as it was).
 export const kingMaxHp = (k) => k?.hp || Math.round((8 + (k?.level || KING_LEVEL) * 3.5) * 12);
 export const kingStrength = (k) => k?.str || 1;
-// A change to a court from the board: { king: { name, level, hp, str }, overlords: [{ name, level }] }.
+// its blows: `atk` set outright by the owner, else what its level and weapon give (`base`) × strength
+export const kingAtk = (k, base) => k?.atk || Math.round(base * kingStrength(k));
+export const kingDef = (k) => k?.def || 1 + (k?.level || KING_LEVEL);
+// What the owner may write about each court on the Admin Board (court.looks): the crown's title, the
+// castle's name, the King's weapon, Unique power and skills. Every game shows it (applyCourtLooks).
+const LOOK_START = Object.fromEntries(Object.entries(CASTLES).map(([race, C]) => [race, { title: C.title, castle: C.castle, weapon: C.weapon, unique: C.unique, skills: [...C.skills] }]));
+export const LOOK_MAX = { title: 60, castle: 60, weapon: 80, unique: 200, skill: 40, skills: 8 };
+export const courtLooks = (court) => ({ ...LOOK_START[court?.race], ...(court?.looks || {}) });
+// Every court as the owner wrote it: changes CASTLES (and the castles already found) so the title,
+// the castle's name and the rest read the same everywhere
+export function applyCourtLooks(courts = []) {
+  for (const race of Object.keys(CASTLES)) {
+    const l = courtLooks(courts.find((c) => c.race === race) || { race });
+    Object.assign(CASTLES[race], l);
+    const at = spots?.find((q) => q.race === race);
+    if (at) Object.assign(at, l);
+  }
+}
+// A change to a court from the board: { king: { name, level, hp, str, atk, def }, overlords: [{ name, level }],
+//   looks: { title, castle, weapon, unique, skills: [] }, refill }.
 // A player King is changed on their own card (their name and level are their character's), so only
 // the NPC King's name, level, health and strength change here, and only the NPC Overlords' names and
 // levels. Returns { court, said: [what changed] } or { error }.
@@ -212,6 +231,37 @@ export function editCourt(court, body = {}) {
         const v = num(k.str, 0.1, 1000, 'The King\'s strength', false);
         if (v !== kingStrength(next.king)) { said.push(`King's strength ×${kingStrength(next.king)} → ×${v}`); if (v === 1) delete next.king.str; else next.king.str = v; }
       }
+      // (ATK and DEF set outright; empty or 0 is back to what its level gives)
+      for (const [key, what, max] of [['atk', 'ATK', 1e9], ['def', 'DEF', 1e9]]) {
+        if (k[key] == null) continue;
+        const v = k[key] === '' || k[key] === 0 ? 0 : num(k[key], 1, max, `The King's ${what}`);
+        if ((v || 0) !== (next.king[key] || 0)) { said.push(v ? `King's ${what} → ${v}` : `King's ${what} back to the usual`); if (v) next.king[key] = v; else delete next.king[key]; }
+      }
+    }
+    // the words about the court: title, castle, weapon, Unique power, skills
+    const L = body.looks;
+    if (L && typeof L === 'object') {
+      const start = LOOK_START[next.race], was = courtLooks(next), looks = { ...(next.looks || {}) };
+      const text = (v, max, what) => { const t = String(v ?? '').trim().slice(0, max); if (!t) throw new Error(`${what} can't be empty.`); return t; };
+      for (const [key, what] of [['title', 'The title'], ['castle', 'The castle\'s name'], ['weapon', 'The weapon'], ['unique', 'The Unique power']]) {
+        if (L[key] == null) continue;
+        const v = text(L[key], LOOK_MAX[key], what);
+        if (v !== was[key]) said.push(`${key} ${was[key]} → ${v}`);
+        if (v === start[key]) delete looks[key]; else looks[key] = v;
+      }
+      if (L.skills != null) {
+        if (!Array.isArray(L.skills)) throw new Error('Skills must be a list.');
+        const v = L.skills.map((x) => String(x ?? '').trim().slice(0, LOOK_MAX.skill)).filter(Boolean);
+        if (!v.length || v.length > LOOK_MAX.skills) throw new Error(`The King needs 1 to ${LOOK_MAX.skills} skills.`);
+        if (v.join('|') !== was.skills.join('|')) said.push(`skills → ${v.join(', ')}`);
+        if (v.join('|') === start.skills.join('|')) delete looks.skills; else looks.skills = v;
+      }
+      if (Object.keys(looks).length) next.looks = looks; else delete next.looks;
+    }
+    // an empty throne filled at once (the NPC King sits it again in every game)
+    if (body.refill) {
+      if (!next.king.npc || Date.now() - (next.slainAt || 0) >= KING_RETURNS_MS) throw new Error('The throne is not empty.');
+      next.slainAt = 0; said.push('the throne filled again');
     }
     if (Array.isArray(body.overlords)) {
       body.overlords.slice(0, next.overlords.length).forEach((o, i) => {

@@ -13,12 +13,12 @@ export const raidable = (p) => !!(p && (p.city || p.village));
 // Who attacks: each band is a few kinds of wild monster (world/creatures.js KINDS), the last one the leader
 export const RAIDERS = {
   goblins: { name: 'Goblins', kinds: ['goblin', 'hobgoblin', 'hobgoblin', 'chieftain'], leader: 'goblinlord' },
-  ogres: { name: 'Ogre Lords', kinds: ['ogrelord', 'goblinlord'], leader: 'emperor' },
+  ogres: { name: 'Cragmaul Lords', kinds: ['ogrelord', 'goblinlord'], leader: 'emperor' },
   slimes: { name: 'Slimes', kinds: ['slime', 'slime', 'frostslime'], leader: 'frostslime' },
   lizardmen: { name: 'Lizardmen', kinds: ['lizard', 'lizard', 'sandlizard'], leader: 'sandlizard' },
   naga: { name: 'Swamp Serpents', kinds: ['serpent'], leader: 'serpent' },
   drakes: { name: 'Young Drakes', kinds: ['drake'], leader: 'drake' },
-  wisps: { name: 'Fae Wisps', kinds: ['wisp'], leader: 'wisp' },
+  wisps: { name: 'Glimmermotes', kinds: ['wisp'], leader: 'wisp' },
 };
 export const RAID_COUNT = [3, 40];      // how many monsters, fewest and most
 export const RAID_MINUTES = [5, 720];   // how long it lasts (real minutes)
@@ -42,7 +42,7 @@ export function newsLine(r, speaker = 0, now = Date.now()) {
     `${who} at ${at}! ${r.city ? (r.bridges === false ? 'The guards are holding the walls.' : 'They have raised the bridges there.') : 'The villagers are barring their doors.'}`,
     `A rider came in from ${at}: ${r.n} ${who.toLowerCase()} or more, led by a big one.`,
     `If you can fight, go to ${at}. They need every blade.`,
-    `I have family in ${at}... I pray they are safe.`,
+    `I have family in ${at}... I hope they are safe.`,
   ] : [
     `${at} held! The ${who.toLowerCase()} were driven off.`,
     `They say the ${who.toLowerCase()} at ${at} are gone. Thank goodness.`,

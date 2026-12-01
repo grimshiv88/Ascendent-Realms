@@ -1,6 +1,6 @@
-// Dragon and wyvern eggs (see world/hatchery.js). Dragons and wyverns lay real eggs (Mohammed's choice,
-// 2026-12-01: the one exception to the Construct "core pod"): each lair has a nest built to suit its
-// beast, and the eggs look like the beast that laid them. Take one (the parent sees you and attacks), set it
+// Dragon and wyvern eggs (see world/hatchery.js). Every dragon's and wyvern's lair has a Dragon Keep
+// with a nest built to suit its beast, and eggs that look like the beast that laid them, each holding
+// a young Heart Gem. Take one (the parent sees you and attacks), set it
 // down somewhere that suits it, keep it warm (or cold, or out in the storms) and turn it now and
 // then, and it hatches into a baby that follows you about. It grows up into a beast you can fly.
 //   heat: what the egg needs round it to warm (see HEAT)

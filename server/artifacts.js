@@ -21,7 +21,6 @@ async function settled(accountId, character, t = db) {
 }
 
 // Artifacts whose bearer has not been in the realm for ARTIFACT_AWAY_MS go back to their guardians
-// (a character who died for good gives theirs back at once: see characters.fall)
 const returnLost = (now = Date.now()) => db.run(`DELETE FROM artifacts a WHERE NOT EXISTS
   (SELECT 1 FROM characters c WHERE c.account_id = a.account_id AND c.updated_at > to_timestamp(? / 1000.0))`, now - A.ARTIFACT_AWAY_MS);
 let lostCheckedAt = 0;
@@ -42,6 +41,7 @@ async function atGuard(accountId, guard, now = Date.now()) {
   if (!me) return false;
   const [kind, id] = guard.split(':');
   if (kind === 'cave' || kind === 'secret') return me.place === `cave:${id}`;
+  if (kind === 'beast') await require('./adminkings').beastRules(); // (a lair the owner moved is where it is now)
   const spots = kind === 'beast' ? allLairs().filter((l) => l.kind === id) : [kind === 'castle' ? castleOf(id) : siteById(id)].filter(Boolean);
   const reach = kind === 'beast' ? 1500 : 300;
   return me.place === 'out' && spots.some((s) => Math.hypot(s.x - me.x, s.z - me.z) < reach);

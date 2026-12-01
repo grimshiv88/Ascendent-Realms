@@ -21,7 +21,7 @@ test('stronger monsters carry better weapons', () => {
   let last = -1;
   for (const level of [2, 10, 25, 60, 160]) { const r = avgRank(level, false); assert.ok(r > last, `level ${level}: ${r}`); last = r; }
   assert.ok(avgRank(60, true) >= avgRank(60, false));
-  assert.ok(ITEMS[mobWeapon('king_goblin', 1000, 0, true)].rank >= RANK.LEGENDARY); // a King: Legendary or Celestial
+  assert.ok(ITEMS[mobWeapon('king_goblin', 1000, 0, true)].rank >= RANK.HEROIC); // a King: Heroic or Celestial
 });
 
 test('the same monster holds the same weapon on every screen; only close-in weapons', () => {

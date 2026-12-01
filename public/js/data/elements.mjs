@@ -14,17 +14,35 @@
 export const OPPOSITE = {
   Fire: 'Water', Water: 'Fire',
   Earth: 'Wind', Wind: 'Earth',
-  Light: 'Dark', Dark: 'Light',
+  Light: 'Shadow', Shadow: 'Light',
   Lightning: 'Nature', Nature: 'Lightning',
 };
 // What each element does to a foe it hits (an EFFECTS id, data/items.mjs; how it plays out:
 // data/ailments.mjs). A skill or spell of an element with no effect of its own has ELEMENT_CHANCE
 // of this one. Steel and Gold have none.
-export const ELEMENT_FX = { Fire: 'burn', Water: 'soak', Lightning: 'shock', Nature: 'poison', Earth: 'quake', Wind: 'gust', Light: 'dazzle', Dark: 'wither' };
+export const ELEMENT_FX = { Fire: 'burn', Water: 'soak', Lightning: 'shock', Nature: 'poison', Earth: 'quake', Wind: 'gust', Light: 'dazzle', Shadow: 'wither' };
 export const ELEMENT_CHANCE = 0.2;
 export const OWN_POWER = 1.2;
 export const OTHER_POWER = 0.6;
 
+// Names changed on 2026-12-01 (no religious or occult words): the Dark element is Shadow, and a few
+// words in Unique Skill names. A character saved before then is brought up to date when loaded;
+// returns true when something changed.
+const OLD_WORDS = { Alchemist: 'Chemist', Phoenix: 'Emberwing', Titan: 'Colossus', Leviathan: 'Tidemaw', Golem: 'Sentinel', Halo: 'Beacon', Seraph: 'Daybreak', Holy: 'Lumen', Grave: 'Murk', Wraith: 'Gloom', Blessing: 'Uplift', Rebirth: 'Reboot', Tomb: 'Vault' };
+const OLD_NAMES = { 'Blade Saint': 'Blade Paragon', 'Saint\'s Grace': 'Lifewarden\'s Grace', 'Ox Strength': 'Boulder Strength' };
+export function renameOld(c) {
+  if (!c) return false;
+  let changed = false;
+  if (Array.isArray(c.elements) && c.elements.includes('Dark')) { c.elements = c.elements.map((e) => (e === 'Dark' ? 'Shadow' : e)); changed = true; }
+  if (c.tank && c.tank.Dark !== undefined) { c.tank.Shadow ??= c.tank.Dark; delete c.tank.Dark; changed = true; }
+  const u = c.uniqueSkill;
+  if (u?.element === 'Dark') { u.element = 'Shadow'; changed = true; }
+  if (typeof u?.name === 'string') {
+    const name = OLD_NAMES[u.name] || u.name.replace(/[A-Za-z]+/g, (w) => OLD_WORDS[w] || w);
+    if (name !== u.name) { u.name = name; changed = true; }
+  }
+  return changed;
+}
 export const elementsOf = (c) => (Array.isArray(c?.elements) ? c.elements : []);
 
 // 'own', 'other', 'opposite' or 'none' (no element: steel, gold, an unknown name)

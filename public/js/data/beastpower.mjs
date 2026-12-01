@@ -11,13 +11,13 @@ import { RACES } from './game-data.mjs';
 // each: its name and icon, element, kind of blow (as skills), how foes it kills die (world/deaths.js),
 // SP and rest, its numbers at stage 0 (`base`) and what each evolution adds (`grow`), and what it looks like
 export const BEAST_POWERS = {
-  goblin: { name: 'Ambush Pounce', icon: '🐾', element: 'Dark', type: 'dash', how: 'pierce', sp: 10, cd: 14,
+  goblin: { name: 'Ambush Pounce', icon: '🐾', element: 'Shadow', type: 'dash', how: 'pierce', sp: 10, cd: 14,
     base: { mult: 1.8, dist: 7 }, grow: { mult: 0.35, dist: 1 }, effect: 'poison',
     text: 'Drops low on all fours and leaps at the foe ahead, sinking dirty claws in. The wound festers with poison.' },
   slime: { name: 'Engulf', icon: '🫧', element: 'Water', type: 'strike', how: 'devour', sp: 12, cd: 18,
     base: { mult: 1.6, drain: 0.35 }, grow: { mult: 0.3, drain: 0.05 },
     text: 'The gel body surges over the foe in front and swallows it, healing the slime by part of the harm done.' },
-  fairy: { name: 'Pixie Dust', icon: '✨', element: 'Light', type: 'sweep', how: 'light', sp: 10, cd: 16,
+  fairy: { name: 'Glimmer Dust', icon: '✨', element: 'Light', type: 'sweep', how: 'light', sp: 10, cd: 16,
     base: { mult: 0.8, radius: 4, hold: 4 }, grow: { mult: 0.2, radius: 0.6, hold: 0.5 },
     text: 'Beats its wings hard and showers glittering dust all around. Every foe it touches goes slow and dazed.' },
   lizardman: { name: 'Tail Sweep', icon: '🦎', element: 'Water', type: 'sweep', how: 'blunt', sp: 12, cd: 15,
@@ -49,7 +49,7 @@ export function beastPower(c, any = false) {
     sp: p.sp + t * 3, cd: p.cd, mult: at('mult'), dist: at('dist'), reach: at('reach'), radius: at('radius'),
     hold: at('hold'), stun: at('stun'), drain: at('drain'), effect: p.effect || null,
   };
-  sk.text = `${p.text} Now: ${powerWhat(sk)}. ${sk.sp} SP, rests ${sk.cd} s. Monster form only.`;
+  sk.text = `${p.text} Now: ${powerWhat(sk)}. ${sk.sp} GP, rests ${sk.cd} s. Monster form only.`;
   return sk;
 }
 

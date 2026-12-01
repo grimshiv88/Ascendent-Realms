@@ -1,17 +1,20 @@
 // Character creation and saving. The rules live in the shared game-data module.
 const db = require('./db');
-const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
+const anticheat = require('./anticheat');
+const { rebornWith, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
 const { cleanVisas } = require('../public/js/data/visas.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
 const { cleanSecrets } = require('../public/js/data/hiddenclasses.mjs');
-const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
+const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR, cleanKnightQuests } = require('../public/js/data/mentors.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, gearLevel } = require('../public/js/data/items.mjs');
+const { cleanTank } = require('../public/js/data/tank.mjs');
+const { renameOld } = require('../public/js/data/elements.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
@@ -55,7 +58,8 @@ async function load(accountId) {
   if (!row) return null;
   const c = JSON.parse(row.data);
   // saved before the world grew: carried to the same spot on the new map
-  if (moveToNewWorld(c)) await db.run('UPDATE characters SET data = ? WHERE account_id = ?', JSON.stringify(c), accountId);
+  const renamed = renameOld(c); // (the Dark element is Shadow now: data/elements.mjs)
+  if (moveToNewWorld(c) || renamed) await db.run('UPDATE characters SET data = ? WHERE account_id = ?', JSON.stringify(c), accountId);
   return c;
 }
 
@@ -94,16 +98,13 @@ async function create(accountId, username, body) {
   const opts = await uniquesHeld();
   const kept = await db.get('SELECT data FROM fallen WHERE account_id = ?', accountId);
   const keep = kept ? JSON.parse(kept.data) : null;
-  // born again as one of your own children, or at random into a family
-  const asKid = Number.isInteger(body?.asChild) ? rebirthAsChild(keep, body.asChild, rollBirth) : null;
-  const birth = asKid?.birth || rollBirth(['player', 'monster'].includes(body?.side) ? body.side : null);
-  const result = bornCharacter(username, birth, (asKid?.home && houseCount(asKid.home.city) > asKid.home.house ? asKid.home : null) || await findHome(birth.race), opts);
+  const birth = rollBirth(['player', 'monster'].includes(body?.side) ? body.side : null);
+  const result = bornCharacter(username, birth, await findHome(birth.race), opts);
   if (result.error) return result;
   // the flag chosen at sign-up goes on the ID
   const acc = await db.get('SELECT country FROM accounts WHERE id = ?', accountId);
   result.character.country = cleanCountry(acc?.country);
-  if (asKid) { result.character.child.school = asKid.kid.school || null; result.character.child.plan = asKid.kid.plan; result.character.rebornFrom = keep.name || null; }
-  // a character who fell before passes their Unique Skill on
+  // an account whose character was set aside by an admin keeps its Unique Skill
   if (keep) rebornWith(result.character, keep);
   try {
     await db.run('INSERT INTO characters (account_id, data) VALUES (?, ?)', accountId, JSON.stringify(result.character));
@@ -173,23 +174,6 @@ async function keepAppraisalHeld(now = Date.now()) {
     k.uniqueSkill = await fresh();
     await db.run('UPDATE fallen SET data = ? WHERE account_id = ?', JSON.stringify(k), r.account_id);
   }
-}
-
-// Death is final: the character is gone and the player starts again from the beginning, born anew
-// at random into a new family. Only the Unique Skill (and a sinner's or blessed soul) passes on.
-async function fall(accountId) {
-  const character = await load(accountId);
-  if (!character) return { error: 'No character yet.' };
-  const keep = fallenKeep(character);
-  await db.tx(async (t) => {
-    await t.run('INSERT INTO fallen (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data', accountId, JSON.stringify(keep));
-    // the whole of the life is kept too, so an admin can look at it, change it, or bring the player back to it
-    await t.run('INSERT INTO past_lives (account_id, at, cause, data) VALUES (?, ?, ?, ?)', accountId, Date.now(), 'died', JSON.stringify(character));
-    await t.run('DELETE FROM characters WHERE account_id = ?', accountId);
-    // any artifact they bore goes back to its guardian
-    await t.run('DELETE FROM artifacts WHERE account_id = ?', accountId);
-  });
-  return { ok: true, kept: keep };
 }
 
 // A death the player rises from: the server starts the wait (see data/life.mjs) and keeps it, so
@@ -280,13 +264,16 @@ function cleanItem(s) {
   return item;
 }
 
-// Saves level, EXP, coins, HP, stats and the bag. The game runs these rules in the browser for now;
-// once multiplayer arrives the server will check every change itself.
-async function saveProgress(accountId, p) {
+// Saves level, EXP, coins, HP, stats and the bag. The game runs these rules in the browser for now,
+// so every save is checked against what is possible since the last (see server/anticheat.js).
+async function saveProgress(accountId, p, now = Date.now()) {
   const character = await load(accountId);
   if (!character) return { error: 'No character yet.' };
   const stale = staleCopy(character, p);
   if (stale) return stale;
+  // the character's growth as the server has it (kept when a save asks for more than play can give)
+  const kept = { level: character.level, exp: character.exp, coins: character.coins, unspentPoints: character.unspentPoints, uniquePoints: character.uniquePoints,
+    stats: character.stats, trained: character.trained, growth: character.growth };
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
   const fields = {
     level: int(p.level, 1, 10000), exp: int(p.exp, 0, 1e12), coins: int(p.coins, 0, 1e12), hp: int(p.hp, 0, 1e12), sp: int(p.sp, 0, 1e12),
@@ -516,13 +503,30 @@ async function saveProgress(accountId, p) {
   // titles (data/titles.mjs): the counts of deeds only go up; `titlesGiven` and `titlesTaken` are the
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
-  Object.assign(character, fields, { deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  const verdict = anticheat.check(character, { ...fields, stats, trained, growth, inventory }, now);
+  Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
+  // an impossible save: the rest is kept, the growth stays as it was, and the game loads the
+  // server's copy (as after an admin's change); the admins see why in the log
+  const held = verdict.hold.length > 0;
+  if (held) {
+    for (const [k, v] of Object.entries(kept)) if (v === undefined) delete character[k]; else character[k] = v;
+    character.adminRev = (character.adminRev || 0) + 1;
+  }
+  // (a "watch" line at most every 10 minutes for each character, so the log isn't flooded)
+  const watchNow = verdict.watch.length > 0 && now - (verdict.ac.watched || 0) > 10 * 60 * 1000;
+  if (watchNow) verdict.ac.watched = now;
+  character.ac = verdict.ac;
   character.titles = earnedTitles(character);
   // everything but the spot, which saveLocation keeps (see there)
   await db.run("UPDATE characters SET data = (?::jsonb || jsonb_build_object('location', data::jsonb -> 'location'))::text, updated_at = now() WHERE account_id = ?", JSON.stringify(character), accountId);
+  const notes = [...verdict.hold, ...(watchNow ? verdict.watch : [])];
+  if (notes.length) {
+    require('./admin').log({ username: 'Anti-cheat' }, held ? 'held a save' : 'watch', character.name, notes.join('; ').slice(0, 500)).catch((e) => console.error('anti-cheat log:', e));
+  }
+  if (held) return { error: 'Your progress didn\'t add up, so the server kept its own copy.', adminChanged: true, held: true };
   return { ok: true };
 }
 
@@ -530,13 +534,17 @@ async function store(accountId, character) {
   await db.run('UPDATE characters SET data = ?, updated_at = now() WHERE account_id = ?', JSON.stringify(character), accountId);
 }
 
-// The highest-level characters on the server (EXP breaks ties)
-async function top(limit = 10) {
-  return (await db.all('SELECT data FROM characters'))
-    .map((r) => JSON.parse(r.data))
-    .map((c) => ({ name: c.name, race: c.race, cls: c.cls, side: c.side, level: c.level || 1, exp: c.exp || 0 }))
-    .sort((a, b) => b.level - a.level || b.exp - a.exp)
-    .slice(0, limit);
+// The highest-level characters on the server (EXP breaks ties). The database picks them, so only ten
+// small rows come back instead of every save; the answer is kept for half a minute.
+let topMemo = null;
+async function top(limit = 10, now = Date.now()) {
+  if (topMemo && topMemo.limit === limit && now - topMemo.at < 30000) return topMemo.list;
+  const rows = await db.all(`SELECT d->>'name' AS name, d->>'race' AS race, d->>'cls' AS cls, d->>'side' AS side,
+      COALESCE((d->>'level')::numeric, 1) AS level, COALESCE((d->>'exp')::numeric, 0) AS exp
+    FROM (SELECT data::jsonb AS d FROM characters) c ORDER BY level DESC, exp DESC LIMIT ?`, limit);
+  const list = rows.map((r) => ({ name: r.name, race: r.race, cls: r.cls, side: r.side, level: Number(r.level) || 1, exp: Number(r.exp) || 0 }));
+  topMemo = { at: now, limit, list };
+  return list;
 }
 
-module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
+module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };

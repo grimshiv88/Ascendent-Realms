@@ -629,6 +629,7 @@ export function wearArmour(rig, worn, tag) {
   if (worn.shield && fit.arms[1]) {
     // strapped to the forearm: its face turned out from the body, its top towards the elbow
     const a = fit.arms[1], f = a.fore, s = tag(shieldModel(worn.shield, worn.shield.plus || 0));
+    s.userData.shield = true; // (fightmotion.js: a guard with it raises it)
     const up = f.dir.clone().negate(), out = new THREE.Vector3(a.side, 0, 0);
     out.addScaledVector(up, -out.dot(up)).normalize();
     s.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, out), up, out));

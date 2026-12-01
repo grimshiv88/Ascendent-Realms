@@ -16,7 +16,7 @@
 // it where it is. One that falls in a fight lies there (`down`) until it is revived or lost.
 import * as THREE from 'three';
 import { ANIMALS } from '../data/animals.mjs';
-import { MOUNTS, MOUNT_ITEMS } from '../data/mounts.mjs';
+import { MOUNTS, MOUNT_ITEMS, FLY_CAP, RUN_CAP } from '../data/mounts.mjs';
 import { ITEMS } from '../data/items.mjs';
 import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
 import { BEASTS } from '../data/beasts.mjs';
@@ -42,7 +42,7 @@ const COME_FROM = 22;     // a called mount appears this far behind you (out of 
 // Left to itself it recharges itself: a horse, donkey or camel standing still on open ground draws
 // charge with its head down (GRAZE_FILL a second, on grass; a camel or donkey also on desert scrub),
 // and a dragon or wyvern told to stay, or waiting on your land, hunts weaker creatures for their
-// cores when it runs low (world.js: prowl, eat).
+// gems when it runs low (world.js: prowl, eat).
 const HUNGER_RUN = 100 / 480, HUNGER_WALK = 100 / 2400, HUNGRY = 15, FEED_FILL = 35, FEED_REACH = 4;
 const BEAST_FLY = 100 / 1800, BEAST_WALK = 100 / 5400, BEAST_SLOW = 0.7, MEAT_FILL = 30;
 const GRAZE_AFTER = 4, GRAZE_FILL = 100 / 300, HUNT_BELOW = 70, EAT_SECS = 6;
@@ -73,7 +73,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     game.touch('bag');
   }
   // its pace: its kind's, quicker or slower by its own nature and the skills it has learned
-  const paced = (id, k) => { const m = MOUNTS[id]; return { ...m, walk: m.walk * k, run: m.run * k, fly: m.fly ? m.fly * k : undefined }; };
+  const paced = (id, k) => { const m = MOUNTS[id]; return { ...m, walk: m.walk * k, run: Math.min(RUN_CAP, m.run * k), fly: m.fly ? Math.min(FLY_CAP, m.fly * k) : undefined }; };
   function make(item, x, z, heading = 0) {
     if (horse) { endBreath(); scene.remove(horse.root); }
     const id = ITEMS[item].mount;
@@ -141,7 +141,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     const name = horse.a.name.toLowerCase();
     if (horse.fed >= 95) { say(`Your ${name} is fully charged (${Math.round(horse.fed)}%) and takes no more now. ${horse.beast ? 'Fly' : 'Ride'} it a while and it will run down again`, 'note'); return 'full'; }
     const food = foodFor(prefer);
-    if (!food) { say(horse.beast ? `You have nothing to charge your ${name} with: it takes drained cells (hunt, or buy them at a Salvager). Or tell it to stay, and it hunts for cores itself` : `You have nothing to charge your ${name} with. Mount cells, mount batteries, button cells, hay and carrots are sold in the Shop and at any Farm Stand. Or leave it standing on open ground, and it recharges itself`, 'hurt'); return 'food'; }
+    if (!food) { say(horse.beast ? `You have nothing to charge your ${name} with: it takes drained cells (hunt, or buy them at a Salvager). Or tell it to stay, and it hunts for gems itself` : `You have nothing to charge your ${name} with. Mount cells, mount batteries, button cells, hay and carrots are sold in the Shop and at any Farm Stand. Or leave it standing on open ground, and it recharges itself`, 'hurt'); return 'food'; }
     game.giveAway(food);
     horse.fed = Math.min(100, horse.fed + (horse.beast ? MEAT_FILL : ITEMS[food].mountFill || FEED_FILL));
     warned = 0;
@@ -153,7 +153,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
 
   const near = (item) => { const p = getPos(); return !!horse && (!item || horse.item === item) && Math.hypot(horse.x - p.x, horse.z - p.z) < (horse.reach || MOUNT_REACH); };
   // Get on beside your mount, off once it is on the ground; in the air it lands first
-  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Phoenix Feather can bring it back now`, 'hurt'); return true; };
+  const fallen = () => { if (!horse?.down) return false; say(`Your ${horse.a.name.toLowerCase()} has fallen. Only a Emberwing Feather can bring it back now`, 'hurt'); return true; };
   function ride(want = null) {
     if (fallen()) return 'no';
     if (riding) {
@@ -308,8 +308,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       if (horse.beast && (flying || speed > 0.5)) {
         horse.fed = Math.max(0, horse.fed - (flying ? BEAST_FLY : BEAST_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too low on charge to fly fast. Give it drained cells, or land, tell it to stay and let it hunt for cores`, 'hurt'); }
-        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is running low. Give it drained cells, or leave it to hunt for cores (tell it to stay)`, 'note'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too low on charge to fly fast. Give it drained cells, or land, tell it to stay and let it hunt for gems`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is running low. Give it drained cells, or leave it to hunt for gems (tell it to stay)`, 'note'); }
       } else if (!horse.beast && speed > 0.5) {
         horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
         const name = horse.a.name.toLowerCase();
@@ -569,8 +569,13 @@ export function camBox(obj, poses = [null]) {
 export function saddledAnimal(id, nature = null) {
   const root = buildAnimal(nature ? tintAll(ANIMALS[id], nature, ['coat', 'belly', 'face']) : ANIMALS[id]);
   const p = root.userData.beast;
+  // (what grows on its back, humps or a pack-shell, and its wing fins are left out of the measure: the
+  // saddle sits between them)
+  const aside = [p.back, ...(p.wingfins || [])].filter(Boolean);
+  for (const o of aside) p.body.remove(o);
   root.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(p.body);
+  for (const o of aside) p.body.add(o);
   const by = p.body.position.y;
   const top = bb.max.y - by, W = (bb.max.x - bb.min.x) / 2, len = bb.max.z - bb.min.z;
   const sz = len * 0.04; // a little in front of the middle of the back
@@ -601,7 +606,7 @@ export function saddledAnimal(id, nature = null) {
   return { root, saddle, seatZ: sz };
 }
 
-// The rider's pose: sitting astride, knees bent round the horse's sides, hands forward on the reins.
+// The rider's pose: sitting astride, knees bent round the Galemane's sides, hands forward on the reins.
 // This is the plain pose (on a dragon, or before the legs are fitted to a horse: see seatRider).
 // The rest values of what it turns are kept on each leg (leg.ride); the walk puts them back
 // (walkCycle in model.js), so the legs are straight again as soon as you get off.

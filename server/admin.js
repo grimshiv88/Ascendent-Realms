@@ -42,7 +42,7 @@ async function setPassword({ id, password }, me) {
   if (password.length < 8) return { error: 'The new password needs at least 8 characters.' };
   const row = await db.get('SELECT id, username FROM accounts WHERE id = ?', Number(id) || 0);
   if (!row) return { error: 'No such account.' };
-  await db.run('UPDATE accounts SET password_hash = ? WHERE id = ?', hashPassword(password), row.id);
+  await db.run('UPDATE accounts SET password_hash = ? WHERE id = ?', await hashPassword(password), row.id);
   await db.run('DELETE FROM sessions WHERE account_id = ?', row.id); // sign them out everywhere
   await log(me, 'new password', row.username);
   return { ok: true, target: row.id };
@@ -120,7 +120,7 @@ async function stats() {
 
 // One player's full card: the account and everything about the character
 async function player({ id }) {
-  const a = await db.get(`SELECT a.id, a.username, a.email, a.email_verified, a.created_at, a.last_seen, a.banned_until, a.ban_reason, a.muted_until, a.country, a.birthdate, a.admin_perms,
+  const a = await db.get(`SELECT a.id, a.username, a.email, a.email_verified, a.created_at, a.last_seen, a.banned_until, a.ban_reason, a.muted_until, a.country, a.birthdate, a.admin_perms, a.gender,
       c.data, c.updated_at,
       (SELECT COUNT(*)::int FROM lands l WHERE l.account_id = a.id) AS plots,
       (SELECT COUNT(*)::int FROM cave_owners v WHERE v.account_id = a.id) AS caves,
@@ -131,7 +131,7 @@ async function player({ id }) {
   const now = Date.now();
   return {
     player: {
-      id: a.id, username: a.username, email: shownEmail(a.email), createdAt: a.created_at, lastPlayed: a.updated_at, country: a.country || null,
+      id: a.id, username: a.username, email: shownEmail(a.email), createdAt: a.created_at, lastPlayed: a.updated_at, country: a.country || null, gender: a.gender || null,
       online: now - (a.last_seen || 0) < S.ONLINE_MS,
       banned: a.banned_until === -1 || a.banned_until > now ? { until: a.banned_until, reason: a.ban_reason || '' } : null,
       muted: a.muted_until > now ? { until: a.muted_until } : null,
@@ -166,7 +166,7 @@ const refill = (c) => { c.hp = null; c.sp = null; delete c.maxHp; delete c.maxSp
 const cultsState = async () => { const r = await db.get("SELECT data FROM world_state WHERE key = 'cults'"); return r ? JSON.parse(r.data) : { leaders: {} }; };
 
 // ---------- past lives ----------
-// Every life a player has lost is kept whole (characters.fall). The admins can read them, change
+// A character an admin set aside is kept whole. The admins can read them, change
 // one, and bring the player back to it.
 const lifeSummary = (r) => { const c = JSON.parse(r.data); return { id: r.id, at: r.at, cause: r.cause, name: c.name, race: c.race, cls: c.cls, level: c.level, coins: c.coins, unique: c.uniqueSkill ? `${c.uniqueSkill.name} (${c.uniqueSkill.rank})` : null }; };
 async function pastLives(accountId) {
@@ -178,14 +178,14 @@ async function pastLives(accountId) {
 async function editPastLife(body, me) {
   const acc = await accountById(body.id);
   const row = acc && await db.get('SELECT id, data FROM past_lives WHERE id = ? AND account_id = ?', int(body.life, 1, 2e9) || 0, acc.id);
-  if (!row) return { error: 'No such past life.' };
+  if (!row) return { error: 'No such earlier character.' };
   const c = JSON.parse(row.data);
   const said = [];
   const r = changeCharacter(c, body, said);
   if (r?.error) return r;
   if (!said.length) return { error: 'Nothing to change.' };
   await db.run('UPDATE past_lives SET data = ? WHERE id = ?', JSON.stringify(c), row.id);
-  await log(me, 'edit past life', acc.username, `${c.name}: ${said.join(', ')}`);
+  await log(me, 'edit earlier character', acc.username, `${c.name}: ${said.join(', ')}`);
   return { ok: true, ...(await player({ id: acc.id })) };
 }
 // Bring a player back to a past life: it becomes their character again (with at least one life),
@@ -193,11 +193,11 @@ async function editPastLife(body, me) {
 async function restoreLife(body, me) {
   const acc = await accountById(body.id);
   const row = acc && await db.get('SELECT id, data FROM past_lives WHERE id = ? AND account_id = ?', int(body.life, 1, 2e9) || 0, acc.id);
-  if (!row) return { error: 'No such past life.' };
+  if (!row) return { error: 'No such earlier character.' };
   const back = JSON.parse(row.data);
   const now = await characters.load(acc.id);
   back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
-  markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
+  markChange(back, `brought you back to a earlier character: ${back.name}, level ${back.level}`, true);
   back.downUntil = null;
   refill(back); back.injury = null;
   delete back.tuning;
@@ -208,7 +208,7 @@ async function restoreLife(body, me) {
     await t.run('INSERT INTO characters (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, updated_at = now()', acc.id, JSON.stringify(back));
   });
   await presence.adminChanged(acc.id, back.adminRev);
-  await log(me, 'return to past life', acc.username, `${back.name}, Lv ${back.level} ${back.race} ${back.cls}`);
+  await log(me, 'return to earlier character', acc.username, `${back.name}, Lv ${back.level} ${back.race} ${back.cls}`);
   return { ok: true, ...(await player({ id: acc.id })) };
 }
 
@@ -216,26 +216,26 @@ async function restoreLife(body, me) {
 // body: { side: 'dark'|'light', id (account, or none to take the title away) }
 async function appointLeader(body, me) {
   const side = body.side === 'dark' ? 'dark' : body.side === 'light' ? 'light' : null;
-  if (!side) return { error: 'Which sect?' };
+  if (!side) return { error: 'Which faction?' };
   if (!body.id) {
     const r = await cults.appoint(side, null);
     if (r.error) return r;
-    await log(me, 'remove sect leader', r.before, side === 'dark' ? 'evil sect' : 'good sect');
+    await log(me, 'remove faction leader', r.before, side === 'dark' ? 'Shadow faction' : 'Dawn faction');
     return { ok: true, leaders: await cults.leaders() };
   }
   const acc = await accountById(body.id);
   const c = acc && await characters.load(acc.id);
   if (!c) return { error: 'This account has no character.' };
-  if (B.isChild(c)) return { error: 'A child can\'t lead a sect.' };
+  if (B.isChild(c)) return { error: 'A child can\'t lead a faction.' };
   const r = await cults.appoint(side, c.name);
   if (r.error) return r;
   // they serve that side now: the dark pact (spells, dark and stronger), or the Light with its Book
   await editCharacter(acc.id, (ch) => {
     ch.pact = side === 'dark' ? 'dark' : 'holy';
     if (side === 'light' && !(ch.inventory || []).some((x) => x.id === 'dawn_book') && ITEMS.dawn_book) (ch.inventory ||= []).push({ id: 'dawn_book', n: 1 });
-    return { note: side === 'dark' ? 'made you leader of the evil sect (Dark Side)' : 'made you leader of the good sect (Order of the Dawn)' };
+    return { note: side === 'dark' ? 'made you leader of the Shadow faction (Shadow Side)' : 'made you leader of the Dawn faction (Order of the Dawn)' };
   });
-  await log(me, 'appoint sect leader', acc.username, `${side === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}${r.before ? `, replacing ${r.before}` : ''}`);
+  await log(me, 'appoint faction leader', acc.username, `${side === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}${r.before ? `, replacing ${r.before}` : ''}`);
   return { ok: true, leaders: await cults.leaders(), ...(await player({ id: acc.id })) };
 }
 
@@ -377,17 +377,17 @@ function morePowers(c, body, said) {
     said.push(`took skill ${SKILLS[body.removeSkill]?.name || body.removeSkill}`);
   }
   for (const id of several(body.addSpell, body.addSpells)) {
-    if (!SPELLS[id]) return { error: 'No such spell.' };
+    if (!SPELLS[id]) return { error: 'No such element art.' };
     c.spells ||= [];
     if (c.spells.includes(id)) return { error: `They know ${SPELLS[id].name} already.` };
     if (outside(c, id, SPELLS[id].element, waive(id), said)) return { error: `${SPELLS[id].name} is ${SPELLS[id].element}, not one of their elements.` };
     c.spells.push(id);
-    said.push(`gave spell ${SPELLS[id].name}`);
+    said.push(`gave element art ${SPELLS[id].name}`);
   }
   if (body.removeSpell) {
     c.spells = (c.spells || []).filter((x) => x !== body.removeSpell);
     c.elementWaived = (c.elementWaived || []).filter((x) => x !== body.removeSpell);
-    said.push(`took spell ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
+    said.push(`took element art ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
   }
   // titles (data/titles.mjs): a given title is held whatever the deeds; a taken one is not, even if earned
   for (const id of several(body.giveTitle, body.giveTitles)) {
@@ -624,7 +624,15 @@ async function deleteMessage({ id }, me) {
 
 async function reports() {
   const rows = await db.all('SELECT r.*, a.id AS target_id FROM reports r LEFT JOIN accounts a ON lower(a.username) = lower(r.target) ORDER BY r.done, r.id DESC LIMIT 200');
-  return { reports: rows.map((r) => ({ id: r.id, at: r.at, by: r.by_name, target: r.target, targetId: r.target_id, reason: r.reason, text: r.text, done: r.done })) };
+  // "pretending to be the other gender": one review per player, with what Proven would do now
+  const { GENDER_REASON } = require('../public/js/data/servers.mjs');
+  const cases = {};
+  for (const r of rows) {
+    if (r.reason !== GENDER_REASON || r.done || !r.target_id || cases[r.target_id]) continue;
+    const acc = await db.get('SELECT * FROM accounts WHERE id = ?', r.target_id);
+    if (acc) cases[r.target_id] = await require('./genders').reviewOf(acc);
+  }
+  return { genderCases: cases, reports: rows.map((r) => ({ id: r.id, at: r.at, by: r.by_name, target: r.target, targetId: r.target_id, reason: r.reason, text: r.text, done: r.done })) };
 }
 async function closeReport({ id }, me) {
   const r = await db.get('SELECT id, target FROM reports WHERE id = ?', int(id, 1, 2e9) || 0);

@@ -40,7 +40,7 @@ export function buildWonder(w) {
       light(0, 60, 0, '#b8ffa0', 120, 160);
       break;
     }
-    case 'bones': { // the first dragon's bones: a spine 150 m long, arching ribs, a horned skull
+    case 'bones': { // the first dragon's bones: a spine 150 m long, arching ribs, two great horns
       const bone = mat('#e8dcc2', 0.75), ash = mat('#3a3434', 1);
       put(new THREE.CylinderGeometry(70, 80, 3, 20), ash, 0, -0.5, 0);
       const L = 150;
@@ -50,31 +50,30 @@ export function buildWonder(w) {
         if (t > 0.15 && t < 0.6 && i % 2 === 0) for (const s of [-1, 1]) put(new THREE.TorusGeometry(20 - Math.abs(t - 0.37) * 40, 1.5, 6, 12, Math.PI * 0.85), bone, Math.sin(t * 5) * 4, Math.max(1, y) - 12, z, 0, s > 0 ? 0 : Math.PI, s * 0.2);
       }
       hard(0, -L / 2 - 4, 5, 16);
+      // where the head lay: a heap of broken bone and two great horns, half buried (no skull, no face)
       const sx = 4, sz = -L / 2 - 10;
-      put(new THREE.SphereGeometry(9, 12, 8), bone, sx, 7, sz, 0, 0, 0, 1, 0.75, 1.7);
-      put(new THREE.BoxGeometry(10, 3, 18), bone, sx, 2, sz - 8, 0.15);
+      for (let i = 0; i < 7; i++) put(new THREE.DodecahedronGeometry(3 + R() * 3, 0), bone, sx + (R() - 0.5) * 14, 2, sz + (R() - 0.5) * 16, R(), R(), R(), 1, 0.6, 1.3);
       for (const s of [-1, 1]) {
-        put(new THREE.ConeGeometry(2, 22, 8), bone, sx + s * 6, 16, sz + 8, -0.9, 0, -s * 0.4);
-        put(new THREE.SphereGeometry(1.6, 8, 6), glow('#ff6020', 1.8), sx + s * 4, 9, sz - 6);
+        put(new THREE.ConeGeometry(2, 22, 8), bone, sx + s * 6, 8, sz + 4, -1.2, 0, -s * 0.6);
         // the wing bones, spread on the ash
         for (let k = 0; k < 4; k++) put(new THREE.CylinderGeometry(0.7, 1, 40 + k * 6, 6), bone, s * (25 + k * 4), 1, -20 + k * 8, Math.PI / 2, 0, s * (1.1 + k * 0.25));
       }
+      put(new THREE.SphereGeometry(2.4, 8, 6), glow('#ff6020', 1.8), sx, 3, sz); // an ember still burning in the heap
       light(sx, 10, sz, '#ff6a20', 60, 60);
       break;
     }
-    case 'skull': { // the Titan's Skull: a mountain of rock in the shape of a skull, green fire in its eyes
-      const rock = mat('#9a6a4a', 1), dark = mat('#3a2a20', 1), eye = glow('#7aff40', 2.2);
-      put(new THREE.SphereGeometry(32, 16, 12), rock, 0, 30, 0, 0, 0, 0, 1, 0.95, 1.1);
-      put(new THREE.BoxGeometry(40, 18, 30), rock, 0, 6, 16);
-      for (const s of [-1, 1]) {
-        put(new THREE.SphereGeometry(8, 10, 8), dark, s * 12, 34, 28, 0, 0, 0, 1, 1, 0.5);
-        put(new THREE.SphereGeometry(4, 10, 8), eye, s * 12, 34, 30);
-        light(s * 12, 34, 36, '#7aff40', 90, 90);
+    case 'arch': { // the Sundered Arch: a red-rock arch 60 m high, split down the middle by a seam of green crystal
+      const rock = mat('#9a6a4a', 1), band = mat('#b8805a', 1), seam = glow('#7aff40', 1.8);
+      for (const side of [-1, 1]) { // the two legs, leaning in
+        put(new THREE.CylinderGeometry(9, 14, 46, 9), rock, side * 26, 22, 0, 0, 0, side * 0.12);
+        for (let k = 0; k < 3; k++) put(new THREE.CylinderGeometry(14.4 - k * 1.6, 14.6 - k * 1.6, 2.2, 9), band, side * (26 - k * 1.2), 6 + k * 12, 0, 0, 0, side * 0.12);
+        hard(side * 26, 0, 13);
       }
-      put(new THREE.ConeGeometry(5, 10, 3), dark, 0, 22, 33, Math.PI, 0, 0);
-      for (let i = -3; i <= 3; i++) put(new THREE.BoxGeometry(3.4, 7, 3), mat('#e0d0b0', 0.9), i * 4.6, 12, 31);
+      put(new THREE.TorusGeometry(26, 9, 8, 18, Math.PI), rock, 0, 42, 0, 0, 0, 0, 1, 0.8, 1); // the span
+      put(new THREE.BoxGeometry(3, 34, 10), seam, 0, 56, 0); // the crystal seam that splits the top
+      for (let i = 0; i < 6; i++) put(new THREE.OctahedronGeometry(2.4 + R() * 2, 0), seam, (R() - 0.5) * 8, 44 + R() * 20, (R() - 0.5) * 12, R(), R(), R(), 0.6, 1.6, 0.6);
+      light(0, 52, 8, '#7aff40', 90, 90);
       for (let i = 0; i < 16; i++) { const a = R() * Math.PI * 2, d = 40 + R() * 30; put(new THREE.DodecahedronGeometry(3 + R() * 6, 0), rock, Math.cos(a) * d, 1, Math.sin(a) * d, R(), R(), R()); }
-      hard(0, 0, 34); hard(0, 18, 20, 30);
       break;
     }
     case 'isle': { // the Moonwell Isle: a rock floating in the air, a tree of light on it and a waterfall of light
@@ -90,21 +89,28 @@ export function buildWonder(w) {
       light(0, Y + 30, 0, '#d0a8ff', 120, 150);
       break;
     }
-    case 'colossus': { // the Sunken Colossus: a giant stone king's head and hand above the swamp
-      const stone = mat('#7a8a76', 1), moss = mat('#4a6a3a', 1), gold = mat('#c8a040', 0.4, 0.6);
-      put(new THREE.SphereGeometry(22, 14, 12), stone, 0, 16, 0, 0.15, 0.3, 0.1, 1, 1.15, 1);
-      put(new THREE.BoxGeometry(22, 10, 16), stone, 0, 0, 14, 0.15, 0.3, 0.1);
-      put(new THREE.CylinderGeometry(20, 24, 12, 10), gold, 0, 40, 0, 0.15, 0.3, 0.1); // the crown
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; put(new THREE.ConeGeometry(3, 10, 6), gold, Math.cos(a) * 20, 50, Math.sin(a) * 20, 0.15, 0, 0.1); }
-      for (const s of [-1, 1]) put(new THREE.SphereGeometry(3, 8, 6), glow('#c8ff6a', 1.6), s * 8 + 4, 22, 19);
+    case 'crown': { // the Sunken Crown: a giant's crown of gold, tipped half into the swamp, and a toppled pillar
+      const stone = mat('#7a8a76', 1), moss = mat('#4a6a3a', 1), gold = mat('#c8a040', 0.4, 0.6), gem = glow('#c8ff6a', 1.6);
+      // the crown, tipped over into the water: its ring, eight points and a green gem under each
+      const crown = new THREE.Group();
+      crown.position.set(0, 6, 0); crown.rotation.set(0.35, 0, 0.1);
+      g.add(crown);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(22, 24, 14, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#c8a040', roughness: 0.4, metalness: 0.6, flatShading: true, side: THREE.DoubleSide }));
+      crown.add(ring);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const point = new THREE.Mesh(new THREE.ConeGeometry(3.2, 12, 6), gold); point.position.set(Math.cos(a) * 21.5, 13, Math.sin(a) * 21.5); crown.add(point);
+        const stone = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), gem); stone.position.set(Math.cos(a) * 23.6, 1, Math.sin(a) * 23.6); stone.rotation.y = -a; stone.scale.set(0.5, 1, 1); crown.add(stone);
+      }
+      crown.traverse((o) => { o.castShadow = o.receiveShadow = true; });
       put(new THREE.SphereGeometry(30, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), moss, 0, -6, 0, 0, 0, 0, 1, 0.3, 1);
-      // the hand, reaching up out of the water a little way off
+      hard(0, 0, 24, 30);
+      // the toppled pillar, lying in the water a little way off, its broken end sticking up
       const hx = 50, hz = 22;
-      put(new THREE.BoxGeometry(14, 30, 10), stone, hx, 10, hz, 0, 0.5, 0.2);
-      for (let i = 0; i < 4; i++) put(new THREE.CylinderGeometry(1.8, 2.2, 16, 7), stone, hx - 6 + i * 4, 30, hz, 0, 0.5, -0.3 + i * 0.2);
-      put(new THREE.CylinderGeometry(2, 2.4, 12, 7), stone, hx + 9, 20, hz - 2, 0, 0.5, -0.9);
-      hard(0, 0, 22); hard(hx, hz, 8);
-      light(4, 24, 26, '#c8ff6a', 60, 60);
+      put(new THREE.CylinderGeometry(4, 4.6, 44, 10), stone, hx, 3, hz, Math.PI / 2 - 0.1, 0.5, 0);
+      put(new THREE.CylinderGeometry(4.6, 5.4, 12, 10), stone, hx - 18, 6, hz - 10, 0.3, 0, 0.2);
+      hard(hx, hz, 6, 10); hard(hx - 18, hz - 10, 6, 12);
+      light(0, 24, 18, '#c8ff6a', 60, 60);
       break;
     }
     case 'ice': { // the Frozen Heart: towers of glowing ice round a heart of blue light

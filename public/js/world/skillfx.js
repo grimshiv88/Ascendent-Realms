@@ -344,7 +344,7 @@ export function createSkillFx(scene) {
     Lightning: { core: '#fff27a', trail: '#ffffff', hit: '#fff8b0', zap: true },
     Nature: { core: '#6ad04a', trail: '#9aff7a', hit: '#c0ff9a' },
     Light: { core: '#fff2c0', trail: '#ffffff', hit: '#fff6d8' },
-    Dark: { core: '#7a3aa8', trail: '#3a1a5a', hit: '#a060d0' },
+    Shadow: { core: '#7a3aa8', trail: '#3a1a5a', hit: '#a060d0' },
     Steel: { core: '#e4e8f0', trail: '#aab0bc', hit: '#ffffff' },
     Gold: { core: '#ffd24a', trail: '#ffe9a0', hit: '#fff2c0' },
   };

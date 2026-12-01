@@ -19,7 +19,7 @@ import { MOUNT_ITEMS } from './data/mounts.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 // (Attack has no key at first: a click attacks)
 const key = (id) => `<kbd>${esc(codeFor(id) ? keyName(codeFor(id)) : id === 'attack' ? 'Click' : '—')}</kbd>`;
 const metres = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
@@ -30,14 +30,14 @@ const FIGHT = {
   tank: () => 'Let it come to you. Take the blow on your shield and strike back: you can take far more hits than most.',
   assassin: () => 'Creep up behind it before you strike: hits from behind do far more damage.',
   healer: () => 'Fight with care and keep your HP up: heal yourself with your skills between blows.',
-  mage: () => `Stay back and cast with your staff (${key('attack')} casts, ${key('spell')} changes spell). Keep your distance.`,
+  mage: () => `Stay back and use with your staff (${key('attack')} uses, ${key('spell')} changes element art). Keep your distance.`,
   blacksmith: () => `Swing hard with your hammer or blade (${key('attack')}). Your strong arms hit hard.`,
   builder: () => `Hit hard and steady (${key('attack')}). You are tough: stand your ground.`,
   farmer: () => `Strike with what you carry (${key('attack')}). You are sturdy and can take a few hits.`,
-  potion_maker: () => `Strike (${key('attack')}) and drink a potion from your Bag (${key('bag')}) when your HP runs low.`,
+  potion_maker: () => `Strike (${key('attack')}) and drink a remedy from your Bag (${key('bag')}) when your HP runs low.`,
   businessman: () => `Strike quickly (${key('attack')}) and step back. Buy a better weapon from the Shop (${key('shop')}) when you can.`,
 };
-const fightTip = (cls) => (FIGHT[cls] || (() => `Attack with ${key('attack')} or a click, and use a cell or a potion from your Bag when HP runs low.`))();
+const fightTip = (cls) => (FIGHT[cls] || (() => `Attack with ${key('attack')} or a click, and use a cell or a remedy from your Bag when HP runs low.`))();
 
 // Where the journey's places are in a great city (in the world)
 export function placesOf(cityId) {
@@ -90,14 +90,14 @@ function buildSteps(c, P, game, getWorld) {
   return [
     { id: 'street', child: true, goal: 'Go to Academy Street (10 Academies)', target: P.street, near: 22,
       skip: () => !isChild(c) || !!school(),
-      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Magic, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
+      reach: { title: 'Academy Street', text: `All 10 Academies stand side by side along this street: the Sword, the Shield, the Scouts, Healing, Element power, the Smiths, the Builders, the Herbalists, the Farmers and the Merchants. <b>Walk along and pick one.</b> Go in and register at the counter (${key('interact')}).` } },
     { id: 'join', child: true, goal: 'Pick one of the 10 Academies on this street and register at its counter', target: P.street,
       skip: () => !isChild(c), done: () => !!school(),
       after: () => ({ title: `Welcome to the ${school().academy}`, text: `${esc(school().text)} Stand on the red mat beside your teacher to train. Here you learn to fight the way of your school, and the more you train, the likelier you are to be given this class at your Ceremony.` }) },
     { id: 'practice', child: true, goal: 'Beat the practice monster at your Academy, the way it teaches', skip: () => !isChild(c) || !school(), event: 'practice-win',
       after: () => ({ title: 'Well fought!', text: 'You beat the practice monster the way your Academy teaches. Come back and fight it again whenever you like: every win is good training. Now go and see the rest of the city.' }) },
     { id: 'market', goal: 'See the market street', target: P.market, near: 14,
-      reach: { title: 'The market street', text: `The city's own shops: energy cells, potions, a tailor, a smith, an armoury and the tavern. Walk up to a counter and press ${key('interact')} to buy. Sell for less than you paid.` } },
+      reach: { title: 'The market street', text: `The city's own shops: energy cells, remedies, a tailor, a smith, an armoury and the tavern. Walk up to a counter and press ${key('interact')} to buy. Sell for less than you paid.` } },
     { id: 'estate', goal: 'Visit the Real Estate office', target: P.estate, near: 14,
       reach: { title: 'The Real Estate office', text: 'Houses for sale in every quarter of the city are bought here, once you have the coins. A house of your own lets you into its quarter of the city.' } },
     { id: 'bank', goal: 'Find the city Bank', target: P.bank, near: 14,
@@ -107,21 +107,21 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'checkpoint', goal: 'Find the checkpoint in the Dump', target: P.checkpoint, near: 14,
       reach: { title: 'The checkpoint', text: 'This waystone in the Dump, by the south road, is where you rise again if you fall. The Dump is the poorest quarter: mind your coins.' } },
     { id: 'grow', child: true, goal: 'Train at your Academy and visit your parents until you turn 7', skip: () => !isChild(c), done: () => ceremonyDue(c) || !isChild(c),
-      after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow to the shrine in the garden plaza at the middle of the city.' }) },
-    { id: 'shrine', child: true, goal: 'Go to the shrine for your Ceremony', target: P.shrine, done: () => !isChild(c), skip: () => !isChild(c) && !c.journey?.seen?.includes('grow'),
+      after: () => ({ title: 'You are 7!', text: 'Today is the day of your Ceremony of Revealing. Follow the arrow to the Beacon in the garden plaza at the middle of the city.' }) },
+    { id: 'shrine', child: true, goal: 'Go to the Beacon for your Ceremony', target: P.shrine, done: () => !isChild(c), skip: () => !isChild(c) && !c.journey?.seen?.includes('grow'),
       after: () => ({ title: `You are ${esc(aAn(CLASSES[c.cls]?.name || 'grown-up'))}!`, text: 'Your class is revealed and your childhood is over. Now the world beyond the walls is open to you.' }) },
     { id: 'wilds', goal: 'Leave the city by the south gate', target: P.wilds, near: 30, skip: () => isChild(c),
       reach: { title: 'The wilds', text: `Beyond the walls monsters roam, and nights are dangerous away from the light. <b>Hunt your first monster: a goblin or a slime.</b> ${fightTip(c.cls)}` } },
     { id: 'hunt', goal: 'Defeat a goblin or a slime', skip: () => isChild(c), event: 'kill',
-      after: () => ({ title: 'Your first kill!', text: `Your journey has begun. Take on Quests (${key('quests')}) for EXP and coins, train your skills, and come back to the city to rest, charge up and trade. Next, get yourself a horse: the world is big.` }) },
+      after: () => ({ title: 'Your first kill!', text: `Your journey has begun. Take on Quests (${key('quests')}) for EXP and coins, train your skills, and come back to the city to rest, charge up and trade. Next, get yourself a Galemane: the world is big.` }) },
     // the Butcher on the same farm: where meat comes from
     { id: 'butcher', goal: 'Find the Salvager on the farm outside the city', target: P.butcher, near: 6, skip: () => isChild(c) || !P.butcher,
-      reach: { title: 'The Salvager', text: `Charged cells come from here. Press ${key('interact')} at the counter to buy them. Drag a beaten animal here and he strips it for you. Every town and village has a farm with a Salvager: look for the 🔋 on your map.` } },
+      reach: { title: 'The Salvager', text: `Charged cells come from here. Press ${key('interact')} at the counter to buy them. Drag a beaten creature here and he strips it for you. Every town and village has a farm with a Salvager: look for the 🔋 on your map.` } },
     // a horse: the Farm Stand on the city's farm, buying one, and the first ride
-    { id: 'stand', goal: 'Get a horse: go to the Farm Stand on the farm outside the city', target: P.stand, near: 6,
+    { id: 'stand', goal: 'Get a Galemane: go to the Farm Stand on the farm outside the city', target: P.stand, near: 6,
       skip: () => isChild(c) || !P.stand, done: () => ownsMount(),
-      reach: { title: 'The Farm Stand', text: `The Farmer sells horses and donkeys to ride, along with fuel plants, hay, mount cells, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Horse</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Camel</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Donkey</b> ${money(ITEMS.riding_donkey.price)}. No coins yet? Tame a wild horse for free instead: they roam the Heartland in herds. Stand still with a carrot or a button cell in your bag, and when one walks up, give it one (${key('interact')}) 3 times.` } },
-    { id: 'ride', goal: `Buy a horse or a donkey (or tame one), then press ${keyName(codeFor('mount'))} to ride`,
+      reach: { title: 'The Farm Stand', text: `The Farmer sells Galemanes and Packlings to ride, along with fuel plants, hay, mount cells, seeds and tools. Press ${key('interact')} at the counter: a <b>Riding Galemane</b> costs ${money(ITEMS.riding_horse.price)}, a <b>Riding Dunestrider</b> ${money(ITEMS.riding_camel.price)} and a <b>Riding Packling</b> ${money(ITEMS.riding_donkey.price)}. No coins yet? Tame a wild Galemane for free instead: they roam the Heartland in herds. Stand still with a carrot or a button cell in your bag, and when one walks up, give it one (${key('interact')}) 3 times.` } },
+    { id: 'ride', goal: `Buy a Galemane or a Packling (or tame one), then press ${keyName(codeFor('mount'))} to ride`,
       get target() { return ownsMount() ? null : P.stand; },
       skip: () => isChild(c) || !P.stand, done: () => !!getWorld()?.riding?.(),
       after: () => ({ title: 'In the saddle!', text: `Hold run to gallop. ${key('mount')} gets you off, and your mount waits where you leave it, even after you log out. Press ${key('mount')} anywhere and it comes to you.` }) },

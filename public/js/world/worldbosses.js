@@ -12,7 +12,7 @@ import { surfaceAt } from '../data/world-layout.mjs';
 import { now as serverNow } from '../data/clock.mjs';
 import * as api from '../api.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from '../esc.mjs';
 const SEND_EVERY = 1.2; // seconds between sending your blows
 const clockText = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 // how far and which way a spot is from you ("6.2 km north-east")
@@ -36,7 +36,7 @@ export function createWorldBosses({ scene, creatures, getPos, inWorld, say, hitM
   const banner = document.createElement('div');
   banner.className = 'raid-banner wb-banner';
   banner.hidden = true;
-  banner.innerHTML = '<b>☠</b><span></span><button type="button" aria-label="Close">×</button>';
+  banner.innerHTML = '<b>⚔</b><span></span><button type="button" aria-label="Close">×</button>';
   document.body.append(banner);
   let bannerTimer = 0;
   banner.querySelector('button').addEventListener('click', () => { banner.hidden = true; });
@@ -154,7 +154,7 @@ export function createWorldBosses({ scene, creatures, getPos, inWorld, say, hitM
       sealRing.material.opacity = 0.4 + 0.2 * Math.sin(t * 2);
       if (d < SEAL_R * 1.4) {
         const weak = myLevel() < b.minLevel;
-        showCard(`<b>☠ ${esc(b.name)}</b> · Lv ${b.level}<br>The seal holds: <b>${Math.min(v.waiting, MIN_FIGHTERS)} of ${MIN_FIGHTERS}</b> fighters stand before it (level ${b.minLevel}+, within ${SEAL_R} m).${weak ? `<br><i>You are too weak to fight it yet.</i>` : ''}${isAdmin() ? `<br><button type="button" data-wb-wake="${esc(v.id)}">Break the seal now (owner)</button>` : ''}`);
+        showCard(`<b>⚔ ${esc(b.name)}</b> · Lv ${b.level}<br>The seal holds: <b>${Math.min(v.waiting, MIN_FIGHTERS)} of ${MIN_FIGHTERS}</b> fighters stand before it (level ${b.minLevel}+, within ${SEAL_R} m).${weak ? `<br><i>You are too weak to fight it yet.</i>` : ''}${isAdmin() ? `<br><button type="button" data-wb-wake="${esc(v.id)}">Break the seal now (owner)</button>` : ''}`);
       }
       m.wbNote = '';
       return;

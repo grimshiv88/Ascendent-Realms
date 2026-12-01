@@ -94,7 +94,7 @@ export function makeQuest(c, here, type = pick(['hunt', 'hunt', 'slay', 'gather'
     const goods = SUPPLY.filter(([, lvl]) => lvl <= c.level);
     const [item] = pick(goods.slice(-4));
     const need = Math.min(20, Math.round(between(2, 4) * Math.sqrt(k)));
-    return { type: 'gather', item, need, have: 0, title: `Supply: ${ITEMS[item].name}`, text: `The waystone keepers need ${need} ${ITEMS[item].name}. Buy, brew or recharge them; they are taken from your bag when you claim the reward.`, reward: rewardFor(c, 0.5 + need / 6) };
+    return { type: 'gather', item, need, have: 0, title: `Supply: ${ITEMS[item].name}`, text: `The waystone keepers need ${need} ${ITEMS[item].name}. Buy, mix or recharge them; they are taken from your bag when you claim the reward.`, reward: rewardFor(c, 0.5 + need / 6) };
   }
   if (type === 'gather') {
     const options = GATHER.filter(([id]) => !GATHER_REGION[id] || GATHER_REGION[id] === region);
@@ -187,7 +187,7 @@ export function questTargets(c) {
   return out;
 }
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 
 function questCards(game, board) {
   const c = game.character;
@@ -316,7 +316,7 @@ function changeHtml(c) {
   // a hidden class whose deed you have done waits here until you take it (free)
   const paths = pathsOpen(c).map((id) => `<p class="sys-hint"><b>A hidden path is open to you: the ${esc(HIDDEN_CLASSES[id].name)}.</b> ${esc(HIDDEN_CLASSES[id].blurb)}</p>
     <button type="button" class="gold-button small" data-awaken="${id}">Take the path · free</button>`).join('');
-  return `${paths}<p class="sys-hint">The Guild's scribes can write you anew: a new class costs ${money(CLASS_CHANGE)}, a new race of your own side ${money(RACE_CHANGE)}. Your level, skills, coins and Unique Skill stay yours; the old class's (or race's) bonus points give way to the new one's. Once every 7 days. Only the Guild makes Soulbinders, who bind the souls of beaten monsters and lead them as a host.</p>
+  return `${paths}<p class="sys-hint">The Guild's scribes can write you anew: a new class costs ${money(CLASS_CHANGE)}, a new race of your own side ${money(RACE_CHANGE)}. Your level, skills, coins and Unique Skill stay yours; the old class's (or race's) bonus points give way to the new one's. Once every 7 days. Only the Guild makes Corebinders, who bind the Heart Gems of beaten monsters and lead them as a host.</p>
     ${wait ? `<p class="sys-hint"><b>${esc(wait)}</b></p>` : `<form class="bounty-form" data-change-form>
       ${pick('cls', classes, CLASSES)}<button type="submit" class="gold-button small" data-change="cls" ${c.coins < CLASS_CHANGE ? 'disabled' : ''}>Become this class · ${money(CLASS_CHANGE)}</button>
     </form>

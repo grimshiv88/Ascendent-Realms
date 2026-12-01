@@ -65,7 +65,7 @@ export const WORLD_BOSSES = {
     lore: 'A slime that swallowed a glacier, sealed in the Whiteveil Icefield of the far north-west.',
   },
   ashkarr: {
-    name: 'Ashkarr, the Cinder Titan', kind: 'floorboss_dragonewt', size: 2, level: 700, minLevel: 350, near: 'emberfall', off: [-40, 34], back: 24,
+    name: 'Ashkarr, the Cinder Colossus', kind: 'floorboss_dragonewt', size: 2, level: 700, minLevel: 350, near: 'emberfall', off: [-40, 34], back: 24,
     adds: ['drake'], prize: 'titan_ember',
     loot: [['big_potion', 1, 3, 6], ['dragonite', 0.7, 1, 3], ['moonstone', 0.5, 1, 3], ['orichalcum', 0.12, 1, 1]],
     lore: 'A dragonewt giant of the old fire, chained in stone below Emberfall.',
@@ -213,7 +213,7 @@ export function view(s, now = Date.now(), me = null) {
 
 // The banner every player sees when something happens to one
 export function newsText(v, what) {
-  if (what === 'risen') return `☠ ${v.name} has risen near ${v.place}. Its seal breaks when ${MIN_FIGHTERS} fighters of level ${v.minLevel}+ stand before it.`;
+  if (what === 'risen') return `⚔ ${v.name} has risen near ${v.place}. Its seal breaks when ${MIN_FIGHTERS} fighters of level ${v.minLevel}+ stand before it.`;
   if (what === 'woke') return `⚔ The seal is broken! ${v.n} ${v.n === 1 ? 'fighter faces' : 'fighters face'} ${v.name} near ${v.place}.`;
   if (what === 'slain') return `🏆 ${v.name} has fallen!${v.top?.length ? ` Bravest fighters: ${v.top.join(', ')}.` : ''}`;
   if (what === 'fled') return `${v.name} was not beaten in time. It broke free and left ${v.place}.`;

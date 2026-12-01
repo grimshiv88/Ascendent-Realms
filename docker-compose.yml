@@ -14,6 +14,10 @@ services:
       # worker process for each other core (port 3000). About 3,000 players at once on 4 cores.
       API_WORKERS: "auto"
       LIVE_PORT: "3001"
+      # this (main, men's) server's address, and the women's world below: both are put on the
+      # Admin Board's server list by themselves
+      PUBLIC_URL: "https://${DOMAIN}"
+      WOMEN_URL: "https://sisters.${DOMAIN}"
     expose:
       - "3000"
       - "3001"
@@ -21,16 +25,38 @@ services:
     logging:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
+  # The women's world: the same game and the same database (Supabase), but its own section of it
+  # (DB_SCHEMA), its own map and its own players. Men never see or reach it. Its address is
+  # sisters.<your domain>; it is run from the same Admin Board (the World switch at the top).
+  sisters:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+      TRUST_PROXY: "1"
+      API_WORKERS: ""
+      DB_SCHEMA: "women"
+      SERVER_CODE: "GULF-W1"
+      SERVER_DIRECTORY: "http://game:3000"
+      APP_URL: "https://sisters.${DOMAIN}"
+    expose:
+      - "3000"
+    depends_on: [game]
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
   caddy:
     image: caddy:2.8
     restart: unless-stopped
-    depends_on: [game]
+    depends_on: [game, sisters]
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, for example play.ascendantrealms.com}
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, for example play.corecrown.com}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

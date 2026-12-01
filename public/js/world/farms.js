@@ -111,13 +111,13 @@ function fieldOf(g, solid, f, toW) {
     if (veg) { veg.castShadow = true; g.add(veg); }
   }
   fence(g, solid, toW, F.x, F.z, F.hx + 0.6, F.hz + 0.6, 'front');
-  // a scarecrow keeps watch
+  // a bird-scaring pole: a post with a cross-bar, cloth streamers and two shiny tin discs
+  // (no figure, no head)
   const sc2 = new THREE.Group(); sc2.position.set(F.x + 1.5, 0, F.z - 2); g.add(sc2);
-  box(0.12, 2.3, 0.12, mat('#6a4a2a'), sc2, 0, 1.15, 0);
-  box(1.6, 0.1, 0.1, mat('#6a4a2a'), sc2, 0, 1.7, 0);
-  box(0.6, 0.7, 0.3, mat('#8a6a3a'), sc2, 0, 1.55, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), mat('#d8c08a')); head.position.y = 2.15; sc2.add(head);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.35, 8), mat('#5a4a2a')); hat.position.y = 2.42; sc2.add(hat);
+  box(0.12, 2.5, 0.12, mat('#6a4a2a'), sc2, 0, 1.25, 0);
+  box(1.4, 0.08, 0.08, mat('#6a4a2a'), sc2, 0, 2.1, 0);
+  for (const k of [-1, 0, 1]) box(0.14, 0.7, 0.02, mat(k ? '#c04a3a' : '#e8d8a0'), sc2, k * 0.6, 1.72, 0);
+  for (const k of [-1, 1]) { const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.015, 12), mat('#c8ccd4')); disc.rotation.x = Math.PI / 2; disc.position.set(k * 0.68, 2.0, 0.04); sc2.add(disc); }
 }
 
 // a wooden fence round a box (half sizes hx, hz), with a gate gap on one side; solid all round
@@ -432,9 +432,9 @@ export function buildFarm(f) {
   const wood = mat('#6a4a2c');
   for (const x of [-1, 1]) { box(0.14, 3.3, 0.14, wood, rail, x, 1.65, 0); const p = toW(RAIL.x + x, RAIL.z); solid.push({ x: p.x, z: p.z, r: 0.2, kind: 'wall', height: 3.3 }); }
   box(2.2, 0.1, 0.1, wood, rail, 0, 1.05, 0);
-  const horseSign = twoFacedSign('🐎 Horses for sale', 1.84, 0.42);
+  const horseSign = twoFacedSign('🦄 Galemanes for sale', 1.84, 0.42);
   horseSign.position.set(0, 2.9, 0); rail.add(horseSign);
-  const donkeySign = twoFacedSign('and donkeys · ask the Farmer', 1.84, 0.3);
+  const donkeySign = twoFacedSign('and Packlings · ask the Farmer', 1.84, 0.3);
   donkeySign.position.set(0, 2.42, 0); rail.add(donkeySign);
   for (const s of solid) s.y = f.flat; // (everything stands on the farm's level ground)
   // the farmer behind the stand and the butcher behind the counter, each facing the buyers

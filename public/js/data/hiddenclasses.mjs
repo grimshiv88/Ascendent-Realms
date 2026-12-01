@@ -22,7 +22,7 @@ export const HIDDEN_CLASSES = {
     blurb: 'You fight best with nothing in your hands: bare-handed blows strike with your full ATK and 30% more (anyone else\'s fists hit at 60%).',
     perk: { fists: 1.3 } },
   nightblade: { name: 'Nightblade', bonus: { agi: 6, dex: 4, int: 2 }, main: 'agi', like: ['assassin'], skill: 'moonless_step',
-    tally: 'night', goal: 500, hint: 'The dark seems to lean towards you when you fight in it.',
+    tally: 'night', goal: 500, hint: 'The shadows seem to lean towards you when you fight in it.',
     blurb: 'You belong to the night: +25% damage between dusk and dawn.',
     perk: { night: 1.25 } },
   giant_slayer: { name: 'Giant Slayer', bonus: { str: 6, sta: 4, dex: 2 }, main: 'str', like: ['swordsman', 'tank'], skill: 'titan_breaker',

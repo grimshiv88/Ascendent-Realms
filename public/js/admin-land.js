@@ -7,7 +7,7 @@
 //   - The lists: each piece of land (plots side by side), caves, city houses, islands and the
 //     mini-continents they founded, each with Take back; and forms to give a cave, a house or a land.
 // The player's open game hears of every change at once (beam of light and a line) and loads the land again.
-import { drawWorldMap } from './world/mapdraw.js';
+import { drawWorldMap, worldMapVersion } from './world/mapdraw.js';
 import { colourOf } from './world/terrainmap.js';
 import { sample, PLOT, toMap, toWorld, PLACES, WILD_LANDS } from './data/world-layout.mjs';
 import { PURPOSES } from './data/land.mjs';
@@ -16,7 +16,7 @@ import { cityPlan } from './data/citylayout.mjs';
 import { xz, readXZ } from './coords.js';
 
 const board = () => window.adminBoard; // (call, say, openId: from the board's own script)
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const key = (ix, iz) => `${ix},${iz}`;
 const H = 440;                  // the map's height on screen (px)
@@ -96,10 +96,12 @@ function drawWorld(cv, ctx) {
   }
 }
 let worldPic = null;
+let worldPicVer = -1;
 function worldCanvas() {
-  if (worldPic) return worldPic;
-  worldPic = document.createElement('canvas');
+  if (worldPic && worldPicVer === worldMapVersion()) return worldPic;
+  worldPic ||= document.createElement('canvas');
   worldPic.width = 1600; worldPic.height = 1000;
+  worldPicVer = worldMapVersion(); // (drawn again once the painted relief is ready)
   drawWorldMap(worldPic);
   return worldPic;
 }

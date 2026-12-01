@@ -1,6 +1,6 @@
 // The inside of the Emperors' Castle, built from its plan (data/castleplan.mjs) with the room
 // builder's own pieces (interiors.js hands them in as `k`): the Castle Ward inside the walls, the
-// Entrance Hall with its grand staircase and portraits, a hallway of rooms on each floor of each
+// Entrance Hall with its grand staircase and the painted arms of the great houses, a hallway of rooms on each floor of each
 // wing, the Inner Court where the royal family trains, the Throne Hall, and up on the third floor
 // the Crown Room. Everything still is joined into a few meshes afterwards (see interiors.js).
 import * as THREE from 'three';
@@ -28,43 +28,40 @@ function marbleTexture() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-// A painted portrait of one of the realm's great houses: a figure in robes and a crown against a
-// dark ground, in the old style. `who`: [skin, hair, robe, ground, ears (0 round, 1 long, 2 beast), beard]
+// A painted arms of one of the realm's great houses: the house's shield under a crown, on a
+// dark ground, in the old style (no figure and no face). `who`: [field, charge, robe, ground, kind, chevron]
 const SITTERS = [
   ['#e8c9a4', '#d8c070', '#7a1a22', '#2a2018', 1, 0], ['#c99a72', '#5a3a22', '#1f3a6a', '#1e2420', 0, 1],
   ['#e2b890', '#8a8a92', '#3a5a34', '#241c18', 2, 0], ['#d8a880', '#2a2020', '#5a2a6a', '#1a1c26', 0, 0],
   ['#efd6b8', '#a8522a', '#8a6a1a', '#221a14', 1, 0], ['#b88a64', '#e8e4dc', '#2a2a32', '#2a1e1a', 0, 1],
 ];
 function portraitTexture(i) {
-  const [skin, hair, robe, ground, ears, beard] = SITTERS[i % SITTERS.length];
+  const [field, charge, robe, ground, kind, chevron] = SITTERS[i % SITTERS.length];
   const c = document.createElement('canvas');
   c.width = 256; c.height = 344;
   const g = c.getContext('2d');
-  const bg = g.createRadialGradient(128, 130, 20, 128, 170, 240);
+  const bg = g.createRadialGradient(128, 150, 20, 128, 180, 240);
   bg.addColorStop(0, '#6a5440'); bg.addColorStop(1, ground);
   g.fillStyle = bg; g.fillRect(0, 0, 256, 344);
-  // shoulders and robe, a fur collar and a chain of office
-  g.fillStyle = robe; g.beginPath(); g.moveTo(18, 344); g.quadraticCurveTo(30, 232, 100, 214); g.lineTo(156, 214); g.quadraticCurveTo(226, 232, 238, 344); g.fill();
-  g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.moveTo(128, 222); g.lineTo(150, 344); g.lineTo(106, 344); g.fill();
-  g.fillStyle = '#efe6d2'; g.beginPath(); g.moveTo(70, 236); g.quadraticCurveTo(128, 196, 186, 236); g.quadraticCurveTo(128, 262, 70, 236); g.fill();
-  g.strokeStyle = '#e0b84a'; g.lineWidth = 5; g.beginPath(); g.moveTo(82, 250); g.quadraticCurveTo(128, 312, 174, 250); g.stroke();
-  g.fillStyle = '#e0b84a'; g.beginPath(); g.arc(128, 286, 9, 0, 7); g.fill();
-  // neck, head, ears, hair
-  g.fillStyle = skin; g.fillRect(112, 180, 32, 44);
-  if (ears === 1) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 42, 138); g.lineTo(128 + s * 76, 104); g.lineTo(128 + s * 44, 158); g.fill(); }
-  if (ears === 2) { g.fillStyle = hair; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 22, 92); g.lineTo(128 + s * 46, 46); g.lineTo(128 + s * 50, 100); g.fill(); } g.fillStyle = skin; }
-  g.beginPath(); g.ellipse(128, 142, 46, 56, 0, 0, 7); g.fill();
-  g.fillStyle = hair; g.beginPath(); g.ellipse(128, 112, 50, 40, 0, Math.PI, 0); g.fill();
-  g.fillRect(78, 108, 14, 70); g.fillRect(164, 108, 14, 70);
-  if (beard) { g.beginPath(); g.moveTo(88, 158); g.quadraticCurveTo(128, 250, 168, 158); g.quadraticCurveTo(128, 190, 88, 158); g.fill(); }
-  // a calm face: brows, eyes, the shade of the nose, a mouth
-  g.fillStyle = 'rgba(40,24,16,0.85)'; g.fillRect(104, 132, 18, 4); g.fillRect(134, 132, 18, 4);
-  g.fillStyle = '#1c1410'; g.beginPath(); g.ellipse(113, 144, 5, 3.4, 0, 0, 7); g.ellipse(143, 144, 5, 3.4, 0, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(90,50,30,0.5)'; g.lineWidth = 3; g.beginPath(); g.moveTo(128, 146); g.lineTo(124, 166); g.lineTo(132, 166); g.stroke();
-  if (!beard) { g.strokeStyle = 'rgba(120,40,40,0.75)'; g.beginPath(); g.moveTo(116, 178); g.quadraticCurveTo(128, 183, 140, 178); g.stroke(); }
+  // a mantle of the house's cloth hanging behind the shield
+  g.fillStyle = robe; g.beginPath(); g.moveTo(40, 120); g.quadraticCurveTo(20, 250, 34, 330); g.lineTo(222, 330); g.quadraticCurveTo(236, 250, 216, 120); g.quadraticCurveTo(128, 96, 40, 120); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.22)'; for (const x of [70, 128, 186]) { g.beginPath(); g.moveTo(x, 124); g.lineTo(x + 12, 330); g.lineTo(x - 12, 330); g.fill(); }
+  // the shield
+  const shield = () => { g.beginPath(); g.moveTo(72, 124); g.lineTo(184, 124); g.lineTo(184, 210); g.quadraticCurveTo(184, 270, 128, 300); g.quadraticCurveTo(72, 270, 72, 210); g.closePath(); };
+  g.fillStyle = field; shield(); g.fill();
+  g.save(); shield(); g.clip();
+  g.fillStyle = charge;
+  if (chevron) { g.beginPath(); g.moveTo(60, 250); g.lineTo(128, 180); g.lineTo(196, 250); g.lineTo(196, 280); g.lineTo(128, 210); g.lineTo(60, 280); g.fill(); }
+  else if (kind === 1) { g.fillRect(60, 110, 68, 95); g.fillRect(128, 205, 68, 100); }          // quartered
+  else if (kind === 2) { for (let k = 0; k < 4; k++) g.fillRect(60, 132 + k * 44, 140, 16); } // bars
+  else { g.beginPath(); g.moveTo(128, 150); g.lineTo(158, 205); g.lineTo(128, 260); g.lineTo(98, 205); g.fill(); } // a lozenge
+  g.restore();
+  g.strokeStyle = '#e0b84a'; g.lineWidth = 6; shield(); g.stroke();
+  // the chain of office under it
+  g.strokeStyle = '#e0b84a'; g.lineWidth = 5; g.beginPath(); g.moveTo(60, 286); g.quadraticCurveTo(128, 336, 196, 286); g.stroke();
   // the crown
-  g.fillStyle = '#e0b84a'; g.beginPath(); g.moveTo(86, 96); g.lineTo(86, 64); g.lineTo(104, 82); g.lineTo(128, 54); g.lineTo(152, 82); g.lineTo(170, 64); g.lineTo(170, 96); g.fill();
-  g.fillStyle = '#c0392b'; g.beginPath(); g.arc(128, 82, 6, 0, 7); g.fill();
+  g.fillStyle = '#e0b84a'; g.beginPath(); g.moveTo(86, 112); g.lineTo(86, 80); g.lineTo(104, 98); g.lineTo(128, 70); g.lineTo(152, 98); g.lineTo(170, 80); g.lineTo(170, 112); g.fill();
+  g.fillStyle = '#c0392b'; g.beginPath(); g.arc(128, 98, 6, 0, 7); g.fill();
   // old varnish
   const v = g.createLinearGradient(0, 0, 256, 344); v.addColorStop(0, 'rgba(255,220,150,0.10)'); v.addColorStop(1, 'rgba(20,10,0,0.30)');
   g.fillStyle = v; g.fillRect(0, 0, 256, 344);

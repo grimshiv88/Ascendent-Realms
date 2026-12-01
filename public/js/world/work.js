@@ -368,9 +368,9 @@ function counterStation(kind, K, group, opts) {
       { d: 0.8, walk: -0.75, pose: (w) => poseArms(w, -0.15) },
       { d: 0.9, text: brew ? 'Picks a herb' : 'Takes the fuel plants', pose: (w, k) => poseArms(w, -1.1 * Math.sin(k * Math.PI), -0.15), act: (k) => { if (k > 0.5 && !bit.visible) { holdIn(bit); bit.visible = true; } } },
       { d: 0.8, walk: 0, pose: (w) => poseArms(w, -0.7, -0.15) },
-      { d: 0.7, text: brew ? 'Drops it in the cauldron' : 'Into the fuel vat', pose: (w, k) => poseArms(w, -0.7 - 0.5 * Math.sin(k * Math.PI), -0.15),
+      { d: 0.7, text: brew ? 'Drops it in the mixing pot' : 'Into the fuel vat', pose: (w, k) => poseArms(w, -0.7 - 0.5 * Math.sin(k * Math.PI), -0.15),
         act: (k) => { if (k > 0.5) { putOn(bit, 0, -0.1, top + 0.3 - (k - 0.5) * 0.2); bit.scale.setScalar(Math.max(0.01, 1 - (k - 0.5) * 2)); } } },
-      { d: 2.4, text: brew ? 'Stirs the brew' : 'Stirs the fuel', pose: (w, k) => { const a = k * Math.PI * 8; poseArms(w, -1.0 + Math.sin(a) * 0.15, -0.2); },
+      { d: 2.4, text: brew ? 'Stirs the mix' : 'Stirs the fuel', pose: (w, k) => { const a = k * Math.PI * 8; poseArms(w, -1.0 + Math.sin(a) * 0.15, -0.2); },
         act: (k, t) => {
           bit.visible = false;
           if (spoon.parent === group) holdIn(spoon, 0, -1.2);

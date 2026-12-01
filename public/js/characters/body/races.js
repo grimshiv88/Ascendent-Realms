@@ -60,7 +60,7 @@ export const GOBLIN_STAGES = [
     hair: 'long', eyes: { sharp: 0.9 }, stoop: 0,
     outfit: { shirt: false, trousers: false, boots: false, loincloth: { length: 0.36, colour: '#5a4a38' } } },
   // 5. ogre lord: huge and massively muscled, a thick neck, short hair, small tusks
-  { name: 'Ogre Lord', body: { height: 2.05, head: 0.92, legs: 0.98, bulk: 1.34, muscle: 1, shoulders: 1.3, chest: 1.22, waist: 1.08, hips: 1.08, neck: 1.5, hands: 1.2, feet: 1.12, ears: 'goblin', earSize: 0.8, nose: 1.8, jaw: 1.25, chin: 1.15, brow: 1.1, tusks: 0.8 },
+  { name: 'Cragmaul Lord', body: { height: 2.05, head: 0.92, legs: 0.98, bulk: 1.34, muscle: 1, shoulders: 1.3, chest: 1.22, waist: 1.08, hips: 1.08, neck: 1.5, hands: 1.2, feet: 1.12, ears: 'goblin', earSize: 0.8, nose: 1.8, jaw: 1.25, chin: 1.15, brow: 1.1, tusks: 0.8 },
     hair: 'short', eyes: { eyeSize: 0.9, sharp: 0.9 }, stoop: 0.15,
     outfit: { shirt: false, trousers: false, boots: false, loincloth: { length: 0.36, colour: '#4a3e30' } } },
   // 6. goblin emperor: tall, broad and strong, long hair under a crown of bone spikes, a long cloth

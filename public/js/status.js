@@ -1,8 +1,12 @@
 // The in-game HUD and the Status Window (laid out like Mohammed's black-and-gold design).
 import { aAn } from './data/words.mjs';
 import { HUNGRY, hungerWord } from './data/hunger.mjs';
+import { TANK_ELEMENTS, TANK_ICON, TANK_LOW, tankLevel } from './data/tank.mjs';
+import { insideHtml } from './data/inside.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
-import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault } from './data/controls.mjs';
+import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault, keyDevice, setChanged } from './data/controls.mjs';
+import { DEVICE_KINDS, thisDevice, uiScaleFor } from './data/device.mjs';
+const QUALITY_NAMES = { low: 'Battery saver', medium: 'Balanced', high: 'Far view', ultra: 'Finest detail' };
 import {
   RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL, SPREAD_PLANS,
 } from './data/game-data.mjs';
@@ -29,10 +33,11 @@ import { jobLine } from './jobsui.js';
 import { INJURY } from './progress.js';
 import { setHtml } from './morph.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 
 // The ☰ menu in the top right; the letter keys open the same windows directly
 let menuOpen = false;
+let insideOpen = false; // (the "what is inside you" fold in Status stays as you left it across redraws)
 export const toggleMenu = (open = !menuOpen) => { menuOpen = open; };
 
 // The status card in the top left can be dragged anywhere by its grip, or hidden behind a small
@@ -74,9 +79,9 @@ export function renderHud(el, c, d = derivedStats(c.stats, c.level), cave = null
       <p class="hud-name">${esc(c.name)} <span>LVL ${c.level} · ${rankFor(c.level)}</span></p>
       <p class="hud-clock">${(() => { const t = gameTime(); const [sky, icon] = KINDS[HERE.kind]; return `${t.night ? '🌙' : '☀️'} ${clockText(t)}${icon ? ` · ${icon} ${sky}` : ''}${t.night ? ' · Night: stay near light' : ''}`; })()}</p>
       <div class="hud-bar hp" title="HP"><span style="width:${(hp / d.hp) * 100}%"></span><b>HP ${hp} / ${d.hp}</b></div>
-      <div class="hud-bar sp" title="SP"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>SP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
+      <div class="hud-bar sp" title="GP: Gem Power, made by your Heart Gem and spent on skills and Element Arts"><span style="width:${((c.sp ?? d.sp) / d.sp) * 100}%"></span><b>GP ${Math.round(c.sp ?? d.sp)} / ${d.sp}</b></div>
       <div class="hud-bar fatigue" title="Fatigue: sleep (${esc(keyOrName('sleep'))}) by a fire or torch before it fills"><span style="width:${Math.min(100, c.fatigue || 0)}%"></span><b>FATIGUE ${Math.round(c.fatigue || 0)} / 100</b></div>
-      <div class="hud-bar hunger${(c.hunger ?? 100) < HUNGRY ? ' low' : ''}" title="Energy: charge up before it runs out. Use a cell, a can, a battery or a Core Crystal"><span style="width:${Math.max(0, Math.min(100, c.hunger ?? 100))}%"></span><b>ENERGY ${Math.round(c.hunger ?? 100)} / 100 · ${hungerWord(c.hunger ?? 100).toUpperCase()}</b></div>
+      <div class="hud-bar hunger${(c.hunger ?? 100) < HUNGRY ? ' low' : ''}" title="Energy: charge up before it runs out. Use a cell, a can, a battery or a Heart Gem"><span style="width:${Math.max(0, Math.min(100, c.hunger ?? 100))}%"></span><b>ENERGY ${Math.round(c.hunger ?? 100)} / 100 · ${hungerWord(c.hunger ?? 100).toUpperCase()}</b></div>
       <div class="hud-bar exp" title="EXP"><span style="width:${Math.min(100, (c.exp / need) * 100)}%"></span><b>EXP ${c.exp} / ${need}</b></div>
       ${c.injury ? `<p class="hud-injury" title="${esc(INJURY[c.injury.part].effect)}">🩹 ${INJURY[c.injury.part].name}: treat at The Green Vial</p>` : ''}
       ${c.unspentPoints ? `<button type="button" class="hud-points" data-open="status">${c.unspentPoints} Stat Points to place</button>` : ''}
@@ -197,7 +202,7 @@ const STAT_ICONS = {
   int: '<path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3zM9 19h6M10 22h4"/>',
 };
 const MAIN_STATS = [['str', 'Strength', 'Harder blows, more HP'], ['agi', 'Agility', 'Speed and dodging'], ['dex', 'Dex', 'Aim with bows and blades'],
-  ['sta', 'Stamina', 'HP, SP and long runs'], ['int', 'Intelligence', 'Magic power and SP']];
+  ['sta', 'Stamina', 'HP, GP and long runs'], ['int', 'Intelligence', 'Element power and GP']];
 // what confirming the placed points would do to HP, SP, ATK, DEF, MATK and MDEF (the gain only, as gear
 // and training add the same either way)
 function afterLine(c, pending) {
@@ -255,10 +260,11 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           </div>
           <div class="st-bars">
             ${gauge('HP', `${hp} / ${d.hp}`, hp / d.hp, 'hp')}
-            ${gauge('SP', `${sp} / ${d.sp}`, sp / d.sp, 'sp')}
+            ${gauge('GP', `${sp} / ${d.sp}`, sp / d.sp, 'sp')}
             ${gauge('Energy', `${hunger} · ${hungerWord(hunger)}`, hunger / 100, 'food')}
             ${gauge('Fatigue', `${tired} / 100`, tired / 100, 'tired')}
           </div>
+          <p class="st-tank" title="Your Element Tank: each element you use is drawn from its cell. Open 'Element Tank and what is inside you' below for more">${TANK_ELEMENTS.map((el) => { const n = Math.round(tankLevel(c, el)); return `<span class="${n <= TANK_LOW ? 'low' : ''}">${TANK_ICON[el]} ${n}</span>`; }).join('')}</p>
           ${c.injury ? `<p class="st-injury">Injured: ${INJURY[c.injury.part].name} <small>(${c.injury.left} treatment${c.injury.left > 1 ? 's' : ''} left)</small></p>` : ''}
           <h3 class="st-h">Stats <span class="st-points${left > 0 ? ' some' : ''}">Points to place <b>${left}</b></span></h3>
           <ul class="st-stats">${MAIN_STATS.map(statRow).join('')}</ul>
@@ -268,11 +274,15 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${placed ? `<p class="sw-confirm">Points left to place: <b>${left}</b>. Points can't be taken back once confirmed.
             <button type="button" class="gold-button small" data-confirm-points>Confirm</button>
             <button type="button" class="link-button" data-reset-points>Undo</button></p>` : ''}
-          <div class="st-tiles">${tile('atk', 'ATK')}${tile('def', 'DEF')}${tile('matk', 'MATK')}${tile('mdef', 'MDEF')}</div>
-          <p class="st-note">HP, SP, ATK, DEF, MATK and MDEF grow from the stats above.</p>
+          <div class="st-tiles">${tile('atk', 'ATK')}${tile('def', 'DEF')}${tile('matk', 'EATK')}${tile('mdef', 'EDEF')}</div>
+          <p class="st-note">HP, GP, ATK, DEF, EATK and EDEF grow from the stats above.</p>
         </div>
       </div>
       <div class="st-cards">
+        <details class="st-inside" data-inside${insideOpen ? ' open' : ''}>
+          <summary>Element Tank and what is inside you</summary>
+          ${insideHtml(c)}
+        </details>
         <section class="st-card">
           <h3>Who you are</h3>
           <dl class="st-facts">
@@ -283,19 +293,19 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
             ${row('Social class', socialText(c))}
             ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', gone dark'})</small>`).join(', ')) : ''}
             ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
-            ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
+            ${c.neglect ? row('Record', 'Marked <small>(left parents unvisited)</small>') : ''}
             ${passRows(c, perks)}
           </dl>
         </section>
         <section class="st-card">
           <h3>Power and growth</h3>
           <dl class="st-facts">
-            ${row('Unique', `<span class="sw-unique" title="${esc(unique.text)}">${esc(c.uniqueSkill.name)}</span> <b class="u-rank u-${esc(unique.rank)}">${esc(unique.rank)}</b> <small>(${esc(TIER_NAMES[uniqueTier(c.level)])}${c.child && CLASSES[unique.fit] ? ` · suits ${esc(aAn(CLASSES[unique.fit].name))}` : ''})</small>`)}
-            ${c.uniqueSkill && !isAppraisal(c) ? (() => { const p = rankProofs(c), up = c.uniqueSkill.raised || 0; return row('Rank growth', `${up} of ${RANK_UP_MAX} climbs <small title="Each climb needs one proof: a broken seal (the 2nd and 4th), ${TRIALS_PER_PROOF} guild requests at level 150+, or ${WORK_PER_PROOF} work (merging, forging, brewing, selling, quests)">· seals ${p.seals} · trials ${(c.growth?.trials || 0)} · work ${Math.round(c.growth?.work || 0)}</small>`); })() : ''}
+            ${row('Unique', `<span class="sw-unique" title="${esc(unique.text)}">${esc(unique.name || c.uniqueSkill.name)}</span> <b class="u-rank u-${esc(unique.rank)}">${esc(unique.rank)}</b> <small>(${esc(TIER_NAMES[uniqueTier(c.level)])}${c.child && CLASSES[unique.fit] ? ` · suits ${esc(aAn(CLASSES[unique.fit].name))}` : ''})</small>`)}
+            ${c.uniqueSkill && !isAppraisal(c) ? (() => { const p = rankProofs(c), up = c.uniqueSkill.raised || 0; return row('Rank growth', `${up} of ${RANK_UP_MAX} climbs <small title="Each climb needs one proof: a broken seal (the 2nd and 4th), ${TRIALS_PER_PROOF} guild requests at level 150+, or ${WORK_PER_PROOF} work (merging, forging, mixing, selling, quests)">· seals ${p.seals} · trials ${(c.growth?.trials || 0)} · work ${Math.round(c.growth?.work || 0)}</small>`); })() : ''}
             ${row('Elements', c.elements.join(', '))}
             ${row(isMonster ? 'Next evolution' : 'Next advancement', `??? <small>at Lv ${KEY_LEVELS.find((k) => k > c.level) ?? '—'}</small>`)}
             ${row('Next upgrade', `Lv ${nextUpgrade(c.level)} <small>(stronger, + a new skill)</small>`)}
-            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
+            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the Beacon renews you at ${RENEW_AGE})</small>`)}
           </dl>
         </section>
         <section class="st-card">
@@ -339,9 +349,12 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
       ${view.page === 'skills' ? skillsPage(c, view.open) : view.page === 'titles' ? titlesPage(c, view.firsts) : characterPage}
     </div>`;
   fillFlags(el);
+  const fold = el.querySelector('[data-inside]');
+  if (fold) fold.ontoggle = () => { insideOpen = fold.open; };
 }
 
-// The account part of Settings: the email (confirmed or not) and 2-step sign-in.
+// The account part of Settings: the email (confirmed or not), 2-step sign-in, the game's policies
+// and deleting the account.
 // `st` is what is going on: { msg, app: { secret, uri } while an authenticator app is being set up, code }
 function accountSettings(a, st) {
   const pw = '<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required>';
@@ -375,6 +388,13 @@ function accountSettings(a, st) {
   const born = a.birthdate ? `<p class="bag-hint">Birth date: <b>${esc(birthdateWords(a.birthdate))}</b> (age ${a.age}). Only you can see it. If it is wrong, ask the game's owner.</p>` : '';
   return `${server}${born}<h4 class="ctl-group">Email</h4>${email}${change}
     <h4 class="ctl-group">2-step sign-in</h4>${twofa}
+    <h4 class="ctl-group">Policies and your data</h4>
+    <p class="bag-hint">Read the <button type="button" class="link-inline" data-terms="terms">Terms of Service</button>, <button type="button" class="link-inline" data-terms="privacy">Privacy Policy</button>, <button type="button" class="link-inline" data-terms="refunds">Refund Policy</button> or <button type="button" class="link-inline" data-terms="cookies">Cookie Policy</button>.</p>
+    <details class="acct-more acct-delete"><summary>Delete my account</summary>
+      <p class="bag-hint"><b>This cannot be undone.</b> Your account, character, items, coins, land, houses, pets, friends and messages are deleted straight away, and from backups within 30 days.</p>
+      <form class="pw-change" data-acct="delete"><label>Password ${pw}</label>
+      <label>Type your username (<b>${esc(a.username || '')}</b>) to confirm <input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <div class="pw-buttons"><button type="submit" class="danger-button small">Delete my account for good</button></div></form></details>
     ${st.code ? `<p class="preview-code">Preview only, no real email is sent here. Your code is <b>${esc(st.code)}</b></p>` : ''}
     <p class="shop-msg" role="status">${esc(st.msg || '')}</p>`;
 }
@@ -473,9 +493,23 @@ export function renderControlsWindow(el, keys = {}) {
     <div class="status-window settings-window controls-window" role="dialog" aria-label="Controls">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>Controls</h2>
+      ${deviceBar()}
       ${renderControls(keys)}
       <p class="bag-hint ctl-more"><button type="button" class="link-button" data-open="settings">Settings</button><button type="button" class="link-button" data-switch>Switch account</button></p>
     </div>`;
+}
+// Which device the keys are for (each keeps its own), and its two sets
+function deviceBar() {
+  const d = keyDevice(), found = thisDevice().kind;
+  const second = d.kind === 'computer' ? 'Set 2 · touchpad' : 'Set 2';
+  return `<div class="ctl-device">
+      <label class="ctl-device-pick"><span>Keys for</span><select data-key-device aria-label="Which device these keys are for">
+        <option value="auto"${d.picked ? '' : ' selected'}>This device: ${esc(DEVICE_KINDS[found].name)}</option>
+        ${Object.entries(DEVICE_KINDS).map(([k, v]) => `<option value="${k}"${d.picked && d.kind === k ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}
+      </select></label>
+      <span class="ctl-sets" role="group" aria-label="Key set">${[0, 1].map((n) => `<button type="button" class="setting-chip" data-key-set="${n}" aria-pressed="${d.set === n}">${n ? second : 'Set 1'}${setChanged(n) ? ' ✎' : ''}</button>`).join('')}</span>
+    </div>
+    <p class="bag-hint">Every kind of device keeps its own keys, saved with your account: your computer's keys stay on your computer, and a PlayStation, Xbox or Switch uses the keys you saved on one (or its usual layout the first time). Each device has two sets to swap between${codeFor('keyset') ? ` (${esc(keyName(codeFor('keyset')))})` : ''}.${d.kind === 'computer' ? ' Set 2 starts as a touchpad layout: the arrow keys turn the camera and Right Ctrl attacks.' : ''}</p>`;
 }
 const SLOT_NAMES = ['Key', 'Second key', 'Gamepad button'];
 export function renderControls(keys = {}) {
@@ -510,9 +544,9 @@ export function renderControls(keys = {}) {
   return `${tabRow}
     <p class="bag-hint">Click a key, then press the key (or mouse side button) you want; click it again to give up. × leaves it with no key, ↺ puts it back. No key is fixed: even Close (Esc) can be moved. Every window also has its ×, and ☰ opens the menu.</p>
     ${tab === 'use' ? `<p class="bag-hint">The Use key (${esc(keyOrName('interact'))}) does all of these, whichever is in front of you, and the prompt on screen says which. Give one its own key and that key does it instead; the Use key then leaves it alone.</p>` : ''}
-    ${tab === 'choices' ? '<p class="bag-hint">The numbered choices on small pop-up cards: a hunted animal\'s wreck, trophies, and seeds to plant.</p>' : ''}
+    ${tab === 'choices' ? '<p class="bag-hint">The numbered choices on small pop-up cards: a hunted creature\'s wreck, trophies, and seeds to plant.</p>' : ''}
     ${tab === 'forge' ? '<p class="bag-hint">Only at the anvil and the grinding wheel, so they may share keys with the rest of the game.</p>' : ''}
-    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, A (✕) presses, B (○) closes and the right stick scrolls.</p>
+    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation, Switch and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, ${esc(keyName(codesFor('ui_press')[PAD_SLOT]))} presses, ${esc(keyName(codesFor('ui_back')[PAD_SLOT]))} closes and the right stick scrolls.</p>
     ${ask}
     <p class="shop-msg" role="status">${esc(keys.message || '')}${Object.keys(bad).length ? `${keys.message ? ' ' : ''}<span class="ctl-warn">Keys in red are on two actions at once.</span>` : ''}</p>
     <div class="ctl-table" role="tabpanel">${rows}</div>
@@ -556,12 +590,19 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
-        ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
-          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
+        ${[['auto', 'Automatic', `Picks for your device (${QUALITY_NAMES[settings.graphicsNow] || 'Balanced'} on this ${esc(DEVICE_KINDS[thisDevice().kind].name.toLowerCase())}), draws a little less sharply for a while if the game starts to lag, and comes down a step by itself if it keeps lagging.`],
+          ['low', 'Battery saver', 'For phones, tablets and older consoles: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
           ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
-          ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
+          ['high', 'Far view', 'For gaming computers and the new consoles: sharp, with distant land, trees and grass drawn much further.'],
+          ['ultra', 'Finest detail', 'For the strongest computers: the sharpest picture, the finest shadows, thicker grass, more lamps lit at once, more townsfolk and the furthest view.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
       </div>
+      <h3 class="bag-sub">Size of windows and text</h3>
+      <div class="ui-sizes">
+        ${[['auto', `Automatic (${Math.round(uiScaleFor(thisDevice().kind) * 100)}%)`], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']]
+          .map(([v, title]) => `<button type="button" class="setting-chip" data-ui-size="${v}" aria-pressed="${String(settings.uiSize || 'auto') === v}">${title}</button>`).join('')}
+      </div>
+      <p class="bag-hint">The windows, buttons and text on screen. Automatic makes them bigger on a TV or console, which you watch from further away.</p>
       <h3 class="bag-sub">Sound</h3>
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
@@ -569,8 +610,8 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       </div>
       <h3 class="bag-sub">Status panel on screen</h3>
       <div class="setting-opts">
-        ${hudOpt(settings, 'hudFade', false, 'Always show it', 'Your name, level, the day and weather, HP, SP, Fatigue, Energy and EXP stay in the corner all the time.')}
-        ${hudOpt(settings, 'hudFade', true, 'Fade when not needed', 'The panel fades away while you are calm, and comes back in a fight, when your health or SP changes, or when something needs you (low bars, an injury, points to place). Point at it or tap it to see it.')}
+        ${hudOpt(settings, 'hudFade', false, 'Always show it', 'Your name, level, the day and weather, HP, GP, Fatigue, Energy and EXP stay in the corner all the time.')}
+        ${hudOpt(settings, 'hudFade', true, 'Fade when not needed', 'The panel fades away while you are calm, and comes back in a fight, when your health or GP changes, or when something needs you (low bars, an injury, points to place). Point at it or tap it to see it.')}
       </div>
       <h3 class="bag-sub">Stamina bar</h3>
       <div class="setting-opts">
@@ -696,7 +737,7 @@ export function renderWelcome(el, name, back = true) {
       <h2>${back ? 'Welcome back' : 'Welcome'}, ${esc(name)}</h2>
       <p>The realm awaits you.</p>
       <button type="button" class="gold-button" data-close>Start</button>
-      <p class="welcome-warn">Be careful out there: from level ${WAIT_FROM_LEVEL}, if you die you must rest <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
+      <p class="welcome-warn">Be careful out there: from level ${WAIT_FROM_LEVEL}, if you die you must wait <b>${DEATH_WAIT_MS / 60000} minutes</b> before you play again. Outside the city gates other players can attack you; inside a city or town you are safe.</p>
       <p class="bag-hint">Every window is in the ☰ menu at the top of the screen, and in Controls, where every key can be changed.</p>
     </div>`;
 }
@@ -724,21 +765,22 @@ export function helpHtml() {
       <div class="sw-row"><dt>Dodge roll</dt><dd>${k('dodge')}, or tap left, back or right twice quickly (touch: the roll button). Nothing can hit you in the middle of a roll. It uses stamina, the small green bar under you</dd></div>
       <div class="sw-row"><dt>Use</dt><dd>${use} uses what is in front of you: a prompt on screen says what. Each thing it does can have its own key (Controls → Use key)</dd></div>
       <div class="sw-row"><dt>Open / pick up</dt><dd>${u('use_open')} opens a chest or door in front of you; ${u('use_pickup')} picks up a torch or what lies on the ground, or packs up your tent</dd></div>
-      <div class="sw-row"><dt>Trees</dt><dd>Young and dead trees, bushes: by hand. Pines: an axe and 15 STR (or 40 STR). Oaks: an axe and 22 STR (or 50). Swamp and fae trees: an axe and 28 to 32 STR. Great trees: a War Axe and 60 STR. Hitting a tree also tells you what it needs.</dd></div>
+      <div class="sw-row"><dt>Trees</dt><dd>Young and dead trees, bushes: by hand. Pines: an axe and 15 STR (or 40 STR). Oaks: an axe and 22 STR (or 50). Swamp and Lumari trees: an axe and 28 to 32 STR. Great trees: a War Axe and 60 STR. Hitting a tree also tells you what it needs.</dd></div>
       <div class="sw-row"><dt>Close</dt><dd>${k('close')} frees the mouse and closes the window that is open. The ☰ button at the top shows every window and its key</dd></div>
       <div class="sw-row"><dt>Chat</dt><dd>${k('chat')} opens the chat even while the mouse turns the camera; send or press Esc to go back to the game</dd></div>
       <div class="sw-row"><dt>Status</dt><dd>${k('status')}</dd></div>
       <div class="sw-row"><dt>Bag and shop</dt><dd>${k('bag')} and ${k('shop')}</dd></div>
       <div class="sw-row"><dt>Quests</dt><dd>${k('quests')}</dd></div>
       <div class="sw-row"><dt>Skills</dt><dd>${k('skills')} opens them. Use a skill with its key (1 to 6 at first; you can change them), or tap its button</dd></div>
-      <div class="sw-row"><dt>Hunting</dt><dd>Beat a wild animal, then ${u('use_body')} beside its wreck: drag it to a Salvager, or strip it yourself (with a knife, sword, dagger or axe) and recharge its drained cells with ${u('use_farm')} by a campfire. Wolves, foxes and bears carry no cell worth taking.</dd></div>
+      <div class="sw-row"><dt>Hunting</dt><dd>Beat a wild creature, then ${u('use_body')} beside its wreck: drag it to a Salvager, or strip it yourself (with a knife, sword, dagger or axe) and recharge its drained cells with ${u('use_farm')} by a campfire. Ashfangs, Emberbrushes and bears carry no cell worth taking.</dd></div>
       <div class="sw-row"><dt>Campfires</dt><dd>Light one from Firewood in your bag. ${u('use_farm')} beside it recharges drained cells; with none to recharge, it puts your campfire out. Don't step in a lit fire: it burns you.</dd></div>
-      <div class="sw-row"><dt>Animals</dt><dd>${u('use_animal')} beside a calm animal: give it a fuel plant, hay or grain from your bag, or pet it. Farm animals belong to the farmer: charge and pet them, don't hunt them.</dd></div>
-      <div class="sw-row"><dt>Farm animals</dt><dd>Buy a cow, goat, sheep, chicken or turkey at a Farm Stand. Stand on your own land set to Farm, open the Pets, mounts &amp; ships window (${k('pets')}), go to Farm animals and press "Let one out here" (6 to a plot). It stays on that plot. When it is ready, ${u('use_animal')} beside it collects its coolant, wire wool or spark pods; otherwise it pets or charges it. Charge spark pods at a campfire. Sell the animal and it leaves your land.</dd></div>
+      <div class="sw-row"><dt>Creatures</dt><dd>${u('use_animal')} beside a calm creature: give it a fuel plant, hay or grain from your bag, or pet it. Farm creatures belong to the farmer: charge and pet them, don't hunt them.</dd></div>
+      <div class="sw-row"><dt>Farm creatures</dt><dd>Buy a Bloomhorn, Springhorn, Coilfleece, Sparkplume or Fanplume at a Farm Stand. Stand on your own land set to Farm, open the Pets, mounts &amp; ships window (${k('pets')}), go to Farm creatures and press "Let one out here" (6 to a plot). It stays on that plot. When it is ready, ${u('use_animal')} beside it collects its coolant, wire wool or spark pods; otherwise it pets or charges it. Charge spark pods at a campfire. Sell the creature and it leaves your land.</dd></div>
       <div class="sw-row"><dt>Growing crops</dt><dd>Buy seeds at a Farm Stand and press ${u('use_farm')} by one of the farm's visitors' beds to plant them (or dig your own beds with a Hoe on land you set to Farm). They grow while you are away; a Watering Can filled at water makes them grow faster. ${u('use_farm')} again when ripe to harvest.</dd></div>
-      <div class="sw-row"><dt>Pets, mounts &amp; ships</dt><dd>${k('pets')} opens the Pets, mounts &amp; ships window (they are not kept in the bag). Pets &amp; mounts: every horse, donkey, camel, wyvern, dragon and hatchling you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Phoenix Feather on it within 15 seconds (${u('use_animal')} beside it). Dragons and wyverns can be tamed by offering them drained cells (${u('use_animal')}) again and again, or by wearing them down and using a Dragon Bridle. Farm animals: how many of each you have and how many are out, and letting one out on your Farm land. Ships: every boat you own, where the one in the water lies, and putting one in the water when you stand at a harbour</dd></div>
-      <div class="sw-row"><dt>Riding</dt><dd>Buy a horse, camel or donkey at a Farm Stand (only farms sell them), or tame a wild horse or camel: stand still with a carrot or a button cell in your bag and give it one 3 times. One key for every mount: ${k('mount')} calls the mount you chose in the Pets, mounts &amp; ships window, gets you on beside it, and gets you off. Run to gallop. To charge it, pick a mount cell, hay, grain, a carrot or a button cell in your bag, press "Hold in hand", then ${u('use_animal')} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${k('mount')} in the air lands.</dd></div>
-      <div class="sw-row"><dt>Energy</dt><dd>Every being is a Construct run by a Core Crystal. Use a cell, a can, a battery or a Core Crystal before the Energy bar runs out. Low: your frame repairs slowly. Drained: you slowly lose HP and hit softer.</dd><dt>Core Crystals</dt><dd>Every creature you beat leaves its Core Crystal, brighter the higher its level. Sell it, or use it for Energy and SP.</dd></div>
+      <div class="sw-row"><dt>Pets, mounts &amp; ships</dt><dd>${k('pets')} opens the Pets, mounts &amp; ships window (they are not kept in the bag). Pets &amp; mounts: every Galemane, Packling, Dunestrider, wyvern, dragon and hatchling you own, each with its own size, colour, speed, strength and health, its level and skills, and its orders (fight with you, just follow, stay, go home or to your land, or go free). A pet earns EXP from the kills it helps with. One that falls in a fight is lost unless you use a Emberwing Feather on it within 15 seconds (${u('use_animal')} beside it). Dragons and wyverns can be tamed by offering them drained cells (${u('use_animal')}) again and again, or by wearing them down and using a Dragon Bridle. Farm creatures: how many of each you have and how many are out, and letting one out on your Farm land. Ships: every boat you own, where the one in the water lies, and putting one in the water when you stand at a harbour</dd></div>
+      <div class="sw-row"><dt>Riding</dt><dd>Buy a Galemane, Dunestrider or Packling at a Farm Stand (only farms sell them), or tame a wild Galemane or Dunestrider: stand still with a carrot or a button cell in your bag and give it one 3 times. One key for every mount: ${k('mount')} calls the mount you chose in the Pets, mounts &amp; ships window, gets you on beside it, and gets you off. Run to gallop. To charge it, pick a mount cell, hay, grain, a carrot or a button cell in your bag, press "Hold in hand", then ${u('use_animal')} beside it. On a dragon or wyvern: it flies where you look, hold the left mouse button to breathe at the dot, ${k('mount')} in the air lands.</dd></div>
+      <div class="sw-row"><dt>Energy</dt><dd>Every being is a Construct run by a Heart Gem. Use a cell, a can, a battery or a Heart Gem before the Energy bar runs out. Low: your frame repairs slowly. Drained: you slowly lose HP and hit softer.</dd><dt>Heart Gems</dt><dd>Every creature you beat leaves its Heart Gem, brighter the higher its level. Sell it, or use it for Energy and GP.</dd></div>
+      <div class="sw-row"><dt>Elements</dt><dd>Nothing here is magic. Your body stores each element in a cell of the Element Tank in your chest, and your Heart Gem drives it out through your palms or a staff. Every Element Art and element skill takes GP and a little of its element. Refill a cell with a bottle of that element (sold with the remedies), or stand where the element is: by a lit campfire, in the rain or the sea, in a thunderstorm, on a high peak, in a cave, among trees, in daylight, in the dark. See it all in Status, under "Element Tank and what is inside you".</dd></div>
       <div class="sw-row"><dt>Sleep</dt><dd>${k('sleep')}, inside your tent, by a campfire or by a torch (lowers Fatigue; fastest in a tent)</dd></div>
       <div class="sw-row"><dt>Tent</dt><dd>${k('tent')} pitches your tent in front of you (buy one in the shop, or craft it from 8 logs). Press ${k('tent')} beside it to pack it up</dd></div>
       <div class="sw-row"><dt>Torches</dt><dd>${k('torch')} places one (buy them in the shop; they keep monsters away at night). Press ${k('torch')} beside one to pick it back up</dd></div>

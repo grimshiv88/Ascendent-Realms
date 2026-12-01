@@ -2,7 +2,7 @@
 // It turns grey at once with how you died. A moment later it goes dark and you are carried to the
 // nearest shrine: the heavy work (building the shrine's town and land) happens behind the dark
 // screen, so the moment of death never freezes the game. Then, if there is a wait (10 minutes,
-// kept by the server), you wake in the Hall of Rest under the shrine: you can walk about and sit
+// kept by the server), you wake in the Repair Bay under the shrine: you can walk about and sit
 // while a clock at the top of the screen counts down, and when it ends you step out at the shrine.
 // Coming back to the game before the wait is over puts you in the Hall again.
 const GREY_MS = 3000; // how long the grey screen shows before you are carried to the shrine
@@ -35,7 +35,7 @@ export function createDeathScreen({ world, onStood = () => {} }) {
     document.body.classList.add('player-dead');
     return el;
   }
-  // the clock at the top of the screen while you wait in the Hall of Rest
+  // the clock at the top of the screen while you wait in the Repair Bay
   let bar = null;
   function clock(until, now) {
     bar?.remove();
@@ -43,11 +43,11 @@ export function createDeathScreen({ world, onStood = () => {} }) {
     bar.id = 'rest-clock';
     bar.setAttribute('role', 'status');
     document.body.append(bar);
-    const show = () => { bar.innerHTML = `Hall of Rest · you may leave in <b>${clockText(until - now())}</b>`; };
+    const show = () => { bar.innerHTML = `Repair Bay · you may leave in <b>${clockText(until - now())}</b>`; };
     show();
     return show;
   }
-  // wait until `until` (a server time in ms; 0 or past: stand up now) in the Hall of Rest, then stand up
+  // wait until `until` (a server time in ms; 0 or past: stand up now) in the Repair Bay, then stand up
   function waitThenStand(box, until, now) {
     const left = () => until - now();
     let show = null;
@@ -77,10 +77,10 @@ export function createDeathScreen({ world, onStood = () => {} }) {
   function carry(box, until, now) {
     const wait = box.querySelector('.death-wait');
     box.classList.add('dark');
-    wait.textContent = 'Carried to the shrine…';
+    wait.textContent = 'Carried to the Beacon…';
     setTimeout(() => requestAnimationFrame(() => {
       const where = world()?.riseAtShrine();
-      wait.textContent = `Resting at the shrine of ${where || 'the nearest town'}…`;
+      wait.textContent = `Resting at the Beacon of ${where || 'the nearest town'}…`;
       const s0 = performance.now();
       const step = () => {
         if (el !== box) return;
@@ -98,7 +98,7 @@ export function createDeathScreen({ world, onStood = () => {} }) {
       const box = build(what, note);
       const wait = box.querySelector('.death-wait');
       const t0 = performance.now();
-      const tick = () => { if (el === box && !box.classList.contains('dark')) wait.textContent = `Carried to the shrine in ${Math.max(1, Math.ceil((GREY_MS - (performance.now() - t0)) / 1000))}…`; };
+      const tick = () => { if (el === box && !box.classList.contains('dark')) wait.textContent = `Carried to the Beacon in ${Math.max(1, Math.ceil((GREY_MS - (performance.now() - t0)) / 1000))}…`; };
       tick();
       timer = setInterval(tick, 250);
       setTimeout(() => { clearInterval(timer); if (el === box) carry(box, until, now); }, GREY_MS);

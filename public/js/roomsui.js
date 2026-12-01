@@ -4,7 +4,7 @@ import { aAn } from './data/words.mjs';
 import { MEETING_ROOMS, CASTLE_ROOMS, CASTLE_DAYS, castleDay, ROOM_TIMES, roomCost, MAX_GUESTS } from './data/interiors.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const left = (until) => { const m = Math.max(0, Math.ceil((until - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 
 // `rentals` from the server (null while loading); `pick` is the room chosen to rent

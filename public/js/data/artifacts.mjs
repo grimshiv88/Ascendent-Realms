@@ -40,9 +40,9 @@ export const ARTIFACTS = {
       text: 'Strung with a thread of lightning that has never gone out. Each arrow leaves it with a crack of thunder and scorches what it strikes.' }),
   },
   tidecrown: {
-    guard: 'beast:spirit_king', level: 300, rests: 'Under the still water of the great lake of Mirefall, with the Spirit King',
+    guard: 'beast:spirit_king', level: 300, rests: 'Under the still water of the great lake of Mirefall, with the Tide Warden',
     item: armour('head', { name: 'Crown of the Still Lake', icon: '👑', def: 55, mdef: 70, gift: { hp: 500, sp: 400, mdef: 40 }, look: { color: '#5ad0e8', trim: '#f0e0a0', metal: true },
-      text: 'A crown of lake-pearl and pale gold. The Spirit King wore it when the lake was a sea, and the water has remembered its shape ever since.' }),
+      text: 'A crown of lake-pearl and pale gold. The Tide Warden wore it when the lake was a sea, and the water has remembered its shape ever since.' }),
   },
   hordebreaker: {
     guard: 'castle:goblin', level: 400, rests: 'In the Treasury of Gravelmaw Keep, with the Keeper of the Hoard',
@@ -67,7 +67,7 @@ export const ARTIFACTS = {
   tideweave_greaves: {
     guard: 'castle:naga', level: 400, rests: 'In the Treasury of the Drowned Palace, with the Keeper of the Hoard',
     item: armour('legs', { name: 'Tideweave Greaves', icon: '🌊', def: 62, mdef: 40, gift: { sp: 200, mdef: 30, hp: 600 }, look: { color: '#2a6a8a', trim: '#9ae0d8', metal: true },
-      text: 'Scales of sea-silver woven like cloth by the naga smiths of the Drowned Palace. They move like water and turn a blade like stone.' }),
+      text: 'Scales of sea-silver woven like cloth by the Undari smiths of the Drowned Palace. They move like water and turn a blade like stone.' }),
   },
   skyforged_plate: {
     guard: 'castle:dragonewt', level: 400, rests: 'In the Treasury of Emberhorn Citadel, with the Keeper of the Hoard',
@@ -103,7 +103,7 @@ export const ARTIFACT_MAX = 3;                          // how many one characte
 export const ARTIFACT_AWAY_MS = 30 * 24 * 3600 * 1000;  // a bearer gone this long loses theirs
 export const ARTIFACT_NO = 'An artifact can\'t be sold, traded, dropped, merged or put away. It leaves only when its bearer dies for good.';
 
-const GIFT_NAMES = { hp: 'HP', sp: 'SP', atk: 'ATK', matk: 'MATK', def: 'DEF', mdef: 'MDEF' };
+const GIFT_NAMES = { hp: 'HP', sp: 'GP', atk: 'ATK', matk: 'EATK', def: 'DEF', mdef: 'EDEF' };
 export const giftText = (it) => Object.entries(it?.gift || {}).map(([k, v]) => `${GIFT_NAMES[k]} +${v}`).join(' · ');
 
 // Why this character may not take the artifact (null if they may). `held` is the ids they bear now.

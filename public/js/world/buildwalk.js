@@ -12,7 +12,7 @@ import { buildPieces } from './buildings.js';
 import { money } from '../data/money.mjs';
 import { actionFor, codeFor, keyName, closeKey } from '../data/controls.mjs';
 
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+import { esc } from '../esc.mjs';
 const ghost = (color, opacity = 0.5) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, depthWrite: false });
 const LOOKS = { ok: ghost('#5fe07a'), bad: ghost('#ff5040') };
 const AHEAD = 5; // metres in front of you that the piece goes
@@ -85,12 +85,14 @@ export function startWalkBuild(scene, host, opts) {
     const sections = groups.map(([name], i) => `<button type="button" class="wb-sec${section[mode] === i ? ' on' : ''}" data-wb-sec="${i}">${esc(name)}</button>`).join('');
     const chips = mode === 'pieces'
       ? PIECE_GROUPS[section.pieces][1].map((id) => `<button type="button" class="wb-chip${piece === id ? ' on' : ''}" data-wb-piece="${id}" ${lock(PIECES[id].know ? [PIECES[id].know] : [])}>${PIECES[id].name} <small>${money(Math.round(PIECES[id].price * (builder ? 0.6 : 1)))}</small></button>`).join('')
-      : BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => `<button type="button" class="wb-chip${choice === id ? ' on' : ''}" data-wb-pick="${id}" ${b.ruler && !isRuler(mineOf()) ? 'disabled' : lock(buildingNeeds(id))}>${esc(b.name)} <small>${money(buildingCost(id, opts.cls, 'hire'))}</small></button>`).join('');
+      : BUILDING_GROUPS[section.ready][1].map((id) => [id, BUILDINGS[id]]).map(([id, b]) => `<button type="button" class="wb-chip${choice === id ? ' on' : ''}" data-wb-pick="${id}" ${b.ruler && !isRuler(mineOf()) ? 'disabled' : ''}>${esc(b.name)} <small>${money(buildingCost(id, opts.cls, 'hire', undefined, undefined, known))}</small></button>`).join('');
     const offerHtml = offer ? (() => {
-      const self = buildingCost(offer.type, opts.cls, 'self'), hire = buildingCost(offer.type, opts.cls, 'hire');
+      // what you haven't discovered yet only a hired builder can raise (for their master's fee)
+      const self = buildingCost(offer.type, opts.cls, 'self'), hire = buildingCost(offer.type, opts.cls, 'hire', undefined, undefined, known);
+      const lacks = buildingNeeds(offer.type).some((k) => !known.includes(k));
       return `<div class="wb-offer"><b>${esc(BUILDINGS[offer.type].name)} here.</b>
         <button type="button" class="gold-button small" data-wb="hire" ${busy ? 'disabled' : ''}>Hire a builder: ${money(hire)} (${hireMinutes(offer.type)} min)</button>
-        <button type="button" class="gold-button small" data-wb="self" ${busy ? 'disabled' : ''}>Build it now${builder ? ' (Builder price)' : ' yourself'}: ${money(self)}</button>
+        <button type="button" class="gold-button small" data-wb="self" ${busy || lacks ? 'disabled title="Not discovered yet: hire a builder, or see Discoveries in the Builder View"' : ''}>Build it now${builder ? ' (Builder price)' : ' yourself'}: ${lacks ? '🔒 not discovered' : money(self)}</button>
         <button type="button" data-wb="cancel">Cancel</button></div>`;
     })() : '';
     bar.innerHTML = `

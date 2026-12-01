@@ -1,5 +1,5 @@
 // Being born (made by two parents). Every being is a Construct: a
-// metal frame under its skin, run by a Core Crystal. Nobody chooses who they are: a new character is
+// metal frame under its skin, run by a Heart Gem. Nobody chooses who they are: a new character is
 // born at random to a family of townsfolk (players shown as NPCs) in one of the walled birth cities,
 // with the small frame of a child of 4. Its two parents are of the same race (they build
 // in their own likeness) and have jobs, and the jobs tilt
@@ -10,7 +10,7 @@
 import { RACES, CLASSES, STARTER_CLASSES, APPEARANCE, newCharacter } from './game-data.mjs';
 import { PLACES, toWorld } from './world-layout.mjs';
 import { cityPlan } from './citylayout.mjs';
-import { COLOSSEUM, underColosseum } from './arena.mjs';
+import { COLOSSEUM_CITIES, underColosseum } from './arena.mjs';
 
 export const BORN_AGE = 4;
 export const CEREMONY_AGE = 7;
@@ -33,11 +33,11 @@ export { CASTLE_SPOT, ACADEMY_W, ACADEMY_D } from './citylayout.mjs';
 // The family houses (shacks, town houses and manors). Each: { i, x, z, rot (facing), fx, fz (the
 // way the door faces), w (its front), d, floors, doorX (the door's place along the front), door:
 // { x, z } (the door's offset from the middle), tier ('dump', 'common' or 'noble'), style }
-// (in the Central City, the shacks where the Colosseum now stands are gone: nobody is born there)
+// (the shacks where a city's Colosseum now stands are gone: nobody is born there)
 const CLEARED = new Map();
 export function cityHouses(placeId) {
   const list = cityPlan().family;
-  if (placeId !== COLOSSEUM.city) return list;
+  if (!COLOSSEUM_CITIES.includes(placeId)) return list;
   if (!CLEARED.has(placeId)) CLEARED.set(placeId, list.map((h) => (underColosseum(placeId, h.x, h.z, Math.max(h.w, h.d) / 2 + 2) ? { ...h, gone: true } : h)));
   return CLEARED.get(placeId);
 }
@@ -84,7 +84,7 @@ export function familyOf(city, house, race) {
 // Your parents are real people of the city: each has a class (from their job) and a level, and you
 // can see their cards. Once you are grown you must visit them (talk to them at their door) at least
 // once every VISIT_EVERY_MS of play, or you are marked a sinner for the rest of this life. Parents
-// grow old: each one's core goes dark at their race's age (see LIFESPAN), the same for that family every
+// grow old: each one's gem goes dark at their race's age (see LIFESPAN), the same for that family every
 // time. They were between about a third and a half of their lifespan when you were born.
 export const VISIT_EVERY_MS = 3 * 3600 * 1000;   // 3 hours of play (three days of the realm)
 export const ADULT_YEAR_MS = 4 * 60 * 60 * 1000; // after the Ceremony a year passes every 4 hours of play
@@ -131,13 +131,13 @@ export const SCHOOLS = {
   swordsman: { name: 'School of the Sword', academy: 'Academy of the Sword', roof: '#2a4a7a', icon: '⚔️', text: 'Footwork, guard and the cut.' },
   tank: { name: 'School of the Shield', academy: 'Academy of the Shield', roof: '#5a5a66', icon: '🛡️', text: 'Stand firm and take the blow for others.' },
   assassin: { name: 'Scouts\' School', academy: 'Scouts\' Academy', roof: '#2a2a3a', icon: '🗡️', text: 'Move unseen and strike where it counts.' },
-  healer: { name: 'Temple School of Healing', academy: 'Academy of Healing', roof: '#e8e2d0', icon: '✚', text: 'Bind wounds and keep others standing.' },
+  healer: { name: 'School of Mending', academy: 'Academy of Healing', roof: '#e8e2d0', icon: '🩹', text: 'Bind wounds and keep others standing.' },
   blacksmith: { name: 'Smithing School', academy: 'Smiths\' Academy', roof: '#3a3632', icon: '⚒️', text: 'Fire, iron and the hammer.' },
   businessman: { name: 'Merchants\' School', academy: 'Merchants\' Academy', roof: '#8a6a1a', icon: '💰', text: 'Numbers, trade and the art of the deal.' },
   builder: { name: 'Builders\' School', academy: 'Builders\' Academy', roof: '#8a3a2a', icon: '🏗️', text: 'Stone, timber and how a house stands.' },
-  potion_maker: { name: 'Herbalists\' School', academy: 'Herbalists\' Academy', roof: '#5a3a8a', icon: '⚗️', text: 'Herbs, brews and what each plant can do.' },
-  farmer: { name: 'Farming School', academy: 'Farmers\' Academy', roof: '#3a6a2a', icon: '🌾', text: 'Soil, seed and the care of animals.' },
-  mage: { name: 'School of Magic', academy: 'Mages\' Academy', roof: '#3a2a6a', icon: '🔮', text: 'Spells, staves and the elements.' },
+  potion_maker: { name: 'Herbalists\' School', academy: 'Herbalists\' Academy', roof: '#5a3a8a', icon: '🧪', text: 'Herbs, mixes and what each plant can do.' },
+  farmer: { name: 'Farming School', academy: 'Farmers\' Academy', roof: '#3a6a2a', icon: '🌾', text: 'Soil, seed and the care of creatures.' },
+  mage: { name: 'School of Elements', academy: 'Elementalists\' Academy', roof: '#3a2a6a', icon: '💠', text: 'Element Arts, staves and the elements.' },
 };
 export const ACADEMY_NAME = 'The Academies';
 // Every city has an Academy for each class, side by side along Academy Street in the Civic Quarter.
@@ -184,7 +184,6 @@ export function rollClass(c, rnd = Math.random) {
   for (const [k, p] of Object.entries(odds)) { r -= p; if (r <= 0) return k; }
   return Object.keys(odds)[0];
 }
-export const schoolName = (cls) => SCHOOLS[cls]?.name || '';
 export const className = (cls) => (cls === CHILD_CLASS ? 'Child' : CLASSES[cls]?.name || cls);
 
 // ---------- being born ----------

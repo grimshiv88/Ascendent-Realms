@@ -7,7 +7,7 @@
 import { keyIs, codeFor, keyName } from './data/controls.mjs';
 import { SEGMENTS, COLD, FREE_HEATS, newForging, cool, strike, reheat, quench, quenchZone, BATHS, MAKES, grind, rest, dip, strop, keenBand, finishEdge, score, sliceRight, qualityName, INLAYS, NAME_MAX } from './data/forging.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 // a key as shown on a forge button (nothing when the action has no key)
 const kbd = (id) => (codeFor(id) ? `<kbd>${esc(keyName(codeFor(id)))}</kbd>` : '');
 // the colour of the metal at each heat, coldest first

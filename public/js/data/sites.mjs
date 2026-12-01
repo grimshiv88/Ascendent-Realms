@@ -38,7 +38,7 @@ export const CAMP_THEMES = {
   mire: { name: 'Serpent Nest', tent: '#4a5a34', fire: '#9aff6a', kinds: ['lizard', 'serpent'], chief: 'serpent' },
   frost: { name: 'Frozen Camp', tent: '#9ab8c8', fire: '#7ae0ff', kinds: ['frostslime', 'slime'], chief: 'frostslime' },
   sun: { name: 'Raider Camp', tent: '#b8925a', fire: '#ffb040', kinds: ['sandlizard', 'lizard'], chief: 'sandlizard' },
-  fae: { name: 'Wisp Circle', tent: '#8a7ab8', fire: '#d8a0ff', kinds: ['wisp', 'slime'], chief: 'wisp' },
+  fae: { name: 'Mote Circle', tent: '#8a7ab8', fire: '#d8a0ff', kinds: ['wisp', 'slime'], chief: 'wisp' },
 };
 // the kind of cave ore a land's treasure is drawn from (see depths.mjs THEMES)
 export const LOOT_THEME = { warrens: 'warren', heart: 'goblin', mire: 'serpent', peaks: 'drake', frost: 'slime', fae: 'fae', sun: 'sand' };

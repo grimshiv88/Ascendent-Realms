@@ -51,7 +51,11 @@ test('a drawn wall leaves out what is off your land or built on, and needs mason
   const w = { kind: 'square', style: 'fortress', a: { u: 40, v: 40 }, b: { u: 60, v: 60 }, how: 'hire' };
   const fit = B.fitWall(nation, w);
   assert.ok(fit.left > 0 && fit.add.length > 0 && fit.add.length < fit.all.length);
-  assert.match(B.applyBuild(nation, { wall: w }, 'warrior', 0, []).error, /not discovered/);
+  // without Stone cutting you can't raise it yourself, but hired builders bring the know-how for MASTER_FEE× the price
+  assert.match(B.applyBuild(nation, { wall: { ...w, how: 'self' } }, 'warrior', 0, []).error, /not discovered.*hire a builder/);
+  const knows = B.applyBuild(nation, { wall: w }, 'warrior', 0, ALL), doesnt = B.applyBuild(nation, { wall: w }, 'warrior', 0, []);
+  assert.ok(!doesnt.error, doesnt.error);
+  assert.equal(doesnt.cost, Math.round(knows.cost * B.MASTER_FEE));
   assert.ok(!B.applyBuild(nation, { wall: { ...w, style: 'palisade' } }, 'warrior', 0, []).error);
   assert.match(B.applyBuild(nation, { wall: { ...w, kind: 'blob' } }, 'warrior', 0, ALL).error, /Draw the wall/);
   assert.match(B.applyBuild(nation, { wall: { ...w, a: { u: NaN, v: 0 } } }, 'warrior', 0, ALL).error, /Draw the wall/);
@@ -104,7 +108,17 @@ test('a ready building: pick the design, then its material, then its size; the p
   assert.ok(pieces.every((p) => p.m === 'marble' && B.validPiece(p)));
   assert.ok(B.placeBuilding('house', 0, 0, 0, 0, 'wood').every((p) => !p.m));
   // stone needs masonry, brick a kiln
-  assert.match(B.applyBuild(nation, { building: { type: 'house', x: 30, z: 30, r: 0, s: 0, m: 'stone', how: 'hire' } }, 'warrior', 0, []).error, /not discovered/);
+  // ...to build it yourself; a hired builder raises it anyway, for the master's fee
+  const stone = { type: 'house', x: 30, z: 30, r: 0, s: 0, m: 'stone' };
+  assert.match(B.applyBuild(nation, { building: { ...stone, how: 'self' } }, 'warrior', 0, []).error, /not discovered/);
+  assert.match(B.applyBuild(nation, { building: { ...stone, how: 'self' } }, 'builder', 0, ['kiln']).error, /not discovered/);
+  const hired = B.applyBuild(nation, { building: { ...stone, how: 'hire' } }, 'warrior', 0, []);
+  assert.ok(!hired.error && hired.byPlot.size > 0, hired.error);
+  assert.equal(hired.cost, Math.round(cost(0, 'stone') * B.MASTER_FEE));
+  assert.equal(hired.cost, B.buildingCost('house', 'warrior', 'hire', 0, 'stone', []));
+  assert.equal(B.buildingCost('house', 'warrior', 'hire', 0, 'wood', ['glass', 'kiln']), cost(0, 'wood'), 'no fee when nothing is missing');
+  // single pieces have no hired builder: still locked
+  assert.match(B.applyBuild(nation, { add: [{ t: 'stone_wall', x: 30, z: 30, l: 0, e: 'n' }] }, 'warrior', 0, []).error, /not discovered/);
   assert.ok(B.buildingNeeds('house', 0, 'brick').includes('kiln'));
   // only real sizes and materials
   assert.match(B.applyBuild(nation, { building: { type: 'house', x: 30, z: 30, r: 0, s: 9, how: 'hire' } }, 'warrior', 0, ALL).error, /size/);

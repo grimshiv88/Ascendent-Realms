@@ -7,8 +7,9 @@ import { MENTOR, BOUT, BOUT_MS, BOUT_REACH, KNIGHT_QUESTS, boutLevel, mentorAnsw
 import { SKILLS } from './data/skills.mjs';
 import { fitsElement } from './data/elements.mjs';
 import { what, rankTag } from './skillsui.js';
+import { crestHtml, skillCrestUrl } from './crests.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export function createMentors({ root, overlay, world, game, say, showArea, openPanel, closePanel, drawPanel }) {
@@ -78,8 +79,8 @@ export function createMentors({ root, overlay, world, game, say, showArea, openP
         ${a.done ? '' : `<h3 class="bag-sub">Secret quest: ${esc(KNIGHT_QUESTS[m.teaches].name)}</h3>
         <ul class="knight-tasks">${questTrials(c, m.teaches).map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.text)} <b>${t.have} / ${t.need}</b></li>`).join('')}</ul>`}
         <h3 class="bag-sub">The secret technique</h3>
-        <div class="sk-row"><span class="sk-icon">${sk.icon}</span><span class="sk-name"><b>${esc(sk.name)} <em class="forged-tag sk-secret">🥋 secret</em>${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span></div>
-        ${a.done ? '' : `<p class="bag-hint">The bout: ${esc(m.name)} fights at level ${boutLevel(m, c.level)}, far tougher than a monster of that level. Their blows only come off your bout HP, never your own HP. No weapon is drawn inside the city, so they take you to the Colosseum (in a Monster City, the field outside the gate) and bring you back after. Beat them within ${BOUT_MS / 60000} minutes and stay within ${BOUT_REACH} m.</p>`}
+        <div class="sk-row"><span class="sk-icon">${crestHtml(skillCrestUrl(sk, sk.id), sk.icon)}</span><span class="sk-name"><b>${esc(sk.name)} <em class="forged-tag sk-secret">🥋 secret</em>${rankTag(sk.rank)}</b><small>${what(sk, c)}</small></span></div>
+        ${a.done ? '' : `<p class="bag-hint">The bout: ${esc(m.name)} fights at level ${boutLevel(m, c.level)}, far tougher than a monster of that level. Their blows only come off your bout HP, never your own HP. No weapon is drawn in the city's streets, so they take you to the city's Colosseum and bring you back after. Beat them within ${BOUT_MS / 60000} minutes and stay within ${BOUT_REACH} m.</p>`}
         ${a.ok ? '<button type="button" class="gold-button" data-mentor-spar>Ask for a sparring bout</button>' : ''}`;
     el.innerHTML = `
       <div class="status-window mentor-window" role="dialog" aria-label="${esc(m.name)}">

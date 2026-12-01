@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ITEMS } from '../data/items.mjs';
 import { wearArmour } from './armour.js';
 import { bakeCharacter } from './crowd.js';
+import { forgeWeapon, hasDesign } from './weaponforge.js';
 
 const cache = new Map();
 function mat(color, metal, props) {
@@ -155,11 +156,22 @@ export function weaponModel(item, plus = 0) {
   swap = item.metal || ITEMS[own]?.metal || null;
   inlay = item.entry?.inl || item.inl || null; inlaid = false;
   try {
-    const g = shapeWeapon(item, own, plus);
+    // every catalogue weapon has a design of its own (weaponforge.js); a piece made to order
+    // looks like the design it was made from; the Artifacts and anything new fall back to the shapes below
+    const design = [own, ITEMS[own]?.base, item.base].find((d) => d && hasDesign(d));
+    const g = (design && forgeWeapon(design, plus, KIT)) || shapeWeapon(item, own, plus);
     if (inlay) addInlay(g, item.type || ITEMS[own]?.type);
-    return g;
+    // its many small parts joined into a few meshes, one for each material
+    return bakeCharacter(g);
   } finally { swap = null; inlay = null; }
 }
+// what the forge borrows from here: the shared materials (with the metal swap and the inlay)
+const KIT = {
+  metal, glow, mat, mesh,
+  grip: (len, r, m) => grip(len, r, m),
+  bow: (...a) => bow(...a),
+  fullerMat: () => { if (inlay) { inlaid = true; return inlayMat(); } return metal('dark'); },
+};
 // The inlay: a ring of it round the top of the grip, and on a blade with no groove to fill, a line
 // of it down the middle of each face
 // with a small diamond of it where the blade leaves the guard

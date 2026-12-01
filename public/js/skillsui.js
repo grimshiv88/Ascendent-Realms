@@ -9,8 +9,11 @@ import { uniqueAbility, nextTierLevel, TIER_NAMES, UNBOUND_LEVEL } from './data/
 import { beastPower, inMonsterForm } from './data/beastpower.mjs';
 import { awakeningHtml } from './awakening.js';
 import { affinity, affinityTag } from './data/elements.mjs';
+import { crestHtml, skillCrestUrl, spellCrestUrl, uniqueCrestUrl, mythicCrestUrl, beastCrestUrl } from './crests.js';
+// a skill's painted crest (crests.js), or its emoji where no canvas can draw one
+const ico = (sk, id) => crestHtml(skillCrestUrl(sk, id), sk.icon);
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 // the longer description (what it looks like, when to use it): hidden under the numbers until you
 // click or tap the skill, and it stays open while the game runs (data/descriptions.mjs)
 const openDesc = new Set();
@@ -42,7 +45,7 @@ if (typeof document !== 'undefined') {
 }
 // how strong its element is in your hands (data/elements.mjs): yours, another's, or the opposite
 const elTag = (c, el) => { const t = c && affinityTag(c, el); return t ? ` <span class="sk-el sk-el-${affinity(c, el)}">${esc(el)}: ${esc(t)}</span>` : ''; };
-export const what = (sk, c) => `${esc(sk.text)}${descHtml(sk.desc)} <span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
+export const what = (sk, c) => `${esc(sk.text)}${descHtml(sk.desc)} <span class="sk-cost">${sk.sp} GP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
 // the kind of a skill, from defence to attack (data/skills.mjs SKILL_CATEGORIES)
 const kindTag = (sk) => { const k = SKILL_CATEGORIES.find((x) => x.id === skillCategory(sk)); return k ? ` <em class="forged-tag">${k.icon} ${esc(k.name)}</em>` : ''; };
 
@@ -58,7 +61,7 @@ function tileHtml({ key, tags = '', icon, name, info, buttons = '' }) {
     <div class="sk-tile-btns">${buttons}</div>
     <div class="sk-tile-info"${open ? '' : ' hidden'}>${info}</div></div>`;
 }
-const skillInfo = (sk, c, extra = '') => `<p>${extra}${kindTag(sk)}${rankTag(sk.rank)}</p><p>${esc(sk.text)}</p>${sk.desc ? `<p class="sk-desc">${esc(sk.desc)}</p>` : ''}<span class="sk-cost">${sk.sp} SP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
+const skillInfo = (sk, c, extra = '') => `<p>${extra}${kindTag(sk)}${rankTag(sk.rank)}</p><p>${esc(sk.text)}</p>${sk.desc ? `<p class="sk-desc">${esc(sk.desc)}</p>` : ''}<span class="sk-cost">${sk.sp} GP · ${sk.cd}s rest</span>${elTag(c, sk.el)}`;
 
 // ---------- the filter ----------
 // Above your stored skills and spells: show only one kind (Attack, Defence, Support...), one rank,
@@ -68,13 +71,19 @@ const filt = { cat: 'all', rank: 'all', el: 'all', q: '' };
 const rowTags = (cat, rank, el, name) => `data-fcat="${esc(cat)}" data-frank="${esc(rank)}" data-fel="${esc(el || '')}" data-fname="${esc(name.toLowerCase())}"`;
 function filterHtml(elements) {
   const chip = (id, label) => `<button type="button" class="sk-chip${filt.cat === id ? ' on' : ''}" data-skf-cat="${id}">${label}</button>`;
+  const busy = filt.q || filt.cat !== 'all' || filt.rank !== 'all' || filt.el !== 'all';
+  const pickOn = (on) => `if-pick${on ? ' on' : ''}`;
   return `<div class="sk-filter" role="search">
+    <div class="if-search">
+      <input type="search" data-skf-q placeholder="Search skills by name" value="${esc(filt.q)}" aria-label="Search by name" autocomplete="off" spellcheck="false">
+      <button type="button" data-skf-clear${busy ? '' : ' disabled'}>Clear all</button>
+    </div>
     <div class="sk-chips">${chip('all', 'All')}${SKILL_CATEGORIES.map((k) => chip(k.id, `${k.icon} ${esc(k.name)}`)).join('')}</div>
     <div class="sk-filter-row">
-      <select data-skf-rank aria-label="Rank"><option value="all">Every rank</option>${SKILL_RANKS.map((r) => `<option value="${r.id}"${filt.rank === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-      ${elements.length ? `<select data-skf-el aria-label="Element"><option value="all">Every element</option>${elements.map((e) => `<option${filt.el === e ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>` : ''}
-      <input type="search" data-skf-q placeholder="Search by name" value="${esc(filt.q)}" aria-label="Search by name">
+      <label class="${pickOn(filt.rank !== 'all')}"><span>Rank</span><select data-skf-rank><option value="all">Any</option>${SKILL_RANKS.map((r) => `<option value="${r.id}"${filt.rank === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+      ${elements.length ? `<label class="${pickOn(filt.el !== 'all')}"><span>Element</span><select data-skf-el><option value="all">Any</option>${elements.map((e) => `<option${filt.el === e ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label>` : ''}
     </div>
+    <p class="if-count" data-skf-count aria-live="polite"></p>
     <p class="bag-hint sk-filter-none" hidden>Nothing matches. Try another kind or rank.</p>
   </div>`;
 }
@@ -96,11 +105,30 @@ function applyFilter(el) {
   const none = el.querySelector('.sk-filter-none');
   if (none) none.hidden = !rows || shown > 0;
   for (const b of el.querySelectorAll('[data-skf-cat]')) b.classList.toggle('on', b.dataset.skfCat === filt.cat);
+  // "4 of 30 match" while something is picked; filters in use are lit; Clear all wakes up
+  const count = el.querySelector('[data-skf-count]');
+  if (count) count.textContent = shown < rows ? `${shown} of ${rows} match` : `${rows} stored`;
+  el.querySelector('[data-skf-rank]')?.parentElement.classList.toggle('on', filt.rank !== 'all');
+  el.querySelector('[data-skf-el]')?.parentElement.classList.toggle('on', filt.el !== 'all');
+  const clear = el.querySelector('[data-skf-clear]');
+  if (clear) clear.disabled = !(filt.q || filt.cat !== 'all' || filt.rank !== 'all' || filt.el !== 'all');
 }
 function wireFilter(el) {
   const box = el.querySelector('.sk-filter');
   if (!box) return;
-  box.addEventListener('click', (e) => { const b = e.target.closest('[data-skf-cat]'); if (b) { e.stopPropagation(); filt.cat = b.dataset.skfCat; applyFilter(el); } });
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('[data-skf-clear]')) {
+      e.stopPropagation();
+      Object.assign(filt, { cat: 'all', rank: 'all', el: 'all', q: '' });
+      for (const s of box.querySelectorAll('select')) s.value = 'all';
+      box.querySelector('[data-skf-q]').value = '';
+      applyFilter(el);
+      box.querySelector('[data-skf-q]').focus();
+      return;
+    }
+    const b = e.target.closest('[data-skf-cat]');
+    if (b) { e.stopPropagation(); filt.cat = b.dataset.skfCat; applyFilter(el); }
+  });
   box.addEventListener('change', (e) => {
     if (e.target.matches('[data-skf-rank]')) filt.rank = e.target.value;
     if (e.target.matches('[data-skf-el]')) filt.el = e.target.value;
@@ -121,14 +149,14 @@ export function renderSkills(el, game, { binding = null, message = '', barOff = 
   const stored = known.filter((id) => !c.skillBar.some((b) => b.id === id));
   const tag = (id) => (SKILLS[id].mastery ? '<em class="forged-tag sk-secret">🥋 secret</em>' : fromGear.includes(id) ? '<em class="forged-tag">gear</em>' : !known.includes(id) ? '<em class="forged-tag">gear not worn</em>' : '');
   const bar = c.skillBar.length ? `<div class="sk-grid">${c.skillBar.map((b) => { const sk = SKILLS[b.id]; return tileHtml({
-    key: `r:${b.id}`, icon: sk.icon, name: esc(sk.name), info: skillInfo(sk, c, tag(b.id)),
+    key: `r:${b.id}`, icon: ico(sk, b.id), name: esc(sk.name), info: skillInfo(sk, c, tag(b.id)),
     buttons: `<button type="button" class="sk-key${binding === b.id ? ' waiting' : ''}" data-bind="${b.id}" title="Change the key">${binding === b.id ? 'Press a key…' : b.key ? `Key ${esc(keyLabel(b.key))}` : 'Set a key'}</button>
       <button type="button" class="link-button" data-store="${b.id}">Store</button>` }); }).join('')}</div>`
     : `<p class="bag-hint">No skills ready yet. Your first comes at level ${UPGRADE_EVERY}.</p>`;
   // stored skills, sorted by kind from defence to attack, the strongest first in each
   const full = c.skillBar.length >= SKILL_BAR;
   const kept = stored.length ? byCategory(stored).map((k) => `<p class="bag-hint sk-kind">${k.icon} <b>${esc(k.name)}</b></p><div class="sk-grid">` + k.skills.map((id) => { const sk = SKILLS[id]; return tileHtml({
-    key: `s:${id}`, tags: rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name), icon: sk.icon, name: esc(sk.name), info: skillInfo(sk, c, tag(id)),
+    key: `s:${id}`, tags: rowTags(k.id, sk.rank, sk.el === 'Steel' || sk.el === 'Gold' ? '' : sk.el, sk.name), icon: ico(sk, id), name: esc(sk.name), info: skillInfo(sk, c, tag(id)),
     buttons: `<button type="button" class="gold-button small" data-ready="${id}" ${full ? 'disabled title="Store a ready skill first"' : ''}>Get ready</button>` }); }).join('') + '</div>').join('')
     : '<p class="bag-hint">Skills you aren\'t using wait here. Nothing stored.</p>';
   el.innerHTML = `
@@ -166,7 +194,7 @@ function beastHtml(c) {
   if (!p) return '';
   const on = inMonsterForm(c), k = codeFor('beast');
   return `<h3 class="bag-sub">Monster form power</h3>
-    <div class="sk-row${on ? '' : ' sk-off'}"><span class="sk-icon">${p.icon}</span><span class="sk-name"><b>${esc(p.name)}</b>
+    <div class="sk-row${on ? '' : ' sk-off'}"><span class="sk-icon">${crestHtml(beastCrestUrl(p), p.icon)}</span><span class="sk-name"><b>${esc(p.name)}</b>
       <small>${esc(p.element)} · ${esc(p.text)} <span class="sk-cost">${on ? `key ${esc(k ? keyName(k) : 'none (Settings → Controls)')}` : 'Asleep: you are in humanoid form'}</span></small></span></div>
     <p class="bag-hint">It belongs to your monster body and grows stronger with each evolution. Your humanoid form can never use it.</p>`;
 }
@@ -175,8 +203,8 @@ function beastHtml(c) {
 export function uniqueHtml(c) {
   const u = uniqueAbility(c), next = nextTierLevel(c.level);
   return `<h3 class="bag-sub">Unique Skill <b class="u-rank u-${esc(u.rank)}">${esc(u.rank)}-Rank</b> <small>(${esc(TIER_NAMES[u.tier])})</small></h3>
-    <div class="sk-row sk-unique-row"><span class="sk-icon">${u.icon}</span><span class="sk-name"><b>${esc(u.name)}${kindTag(u)}</b>
-      <small>${esc(u.element)} · ${esc(u.text)}${descHtml(u.desc)} <span class="sk-cost">No SP · key ${esc(keyName(codeFor('unique')))}</span></small></span></div>
+    <div class="sk-row sk-unique-row"><span class="sk-icon">${crestHtml(uniqueCrestUrl(u), u.icon)}</span><span class="sk-name"><b>${esc(u.name)}${kindTag(u)}</b>
+      <small>${esc(u.element)} · ${esc(u.text)}${descHtml(u.desc)} <span class="sk-cost">No GP · key ${esc(keyName(codeFor('unique')))}</span></small></span></div>
     <p class="bag-hint">${next ? `It is held back. Each evolution lets out more of it${next === UNBOUND_LEVEL ? '' : ` (next at level ${next})`}, and at level ${UNBOUND_LEVEL} it is Unbound, used to the full.` : 'Unbound: nothing holds it back any more.'} It stays yours even if you fall and begin again.</p>`;
 }
 
@@ -188,9 +216,9 @@ function spellsHtml(game) {
   // Mages and the Dark Side have magic (the Dark Side's spells are dark and stronger)
   if (!c.spells.length && c.pact !== 'dark' && c.cls !== 'mage') return '';
   const dark = darkSpells(c);
-  const head = `<h3 class="bag-sub">Spells ${st ? `<small>(${st.spells.length} of ${st.slots} on your staff)</small>` : ''}</h3>
-    <p class="bag-hint">You learn a spell in your elements every ${DARK_SPELL_EVERY} levels, given at random.${dark ? ' Your spells are cast in their dark form: stronger, and black with shadow.' : ''} Attach spells to a staff (3, or 5 on an Exalted or better staff), then the attack key casts the chosen one and ${esc(keyName(codeFor('spell')))} changes spell.${st ? '' : ' <b>Hold a staff to attach spells.</b>'}</p>`;
-  if (!c.spells.length) return `${head}<p class="bag-hint">No spells yet.</p>`;
+  const head = `<h3 class="bag-sub">Element Arts ${st ? `<small>(${st.spells.length} of ${st.slots} on your staff)</small>` : ''}</h3>
+    <p class="bag-hint">You learn an element art in your elements every ${DARK_SPELL_EVERY} levels, given at random.${dark ? ' Your element arts are used in their shadow form: stronger, and black with shadow.' : ''} Attach element arts to a staff (3, or 5 on an Exalted or better staff), then the attack key uses the chosen one and ${esc(keyName(codeFor('spell')))} changes element art.${st ? '' : ' <b>Hold a staff to attach element arts.</b>'}</p>`;
+  if (!c.spells.length) return `${head}<p class="bag-hint">No element arts yet.</p>`;
   return head + '<div class="sk-grid">' + c.spells.map((id) => {
     const sp = SPELLS[id];
     const on = st?.spells.includes(id);
@@ -198,8 +226,8 @@ function spellsHtml(game) {
       ? `<button type="button" class="link-button" data-unspell="${id}">Detach</button>`
       : `<button type="button" class="gold-button small" data-spell="${id}" ${st.spells.length >= st.slots ? 'disabled title="Your staff is full: detach one first"' : ''}>Attach</button>`;
     const k = SKILL_CATEGORIES.find((x) => x.id === spellCategory(sp));
-    return tileHtml({ key: `p:${id}`, tags: rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c)), icon: dark ? '🌑' : '✨', name: `${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''}`, buttons: btn,
-      info: `<p><em class="forged-tag">${k.icon} ${esc(k.name)}</em>${rankTag(spellRank(sp))}</p><p>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}</p>${sp.desc ? `<p class="sk-desc">${esc(sp.desc)}</p>` : ''}<span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span>${elTag(c, sp.element)}` });
+    return tileHtml({ key: `p:${id}`, tags: rowTags(k.id, spellRank(sp), sp.element, spellName(sp, c)), icon: crestHtml(spellCrestUrl(dark ? { ...sp, element: 'Shadow' } : sp, spellRank(sp), id), dark ? '🌑' : '✨'), name: `${esc(spellName(sp, c))}${chosen?.id === id ? ' · chosen' : ''}`, buttons: btn,
+      info: `<p><em class="forged-tag">${k.icon} ${esc(k.name)}</em>${rankTag(spellRank(sp))}</p><p>${esc(sp.element)}${dark ? ' (dark)' : ''} · ${esc(spellText(sp))}</p>${sp.desc ? `<p class="sk-desc">${esc(sp.desc)}</p>` : ''}<span class="sk-cost">${sp.sp} GP · ${sp.cd}s rest</span>${elTag(c, sp.element)}` });
   }).join('') + '</div>';
 }
 
@@ -211,14 +239,14 @@ export function renderSkillBar(el, game) {
   // each button where you put it (Skills window → Skill bar on screen); a hidden one is left off but its key still works
   const button = (id) => {
     if (id === 'unique') return `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
-      <span class="sk-icon">${u.icon}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
-    if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} SP)">
-      <span class="sk-icon">${myth.icon}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
-    if (id === 'beast') return `<button type="button" class="sk-btn sk-beast" data-skill="beast" aria-label="${esc(beast.name)}" title="${esc(beast.name)} (monster form power, ${beast.sp} SP)">
-      <span class="sk-icon">${beast.icon}</span>${bk ? `<kbd>${esc(keyLabel(bk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+      <span class="sk-icon">${crestHtml(uniqueCrestUrl(u), u.icon)}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} GP)">
+      <span class="sk-icon">${crestHtml(mythicCrestUrl(myth), myth.icon)}</span>${mk ? `<kbd>${esc(keyLabel(mk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    if (id === 'beast') return `<button type="button" class="sk-btn sk-beast" data-skill="beast" aria-label="${esc(beast.name)}" title="${esc(beast.name)} (monster form power, ${beast.sp} GP)">
+      <span class="sk-icon">${crestHtml(beastCrestUrl(beast), beast.icon)}</span>${bk ? `<kbd>${esc(keyLabel(bk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     const sk = SKILLS[id], b = c.skillBar.find((x) => x.id === id);
-    return `<button type="button" class="sk-btn${known.includes(id) ? '' : ' sk-off'}" data-skill="${id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} SP)">
-      <span class="sk-icon">${sk.icon}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    return `<button type="button" class="sk-btn${known.includes(id) ? '' : ' sk-off'}" data-skill="${id}" aria-label="${esc(sk.name)}" title="${esc(sk.name)} (${sk.sp} GP)">
+      <span class="sk-icon">${ico(sk, id)}</span>${b?.key ? `<kbd>${esc(keyLabel(b.key))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
   };
   el.innerHTML = game.barEntries().filter((e) => !e.hidden).map((e) => button(e.id)).join('');
   el.classList.remove('hidden');
@@ -232,7 +260,7 @@ function barLookHtml(game, off) {
     if (id === 'unique') { const u = uniqueAbility(c); return { icon: u.icon, name: u.name, sub: 'Unique Skill', key: codeFor('unique') }; }
     if (id === 'mythic') { const m = game.mythic(); return { icon: m.icon, name: m.name, sub: 'Mythic weapon', key: codeFor('mythic') }; }
     if (id === 'beast') { const b = game.beast(); return { icon: b.icon, name: b.name, sub: 'Monster form power', key: codeFor('beast') }; }
-    const sk = SKILLS[id]; return { icon: sk.icon, name: sk.name, sub: `${sk.sp} SP`, key: c.skillBar.find((b) => b.id === id)?.key };
+    const sk = SKILLS[id]; return { icon: sk.icon, name: sk.name, sub: `${sk.sp} GP`, key: c.skillBar.find((b) => b.id === id)?.key };
   };
   return `<h3 class="bag-sub bar-look-head">Skill bar on screen
       <button type="button" class="gold-button small" data-skillbar="${off ? 'on' : 'off'}">${off ? 'Show the skill bar' : 'Hide the skill bar'}</button></h3>
@@ -286,16 +314,16 @@ export function renderPower(el, game, power, { binding = null, message = '', mor
     const sp = SPELLS[power.id];
     const st = game.staff();
     const on = st?.spells.includes(power.id);
-    name = spellName(sp, c); kind = `New ${rankInfo(spellRank(sp)).name} spell`;
-    does = `${esc(sp.element)} · ${esc(spellText(sp))}${descHtml(sp.desc)} <span class="sk-cost">${sp.sp} SP · ${sp.cd}s rest</span>`;
-    where = on ? `It is attached to your staff. The attack key casts the chosen spell; ${esc(keyName(codeFor('spell')))} changes spell.` : st ? 'It is not on your staff yet.' : 'Hold a staff to cast it: attach it in Skills (K).';
+    name = spellName(sp, c); kind = `New ${rankInfo(spellRank(sp)).name} element art`;
+    does = `${esc(sp.element)} · ${esc(spellText(sp))}${descHtml(sp.desc)} <span class="sk-cost">${sp.sp} GP · ${sp.cd}s rest</span>`;
+    where = on ? `It is attached to your staff. The attack key uses the chosen element art; ${esc(keyName(codeFor('spell')))} changes element art.` : st ? 'It is not on your staff yet.' : 'Hold a staff to use it: attach it in Skills (K).';
     if (st && !on) buttons = `<button type="button" class="gold-button small" data-spell="${power.id}" ${st.spells.length >= st.slots ? 'disabled' : ''}>Attach it to your staff</button>`;
     else if (on) buttons = `<button type="button" class="gold-button small" data-unspell="${power.id}">Detach it</button>`;
   } else {
     const u = uniqueAbility(c);
     icon = u.icon; name = u.name; kind = `Unique Skill · ${TIER_NAMES[u.tier]}`;
     does = `${esc(u.text)}${descHtml(u.desc)}`;
-    where = `It needs no SP and is always on key <kbd>${esc(keyName(codeFor('unique')))}</kbd> (and a button on your skill bar unless you hid it).`;
+    where = `It needs no GP and is always on key <kbd>${esc(keyName(codeFor('unique')))}</kbd> (and a button on your skill bar unless you hid it).`;
   }
   el.innerHTML = `
     <div class="status-window power-window" role="dialog" aria-label="${kind}">

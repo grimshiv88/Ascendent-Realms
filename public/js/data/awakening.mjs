@@ -8,8 +8,7 @@
 //
 // A trial never costs a life: the Warden's blows only count against your trial health (as much as
 // your full HP), and if that runs out, the time runs out, or you run from the fight, the trial is
-// lost and you may try again after a short rest. Awakenings are kept when you start a life again,
-// but only work once you are back at their level.
+// lost and you may try again after a short rest.
 import { monsterHp, monsterAtk } from './game-data.mjs';
 export const AWAKEN_LEVELS = [30, 75, 150, 300, 750];
 export const AWAKENINGS = AWAKEN_LEVELS.length;
@@ -70,7 +69,7 @@ export function wardenFor(c, s = {}) {
 }
 
 // the colour of each element's light (the rings round an awakened body)
-export const ELEMENT_GLOW = { Fire: '#ff7a2a', Water: '#3fa9ff', Earth: '#c79a4a', Wind: '#9ff0d0', Lightning: '#f6e85a', Nature: '#6fdc5a', Light: '#fff1a8', Dark: '#a35cff' };
+export const ELEMENT_GLOW = { Fire: '#ff7a2a', Water: '#3fa9ff', Earth: '#c79a4a', Wind: '#9ff0d0', Lightning: '#f6e85a', Nature: '#6fdc5a', Light: '#fff1a8', Shadow: '#a35cff' };
 // what an awakened body shows (added to its look): how many Awakenings, and their colour
 export const awakenLook = (c) => {
   const n = awakened(c);

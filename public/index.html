@@ -3,10 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Ascendant Realms</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@500;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
+  <title>Corecrown</title>
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js" } }
@@ -18,8 +16,7 @@
 
   <main id="ui">
     <h1 id="title" class="hidden">
-      <span class="title-line">Ascendant</span>
-      <span class="title-line">Realms</span>
+      <span class="title-line">Corecrown</span>
     </h1>
 
     <!-- Choose: Sign Up or Sign In -->
@@ -42,6 +39,12 @@
     <section id="servers" class="panel hidden" aria-labelledby="servers-heading">
       <h2 id="servers-heading">Choose your server</h2>
       <p class="hint">Each server is its own world, with its own players, lands and Kings. <b>You stay on the server you join: it can't be changed later.</b></p>
+      <fieldset class="gender-pick" id="server-gender">
+        <legend>You are</legend>
+        <label><input type="radio" name="gender" value="male"><span>Male</span></label>
+        <label><input type="radio" name="gender" value="female"><span>Female</span></label>
+      </fieldset>
+      <p class="hint">Men and women play on separate servers. It can't be changed later. Pretending to be the other gender gets an account moved with a warning, and banned the second time.</p>
       <button class="gold-button" type="button" id="server-any">Join any server</button>
       <button class="link-button" type="button" id="server-code-open">Join server with code</button>
       <form id="server-code-form" class="hidden" novalidate>
@@ -54,19 +57,20 @@
     <section id="signup" class="panel hidden" aria-labelledby="signup-heading">
       <h2 id="signup-heading">Sign Up</h2>
       <form id="signup-form" novalidate>
-        <p class="server-chosen">Your server: <b id="signup-server"></b> <button type="button" class="link-inline" id="signup-server-change">Change</button><br><small>You can't change server after you sign up.</small></p>
+        <p class="server-chosen">Your server: <b id="signup-server"></b> <button type="button" class="link-inline" id="signup-server-change">Change</button><br><small>You can't change server or gender after you sign up.</small></p>
         <label>Character username<input name="username" autocomplete="username" maxlength="16" required></label>
         <p class="hint">3 to 16 letters, numbers or underscores. This is the name others will see.</p>
         <label>Email<input name="email" type="email" autocomplete="email" required></label>
         <p class="hint">We send a code to confirm it. It is also how you get your account back if you forget your password. Others never see it.</p>
         <label>Birth date<input name="birthdate" type="date" min="1900-01-01" required></label>
-        <p class="hint">You must be 12 or older to play. Others never see it. It keeps the age rules fair (no torn skin or spilt oil under 14, voice chat from 16). It can't be changed later, so please make sure it's right.</p>
+        <p class="hint">You must be 13 or older to play. Others never see it. It keeps the age rules fair (no torn skin or spilt oil under 14, voice chat from 16). It can't be changed later, so please make sure it's right.</p>
         <label>Where you are from <small>(in real life)</small><span class="country-field"><select name="country" id="signup-country"></select><span id="signup-flag" aria-hidden="true"></span></span></label>
         <p class="hint">Your country's flag shows on your ID in the game.</p>
         <label>Password<span class="password-field"><input name="password" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="reveal" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="slash" x1="3" y1="21" x2="21" y2="3"/></svg></button></span></label>
         <label>Confirm password<span class="password-field"><input name="confirm" type="password" autocomplete="new-password" required><button type="button" class="reveal" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="slash" x1="3" y1="21" x2="21" y2="3"/></svg></button></span></label>
         <label class="remember"><input name="remember" type="checkbox"> Keep me signed in on this device</label>
-        <label class="remember terms-ok"><input name="terms" type="checkbox" value="" required> <span>I have read and accept the <button type="button" class="link-inline" data-terms="terms">Terms and Regulations</button> and the <button type="button" class="link-inline" data-terms="privacy">Privacy Policy</button>. Players 12 to 17 have a parent's or guardian's permission.</span></label>
+        <label class="remember terms-ok"><input name="terms" type="checkbox" value="" required> <span>I have read and accept the <button type="button" class="link-inline" data-terms="terms">Terms of Service</button>, <button type="button" class="link-inline" data-terms="privacy">Privacy Policy</button>, <button type="button" class="link-inline" data-terms="refunds">Refund Policy</button> and <button type="button" class="link-inline" data-terms="cookies">Cookie Policy</button>. If I am under 18, a parent or guardian agrees too.</span></label>
+        <p class="hint">Select a policy's name to read it.</p>
         <p class="error" role="alert"></p>
         <button class="gold-button" type="submit">Sign Up</button>
         <button class="link-button" type="button" data-go="choose">Back</button>

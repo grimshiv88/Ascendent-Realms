@@ -62,7 +62,7 @@ export function createDungeonLoad(host = document.body) {
       $('.dl-kind').textContent = info.kind;
       $('.dl-level').textContent = info.level;
       const d = Math.max(0, Math.min(4, info.danger | 0));
-      $('.dl-danger').innerHTML = `Danger <span class="dl-skulls">${'<i class="on">☠</i>'.repeat(d + 1)}${'<i>☠</i>'.repeat(4 - d)}</span> ${['Low', 'Fair', 'High', 'Grave', 'Deadly'][d]}`;
+      $('.dl-danger').innerHTML = `Danger <span class="dl-skulls">${'<i class="on">◆</i>'.repeat(d + 1)}${'<i>◆</i>'.repeat(4 - d)}</span> ${['Low', 'Fair', 'High', 'Grave', 'Deadly'][d]}`;
       $('.dl-danger').dataset.d = d;
       $('.dl-warn').replaceChildren(...(info.warn || []).map((w) => Object.assign(document.createElement('li'), { textContent: w })));
       $('.dl-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];

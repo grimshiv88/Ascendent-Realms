@@ -1,6 +1,6 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
+import { rebornWith, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
 import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
@@ -14,7 +14,10 @@ import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
-import { FIRST_SERVER } from './data/servers.mjs';
+import { FIRST_SERVER, isGender, whoFor, genderBlock } from './data/servers.mjs';
+// The preview has no real servers: a men's one and a women's one, both in this browser
+const PREVIEW_SERVERS = [FIRST_SERVER, { ...FIRST_SERVER, code: 'GULF-W1', name: 'Gulf Sisters 1', who: 'women', sort: 1 }];
+const previewServerFor = (gender) => PREVIEW_SERVERS.find((s) => s.who === whoFor(gender)) || FIRST_SERVER;
 import { riftById, breakRaids, canBuy as canBuyRift } from './data/rifts.mjs';
 
 const TOKEN_KEY = 'ar.token';
@@ -214,7 +217,8 @@ const previewAccount = (a) => ({
   mustVerify: !realEmail(a) || (!a.verified && !a.welcomed), twofa: a.twofa || null, mail: true, preview: true,
   birthdate: a.birthdate || null, age: ageOf(a.birthdate), needsBirthdate: !a.birthdate, keys: a.keys || null, tutorialDone: !!a.tutorialDone,
   ...ageRules(a.birthdate), termsVersion: a.terms || 0, needsTerms: (a.terms || 0) < TERMS_VERSION,
-  server: { code: FIRST_SERVER.code, name: FIRST_SERVER.name, continent: FIRST_SERVER.continent, region: FIRST_SERVER.region },
+  server: ((s) => ({ code: s.code, name: s.name, continent: s.continent, region: s.region, who: s.who }))(previewServerFor(a.gender)),
+  gender: a.gender || null, needsGender: !a.gender, wrongServer: false, notice: null,
 });
 
 // Authenticator-app codes (TOTP, the same as server/totp.js), for the preview
@@ -243,7 +247,7 @@ async function totpCheck(secret, code) {
   }
   return false;
 }
-const totpUri = (secret, username) => `otpauth://totp/${encodeURIComponent(`Ascendant Realms:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Ascendant Realms')}&digits=6&period=30`;
+const totpUri = (secret, username) => `otpauth://totp/${encodeURIComponent(`Corecrown:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Corecrown')}&digits=6&period=30`;
 
 // Preview mode: the same rules as the server, stored in localStorage (and the cloud, when there is one).
 const preview = {
@@ -257,7 +261,10 @@ const preview = {
     email = email.toLowerCase();
     return this.accounts().some((a) => a !== me && a.email !== me?.email && (a.email.toLowerCase() === email || (a.mail || '').toLowerCase() === email));
   },
-  async signUp({ email, password, username, remember, country, birthdate, terms }) {
+  async signUp({ email, password, username, remember, country, birthdate, terms, gender, server }) {
+    if (!isGender(gender)) throw new Error('Please choose Male or Female. Men and women play on separate servers.');
+    const s = PREVIEW_SERVERS.find((x) => x.code === server) || previewServerFor(gender);
+    if (genderBlock(s, gender)) throw new Error(genderBlock(s, gender));
     email = (email || '').trim(); username = username.trim();
     if (!email) throw new Error('Please enter your email. It is needed to confirm your account and to get it back if you forget your password.');
     if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
@@ -267,12 +274,12 @@ const preview = {
     const born = checkBirthdate(birthdate);
     if (born.error) throw new Error(born.error);
     if (ageOf(born.date) < MIN_AGE) throw new Error(TOO_YOUNG);
-    if (Number(terms) !== TERMS_VERSION) throw new Error('Please read and accept the Terms and the Privacy Policy to make an account.');
+    if (Number(terms) !== TERMS_VERSION) throw new Error('Please tick the box to accept the game\'s policies to make an account.');
     const list = this.accounts();
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
     const digest = await sha256(password);
-    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now() };
+    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now(), gender };
     list.push(acc);
     this.save(list, acc);
     token.set(`preview:${email}`, remember);
@@ -344,10 +351,11 @@ export function deviceAccounts() {
   }));
 }
 
-// The official servers a new player chooses from: { servers, mine } (the preview has just the one)
-export async function servers() {
-  if (await isPreviewMode()) return { servers: [{ ...FIRST_SERVER, online: 1, accounts: preview.accounts().length }], mine: FIRST_SERVER.code };
-  return request('api/servers');
+// The official servers a new player chooses from: { servers, mine } (the preview has a men's and a
+// women's one). `code`: a private Realm's code typed by the player (Realms are left out otherwise).
+export async function servers(code = '') {
+  if (await isPreviewMode()) return { servers: PREVIEW_SERVERS.map((s) => ({ ...s, online: 1, accounts: preview.accounts().filter((a) => previewServerFor(a.gender).code === s.code).length })), mine: FIRST_SERVER.code };
+  return request(code ? `api/servers?code=${encodeURIComponent(code)}` : 'api/servers');
 }
 
 // `remember` (the "Keep me signed in" box) decides whether this browser keeps the sign-in
@@ -391,12 +399,6 @@ export async function signInByEmail(ticket) {
     return { twofa: 'email', ticket: n.ticket, sentTo: hideEmail(realEmail(acc)), previewCode: n.code };
   }
   return request('api/signin/by-email', { method: 'POST', body: { ticket } });
-}
-
-// whether the game can send emails (on the live game, only once the email service is set up)
-export async function mailOn() {
-  if (await isPreviewMode()) return true;
-  try { return !!(await (await fetch('api/health')).json()).mail; } catch { return false; }
 }
 
 // the email that confirms the address: send it (again), or confirm with its code (or its link's ticket)
@@ -460,6 +462,31 @@ export async function setBirthdate(birthdate) {
     });
   }
   return request('api/birthdate', { method: 'POST', body: { birthdate } });
+}
+
+// Men and women play on separate servers: an account from before gives its gender once. The answer has
+// `account`, or `moved` ({ code, name, url }: the account went to a server for its gender), or
+// `waiting` (no server for it is open yet).
+export async function setGender(gender) {
+  if (await isPreviewMode()) {
+    if (!isGender(gender)) throw new Error('Please choose Male or Female.');
+    return updatePreviewAccount((acc) => {
+      if (acc.gender) throw new Error('Your gender is already saved. It can\'t be changed.');
+      acc.gender = gender;
+      return { ok: true, account: previewAccount(acc) };
+    });
+  }
+  return request('api/gender', { method: 'POST', body: { gender } });
+}
+// An account on a server that isn't for its gender asks again to be moved
+export async function moveToMyServer() {
+  if (await isPreviewMode()) return updatePreviewAccount((acc) => ({ ok: true, account: previewAccount(acc) }));
+  return request('api/gender/move', { method: 'POST', body: {} });
+}
+// The one-time message (the warning after being moved) was read
+export async function noticeSeen() {
+  if (await isPreviewMode()) return { ok: true };
+  return request('api/notice/seen', { method: 'POST', body: {} });
 }
 
 // the game's terms and privacy policy were read and accepted (data/terms.mjs)
@@ -554,6 +581,22 @@ export async function twofaOff(password) {
   return request('api/2fa/off', { method: 'POST', body: { password } });
 }
 
+// the player deletes their own account (password and username typed again); signed out after
+export async function deleteAccount(password, confirm) {
+  if (await isPreviewMode()) {
+    const digest = await sha256(password);
+    const email = (token.get() || '').replace(/^preview:/, '');
+    const list = preview.accounts();
+    const acc = list.find((a) => a.email === email);
+    if (!acc) throw new Error('Please sign in again.');
+    if (acc.digest !== digest) throw new Error('Your password isn\'t right.');
+    if (String(confirm || '').trim().toLowerCase() !== acc.username.toLowerCase()) throw new Error(`Type your username (${acc.username}) to confirm.`);
+    preview.save(list.filter((a) => a !== acc));
+  } else await request('api/account/delete', { method: 'POST', body: { password, confirm } });
+  token.remove();
+  return { ok: true };
+}
+
 // The highest-level characters
 export async function topPlayers() {
   if (await isPreviewMode()) {
@@ -598,16 +641,14 @@ export async function createCharacter(choice) {
       if (acc.character) throw new Error('This account already has a character.');
       // born at random into a house of the race's city (the preview keeps no count of full houses)
       const B = birthData;
-      const asKid = Number.isInteger(choice?.asChild) ? rebirthAsChild(acc.fallen, choice.asChild, B.rollBirth) : null;
-      const birth = asKid?.birth || B.rollBirth(choice?.side || null);
+      const birth = B.rollBirth(choice?.side || null);
       const city = B.BIRTH_CITY[birth.race];
       // birth luck: a noble house, the Common Quarter or the Dump (data/citypass.mjs)
       const onTier = P.housesOnTier(city, P.rollBirthTier());
       const held = acc.fallen?.uniqueSkill ? new Set([acc.fallen.uniqueSkill.name]) : new Set();
-      const result = B.bornCharacter(acc.username, birth, asKid?.home || { city, house: onTier.length ? onTier[Math.floor(Math.random() * onTier.length)] : Math.floor(Math.random() * B.houseCount(city)) }, { takenUniques: held, appraisal: !held.has('Appraisal') });
+      const result = B.bornCharacter(acc.username, birth, { city, house: onTier.length ? onTier[Math.floor(Math.random() * onTier.length)] : Math.floor(Math.random() * B.houseCount(city)) }, { takenUniques: held, appraisal: !held.has('Appraisal') });
       if (result.error) throw new Error(result.error);
       result.character.country = acc.country || null; // the flag chosen at sign-up
-      if (asKid) { result.character.child.school = asKid.kid.school || null; result.character.child.plan = asKid.kid.plan; result.character.rebornFrom = acc.fallen.name || null; }
       if (acc.fallen) { rebornWith(result.character, acc.fallen); delete acc.fallen; }
       acc.character = result.character;
       return result;
@@ -729,21 +770,6 @@ export async function died(body) {
     });
   }
   return request('api/character/died', { method: 'POST', body });
-}
-
-// The end of a life (old age): the character is gone, and only their Unique Skill passes to the next one
-export async function fall() {
-  if (await isPreviewMode()) {
-    return updatePreviewAccount((acc) => {
-      if (!acc.character) return { error: 'No character yet.' };
-      forgetPreviewCults(acc.username);
-      previewArtifacts.giveBack(acc.character.name);
-      acc.fallen = fallenKeep(acc.character);
-      acc.character = null;
-      return { ok: true, kept: acc.fallen };
-    });
-  }
-  return request('api/character/fall', { method: 'POST' });
 }
 
 export async function saveLocation(loc) {
@@ -1704,10 +1730,10 @@ export async function cultAct(body) {
       case 'done': r = C.finishMission(s, w, Number(body.id)); break;
       case 'ack': r = C.ackStrip(s, w.name); break;
       case 'mage': {
-        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Dark Side may become Mages.');
+        if (!C.mayBecomeMage(s, w.name)) throw new Error('Only those who serve the Shadow Side may become Elementalists.');
         const { becomeMage } = await import('./data/game-data.mjs');
         r = updatePreviewAccount((acc) => {
-          if (!becomeMage(acc.character)) throw new Error('You are a Mage already.');
+          if (!becomeMage(acc.character)) throw new Error('You are an Elementalist already.');
           return { ok: true, mage: { cls: acc.character.cls, stats: acc.character.stats } };
         });
         break;
@@ -1762,6 +1788,7 @@ export async function groupsAct(body) {
     }
     else if (body.action === 'respond') r = G.respond(d.groups, me.username, body.id, body.accept === true);
     else if (body.action === 'leave') r = G.leave(d.groups, me.username, kind);
+    else if (body.action === 'ping') r = G.ping(d.groups, me.username, body.clear ? null : { x: body.x, z: body.z, name: body.name });
     else if (['remove', 'lead', 'disband'].includes(body.action)) r = G.manage(d.groups, me.username, kind, body.action, body.name);
     else if (body.action === 'nation') r = G.foundNation(d.groups, me.username, body.name, await previewTerritory(me.username), await previewIsles(me.username));
     else if (body.action === 'rename-nation') {

@@ -16,7 +16,9 @@ async function court(race) {
 }
 
 async function list() {
-  return { courts: await Promise.all(Object.keys(K.CASTLES).map(court)) };
+  const courts = await Promise.all(Object.keys(K.CASTLES).map(court));
+  K.applyCourtLooks(courts); // (the server's own copy, for its messages, reads as the owner wrote it too)
+  return { courts };
 }
 
 // The King of `race` was struck down by this account's character
@@ -28,7 +30,12 @@ async function slain(accountId, body) {
   const now = Date.now();
   const before = await court(race);
   if (now - (before.slainAt || 0) < K.KING_RETURNS_MS) return { error: 'The throne is already empty.' };
-  const by = { name: c.name, race: c.race, level: c.level || 1, monster: RACES[c.race]?.side === 'monster' };
+  // (the fight happens in the game, so the server asks what a real fight would: a King of level
+  // KING_LEVEL can't fall to anyone under half its level, and only a monster of its own race at the
+  // King's level or above takes the crown, as the Rulebook says)
+  const level = c.level || 1;
+  if (level < K.KING_LEVEL / 2) return { error: 'You are far too weak to have beaten a King.' };
+  const by = { name: c.name, race: c.race, level, monster: RACES[c.race]?.side === 'monster' && level >= K.KING_LEVEL };
   const { court: after, crowned } = K.afterKingSlain(before, by, now);
   await store(after);
   return { ok: true, crowned, ...(await list()) };

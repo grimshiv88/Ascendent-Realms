@@ -3,7 +3,7 @@
 // Every castle has the same bones (so the court always knows where to stand):
 //   - a curtain wall 200 m a side, 18 m high, with towers, a great gate on the south side and a
 //     walk along the top of the wall (stairs up to it either side of the gate, inside)
-//   - a courtyard with an avenue of statues and braziers from the gate to the keep, the King's own
+//   - a courtyard with an avenue of carved pillars and braziers from the gate to the keep, the King's own
 //     wonders either side (lava pools, glowing trees, gel pools...) and two great halls
 //   - the keep: a tower 92 m wide, 96 m deep and 110 m high, seven floors stacked one on another.
 //     The Hall of Guards on the ground, then five floors each kept by a floor boss (the Barracks,
@@ -26,12 +26,12 @@ export const CASTLE_THEMES = {
   dragonewt: {
     wall: '#5a4a46', wall2: '#6e5a52', trim: '#9a2e1c', roof: '#7a1c12', floor: '#4a3c38', pave: '#6a5a50',
     carpet: '#8a1a12', banner: '#9a1a10', mark: '#f0b040', gold: '#d8a030', glow: '#ff6a18', light: '#ff7a2a',
-    window: '#ff9a40', roofStyle: 'horn', statue: 'dragon', special: 'lava', kingH: 3.6,
+    window: '#ff9a40', roofStyle: 'horn', statue: 'obelisk', special: 'lava', kingH: 3.6,
   },
   goblin: {
     wall: '#6a5a48', wall2: '#5a4a3a', trim: '#4a3624', roof: '#4e3a26', floor: '#3e342a', pave: '#5e5040',
     carpet: '#3d5a22', banner: '#4a7a24', mark: '#e8e0c0', gold: '#b08a40', glow: '#ff9a30', light: '#ffa040',
-    window: '#ffb050', roofStyle: 'spike', statue: 'skull', special: 'bonfire', kingH: 2.8,
+    window: '#ffb050', roofStyle: 'spike', statue: 'boulder', special: 'bonfire', kingH: 2.8,
   },
   slime: {
     wall: '#4a8aa8', wall2: '#3a7a98', trim: '#bdeaf8', roof: '#2a90b8', floor: '#2c5a6c', pave: '#5a8a9a',
@@ -51,7 +51,7 @@ export const CASTLE_THEMES = {
   naga: {
     wall: '#3a7a78', wall2: '#2e6a68', trim: '#d8b450', roof: '#1f6070', floor: '#24484c', pave: '#4a7a78',
     carpet: '#1a6a7a', banner: '#1f8a8a', mark: '#f4d488', gold: '#e4bc48', glow: '#40e8d0', light: '#50f0e0',
-    window: '#80fff0', roofStyle: 'dome', statue: 'serpent', special: 'pools', kingH: 3.6,
+    window: '#80fff0', roofStyle: 'dome', statue: 'spiral', special: 'pools', kingH: 3.6,
   },
 };
 
@@ -268,49 +268,31 @@ function towerRoof(B, T, x, y, z, r) {
   }
 }
 
-// A great statue on a plinth, facing `ry` (0 = facing south, out towards the gate)
+// A great carved pillar on a plinth (never a likeness of a living thing), facing `ry` (0 = facing south, out towards the gate)
 function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
-  const stone = stoneWallMat(T.wall2), dark = plain(T.trim, 0.8), gold = plain(T.gold, 0.35, 0.6), eye = glowing(T.glow, 2);
+  const stone = stoneWallMat(T.wall2), dark = plain(T.trim, 0.8), gold = plain(T.gold, 0.35, 0.6);
   B.box(stone, x, y0, z, 5 * s, 2 * s, 5 * s);
   B.solidRect(x, z, 2.5 * s, 2.5 * s, y0, 2 * s); // (its plinth, corners and all; the figure on it has its own)
   const y = y0 + 2 * s;
   const at = (dx, dz) => [x + Math.cos(ry) * dx + Math.sin(ry) * dz, z - Math.sin(ry) * dx + Math.cos(ry) * dz];
   switch (T.statue) {
-    case 'dragon': { // a dragon sitting up, wings half spread, looking down the avenue
+    case 'obelisk': { // a tall obelisk of dark stone carved with bands of diamonds, an ember burning in its cap
       const body = plain('#2a2424', 0.6, 0.2);
-      const [bx, bz] = at(0, -0.6 * s);
-      B.mesh(new THREE.SphereGeometry(1.7 * s, 12, 10), body, bx, y + 2.2 * s, bz).scale.set(1, 1.35, 1.1);
-      const [nx, nz] = at(0, 0.6 * s);
-      B.mesh(new THREE.CylinderGeometry(0.6 * s, 0.9 * s, 3.6 * s, 10), body, nx, y + 5 * s, nz, 0.45 * Math.cos(ry), 0, -0.45 * Math.sin(ry));
-      const [hx, hz] = at(0, 1.9 * s);
-      B.box(body, hx, y + 6.2 * s, hz, 1.3 * s, 1.1 * s, 2.4 * s, ry);
-      const [jx, jz] = at(0, 2.3 * s);
-      B.box(body, jx, y + 5.8 * s, jz, 1 * s, 0.4 * s, 1.8 * s, ry);
-      for (const k of [-1, 1]) {
-        const [ex, ez] = at(k * 0.5 * s, 2.6 * s); B.ball(eye, ex, y + 6.6 * s, ez, 0.16 * s, 6);
-        const [hx2, hz2] = at(k * 0.5 * s, 1.2 * s); B.mesh(new THREE.ConeGeometry(0.22 * s, 1.8 * s, 6), plain('#e8dcc0', 0.6), hx2, y + 7.2 * s, hz2, -0.6, ry, 0);
-        // the wings: thin fans of stone
-        const wing = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(5.5 * s, 3.2 * s), new THREE.Vector2(6.4 * s, -0.6 * s), new THREE.Vector2(4.4 * s, -1.4 * s), new THREE.Vector2(3 * s, -2.6 * s), new THREE.Vector2(1.2 * s, -2.4 * s)]);
-        const geo = new THREE.ExtrudeGeometry(wing, { depth: 0.25 * s, bevelEnabled: false });
-        const [wx, wz] = at(k * 1.2 * s, -1 * s);
-        const w = B.mesh(geo, plain(T.roof, 0.7), wx, y + 3.6 * s, wz);
-        w.rotation.set(0, ry + (k < 0 ? Math.PI : 0) - 0.5, 0);
-        // forelegs and claws
-        const [lx, lz] = at(k * 0.9 * s, 0.6 * s); B.cyl(body, lx, y, lz, 0.45 * s, 2.4 * s, 8, 0.38 * s);
+      B.cyl(body, x, y, z, 1.3 * s, 7 * s, 4, 0.8 * s);
+      for (let k = 0; k < 4; k++) {
+        const h = y + (1.2 + k * 1.6) * s, r = (1.32 - k * 0.12) * s;
+        B.cyl(gold, x, h, z, r * 1.04, 0.22 * s, 4);
+        for (let q = 0; q < 4; q++) { const a = (q / 4) * Math.PI * 2 + Math.PI / 4; B.mesh(new THREE.OctahedronGeometry(0.28 * s, 0), gold, x + Math.cos(a) * r * 0.72, h + 0.75 * s, z + Math.sin(a) * r * 0.72).scale.set(0.5, 1, 0.5); }
       }
-      const [tx, tz] = at(0, -3.2 * s); B.box(body, tx, y, tz, 1 * s, 1 * s, 4.5 * s, ry);
+      B.cone(gold, x, y + 7 * s, z, 0.85 * s, 1.6 * s, 4);
+      B.ball(glowing(T.glow, 2.2), x, y + 8.9 * s, z, 0.4 * s, 10);
       break;
     }
-    case 'skull': { // a war totem: a pole of skulls and a great horned skull on top
-      B.cyl(dark, x, y, z, 0.4 * s, 9 * s, 8);
-      const bone = plain('#e4dabc', 0.7);
-      for (let i = 0; i < 3; i++) B.ball(bone, x, y + (2 + i * 1.6) * s, z, 0.55 * s, 8);
-      B.mesh(new THREE.SphereGeometry(1.5 * s, 12, 10), bone, x, y + 9.5 * s, z).scale.set(1, 0.9, 1.1);
-      const [jx, jz] = at(0, 0.7 * s); B.box(bone, jx, y + 8.2 * s, jz, 1.6 * s, 0.6 * s, 1.2 * s, ry);
-      for (const k of [-1, 1]) {
-        const [ex, ez] = at(k * 0.55 * s, 1.3 * s); B.ball(eye, ex, y + 9.7 * s, ez, 0.28 * s, 6);
-        B.mesh(new THREE.ConeGeometry(0.35 * s, 2.6 * s, 6), bone, x + Math.cos(ry) * k * 1.6 * s, y + 10.4 * s, z - Math.sin(ry) * k * 1.6 * s, 0, 0, -k * 0.9);
-      }
+    case 'boulder': { // a great standing stone bound with iron bands, a crown of rough rock on top
+      const rock = plain('#8a7e6e', 0.95);
+      B.cyl(rock, x, y, z, 1.5 * s, 7.5 * s, 9, 1.1 * s);
+      for (const h of [1.6, 4, 6.4]) B.cyl(dark, x, y + h * s, z, (1.52 - h * 0.05) * s, 0.45 * s, 12);
+      B.mesh(new THREE.DodecahedronGeometry(1.6 * s, 0), rock, x, y + 8.6 * s, z).scale.set(1, 0.8, 1);
       break;
     }
     case 'gel': { // a towering drop of living gel with a heart of light
@@ -326,25 +308,20 @@ function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
       for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; B.mesh(new THREE.OctahedronGeometry(0.5 * s, 0), glowing('#fff0c0', 1.8), x + Math.cos(a) * 2.4 * s, y + 4 * s, z + Math.sin(a) * 2.4 * s).scale.set(0.7, 1.6, 0.7); }
       break;
     }
-    case 'totem': { // a carved lizard totem: stacked faces with bared teeth
+    case 'totem': { // a carved pillar of stone and wood blocks, each ringed with a pale band (no faces)
       const wood = plain(T.trim, 0.85);
       for (let i = 0; i < 4; i++) {
         B.box(i % 2 ? wood : stone, x, y + i * 2.1 * s, z, 2.2 * s, 2 * s, 2.2 * s, ry);
-        const [ex, ez] = at(0, 1.15 * s);
-        B.box(plain('#e8e0c8', 0.7), ex, y + (i * 2.1 + 0.4) * s, ez, 1.6 * s, 0.3 * s, 0.2 * s, ry);
-        for (const k of [-1, 1]) { const [qx, qz] = at(k * 0.5 * s, 1.12 * s); B.ball(eye, qx, y + (i * 2.1 + 1.4) * s, qz, 0.2 * s, 6); }
+        B.box(plain('#e8e0c8', 0.7), x, y + (i * 2.1 + 1.6) * s, z, 2.35 * s, 0.25 * s, 2.35 * s, ry);
       }
       const [fx, fz] = at(0, 0); B.cone(plain(T.roof, 0.8), fx, y + 8.4 * s, fz, 1.8 * s, 2.4 * s, 4);
       break;
     }
-    case 'serpent': { // a great serpent coiled on itself, its hooded head raised
-      const scales = plain('#2e7a70', 0.4, 0.3);
-      for (let i = 0; i < 4; i++) B.mesh(new THREE.TorusGeometry((2 - i * 0.35) * s, 0.55 * s, 8, 18), scales, x, y + (0.5 + i * 0.9) * s, z, Math.PI / 2, 0, 0);
-      B.cyl(scales, x, y + 3.4 * s, z, 0.55 * s, 4.5 * s, 10, 0.5 * s);
-      const [hx, hz] = at(0, 0.5 * s);
-      B.mesh(new THREE.SphereGeometry(1.5 * s, 12, 8), plain(T.gold, 0.35, 0.6), hx, y + 8.2 * s, hz).scale.set(1.2, 1.1, 0.35);
-      B.box(scales, hx, y + 7.8 * s, hz, 0.9 * s, 0.8 * s, 1.8 * s, ry);
-      for (const k of [-1, 1]) { const [ex, ez] = at(k * 0.3 * s, 1.4 * s); B.ball(eye, ex, y + 8.3 * s, ez, 0.14 * s, 6); }
+    case 'spiral': { // a twisted column: square stones, each turned a little on the one below, a gold cap and a gem
+      const stoneT = plain('#2e7a70', 0.4, 0.3);
+      for (let i = 0; i < 10; i++) B.box(i % 2 ? stoneT : stone, x, y + i * 0.8 * s, z, 1.8 * s, 0.8 * s, 1.8 * s, ry + i * 0.16);
+      B.cyl(plain(T.gold, 0.35, 0.6), x, y + 8 * s, z, 1.3 * s, 0.4 * s, 12);
+      B.mesh(new THREE.OctahedronGeometry(0.7 * s, 0), glowing(T.glow, 1.8), x, y + 9.2 * s, z).scale.set(0.7, 1.4, 0.7);
       break;
     }
   }
@@ -385,20 +362,16 @@ function throne(B, T, x, y, z, H) {
   }
   const top = y + 0.6 + H * 2.6;
   switch (T.statue) {
-    case 'dragon': // two great horns and a pair of spread wings rising from the back
-      for (const s of [-1, 1]) {
-        B.mesh(new THREE.ConeGeometry(0.5, H * 1.4, 8), plain('#e8dcc0', 0.6), x + s * w * 0.42, top + H * 0.4, z - d - 0.3, 0, 0, -s * 0.45);
-        const wing = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(H * 1.9, H * 1.5), new THREE.Vector2(H * 2.2, -H * 0.2), new THREE.Vector2(H * 1.3, -H * 0.7), new THREE.Vector2(H * 0.6, -H * 1.3)]);
-        B.mesh(new THREE.ExtrudeGeometry(wing, { depth: 0.25, bevelEnabled: false }), plain(T.roof, 0.6), x + s * (w / 2 - 0.2), top - H * 0.8, z - d - 0.9 + (s < 0 ? 0.25 : 0), 0, s < 0 ? Math.PI : 0, 0);
-      }
+    case 'obelisk': // a row of tall stone spikes rising from the back
+      for (let k = -2; k <= 2; k++) B.mesh(new THREE.ConeGeometry(0.45, H * (1.6 - Math.abs(k) * 0.3), 4), plain('#e8dcc0', 0.6), x + k * w * 0.2, top + H * (0.6 - Math.abs(k) * 0.15), z - d - 0.3);
       break;
-    case 'skull':
-      B.mesh(new THREE.SphereGeometry(H * 0.55, 12, 10), plain('#e4dabc', 0.7), x, top + H * 0.3, z - d - 0.3).scale.set(1.2, 1, 0.8);
+    case 'boulder': // a great rounded standing stone
+      B.mesh(new THREE.SphereGeometry(H * 0.55, 12, 10), plain('#8a7e6e', 0.9), x, top + H * 0.3, z - d - 0.3).scale.set(1.2, 1, 0.8);
       break;
     case 'crystal': case 'gel':
       B.mesh(new THREE.OctahedronGeometry(H * 0.4, 0), glowing(T.glow, 1.6), x, top + H * 0.6, z - d - 0.3).scale.set(0.7, 1.8, 0.7);
       break;
-    case 'serpent':
+    case 'spiral': // a great disc of gold
       B.mesh(new THREE.SphereGeometry(H * 0.9, 14, 8), gold, x, top - H * 0.2, z - d - 0.4).scale.set(1.3, 1.1, 0.25);
       break;
     default:
@@ -420,8 +393,8 @@ function wonder(B, T, x, z) {
       const rx = x + Math.sign(x) * 26;
       for (let i = 0; i < 8; i++) B.mesh(new THREE.TorusGeometry(4.6 - Math.abs(i - 3.5) * 0.45, 0.35, 6, 14, Math.PI), bone, rx, 0, z - 14 + i * 3.4);
       B.mesh(new THREE.CylinderGeometry(0.5, 0.5, 30, 8), bone, rx, 4.4, z - 2, Math.PI / 2, 0, 0);
-      B.mesh(new THREE.SphereGeometry(2.4, 10, 8), bone, rx, 2.2, z + 16.5).scale.set(1, 0.7, 1.6);
-      B.solidLine(rx, z + 14.6, rx, z + 18.4, 0, 3.8, 2.3); // (the skull)
+      B.mesh(new THREE.DodecahedronGeometry(2.2, 0), bone, rx, 1.4, z + 16.5).scale.set(1, 0.6, 1.3);
+      B.solidLine(rx, z + 14.6, rx, z + 18.4, 0, 3.8, 2.3); // (a broken lump of bone where the head was: no skull)
       break;
     }
     case 'bonfire': { // a great bonfire in a ring of standing stones, with drums and spikes
@@ -456,15 +429,15 @@ function wonder(B, T, x, z) {
       B.light(x, 8, z, T.light, 70, 40);
       break;
     }
-    case 'marsh': { // a still pool of the marsh with reeds, logs and bone totems
+    case 'marsh': { // a still pool of the marsh with reeds, logs and carved poles
       B.cyl(plain('#3a3a28', 0.95), x, 0, z, 13, 0.3, 18);
       B.cyl(water('#3a5a3a'), x, 0.05, z, 11.5, 0.35, 18);
       for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 8 + (i % 4); B.cyl(plain('#7a8a40', 0.9), x + Math.cos(a) * r, 0, z + Math.sin(a) * r, 0.08, 2.5 + (i % 3) * 0.6, 4); }
-      for (const s of [-1, 1]) { B.cyl(plain(T.trim), x + s * 15, 0, z, 0.5, 8, 8); B.solidDisc(x + s * 15, z, 0.6, 0, 8); B.mesh(new THREE.SphereGeometry(1.2, 10, 8), plain('#e4dabc', 0.7), x + s * 15, 8.6, z).scale.set(1, 0.8, 1.4); B.ball(glowing(T.glow, 2), x + s * 15, 6, z, 0.4, 8); }
+      for (const s of [-1, 1]) { B.cyl(plain(T.trim), x + s * 15, 0, z, 0.5, 8, 8); B.solidDisc(x + s * 15, z, 0.6, 0, 8); B.cone(plain(T.roof, 0.8), x + s * 15, 8, z, 0.9, 1.4, 6); B.ball(glowing(T.glow, 2), x + s * 15, 6, z, 0.4, 8); }
       B.light(x, 3, z, T.light, 50, 30);
       break;
     }
-    case 'pools': { // long reflecting pools with serpent fountains
+    case 'pools': { // long reflecting pools with gold fountains
       B.box(stone, x, 0, z, 16, 0.6, 34);
       B.box(water('#2aa8a0'), x, 0.1, z, 14, 0.6, 32);
       for (const dz of [-12, 0, 12]) {
@@ -589,12 +562,12 @@ export function buildKingCastle(c) {
   for (const bx of [-14.5, 14.5]) banner(B, T, bx, WH - 1, R + WT / 2, 4, 10, 0, 1);
   for (const s of [-60, -36, 36, 60]) banner(B, T, s, WH - 1, R + WT / 2, 4, 9, 0, 1);
   for (const s of [-70, -30, 30, 70]) { banner(B, T, R + WT / 2, WH - 1, s, 4, 9, 1, 0); banner(B, T, -R - WT / 2, WH - 1, s, 4, 9, -1, 0); }
-  // statues and braziers at the gate, outside
+  // carved pillars and braziers at the gate, outside
   statue(B, T, -24, R + 16, 1.6, 0); statue(B, T, 24, R + 16, 1.6, 0);
   B.solidDisc(-24, R + 16, 4, 0, 12); B.solidDisc(24, R + 16, 4, 0, 12);
   brazier(B, T, -12, 0, R + 6, 1.2); brazier(B, T, 12, 0, R + 6, 1.2);
 
-  // ---- the courtyard: an avenue of statues and braziers, the wonders, and two great halls ----
+  // ---- the courtyard: an avenue of carved pillars and braziers, the wonders, and two great halls ----
   for (const z of [80, 56, 32]) {
     for (const s of [-1, 1]) { statue(B, T, s * 14, z, 1, s * Math.PI / 2); B.solidDisc(s * 14, z, 3.2, 0, 10); }
   }
@@ -753,7 +726,7 @@ export function buildKingCastle(c) {
     // (things along the walls stay clear of the stairs: north of z -32, on both sides)
     const wallSide = (fn) => { for (const s of [-1, 1]) fn(s, (v) => s * v); };
     switch (k) {
-      case 0: { // the Hall of Guards: racks of spears and benches along the walls, a great statue
+      case 0: { // the Hall of Guards: racks of spears and benches along the walls, a great carved pillar
         wallSide((s, X) => {
           for (let z = -78; z <= -36; z += 6) { B.box(wood, X(43), y, z, 1.2, 0.3, 4); for (let i = -1; i <= 1; i++) { B.box(wood, X(43.4), y, z + i * 1.2, 0.15, 4.6, 0.15); B.cone(steel, X(43.4), y + 4.6, z + i * 1.2, 0.18, 0.7, 6); } }
           B.box(wood, X(32), y, -60, 2, 0.9, 20); B.solidLine(X(32), -70, X(32), -50, y, 1, 1);
@@ -805,7 +778,7 @@ export function buildKingCastle(c) {
         });
         break;
       }
-      case 5: { // the Hall of Champions: statues of the King's champions down both sides
+      case 5: { // the Hall of Champions: carved pillars down both sides
         wallSide((s, X) => {
           for (let z = -77; z <= -38; z += 9.75) { statue(B, T, X(41), z, 1, -s * Math.PI / 2, y); B.solidDisc(X(41), z, 2.8, y, 10); }
         });

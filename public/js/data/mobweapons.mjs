@@ -1,7 +1,7 @@
 // Monsters carry weapons too, by the same level rule as players (items.mjs gearLevel): a monster
 // only ever holds a weapon a player of its level could hold, and a stronger monster holds a better
 // one. A goblin near town swings a bone club or a crude knife, a Goblin Lord an iron or steel
-// blade, an Overlord or King a Legendary one. Only bodies with hands and two legs hold one (see
+// blade, an Overlord or King a Heroic one. Only bodies with hands and two legs hold one (see
 // creatures.js); slimes, serpents, wisps, beasts and animals keep their claws and teeth.
 // The pick comes from the monster's seed, so every player sees the same weapon in its hand.
 import { ITEMS, RANK, gearLevel } from './items.mjs';

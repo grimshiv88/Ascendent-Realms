@@ -1,22 +1,77 @@
 // Draws the world map onto a canvas (1600 × 1000). Used by the map page and the in-game map.
 import { allLairs, BEASTS } from '../data/beasts.mjs';
-import { REGIONS, PLACES, RIVERS, LAKE, LAKES, SECTIONS, METRES_PER_PX, ORIGIN_PX, WILD_LANDS, wildLand, sample, sectionAt, noise1, toMap, frozenLake } from '../data/world-layout.mjs';
+import { REGIONS, PLACES, RIVERS, LAKE, LAKES, SECTIONS, METRES_PER_PX, ORIGIN_PX, WILD_LANDS, VOLCANOES, wildLand, sample, sectionAt, noise1, toMap, frozenLake } from '../data/world-layout.mjs';
+import { newFields, fillRows, reliefSteps, RW, RH } from './mapterrain.mjs';
 
 const tmpS = {};
 // the continents' names: [region, map x, map y, name, letter size]
 export const LAND_NAMES = [['heart', 800, 268, 'The Verdant Heartland', 28], ['peaks', 790, 40, 'Dragon Peaks', 24], ['warrens', 230, 250, 'Ashen Wastes', 22],
-  ['fae', 1440, 150, 'The Fae Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]];
+  ['fae', 1440, 150, 'The Lumari Isles', 22], ['mire', 1130, 812, 'Mirefall', 24], ['frost', 240, 55, 'Frostreach', 18], ['sun', 330, 955, 'Sunscar Desert', 18]];
 // where a land's parts are named on the map ([name, map x, map y, dark?]); some are named elsewhere already
 export const sectionNames = () => SECTIONS.filter((sc) => sc.region !== 'fae' && sc.region !== 'frost' && sc.name !== 'Gloomhollow').map((sc) => ({ region: sc.region, name: sc.name, x: sc.px, y: sc.py + (sc.region === 'heart' ? sc.r * 0.45 : 22), dark: sc.biome === 'darkwood' }));
 
 let cache = null, cacheKey = null;
+
+// --- the painted relief (mapterrain.mjs): the real ground, worked out away from the game ---
+// Until it is ready (a few seconds after the game starts) the map is drawn the simpler way below.
+let relief = null;      // { key, canvas }: the last finished relief
+let reliefWant = null;  // { key, visible }: the lands the next one must show
+let reliefBusy = false, reliefVer = 0, worker = null, noWorker = false, slow = null;
+const listeners = new Set();
+const reliefKey = (known) => (known ? [...known.lands, ...known.isles.map((q) => q.id)].sort().join(',') : '*');
+function reliefFor(known) {
+  const key = reliefKey(known);
+  if (relief?.key !== key && reliefWant?.key !== key) { reliefWant = { key, visible: known ? [...known.lands, ...known.isles.map((q) => q.id)] : null }; pumpRelief(); }
+  // (while a new land is being added, the last relief stays: it only lacks the newest land)
+  return relief?.canvas || null;
+}
+function reliefDone(key, px) {
+  const cv = relief?.canvas || document.createElement('canvas');
+  cv.width = RW; cv.height = RH;
+  cv.getContext('2d').putImageData(new ImageData(px, RW, RH), 0, 0);
+  relief = { key, canvas: cv };
+  reliefVer++; cacheKey = null; reliefBusy = false;
+  for (const fn of listeners) { try { fn(); } catch { /* a listener's own trouble */ } }
+  pumpRelief();
+}
+function pumpRelief() {
+  if (reliefBusy || !reliefWant || reliefWant.key === relief?.key) return;
+  const job = reliefWant;
+  reliefBusy = true;
+  if (!worker && !noWorker) {
+    try {
+      worker = new Worker(new URL('./mapworker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => reliefDone(data.key, data.px);
+      worker.onerror = (e) => { e.preventDefault?.(); worker?.terminate(); worker = null; noWorker = true; reliefBusy = false; pumpRelief(); };
+    } catch { worker = null; noWorker = true; }
+  }
+  if (worker) { worker.postMessage(job); return; }
+  // no worker here: measure and paint on the page, a few milliseconds at a time
+  slow ||= { F: newFields(), steps: null };
+  const run = () => {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 6) {
+      if (slow.F.done < RH) { fillRows(slow.F, slow.F.done, Math.min(RH, slow.F.done + 4)); continue; }
+      slow.steps ||= { key: job.key, it: reliefSteps(slow.F, job.visible) };
+      const r = slow.steps.it.next();
+      if (r.done) { slow.steps = null; reliefDone(job.key, r.value); return; }
+    }
+    setTimeout(run, 16);
+  };
+  setTimeout(run, 16);
+}
+// how many times the map has been painted better since the game started (a map on show checks it)
+export const worldMapVersion = () => reliefVer;
+// `fn` is called each time a finer picture of the map is ready (to draw it again)
+export function onWorldMapPainted(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 // Paint the map ahead of time (while the game is idle), so the first time it opens is instant.
 // `known` is what this player's map shows: { lands: [region ids], isles: [{ id, name }] }, or null
 // for everything (the map draft page, and the admins). It is painted again only when that changes.
 // `labels`: false leaves every name and place mark off (the game's map adds its own on top).
 export function warmWorldMap(known = null, labels = true) {
-  const key = (labels ? '' : 'bare|') + (known ? `${[...known.lands].sort()}|${known.isles.map((q) => `${q.id}:${q.name}`).sort()}` : '*');
+  const rel = reliefFor(known);
+  const key = (labels ? '' : 'bare|') + (rel ? `r${reliefVer}|` : '') + (known ? `${[...known.lands].sort()}|${known.isles.map((q) => `${q.id}:${q.name}`).sort()}` : '*');
   if (cache && key === cacheKey) return;
   cache ||= document.createElement('canvas');
   cacheKey = key;
@@ -24,7 +79,7 @@ export function warmWorldMap(known = null, labels = true) {
   cache.height = 2000;
   const c2 = cache.getContext('2d');
   c2.scale(2, 2);
-  paint(c2, 1600, 1000, known, labels);
+  paint(c2, 1600, 1000, known, labels, rel);
 }
 
 // Draws the map once and keeps it; `player` ({x, z, heading} in world metres) adds a marker.
@@ -60,7 +115,7 @@ export function drawWorldMap(cv, { player = null, marks = [], known = null, labe
   }
 }
 
-function paint(ctx, W, H, known, labels) {
+function paint(ctx, W, H, known, labels, rel = null) {
   // what this map shows: a land the player has not reached is open sea on it
   const has = (id) => !known || known.lands.includes(id);
   const isles = known ? known.isles.map((q) => ({ w: wildLand(q.id), name: q.name })).filter((q) => q.w) : WILD_LANDS.map((w) => ({ w, name: '' }));
@@ -88,6 +143,10 @@ function paint(ctx, W, H, known, labels) {
   }
 
   // --- sea ---
+  // (with the relief ready, it is the sea, the land, the forests and the mountains: only the rivers,
+  // the places and the names are drawn over it. Without it, all is drawn the simpler way.)
+  if (rel) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(rel, 0, 0, W, H); }
+  else {
   const sea = ctx.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, W * 0.7);
   sea.addColorStop(0, '#9fc2c4'); sea.addColorStop(1, '#5f8a92');
   ctx.fillStyle = sea; ctx.fillRect(0, 0, W, H);
@@ -97,6 +156,7 @@ function paint(ctx, W, H, known, labels) {
     const x = R() * W, y = R() * H;
     ctx.beginPath(); ctx.arc(x, y, 6, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
   }
+  }
 
   // --- land ---
   const shapes = {};
@@ -104,13 +164,13 @@ function paint(ctx, W, H, known, labels) {
     if (!has(reg.id)) { shapes[reg.id] = []; continue; }
     const list = reg.islands ? reg.islands.map(([x, y, r, s]) => blobPath(x, y, r, s, [1.2, 0.9], 0.28)) : [blobPath(reg.land.x, reg.land.y, reg.land.r, reg.land.seed, reg.land.stretch)];
     shapes[reg.id] = list;
-    for (const pts of list) {
+    if (!rel) for (const pts of list) {
       // shallow-water halo
       ctx.save(); trace(pts); ctx.lineWidth = 26; ctx.strokeStyle = 'rgba(200,230,225,0.35)'; ctx.stroke(); ctx.restore();
     }
   }
   const landColor = { heart: '#d9c99a', peaks: '#cdb894', warrens: '#d6b98a', fae: '#d4d0a0', mire: '#c9c495', frost: '#e6e8ea', sun: '#e3c88e' };
-  for (const reg of REGIONS) {
+  if (!rel) for (const reg of REGIONS) {
     for (const pts of shapes[reg.id]) {
       trace(pts);
       ctx.fillStyle = landColor[reg.id]; ctx.fill();
@@ -118,7 +178,7 @@ function paint(ctx, W, H, known, labels) {
     }
   }
   // the uncharted lands this map knows of, each in the colour of the land it is like
-  for (const { w } of isles) {
+  if (!rel) for (const { w } of isles) {
     const pts = blobPath(w.px, w.py, w.r, w.seed, w.stretch, 0.26);
     ctx.save(); trace(pts); ctx.lineWidth = w.kind === 'continent' ? 18 : 8; ctx.strokeStyle = 'rgba(200,230,225,0.35)'; ctx.stroke(); ctx.restore();
     trace(pts);
@@ -162,11 +222,17 @@ function paint(ctx, W, H, known, labels) {
   ctx.save(); ctx.beginPath();
   for (const id of ['heart', 'sun']) for (const pts of shapes[id]) pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
   ctx.clip();
-  ctx.strokeStyle = '#4f86a0';
-  RIVERS.forEach(([p0, p1, p2, p3], i) => {
-    ctx.lineWidth = i === 0 ? 2.5 : 3.5; ctx.beginPath(); ctx.moveTo(...p0); ctx.bezierCurveTo(...p1, ...p2, ...p3); ctx.stroke();
-  });
+  ctx.lineCap = 'round';
+  for (const [col, wide] of rel ? [['rgba(40, 62, 70, 0.55)', 1.6], ['#6aa3b6', 0], ['rgba(225, 240, 235, 0.45)', -1.6]] : [['#4f86a0', 0]]) {
+    ctx.strokeStyle = col;
+    RIVERS.forEach(([p0, p1, p2, p3], i) => {
+      const w = (i === 0 ? 2.5 : 3.5) + wide;
+      if (w <= 0) return;
+      ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(...p0); ctx.bezierCurveTo(...p1, ...p2, ...p3); ctx.stroke();
+    });
+  }
   ctx.restore();
+  if (!rel) {
   const biomeOf = (x, y) => sectionAt(x, y, 'heart')?.biome;
   // soft tints under the symbols
   for (const sc of has('heart') ? SECTIONS.filter((q) => q.region === 'heart') : []) {
@@ -195,7 +261,6 @@ function paint(ctx, W, H, known, labels) {
   for (const [i, pts] of shapes.fae.entries()) {
     const r = rng(30 + i);
     for (let k = 0; k < 40; k++) {
-      const [cx, cy] = [pts[0][0], pts[0][1]];
       const reg = REGIONS.find((q) => q.id === 'fae').islands[i];
       const x = reg[0] + (r() - 0.5) * reg[2] * 1.6, y = reg[1] + (r() - 0.5) * reg[2] * 1.2;
       if (inside(pts, x, y) && inside(pts, x + 8, y) && inside(pts, x - 8, y)) tree(x, y, 0.7, r() < 0.3 ? '#7fae9a' : '#5f8f6a');
@@ -212,6 +277,13 @@ function paint(ctx, W, H, known, labels) {
     const ice = frozenLake(i);
     ctx.fillStyle = ice ? '#c4dce6' : '#6fa3b0'; ctx.fill(); ctx.strokeStyle = ice ? '#7a9aa8' : '#3b5a68'; ctx.lineWidth = 0.8; ctx.stroke();
   });
+  }
+  // the fire mountains of the Dragon Peaks glow at their tops
+  if (rel && has('peaks')) for (const [vx, vy] of VOLCANOES) {
+    const gl = ctx.createRadialGradient(vx, vy, 0, vx, vy, 9);
+    gl.addColorStop(0, 'rgba(255, 214, 120, 0.95)'); gl.addColorStop(0.35, 'rgba(240, 90, 30, 0.7)'); gl.addColorStop(1, 'rgba(160, 30, 10, 0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(vx, vy, 9, 0, Math.PI * 2); ctx.fill();
+  }
   // Temple in the lake
   if (has('mire')) {
     ctx.fillStyle = '#e8dcb8'; ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 1.2;
@@ -220,7 +292,7 @@ function paint(ctx, W, H, known, labels) {
     ctx.beginPath(); ctx.moveTo(tx0 - 4, ty0); ctx.lineTo(LAKE.x, ty0 - 10); ctx.lineTo(tx0 + 20, ty0); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
   // the uncharted lands: a few trees, peaks or dunes, by the land each is like
-  for (const { w } of isles) {
+  if (!rel) for (const { w } of isles) {
     const pts = blobPath(w.px, w.py, w.r, w.seed, w.stretch, 0.26), r = rng(w.seed), k = w.kind === 'continent' ? 1 : 0.6;
     for (let n = 0; n < w.r * (w.kind === 'continent' ? 2.2 : 1.2); n++) {
       const x = w.px + (r() - 0.5) * w.r * 2 * w.stretch[0], y = w.py + (r() - 0.5) * w.r * 2 * w.stretch[1];
@@ -234,8 +306,8 @@ function paint(ctx, W, H, known, labels) {
     }
   }
   // Frostreach and Sunscar
-  scatter('frost', 14, 19, (x, y, r) => mountain(x, y, 0.7 + r() * 0.3, true));
-  scatter('sun', 220, 20, (x, y) => dot(x, y, '#b08a4a'));
+  if (!rel) scatter('frost', 14, 19, (x, y, r) => mountain(x, y, 0.7 + r() * 0.3, true));
+  if (!rel) scatter('sun', 220, 20, (x, y) => dot(x, y, '#b08a4a'));
 
   // --- places ---
   // A place's dot or star, and its name beside it. The names are kept off each other and off the
@@ -307,44 +379,104 @@ function paint(ctx, W, H, known, labels) {
   for (const p of [...shown].sort((a, b) => !!a.village - !!b.village)) marker(p.px, p.py, LABEL[p.id]?.label || p.name, LABEL[p.id] || (p.village ? { ...VILLAGE, color: p.summit ? '#7a6a5a' : VILLAGE.color } : {}));
   }
 
-  // the great beasts' lairs (data/beasts.mjs): dragons, wyverns and the Spirit King
+  // the great beasts' lairs (data/beasts.mjs): a sealed medallion for each (a symbol, never a likeness):
+  // a flame for the dragons and wyverns, a crown for the Spirit King, a star for the King above all
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const L of allLairs()) {
     if (!landAt(L.x, L.z)) continue;
     const p = toMap(L.x, L.z), b = BEASTS[L.kind];
     const big = b.boss;
-    ctx.font = `${big ? 18 : 11}px sans-serif`;
-    ctx.fillText(b.king ? '🌌' : b.shape === 'spirit' ? '👑' : '🐉', p.x, p.y);
+    lairSeal(ctx, p.x, p.y, big ? 9 : 5.5, b.king ? 'star' : b.shape === 'spirit' ? 'crown' : 'flame');
     if (big && labels) { // (the game's map writes these itself, once you are zoomed in)
       ctx.font = 'italic 700 11px Cinzel, Georgia, serif';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,235,205,0.85)'; ctx.strokeText(b.name, p.x, p.y + 15);
-      ctx.fillStyle = b.king ? '#4a1a8a' : '#7a1a10'; ctx.fillText(b.name, p.x, p.y + 15);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(245,235,205,0.85)'; ctx.strokeText(b.name, p.x, p.y + 17);
+      ctx.fillStyle = b.king ? '#4a1a8a' : '#7a1a10'; ctx.fillText(b.name, p.x, p.y + 17);
     }
   }
 
-  // --- compass and scale ---
-  function compass(x, y) {
+  // --- compass rose and scale ---
+  function compass(x, y, R) {
     ctx.save(); ctx.translate(x, y);
-    ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
-    for (let i = 0; i < 4; i++) {
-      ctx.rotate(Math.PI / 2);
-      ctx.fillStyle = i % 2 ? '#f5c84c' : '#3b2a17';
-      ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(7, 0); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.shadowColor = 'rgba(20, 12, 4, 0.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    // the rings, with a tick for every 10 degrees
+    ctx.fillStyle = 'rgba(244, 233, 204, 0.82)'; ctx.beginPath(); ctx.arc(0, 0, R * 0.78, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, R * 0.78, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(0, 0, R * 0.68, 0, Math.PI * 2); ctx.stroke();
+    for (let d = 0; d < 36; d++) {
+      const a = (d / 36) * Math.PI * 2, r0 = d % 9 === 0 ? R * 0.6 : R * 0.68;
+      ctx.lineWidth = d % 9 === 0 ? 1.4 : 0.7;
+      ctx.beginPath(); ctx.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); ctx.lineTo(Math.sin(a) * R * 0.78, -Math.cos(a) * R * 0.78); ctx.stroke();
+    }
+    // the points: long for the four winds, short between them; each half lit, half in shade
+    const point = (a, len, wide, light, dark) => {
+      ctx.save(); ctx.rotate(a);
+      ctx.fillStyle = light; ctx.beginPath(); ctx.moveTo(0, -len); ctx.lineTo(wide, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(0, -len); ctx.lineTo(-wide, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#2a1c0c'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(0, -len); ctx.lineTo(wide, 0); ctx.lineTo(0, len * 0.02); ctx.lineTo(-wide, 0); ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    };
+    for (let i = 0; i < 4; i++) point(Math.PI / 4 + (i * Math.PI) / 2, R * 0.62, R * 0.11, '#e8d7a8', '#8a6a3a');
+    for (let i = 0; i < 4; i++) point((i * Math.PI) / 2, i === 0 ? R * 1.06 : R * 0.95, R * 0.15, i === 0 ? '#e0b64a' : '#f1e6c6', i === 0 ? '#8a1f1a' : '#3b2a17');
+    ctx.fillStyle = '#e0b64a'; ctx.strokeStyle = '#2a1c0c'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.07, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // the four winds
+    ctx.font = `700 ${Math.round(R * 0.26)}px Cinzel, Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(244, 233, 204, 0.9)';
+    for (const [t, dx, dy] of [['N', 0, -R * 1.24], ['E', R * 1.12, 0], ['S', 0, R * 1.12], ['W', -R * 1.12, 0]]) {
+      ctx.strokeText(t, dx, dy); ctx.fillStyle = t === 'N' ? '#8a1f1a' : '#2a1c0c'; ctx.fillText(t, dx, dy);
     }
     ctx.restore();
-    ctx.font = '700 16px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#2a1c0c'; ctx.fillText('N', x, y - 56);
   }
-  compass(1500, 860);
-  // scale bar: 100 px on the map
-  ctx.fillStyle = '#2a1c0c'; ctx.fillRect(1400, 950, 50, 6); ctx.fillStyle = '#f5ebd0'; ctx.fillRect(1450, 950, 50, 6);
-  ctx.strokeStyle = '#2a1c0c'; ctx.strokeRect(1400, 950, 100, 6);
-  ctx.font = '500 13px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#2a1c0c';
-  ctx.fillText('0', 1400, 972); ctx.fillText(`${Math.round(100 * METRES_PER_PX / 1000)} km`, 1500, 972);
+  compass(1500, 836, 50);
+  // scale bar: 100 px on the map, in four parts
+  ctx.save();
+  ctx.fillStyle = 'rgba(244, 233, 204, 0.8)'; ctx.fillRect(1390, 936, 120, 44);
+  for (let q = 0; q < 4; q++) { ctx.fillStyle = q % 2 ? '#f5ebd0' : '#2a1c0c'; ctx.fillRect(1400 + q * 25, 946, 25, 6); }
+  ctx.strokeStyle = '#2a1c0c'; ctx.lineWidth = 1; ctx.strokeRect(1400, 946, 100, 6);
+  ctx.font = '600 12px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#2a1c0c';
+  ctx.fillText('0', 1400, 968); ctx.fillText(`${Math.round(100 * METRES_PER_PX / 1000)} km`, 1500, 968);
+  ctx.restore();
 
-  // paper vignette and border
-  const vg = ctx.createRadialGradient(W / 2, H / 2, W * 0.35, W / 2, H / 2, W * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(40,25,5,0.45)');
+  // paper vignette and the chart's frame: a dark rule, a gilt line, and a corner piece at each corner
+  const vg = ctx.createRadialGradient(W / 2, H / 2, W * 0.38, W / 2, H / 2, W * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, rel ? 'rgba(30,20,10,0.2)' : 'rgba(40,25,5,0.45)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#3b2a17'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.strokeStyle = '#2e2010'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W - 10, H - 10);
+  ctx.strokeStyle = '#c9a24e'; ctx.lineWidth = 1.6; ctx.strokeRect(13, 13, W - 26, H - 26);
+  ctx.strokeStyle = 'rgba(46, 32, 16, 0.7)'; ctx.lineWidth = 0.8; ctx.strokeRect(17, 17, W - 34, H - 34);
+  for (const [cx, cy] of [[13, 13], [W - 13, 13], [13, H - 13], [W - 13, H - 13]]) {
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#c9a24e'; ctx.strokeStyle = '#2e2010'; ctx.lineWidth = 1.2;
+    ctx.fillRect(-6, -6, 12, 12); ctx.strokeRect(-6, -6, 12, 12);
+    ctx.fillStyle = '#2e2010'; ctx.fillRect(-2, -2, 4, 4);
+    ctx.restore();
+  }
+}
+
+// A lair's seal: a round medallion with a gilt rim and its symbol (see paint, above)
+function lairSeal(ctx, x, y, r, kind) {
+  ctx.save(); ctx.translate(x, y);
+  const face = { flame: ['#b0301c', '#5e1208'], crown: ['#2f7f86', '#123c40'], star: ['#5a3aa8', '#221048'] }[kind];
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowBlur = r * 0.6;
+  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+  g.addColorStop(0, face[0]); g.addColorStop(1, face[1]);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = '#e0b64a'; ctx.lineWidth = Math.max(1, r * 0.17); ctx.stroke();
+  ctx.fillStyle = '#f6dc8a'; ctx.beginPath();
+  if (kind === 'flame') {
+    ctx.moveTo(0, -r * 0.62);
+    ctx.bezierCurveTo(r * 0.42, -r * 0.2, r * 0.5, r * 0.2, 0, r * 0.55);
+    ctx.bezierCurveTo(-r * 0.5, r * 0.2, -r * 0.3, -r * 0.1, -r * 0.08, -r * 0.18);
+    ctx.bezierCurveTo(-r * 0.05, -r * 0.35, -r * 0.05, -r * 0.48, 0, -r * 0.62);
+  } else if (kind === 'crown') {
+    const w = r * 0.55;
+    ctx.moveTo(-w, r * 0.38); ctx.lineTo(-w, -r * 0.2); ctx.lineTo(-w * 0.5, r * 0.08); ctx.lineTo(0, -r * 0.45);
+    ctx.lineTo(w * 0.5, r * 0.08); ctx.lineTo(w, -r * 0.2); ctx.lineTo(w, r * 0.38);
+  } else {
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.26 : r * 0.62; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
 }

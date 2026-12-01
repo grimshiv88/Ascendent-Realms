@@ -254,7 +254,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
   function stuff(how, m = offered) {
     if (!m || !canHarvest(m)) return 'gone';
     const a = m.kind.animal, t = TAXIDERMY[how], id = trophyId(how, m.kind.animalId);
-    if (!t || !ITEMS[id]) { say(`A farm animal can't be kept as a trophy`, 'note'); return 'no'; }
+    if (!t || !ITEMS[id]) { say(`A farm creature can't be kept as a trophy`, 'note'); return 'no'; }
     if (m.trophy) { say(`The ${a.name}'s ${m.trophy === 'head' ? 'head has' : `head and ${limbWord(a)} have`} already been taken`, 'note'); return 'done'; }
     if (m.bait) { say(`Your snare is set under the ${a.name}. Let the bait do its work first`, 'note'); return 'bait'; }
     if (!hasBlade()) { say('You need a blade to make a trophy: a Salvage Knife, or a sword, dagger or axe in your hand', 'hurt'); return 'blade'; }
@@ -404,7 +404,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
     if (m) { feedOrPet(m); return true; }
     // nothing raw to cook: E by a campfire you lit puts it out
     if (putOutNear()) return true;
-    if (fireNear(p.x, p.z)) { say('No drained cells to recharge. Hunt an animal and strip it first', 'note'); return true; }
+    if (fireNear(p.x, p.z)) { say('No drained cells to recharge. Hunt a creature and strip it first', 'note'); return true; }
     return false;
   }
   // what the use key would do here, for its prompt (world.js useHere): [what it says, which Use part
@@ -432,7 +432,7 @@ export function createHusbandry({ scene, colliders, creatures, game, say, floatT
       else if (!m.dead && !m.kind.aggressive) list.push([m.x, m.y + m.height * 0.7, m.z, 2.4, () => feedOrPet(m)]);
     }
     for (const q of builtFarms()) for (const n of q.built.npcs) list.push([n.x, groundAt(n.x, n.z) + 1.4, n.z, 3.5, () => (dragging && n.kind === 'butcher' ? toButcher(n) : onEvent?.('market', n.kind === 'butcher' ? 'butcher' : 'farm_stand'))]);
-    for (const f of allFires()) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.z - p.z) < 12) list.push([f.x, groundAt(f.x, f.z) + 0.5, f.z, 3.2, () => { if (!cookHere() && !(fires.includes(f) && (putOut(f), true))) say('No drained cells to recharge. Hunt an animal and strip it first', 'note'); }]);
+    for (const f of allFires()) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.z - p.z) < 12) list.push([f.x, groundAt(f.x, f.z) + 0.5, f.z, 3.2, () => { if (!cookHere() && !(fires.includes(f) && (putOut(f), true))) say('No drained cells to recharge. Hunt a creature and strip it first', 'note'); }]);
   }
 
   // ---------- every frame ----------
