@@ -126,6 +126,7 @@ export function stoneBox(w, h, d) {
   // faces in order: +x, -x (d by h), +y, -y (w by d), +z, -z (w by h); one texture is 2.4 m by 2.4 m
   const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * size[f][0] / 2.4, uv.getY(i) * size[f][1] / 2.4); }
+  geo.userData.laid = 2.4; // (merged, its texture runs on across the joints: see bake in merge.js)
   return geo;
 }
 // A guard in the city's armour, built only when you come near (see lazyCharacter)
@@ -346,13 +347,26 @@ export function* buildCitySteps(place, opts = {}) {
   g.add(paving);
   // a strip of street along road `ra` from `from` to `to` metres out, `half` wide either side of
   // `lat`, lying on the ground as it is (so the north road climbs the ramp)
+  // (a row every 4 m, and more where the ground bends, at the top and the foot of the ramp: cut
+  // straight across a bend, the street sank under the hill's lawn and left a band of grass across it)
   const strip = (ra, from, to, half, lat, y, layer, colour = S.street) => {
-    const pos = [], idx = [], n = Math.ceil((to - from) / 4);
+    const gyAt = (along) => yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+    const rows = [];
+    const fill = (a, ya, b, yb) => {
+      const m = (a + b) / 2, ym = gyAt(m);
+      if (b - a > 0.2 && Math.abs(ym - (ya + yb) / 2) > 0.005) { fill(a, ya, m, ym); rows.push([m, ym]); fill(m, ym, b, yb); }
+    };
+    const n = Math.ceil((to - from) / 4);
     for (let i = 0; i <= n; i++) {
-      const along = from + (to - from) * (i / n), gy = yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+      const along = from + (to - from) * (i / n), gy = gyAt(along);
+      if (i) fill(rows[rows.length - 1][0], rows[rows.length - 1][1], along, gy);
+      rows.push([along, gy]);
+    }
+    const pos = [], idx = [];
+    rows.forEach(([along, gy], i) => {
       for (const l of [lat - half, lat + half]) pos.push(Math.sin(ra) * along + Math.cos(ra) * l, gy + y, Math.cos(ra) * along - Math.sin(ra) * l);
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-    }
+    });
     g.add(pavedGeometry(roadGeometry(pos, idx), colour, layer));
   };
   // the four main roads, broad avenues from the plaza to the inner wall. The north one climbs the
@@ -659,7 +673,7 @@ export function* buildCitySteps(place, opts = {}) {
     for (const side of [-1, 1]) {
       const race = guardRaces[(n * 2 + (side > 0 ? 1 : 0) + 1) % guardRaces.length];
       const body = lazyGuard(race, guardGear);
-      const along = G.line - 1.6, lat = side * (ROAD_HALF - 0.7);
+      const along = G.line - 2.4, lat = side * (ROAD_HALF - 1.4); // (clear of the towers: a guard pressed into one looked half inside it)
       const x = HILL.x + Math.sin(G.a) * along + Math.cos(G.a) * lat, z = HILL.z + Math.cos(G.a) * along - Math.sin(G.a) * lat;
       body.position.set(x, yAt(x, z), z);
       body.rotation.y = G.a; // facing out, down the ramp, towards those coming up

@@ -45,7 +45,7 @@ import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
 import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
 import { perkOf } from '../data/hiddenclasses.mjs';
-import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
+import { allCastles, KING_RETURNS_MS, kingMaxHp, kingStrength } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
@@ -64,14 +64,14 @@ import { createCombatFeel } from './combatfeel.js';
 import { createSeaCities } from './seacity.js';
 import { allSeaCities, CITY_NEAR } from '../data/seacities.mjs';
 import { createOthers } from './others.js';
-import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R } from '../data/arena.mjs';
+import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R, COLOSSEUM } from '../data/arena.mjs';
 import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, monsterAtk, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from '../data/elements.mjs';
 import { BREATH_FX } from '../data/ailments.mjs';
@@ -433,9 +433,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     });
     // the King sits the throne, unless it is empty or a player wears the crown
     if (court.king?.npc && Date.now() - (court.slainAt || 0) >= KING_RETURNS_MS) {
-      const lvl = court.king.level;
-      const king = creatures.spawnAt(`king_${race}`, lvl, x + S.king[0], z + S.king[1], extra({ y: q.c.flat + S.king[2], guard: { heading: 0 }, boss: true, title: `${court.king.name}, ${title}`, maxHp: Math.round((8 + lvl * 3.5) * 12), hp: Math.round((8 + lvl * 3.5) * 12) }));
-      king.onDeath = () => onEvent?.('king-slain', { race, name: court.king.name, title });
+      const lvl = court.king.level, hp = kingMaxHp(court.king);
+      const king = creatures.spawnAt(`king_${race}`, lvl, x + S.king[0], z + S.king[1], extra({ y: q.c.flat + S.king[2], guard: { heading: 0 }, boss: true, title: `${court.king.name}, ${title}`, maxHp: hp, hp }));
+      king.atk = Math.round(king.atk * kingStrength(court.king));
+      king.baseAtk = king.atk / kingStrength(court.king); // (what the owner's strength multiplies)
+      king.onDeath = () => onEvent?.('king-slain', { race, name: q.court.king.name, title });
+      q.kingM = king;
     }
   }
   // your family's house (its parents stand at the door), and which cities have their bridges raised
@@ -869,7 +872,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // slab between the feet and the head of a body standing at (x, y, z)? And the underside of the
   // lowest one over its head (see solidfloors.js)
   const TALL = 2.2; // (how much of a body is checked: a rider's, or a big monster's, lower part)
-  function stoneAt(x, z, y) {
+  // (r: anywhere under a body that wide, not just its middle, so you can't stand half inside a stair)
+  function stoneAt(x, z, y, r = 0) {
+    if (r) return stoneAt(x, z, y) || stoneAt(x + r, z, y) || stoneAt(x - r, z, y) || stoneAt(x, z + r, y) || stoneAt(x, z - r, y);
     for (const q of castles) if (q.built?.blockAt(x, z, y, y + TALL)) return true;
     for (const q of holds) if (q.built?.blockAt?.(x, z, y, y + TALL)) return true;
     if (ascent?.built?.blockAt(x, z, y, y + TALL)) return true;
@@ -1745,6 +1750,32 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (d < 1e-3) { dx = -Math.sin(heading); dz = -Math.cos(heading); d = 1; } // (right on top of you: straight back)
     hazardToss((dx / d) * v, (dz / d) * v, knockLift(v));
   }
+  // Never wedged outdoors: if you are pressing to move, haven't moved for a moment, and solid things
+  // hem you in on three sides or more (a slot between two walls, a gap behind a stair), you are put
+  // back on the last spot you stood with room all round you. (Pushing into one wall, or a corner, is
+  // not being stuck, so that never moves you.)
+  let roomAt = null, roomCheckAt = -1, wedgedT = 0;
+  function unwedge(px, pz, dt, t) {
+    if (inside || depth || sailing?.aboard || riding?.riding || airborne || dead) { wedgedT = 0; return; }
+    const y = pos.y;
+    if (t - roomCheckAt > 0.3) {
+      roomCheckAt = t;
+      if (!blockedAt(pos.x, pos.z, bodyR + 0.35, y) && !stoneAt(pos.x, pos.z, y)) roomAt = { x: pos.x, z: pos.z, y };
+    }
+    const moved = Math.hypot(pos.x - px, pos.z - pz);
+    if (speedNow < 0.5 || moved > speedNow * dt * 0.2) { wedgedT = 0; return; }
+    const shut = (x, z) => !!blockedAt(x, z, bodyR * 0.8, y) || stoneAt(x, z, y + 0.3);
+    const d = bodyR + 0.35, sides = shut(pos.x + d, pos.z) + shut(pos.x - d, pos.z) + shut(pos.x, pos.z + d) + shut(pos.x, pos.z - d);
+    if (sides < 3 && !shut(pos.x, pos.z)) { wedgedT = 0; return; }
+    if ((wedgedT += dt) < 1.2) return;
+    wedgedT = 0;
+    const near = roomAt && Math.hypot(roomAt.x - pos.x, roomAt.z - pos.z) < 25 && Math.abs(roomAt.y - y) < 8;
+    const to = near ? { x: roomAt.x, z: roomAt.z, y: groundAt(roomAt.x, roomAt.z, roomAt.y + 0.5) } : openSpotNear(pos.x, pos.z, y);
+    if (!to) return;
+    pos.set(to.x, to.y, to.z);
+    velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
+    say('You squeeze back out', 'note');
+  }
   // One short step of movement (walking, or carried by the wind or a blow), checked against
   // everything solid. Gives back false when it stopped dead.
   function stepBy(dx, dz, tops, t, folk) {
@@ -1769,9 +1800,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       pos.z = THREE.MathUtils.clamp(pos.z, B.minZ + 50, B.maxZ - 50);
       // stairs and floors are solid from the side too: slide along them instead of walking or
       // flying in (never when already inside one, so nothing can trap you)
-      if (stoneAt(pos.x, pos.z, pos.y) && !stoneAt(px, pz, pos.y)) {
-        if (!stoneAt(pos.x, pz, pos.y)) pos.z = pz;
-        else if (!stoneAt(px, pos.z, pos.y)) pos.x = px;
+      // (your whole width, unless you already stand touching one: then only your middle, as before)
+      const sr = stoneAt(px, pz, pos.y, bodyR - 0.12) ? 0 : bodyR - 0.12;
+      if (stoneAt(pos.x, pos.z, pos.y, sr) && !stoneAt(px, pz, pos.y, sr)) {
+        if (!stoneAt(pos.x, pz, pos.y, sr)) pos.z = pz;
+        else if (!stoneAt(px, pos.z, pos.y, sr)) pos.x = px;
         else { pos.x = px; pos.z = pz; }
       }
       if (lineCity) crossCityLine(px, pz, t);
@@ -4854,6 +4887,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       speedNow = ROLL_SPEED * Math.sqrt(agiSpeed()) * (1 - 0.6 * k);
       if (k >= 1) { rollT = -1; rolled = true; speedNow = Math.min(speedNow, target); }
     }
+    const preX = pos.x, preZ = pos.z;
     if (speedNow > 0.01 && !feat) {
       // Moved in short steps, each checked against everything solid: fast (sprinting, a slow frame,
       // a dragon at full speed) you never jump past a wall or a tree in one step and out the far side
@@ -4868,6 +4902,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         for (let i = 0; i < steps; i++) if (!stepBy(move.x * d, move.z * d, tops, t, !aloft && i === steps - 1)) break; // (stopped dead: the rest of the way is blocked too)
       }
     }
+    if (!feat) unwedge(preX, preZ, dt, t);
 
     // carried by the wind or the water (a tornado's pull, a flood's current), or thrown by a blow:
     // in short steps like walking, so it never carries you through a wall, a cave wall or a city's line
@@ -5845,21 +5880,43 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = heading + Math.PI;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), away: () => Math.hypot(m.x - pos.x, m.z - pos.z) };
     },
-    // a master's sparring bout (data/mentors.mjs): the master steps off their post and their bout self
-    // fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it
-    // hits you, `onYield()` when it is beaten); `dist()` is how far you are from the post
+    // a knight's sparring bout (data/mentors.mjs). No weapon is drawn inside a city, so the knight
+    // takes you to where a fight is allowed: in the Central City the Colosseum's sand (kept on it like
+    // a duel), in a Monster City the field outside its nearest gate. Their bout self fights you there,
+    // `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it hits you,
+    // `onYield()` when it is beaten); `stop()` takes you back to where you spoke to them, and `dist()`
+    // is how far you are from the middle of the bout ground
     spar(npc, level, { hp = 1, hit = 1, race, onStrike, onYield }) {
       const city = builtCities().find((q) => q.built.npcs.includes(npc));
-      if (!city || inside || depth) return null;
+      if (!city || inside || depth || dead) return null;
+      const back = { x: pos.x, y: pos.y, z: pos.z, h: heading };
+      const col = city.place.id === COLOSSEUM.city && colosseumPlace();
+      let me, foe;
+      if (col) [me, foe] = startSpots(col);
+      else {
+        const g = city.built.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a));
+        const at = (d, h) => ({ x: g.x + Math.sin(g.a) * d, z: g.z + Math.cos(g.a) * d, heading: h });
+        me = at(16, g.a); foe = at(24, g.a + Math.PI);
+      }
+      if (!this.goTo(me.x, me.z, me.heading)) return null;
+      const mid = col || { x: (me.x + foe.x) / 2, z: (me.z + foe.z) / 2 };
+      arenaLock = !!col;
       creatures.removeWhere((q) => q.practice);
-      const m = creatures.spawnAt(`mentor_${race}`, level, npc.x, npc.z, { practice: true, keep: true, hurtBy: true, title: npc.name, onStrike, onYield });
+      const m = creatures.spawnAt(`mentor_${race}`, level, foe.x, foe.z, { practice: true, keep: true, hurtBy: true, title: npc.name, onStrike, onYield });
       m.maxHp = m.hp = Math.round(m.maxHp * hp); m.atk = Math.round(m.atk * hit);
-      m.angry = true; m.heading = Math.atan2(pos.x - npc.x, pos.z - npc.z);
+      m.angry = true; m.heading = foe.heading;
       npc.away = true; city.built.hideNpc(npc, true);
       return {
-        stop() { creatures.removeWhere((q) => q === m); npc.away = false; city.built.hideNpc(npc, false); },
+        stop: () => {
+          creatures.removeWhere((q) => q === m);
+          if (col) arenaLock = false;
+          npc.away = false;
+          if (city.built?.npcs.includes(npc)) city.built.hideNpc(npc, false);
+          if (this.goTo(back.x, back.z, back.h)) pos.y = groundAt(back.x, back.z, back.y + 1); // (on the floor you stood on, not the ground under it)
+        },
         hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }),
-        dist: () => Math.hypot(pos.x - npc.x, pos.z - npc.z),
+        dist: () => Math.hypot(pos.x - mid.x, pos.z - mid.z),
+        where: col ? 'the sand of the Colosseum' : `the field outside ${city.place.name}'s gate`,
       };
     },
     actOther: (m) => actOther(m),
@@ -6071,7 +6128,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       keys.clear();
     },
     // the Monster Kings' courts, from the server
-    setCourts(list) { courts = list || []; for (const q of castles) { if (q.court && q.built) continue; seatCourt(q); } },
+    setCourts(list) {
+      courts = list || [];
+      for (const q of castles) {
+        if (!(q.court && q.built)) { seatCourt(q); continue; }
+        // the owner changed the NPC King on the Admin Board: the King on the throne takes it at once
+        q.court = courts.find((c) => c.race === q.c.race) || q.court;
+        const k = q.court.king, m = q.kingM;
+        if (!k?.npc || !m || m.dead) continue;
+        const title = `${k.name}, ${q.c.title}`;
+        const lvl = k.level, hp = kingMaxHp(k);
+        if (lvl === m.level && hp === m.maxHp && title === (m.tagName ?? m.title) && Math.round(m.baseAtk * kingStrength(k)) === m.atk) continue;
+        // (a new level changes its blows as it would a new King's: see creatures.js make)
+        if (lvl !== m.level) m.baseAtk = m.baseAtk * monsterAtk(lvl) / monsterAtk(m.level);
+        creatures.retune(m, { level: lvl, maxHp: hp, atk: m.baseAtk * kingStrength(k), def: 1 + lvl, title });
+      }
+    },
+    // the owner changed the great beasts on the Admin Board (data/beasts.mjs applyBeastRules)
+    retuneBeasts: () => creatures.retuneBeasts(),
     attack,
     useSkill,
     nextSpell,

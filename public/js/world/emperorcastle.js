@@ -98,6 +98,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   k.rotation.y = rot;
 
   const stoneMat = kit.stoneWallMat(T.stone), wallMat = kit.stoneWallMat(T.wall);
+  const flagMat = kit.stoneWallMat(T.pale), kerbMat = kit.stoneWallMat(T.trim); // the walk and the stairs: dressed stone, not plain
   const trimMat = matOf(T.trim, 0.95), paleMat = matOf(T.pale, 0.95), roofMat = matOf(T.roof, 0.8);
   const goldMat = matOf(T.gold, 0.35, { metalness: 0.8 }), clothMat = matOf(T.cloth, 0.9), carpetMat = matOf(T.carpet, 1);
   const glassMat = matOf(T.glass, 0.4, { emissive: T.glow, emissiveIntensity: 1.1 });
@@ -118,7 +119,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   // solid circles: one, or a row of them from (ax, az) to (bx, bz); y is above the hill
   const stone = (lx, lz, r, y, height) => { const w = toWorld(lx, lz); solid.push({ x: w.x, z: w.z, r, kind: 'wall', y: ground + y, height }); };
   const row = (ax, az, bx, bz, r, y, height) => {
-    const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / (r * 1.4)));
+    const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / (r * 0.8))); // (close: no body slips in between two)
     for (let i = 0; i <= n; i++) stone(ax + (bx - ax) * i / n, az + (bz - az) * i / n, r, y, height);
   };
   // a block filled solid (for anything coming down from above), and its faces fenced closely
@@ -240,17 +241,17 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   // ---------- the stairs: wide stone steps with a landing, between solid balustrades ----------
   for (const q of STEPS) {
     const depth = q.z1 - q.z0, zc = (q.z0 + q.z1) / 2;
-    put(new THREE.BoxGeometry(ST.half * 2, q.top, depth), paleMat, 0, q.top / 2, zc);
+    put(stoneBox(ST.half * 2, q.top, depth), flagMat, 0, q.top / 2, zc).userData.camSolid = true; // (the camera never goes into the stairs)
     carpet(q.z0, q.z1, q.top);
     for (const sx of [-1, 1]) {
-      put(stoneBox(0.7, q.top + 1.05, depth), stoneMat, sx * (ST.half + 0.35), (q.top + 1.05) / 2, zc);
+      put(stoneBox(0.7, q.top + 1.05, depth), stoneMat, sx * (ST.half + 0.35), (q.top + 1.05) / 2, zc).userData.camSolid = true;
       put(new THREE.BoxGeometry(0.9, 0.14, depth), trimMat, sx * (ST.half + 0.35), q.top + 1.12, zc);
       row(sx * (ST.half + 0.35), q.z0 + 0.25, sx * (ST.half + 0.35), q.z1 - 0.25, 0.45, 0, q.top + 1);
     }
   }
   // a plinth with a fire bowl at the head and the foot of the stairs, and a stone ball at the landing
   const plinth = (x, z, y0, fire) => {
-    put(stoneBox(1.3, y0 + 1.7, 1.3), trimMat, x, (y0 + 1.7) / 2, z);
+    put(stoneBox(1.3, y0 + 1.7, 1.3), stoneMat, x, (y0 + 1.7) / 2, z); // (dressed stone like the balustrades, not a plain block)
     stone(x, z, 0.8, 0, y0 + 1.7);
     if (!fire) { put(new THREE.SphereGeometry(0.55, 12, 8), paleMat, x, y0 + 2.2, z); return; }
     put(new THREE.CylinderGeometry(0.6, 0.3, 0.5, 10), ironMat, x, y0 + 1.95, z);
@@ -268,8 +269,14 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   // ---------- the forecourt: the paved walk from the gate, banners, clipped trees ----------
   // (the walk stands a clear hand's breadth proud of the plaza's cobbles: laid almost level with
   // them, the two floors showed through each other as you turned)
-  put(new THREE.BoxGeometry(9, 0.14, C.z1 - STAIR_END + 0.8), paleMat, 0, 0.07, (STAIR_END + C.z1) / 2 + 0.4);
-  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.17, C.z1 - STAIR_END + 0.8), trimMat, sx * 4.5, 0.085, (STAIR_END + C.z1) / 2 + 0.4);
+  // laid in dressed flagstones from z0 to z1, with a kerb of darker stone down both sides (and
+  // across the end, `end`)
+  const walk = (z0, z1, end) => {
+    put(stoneBox(9, 0.14, z1 - z0), flagMat, 0, 0.07, (z0 + z1) / 2);
+    for (const sx of [-1, 1]) put(stoneBox(0.5, 0.17, z1 - z0), kerbMat, sx * 4.5, 0.085, (z0 + z1) / 2);
+    if (end) put(stoneBox(8.5, 0.17, 0.5), kerbMat, 0, 0.085, end > 0 ? z1 - 0.22 : z0 + 0.22); // (its face a hair past the flags', not in their plane)
+  };
+  walk(STAIR_END, C.z1 + 0.8);
   carpet(STAIR_END, C.z1 + 1.6, 0.18, 0.04);
   for (const sx of [-1, 1]) {
     for (const z of [STAIR_END + 2.6, C.z1 - 2.2]) {
@@ -287,8 +294,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
     }
   }
   // outside the gate, the walk runs on a little way into the plaza
-  put(new THREE.BoxGeometry(9, 0.14, 7), paleMat, 0, 0.07, C.z1 + 4.6);
-  for (const sx of [-1, 1]) put(new THREE.BoxGeometry(0.5, 0.17, 7), trimMat, sx * 4.5, 0.085, C.z1 + 4.6);
+  walk(C.z1 + 1.1, C.z1 + 8.1, 1);
 
   // ---------- the forecourt's wall, its gatehouse and corner towers ----------
   const h = C.wall, gate = C.gate;
@@ -329,7 +335,9 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   const WS = WALL_STAIR;
   for (let i = 0; i < WS.n; i++) {
     const top = h * (i + 1) / WS.n, w = (WS.x1 - WS.x0) / WS.n;
-    put(stoneBox(w, top, WS.z1 - WS.z0), trimMat, WS.x0 + (i + 0.5) * w, top / 2, (WS.z0 + WS.z1) / 2);
+    put(stoneBox(w, top, WS.z1 - WS.z0), wallMat, WS.x0 + (i + 0.5) * w, top / 2, (WS.z0 + WS.z1) / 2).userData.camSolid = true; // (the wall's own stone: in plain trim it looked like a block left unfinished)
+    // its open side is a wall as high as each step: you go up from its foot, never into its side
+    for (const f of [0.25, 0.75]) stone(WS.x0 + (i + f) * w, WS.z0 + 0.3, 0.38, 0, top);
   }
 
   // ---------- the great doors and the two guards who open them ----------
@@ -375,7 +383,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
     k.add(b); guards.push(b);
     if (!y) stone(lx, lz, 0.6, 0, 2);
   };
-  guard(-gate - 0.9, C.z1 + 2.2, 0, 0, T.gateGuards[0]); guard(gate + 0.9, C.z1 + 2.2, 0, 0, T.gateGuards[1]);
+  guard(-gate - 0.9, C.z1 + 2.9, 0, 0, T.gateGuards[0]); guard(gate + 0.9, C.z1 + 2.9, 0, 0, T.gateGuards[1]); // (clear of the gate towers)
   guard(-14, C.z1, h, 0, T.wallGuards[0]); guard(14, C.z1, h, 0, T.wallGuards[1]);
 
   yield;

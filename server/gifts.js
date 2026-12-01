@@ -191,9 +191,9 @@ const lastRevive = async () => { const r = await db.get("SELECT data FROM world_
 
 // what GET /api/social adds for the game
 async function forGame(accountId) {
-  const [deliveries, list, rev, rf] = await Promise.all([waiting(accountId), raids(), lastRevive(), require('./rifts').forGame().catch(() => null)]);
+  const [deliveries, list, rev, rf, beastRules] = await Promise.all([waiting(accountId), raids(), lastRevive(), require('./rifts').forGame().catch(() => null), require('./adminkings').forGame()]);
   // (the Gates: who closed them, and the breaks of the ones nobody did, which attack like the others)
-  return { deliveries, raids: [...list, ...(rf?.breaks || [])], revive: rev, ...(rf ? { rifts: rf.cleared, riftOwners: rf.owners } : {}) };
+  return { deliveries, raids: [...list, ...(rf?.breaks || [])], revive: rev, ...(rf ? { rifts: rf.cleared, riftOwners: rf.owners } : {}), ...(beastRules ? { beastRules } : {}) };
 }
 
 module.exports = { waiting, act, send, sent, unsend, pets, petOrders, orderPet, raids, raidCities, startRaid, endRaid, revive, lastRevive, forGame, PET_ACTIONS };

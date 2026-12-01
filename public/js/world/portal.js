@@ -55,13 +55,16 @@ export function buildPortal(p) {
   const dais = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.6, 24), stoneMat);
   dais.position.y = -0.15;
   group.add(dais);
-  // six standing stones, each with a glowing rune
+  const solid = [];
+  const put = (lx, lz, r, height = HALL_H) => solid.push({ x: p.x + lx, z: p.z + lz, r, kind: 'wall', height, y });
+  // six standing stones, each with a glowing rune (solid: you walk round them, not through)
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const st = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.2, 0.7), stoneMat);
     st.position.set(Math.cos(a) * 3.6, 1.9, Math.sin(a) * 3.6);
     st.rotation.y = -a; // its local +x now points away from the middle
     group.add(st);
+    put(Math.cos(a) * 3.6, Math.sin(a) * 3.6, 0.45, 3.5);
     const rune = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.6), runeMat);
     rune.position.set(-0.26, 0.3, 0);
     rune.rotation.y = -Math.PI / 2; // facing the middle
@@ -81,8 +84,6 @@ export function buildPortal(p) {
   group.add(light);
 
   // the hall: four walls (a doorway in the south one), a roof with an opening over the beam
-  const solid = [];
-  const put = (lx, lz, r, height = HALL_H) => solid.push({ x: p.x + lx, z: p.z + lz, r, kind: 'wall', height, y });
   const hallMat = stoneWallMat(HALL_STONE[p.region] || HALL_STONE.heart), floorMat = stoneWallMat('#76726a');
   // a block of the hall, w by h by d, its foot at (x, y, z)
   const block = (mat, w, h, d, x, y, z) => { const m = new THREE.Mesh(mat.map ? stoneBox(w, h, d) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };

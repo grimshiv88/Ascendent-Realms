@@ -4,7 +4,7 @@ import { HUNGRY, hungerWord } from './data/hunger.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
 import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault } from './data/controls.mjs';
 import {
-  RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL,
+  RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL, SPREAD_PLANS,
 } from './data/game-data.mjs';
 import { tabsHtml } from './bag.js';
 import { lifeRows, passRows } from './idcard.js';
@@ -198,6 +198,14 @@ const STAT_ICONS = {
 };
 const MAIN_STATS = [['str', 'Strength', 'Harder blows, more HP'], ['agi', 'Agility', 'Speed and dodging'], ['dex', 'Dex', 'Aim with bows and blades'],
   ['sta', 'Stamina', 'HP, SP and long runs'], ['int', 'Intelligence', 'Magic power and SP']];
+// what confirming the placed points would do to HP, SP, ATK, DEF, MATK and MDEF (the gain only, as gear
+// and training add the same either way)
+function afterLine(c, pending) {
+  const to = { ...c.stats };
+  for (const [k, v] of Object.entries(pending)) to[k] += v;
+  const a = derivedStats(c.stats, c.level), b = derivedStats(to, c.level);
+  return ['hp', 'sp', 'atk', 'def', 'matk', 'mdef'].filter((k) => b[k] !== a[k]).map((k) => `${k.toUpperCase()} <b>+${num(b[k] - a[k])}</b>`).join(' · ') || 'no change';
+}
 const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 // a bar with its numbers on it: `kind` sets the colour, `share` is how full (0 to 1)
 const gauge = (label, text, share, kind) => `<div class="st-bar st-${kind}"><span class="st-bar-name">${label}</span><span class="st-bar-track" role="img" aria-label="${label} ${text}"><i style="width:${Math.round(Math.max(0, Math.min(1, share)) * 100)}%"></i></span><span class="st-bar-num">${text}</span></div>`;
@@ -254,6 +262,9 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
           ${c.injury ? `<p class="st-injury">Injured: ${INJURY[c.injury.part].name} <small>(${c.injury.left} treatment${c.injury.left > 1 ? 's' : ''} left)</small></p>` : ''}
           <h3 class="st-h">Stats <span class="st-points${left > 0 ? ' some' : ''}">Points to place <b>${left}</b></span></h3>
           <ul class="st-stats">${MAIN_STATS.map(statRow).join('')}</ul>
+          ${c.unspentPoints > 0 ? `<div class="sw-spread" role="group" aria-label="Spread your points by a plan"><span>Spread all ${num(c.unspentPoints)} for me:</span>
+            ${Object.entries(SPREAD_PLANS).map(([id, p]) => `<button type="button" data-spread="${id}" title="${esc(p.text)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+          ${placed ? `<p class="sw-after">After: ${afterLine(c, pending)}</p>` : ''}
           ${placed ? `<p class="sw-confirm">Points left to place: <b>${left}</b>. Points can't be taken back once confirmed.
             <button type="button" class="gold-button small" data-confirm-points>Confirm</button>
             <button type="button" class="link-button" data-reset-points>Undo</button></p>` : ''}

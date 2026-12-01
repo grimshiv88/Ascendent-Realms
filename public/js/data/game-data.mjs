@@ -283,6 +283,42 @@ export function pointsForLevels(from, to) {
   for (let l = from + 1; l <= to; l++) n += KEY_LEVELS.includes(l) ? 10 : 3;
   return n;
 }
+// Spreading Stat Points by a plan instead of one at a time (offered after a big level jump, e.g. an
+// admin raising someone to level 1000 with 3,000+ points to place). Shown first as a preview; like any
+// placed points they can't be taken back once confirmed. 'build' follows the character: their race's
+// starting stats, three times their class bonus, and a large share for the class's main stat.
+export const SPREAD_PLANS = {
+  build: { name: 'Class build', text: 'Follows your race and class, most into your class\'s main stat' },
+  even:  { name: 'Even',        text: 'The same into all five stats' },
+  might: { name: 'Warrior',     text: 'Strength and Stamina first' },
+  swift: { name: 'Swift',       text: 'Agility and Dexterity first' },
+  magic: { name: 'Magic',       text: 'Intelligence first, some Stamina' },
+  tough: { name: 'Tough',       text: 'Stamina first, then Strength' },
+};
+const PLAN_WEIGHTS = {
+  even: { str: 1, agi: 1, dex: 1, sta: 1, int: 1 },
+  might: { str: 4, agi: 1, dex: 2, sta: 3, int: 0 },
+  swift: { str: 1, agi: 4, dex: 4, sta: 1, int: 0 },
+  magic: { str: 0, agi: 1, dex: 2, sta: 2, int: 5 },
+  tough: { str: 3, agi: 1, dex: 0, sta: 5, int: 1 },
+};
+function buildWeights(c) {
+  const base = RACES[c.race]?.stats || {}, cls = CLASSES[c.cls] || {};
+  // +4 each so no stat is left bare, and +4 more Stamina so every build keeps enough HP
+  return Object.fromEntries(MAIN_STATS.map((k) => [k, 4 + (base[k] || 5) + 3 * (cls.bonus?.[k] || 0) + (cls.main === k ? 10 : 0) + (k === 'sta' ? 4 : 0)]));
+}
+// { str, agi, dex, sta, int } adding up to exactly `n` (largest share first for the odd points)
+export function spreadPoints(c, n, plan = 'build') {
+  n = Math.max(0, Math.floor(Number(n) || 0));
+  const w = plan === 'build' ? buildWeights(c) : PLAN_WEIGHTS[plan] || PLAN_WEIGHTS.even;
+  const sum = MAIN_STATS.reduce((a, k) => a + w[k], 0);
+  const out = {}, rest = [];
+  let left = n;
+  for (const k of MAIN_STATS) { const exact = n * w[k] / sum; out[k] = Math.floor(exact); left -= out[k]; rest.push([exact - out[k], w[k], k]); }
+  rest.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  for (let i = 0; left > 0; i++, left--) out[rest[i % rest.length][2]]++;
+  return out;
+}
 // EXP for beating a wild monster, on average (each kill gives between 0.8 and 1.2 times this). Every
 // level of monster gives more than the one below it, so that about 15 monsters of your own level take
 // you up a level at the start, rising slowly to about 40 by level 500. A level 1 monster gives 2, a

@@ -12,7 +12,7 @@ import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
 import { CORPSE_SECS, animalWounds, tickAnimalOil } from './deaths.js';
 import { TAMEABLE, TAME_FEEDS, BEAST_TAME } from '../data/mounts.mjs';
 import { natureOf, rollSeed, tint, tintAll, REVIVE_SECS, REVIVE_HP, OFFER_CALM } from '../data/pets.mjs';
-import { BEASTS, BEAST_RETURNS, lairsNear } from '../data/beasts.mjs';
+import { BEASTS, lairsNear, beastNumbers, beastReturns } from '../data/beasts.mjs';
 import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
@@ -375,12 +375,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const tag = plate(b.name, level);
     scene.add(body, tag.sprite);
     const spirit = b.shape === 'spirit';
-    const maxHp = Math.round(monsterHp(level) * (b.king ? b.hpMul : b.boss ? 6 : b.hpMul || 1) * nature.hp); // (the King of the Wild Dragons is as strong as the Monster Kings)
+    const { hp: maxHp, atk, def } = beastNumbers(b, level, nature); // (the King of the Wild Dragons is as strong as the Monster Kings)
     const m = {
       kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
-      atk: Math.round(monsterAtk(level) * (b.boss ? 2 : 1.5) * nature.str), def: 1 + level, speed: b.fly * nature.spd,
+      atk, def, speed: b.fly * nature.spd,
       radius: (spirit ? b.height * 0.16 : b.len * 0.16) * nature.size, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
-      keep: true, boss: !!b.boss, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
+      keep: true, boss: !!b.boss, tagName: b.name, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
     };
     if (spirit) body.visible = false; // (until he rises from the lake)
     body.position.set(x, y + m.air, z);
@@ -978,6 +978,21 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     m.tag.sprite.position.set(m.x, m.y + m.height + 0.45, m.z);
   }
 
+  // new numbers for one that is about (the owner changed it): its health keeps its share, and its
+  // tag is drawn again when its name or level changed
+  function retune(m, { level = m.level, maxHp = m.maxHp, atk = m.atk, def = m.def, title = null }) {
+    const frac = m.maxHp ? m.hp / m.maxHp : 1;
+    m.maxHp = Math.max(1, Math.round(maxHp)); m.hp = Math.max(1, Math.round(m.maxHp * frac)); m.atk = Math.round(atk); m.def = def;
+    const was = m.tagName ?? m.title ?? m.kind.name, name = title || was;
+    if (level !== m.level || name !== was) {
+      m.level = level; m.tagName = name;
+      const old = m.tag, tag = plate(name, level);
+      tag.sprite.position.copy(old.sprite.position); tag.sprite.visible = old.sprite.visible;
+      scene.remove(old.sprite); old.sprite.material.map.dispose(); old.sprite.material.dispose();
+      scene.add(tag.sprite); m.tag = tag;
+    }
+    m.tag.draw(m.hp / m.maxHp);
+  }
   function remove(m) {
     if (m.ghost) {
       ghosts.delete(m.ghost.key);
@@ -1214,7 +1229,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       }
       // a torch or a campfire keeps you hidden (but not from monsters attacking a town); a safe zone
       // keeps you from all of them (but a monster city's royals, in their own city)
-      const hidden = (p.praying && !other) || (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal);
+      const hidden = (p.praying && !other) || (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal && !m.practice); // (a practice or bout fighter fights you anyway)
       // lurkers wait without moving until you walk into them (or hit one)
       if (m.state === 'lurk') {
         if (!p.dead && (dist < 13 || m.hurtBy)) spring(m.pack);
@@ -1467,7 +1482,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.hp > 0) return null;
       m.dead = 0.001;
       endBreath(m); endNova(m);
-      if (m.lair) slain.set(m.lair.id, nowT + (m.kind.beast.returns || BEAST_RETURNS));
+      if (m.lair) slain.set(m.lair.id, nowT + beastReturns(m.kind.beast));
       const drops = [];
       for (const [id, chance, min, max] of m.kind.drops) if (Math.random() < chance) drops.push([id, min + Math.floor(Math.random() * (max - min + 1))]);
       onBeast?.(m, 'slain');
@@ -1507,6 +1522,20 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     slainIn: (lairId) => Math.max(0, (slain.get(lairId) || 0) - nowT),
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
     revive(lairIds) { let n = 0; for (const id of lairIds) if ((slain.get(id) || 0) > nowT) { slain.delete(id); n++; } beastTimer = 0; return n; },
+    // the owner changed the great beasts (Admin Board, data/beasts.mjs applyBeastRules): the ones in
+    // the world now take their new names, levels, health, strength and speed at once (keeping how
+    // hurt they are); a slain one's lair keeps its wait
+    retuneBeasts() {
+      for (const [id, b] of Object.entries(BEASTS)) Object.assign(KINDS[`b_${id}`], { name: b.name, levels: b.levels, speed: b.fly });
+      for (const m of list) {
+        const b = m.kind.beast;
+        if (!b || m.dead || m.friend) continue;
+        const level = Math.max(b.levels[0], Math.min(b.levels[1], m.level)), n = beastNumbers(b, level, m.nature);
+        retune(m, { level, maxHp: n.hp, atk: n.atk, def: n.def, title: b.name });
+        m.speed = b.fly * m.nature.spd;
+      }
+    },
+    retune,
     wakeFolk,
     calm() { for (const m of list) { m.angry = false; m.state = 'wander'; m.timer = 4; } },
     // the living grazing animal nearest (x, z) within r metres (to feed or pet)
@@ -1590,7 +1619,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       return m;
     },
     tame(m, ok) {
-      if (ok) { if (m.lair) slain.set(m.lair.id, nowT + BEAST_RETURNS); remove(m); return true; }
+      if (ok) { if (m.lair) slain.set(m.lair.id, nowT + beastReturns(m.kind.beast)); remove(m); return true; }
       m.mode = 'climb'; m.modeT = 0; m.angry = true; m.hp = Math.max(m.hp, Math.round(m.maxHp * 0.3)); onBeast?.(m, 'shake');
       return false;
     },
