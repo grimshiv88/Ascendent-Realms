@@ -69,7 +69,7 @@ export const GREAT_CHANCE = 0.08, GREAT_FROM = 8000; // (metres from Central Cit
 export const GORGE_GREAT = 0.3; // (the share of the caves down in the canyons that are Great Caverns)
 export const greatCave = (cave) => cave?.size === 'great';
 // how much bigger a Great Cavern's chambers are, how much further each drops, and how much more ore each holds
-export const GREAT = { room: 1.6, drop: 1.8, veins: 2, bossHp: 3, bossHit: 1.5, bossLevel: 25, monsters: 1.5 };
+export const GREAT = { room: 1.6, drop: 1.8, veins: 2, bossHp: 3, bossHit: 1.5, monsters: 1.5 };
 
 // How big an ore vein is, and how many pieces of ore it breaks into. Rarer ore comes in smaller
 // veins. A huge copper vein mints about 16 Copper; a small one, 2.
@@ -102,9 +102,12 @@ export function caveOres(cave, deep = 1) {
   if (!strongCave(cave) || deep < 0.5) return common;
   return [...common, ...all.filter(([id]) => oreRank(id) >= RARE_RANK).map(([id, n]) => [id, n * 0.5])];
 }
-// a cave's boss level: a little above the cave's own level; a Dungeon's well above; a strong
-// cave's boss at least as strong as the wilds around it (a Great Cavern's boss well above even that)
-export const bossLevel = (cave) => Math.max(caveLevel(cave) + (greatCave(cave) ? GREAT.bossLevel : cave.dungeon ? 10 : 3), strongCave(cave) ? caveStrength(cave) + (greatCave(cave) ? 10 : 0) : 0);
+// a cave's boss level: only a little above the cave's own level, the one on the map (Mohammed,
+// 2026-12-01: a Lv 18 den had a Lv 50+ boss; Dungeons used to put theirs 10 above, Great Caverns 25
+// above). A Dungeon's or Great Cavern's boss is still the hardest: a Great one has far more HP and hits
+// harder (GREAT.bossHp, bossHit), and every boss has 6 times a monster's HP.
+export const BOSS_STEP = { cave: 3, dungeon: 4, great: 5 };
+export const bossLevel = (cave) => caveLevel(cave) + BOSS_STEP[greatCave(cave) ? 'great' : cave.dungeon ? 'dungeon' : 'cave'];
 // Orichalcum turns up only in strong caves, in their deepest chambers
 export const ORICHALCUM_CHANCE = 0.06;
 
