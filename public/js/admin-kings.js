@@ -81,7 +81,7 @@ function beast(b) {
   const range = (k) => (b.low[k] === b.high[k] ? big(b.low[k]) : `${big(b.low[k])}-${big(b.high[k])}`);
   return `<div class="kd-item${b.king ? ' kd-king' : ''}">
     <h3>${b.king ? '👑 ' : ''}${esc(b.name)}${b.title ? ` <span class="quiet">· ${esc(b.title)}</span>` : ''}${b.changed ? '<span class="tag">changed</span>' : ''}</h3>
-    <div class="kd-nums"><span><b>${lv}</b></span><span>HP <b>${range('hp')}</b></span><span>ATK <b>${range('atk')}</b></span><span>DEF <b>${range('def')}</b></span><span>Speed <b>${b.fly}</b> m/s</span></div>
+    <div class="kd-nums"><span><b>${lv}</b></span><span>HP <b>${range('hp')}</b></span><span>ATK <b>${range('atk')}</b></span><span>DEF <b>${range('def')}</b></span><span>Speed <b>${Math.round(b.fly * 3.6)}</b> km/h</span></div>
     <div class="kd-nums"><span>Health <b>×${b.hpMul}</b></span><span>Strength <b>×${b.atkMul}</b></span><span>Comes back after <b>${b.returns >= 120 ? `${Math.round(b.returns / 6) / 10} h` : `${b.returns} min`}</b></span></div>
     <div class="quiet">${esc(nice(b.shape))}${b.breath ? ` · breathes ${esc(b.breath)}` : ''}${b.peaceful ? ' · never strikes first' : ''}${b.tame ? ` · a Dragon Bridle holds ${Math.round(b.tame * 100)}%` : b.king ? ' · can never be tamed' : ''}</div>
     <div class="quiet">Drops: ${b.drops.map((d) => `${esc(d.name)} ${d.min === d.max ? d.min : `${d.min}-${d.max}`}${d.chance < 1 ? ` (${Math.round(d.chance * 100)}%)` : ''}`).join(', ')}</div>
@@ -93,7 +93,7 @@ function beast(b) {
       <label>Highest level <input name="hi" type="number" min="1" max="10000" value="${b.levels[1]}"></label>
       <label>Health × <input name="hpMul" type="number" min="0.1" max="1000" step="0.1" value="${b.hpMul}"></label>
       <label>Strength × <input name="atkMul" type="number" min="0.1" max="1000" step="0.1" value="${b.atkMul}"></label>
-      <label>Flying speed (m/s) <input name="fly" type="number" min="1" max="200" step="0.5" value="${b.fly}"></label>
+      <label>Flying speed (m/s, ×3.6 for km/h) <input name="fly" type="number" min="1" max="200" step="0.5" value="${b.fly}"></label>
       <label>Comes back after (min) <input name="returns" type="number" min="1" max="43200" value="${b.returns}"></label>
     </div><div class="row" style="margin-top:8px"><button class="primary" type="submit">Save</button>${b.changed ? `<button type="button" data-reset="${esc(b.id)}">Back to the starting numbers</button>` : ''}</div></form>`)}
     <div class="row" style="margin-top:6px"><button type="button" data-revive="${esc(b.id)}">Bring back to life</button></div></div>`;

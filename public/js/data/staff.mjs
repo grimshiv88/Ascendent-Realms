@@ -62,6 +62,8 @@ export const ROUTE_PERMS = {
   'GET chat': 'chat', 'GET reports': 'reports', 'GET monitor': 'reports', 'POST monitor/seen': 'reports', 'POST monitor/pardon': 'ban', 'GET world': ['world', 'announce'], 'GET tuning': 'world', 'GET deathwait': 'world', 'GET sects': 'world', 'GET skills': 'edit',
   // doing
   'POST mute': 'mute', 'POST ban': 'ban', 'POST signout': 'kick', 'POST chat/delete': 'chat', 'POST reports/close': 'reports',
+  // "pretending to be the other gender": proven moves the account (a second time bans: the owner alone)
+  'POST reports/gender': 'ban',
   'POST announce': 'announce', 'POST move': 'move', 'POST edit': 'edit', 'POST skip/childhood': 'edit',
   'POST gates': 'world', 'POST take': 'world', 'POST artifact': 'world', 'POST kings/reset': 'world', 'POST tuning': 'world', 'POST deathwait': 'world', 'POST sects': 'world',
   // gifts and pets (Change characters), monster attacks and bringing back the great beasts (Run the world)
@@ -74,7 +76,7 @@ export const ROUTE_PERMS = {
 };
 // Board requests that act on one player (by id): an admin the owner made can't use them on the owner
 // or on another admin
-export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift', 'POST land', 'POST dragon'];
+export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST reports/gender', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift', 'POST land', 'POST dragon'];
 
 // May an admin the owner made use a power on this player? Never on the owner or another admin; on
 // themselves only with the 'self' permission. (`self`: the player is the admin; `guarded`: the player

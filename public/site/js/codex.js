@@ -220,7 +220,7 @@ for (const [id, a] of Object.entries(ANIMALS)) {
     name: a.name, icon: '🦌', kind: a.where ? 'Wild animal' : 'Farm animal', tags: ['animal', 'hunting', lands(a.where)],
     facets: { Land: (a.where || []).map((l) => regionName[l]).filter(Boolean) },
     text: a.where ? `${TEMPERS[a.temper]}. Roams ${lands(a.where)}${a.woods ? ', mostly in the woods' : ''}.` : 'Kept on farms.',
-    facts: [['Temper', TEMPERS[a.temper]], ['Health', `${a.hp} HP`], ['Runs at', `${a.speed} m/s`], ['Lives in', lands(a.where)], ['Herd', a.herd && `${a.herd[0]} to ${a.herd[1]} together`]],
+    facts: [['Temper', TEMPERS[a.temper]], ['Health', `${a.hp} HP`], ['Runs at', `${Math.round(a.speed * 3.6)} km/h`], ['Lives in', lands(a.where)], ['Herd', a.herd && `${a.herd[0]} to ${a.herd[1]} together`]],
     links: dropLinks([a.meat].filter(Boolean)),
   });
 }

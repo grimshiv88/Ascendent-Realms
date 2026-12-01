@@ -120,7 +120,7 @@ async function stats() {
 
 // One player's full card: the account and everything about the character
 async function player({ id }) {
-  const a = await db.get(`SELECT a.id, a.username, a.email, a.email_verified, a.created_at, a.last_seen, a.banned_until, a.ban_reason, a.muted_until, a.country, a.birthdate, a.admin_perms,
+  const a = await db.get(`SELECT a.id, a.username, a.email, a.email_verified, a.created_at, a.last_seen, a.banned_until, a.ban_reason, a.muted_until, a.country, a.birthdate, a.admin_perms, a.gender,
       c.data, c.updated_at,
       (SELECT COUNT(*)::int FROM lands l WHERE l.account_id = a.id) AS plots,
       (SELECT COUNT(*)::int FROM cave_owners v WHERE v.account_id = a.id) AS caves,
@@ -131,7 +131,7 @@ async function player({ id }) {
   const now = Date.now();
   return {
     player: {
-      id: a.id, username: a.username, email: shownEmail(a.email), createdAt: a.created_at, lastPlayed: a.updated_at, country: a.country || null,
+      id: a.id, username: a.username, email: shownEmail(a.email), createdAt: a.created_at, lastPlayed: a.updated_at, country: a.country || null, gender: a.gender || null,
       online: now - (a.last_seen || 0) < S.ONLINE_MS,
       banned: a.banned_until === -1 || a.banned_until > now ? { until: a.banned_until, reason: a.ban_reason || '' } : null,
       muted: a.muted_until > now ? { until: a.muted_until } : null,
@@ -624,7 +624,15 @@ async function deleteMessage({ id }, me) {
 
 async function reports() {
   const rows = await db.all('SELECT r.*, a.id AS target_id FROM reports r LEFT JOIN accounts a ON lower(a.username) = lower(r.target) ORDER BY r.done, r.id DESC LIMIT 200');
-  return { reports: rows.map((r) => ({ id: r.id, at: r.at, by: r.by_name, target: r.target, targetId: r.target_id, reason: r.reason, text: r.text, done: r.done })) };
+  // "pretending to be the other gender": one review per player, with what Proven would do now
+  const { GENDER_REASON } = require('../public/js/data/servers.mjs');
+  const cases = {};
+  for (const r of rows) {
+    if (r.reason !== GENDER_REASON || r.done || !r.target_id || cases[r.target_id]) continue;
+    const acc = await db.get('SELECT * FROM accounts WHERE id = ?', r.target_id);
+    if (acc) cases[r.target_id] = await require('./genders').reviewOf(acc);
+  }
+  return { genderCases: cases, reports: rows.map((r) => ({ id: r.id, at: r.at, by: r.by_name, target: r.target, targetId: r.target_id, reason: r.reason, text: r.text, done: r.done })) };
 }
 async function closeReport({ id }, me) {
   const r = await db.get('SELECT id, target FROM reports WHERE id = ?', int(id, 1, 2e9) || 0);
