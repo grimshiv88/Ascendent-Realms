@@ -114,10 +114,21 @@ async function close(acc, body, now = Date.now()) {
 
 // A banned player can't sign in, so they ask the team to look at the ban with their username and
 // password; the answer comes by email. One appeal can be open at a time.
-async function appeal(body, now = Date.now()) {
-  const login = String(body.login || '').trim();
+// (limited like signing in: tries from one address, and wrong passwords for one account)
+async function appeal(body, now = Date.now(), ip = null) {
+  const limits = require('./limits');
+  const flood = await limits.hit('code-ip', ip, limits.RULES.codeIp, now);
+  if (flood.error) return flood;
+  const login = String(body.login || '').trim().slice(0, 254);
   const acc = login && await db.get('SELECT * FROM accounts WHERE lower(email) = lower(?) OR lower(username) = lower(?)', login, login);
-  if (!acc || !auth.checkPassword(body.password, acc.password_hash)) return { error: 'That username or email and password don\'t match an account.' };
+  if (acc) {
+    const locked = await limits.peek('signin-fail', acc.id, limits.RULES.signinFail, now);
+    if (locked.error) return locked;
+  }
+  if (!acc || !(await auth.checkPassword(body.password, acc.password_hash))) {
+    if (acc) await limits.hit('signin-fail', acc.id, limits.RULES.signinFail, now);
+    return { error: 'That username or email and password don\'t match an account.' };
+  }
   if (!auth.banned(acc)) return { error: 'This account isn\'t banned. Sign in to write to the Support Team.' };
   const text = S.cleanBody(body.text);
   if (text.length < 10) return { error: 'Tell the team why the ban should be looked at again.' };

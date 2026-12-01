@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests', 'game_servers', 'server_claims'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests', 'game_servers', 'server_claims', 'rate_hits'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -93,6 +93,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id);
+-- a session is kept as the SHA-256 of its token ('h' + hex), so the database never holds a token that
+-- signs anyone in; older rows (the plain token) are turned into that once. seen_at: last used (ms),
+-- refreshed at most twice a day; a session unused for 60 days ends (see server/auth.js).
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS seen_at BIGINT NOT NULL DEFAULT 0;
+UPDATE sessions SET token = 'h' || encode(sha256(convert_to(token, 'UTF8')), 'hex') WHERE token NOT LIKE 'h%';
+
+-- how many times something was tried lately, for the limits on guessing (see server/limits.js)
+CREATE TABLE IF NOT EXISTS rate_hits (
+  key      TEXT PRIMARY KEY,
+  start_at BIGINT NOT NULL,
+  n        INTEGER NOT NULL
+);
 
 -- one character per account
 CREATE TABLE IF NOT EXISTS characters (

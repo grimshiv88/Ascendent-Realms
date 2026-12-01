@@ -2471,3 +2471,15 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .danger-button:hover { background: rgba(255, 90, 60, 0.26); }
 .danger-button:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
 @media (max-width: 600px) { .cookie-notice { top: max(12px, env(safe-area-inset-top)); bottom: auto; font-size: 0.8rem; } } /* (on phones at the top, so the Sign Up button stays in view) */
+
+/* ---------- Each device (see js/data/device.mjs) ---------- */
+/* the windows, buttons and text on screen, bigger on a TV or console (Settings → Size of windows and text);
+   the 3D view itself and the name tags over people are never scaled */
+:root { --ui-zoom: 1; }
+#hud, #hotbar, #skill-bar, #minimap, #coords, #area, #overlay > *, #attack-btn, #jump-btn, #social-top, #chat, .compass-bar, .boss-bar, .notices, .syswin { zoom: var(--ui-zoom); }
+.ui-sizes { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Controls: which device the keys are for, and its two sets */
+.ctl-device { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 4px 0 2px; }
+.ctl-device-pick { display: flex; align-items: center; gap: 8px; font: 0.9rem Georgia, serif; color: var(--ink-quiet); }
+.ctl-device-pick select { background: #0d0a05; color: var(--ink); border: 1px solid #4a3608; border-radius: 4px; padding: 5px 8px; font: 0.9rem Georgia, serif; }
+.ctl-sets { display: flex; gap: 6px; }
