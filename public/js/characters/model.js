@@ -17,6 +17,11 @@ const TAU = Math.PI * 2;
 
 // ---------- materials ----------
 
+// Gold worn on the body (crowns, shoulder pads, capes) is not halal for men, so it is shown only where
+// `look.goldWorn` is set (the women's servers); everyone else wears orichalcum, a red-gold metal.
+export const ORICHALCUM = '#c4703f';
+const royalMetal = (look) => (look.goldWorn ? '#d9a93a' : ORICHALCUM);
+
 function makeMaterials(raceId, look, stage) {
   const pal = APPEARANCE[raceId];
   const skinHex = look.skin || pal.skin[0];
@@ -34,7 +39,7 @@ function makeMaterials(raceId, look, stage) {
     dark: new THREE.MeshStandardMaterial({ color: new THREE.Color(skinHex).multiplyScalar(0.45), roughness: 0.8 }),
     bone: new THREE.MeshStandardMaterial({ color: '#e9e0c8', roughness: 0.55 }),
     cloth: new THREE.MeshStandardMaterial({ color: '#5a4630', roughness: 0.9 }),
-    metal: new THREE.MeshStandardMaterial({ color: stage >= 4 ? '#d9a93a' : '#8f949c', roughness: 0.35, metalness: 0.8 }),
+    metal: new THREE.MeshStandardMaterial({ color: stage >= 4 ? royalMetal(look) : '#8f949c', roughness: 0.35, metalness: 0.8 }),
     eye: new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6 + stage * 0.25, roughness: 0.2 }),
     pupil: new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.3 }),
     glow: new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: glow * 3, transparent: true, opacity: 0.85 }),
@@ -814,7 +819,7 @@ const BUILDERS = {
     return kagariBody(m, stage, look);
   },
 
-  goblin(m, stage, form) {
+  goblin(m, stage, form, look = {}) {
     const s = GOBLIN_STAGES[stage] || GOBLIN_STAGES[0];
     const human = form === 'humanoid';
     if (s.skinShift) shiftSkin(m, s.skinShift);
@@ -832,7 +837,7 @@ const BUILDERS = {
     pointedEars(rig.head, rig.headR, m, { size: s.ears * (human ? 0.75 : 1), lift: stage === 0 ? 0.25 : 0.4, sweep: 0.3 });
     if (s.hair) hair(rig.head, rig.headR, m.accent, { ...s.hair, seed: 20 + stage });
     wearOutfit(rig, m, s.outfit, 30 + stage);
-    if (s.outfit.crown) spikedCrown(rig.head, rig.headR);
+    if (s.outfit.crown) spikedCrown(rig.head, rig.headR, { color: royalMetal(look) });
     const bend = human ? s.bend * 0.2 : s.bend;
     if (bend > 0) bendKnees(rig, bend);
     if (s.spread && !human) for (const leg of rig.legs) leg.hip.parent.rotation.z = leg.side * s.spread;
@@ -987,14 +992,14 @@ function wingsOn(parent, span, at, m, rig) {
 }
 
 // What each stage adds on top of the body.
-function applyEvolution(rig, raceId, form, stage, m) {
+function applyEvolution(rig, raceId, form, stage, m, look = {}) {
   const r = rig.headR || 0.1;
   if (PLAYER_RACES.includes(raceId)) {
     // Player races advance their class instead of evolving: gear and aura change, not the body
     if (stage <= 0) return;
     if (stage >= 1) shoulderPads(rig, rig.root.userData.height, m);
     if (stage >= 3) rig.aura = aura(rig.root, rig.root.userData.height * 0.45, rig.root.userData.height, m.glow);
-    if (stage >= 4) cape(rig, rig.root.userData.height, m, stage >= 5 ? '#d9a93a' : '#6a1a1a');
+    if (stage >= 4) cape(rig, rig.root.userData.height, m, stage >= 5 ? (look.goldWorn ? '#d9a93a' : '#3a1e5a') : '#6a1a1a');
     if (stage >= 5 && !rig.horns) crown(rig.head, r, m, 7); // horned folk wear their horns instead
     return;
   }
@@ -1002,7 +1007,7 @@ function applyEvolution(rig, raceId, form, stage, m) {
   if (rig.tier) {
     // humanoid forms of the other monster races
     wearOutfit(rig, m, tierOutfit(rig.tier.outfit, RACE_CLOTH[raceId]), 40 + stage);
-    if (stage >= 5) spikedCrown(rig.head, r);
+    if (stage >= 5) spikedCrown(rig.head, r, { color: royalMetal(look) });
     return;
   }
   if (raceId === 'fairy') {
@@ -1017,7 +1022,7 @@ function applyEvolution(rig, raceId, form, stage, m) {
   if (rig.body && raceId === 'naga') spineSpikes(rig.head, 2 + stage, new THREE.Vector3(0, r * 0.5, 0), new THREE.Vector3(0, r * 0.3, -r * 0.9), size, m.accent);
   if (stage >= 2 && raceId === 'lizardman') hornsOn(rig.head, r, 0.4 + stage * 0.15, m);
   if (stage >= 3 && raceId === 'slime' && rig.core) rig.core.scale.multiplyScalar(1 + stage * 0.15);
-  if (stage >= 5) spikedCrown(rig.head, r * (raceId === 'slime' ? 0.9 : 1));
+  if (stage >= 5) spikedCrown(rig.head, r * (raceId === 'slime' ? 0.9 : 1), { color: royalMetal(look) });
 }
 
 // ---------- public API ----------
@@ -1046,7 +1051,7 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   if (!rig.root.userData.height) rig.root.userData.height = bodyHeight(race, form);
   const baseHeight = rig.root.userData.height;
   if (rig.arms && !rig.sculpt && (PLAYER_RACES.includes(race) || rig.dressed)) dress(rig, race);
-  applyEvolution(rig, race, form, stage, mats);
+  applyEvolution(rig, race, form, stage, mats, look);
   if (awaken > 0) rig.awakenFx = awakenFx(rig.root, rig.root.userData.height, awaken, tint);
   const size = scaleFor(race, form, stage, growth, !!rig.sculpted) * (look.size || 1) * (age != null ? childSize(age) : 1);
   if (age != null) rig.root.traverse((o) => { if (/beard/i.test(o.name)) o.visible = false; });
