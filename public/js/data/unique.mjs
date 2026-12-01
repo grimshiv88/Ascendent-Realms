@@ -112,7 +112,7 @@ const MADE = [
   ['Alchemist\'s Breath', 'freeze', 'Water', 'A cloud of your own brew stops foes where they stand.', 'potion_maker'],
   ['Herb Whisperer', 'heal', 'Nature', 'Every leaf you touch gives up its cure.', 'potion_maker'],
   ['Green Thumb', 'heal', 'Nature', 'Life grows wherever you walk.', 'farmer'],
-  ['Ox Strength', 'fury', 'Earth', 'The strength of a long day in the fields.', 'farmer'],
+  ['Boulder Strength', 'fury', 'Earth', 'The strength of a long day in the fields.', 'farmer'],
   ['Blade Saint', 'strike', 'Light', 'One cut, perfect and final.', 'swordsman'],
   ['Thousand Cuts', 'sweep', 'Wind', 'Your blade is everywhere at once.', 'swordsman'],
   ['Unbreakable Wall', 'ward', 'Earth', 'Nothing passes you.', 'tank'],
@@ -165,7 +165,9 @@ for (const [element, words] of Object.entries(WORDS)) {
   }
 }
 export const UNIQUE_COUNT = UNIQUE_SKILLS.length;
-export const uniqueByName = (name) => (String(name || '').toLowerCase() === 'appraisal' ? APPRAISAL : BY_NAME.get(String(name || '').toLowerCase()) || null);
+// (old names a saved character may still carry)
+const RENAMED = { 'ox strength': 'boulder strength' };
+export const uniqueByName = (name) => { const n = String(name || '').toLowerCase(); return n === 'appraisal' ? APPRAISAL : BY_NAME.get(RENAMED[n] || n) || null; };
 
 // Pick one at random, leaving out names already held (by anyone) while any are left.
 // `opts.appraisal` says nobody holds Appraisal (so it may come up); `opts.held` counts the ranks held.

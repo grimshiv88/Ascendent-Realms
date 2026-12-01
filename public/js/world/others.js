@@ -17,7 +17,7 @@ import { MOUNTS } from '../data/mounts.mjs';
 import { BOATS } from '../data/boats.mjs';
 import { buildBoat, poseBoat } from './boats.js';
 
-// a player's dragon, wyvern, hatchling ('h:<kind>'), saddled horse, donkey or camel ('m:<kind>') or the
+// a player's dragon, wyvern, hatchling ('h:<kind>'), saddled Galemane, Packling or Dunestrider ('m:<kind>') or the
 // boat they sail ('b:<kind>'), drawn like the real thing
 function makePet(k) {
   if (k.startsWith('b:')) return BOATS[k.slice(2)] ? { k, root: buildBoat(k.slice(2)), boat: true } : null;

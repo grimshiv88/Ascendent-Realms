@@ -21,7 +21,7 @@
 export const SECRET_SKILLS = [
   ['secret_mountain_fist', 'Mountain Fist', '⛰️', 'E', 'Earth', 'thrust', { type: 'strike', mult: 2.6, sp: 10, cd: 6, stun: 1.2 }, 'A punch with the weight of a mountain behind it.',
     'You root your feet, breathe out and drive one fist forward from the hips. The foe is knocked senseless for a moment. An old dwarven way of fighting with nothing but your hands.'],
-  ['secret_gutter_step', 'Gutter Step', '🐀', 'D', 'Dark', 'shadow', { type: 'dash', mult: 2.6, dist: 10, sp: 12, cd: 7, effect: { id: 'bleed', chance: 0.4 } }, 'Slip through the shadows and cut on the way past.',
+  ['secret_gutter_step', 'Gutter Step', '👣', 'D', 'Dark', 'shadow', { type: 'dash', mult: 2.6, dist: 10, sp: 12, cd: 7, effect: { id: 'bleed', chance: 0.4 } }, 'Slip through the shadows and cut on the way past.',
     'You drop low, vanish into the shadows for a heartbeat and come out ten metres on, with a cut behind you. Learned in alleys, where the quick live and the slow do not.'],
   ['secret_cinder_breath', 'Cinder Breath', '🌋', 'C', 'Fire', 'lance', { type: 'bolt', mult: 3.2, reach: 18, sp: 22, cd: 10, effect: { id: 'burn', chance: 0.8 } }, 'Breathe a stream of hot cinders at a far foe.',
     'You draw the heat of your whole body into your chest and breathe it out as a stream of glowing cinders. It reaches far, and what it touches nearly always burns.'],
@@ -107,7 +107,7 @@ export const KNIGHT_QUESTS = {
   secret_cinder_breath: { name: 'Heart of the Furnace', opens: { boss: 5, den: 5 },
     trials: [['boss', 3, 'Defeat 3 bosses'], ['den', 3, 'Clear 3 monster dens']] },
   secret_patient_ooze: { name: 'The Patient One', opens: { 'kill:slime': 200, hunt: 20 },
-    trials: [['kill:slime', 100, 'Defeat 100 slimes'], ['hunt', 20, 'Hunt 20 animals']] },
+    trials: [['kill:slime', 100, 'Defeat 100 slimes'], ['hunt', 20, 'Hunt 20 creatures']] },
   secret_moonlit_mend: { name: 'Under the Pale Moon', opens: { night: 300, chief: 3 },
     trials: [['night', 80, 'Defeat 80 monsters under the night sky'], ['midnight', 1, 'Strike down a monster of level 50 or more on the stroke of midnight']] },
   secret_silver_wind: { name: 'Faster than the Eye', opens: { kill: 1500, chief: 5 },
