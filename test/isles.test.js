@@ -9,7 +9,7 @@ const load = async () => ({
   C: await import('../public/js/data/seacities.mjs'),
 });
 
-test('every sea island rises from the sea, apart from the others and clear of the harbours and the Merfolk', async () => {
+test('every sea island rises from the sea, apart from the others and clear of the harbours and the Tidekin', async () => {
   const { W, B, C } = await load();
   const sea = W.WILD_LANDS.filter((w) => w.seed > 100);
   assert.ok(sea.length > 120);

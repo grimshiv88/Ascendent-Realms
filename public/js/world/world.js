@@ -742,7 +742,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const at = m.site || m; // (a camp moves when it is beaten)
       const near = m.sea ? CITY_NEAR : SITE_NEAR;
       if (Math.abs(at.x - pos.x) > near || Math.abs(at.z - pos.z) > near || (m.site && campAway(m.site))) continue;
-      if (game.findSite(m.id)) say(m.sea ? `Lights under the waves: you found ${m.name}, a city of the Merfolk. The Guild's Cartographer can draw it on your map.` : m.den ? `You found a den: ${m.name}. Beat it and it is marked on your map.` : `You found ${m.name}. The Guild's Cartographer can draw it on your map.`, 'note');
+      if (game.findSite(m.id)) say(m.sea ? `Lights under the waves: you found ${m.name}, a city of the Tidekin. The Guild's Cartographer can draw it on your map.` : m.den ? `You found a den: ${m.name}. Beat it and it is marked on your map.` : `You found ${m.name}. The Guild's Cartographer can draw it on your map.`, 'note');
     }
     return s;
   }
@@ -2771,7 +2771,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (sitting && ok('use_sit')) return ['Stand up', standUp, 'use_sit'];
     const tower = ok('use_open') && ascent?.useLabel(pos.x, pos.z);
     if (tower) return [...tower, 'use_open'];
-    if (ok('use_talk') && swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Merfolk', () => onEvent?.('market', 'merfolk'), 'use_talk'];
+    if (ok('use_talk') && swimming && seaCities.traderNear(pos.x, pos.y, pos.z)) return ['Trade with the Tidekin', () => onEvent?.('market', 'merfolk'), 'use_talk'];
     // your boat: off her if you are aboard, aboard if you stand beside her
     // (on her deck: at her helm, take it or talk to your skipper; at it, let it go; elsewhere, step off)
     if (ok('use_board')) {

@@ -16,7 +16,7 @@ export const RACES = {
                home: 'Central forest', blurb: 'Tall and graceful forest folk with long ears and bark-patterned skin. Quick, precise and gifted with skills: theirs are ready 20% sooner and cost 15% less GP.' },
   dwarf:     { side: 'player',  name: 'Dwarf',     stats: { str: 14, agi: 6,  dex: 10, sta: 13, int: 7  }, element: 'Earth',     expMult: 1.0,
                home: 'Central forest', blurb: 'Short, broad and stone-skinned, with heavy braided beards. Strong and hard to knock down.' },
-  hobbit:    { side: 'player',  name: 'Hobbit',    stats: { str: 6,  agi: 13, dex: 13, sta: 8,  int: 10 }, element: 'Nature',    expMult: 1.0,
+  hobbit:    { side: 'player',  name: 'Fernling',  stats: { str: 6,  agi: 13, dex: 13, sta: 8,  int: 10 }, element: 'Nature',    expMult: 1.0,
                home: 'Central forest', blurb: 'Small, nimble folk with large furred feet and sharp eyes. Hard to catch and hard to miss with.' },
   giant:     { side: 'player',  name: 'Giant',     stats: { str: 16, agi: 5,  dex: 6,  sta: 16, int: 7  }, element: 'Earth',     expMult: 1.0,
                home: 'Central forest', blurb: 'Four metres of muscle with tusks and craggy skin. Slow, but nearly impossible to stop.' },
@@ -32,8 +32,8 @@ export const RACES = {
                home: 'Lumari Glade', blurb: 'A tiny glowing mote with insect wings. Fragile, fast and full of element power.' },
   lizardman: { side: 'monster', name: 'Lizardman', stats: { str: 12, agi: 9,  dex: 9,  sta: 13, int: 7  }, element: 'Water',     expMult: 1.25,
                home: 'Lizardman Marsh', blurb: 'Scaled marsh warriors with a heavy tail. Tough, patient and dangerous in water.' },
-  naga:      { side: 'monster', name: 'Naga',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
-               home: 'Naga Lake Hall', blurb: 'Serpent-bodied keepers of the deep lake. Clever, venomous and precise.' },
+  naga:      { side: 'monster', name: 'Undari',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
+               home: 'Undari Lake Hall', blurb: 'Serpent-bodied keepers of the deep lake. Clever, venomous and precise.' },
   dragonewt: { side: 'monster', name: 'Dragonewt', stats: { str: 13, agi: 10, dex: 8,  sta: 10, int: 9  }, element: 'Fire',      expMult: 1.6,
                home: 'Dragon Peaks', blurb: 'Young dragon-kin with horns, wings and fire in their blood. The hardest monster race to raise.' },
 };
@@ -141,7 +141,7 @@ export const EVOLUTIONS = {
   slime:     ['Slime', 'Greater Slime', 'Elemental Slime', 'Slime Lord', 'Primordial Slime', 'Devourer Slime'],
   fairy:     ['Lumari', 'High Lumari', 'Lumari Knight', 'Lumari Noble', 'Lumari Monarch', 'Heart of the Wild'],
   lizardman: ['Lizardman', 'Lizard Warrior', 'Dragon Lizard', 'Lizard Lord', 'Wyrm Lord', 'Dragonborn Lord'],
-  naga:      ['Naga', 'Serpent Naga', 'Naga Sage', 'Naga Lord', 'Abyss Naga', 'Tidemaw'],
+  naga:      ['Undari', 'Serpent Undari', 'Undari Sage', 'Undari Lord', 'Abyss Undari', 'Tidemaw'],
   dragonewt: ['Dragonewt', 'Drake Knight', 'Dragon Knight', 'Lesser Dragon', 'True Dragon', 'Ancient Dragon'],
 };
 export const EVOLUTION_LEVELS = [1, 20, 50, 100, 200, 500];
