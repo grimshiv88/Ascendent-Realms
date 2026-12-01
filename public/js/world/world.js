@@ -71,6 +71,7 @@ import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOO
 import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
+import { breathFalloff, BREATH_FOES } from '../data/dragons.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
@@ -1411,7 +1412,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       } else if (speed > 7) floatText('Thud!', top, 'note');
     },
     // the great beasts (see beasts.js): a dragon sees you, the Spirit King rises, one is slain
-    onBeast(m, what) {
+    onBeast(m, what, extra) {
       const name = m.kind.name;
       if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
@@ -1423,6 +1424,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       else if (what === 'fed') beastFed(m);
       else if (what === 'recover') say(`The ${name} gets its breath back and takes to the sky again!`, 'hurt');
       else if (what === 'shake') {} // (said in tameBeast)
+      else if (what === 'shifting') say(`The ${name} drops out of the sky into a pillar of ${{ fire: 'fire', frost: 'frost', storm: 'lightning', cosmic: 'starlight' }[m.kind.beast.breath] || 'light'}…`, 'hurt');
+      else if (what === 'shifted') say(`…and steps out of it on two legs: ${extra.name}! It is fast on its feet now, but your blades can reach it. Watch its wind-ups and roll`, 'hurt');
+      else if (what === 'revert') say(`${extra.name} takes its dragon shape again and climbs into the sky`, 'note');
+      else if (what === 'unshift') say(`${extra.name} staggers and falls back into its dragon shape!`, 'exp');
+      else if (what === 'move') floatText(`${extra.name}!`, new THREE.Vector3(m.x, m.y + m.height + 0.9, m.z), 'note');
+      else if (what === 'quake') fight.shake(0.35);
       else if (what === 'wrath') say(`${name} roars, and the sky darkens: "So be it!"`, 'hurt');
       else if (what === 'starfall') say('Stars fall from the sky! Get out of the rings of light!', 'hurt');
       else if (what === 'nova') say(`${name} gathers the light of the stars… get far away before it bursts!`, 'hurt');
@@ -1432,7 +1439,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Tide Warden sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
     },
     // `breath`: fire, frost, storm or water from a great beast (half again as strong as a bite)
-    onHitPlayer(m, breath = null) {
+    onHitPlayer(m, breath = null, scale = 1, fx = null) {
       if (!game || dead) return;
       // flying on a dragon or wyvern, out of reach above it: a monster on the ground can't bite or
       // claw you (only great beasts in the sky, and ranged attacks, reach you up there)
@@ -1449,13 +1456,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // your guard, if it is up and facing the blow, stops some (or, parried, all) of it
       const through = guardTake(m, breath);
       if (through <= 0) return;
-      const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through));
+      const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through * scale)); // (scale: a breath is weaker far off)
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(dmg)) defeated(m);
       // (a blow your guard took doesn't throw you: you hold your ground behind it)
       else if (through >= 1) { knockBack(m, breath || (m.kind.ranged ? 'ranged' : null)); flinch(1 + Math.min(1, (dmg / s.hp) * 5), m); }
+      // (a warrior dragon's Glacial Ring slows you, its Thunderclap stuns you for a moment)
+      if (fx?.slow) { slowUntil = Math.max(slowUntil, clock.elapsedTime + fx.slow); floatText('Slowed', pos.clone().add(new THREE.Vector3(0, bodyH + 0.4, 0)), 'note'); }
+      if (fx?.stun) { pinnedUntil = Math.max(pinnedUntil, clock.elapsedTime + fx.stun); floatText('Stunned', pos.clone().add(new THREE.Vector3(0, bodyH + 0.4, 0)), 'note'); }
     },
   });
 
@@ -1668,6 +1678,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       angerParent: (lairId) => creatures.angerLair(lairId),
       canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: eggs need the open air' : riding?.flying ? 'Land first' : null),
       onGrown: (item, x, z, h) => riding?.adopt(item, x, z, h),
+      solid: { add: (l) => colliders.add(l), remove: (l) => colliders.remove(l) }, // (the Dragon Keeps' walls)
     });
   }
   husbandry.updateFarms(pos.x, pos.z);
@@ -3481,7 +3492,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const off = Math.hypot(from.x + (aimTo.x - from.x) * k - m.x, from.y + (aimTo.y - from.y) * k - cy, from.z + (aimTo.z - from.z) * k - m.z);
         if (off < m.radius + m.height * 0.4 + 1.2 + k * 2) hits.push(m);
       }
-      for (const m of hits.slice(0, 5)) dragonHit(m, c, 0.22, 0.6);
+      // (hardest up close, weaker the further along the breath: data/dragons.mjs)
+      const reach = breathReach(c);
+      for (const m of hits.slice(0, BREATH_FOES)) {
+        const f = breathFalloff(Math.max(0, Math.hypot(m.x - from.x, m.y + m.height * 0.5 - from.y, m.z - from.z) - m.radius), reach);
+        if (f > 0) dragonHit(m, c, 0.22 * f, 0.6);
+      }
       // fire sets what it reaches alight (frost and lightning don't)
       lightT -= 0.3;
       if (lightT <= 0 && aim.ground && (c.breath === 'fire' || c.breath === 'cosmic') && Math.hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) < breathReach(c)) {
@@ -3922,7 +3938,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (sk.effect) applyEffect(m, sk.effect, Math.max(1, hp - m.hp), 1 + sk.tier * 0.3);
       };
     }
-    if (sk.type === 'strike' || sk.type === 'bolt') {
+    if (sk.breath) {
+      // dragon breath (data/dragons.mjs): a cone that burns every foe along it, hardest up close and
+      // weaker the further it reaches
+      const foes = foesAt(pos.x, pos.z, heading, sk.reach, 0.32).slice(0, BREATH_FOES);
+      for (const m of foes) hitFoe(m, sk.mult * breathFalloff(Math.max(0, gapTo(m, pos.x, pos.z)), sk.reach), sk.magic || null);
+      const d = sk.reach, x = pos.x + Math.sin(heading) * d, z = pos.z + Math.cos(heading) * d;
+      look.to = { x, y: heightAt(x, z), z, h: bodyH };
+      look.breath = true;
+    } else if (sk.type === 'strike' || sk.type === 'bolt') {
       // with nobody in reach the skill still goes off, into the air in front of you
       const m = foeAt(pos.x, pos.z, heading, sk.type === 'bolt' ? sk.reach : reachNear + 0.4);
       if (m) {
@@ -4658,6 +4682,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const clock = new THREE.Clock();
   const move = new THREE.Vector3();
   let speedNow = 0;
+  let slowUntil = 0, pinnedUntil = 0; // (slowed or stunned by a blow: see onHitPlayer)
   // Moving with weight (parkour.js): sprint (tap Run twice and hold), cliffs to climb, ledges to pull
   // up onto, low things to vault, slides. They use the same stamina as the dodge roll (fight, combatfeel.js)
   const parkour = createParkour({ groundAt, colliders, blockedAt });
@@ -5020,6 +5045,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
     }
     if (sprinting) target *= SPRINT;
+    if (clock.elapsedTime < pinnedUntil) target = 0; else if (clock.elapsedTime < slowUntil) target *= 0.45;
     if (powers.speed && target > FAST_CAP) target = FAST_CAP; // (an admin's Run fast never outruns the world loading round you)
     if (guardUp > GUARD_AT) target = Math.min(target, WALK * GUARD_PACE); // (behind a raised guard you step, never run)
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
@@ -6258,7 +6284,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the great beasts' lairs, and a jump to one of them (kind: fire_dragon, spirit_king, ...)
     debugLairs() { return allLairs().map((l) => ({ id: l.id, kind: l.kind, x: Math.round(l.x), z: Math.round(l.z) })); },
     debugGoLair(kind, back = 150) { const l = allLairs().find((q) => q.kind === kind || q.id === kind); if (!l) return null; const x = l.x + back, z = l.z; this.debugTeleport(x, z); return { x, z }; },
-    debugBeast() { const m = creatures.list.find((q) => q.kind.beast); return m ? { name: m.kind.name, x: Math.round(m.x), z: Math.round(m.z), y: Math.round(m.y), air: Math.round(m.air || 0), mode: m.mode, hp: m.hp, maxHp: m.maxHp, risen: m.risen, dead: m.dead, dist: Math.round(Math.hypot(m.x - pos.x, m.z - pos.z)) } : null; },
+    debugBeast() { const m = creatures.list.find((q) => q.kind.beast); return m ? { name: m.kind.name, x: Math.round(m.x), z: Math.round(m.z), y: Math.round(m.y), air: Math.round(m.air || 0), mode: m.mode, hp: m.hp, maxHp: m.maxHp, risen: m.risen, dead: m.dead, dist: Math.round(Math.hypot(m.x - pos.x, m.z - pos.z)), war: m.war?.F.name || null, act: m.war?.act?.mv.id || null } : null; },
+    debugBeastFought(secs) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.fightT = secs; return true; },
     debugBeastClose(d = 25, air = 10) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.x = pos.x + d; m.z = pos.z; m.air = air; m.heading = -Math.PI / 2; if (m.kind.beast.shape !== 'spirit') { m.mode = 'dive'; m.angry = true; } return true; },
     debugBeastMode(mode) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.mode = mode; m.modeT = 0; m.angry = true; return true; },
     debugInteract() { interact(); },

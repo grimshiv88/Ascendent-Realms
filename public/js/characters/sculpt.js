@@ -240,6 +240,8 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   const shoulderAt = new THREE.Vector3(...J.shoulder);
   const beard = REGIONS[race].indexOf('hair'); // (a dwarf's; the dragon has none)
   const part = new Uint8Array(S.nv); // which bone mostly moves each vertex (for armour covers)
+  // how much of each kind of scale every point has (characters/scales.js): back, belly, fine wing skin
+  const SCW = { scales: 0, wingbone: 0, belly: 1, wing: 2 }, scw = race === 'dragon' ? new Float32Array(S.nv * 3) : null;
   for (let i = 0; i < S.nv; i++) {
     const x = S.pos[i * 3], y = S.pos[i * 3 + 1], z = S.pos[i * 3 + 2];
     const k = broad(y);
@@ -254,6 +256,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
       const wt = S.soft[i * S.R + r];
       if (wt > 0) { cr += palette[r].r * wt; cg += palette[r].g * wt; cb += palette[r].b * wt; }
     }
+    if (scw) for (let r = 0; r < palette.length; r++) { const k = SCW[REGIONS[race][r]]; if (k != null) scw[i * 3 + k] += S.soft[i * S.R + r]; }
     const o = S.ao[i];
     col[i * 3] = cr * o; col[i * 3 + 1] = cg * o; col[i * 3 + 2] = cb * o;
     const side = x < 0 ? 0 : 1, ax = Math.abs(x);
@@ -326,6 +329,7 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(S.nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (scw) geo.setAttribute('scW', new THREE.BufferAttribute(scw, 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
@@ -344,17 +348,25 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   const white = new THREE.MeshStandardMaterial({ color: '#ece6da', roughness: 0.15 });
   const iris = new THREE.MeshStandardMaterial({ color: irisCol, emissive: irisCol, emissiveIntensity: Math.max(0, mats.eye.emissiveIntensity - 0.6) * 0.6, roughness: 0.1 });
   const pupil = new THREE.MeshStandardMaterial({ color: '#080808', roughness: 0.05 });
+  // (a dragon's eye is all iris, burning, with a tall slit pupil and a soft glow, so it stands out)
+  const dragonEye = race === 'dragon';
+  if (dragonEye) { iris.emissiveIntensity = 0.9 + stage * 0.15; white.color.copy(irisCol).multiplyScalar(0.55); }
   for (const side of [-1, 1]) {
-    const r = H * J.eyeR;
+    const r = H * J.eyeR * (dragonEye ? 1.5 : 1);
     const eye = new THREE.Group();
     eye.position.copy(v3(J.eyes, side)).sub(v3(J.head));
     eye.add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), white));
-    const ir = new THREE.Mesh(new THREE.SphereGeometry(r * 0.62, 14, 10), iris);
-    ir.scale.z = 0.45; ir.position.z = r * 0.72;
+    const ir = new THREE.Mesh(new THREE.SphereGeometry(r * (dragonEye ? 0.9 : 0.62), 14, 10), iris);
+    ir.scale.z = 0.45; ir.position.z = r * (dragonEye ? 0.62 : 0.72);
     eye.add(ir);
     const pu = new THREE.Mesh(new THREE.SphereGeometry(r * 0.3, 10, 8), pupil);
     pu.scale.z = 0.4; pu.position.z = r * 0.92;
+    if (dragonEye) pu.scale.set(0.35, 2.2, 0.4);
     eye.add(pu);
+    if (dragonEye) {
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ color: irisCol, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.castShadow = false; eye.add(halo);
+    }
     eye.rotation.y = side * 0.12;
     head.add(eye);
   }

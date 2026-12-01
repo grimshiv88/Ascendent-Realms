@@ -1,4 +1,5 @@
 // Game rules shared by the browser and the server. Numbers come from the rulebook.
+import { cleanDragonLook } from './dragons.mjs';
 import { homePlace, toWorld, PLACES, WORLD_VERSION } from './world-layout.mjs';
 import { STARTER_ITEMS } from './items.mjs';
 import { pickUnique, uniqueByName, uniqueSlot } from './unique.mjs';
@@ -377,6 +378,8 @@ export function cleanLook(raceId, look = {}) {
   }
   const size = Number(look.size);
   out.size = Number.isFinite(size) ? Math.min(1.1, Math.max(0.9, Math.round(size * 100) / 100)) : 1;
+  // a dragon's own choices: horn style and colour, belly plates, wing skin (data/dragons.mjs)
+  if (raceId === 'dragonewt') Object.assign(out, cleanDragonLook(look));
   // a lineage chosen by the player: only the base and Commoner ones here (Noble lineages are
   // given by the server when the character has earned them)
   if (hasLineages(raceId)) out.lineage = lineagesFor(raceId, 'commoner').includes(look.lineage) ? look.lineage : BASE_LINEAGE[raceId];
