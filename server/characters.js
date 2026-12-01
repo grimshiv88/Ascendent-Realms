@@ -551,13 +551,17 @@ async function store(accountId, character) {
   await db.run('UPDATE characters SET data = ?, updated_at = now() WHERE account_id = ?', JSON.stringify(character), accountId);
 }
 
-// The highest-level characters on the server (EXP breaks ties)
-async function top(limit = 10) {
-  return (await db.all('SELECT data FROM characters'))
-    .map((r) => JSON.parse(r.data))
-    .map((c) => ({ name: c.name, race: c.race, cls: c.cls, side: c.side, level: c.level || 1, exp: c.exp || 0 }))
-    .sort((a, b) => b.level - a.level || b.exp - a.exp)
-    .slice(0, limit);
+// The highest-level characters on the server (EXP breaks ties). The database picks them, so only ten
+// small rows come back instead of every save; the answer is kept for half a minute.
+let topMemo = null;
+async function top(limit = 10, now = Date.now()) {
+  if (topMemo && topMemo.limit === limit && now - topMemo.at < 30000) return topMemo.list;
+  const rows = await db.all(`SELECT d->>'name' AS name, d->>'race' AS race, d->>'cls' AS cls, d->>'side' AS side,
+      COALESCE((d->>'level')::numeric, 1) AS level, COALESCE((d->>'exp')::numeric, 0) AS exp
+    FROM (SELECT data::jsonb AS d FROM characters) c ORDER BY level DESC, exp DESC LIMIT ?`, limit);
+  const list = rows.map((r) => ({ name: r.name, race: r.race, cls: r.cls, side: r.side, level: Number(r.level) || 1, exp: Number(r.exp) || 0 }));
+  topMemo = { at: now, limit, list };
+  return list;
 }
 
 module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
