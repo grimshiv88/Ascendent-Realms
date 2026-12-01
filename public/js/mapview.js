@@ -1,7 +1,7 @@
 // The world map window (M) and the minimap in the corner. Both follow you as you move.
 // Zoom in far enough and the map shows the real ground at its true size.
 import { allSeaCities } from './data/seacities.mjs';
-import { drawWorldMap, warmWorldMap, LAND_NAMES, sectionNames } from './world/mapdraw.js';
+import { drawWorldMap, warmWorldMap, worldMapVersion, LAND_NAMES, sectionNames } from './world/mapdraw.js';
 import { createTerrainPainter } from './world/terrainmap.js';
 import { toMap, toWorld, METRES_PER_PX, placesWithPositions, PLOT, sample } from './data/world-layout.mjs';
 import { knowsLand, knowsTown, isDen, denRing, chartReward, landWord, landSize, landArea, landRiches, surveyed, surveyTime, mayChart, mayRename, WILD_LANDS, ISLE_NAME, GRANT_PLOTS } from './data/discovery.mjs';
@@ -345,7 +345,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   let knownKey = null, knownAt = -1e9;
   function paintKnown(t) {
     knownAt = t;
-    const known = knownLands(know), key = JSON.stringify(known);
+    const known = knownLands(know), key = JSON.stringify(known) + worldMapVersion(); // (and again once the painted relief is ready)
     if (key === knownKey) return;
     knownKey = key;
     drawWorldMap(full, { known, labels: false });
