@@ -1325,7 +1325,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // ---------- monsters ----------
   let dead = false;
-  let inHall = false; // in the Hall of Rest, waiting out a death (see restInHall)
+  let inHall = false; // in the Repair Bay, waiting out a death (see restInHall)
   // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed } (speed: how many times as fast, or 0)
   let powers = {};
   let lastHurt = -99;
@@ -1962,7 +1962,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     saveNow();
     return best.name;
   }
-  // The Hall of Rest under the shrine (interiors.js): after a death with a wait you walk about in it
+  // The Repair Bay under the shrine (interiors.js): after a death with a wait you walk about in it
   // until the wait is over, then step out at the shrine (see deathscreen.js). Its doors stay shut
   // till then, and nothing can carry you out of it.
   function restInHall() {
@@ -1970,7 +1970,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (inside) leaveBuilding();
     if (depth) leaveDepths();
     dead = false;
-    enterBuilding({ id: 'rest', name: 'Hall of Rest', x: pos.x, z: pos.z });
+    enterBuilding({ id: 'rest', name: 'Repair Bay', x: pos.x, z: pos.z });
     inHall = !!inside;
   }
   function leaveRest() {
