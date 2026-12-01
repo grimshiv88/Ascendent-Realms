@@ -27,8 +27,8 @@ export function createLivestock({ game, creatures, say, floatText, getPos, myFar
     const list = herd(), name = ITEMS[item].name.toLowerCase();
     if (list.filter((e) => e.kind === kind).length >= game.count(item)) { say(`All your ${name}s are already out on your land`, 'note'); return 'all'; }
     if (!isMine(ix, iz)) { say(`Stand on your own land set to Farm to let your ${name} out. Press {key:land} for the land grid: buy a plot, then set it to Farm`, 'hurt'); return 'land'; }
-    if (list.filter((e) => e.ix === ix && e.iz === iz).length >= PER_PLOT) { say(`This plot is full (${PER_PLOT} animals). Let it out on another plot of your Farm land`, 'note'); return 'full'; }
-    if (list.length >= MAX_STOCK) { say(`You keep as many animals as you can (${MAX_STOCK})`, 'note'); return 'full'; }
+    if (list.filter((e) => e.ix === ix && e.iz === iz).length >= PER_PLOT) { say(`This plot is full (${PER_PLOT} creatures). Let it out on another plot of your Farm land`, 'note'); return 'full'; }
+    if (list.length >= MAX_STOCK) { say(`You keep as many creatures as you can (${MAX_STOCK})`, 'note'); return 'full'; }
     list.push({ k: `${kind}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`, kind, ix, iz, at: Date.now() });
     game.touch('bag');
     say(`Your ${name} is out on your land. ${LIVESTOCK[kind].verb} it with the use key when it is ready`, 'exp');

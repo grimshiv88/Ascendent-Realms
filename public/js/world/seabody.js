@@ -1,7 +1,9 @@
-// The bodies of the sea's creatures (data/sealife.mjs), built from simple shapes at their real size.
-// Each faces +z with its back at y = 0 (the game sets that against the water's surface), and swims:
-// a fish beats its tail, a turtle rows its flippers, a jellyfish pulses, a Sea Serpent arches
-// through the water in humps, and the Kraken lifts its arms around it.
+// The bodies of the sea's creatures (data/sealife.mjs), built from simple shapes at their size. None
+// is a real sea creature: Razorfins have bladed crystal fins and glowing gill lines, Glimmerfins two
+// back fins and glowing stripes, the Isleback a shell grown over with coral crystals, the Lanternbell
+// a bell lit from within. Each faces +z with its back at y = 0 (the game sets that against the
+// water's surface), and swims: a fish beats its tail, an Isleback rows its flippers, a Lanternbell
+// pulses, a Sea Serpent arches through the water in humps, and the Kraken lifts its arms around it.
 import * as THREE from 'three';
 
 const mats = new Map();
@@ -21,8 +23,20 @@ function part(geo, m, parent, [x, y, z], [sx, sy, sz]) {
   return o;
 }
 const EYE = '#0c0c10';
+// lit from within (glowing eyes, stripes, a Core Crystal): its own colour, no lights
+function glow(color, k = 1) {
+  const key = `glow|${color}|${k}`;
+  if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 * k, roughness: 0.4 }));
+  return mats.get(key);
+}
+function crystal(color) {
+  const key = `crystal|${color}`;
+  if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.25 }));
+  return mats.get(key);
+}
+const eyeOf = (d) => (d.glow ? glow(d.glow, 0.9) : mat(EYE, 0.3));
 
-// A fish: a shark or a dolphin. The tail is the back third, beating from side to side.
+// A fish: a Razorfin or a Glimmerfin. The tail is the back third, beating from side to side.
 function buildFish(d, root) {
   const L = d.len, r = L * 0.11, back = mat(d.back), belly = mat(d.belly);
   const body = new THREE.Group();
@@ -30,18 +44,29 @@ function buildFish(d, root) {
   root.add(body);
   part(ball(14), back, body, [0, 0, L * 0.08], [r, r, L * 0.36]);
   part(ball(12), belly, body, [0, -r * 0.22, L * 0.08], [r * 0.9, r * 0.85, L * 0.33]);
-  // the snout: a shark's is blunt and underslung, a dolphin's a beak
+  // the snout: a Razorfin's is blunt and underslung, a Glimmerfin's a beak
   if (d.teeth) part(cone(), back, body, [0, -r * 0.1, L * 0.42], [r * 0.62, L * 0.14, r * 0.5]).rotation.x = Math.PI / 2;
   else part(ball(8), back, body, [0, -r * 0.25, L * 0.44], [r * 0.3, r * 0.26, L * 0.07]);
   for (const s of [-1, 1]) {
-    part(ball(6), mat(EYE, 0.3), body, [s * r * 0.75, r * 0.1, L * 0.3], [r * 0.09, r * 0.09, r * 0.09]);
-    // the side fins
-    const f = part(cone(), back, body, [s * r * 0.95, -r * 0.45, L * 0.14], [r * 0.3, L * 0.16, r * 0.08]);
+    part(ball(6), eyeOf(d), body, [s * r * 0.75, r * 0.1, L * 0.3], [r * 0.09, r * 0.09, r * 0.09]);
+    // the side fins (a Razorfin's are crystal blades)
+    const f = part(cone(), d.blades ? crystal(d.glow) : back, body, [s * r * 0.95, -r * 0.45, L * 0.14], [r * 0.3, L * (d.blades ? 0.2 : 0.16), r * 0.08]);
     f.rotation.set(0.5, 0, s * -2.0);
+    // glowing lines along the flanks (gill lines on a Razorfin, long stripes on a Glimmerfin)
+    if (d.stripes) for (const [y, z, len] of d.teeth ? [[0.05, 0.26, 0.02], [0.05, 0.23, 0.02], [0.05, 0.2, 0.02]] : [[0.25, 0.05, 0.3], [-0.15, 0.0, 0.24]]) {
+      part(new THREE.BoxGeometry(1, 1, 1), glow(d.glow, 0.8), body, [s * r * 0.97, r * y, L * z], d.teeth ? [r * 0.03, r * 0.5, r * 0.04] : [r * 0.03, r * 0.06, L * len]);
+    }
+    // glowing spots down the sides, as in the deepest water
+    if (d.spots) for (let i = 0; i < 5; i++) part(ball(6), glow(d.glow, 1.1), body, [s * r * 0.9, -r * 0.25, L * (0.25 - i * 0.09)], [r * 0.07, r * 0.07, r * 0.07]);
   }
-  // the fin on its back: a shark's stands tall and cuts the water
+  // the fin on its back: a Razorfin's stands tall and cuts the water, edged with crystal
   const fin = part(cone(), back, body, [0, r * (0.75 + d.fin), L * 0.02], [r * 0.12, r * d.fin * 2.2, r * 0.7]);
   fin.rotation.x = -0.45;
+  if (d.blades) part(cone(), crystal(d.glow), body, [0, r * (0.85 + d.fin * 1.2), -L * 0.02], [r * 0.05, r * d.fin * 1.6, r * 0.35]).rotation.x = -0.6;
+  // a second, smaller fin behind the first
+  if (d.twinFin) part(cone(), back, body, [0, r * (0.7 + d.fin * 0.6), -L * 0.12], [r * 0.1, r * d.fin * 1.5, r * 0.5]).rotation.x = -0.5;
+  // the Core Crystal under the throat
+  if (d.glow) part(new THREE.OctahedronGeometry(1, 0), glow(d.glow, 1.3), body, [0, -r * 0.8, L * 0.24], [r * 0.14, r * 0.2, r * 0.1]);
   const tail = new THREE.Group();
   tail.position.set(0, 0, -L * 0.22);
   body.add(tail);
@@ -50,7 +75,7 @@ function buildFish(d, root) {
   fluke.position.z = -L * 0.24;
   tail.add(fluke);
   if (d.teeth) {
-    // a shark's tail stands up and down, the upper blade longer
+    // a Razorfin's tail stands up and down, the upper blade longer
     part(cone(), back, fluke, [0, r * 0.75, -L * 0.03], [r * 0.1, r * 1.9, r * 0.5]).rotation.x = -0.6;
     part(cone(), back, fluke, [0, -r * 0.5, -L * 0.02], [r * 0.1, r * 1.2, r * 0.45]).rotation.x = Math.PI + 0.6;
   } else {
@@ -66,8 +91,13 @@ function buildTurtle(d, root) {
   root.add(body);
   part(ball(12), shell, body, [0, 0, 0], [L * 0.36, L * 0.17, L * 0.45]);
   part(ball(10), skin, body, [0, -L * 0.05, 0], [L * 0.33, L * 0.1, L * 0.42]);
+  // an Isleback's shell is grown over with coral crystals, like a little island
+  if (d.coral) for (const [x, z, h] of [[0.12, 0.15, 0.16], [-0.15, 0.05, 0.12], [0.05, -0.18, 0.14], [-0.08, -0.08, 0.1], [0.2, -0.05, 0.09]]) {
+    const c = part(new THREE.OctahedronGeometry(1, 0), crystal(x > 0 ? d.coral : d.glow), body, [x * L, L * 0.15 + h * L * 0.4, z * L], [L * 0.035, h * L * 0.5, L * 0.035]);
+    c.rotation.set(z * 2, 0, -x * 2.5);
+  }
   const head = part(ball(10), skin, body, [0, 0, L * 0.5], [L * 0.1, L * 0.09, L * 0.13]);
-  for (const s of [-1, 1]) part(ball(6), mat(EYE, 0.3), body, [s * L * 0.07, L * 0.03, L * 0.56], [L * 0.02, L * 0.02, L * 0.02]);
+  for (const s of [-1, 1]) part(ball(6), eyeOf(d), body, [s * L * 0.07, L * 0.03, L * 0.56], [L * 0.02, L * 0.02, L * 0.02]);
   const flippers = [];
   for (const [fx, fz, len] of [[1, 0.28, 0.4], [-1, 0.28, 0.4], [1, -0.32, 0.22], [-1, -0.32, 0.22]]) {
     const g = new THREE.Group();
@@ -86,6 +116,8 @@ function buildJelly(d, root) {
   const dome = new THREE.Mesh(geos.get('dome') || geos.set('dome', new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)).get('dome'), bell);
   dome.scale.set(L * 0.5, L * 0.38, L * 0.5);
   body.add(dome);
+  // a Lanternbell's light, hanging inside its bell
+  if (d.lantern) part(ball(8), glow(d.glow, 1.4), body, [0, L * 0.12, 0], [L * 0.14, L * 0.14, L * 0.14]);
   const arms = [];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -142,16 +174,19 @@ function buildKraken(d, root) {
   return { body, mantle, arms, L, kraken: true, height: L * 0.3 };
 }
 
-// One of the Merfolk: a person to the waist and a fish below, swimming head first
+// One of the Merfolk: a slender upper body with arms, a fish below, swimming head first. The head is
+// sea-folk, not human: a fin crest in place of hair, gill frills and glowing eyes.
 function buildMerfolk(d, root) {
   const L = d.len, r = L * 0.085, skin = mat(d.skin), scale = mat(d.back, 0.35), hair = mat(d.hair);
   const body = new THREE.Group();
   root.add(body);
   part(ball(12), skin, body, [0, 0, L * 0.2], [r * 1.05, r * 0.75, L * 0.14]);          // chest and shoulders
   part(ball(12), skin, body, [0, r * 0.25, L * 0.39], [r * 0.62, r * 0.66, r * 0.7]);   // the head, looking ahead
-  part(ball(10), hair, body, [0, r * 0.5, L * 0.32], [r * 0.72, r * 0.6, r * 1.5]);     // hair streaming back
+  // a fin crest from the brow down the back of the head
+  for (let i = 0; i < 4; i++) part(cone(), hair, body, [0, r * (0.85 - i * 0.12), L * 0.39 - r * (0.1 + i * 0.4)], [r * 0.06, r * (0.7 - i * 0.1), r * 0.35]).rotation.x = -1.1;
   for (const s of [-1, 1]) {
-    part(ball(6), mat(EYE, 0.3), body, [s * r * 0.28, r * 0.3, L * 0.39 + r * 0.6], [r * 0.08, r * 0.08, r * 0.08]);
+    part(ball(6), glow('#9affe8', 0.9), body, [s * r * 0.3, r * 0.3, L * 0.39 + r * 0.58], [r * 0.11, r * 0.07, r * 0.08]);
+    part(cone(), scale, body, [s * r * 0.5, r * 0.05, L * 0.39 - r * 0.1], [r * 0.05, r * 0.45, r * 0.25]).rotation.set(-1.4, 0, s * -0.9); // gill frills
     part(ball(8), skin, body, [s * r * 1.2, -r * 0.1, L * 0.1], [r * 0.24, r * 0.24, L * 0.13]); // arms swept back
     part(cone(), scale, body, [s * r * 0.55, r * 0.5, L * 0.36], [r * 0.12, r * 0.7, r * 0.3]).rotation.set(-0.9, 0, s * -0.5); // ear fins
   }
@@ -178,7 +213,7 @@ export function buildSea(d) {
   return root;
 }
 
-// Swim at `speed` m/s. `strike` (1 → 0) is a bite or a blow just struck; `leap` (0 → 1) a dolphin's
+// Swim at `speed` m/s. `strike` (1 → 0) is a bite or a blow just struck; `leap` (0 → 1) a Glimmerfin's
 // jump out of the water.
 export function animateSea(root, t, speed = 0, strike = 0, leap = -1) {
   const p = root.userData.sea;
@@ -233,7 +268,7 @@ export function animateSea(root, t, speed = 0, strike = 0, leap = -1) {
     p.head.position.y = Math.sin(ph * 0.5) * 0.02;
     return;
   }
-  // a fish: the tail beats (a dolphin's up and down), the body answers; a bite lunges
+  // a fish: the tail beats (a Glimmerfin's up and down), the body answers; a bite lunges
   const beat = Math.sin(ph * 2.2) * (0.25 + Math.min(0.3, speed * 0.04));
   const axis = p.flat ? 'x' : 'y';
   p.tail.rotation[axis] = beat;

@@ -48,7 +48,7 @@ export const CLASSES = {
   businessman: { name: 'Businessman', bonus: { int: 7, agi: 3 },         main: 'int', blurb: 'Can own trading buildings. Shops pay a Businessman far more for what they sell (70% of the price, not 40%).' },
   builder:     { name: 'Builder',     bonus: { str: 4, sta: 4, int: 2 }, main: 'sta', blurb: 'Builds 30% faster with 20% less material.' },
   potion_maker: { name: 'Potion Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Brews potions and elixirs from herbs for far less than the shop asks. The only class with a Potion-Maker\'s kit.' },
-  farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows fuel crops and keeps animals. Cells and cans made remove 50% more Fatigue.' },
+  farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows fuel crops and keeps creatures. Cells and cans made remove 50% more Fatigue.' },
   // taken only at the Main Guild Hall, from level 30 (it has no Academy, so nobody is born to it):
   // binds the Core Crystals of beaten monsters and raises them as a host of soldiers (data/host.mjs)
   soulbinder:  { name: 'Soulbinder',  bonus: { int: 5, sta: 3, dex: 2 }, main: 'int', guild: true, minLevel: 30, blurb: 'Binds the Core Crystals of beaten monsters and raises them again as a loyal host of soldiers. More of them as you level.' },
@@ -126,8 +126,8 @@ export const CLASS_GUIDE = {
     goals: ['Keep every fighter supplied with potions', 'Brew the rare elixirs only you can make', 'Become the Potion Maker King'] },
   soulbinder: { can: ['Bind the Core Crystal of a monster you just beat (stand beside its wreck and press Use) and raise it as your soldier', 'Lead a host that grows with your level: up to 60 cores, 8 beside you at once', 'Order the host to fight, follow or stay (Pets window)'],
     goals: ['Bind stronger cores: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Soulbinder King'] },
-  farmer: { can: ['Grow crops and raise animals', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
-    goals: ['Fuel the realm: every class needs Energy to heal and rest', 'Own a big farm with fields and animals', 'Become the Farmer King'] },
+  farmer: { can: ['Grow crops and raise creatures', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
+    goals: ['Fuel the realm: every class needs Energy to heal and rest', 'Own a big farm with fields and creatures', 'Become the Farmer King'] },
   // the hidden classes (data/hiddenclasses.mjs): their perk and their own skill
   ...Object.fromEntries(Object.entries(HIDDEN_CLASSES).map(([id, h]) => [id, { can: [h.blurb, 'Use a skill no other class has', `Learn ${h.like.map((k) => CLASSES[k].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} skills as often as your own`],
     goals: ['Few in the realm walk this path: make it count', 'You can go back to your old class at the Guild Hall, and return to this one later'] }])),

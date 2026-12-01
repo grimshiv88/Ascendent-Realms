@@ -70,8 +70,8 @@ export const CONTROLS = [
   // The Use key does all of these, whichever is in front of you. Give one its own key (or button) and
   // that key does it instead: the Use key then leaves it alone (on that keyboard or pad).
   ['use_board', 'Board or leave a boat', [null, null], 'use', 'Board your boat, take her helm, or step off her. (Mounts have their own key: Mount, on the Flying & riding tab.)'],
-  ['use_body', 'Strip / collect from a wreck', [null, null], 'use', 'Strip a monster\'s wreck for struts and hide, open a hunted animal\'s wreck (drag, strip, bait, trophy), drag one to a Salvager, or bind a core.'],
-  ['use_animal', 'Charge, pet and tame animals', [null, null], 'use', 'Charge or pet an animal or your mount, collect coolant, wire wool or spark pods, turn or pick up a core pod, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
+  ['use_body', 'Strip / collect from a wreck', [null, null], 'use', 'Strip a monster\'s wreck for struts and hide, open a hunted creature\'s wreck (drag, strip, bait, trophy), drag one to a Salvager, or bind a core.'],
+  ['use_animal', 'Charge, pet and tame creatures', [null, null], 'use', 'Charge or pet a creature or your mount, collect coolant, wire wool or spark pods, turn or pick up a core pod, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
   ['use_farm', 'Farm and recharge', [null, null], 'use', 'Plant, water, dig and harvest beds; recharge drained cells by a campfire, or put your campfire out.'],
   ['use_pickup', 'Pick up', [null, null], 'use', 'Things lying on the ground, your torches, and your tent.'],
   ['use_open', 'Open chests and doors', [null, null], 'use', 'Chests, doors, tower doors and meeting rooms.'],
@@ -83,7 +83,7 @@ export const CONTROLS = [
   ['smith', 'Blacksmith', ['KeyN', null], 'windows'],
   ['quests', 'Quests', ['KeyQ', null], 'windows'],
   ['skills', 'Skills', ['KeyK', null], 'windows'],
-  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, horses, farm animals and boats: their stats, levels, skills and orders, and calling, charging and launching them.'],
+  ['pets', 'Pets, mounts & ships', ['Digit0', null], 'windows', 'Your pets, Galemanes, farm creatures and boats: their stats, levels, skills and orders, and calling, charging and launching them.'],
   ['groups', 'Party and guild', ['KeyY', null], 'windows'],
   ['trade', 'Trade with a player', ['Digit9', null], 'windows', 'Swap items and coins with a player standing next to you.'],
   ['map', 'World map', ['KeyM', null], 'windows'],
@@ -99,7 +99,7 @@ export const CONTROLS = [
   ['ui_left', 'Gamepad in a window: left', [null, null], 'windows', 'With a window open, moves left (or turns a slider down).'],
   ['ui_right', 'Gamepad in a window: right', [null, null], 'windows', 'With a window open, moves right (or turns a slider up).'],
   // the numbered choices on a small pop-up card (a hunted animal's wreck, trophies, seeds to plant)
-  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted animal: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted animal: Strip it. Trophies and seeds: the second one.' : n === 3 ? 'A hunted animal: Set it as bait.' : n === 4 ? 'A hunted animal: Trophy.' : '']),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`pick${n}`, `Choice ${n}`, [`Digit${n}`, null], 'choices', n === 1 ? 'On a pop-up card, the first choice (a hunted creature: Drag it). The Use key also picks it there.' : n === 2 ? 'A hunted creature: Strip it. Trophies and seeds: the second one.' : n === 3 ? 'A hunted creature: Set it as bait.' : n === 4 ? 'A hunted creature: Trophy.' : '']),
   ['builder', 'Builder View', ['KeyV', null], 'build', 'Shift + this key builds walking around instead.'],
   ['walkbuild', 'Build walking around', [null, null], 'build'],
   ['b_place', 'Place a piece (building)', ['KeyE', null], 'build', 'Only while you build.'],

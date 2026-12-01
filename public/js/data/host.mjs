@@ -34,7 +34,7 @@ export const fieldCap = (level) => Math.min(FIELD_MAX, hostCap(level), 3 + Math.
 
 // Can this fallen monster be bound at all? '' if it can, else why not
 export function unbindable(m) {
-  if (!m || m.kind.animal || m.kind.sea || m.kind.beast) return 'Only a monster\'s core can be bound, not an animal\'s or a great beast\'s.';
+  if (!m || m.kind.animal || m.kind.sea || m.kind.beast) return 'Only a monster\'s core can be bound, not a creature\'s or a great beast\'s.';
   if (m.kind.royal || m.boss || m.chief || m.raid || m.practice || m.ghost || m.duel || m.pvp) return 'This core is too proud to be bound.';
   return '';
 }

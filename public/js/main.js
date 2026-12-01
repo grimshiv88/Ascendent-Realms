@@ -737,7 +737,7 @@ function startGame(character) {
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
-    else if (it.feed) world?.say(`Go up to your horse or an animal with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
+    else if (it.feed) world?.say(`Go up to your Galemane or a creature with the ${it.name.toLowerCase()} in hand and press ${keyName(codeFor('interact'))} to charge it`, 'note');
     else world?.say(`Open your Bag to use the ${it.name}`, 'note');
     hotbar.draw();
   }
@@ -3058,7 +3058,7 @@ let areaTimer = null;
 // (keys: E or 1 drags, 2 cuts, 3 baits)
 function showCarcass(d) {
   world?.releaseMouse?.();
-  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted animal">
+  const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted creature">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
       ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
@@ -3069,7 +3069,7 @@ function showCarcass(d) {
         ${d.baited ? '' : `<button type="button" class="gold-button small" data-carcass="bait"${d.snare ? '' : ' title="You need a Hunter\'s Snare Trap"'}>Set it as bait${pickKey(3)}${d.snare ? '' : ': needs a Snare Trap'}</button>`}
         ${d.canStuff && !d.trophy && !d.baited ? `<button type="button" class="gold-button small" data-carcass="stuff">Trophy${pickKey(4)}</button>` : ''}
       </div>
-      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger animal to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (a fox, jackal, lynx, wolf or bear, by the land), and the snare holds it fast.'}</p>
+      <p class="bag-hint">${d.baited ? 'Your snare is set under it. Stay back and wait for a bigger creature to come for the bait.' : 'As bait, with a Hunter\'s Snare Trap under it, the hum of its cell draws a bigger hunter (an Emberbrush, jackal, lynx, Ashfang or bear, by the land), and the snare holds it fast.'}</p>
     </div>`, (e, close) => {
     const act = e.target.closest('[data-carcass]')?.dataset.carcass;
     if (!act) return;
