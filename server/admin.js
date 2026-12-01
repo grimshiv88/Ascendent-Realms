@@ -343,6 +343,8 @@ function outside(c, id, el, anyElement, said) {
   said.push(`(${el}, outside their element, given on purpose)`);
   return false;
 }
+// One id and/or a list of ids, without repeats (at most 50 in one save)
+const several = (one, many) => [...new Set([one, ...(Array.isArray(many) ? many : [])].filter((x) => typeof x === 'string' && x))].slice(0, 50);
 // The rest of the admins' powers over one character (see edit)
 function morePowers(c, body, said) {
   const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake, deathWaitOff: body.deathWaitOff }, said);
@@ -354,15 +356,18 @@ function morePowers(c, body, said) {
     said.push(`city pass granted: ${v ? P.PASS_NAME[v] : 'none'}`);
     c.cityAccess = v;
   }
-  if (body.addSkill) {
-    if (!SKILLS[body.addSkill]) return { error: 'No such skill.' };
+  // several at once (the board picks them, then saves them together); all or none, so a refused one
+  // leaves the others ungiven and the board says why
+  const waive = (id) => body.anyElement === true || (Array.isArray(body.anyElement) && body.anyElement.includes(id));
+  for (const id of several(body.addSkill, body.addSkills)) {
+    if (!SKILLS[id]) return { error: 'No such skill.' };
     c.skills ||= [];
-    if (c.skills.includes(body.addSkill)) return { error: 'They know that skill already.' };
-    if (outside(c, body.addSkill, SKILLS[body.addSkill].el, body.anyElement, said)) return { error: `${SKILLS[body.addSkill].name} is ${SKILLS[body.addSkill].el}, not one of their elements.` };
-    c.skills.push(body.addSkill);
+    if (c.skills.includes(id)) return { error: `They know ${SKILLS[id].name} already.` };
+    if (outside(c, id, SKILLS[id].el, waive(id), said)) return { error: `${SKILLS[id].name} is ${SKILLS[id].el}, not one of their elements.` };
+    c.skills.push(id);
     c.skillBar ||= [];
-    if (c.skillBar.length < 6) c.skillBar.push({ id: body.addSkill, key: null });
-    said.push(`gave skill ${SKILLS[body.addSkill].name}`);
+    if (c.skillBar.length < 6) c.skillBar.push({ id, key: null });
+    said.push(`gave skill ${SKILLS[id].name}`);
   }
   if (body.removeSkill) {
     if (!(c.skills || []).includes(body.removeSkill)) return { error: 'They don\'t know that skill.' };
@@ -371,13 +376,13 @@ function morePowers(c, body, said) {
     c.skillBar = (c.skillBar || []).filter((b) => b.id !== body.removeSkill);
     said.push(`took skill ${SKILLS[body.removeSkill]?.name || body.removeSkill}`);
   }
-  if (body.addSpell) {
-    if (!SPELLS[body.addSpell]) return { error: 'No such spell.' };
+  for (const id of several(body.addSpell, body.addSpells)) {
+    if (!SPELLS[id]) return { error: 'No such spell.' };
     c.spells ||= [];
-    if (c.spells.includes(body.addSpell)) return { error: 'They know that spell already.' };
-    if (outside(c, body.addSpell, SPELLS[body.addSpell].element, body.anyElement, said)) return { error: `${SPELLS[body.addSpell].name} is ${SPELLS[body.addSpell].element}, not one of their elements.` };
-    c.spells.push(body.addSpell);
-    said.push(`gave spell ${SPELLS[body.addSpell].name}`);
+    if (c.spells.includes(id)) return { error: `They know ${SPELLS[id].name} already.` };
+    if (outside(c, id, SPELLS[id].element, waive(id), said)) return { error: `${SPELLS[id].name} is ${SPELLS[id].element}, not one of their elements.` };
+    c.spells.push(id);
+    said.push(`gave spell ${SPELLS[id].name}`);
   }
   if (body.removeSpell) {
     c.spells = (c.spells || []).filter((x) => x !== body.removeSpell);
@@ -385,10 +390,10 @@ function morePowers(c, body, said) {
     said.push(`took spell ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
   }
   // titles (data/titles.mjs): a given title is held whatever the deeds; a taken one is not, even if earned
-  if (body.giveTitle) {
-    const t = T.TITLES[body.giveTitle];
+  for (const id of several(body.giveTitle, body.giveTitles)) {
+    const t = T.TITLES[id];
     if (!t) return { error: 'No such title.' };
-    if (T.holdsTitle(c, t.id)) return { error: 'They hold that title already.' };
+    if (T.holdsTitle(c, t.id)) return { error: `They hold the title ${t.name} already.` };
     c.titlesTaken = (c.titlesTaken || []).filter((x) => x !== t.id);
     if (!T.holdsTitle(c, t.id)) c.titlesGiven = [...(c.titlesGiven || []), t.id];
     c.titles = T.earnedTitles(c);
@@ -464,8 +469,9 @@ async function editCharacter(id, fn) {
   return { ok: true, acc, said: r?.said || '' };
 }
 
-// body: { id, coins, addCoins, level, exp, stat: {key, value}, points, addItem: {id, n}, removeItem: {index, n}, heal, lives,
-//   rename, race, cls, extraHp, cityAccess, addSkill, removeSkill, addSpell, removeSpell, anyElement, unique: {name, rank}, giveTitle, takeTitle }
+// body: { id, coins, addCoins, level, exp, stat: {key, value}, points, spread (a SPREAD_PLANS id), addItem: {id, n}, removeItem: {index, n}, heal, lives,
+//   rename, race, cls, extraHp, cityAccess, addSkill(s), removeSkill, addSpell(s), removeSpell,
+//   anyElement (true, or the ids given outside their element on purpose), unique: {name, rank}, giveTitle(s), takeTitle }
 async function edit(body, me) {
   const said = [];
   const r = await editCharacter(body.id, (c) => {
@@ -480,6 +486,17 @@ async function edit(body, me) {
     }
     const more = morePowers(c, body, said);
     if (more?.error) return more;
+    // spread all their unspent Stat Points by a plan (after any level raise above, so the new ones count)
+    if (body.spread != null) {
+      if (!G.SPREAD_PLANS[body.spread]) return { error: 'No such way to spread points.' };
+      const n = c.unspentPoints || 0;
+      if (n > 0) {
+        const add = G.spreadPoints(c, n, body.spread);
+        for (const k of G.MAIN_STATS) c.stats[k] = (c.stats[k] || 0) + add[k];
+        c.unspentPoints = 0;
+        said.push(`${n} Stat Points spread (${G.SPREAD_PLANS[body.spread].name}): ${G.MAIN_STATS.map((k) => `${k} +${add[k]}`).join(', ')}`);
+      }
+    }
     if (body.heal) { c.injury = null; c.hp = null; c.fatigue = 0; said.push('healed (HP full, bones mended, rested)'); }
     if (body.addItem) {
       const n = int(body.addItem.n ?? 1, 1, 1e6);
@@ -638,18 +655,12 @@ async function announcement() {
   return a && a.until > Date.now() ? a : null;
 }
 
-// Who owns what: land plots (by owner), caves, city houses, and the Kings' thrones
+// Who owns what: land plots (by owner), caves, city houses (the Kings' thrones: server/adminkings.js)
 async function world() {
   const plots = await db.all('SELECT l.account_id, a.username, l.owner, COUNT(*)::int AS n, MIN(l.ix) AS ix, MIN(l.iz) AS iz FROM lands l JOIN accounts a ON a.id = l.account_id GROUP BY l.account_id, a.username, l.owner ORDER BY n DESC');
   const caves = await db.all('SELECT v.cave, v.owner, a.username FROM cave_owners v JOIN accounts a ON a.id = v.account_id ORDER BY v.cave');
   const homes = await db.all('SELECT h.city, h.house, h.owner, a.username FROM city_homes h JOIN accounts a ON a.id = h.account_id ORDER BY h.city, h.house');
-  const courts = [];
-  for (const race of Object.keys(K.CASTLES)) {
-    const row = await db.get('SELECT data FROM courts WHERE race = ?', race);
-    const c = row ? JSON.parse(row.data) : K.startingCourt(race);
-    courts.push({ race, king: c.king, slainAt: c.slainAt || 0, challenge: c.challenge && !c.challenge.settled ? c.challenge : null });
-  }
-  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, artifacts: await artifacts.board(), announcement: await announcement() };
+  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, artifacts: await artifacts.board(), announcement: await announcement() };
 }
 
 // Take something back from a player: all their land, a cave, or a house
@@ -777,7 +788,6 @@ async function setStaff(body, me) {
 
 // ---------- gifts, pets, monster attacks and the great beasts (see server/gifts.js) ----------
 const gifts = require('./gifts');
-const { BEASTS } = require('../public/js/data/beasts.mjs');
 const R = require('../public/js/data/raids.mjs');
 async function gift(body, me) {
   const r = await gifts.send(body, me);
@@ -805,8 +815,6 @@ async function raidsBoard() {
     raids: await gifts.raids(),
     places: PLACES.filter(R.raidable).map((p) => ({ id: p.id, name: p.name, city: !!p.city })),
     raiders: Object.entries(R.RAIDERS).map(([id, r]) => ({ id, name: r.name })),
-    beasts: Object.entries(BEASTS).map(([id, b]) => ({ id, name: b.name, king: !!b.king })),
-    revive: await gifts.lastRevive(),
   };
 }
 async function raid(body, me) {
