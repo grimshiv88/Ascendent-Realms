@@ -17,7 +17,7 @@ import { LIFE_SKILLS, lifeLevel } from './lifeskills.mjs';
 import { RACES } from './game-data.mjs';
 
 // what a bonus raises: a share of a stat, or of the EXP you earn
-export const BONUS_NAMES = { atk: 'ATK', def: 'DEF', matk: 'MATK', mdef: 'MDEF', hp: 'HP', sp: 'SP', exp: 'EXP earned' };
+export const BONUS_NAMES = { atk: 'ATK', def: 'DEF', matk: 'EATK', mdef: 'EDEF', hp: 'HP', sp: 'GP', exp: 'EXP earned' };
 export const bonusText = (b) => (b ? `+${b.pct}% ${BONUS_NAMES[b.stat]}` : 'No bonus');
 
 // The counts kept in `deeds` (each only ever goes up). `kill:<group>` counts one family of monsters.

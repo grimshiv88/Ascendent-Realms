@@ -103,7 +103,16 @@
     .art .give input { flex: 1; }
     /* skill and spell picker: filter by kind, rank, class, element, reach and name */
     .picker { margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: #100c07; }
-    .picker .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-bottom: 8px; }
+    /* every search box and filter on the board: one look (the game's Bag, Shop and Skills book match) */
+    input[type="search"] { padding-left: 36px; border-radius: 999px;
+      background: #0e0b07 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%23a89a78' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='7.500' cy='7.500' r='5.500'/%3E%3Cpath d='M11.500 11.500 16 16'/%3E%3C/svg%3E") no-repeat 12px 50%; }
+    input[type="search"]:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 200, 76, 0.18); }
+    .picker .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin-bottom: 8px; }
+    .picker > input[type="search"] { display: block; width: 100%; margin-bottom: 8px; padding-top: 10px; padding-bottom: 10px; font-size: 1.05rem; }
+    .picker .filters select, .picker .filters input[type="number"] { min-height: 34px; border-radius: 8px; }
+    .picker .filters select { appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
+      background: #0e0b07 no-repeat right 9px center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23f5c84c' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E"); }
+    .picker .filters input[type="number"] { width: 90px; }
     /* Kings & dragons tab (js/admin-kings.js) */
     .kd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
@@ -133,11 +142,13 @@
     .picker .chips button.on { background: var(--gold-2); color: #1a1206; border-color: var(--gold-2); }
     /* the item finder's search bar: big, on its own line above the filters */
     .bigsearch { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
-    .bigsearch input { flex: 1 1 auto; font-size: 1.15rem; padding: 12px 14px 12px 44px; border: 2px solid var(--gold-3); border-radius: 8px;
+    .bigsearch input { flex: 1 1 auto; font-size: 1.15rem; padding: 12px 14px 12px 44px; border: 1px solid var(--gold-3); border-radius: 999px;
       background: #0e0b07 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%23f5c84c' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='9.5' cy='9.5' r='6.5'/%3E%3Cpath d='M14.5 14.5 20 20'/%3E%3C/svg%3E") no-repeat 13px 50%; }
-    .bigsearch input:focus { outline: 2px solid var(--gold-2); outline-offset: 1px; }
-    .bigsearch button { flex: none; padding: 0 16px; }
+    .bigsearch input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(245, 200, 76, 0.18); }
+    .bigsearch button { flex: none; padding: 0 18px; border-radius: 999px; }
+    .picker .filters:has(> label) { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
     .picker .filters label { display: grid; gap: 3px; font-size: 0.78rem; color: var(--quiet); }
+    .picker .filters label input[type="number"] { width: 100%; }
     .pick-list { display: grid; gap: 5px; max-height: 420px; overflow-y: auto; }
     .pick { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: #0b0906; }
     .pick .ic { font-size: 1.3rem; text-align: center; }
@@ -234,8 +245,8 @@
       <details class="fold" data-fold="tab-uniques"><summary><h2>Unique Skills held</h2></summary>
       <p class="quiet">Every Unique Skill held in the world, from the highest rank to the weakest. Filter by kind, rank, power, element, the class it suits, or a skill or holder's name. Click a holder to open their card.</p>
       <div id="skillboard"></div></details>
-      <details class="fold" data-fold="tab-book"><summary><h2>Every skill and spell</h2></summary>
-      <p class="quiet">The whole book of ordinary skills and spells. Filter by kind, rank, class, element, reach, or type a name.</p>
+      <details class="fold" data-fold="tab-book"><summary><h2>Every skill and Element Art</h2></summary>
+      <p class="quiet">The whole book of ordinary skills and Element Arts. Filter by kind, rank, class, element, reach, or type a name.</p>
       <div id="skillbook"></div></details>
     </div>
 
@@ -260,8 +271,8 @@
           <div id="dw-list" class="quiet" style="margin-top:8px"></div>
         </div>
         <div class="card" data-need="world">
-          <h2>Sect leaders</h2>
-          <p class="quiet">One leader of each sect at a time. Appoint someone from their card on the Players tab.</p>
+          <h2>Faction leaders</h2>
+          <p class="quiet">One leader of each faction at a time. Appoint someone from their card on the Players tab.</p>
           <div class="tablewrap"><table><tbody id="sects"></tbody></table></div>
         </div>
         <div class="card">
@@ -608,7 +619,7 @@ document.addEventListener('toggle', (e) => {
 // typing in a search box redraws its list a moment after the last key, not on every key
 function soon(fn, ms = 160) { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 const typed = (e) => e.type === 'input' && (e.target.type === 'search' || e.target.type === 'number' || e.target.type === 'text');
-const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Dark'];
+const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Shadow'];
 const titleName = (id) => catalogue.titles?.find((t) => t.id === id)?.name || id;
 const rankName = (id) => catalogue.ranks?.find((r) => r.id === id)?.name || id;
 const rankTag = (id) => (id ? `<span class="rk rk-${esc(id)}">${esc(rankName(id))}</span>` : '');
@@ -619,13 +630,13 @@ function pickerHtml(kind, owned = []) {
   const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
   const shapes = spells ? catalogue.spellShapes || {} : catalogue.shapes || {};
   return `<div class="picker" data-picker="${kind}" data-owned="${esc(owned.join(','))}">
+    <input type="search" data-pick="q" placeholder="Search by name" value="${esc(f.q)}" aria-label="Search by name">
     <div class="chips">${[{ id: 'all', name: 'All', icon: '' }, ...catalogue.categories.filter((k) => (spells ? catalogue.spells : catalogue.skills).some((x) => x.category === k.id))].map((k) => `<button type="button" data-pick-cat="${k.id}" class="${f.cat === k.id ? 'on' : ''}">${esc(k.icon || '')} ${esc(k.name)}</button>`).join('')}</div>
     <div class="filters">
       <select data-pick="rank" aria-label="Rank">${opt('all', 'Every rank', f.rank)}${(catalogue.ranks || []).map((r) => opt(r.id, r.name, f.rank)).join('')}</select>
       ${spells ? '' : `<select data-pick="cls" aria-label="Class">${opt('all', 'Every class', f.cls)}${opt('any', 'General (any class)', f.cls)}${catalogue.classes.map((k) => opt(k.id, k.name, f.cls)).join('')}</select>`}
       <select data-pick="el" aria-label="Element">${opt('all', 'Every element', f.el)}${spells ? '' : opt('none', 'No element (weapon)', f.el)}${ELEMENTS.map((e) => opt(e, e, f.el)).join('')}</select>
       <select data-pick="shape" aria-label="Reach">${opt('all', 'Any reach', f.shape)}${Object.entries(shapes).filter(([k], i, a) => a.findIndex(([, v]) => v === shapes[k]) === i).map(([k, v]) => opt(k, v[0].toUpperCase() + v.slice(1), f.shape)).join('')}</select>
-      <input type="search" data-pick="q" placeholder="Search by name" value="${esc(f.q)}" aria-label="Search by name">
     </div>
     <div class="pick-list">${pickListHtml(kind, owned)}</div>
     ${kind === 'skill' || kind === 'spell' ? saveBarHtml(kind) : ''}
@@ -647,7 +658,7 @@ function pickListHtml(kind, owned = []) {
   const kindOf = (id) => catalogue.categories.find((k) => k.id === id);
   const rows = list.map((x) => { const k = kindOf(x.category); return `<div class="pick${give && picked[kind].has(x.id) ? ' picked' : ''}"><span class="ic">${esc(spells ? '✨' : x.icon)}</span>
     <span><b>${esc(x.name)}</b>${rankTag(x.rank)} <span class="tag">${esc(k?.icon || '')} ${esc(k?.name || '')}</span>${x.element ? ` <span class="tag">${esc(x.element)}</span>` : ''}
-      ${descHtml(x.desc)}<small>${esc(x.text)} · ${x.sp} SP · ${x.cd}s rest${spells ? ` · from Lv ${x.level}` : x.classes.length ? ` · ${esc(x.classes.map((id) => catalogue.classes.find((k) => k.id === id)?.name || id).join(', '))}${x.general ? ', anyone' : ''}` : ' · anyone'}</small></span>
+      ${descHtml(x.desc)}<small>${esc(x.text)} · ${x.sp} GP · ${x.cd}s rest${spells ? ` · from Lv ${x.level}` : x.classes.length ? ` · ${esc(x.classes.map((id) => catalogue.classes.find((k) => k.id === id)?.name || id).join(', '))}${x.general ? ', anyone' : ''}` : ' · anyone'}</small></span>
     ${give ? pickButton(kind, x.id) : '<span></span>'}</div>`; }).join('');
   return `<p class="quiet" style="margin:0 0 4px">${list.length} of ${all.length - owned.length} shown${owned.length ? ` (${owned.length} already known are left out)` : ''}</p>${rows || '<p class="quiet">Nothing matches. Try another kind or rank.</p>'}`;
 }
@@ -797,14 +808,14 @@ function uniqueFilters(key, withRank) {
   const f = uFilter(key);
   const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(label)}</option>`;
   const els = [...new Set(catalogue.uniqueList.map((u) => u[2]).filter(Boolean))].sort();
-  return `<div class="chips">${[{ id: 'all', name: 'All', icon: '' }, ...catalogue.categories].map((k) => `<button type="button" data-u-cat="${k.id}" class="${f.cat === k.id ? 'on' : ''}">${esc(k.icon || '')} ${esc(k.name)}</button>`).join('')}</div>
+  return `<input type="search" data-u="q" placeholder="${withRank ? 'Search skill or holder' : 'Search by name'}" value="${esc(f.q)}" aria-label="Search">
+    <div class="chips">${[{ id: 'all', name: 'All', icon: '' }, ...catalogue.categories].map((k) => `<button type="button" data-u-cat="${k.id}" class="${f.cat === k.id ? 'on' : ''}">${esc(k.icon || '')} ${esc(k.name)}</button>`).join('')}</div>
     <div class="filters">
       ${withRank ? `<select data-u="rank" aria-label="Rank">${opt('all', 'Every rank', f.rank)}${catalogue.uniqueRanks.slice().reverse().map((r) => opt(r, `${r}-Rank`, f.rank)).join('')}</select>`
         : `<select data-u="rank" aria-label="Rank held at">${opt('all', 'Any rank (held or free)', f.rank)}${opt('free', 'Free: nobody holds it', f.rank)}${opt('held', 'Held by someone', f.rank)}${catalogue.uniqueRanks.slice().reverse().map((r) => opt(r, `Held at ${r}-Rank`, f.rank)).join('')}</select>`}
       <select data-u="kind" aria-label="Power">${opt('all', 'Every power', f.kind)}${Object.entries(catalogue.uniqueKinds || {}).map(([k, v]) => opt(k, v, f.kind)).join('')}</select>
       <select data-u="el" aria-label="Element">${opt('all', 'Every element', f.el)}${els.map((e) => opt(e, e, f.el)).join('')}</select>
       <select data-u="fit" aria-label="Suits">${opt('all', 'Suits any class', f.fit)}${catalogue.classes.map((k) => opt(k.id, `Suits a ${k.name}`, f.fit)).join('')}</select>
-      <input type="search" data-u="q" placeholder="${withRank ? 'Search skill or holder' : 'Search by name'}" value="${esc(f.q)}" aria-label="Search">
     </div>`;
 }
 const uMatch = (f, { kind, el, fit, name, rank, who = '' }) => (f.cat === 'all' || uCat(kind) === f.cat) && (f.kind === 'all' || kind === f.kind)
@@ -936,10 +947,10 @@ function drawCard(p) {
           <dt>Coins</dt><dd>${c.coins} Copper</dd>
           <dt>EXP</dt><dd>${c.exp}</dd>
           <dt>HP</dt><dd>${c.hp.toLocaleString()} / ${c.maxHp.toLocaleString()}</dd>
-          <dt>SP</dt><dd>${c.sp.toLocaleString()} / ${c.maxSp.toLocaleString()}</dd>
+          <dt>GP</dt><dd>${c.sp.toLocaleString()} / ${c.maxSp.toLocaleString()}</dd>
           <dt>Life</dt><dd>number ${c.lives}${c.deathWaitOff ? ' · <b>no death wait</b>' : ''}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
-          ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
+          ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the Shadow faction (Shadow Side)' : 'the Dawn faction (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Shadow Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
           ${c.child ? `<dt>Childhood</dt><dd>a child of ${c.child.age}: <b>can't fight or leave their city yet</b>, whatever their level. Use Skip childhood (Ceremony next), raise them to level 10 or more, or give them a class below.</dd>` : ''}
           ${c.injury ? `<dt>Injury</dt><dd>${esc(c.injury.name || c.injury.kind || 'hurt')}</dd>` : ''}
@@ -989,11 +1000,11 @@ function drawCard(p) {
       </form>
 
       <div class="card" data-need="world">
-        <h3>Sects</h3>
-        <p class="quiet">${p.leads ? `Leads the ${p.leads === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}.` : 'Leads no sect.'} The leader of the evil sect sees every cult and member and casts dark spells; the leader of the good sect sees everyone in the Order and gets the Book of the Dawn. Appointing someone takes the title from whoever had it.</p>
+        <h3>Factions</h3>
+        <p class="quiet">${p.leads ? `Leads the ${p.leads === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}.` : 'Leads no faction.'} The leader of the Shadow faction sees every syndicate and member and uses shadow Element Arts; the leader of the Dawn faction sees everyone in the Order and gets the Book of the Dawn. Appointing someone takes the title from whoever had it.</p>
         <div class="row">
-          <button type="button" data-act="lead-dark"${p.leads === 'dark' ? ' disabled' : ''}>Make leader of the evil sect</button>
-          <button type="button" data-act="lead-light"${p.leads === 'light' ? ' disabled' : ''}>Make leader of the good sect</button>
+          <button type="button" data-act="lead-dark"${p.leads === 'dark' ? ' disabled' : ''}>Make leader of the Shadow faction</button>
+          <button type="button" data-act="lead-light"${p.leads === 'light' ? ' disabled' : ''}>Make leader of the Dawn faction</button>
           ${p.leads ? `<button type="button" class="danger" data-act="unlead" data-side="${p.leads}">Take the title away</button>` : ''}
         </div>
       </div>
@@ -1010,9 +1021,9 @@ function drawCard(p) {
         <button type="button" data-pick-title>Pick</button></p>
       ${saveBarHtml('title')}
       <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
-      ${fold('card-spells', `Spells <span class="quiet">(${c.spells.length})</span>`, () => `
+      ${fold('card-spells', `Element Arts <span class="quiet">(${c.spells.length})</span>`, () => `
       ${noteHtml('spell')}
-      <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot${isNew('spell', id)}"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No spells. Mages and the Dark Side learn them.</p>'}</div>
+      <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot${isNew('spell', id)}"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No Element Arts. Elementalists and the Shadow Side learn them.</p>'}</div>
       ${pickerHtml('spell', c.spells)}`)}
       ${fold('card-unique', `Unique Skill <span class="quiet">${c.uniqueSkill ? `(${esc(c.uniqueSkill.name)}, ${esc(c.uniqueSkill.rank)})` : '(none)'}</span>`, () => `
       ${noteHtml('unique')}
@@ -1072,7 +1083,7 @@ function drawCard(p) {
     </form>` : '<div class="card empty">This account has no character yet.</div>'}
 
     <div class="card" data-need="owner">
-      <h3>Past lives</h3>
+      <h3>Earlier characters</h3>
       <p class="quiet">Every life they lose is kept here (from now on). Change one, or bring them back to it: it becomes their character again with at least 1 life, and the life they have now is kept here instead.</p>
       ${p.pastLives.lives.length ? `<div class="tablewrap"><table><thead><tr><th>Lost</th><th>Character</th><th>Change it</th><th></th></tr></thead><tbody>${p.pastLives.lives.map((l) => `<tr>
         <td class="quiet">${when(l.at)}<br>${esc(l.cause || '')}</td>
@@ -1085,7 +1096,7 @@ function drawCard(p) {
           <select name="cls"><option value="">Class</option>${catalogue.classes.map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
           <button type="submit">Save</button></form></td>
         <td><button type="button" class="primary" data-restore="${l.id}">Return to this life</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="quiet">No lives lost yet (lives lost before this board could keep them aren\'t here).</p>'}
-      ${p.pastLives.passedOn ? `<p class="quiet">Passed on from the last death: ${esc(p.pastLives.passedOn.uniqueSkill?.name || '')} (${esc(p.pastLives.passedOn.uniqueSkill?.rank || '')}), life number ${p.pastLives.passedOn.lives}${p.pastLives.passedOn.soul ? `, a ${esc(p.pastLives.passedOn.soul)} soul` : ''}.</p>` : ''}
+      ${p.pastLives.passedOn ? `<p class="quiet">Passed on from the last death: ${esc(p.pastLives.passedOn.uniqueSkill?.name || '')} (${esc(p.pastLives.passedOn.uniqueSkill?.rank || '')}), life number ${p.pastLives.passedOn.lives}${p.pastLives.passedOn.soul ? `, record: ${esc({ sinner: "marked", blessed: "honoured" }[p.pastLives.passedOn.soul] || p.pastLives.passedOn.soul)}` : ''}.</p>` : ''}
     </div>
 
     <div class="grid2">
@@ -1138,7 +1149,7 @@ function drawCard(p) {
 // are really there; they are lit up in the list they joined. Picks are for the open player only.
 const picked = { skill: new Set(), spell: new Set(), title: new Set(), unique: new Set() };
 const PICK_FOLD = { skill: 'card-skills', spell: 'card-spells', title: 'card-titles', unique: 'card-unique' };
-const PICK_WORD = { skill: ['skill', 'skills'], spell: ['spell', 'spells'], title: ['title', 'titles'], unique: ['Unique Skill', 'Unique Skills'] };
+const PICK_WORD = { skill: ['skill', 'skills'], spell: ['Element Art', 'Element Arts'], title: ['title', 'titles'], unique: ['Unique Skill', 'Unique Skills'] };
 let saved = null; // { kind, ok, text, ids } the last Save, shown in its section until another player is opened
 const pickName = (kind, id) => kind === 'skill' ? catalogue.skills.find((x) => x.id === id)?.name || id
   : kind === 'spell' ? catalogue.spells.find((x) => x.id === id)?.name || id : kind === 'title' ? titleName(id) : id;
@@ -1193,7 +1204,7 @@ async function savePicks(kind, rank) {
   if (kind === 'skill' || kind === 'spell') {
     const els = ($('pcard').dataset.elements || '').split(',').filter(Boolean);
     const out = ids.map((id) => (kind === 'skill' ? catalogue.skills : catalogue.spells).find((k) => k.id === id)).filter((x) => x?.element && !els.includes(x.element));
-    if (out.length && !confirm(`${out.map((x) => `${x.name} (${x.element})`).join(', ')} ${out.length === 1 ? 'is' : 'are'} outside ${name}'s elements (${els.join(', ') || 'none'}). Players only get skills and spells of their own element. Give ${out.length === 1 ? 'it' : 'them'} anyway? ${out.length === 1 ? 'It' : 'They'} will stay with them.`)) return;
+    if (out.length && !confirm(`${out.map((x) => `${x.name} (${x.element})`).join(', ')} ${out.length === 1 ? 'is' : 'are'} outside ${name}'s elements (${els.join(', ') || 'none'}). Players only get skills and element arts of their own element. Give ${out.length === 1 ? 'it' : 'them'} anyway? ${out.length === 1 ? 'It' : 'They'} will stay with them.`)) return;
     body[kind === 'skill' ? 'addSkills' : 'addSpells'] = ids;
     body.anyElement = out.map((x) => x.id);
   } else if (kind === 'title') body.giveTitles = ids;
@@ -1254,20 +1265,20 @@ $('pcard').addEventListener('click', async (e) => {
   }
   if (b.dataset.remove) return change('api/admin/edit', { removeItem: { index: Number(b.dataset.remove) } }, 'Taken away.');
   if (b.dataset.unskill) return change('api/admin/edit', { removeSkill: b.dataset.unskill }, 'Skill taken away.');
-  if (b.dataset.unspell) return change('api/admin/edit', { removeSpell: b.dataset.unspell }, 'Spell taken away.');
+  if (b.dataset.unspell) return change('api/admin/edit', { removeSpell: b.dataset.unspell }, 'Element Art taken away.');
   if (b.dataset.restore) {
-    if (!confirm(`Bring ${name} back to this past life? The life they have now is kept among the past lives.`)) return;
+    if (!confirm(`Bring ${name} back to this earlier character? The one they have now is kept among the earlier characters.`)) return;
     return change('api/admin/life/restore', { life: Number(b.dataset.restore) }, `${name} is back in that life. If they are playing, their game loads it.`);
   }
   const a = b.dataset.act;
   if (a === 'lead-dark' || a === 'lead-light') {
     const side = a === 'lead-dark' ? 'dark' : 'light';
-    if (!confirm(`Make ${name} the leader of the ${side === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}? They join that side, and whoever led it before loses the title.`)) return;
-    return change('api/admin/sects', { side }, `${name} now leads the ${side === 'dark' ? 'evil' : 'good'} sect.`);
+    if (!confirm(`Make ${name} the leader of the ${side === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}? They join that side, and whoever led it before loses the title.`)) return;
+    return change('api/admin/sects', { side }, `${name} now leads the ${side === 'dark' ? 'Shadow' : 'Dawn'} faction.`);
   }
   if (a === 'unlead') {
     const side = b.dataset.side;
-    try { await call('api/admin/sects', { side }); say(`${name} no longer leads a sect.`, true); openPlayer(open); } catch (err) { say(err.message); }
+    try { await call('api/admin/sects', { side }); say(`${name} no longer leads a faction.`, true); openPlayer(open); } catch (err) { say(err.message); }
     return;
   }
   if (a === 'unstaff') {
@@ -1282,7 +1293,7 @@ $('pcard').addEventListener('click', async (e) => {
   if (a === 'waitoff') return change('api/admin/edit', { deathWaitOff: true }, `${name} now rises at once after a death (no wait).`);
   if (a === 'waiton') return change('api/admin/edit', { deathWaitOff: false }, `The death wait is back on for ${name}.`);
   if (a === 'wake') return change('api/admin/edit', { wake: true }, `${name} may play again now. An open game stands them up within a minute (or when they next come in).`);
-  if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the shrine.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
+  if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the Beacon.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
   if (a === 'unban') return change('api/admin/ban', { lift: true }, `${name}'s ban was lifted.`);
   if (a === 'unmute') return change('api/admin/mute', { lift: true }, `${name} can chat again.`);
   if (a === 'signout') return change('api/admin/signout', {}, `${name} was signed out everywhere.`);
@@ -1329,7 +1340,7 @@ $('pcard').addEventListener('submit', async (e) => {
     const body = { life: Number(f.dataset.life) };
     for (const k of ['name', 'race', 'cls']) if (v(k)) body[k] = v(k);
     for (const k of ['level', 'coins']) if (v(k)) body[k] = Number(v(k));
-    change('api/admin/life/edit', body, 'The past life was changed.');
+    change('api/admin/life/edit', body, 'The earlier character was changed.');
   }
   if (kind === 'gift') {
     const items = basketList('card');
@@ -1625,7 +1636,7 @@ async function drawSkills() {
   const { categories } = await call('api/admin/skills');
   heldUniques = categories.flatMap((k) => k.uniques); heldLoaded = true;
   $('skillboard').innerHTML = `<div class="picker" data-upicker="uheld">${uniqueFilters('uheld', true)}<div class="held-list">${heldHtml()}</div></div>`;
-  $('skillbook').innerHTML = fold('book-skills', `Skills <span class="quiet">(${catalogue.skills.length})</span>`, () => pickerHtml('book')) + fold('book-spells', `Spells <span class="quiet">(${catalogue.spells.length})</span>`, () => pickerHtml('spellbook'));
+  $('skillbook').innerHTML = fold('book-skills', `Skills <span class="quiet">(${catalogue.skills.length})</span>`, () => pickerHtml('book')) + fold('book-spells', `Element Arts <span class="quiet">(${catalogue.spells.length})</span>`, () => pickerHtml('spellbook'));
 }
 wirePickers($('pcard'));
 wireItems($('pcard'));
@@ -1641,7 +1652,7 @@ async function drawTuning() {
   for (const k of ['hpBase', 'hpPerLevel', 'healPerLevel']) $('tuning').elements[k].value = t[k];
   showTuning();
   const { leaders } = await call('api/admin/sects');
-  $('sects').innerHTML = [['dark', 'Evil sect (Dark Side)'], ['light', 'Good sect (Order of the Dawn)']].map(([k, n]) => `<tr><td>${n}</td><td>${leaders[k] ? esc(leaders[k]) : '<span class="quiet">nobody</span>'}</td><td>${leaders[k] ? `<button type="button" class="danger" data-unlead="${k}">Take the title away</button>` : ''}</td></tr>`).join('');
+  $('sects').innerHTML = [['dark', 'Shadow faction (Shadow Side)'], ['light', 'Dawn faction (Order of the Dawn)']].map(([k, n]) => `<tr><td>${n}</td><td>${leaders[k] ? esc(leaders[k]) : '<span class="quiet">nobody</span>'}</td><td>${leaders[k] ? `<button type="button" class="danger" data-unlead="${k}">Take the title away</button>` : ''}</td></tr>`).join('');
 }
 function showTuning() {
   const f = $('tuning').elements, n = (k) => Number(f[k].value) || 0;
@@ -1661,7 +1672,7 @@ $('tuning-reset').addEventListener('click', async () => {
 });
 $('sects').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-unlead]');
-  if (!b || !confirm('Take this sect leader\'s title away?')) return;
+  if (!b || !confirm('Take this faction leader\'s title away?')) return;
   try { await call('api/admin/sects', { side: b.dataset.unlead }); say('The title was taken away.', true); drawTuning(); } catch (err) { say(err.message); }
 });
 

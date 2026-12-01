@@ -1,125 +1,100 @@
-// The front page: the trailer, the search box, the catalogue of everything in the Codex, and the
-// highest characters in the realm.
+// The front page, built like a game's official site: a picture from the game behind the name, the latest
+// news, the races to choose from, the lands, the Codex search, the highest in the realm, pictures, and
+// what your account can do here.
 import { h, fill, number } from '../dom.js';
 import { api } from '../api.js';
 import { address } from '../app.js';
+import { icon } from '../icons.js';
+import { NEWS, LANDS, GALLERY, shot } from '../news.js';
+import { watchTrailer } from './trailer.js';
+import { crest, newsCard } from '../parts.js';
+import { insideHtml } from '../../../js/data/inside.mjs';
 
-const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-// The pictures on the trailer's buttons, drawn as lines like the tab bar's
-const SVG = 'http://www.w3.org/2000/svg';
-const ICONS = {
-  play: ['M8 5.500v13l10.500-6.500z'],
-  pause: ['M8.500 5.500v13', 'M15.500 5.500v13'],
-  back: ['M12 5a7.500 7.500 0 1 1-7.200 5.400', 'M12 2 8.500 5 12 8'],
-  forward: ['M12 5a7.500 7.500 0 1 0 7.200 5.400', 'M12 2l3.500 3L12 8'],
-  full: ['M4 9V4h5', 'M15 4h5v5', 'M20 15v5h-5', 'M9 20H4v-5'],
-  small: ['M9 4v5H4', 'M20 9h-5V4', 'M15 20v-5h5', 'M4 15h5v5'],
-};
-function icon(name) {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const d of ICONS[name]) svg.appendChild(document.createElementNS(SVG, 'path')).setAttribute('d', d);
-  if (name === 'back' || name === 'forward') {
-    const ten = svg.appendChild(document.createElementNS(SVG, 'text'));
-    ten.setAttribute('x', '12');
-    ten.setAttribute('y', '15.500');
-    ten.textContent = '10';
-  }
-  return svg;
+function hero(counts) {
+  // a still from the game behind the name (the trailer itself opens from "Watch the trailer"): one
+  // picture costs far less than a film playing under the page
+  const back = h('div.hero-back', { 'aria-hidden': 'true' }, h('img.hero-film', { src: shot('emperors-castle'), alt: '', decoding: 'async', fetchPriority: 'high' }));
+  const el = h('section.hero', null, back,
+    h('div.hero-in', null,
+      h('p.eyebrow', null, 'An open-world adventure · Played in your browser'),
+      h('h1.hero-title', null, 'Ascendant Realms'),
+      h('p.hero-line', null, 'Be born into a living realm. Learn a trade, take up a blade, build a name, and rise until the whole server knows it.'),
+      h('div.hero-acts', null,
+        h('a.button.big', { href: '../' }, 'Play free now'),
+        h('button.button.big.ghost', { type: 'button', on: { click: watchTrailer } }, icon('play'), 'Watch the trailer'))),
+    h('dl.hero-facts', null, counts.map(([n, label]) => h('div', null, h('dt', null, label), h('dd', null, n)))));
+  return { el };
 }
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// The trailer with its own bar: play or pause, ten seconds back and on, the time line, full screen
-function trailer() {
-  const video = h('video.trailer-film', {
-    src: 'media/trailer.mp4', poster: 'media/trailer-poster.jpg', muted: true, loop: true, playsInline: true, preload: 'metadata',
-    'aria-label': 'The Ascendant Realms trailer. It has no sound.',
-  });
-  const press = (name, label, click) => h('button.trailer-button', { type: 'button', 'aria-label': label, title: label, on: { click } }, icon(name));
-  const length = () => (Number.isFinite(video.duration) ? video.duration : 0);
-  const skip = (by) => { video.currentTime = Math.min(Math.max(video.currentTime + by, 0), Math.max(length() - 0.1, 0)); };
-  const toggle = press('play', 'Play', () => (video.paused ? video.play().catch(() => {}) : video.pause()));
-  const now = h('span.trailer-time', null, '0:00');
-  const total = h('span.trailer-time', null, '0:00');
-  const line = h('input.trailer-line', { type: 'range', min: 0, max: 0, step: 0.1, value: 0, 'aria-label': 'Place in the trailer' });
-  line.addEventListener('input', () => { video.currentTime = Number(line.value); });
-  const box = h('div.trailer');
-  // a phone's Safari can only fill the screen with the film itself; elsewhere the bar comes along
-  const filled = () => document.fullscreenElement === box;
-  const full = press('full', 'Full screen', () => {
-    if (filled()) document.exitFullscreen();
-    else if (box.requestFullscreen) box.requestFullscreen().catch(() => {});
-    else video.webkitEnterFullscreen?.();
-  });
-  const swap = (button, name, label) => { button.replaceChildren(icon(name)); button.title = label; button.setAttribute('aria-label', label); };
-  const state = () => (video.paused ? swap(toggle, 'play', 'Play') : swap(toggle, 'pause', 'Pause'));
-  const place = () => {
-    const end = length();
-    line.max = end;
-    line.value = video.currentTime;
-    line.style.setProperty('--played', `${end ? (video.currentTime / end) * 100 : 0}%`);
-    now.textContent = clock(video.currentTime);
-    total.textContent = clock(end);
-    line.setAttribute('aria-valuetext', `${now.textContent} of ${total.textContent}`);
-  };
-  const size = () => (filled() ? swap(full, 'small', 'Leave full screen') : swap(full, 'full', 'Full screen'));
-  video.addEventListener('play', state);
-  video.addEventListener('pause', state);
-  for (const on of ['timeupdate', 'durationchange', 'seeked']) video.addEventListener(on, place);
-  document.addEventListener('fullscreenchange', size);
-  // it plays by itself (silently) unless the visitor asked their device for less motion
-  if (!still.matches) video.play().catch(() => {});
-  box.append(video, h('div.trailer-controls', null,
-    toggle, press('back', 'Back 10 seconds', () => skip(-10)), press('forward', 'Forward 10 seconds', () => skip(10)),
-    now, line, total, full));
-  return { el: box, stop: () => { video.pause(); document.removeEventListener('fullscreenchange', size); } };
-}
+const head = (kicker, title, more) => h('header.band-head', null,
+  h('div', null, h('p.eyebrow', null, kicker), h('h2', null, title)),
+  more && h('a.more-link', { href: more[0] }, more[1], icon('arrow')));
 
 export default function home() {
-  const film = trailer();
-  const q = h('input.plaque-input', { id: 'q', type: 'search', name: 'q', placeholder: 'Weapons, skills, places', autocomplete: 'off', spellcheck: false, maxLength: 60 });
-  const search = h('form.plaque', { role: 'search', on: { submit(e) { e.preventDefault(); location.hash = address('codex', [], { q: q.value.trim() }); } } },
-    h('label.sr', { for: 'q' }, 'Search the Codex'), q, h('button.plaque-go', { type: 'submit' }, 'Search'));
-  const index = h('ol.catalogue', { 'aria-busy': 'true' });
-  const total = h('p.catalogue-total');
-  const top = h('section.home-top', { hidden: true });
+  const counts = [['…', 'Races'], ['…', 'Classes'], ['…', 'Codex entries'], ['12', 'Lands to explore']];
+  const top = hero(counts);
+  const facts = top.el.querySelectorAll('.hero-facts dd');
 
-  // the catalogue: every kind of thing in the Codex with how many there are
+  // the Codex: a search box and a tile for each kind of thing in it
+  const q = h('input.search-input', { id: 'q', type: 'search', name: 'q', placeholder: 'Search weapons, skills, races, places…', autocomplete: 'off', spellcheck: false, maxLength: 60 });
+  const search = h('form.searchbar.big', { role: 'search', on: { submit(e) { e.preventDefault(); location.hash = address('codex', [], { q: q.value.trim() }); } } },
+    icon('search', 'ic searchbar-ic'), h('label.sr', { for: 'q' }, 'Search the Codex'), q, h('button.button', { type: 'submit' }, 'Search'));
+  const tiles = h('ul.tiles', { 'aria-busy': 'true' });
   import('../codex.js').then(({ CATEGORIES, ENTRIES, countIn }) => {
-    fill(index, ...CATEGORIES.map((c) => h('li', null,
-      h('a', { href: address('codex', [], { in: c.id }) }, h('span.catalogue-name', null, c.name), h('span.catalogue-dots', { 'aria-hidden': 'true' }), h('span.catalogue-n', null, number(countIn(c.id)))))));
-    index.removeAttribute('aria-busy');
-    total.textContent = `${number(ENTRIES.length)} entries, read straight from the game's own rules.`;
-  }).catch(() => { fill(index, h('li.quiet', null, 'The catalogue didn\'t load. Check your connection and reload the page.')); });
+    fill(tiles, ...CATEGORIES.map((c) => h('li', null, h('a.tile', { href: address('codex', [], { in: c.id }) },
+      icon(c.id, 'ic tile-ic'), h('span.tile-name', null, c.name), h('span.tile-n', null, number(countIn(c.id)))))));
+    tiles.removeAttribute('aria-busy');
+    facts[2].textContent = number(ENTRIES.length);
+  }).catch(() => fill(tiles, h('li.quiet', null, 'The Codex didn\'t load. Check your connection and reload the page.')));
+
+  // the races, player and monster side by side
+  const races = h('div.race-sides');
+  import('../../../js/data/game-data.mjs').then(({ RACES, CLASSES }) => {
+    const side = (which, title, text) => h('div.race-side', null, h('h3', null, title), h('p.quiet', null, text),
+      h('ul.race-row', null, Object.entries(RACES).filter(([, r]) => r.side === which).map(([id, r]) => h('li', null,
+        h('a.race-chip', { href: address('world', [], { race: id }) }, crest(r), h('span', null, r.name))))));
+    fill(races, side('player', 'Player races', 'Walk the cities, own land, join a nation.'), side('monster', 'Monster races', 'Rise from the wild cities and dens, and grow into something greater.'));
+    facts[0].textContent = number(Object.keys(RACES).length);
+    facts[1].textContent = number(Object.values(CLASSES).filter((c) => !c.hidden).length);
+  }).catch(() => {});
 
   // the highest characters in the realm (only when the game's server answers)
+  const ladder = h('section.band.ladder-band', { hidden: true });
   api('top').then(async ({ players }) => {
     if (!players?.length) return;
     const { RACES, CLASSES, rankFor } = await import('../../../js/data/game-data.mjs');
-    fill(top, 
-      h('h2', null, 'Highest in the realm'),
-      h('ol.ladder', null, players.map((p, i) => h('li', null,
-        h('span.ladder-place', null, String(i + 1)), h('span.ladder-name', null, p.name),
-        h('span.ladder-what', null, [RACES[p.race]?.name, CLASSES[p.cls]?.name, rankFor(p.level)].filter(Boolean).join(', ')),
-        h('span.ladder-level', null, `Level ${number(p.level)}`)))),
-    );
-    top.hidden = false;
+    fill(ladder, h('div.wrap', null, head('The ranking', 'Highest in the realm'),
+      h('ol.ladder', null, players.map((p, i) => h('li', { className: i < 3 ? `top-${i + 1}` : '' },
+        h('span.ladder-place', null, String(i + 1)),
+        h('span.ladder-who', null, h('span.ladder-name', null, p.name),
+          h('span.ladder-what', null, [RACES[p.race]?.name, CLASSES[p.cls]?.name, rankFor(p.level)].filter(Boolean).join(' · '))),
+        h('span.ladder-level', null, h('small', null, 'Level '), number(p.level)))))));
+    ladder.hidden = false;
   }).catch(() => {});
 
+  const [lead, ...rest] = NEWS;
   const el = h('div.home', null,
-    film.el,
-    h('section.home-search', null,
-      h('h1', null, 'Search the realm'),
-      search,
-      h('p.home-lede', null, 'Every weapon, skill, spell, race, creature and place a traveller can learn of, in one book.')),
-    h('section.home-index', null, h('h2', null, 'The catalogue'), index, total),
-    top,
-    h('section.home-play', null,
-      h('h2', null, 'Your account, outside the game'),
-      h('p', null, 'Sign in with your game account to see your achievements, talk with friends, answer challenges and write to the Support Team.'),
-      h('p.home-actions', null, h('a.button', { href: '../' }, 'Enter the realm'), h('a.button.quiet', { href: address('signin') }, 'Sign in'))),
+    top.el,
+    h('section.band', null, h('div.wrap', null, head('Latest', 'News from the realm', ['#/news', 'All news']),
+      h('div.news-grid', null, newsCard(lead, true), rest.slice(0, 2).map((n) => newsCard(n))))),
+    h('section.band.band-dark', null, h('div.wrap', null, head('Choose who you are', 'Eleven races, two sides', ['#/world', 'Explore the world']), races)),
+    h('section.band', null, h('div.wrap', null, head('The world', 'A realm at real scale', ['#/world', 'All the lands']),
+      h('ul.land-grid', null, LANDS.map((l) => h('li.land', null,
+        h('img', { src: shot(l.pic, true), alt: '', loading: 'lazy', decoding: 'async', width: 640, height: 360 }),
+        h('div.land-text', null, h('h3', null, l.name), h('p', null, l.text))))))),
+    h('section.band.band-codex', null, h('div.wrap', null, head('The Codex', 'Everything a traveller can learn', ['#/codex', 'Open the Codex']),
+      search, tiles)),
+    ladder,
+    h('section.band', null, h('div.wrap', null, h('p.eyebrow', null, 'No magic'), h('h2', null, 'How a body works'), h('div', { innerHTML: insideHtml() }))),
+    h('section.band', null, h('div.wrap', null, head('Media', 'Pictures from the realm', ['#/media', 'See the gallery']),
+      h('ul.strip', null, GALLERY.slice(0, 4).map(([pic, caption]) => h('li', null, h('a', { href: address('media', [], { pic }) },
+        h('img', { src: shot(pic, true), alt: caption, loading: 'lazy', decoding: 'async', width: 640, height: 360 }))))))),
+    h('section.band.band-dark', null, h('div.wrap.split', null,
+      h('div', null, h('p.eyebrow', null, 'Your account'), h('h2', null, 'Your realm, in your pocket'),
+        h('p', null, 'Sign in with your game account to see your achievements, chat with friends, sell from your bag, take orders from the town and write to the Support Team, all from your phone.'),
+        h('p.hero-acts', null, h('a.button', { href: address('signin') }, 'Sign in'), h('a.button.ghost', { href: '../' }, 'Make an account in the game'))),
+      h('ul.perks', null, [['Achievements', 'Every one you have earned, and what is left.'], ['Friends and chat', 'Talk with friends while you are away.'], ['Bag and orders', 'Sell, trade with friends and fill orders.'], ['Support', 'Write to the team and read the answer here.']]
+        .map(([t, d]) => h('li', null, h('strong', null, t), h('span', null, d)))))),
   );
-  return { el, leave: film.stop, title: () => 'Codex' };
+  return { el, title: () => 'Official site' };
 }

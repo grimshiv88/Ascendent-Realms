@@ -25,7 +25,7 @@ const LIST = [
   ['legend', 'path', 'Legend', 'Reach level 300.', 'level', 300],
   ['mythic', 'path', 'Mythic', 'Reach level 500.', 'level', 500],
   ['sovereign', 'path', 'Sovereign', 'Reach level 700.', 'level', 700],
-  ['risen_again', 'path', 'Risen again', 'Fall, and come back to the realm in a new life.', 'lives', 1],
+  ['risen_again', 'path', 'Risen again', 'Fall, and come back to the realm as a new character.', 'lives', 1],
 
   ['first_skill', 'craft', 'A trick learnt', 'Learn your first skill.', 'skills', 1],
   ['skilled', 'craft', 'Well practised', 'Know 5 skills.', 'skills', 5],

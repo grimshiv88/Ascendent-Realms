@@ -52,7 +52,7 @@ test('lightning stuns for a moment, longer when soaked, never over and over', ()
 });
 
 test('every element has its effect, and each is a known one', () => {
-  for (const el of ['Fire', 'Water', 'Lightning', 'Nature', 'Earth', 'Wind', 'Light', 'Dark']) assert.ok(EFFECTS[ELEMENT_FX[el]], el);
+  for (const el of ['Fire', 'Water', 'Lightning', 'Nature', 'Earth', 'Wind', 'Light', 'Shadow']) assert.ok(EFFECTS[ELEMENT_FX[el]], el);
   const m = foe();
   assert.equal(applyAilment(m, 'quake', { level: 100 }), 'Knocked down!');
   applyAilment(m, 'dazzle', { level: 100 });

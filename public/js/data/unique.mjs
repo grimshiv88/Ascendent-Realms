@@ -23,7 +23,7 @@ const KINDS = {
   sweep: { type: 'sweep', icon: '🌀', mult: [1.1, 1.5, 2, 2.6, 3.4, 4.4, 18], radius: [3, 3.5, 4.5, 5.5, 7, 9, 25], what: (p) => `${p.mult}× damage to every foe within ${p.radius} m` },
   bolt: { type: 'bolt', icon: '☄️', mult: [1.4, 1.9, 2.6, 3.4, 4.6, 6, 26], reach: [12, 14, 17, 20, 24, 30, 60], what: (p) => `a shot for ${p.mult}× damage up to ${p.reach} m away` },
   dash: { type: 'dash', icon: '⚡', mult: [1.4, 1.9, 2.6, 3.4, 4.6, 6, 24], dist: [6, 7, 9, 11, 13, 16, 40], what: (p) => `rush ${p.dist} m and strike for ${p.mult}× damage` },
-  heal: { type: 'heal', icon: '✚', pct: [20, 30, 40, 50, 65, 80, 100], what: (p) => `restore ${p.pct}% of your HP` },
+  heal: { type: 'heal', icon: '🩹', pct: [20, 30, 40, 50, 65, 80, 100], what: (p) => `restore ${p.pct}% of your HP` },
   fury: { type: 'buff', stat: 'atk', icon: '🔥', pct: [15, 25, 35, 50, 70, 90, 400], secs: [8, 10, 12, 15, 18, 22, 60], what: (p) => `+${p.pct}% ATK for ${p.secs} s` },
   ward: { type: 'buff', stat: 'def', icon: '🛡️', pct: [25, 40, 55, 75, 100, 130, 600], secs: [8, 10, 12, 15, 18, 22, 60], what: (p) => `+${p.pct}% DEF for ${p.secs} s` },
   freeze: { type: 'sweep', icon: '❄️', mult: [0.6, 0.8, 1, 1.3, 1.7, 2.2, 10], radius: [3, 4, 5, 6, 8, 10, 30], hold: [2, 3, 4, 5, 6, 8, 20], what: (p) => `${p.mult}× damage within ${p.radius} m, and every foe hit is slowed for ${p.hold} s` },
@@ -91,8 +91,8 @@ export const APPRAISAL_AWAY_MS = 30 * 24 * 3600 * 1000;
 
 // The handmade ones: [name, kind, element, text, the class it suits (else its kind's)]
 const MADE = [
-  ['Predator', 'devour', 'Dark', 'Devour your prey and take its life for your own.'],
-  ['Shadow Legion', 'sweep', 'Dark', 'Shadows rise around you and tear at every foe.'],
+  ['Predator', 'devour', 'Shadow', 'Devour your prey and take its life for your own.'],
+  ['Shadow Legion', 'sweep', 'Shadow', 'Shadows rise around you and tear at every foe.'],
   ['Midas Touch', 'bolt', 'Light', 'A shard of living gold, thrown with a king\'s weight.'],
   ['Dragon Heart', 'fury', 'Fire', 'A dragon\'s gem burns in you and your strength soars.'],
   ['Time Step', 'freeze', 'Lightning', 'Time stutters for everyone but you.'],
@@ -113,11 +113,11 @@ const MADE = [
   ['Herb Whisperer', 'heal', 'Nature', 'Every leaf you touch gives up its cure.', 'potion_maker'],
   ['Green Thumb', 'heal', 'Nature', 'Life grows wherever you walk.', 'farmer'],
   ['Boulder Strength', 'fury', 'Earth', 'The strength of a long day in the fields.', 'farmer'],
-  ['Blade Saint', 'strike', 'Light', 'One cut, perfect and final.', 'swordsman'],
+  ['Blade Paragon', 'strike', 'Light', 'One cut, perfect and final.', 'swordsman'],
   ['Thousand Cuts', 'sweep', 'Wind', 'Your blade is everywhere at once.', 'swordsman'],
   ['Unbreakable Wall', 'ward', 'Earth', 'Nothing passes you.', 'tank'],
-  ['Silent Death', 'dash', 'Dark', 'Nobody hears you come.', 'assassin'],
-  ['Saint\'s Grace', 'heal', 'Light', 'A light that closes every wound.', 'healer'],
+  ['Silent Death', 'dash', 'Shadow', 'Nobody hears you come.', 'assassin'],
+  ['Lifewarden\'s Grace', 'heal', 'Light', 'A light that closes every wound.', 'healer'],
 ];
 
 // The rest: every element word with every kind's name
@@ -128,18 +128,18 @@ const WORDS = {
   Wind: ['Gale', 'Tempest', 'Zephyr', 'Cyclone', 'Sky', 'Falcon', 'Whisper', 'Squall', 'Feather', 'Vortex'],
   Lightning: ['Thunder', 'Storm', 'Volt', 'Spark', 'Arc', 'Static', 'Skyfire', 'Bolt', 'Plasma', 'Thunderbird'],
   Nature: ['Thorn', 'Verdant', 'Wildwood', 'Bloom', 'Elder Oak', 'Briar', 'Moss', 'Beast', 'Spore', 'Ivy'],
-  Light: ['Radiant', 'Dawn', 'Halo', 'Sun', 'Seraph', 'Gleam', 'Prism', 'Star', 'Aurora', 'Holy'],
-  Dark: ['Shadow', 'Night', 'Void', 'Eclipse', 'Grave', 'Umbral', 'Abyss', 'Raven', 'Dusk', 'Wraith'],
+  Light: ['Radiant', 'Dawn', 'Beacon', 'Sun', 'Daybreak', 'Gleam', 'Prism', 'Star', 'Aurora', 'Lumen'],
+  Shadow: ['Shadow', 'Night', 'Void', 'Eclipse', 'Murk', 'Umbral', 'Abyss', 'Raven', 'Dusk', 'Gloom'],
 };
 const NOUNS = {
   strike: ['Fist', 'Cleave', 'Edge', 'Hammer', 'Fang', 'Talon', 'Smite'],
   sweep: ['Tempest', 'Nova', 'Maelstrom', 'Cataclysm', 'Whirl', 'Eruption', 'Ring'],
   bolt: ['Lance', 'Spear', 'Arrow', 'Comet', 'Javelin', 'Ray', 'Shard'],
   dash: ['Step', 'Rush', 'Charge', 'Flash', 'Stride', 'Pounce', 'Leap'],
-  heal: ['Renewal', 'Blessing', 'Mending', 'Rebirth', 'Spring', 'Grace', 'Bloom'],
+  heal: ['Renewal', 'Uplift', 'Mending', 'Reboot', 'Spring', 'Grace', 'Bloom'],
   fury: ['Heart', 'Rage', 'Wrath', 'Roar', 'Frenzy', 'Fervor', 'Ascension'],
   ward: ['Aegis', 'Bulwark', 'Mantle', 'Carapace', 'Bastion', 'Veil', 'Fortress'],
-  freeze: ['Stasis', 'Prison', 'Shackles', 'Stillness', 'Binding', 'Tomb', 'Chains'],
+  freeze: ['Stasis', 'Prison', 'Shackles', 'Stillness', 'Binding', 'Vault', 'Chains'],
   devour: ['Maw', 'Hunger', 'Feast', 'Bite', 'Devourer', 'Thirst', 'Harvest'],
 };
 const KIND_TEXT = {
@@ -192,7 +192,7 @@ export function uniqueTier(level = 1) {
 }
 export const nextTierLevel = (level = 1) => (level >= UNBOUND_LEVEL ? null : [...OPENS, UNBOUND_LEVEL].find((l) => l > level));
 
-const ELEMENT_EFFECT = { Fire: 'burn', Dark: 'poison', Nature: 'poison', Water: 'frost' };
+const ELEMENT_EFFECT = { Fire: 'burn', Shadow: 'poison', Nature: 'poison', Water: 'frost' };
 // The skill as the world uses it (the same shape as data/skills.mjs skills), at this character's tier
 export function uniqueAbility(c) {
   const u = uniqueByName(c?.uniqueSkill?.name) || UNIQUE_SKILLS[0];
