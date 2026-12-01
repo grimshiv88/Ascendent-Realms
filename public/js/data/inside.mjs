@@ -14,7 +14,7 @@ export const INSIDE_PARTS = [
   ['Bone frame', 'The frame everything is bolted to.'],
   ['Built muscle', 'Pulls on the frame to move it. Muscle and meat, with no organs anywhere.'],
 ];
-export const NOT_MAGIC = 'Nothing in Ascendant Realms is magic. Every being is a machine: fire, water, lightning and the other elements are stored in a tank inside the body and driven out by the Heart Gem, the way an engine burns fuel. An Element Art is only a way of using that machine.';
+export const NOT_MAGIC = 'Nothing in Corecrown is magic. Every being is a machine: fire, water, lightning and the other elements are stored in a tank inside the body and driven out by the Heart Gem, the way an engine burns fuel. An Element Art is only a way of using that machine.';
 
 const mark = (n, x, y) => `<g class="in-mark"><circle cx="${x}" cy="${y}" r="9"/><text x="${x}" y="${y + 4}" text-anchor="middle">${n}</text></g>`;
 // limbs as [x1, y1, x2, y2]: upper arm, forearm, thigh, shin (left, then mirrored to the right)

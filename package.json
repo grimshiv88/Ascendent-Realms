@@ -1,7 +1,7 @@
 {
-  "name": "ascendant-realms",
+  "name": "corecrown",
   "version": "1.0.0",
-  "description": "Ascendant Realms: an online 3D adventure game",
+  "description": "Corecrown: an online 3D adventure game",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",

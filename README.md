@@ -1,4 +1,4 @@
-# Ascendant Realms
+# Corecrown
 
 An online 3D adventure game where you play as a non-human race (Elf, Dwarf, Fernling, Giant, Beastkin) or a monster (Goblin, Slime, Lumari, Lizardman, Undari, Dragonewt), pick a class, and rise through the ranks. Each class has a single King crown for Players and one for Monsters, and only one character can hold each at a time.
 
@@ -20,7 +20,7 @@ The game sends its emails through [Resend](https://resend.com) (free for 3,000 e
 3. In Resend: **API Keys → Create API Key** with "Sending access".
 4. In Vercel, **Settings → Environment Variables**, add:
    - `RESEND_API_KEY`: the key from step 3
-   - `MAIL_FROM`: `Ascendant Realms <noreply@yourdomain.com>`
+   - `MAIL_FROM`: `Corecrown <noreply@yourdomain.com>`
    - `APP_URL`: the game's address, for the links in the emails (for example `https://ascendent-realms.vercel.app`)
 5. Redeploy. `/api/health` then shows `"mail": true`.
 

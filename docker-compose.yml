@@ -56,7 +56,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, for example play.ascendantrealms.com}
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, for example play.corecrown.com}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

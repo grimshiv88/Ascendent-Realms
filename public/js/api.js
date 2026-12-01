@@ -247,7 +247,7 @@ async function totpCheck(secret, code) {
   }
   return false;
 }
-const totpUri = (secret, username) => `otpauth://totp/${encodeURIComponent(`Ascendant Realms:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Ascendant Realms')}&digits=6&period=30`;
+const totpUri = (secret, username) => `otpauth://totp/${encodeURIComponent(`Corecrown:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Corecrown')}&digits=6&period=30`;
 
 // Preview mode: the same rules as the server, stored in localStorage (and the cloud, when there is one).
 const preview = {

@@ -1,4 +1,4 @@
-// Ascendant Realms game server: serves the game page and the account API.
+// Corecrown game server: serves the game page and the account API.
 // The database is Postgres (Supabase online): see db.js and schema.js.
 const path = require('node:path');
 const express = require('express');
@@ -652,7 +652,7 @@ function serve(port = Number(process.env.PORT) || 3000) {
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
   return new Promise((resolve) => server.listen(port, () => {
-    console.log(`Ascendant Realms running at http://localhost:${port}${live ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
+    console.log(`Corecrown running at http://localhost:${port}${live ? ` (live world on, ${LIVE.TICK_HZ} ticks a second)` : ''}`);
     resolve(server);
   }));
 }
@@ -688,7 +688,7 @@ function serveSplit(workers, port = Number(process.env.PORT) || 3000, livePort =
   process.once('SIGINT', stop);
   for (let i = 0; i < workers; i++) start();
   return new Promise((resolve) => liveHttp.listen(livePort, () => {
-    console.log(`Ascendant Realms running at http://localhost:${port} on ${workers} API worker${workers === 1 ? '' : 's'}, live world on port ${livePort} (${LIVE.TICK_HZ} ticks a second)`);
+    console.log(`Corecrown running at http://localhost:${port} on ${workers} API worker${workers === 1 ? '' : 's'}, live world on port ${livePort} (${LIVE.TICK_HZ} ticks a second)`);
     resolve(liveHttp);
   }));
 }

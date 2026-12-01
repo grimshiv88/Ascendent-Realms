@@ -140,7 +140,7 @@ export function accountSteps({ el, show, enter }) {
   function askSignInCode(t) {
     const app = t.twofa === 'app';
     render(`<h2>2-step sign-in</h2><form novalidate>
-      <p class="hint">${app ? 'Open your authenticator app and type the 6-digit code it shows for Ascendant Realms.' : `We emailed a code to <b>${esc(t.sentTo)}</b>. Type it here. It works for 10 minutes.`}</p>
+      <p class="hint">${app ? 'Open your authenticator app and type the 6-digit code it shows for Corecrown.' : `We emailed a code to <b>${esc(t.sentTo)}</b>. Type it here. It works for 10 minutes.`}</p>
       ${previewNote(t)}${codeInput()}
       <p class="error" role="alert"></p>
       <button class="gold-button" type="submit">Sign In</button>

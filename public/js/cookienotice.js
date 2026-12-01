@@ -11,7 +11,7 @@ export function cookieNotice(readPolicy, into = document.body) {
   bar.className = 'cookie-notice';
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'What is kept on your device');
-  bar.innerHTML = `<p>Ascendant Realms keeps only what it needs on your device: your sign-in and your settings. No cookies, no adverts, no tracking. <button type="button" class="cookie-read">Cookie Policy</button></p>
+  bar.innerHTML = `<p>Corecrown keeps only what it needs on your device: your sign-in and your settings. No cookies, no adverts, no tracking. <button type="button" class="cookie-read">Cookie Policy</button></p>
     <button type="button" class="cookie-ok">OK</button>`;
   bar.querySelector('.cookie-read').addEventListener('click', () => readPolicy());
   bar.querySelector('.cookie-ok').addEventListener('click', () => {

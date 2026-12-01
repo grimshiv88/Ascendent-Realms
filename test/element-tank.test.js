@@ -51,6 +51,6 @@ test('the server keeps only whole numbers 0 to 100 for real elements', () => {
 test('the cutaway shows the tank at the character\'s levels and says it is not magic', () => {
   const html = insideHtml({ tank: { Fire: 12 } });
   assert.match(html, /12 \/ 100/);
-  assert.match(html, /Nothing in Ascendant Realms is magic/);
+  assert.match(html, /Nothing in Corecrown is magic/);
   assert.match(html, /Heart Gem/);
 });

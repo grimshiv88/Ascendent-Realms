@@ -77,7 +77,7 @@ async function show() {
 
 // the bars: which page is marked, and the small search box (everywhere but the pages with their own)
 function mark(at) {
-  document.title = `${current?.title?.() || 'Codex'} · Ascendant Realms`.replace(/^Codex · /, 'Codex of ');
+  document.title = `${current?.title?.() || 'Codex'} · Corecrown`.replace(/^Codex · /, 'Codex of ');
   for (const bar of [nav, tabbar]) {
     const shown = [...bar.querySelectorAll('a[data-page]')];
     // the tab of the page itself, or of the page it is reached from where the bar has no tab for it
