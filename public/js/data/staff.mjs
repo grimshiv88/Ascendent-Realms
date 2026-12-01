@@ -69,10 +69,12 @@ export const ROUTE_PERMS = {
   // one player's land: see it on the Land card, take it back or give more (server/adminland.js)
   'GET land': 'world', 'POST land': 'world',
   'GET raids': 'world', 'POST raid': 'world', 'POST raid/end': 'world', 'POST revive': 'world', 'GET worldbosses': 'world', 'POST worldboss': 'world',
+  // the Kings & dragons tab: crowns and great beasts (Run the world), a player's own dragon (Change characters)
+  'GET kingsdragons': 'world', 'POST beast': 'world', 'POST court': 'world', 'POST dragon': 'edit',
 };
 // Board requests that act on one player (by id): an admin the owner made can't use them on the owner
 // or on another admin
-export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift', 'POST land'];
+export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift', 'POST land', 'POST dragon'];
 
 // May an admin the owner made use a power on this player? Never on the owner or another admin; on
 // themselves only with the 'self' permission. (`self`: the player is the admin; `guarded`: the player

@@ -45,6 +45,8 @@ export const MARCH_MINUTES = 30;         // how long they march from the Gate be
 export const MARCH_MS = MARCH_MINUTES * 60000;
 export const RIFT_FROM = 1200, RIFT_TO = 4000; // how far out from its town a Gate opens (metres)
 export const RIFT_NEAR = 2500;           // the Gate itself is built while you are this close
+export const EVACUATE_MS = 5 * 60 * 1000; // once its boss falls a Gate collapses: get out within this time or be thrown out hurt
+export const EVAC_HURT = 0.25;           // ...losing this share of your health (never the last of it), and an unopened chest
 export const RIFT_ENTER = 2.2;           // walk this close to its middle and you go in
 // the Gates are counted from this moment (a fixed start, so every game numbers them the same)
 const EPOCH = Date.UTC(2026, 10, 29);

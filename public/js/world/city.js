@@ -17,7 +17,7 @@ import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, fami
 import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
 import { cityPlan, knightPosts, castleName, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
-import { mentorsIn, mentorRank, knightTitle, RANK_LEVEL } from '../data/mentors.mjs';
+import { knightsOnDuty, knightTitle } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
@@ -346,13 +346,26 @@ export function* buildCitySteps(place, opts = {}) {
   g.add(paving);
   // a strip of street along road `ra` from `from` to `to` metres out, `half` wide either side of
   // `lat`, lying on the ground as it is (so the north road climbs the ramp)
+  // (a row every 4 m, and more where the ground bends, at the top and the foot of the ramp: cut
+  // straight across a bend, the street sank under the hill's lawn and left a band of grass across it)
   const strip = (ra, from, to, half, lat, y, layer, colour = S.street) => {
-    const pos = [], idx = [], n = Math.ceil((to - from) / 4);
+    const gyAt = (along) => yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+    const rows = [];
+    const fill = (a, ya, b, yb) => {
+      const m = (a + b) / 2, ym = gyAt(m);
+      if (b - a > 0.2 && Math.abs(ym - (ya + yb) / 2) > 0.005) { fill(a, ya, m, ym); rows.push([m, ym]); fill(m, ym, b, yb); }
+    };
+    const n = Math.ceil((to - from) / 4);
     for (let i = 0; i <= n; i++) {
-      const along = from + (to - from) * (i / n), gy = yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
+      const along = from + (to - from) * (i / n), gy = gyAt(along);
+      if (i) fill(rows[rows.length - 1][0], rows[rows.length - 1][1], along, gy);
+      rows.push([along, gy]);
+    }
+    const pos = [], idx = [];
+    rows.forEach(([along, gy], i) => {
       for (const l of [lat - half, lat + half]) pos.push(Math.sin(ra) * along + Math.cos(ra) * l, gy + y, Math.cos(ra) * along - Math.sin(ra) * l);
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-    }
+    });
     g.add(pavedGeometry(roadGeometry(pos, idx), colour, layer));
   };
   // the four main roads, broad avenues from the plaza to the inner wall. The north one climbs the
@@ -949,8 +962,7 @@ export function* buildCitySteps(place, opts = {}) {
   // ---------- the knights who teach secret techniques (data/mentors.mjs) ----------
   // High-rank soldiers of the city in its guard's armour, the highest rank first. In the Central
   // City they stand guard in the forecourt of the city's castle (knightPosts).
-  const RANK_ORDER = Object.keys(RANK_LEVEL);
-  const knights = mentorsIn(place.id).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
+  const knights = knightsOnDuty(place.id);
   const posts = knightPosts(knights.length);
   knights.forEach((m, i) => addNpc(m.race, posts[i].x, posts[i].z, posts[i].face, { kind: 'mentor', mentor: m.id, name: m.name, title: knightTitle(m), still: true, gear: guardGear }));
   // a knight steps off their post for a sparring bout (their bout self fights you instead)

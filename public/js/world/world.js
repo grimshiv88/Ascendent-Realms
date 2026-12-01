@@ -5,6 +5,7 @@ import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
 import { GlowLight, lightPool } from './lightpool.js';
 import { sharedNotices } from '../notices.js';
+import { createEvacTimer } from '../evactimer.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
@@ -44,7 +45,7 @@ import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
 import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
 import { perkOf } from '../data/hiddenclasses.mjs';
-import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
+import { allCastles, KING_RETURNS_MS, kingMaxHp, kingStrength } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
@@ -70,7 +71,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, monsterAtk, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from '../data/elements.mjs';
 import { BREATH_FX } from '../data/ailments.mjs';
@@ -103,7 +104,7 @@ import { createCaravans } from './caravans.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
 import { createBreakMarch } from './breakmarch.js';
-import { riftCave, riftName, RIFT_RANKS, RANK as RIFT_RANK, CLEAR_EXP } from '../data/rifts.mjs';
+import { riftCave, riftName, RIFT_RANKS, RANK as RIFT_RANK, CLEAR_EXP, EVACUATE_MS, EVAC_HURT } from '../data/rifts.mjs';
 import { createDungeonLoad } from '../dungeonload.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
@@ -432,9 +433,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     });
     // the King sits the throne, unless it is empty or a player wears the crown
     if (court.king?.npc && Date.now() - (court.slainAt || 0) >= KING_RETURNS_MS) {
-      const lvl = court.king.level;
-      const king = creatures.spawnAt(`king_${race}`, lvl, x + S.king[0], z + S.king[1], extra({ y: q.c.flat + S.king[2], guard: { heading: 0 }, boss: true, title: `${court.king.name}, ${title}`, maxHp: Math.round((8 + lvl * 3.5) * 12), hp: Math.round((8 + lvl * 3.5) * 12) }));
-      king.onDeath = () => onEvent?.('king-slain', { race, name: court.king.name, title });
+      const lvl = court.king.level, hp = kingMaxHp(court.king);
+      const king = creatures.spawnAt(`king_${race}`, lvl, x + S.king[0], z + S.king[1], extra({ y: q.c.flat + S.king[2], guard: { heading: 0 }, boss: true, title: `${court.king.name}, ${title}`, maxHp: hp, hp }));
+      king.atk = Math.round(king.atk * kingStrength(court.king));
+      king.baseAtk = king.atk / kingStrength(court.king); // (what the owner's strength multiplies)
+      king.onDeath = () => onEvent?.('king-slain', { race, name: q.court.king.name, title });
+      q.kingM = king;
     }
   }
   // your family's house (its parents stand at the door), and which cities have their bridges raised
@@ -1407,15 +1411,41 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures, say, floatText, groundAt: (x, z) => groundAt(x, z, pos.y + 1.5),
     getPos: () => ({ x: pos.x, z: pos.z }), inWorld: () => !inside && !depth && !dead,
   });
-  // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
+  const evacTimer = createEvacTimer(canvas.parentElement);
+  // once a Gate's boss falls (yours or someone else's kill) the Gate collapses: everyone inside has
+  // EVACUATE_MS to reach the way out, with a timer at the top of the screen
+  function startEvac(text = '') {
+    if (!depth?.rift || depth.evacEnd) return;
+    depth.closed = true;
+    depth.evacEnd = performance.now() + EVACUATE_MS;
+    say(`${text ? `${text} ` : ''}The Gate is collapsing: get out by the way out within ${EVACUATE_MS / 60000} minutes!`, 'hurt big');
+  }
+  // time up: the Gate throws you out, hurt, and whatever was left inside (an unopened chest) is lost
+  function collapseGate() {
+    leaveDepths(true);
+    const c = game.character, n = Math.min(Math.ceil(game.stats().hp * EVAC_HURT), Math.max(0, Math.floor(c.hp - 1)));
+    if (n > 0) { c.hp -= n; floatText(`-${n}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); game.touch('hp'); }
+    say('The Gate collapsed with you still inside and hurled you out! Anything left in there is lost.', 'hurt big');
+  }
+  // in a Gate's dungeon: if someone else closes it you must get out in time; if it breaks, or a guild
+  // buys it, it throws you straight back out
   function checkRift() {
     const g = depth?.rift;
-    if (!g || depth.closed) return;
+    if (!g) return;
+    if (depth.evacEnd) {
+      const left = depth.evacEnd - performance.now();
+      evacTimer.set(left);
+      if (left <= 60000 && !depth.evacWarned) { depth.evacWarned = true; say('One minute before the Gate collapses! Get to the way out.', 'hurt big'); }
+      if (left <= 0 && !dead && !veiled) collapseGate();
+      return;
+    }
+    if (depth.closed) return;
     if (!rifts.allowed(g)) { leaveDepths(); const who = rifts.open().find((x) => x.id === g.id)?.owner; say(`${who ? `The guild ${who}` : 'A guild'} has bought this Gate. You are sent back out.`, 'hurt'); return; }
     if (rifts.stillOpen(g.id)) return;
     const by = rifts.closedBy(g.id);
+    if (by) { startEvac(`${by} beat the boss and closed the Gate.`); return; }
     leaveDepths();
-    say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
+    say('The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
   }
   // the server's answer once you beat a Gate's boss (main.js): the first to beat it closes it
   function riftClosed(r, id) {
@@ -1999,8 +2029,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const boss = creatures.spawnAt(T.boss, Math.round(rift.level * 1.1 + 3), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${riftName(rift)} Boss`, ...(greatCave(cave) ? { bossHp: GREAT.bossHp, bossHit: GREAT.bossHit } : {}) });
         boss.onDeath = () => {
           built.unlockChest();
-          if (depth?.rift) depth.closed = true; // (the Gate closes with you inside: you leave by the way out)
           say('The Gate\'s boss is beaten! Its chest is open to you', 'exp');
+          startEvac(); // (you leave by the way out, before the timer runs out)
           onEvent?.('rift-boss', { id: rift.id });
           onEvent?.('cleared', { what: 'den' });
         };
@@ -2129,6 +2159,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     built.dispose();
     setUnderground(null);
     depth = null;
+    evacTimer.set(null);
     others.clear();
     pos.set(back.x, back.y ?? heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
@@ -4857,9 +4888,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
     // The city moats are deep: those who live in the city are hauled out by the watch, and anyone
     // who doesn't belong there (a monster in a players' city, a player in a Monster City, with no
-    // visa for it) drowns
-    if (!inside && !depth && !dead && !airborne && t - moatAt > 1) {
-      const city = sites.find((s) => s.place.city && s.built?.inMoat?.(pos.x, pos.z));
+    // visa for it) drowns. Only those down in the water: flying over it (a dragon, a wyvern, an
+    // admin's Fly) or leaping across it never counts; you are in it only once you come down into it
+    if (!inside && !depth && !dead && !airborne && !riding?.flying && !powers.fly && t - moatAt > 1) {
+      const city = sites.find((s) => s.place.city && s.built?.inMoat?.(pos.x, pos.z) && pos.y < groundAt(pos.x, pos.z) + 1.5);
       if (city) {
         moatAt = t;
         const monster = RACES[character.race].side === 'monster';
@@ -6063,7 +6095,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       keys.clear();
     },
     // the Monster Kings' courts, from the server
-    setCourts(list) { courts = list || []; for (const q of castles) { if (q.court && q.built) continue; seatCourt(q); } },
+    setCourts(list) {
+      courts = list || [];
+      for (const q of castles) {
+        if (!(q.court && q.built)) { seatCourt(q); continue; }
+        // the owner changed the NPC King on the Admin Board: the King on the throne takes it at once
+        q.court = courts.find((c) => c.race === q.c.race) || q.court;
+        const k = q.court.king, m = q.kingM;
+        if (!k?.npc || !m || m.dead) continue;
+        const title = `${k.name}, ${q.c.title}`;
+        const lvl = k.level, hp = kingMaxHp(k);
+        if (lvl === m.level && hp === m.maxHp && title === (m.tagName ?? m.title) && Math.round(m.baseAtk * kingStrength(k)) === m.atk) continue;
+        // (a new level changes its blows as it would a new King's: see creatures.js make)
+        if (lvl !== m.level) m.baseAtk = m.baseAtk * monsterAtk(lvl) / monsterAtk(m.level);
+        creatures.retune(m, { level: lvl, maxHp: hp, atk: m.baseAtk * kingStrength(k), def: 1 + lvl, title });
+      }
+    },
+    // the owner changed the great beasts on the Admin Board (data/beasts.mjs applyBeastRules)
+    retuneBeasts: () => creatures.retuneBeasts(),
     attack,
     useSkill,
     nextSpell,
