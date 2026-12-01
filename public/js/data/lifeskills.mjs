@@ -30,7 +30,7 @@ export const LIFE_SKILLS = {
   potions: { name: 'Potion Making', group: 'make', grows: 'Brew potions. Only a Potion Maker can.', done: count('potion brewed', 'potions brewed') },
   trading: { name: 'Trading', group: 'world', grows: 'Sell goods, and trade with other players. Dearer goods teach more.', done: count('sale and trade', 'sales and trades') },
   riding: { name: 'Riding', group: 'world', grows: 'Ride or fly your mount. Every 100 m counts.', done: (n) => `${(n / 10).toFixed(1)} km ridden` },
-  taming: { name: 'Taming', group: 'world', grows: 'Tame wild horses and camels, wake core pods, and bridle dragons and wyverns.', done: count('creature made yours', 'creatures made yours') },
+  taming: { name: 'Taming', group: 'world', grows: 'Tame wild horses and camels, hatch dragon eggs, and bridle dragons and wyverns.', done: count('creature made yours', 'creatures made yours') },
   exploring: { name: 'Exploring', group: 'world', grows: 'Beat cave bosses, open chests, loot monster villages and travel by portal.', done: count('find', 'finds') },
 };
 

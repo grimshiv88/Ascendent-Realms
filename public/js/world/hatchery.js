@@ -14,6 +14,7 @@ import { aAn } from '../data/words.mjs';
 import * as THREE from 'three';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { BEASTS, lairsNear } from '../data/beasts.mjs';
+import { NEST_LOOK, STAR_EGG } from '../data/dragons.mjs';
 import { EGGS, HEAT, NEST_EGGS, EGG_RETURNS, TURN_EVERY, GROW_SECS, EGG_NEAR } from '../data/eggs.mjs';
 import { ITEMS } from '../data/items.mjs';
 import { buildBeast, animateBeast, makeBreath } from './beasts.js';
@@ -21,8 +22,10 @@ import { buildBeast, animateBeast, makeBreath } from './beasts.js';
 // ---------- an egg ----------
 // standing on its base at y = 0, `size` metres tall; the markings are its kind's (veins of light,
 // speckles, or ice crystals)
+// (Astrazhar's egg on the Star Throne: black, veined with purple light, in a faint purple glow)
+const STAR = { size: STAR_EGG.size, look: { shell: STAR_EGG.shell, mark: STAR_EGG.mark, marks: 'veins', glow: 2.6, halo: STAR_EGG.glow } };
 export function buildEgg(id) {
-  const e = EGGS[id], L = e.look;
+  const e = EGGS[id] || STAR, L = e.look;
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
   const pts = [];
@@ -66,6 +69,10 @@ export function buildEgg(id) {
       body.add(m);
     }
   }
+  if (L.halo) {
+    const halo = new THREE.Mesh(shell.geometry, new THREE.MeshBasicMaterial({ color: L.halo, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));
+    halo.scale.setScalar(1.14); halo.position.y = -0.035; body.add(halo);
+  }
   g.scale.setScalar(e.size);
   // a gentle glow; a rock as it wants turning; a shudder as it hatches
   g.userData.tick = (t, { rock = 0, crack = 0 } = {}) => {
@@ -76,30 +83,97 @@ export function buildEgg(id) {
   return g;
 }
 
-// a nest of scorched rocks round a bed of twigs; `slots` are where its eggs lie
-function buildNest(kind) {
+// ---------- the nests: each built to suit its beast (data/dragons.mjs NEST_LOOK) ----------
+//   basalt     (Fire Dragon): black basalt columns round a bed of ash, glowing cracks of magma in it
+//   icespires  (Frost Dragon): tall spires of clear ice leaning out round a bed of packed snow
+//   lodestone  (Storm Dragon): dark iron standing stones with blue veins that flicker, on iron sand
+//   starthrone (Astrazhar): a black glass dais ringed with purple crystal, lights circling over it
+//   scorched / snowring / stones (the wyverns): a nest of twigs on burnt rock, on snow, or on stones
+// `slots` are where its eggs lie; `tick(t)` makes it glow and flicker.
+const NEST_GEO = {
+  rock: new THREE.DodecahedronGeometry(1, 0),
+  column: new THREE.CylinderGeometry(1, 1, 1, 6),
+  spire: new THREE.ConeGeometry(1, 1, 5),
+  slab: new THREE.BoxGeometry(1, 1, 1),
+  crystal: new THREE.OctahedronGeometry(1, 0),
+  twig: new THREE.CylinderGeometry(1, 1, 1, 4),
+  mote: new THREE.SphereGeometry(1, 6, 4),
+};
+export function buildNest(kind) {
+  const look = NEST_LOOK[kind] || 'stones';
   const g = new THREE.Group();
-  const rockM = new THREE.MeshStandardMaterial({ color: kind.startsWith('frost') ? '#8a9aa8' : kind.startsWith('fire') ? '#2a1c16' : '#4a4640', roughness: 0.95 });
-  const twigM = new THREE.MeshStandardMaterial({ color: '#4a3220', roughness: 1 });
-  const bedM = new THREE.MeshStandardMaterial({ color: kind.startsWith('frost') ? '#dce8f0' : '#3a2a1c', roughness: 1 });
-  const big = kind.endsWith('dragon');
-  const r = big ? 2.4 : 1.6;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r * (0.2 + (i % 3) * 0.05), 0), rockM);
-    m.position.set(Math.cos(a) * r, r * 0.08, Math.sin(a) * r); m.rotation.set(i, i * 2, 0); m.castShadow = true;
-    g.add(m);
-  }
-  const bed = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.7, r * 0.18, 20), bedM); bed.position.y = r * 0.04; g.add(bed);
-  for (let i = 0; i < 26; i++) {
-    const a = Math.random() * Math.PI * 2, d = r * (0.6 + Math.random() * 0.35);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, r * 0.9, 4), twigM);
-    m.position.set(Math.cos(a) * d, r * 0.16, Math.sin(a) * d); m.rotation.set(Math.PI / 2, 0, a + 1.3 + Math.random() * 0.5);
-    g.add(m);
+  const big = kind.endsWith('dragon') || kind === 'dragon_king';
+  const r = kind === 'dragon_king' ? 4.2 : big ? 2.4 : 1.6;
+  let seed = [...kind].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 11) % 9973;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // (the same nest every time)
+  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
+  const add = (geo, mat, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy ?? sx, sz ?? sx); m.castShadow = true; g.add(m); return m; };
+  const glows = []; // [material, base intensity, flicker?]
+  let motes = null;
+  const bed = (color, h = 0.18, o = {}) => add(new THREE.CylinderGeometry(r * 0.95, r * 0.72, r * h, 24), M(color, o), 0, r * 0.04, 0, 1);
+  const twigs = (color, n = 26) => {
+    const tm = M(color, { roughness: 1 });
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, d = r * (0.6 + rnd() * 0.35);
+      const m = add(NEST_GEO.twig, tm, Math.cos(a) * d, r * 0.16, Math.sin(a) * d, 0.03, r * 0.9, 0.03);
+      m.rotation.set(Math.PI / 2, 0, a + 1.3 + rnd() * 0.5); m.castShadow = false;
+    }
+  };
+  const ring = (n, fn) => { for (let i = 0; i < n; i++) fn((i / n) * Math.PI * 2 + rnd() * 0.15, i); };
+  if (look === 'basalt') {
+    const stone = M('#1a1514', { roughness: 0.8 });
+    ring(14, (a, i) => { const h = r * (0.22 + rnd() * 0.35); const m = add(NEST_GEO.column, stone, Math.cos(a) * r, h / 2, Math.sin(a) * r, r * (0.16 + rnd() * 0.06), h, r * (0.16 + rnd() * 0.06)); m.rotation.y = i; });
+    bed('#2a2422', 0.16);
+    // cracks of magma through the ash, and embers
+    const magma = M('#ff5a10', { emissive: '#ff4a08', emissiveIntensity: 1.6, roughness: 0.5 }); glows.push([magma, 1.6, false]);
+    for (let i = 0; i < 7; i++) { const a = rnd() * Math.PI, m = add(NEST_GEO.slab, magma, (rnd() - 0.5) * r, r * 0.125, (rnd() - 0.5) * r, r * (0.5 + rnd() * 0.5), 0.02, 0.05); m.rotation.y = a; m.castShadow = false; }
+  } else if (look === 'icespires') {
+    const ice = M('#cfeaff', { roughness: 0.08, metalness: 0.05, transparent: true, opacity: 0.82, emissive: '#4aa8e0', emissiveIntensity: 0.15 });
+    ring(12, (a) => { const h = r * (0.7 + rnd() * 0.9); const m = add(NEST_GEO.spire, ice, Math.cos(a) * r, h * 0.45, Math.sin(a) * r, r * 0.13, h, r * 0.13); m.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); });
+    bed('#eef6fc', 0.2, { roughness: 0.6 });
+  } else if (look === 'lodestone') {
+    const iron = M('#2a3040', { roughness: 0.45, metalness: 0.7 });
+    const vein = M('#9ae8ff', { emissive: '#7ad8ff', emissiveIntensity: 1.4 }); glows.push([vein, 1.4, true]);
+    ring(7, (a) => {
+      const h = r * (0.9 + rnd() * 0.5);
+      const m = add(NEST_GEO.slab, iron, Math.cos(a) * r * 1.05, h / 2, Math.sin(a) * r * 1.05, r * 0.28, h, r * 0.16); m.rotation.y = -a;
+      const v = add(NEST_GEO.slab, vein, 0, 0.1, 0.51, 0.08, 0.7, 0.02); m.add(v); v.castShadow = false; // (a vein up its inner face)
+    });
+    bed('#3a3a42', 0.16, { roughness: 0.7, metalness: 0.4 });
+  } else if (look === 'starthrone') {
+    // a black glass dais, two steps, ringed with purple crystal; lights circle slowly above
+    const glass = M('#0c0814', { roughness: 0.12, metalness: 0.3 });
+    add(new THREE.CylinderGeometry(r * 1.25, r * 1.4, r * 0.18, 8), glass, 0, r * 0.09, 0, 1);
+    add(new THREE.CylinderGeometry(r * 0.85, r * 1.0, r * 0.16, 8), glass, 0, r * 0.26, 0, 1);
+    const cry = M('#a040ff', { emissive: '#8a30ff', emissiveIntensity: 1.3, roughness: 0.2, transparent: true, opacity: 0.9 }); glows.push([cry, 1.3, false]);
+    ring(10, (a) => { const h = r * (0.45 + rnd() * 0.55); const m = add(NEST_GEO.crystal, cry, Math.cos(a) * r * 1.2, r * 0.18 + h * 0.4, Math.sin(a) * r * 1.2, r * 0.09, h, r * 0.09); m.rotation.set(Math.sin(a) * 0.3, a, -Math.cos(a) * 0.3); });
+    const moteM = new THREE.MeshBasicMaterial({ color: '#e0c0ff' });
+    motes = new THREE.Group(); motes.position.y = r * 0.9; g.add(motes);
+    for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(NEST_GEO.mote, moteM); const a = (i / 9) * Math.PI * 2; m.position.set(Math.cos(a) * r * 0.75, Math.sin(i * 1.7) * r * 0.15, Math.sin(a) * r * 0.75); m.scale.setScalar(0.05 + (i % 3) * 0.02); motes.add(m); }
+    return { g, slots: [new THREE.Vector3(0, r * 0.34, 0)], r, tick: nestTick(glows, motes) };
+  } else if (look === 'scorched') {
+    const rock = M('#241a16');
+    ring(16, (a, i) => { const m = add(NEST_GEO.rock, rock, Math.cos(a) * r, r * 0.08, Math.sin(a) * r, r * (0.2 + (i % 3) * 0.05)); m.rotation.set(i, i * 2, 0); });
+    bed('#2e2018'); twigs('#1e140e');
+    const ember = M('#ff7a1a', { emissive: '#ff5a10', emissiveIntensity: 1.2 }); glows.push([ember, 1.2, false]);
+    for (let i = 0; i < 6; i++) { const a = rnd() * Math.PI * 2, d = r * (0.3 + rnd() * 0.5); add(NEST_GEO.mote, ember, Math.cos(a) * d, r * 0.14, Math.sin(a) * d, 0.04).castShadow = false; }
+  } else if (look === 'snowring') {
+    const snow = M('#f2f8fc', { roughness: 0.85 });
+    ring(12, (a) => { add(NEST_GEO.mote, snow, Math.cos(a) * r, r * 0.04, Math.sin(a) * r, r * 0.3, r * 0.16, r * 0.3).castShadow = false; });
+    bed('#dce8f0'); twigs('#8a8478');
+  } else {
+    const rock = M('#5a564e');
+    ring(16, (a, i) => { const m = add(NEST_GEO.rock, rock, Math.cos(a) * r, r * 0.08, Math.sin(a) * r, r * (0.2 + (i % 3) * 0.05)); m.rotation.set(i, i * 2, 0); });
+    bed('#3a2a1c'); twigs('#4a3220');
   }
   const slots = [new THREE.Vector3(-r * 0.25, r * 0.12, 0), new THREE.Vector3(r * 0.28, r * 0.12, r * 0.12), new THREE.Vector3(0, r * 0.12, -r * 0.3)];
-  return { g, slots, r };
+  return { g, slots, r, tick: nestTick(glows, motes) };
 }
+// (glows breathe or flicker like sparks; the star lights circle)
+const nestTick = (glows, motes) => (t) => {
+  for (const [m, base, flick] of glows) m.emissiveIntensity = base * (flick ? (Math.sin(t * 19 + base) > 0.7 ? 1.6 : 0.55) : 0.75 + Math.sin(t * 1.6) * 0.25);
+  if (motes) motes.rotation.y = t * 0.25;
+};
 
 export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, groundAt, landAt, fireNear, angerParent, canPlace, onGrown }) {
   const c = () => game.character;
@@ -110,6 +184,8 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
   // ---------- the nests at the lairs ----------
   // (for the Fire Dragons, on the crater's rim, away from the lava)
   function nestSpot(L) {
+    // (the Star Throne's dais stands beside where Astrazhar rests)
+    if (L.kind === 'dragon_king') return { x: L.x + 22, z: L.z + 8 };
     if (L.kind !== 'fire_dragon') return { x: L.x, z: L.z };
     let best = null;
     for (let i = 0; i < 12; i++) {
@@ -122,22 +198,24 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
   function scanNests(p) {
     for (const [id, n] of nests) if (Math.hypot(n.x - p.x, n.z - p.z) > 650) { scene.remove(n.group); nests.delete(id); }
     for (const L of lairsNear(p.x, p.z, 520)) {
-      if (!EGGS[L.kind] || nests.has(L.id)) continue;
+      const bound = L.kind === 'dragon_king'; // (Astrazhar's own egg: it is never taken)
+      if ((!EGGS[L.kind] && !bound) || nests.has(L.id)) continue;
       const at = nestSpot(L), y = landAt(at.x, at.z);
-      const { g, slots } = buildNest(L.kind);
+      const { g, slots, tick, r } = buildNest(L.kind);
       g.position.set(at.x, y, at.z);
       scene.add(g);
-      nests.set(L.id, { L, kind: L.kind, x: at.x, z: at.z, y, group: g, slots, eggs: [] });
+      nests.set(L.id, { L, kind: L.kind, x: at.x, z: at.z, y, group: g, slots, tick, bound, reach: Math.max(3.5, r + 1.4), eggs: [] });
     }
     for (const n of nests.values()) {
       // as many eggs as the nest has now
-      const want = Math.max(0, NEST_EGGS - taken(n.L.id).length);
+      const want = n.bound ? 1 : Math.max(0, NEST_EGGS - taken(n.L.id).length);
       while (n.eggs.length > want) n.group.remove(n.eggs.pop());
       while (n.eggs.length < want) { const m = buildEgg(n.kind); m.position.copy(n.slots[n.eggs.length]); m.rotation.y = n.eggs.length * 2.1; n.group.add(m); n.eggs.push(m); }
     }
   }
-  const nestNear = (x, z, r = 3.5) => [...nests.values()].find((n) => n.eggs.length && Math.hypot(n.x - x, n.z - z) < r) || null;
+  const nestNear = (x, z, r) => [...nests.values()].find((n) => n.eggs.length && Math.hypot(n.x - x, n.z - z) < (r ?? n.reach)) || null;
   function takeEgg(n) {
+    if (n.bound) { say(`Astrazhar's egg lies on the Star Throne, black as the night sky and glowing purple. It is bound to the throne: no one can take it`, 'note'); return; }
     if (game.addItem(`egg_${n.kind}`, 1) === false) { say('Your bag is full', 'hurt'); return; }
     taken(n.L.id);
     c().nests[n.L.id] = [...taken(n.L.id), Date.now()];
@@ -147,7 +225,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const parent = angerParent(n.L.id);
     if (parent) { (c().grudges ||= {})[n.L.id] = true; game.touch('bag'); }
     const back = Math.round(EGG_RETURNS / 3600e3);
-    say(parent ? `You take ${aAn(EGGS[n.kind].beast)} Core Pod… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take ${aAn(EGGS[n.kind].beast)} Core Pod from the nest. Set it down somewhere that suits it to wake it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
+    say(parent ? `You take ${aAn(EGGS[n.kind].beast)} Egg… the ${parent.kind.name} sees you! It screams and dives at you. It will never forget you now` : `You take ${aAn(EGGS[n.kind].beast)} Egg from the nest. Set it down somewhere that suits it to hatch it (from your bag). It will be ${back} hours or so before the ${EGGS[n.kind].beast.toLowerCase()} lays another`, parent ? 'hurt' : 'exp');
     onEvent?.('egg-taken', { kind: n.kind });
   }
 
@@ -171,23 +249,23 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const e = { kind: id, x, z, warm: 0, sinceTurn: 0, needTurn: false, crack: 0 };
     eggs().push(e);
     game.touch('bag');
-    say(`You set the ${EGGS[id].beast} Core Pod down. To wake it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks ({key:use_animal} beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
+    say(`You set the ${EGGS[id].beast} Egg down. To hatch it needs ${HEAT[EGGS[id].heat]}, and you nearby. Turn it when it rocks ({key:use_animal} beside it)${heatOk(e) ? '. It is warming!' : '. It is not warming here yet.'}`, 'note');
     return true;
   }
   const eggNear = (x, z, r = 2.5) => eggs().find((e) => Math.hypot(e.x - x, e.z - z) < r) || null;
   let lastLook = null;
   function tendEgg(e) {
     const E = EGGS[e.kind], pct = Math.floor((e.warm / E.secs) * 100);
-    if (e.needTurn) { e.needTurn = false; e.sinceTurn = 0; game.touch('bag'); say(`You turn the ${E.beast} Core Pod gently. ${pct}% warm`, 'exp'); return; }
+    if (e.needTurn) { e.needTurn = false; e.sinceTurn = 0; game.touch('bag'); say(`You turn the ${E.beast} Egg gently. ${pct}% warm`, 'exp'); return; }
     // pressed twice in a row: pick it back up (it cools down and must start again)
     if (lastLook?.e === e && performance.now() - lastLook.at < 3000) {
       if (game.addItem(`egg_${e.kind}`, 1) === false) { say('Your bag is full', 'hurt'); return; }
       eggs().splice(eggs().indexOf(e), 1); game.touch('bag');
-      say(`You pick the ${E.beast} Core Pod back up. It cools down: it will have to warm from the start`, 'note');
+      say(`You pick the ${E.beast} Egg back up. It cools down: it will have to warm from the start`, 'note');
       lastLook = null; return;
     }
     lastLook = { e, at: performance.now() };
-    say(`${E.beast} Core Pod: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. ({key:use_animal} again to pick it up)`, 'note');
+    say(`${E.beast} Egg: ${pct}% warm. Needs ${HEAT[E.heat]}: ${heatOk(e) ? 'yes ✔' : 'not here ✘'}. ({key:use_animal} again to pick it up)`, 'note');
   }
   function hatch(e) {
     eggs().splice(eggs().indexOf(e), 1);
@@ -195,7 +273,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     game.addItem(item, 1);
     c().petGrow ||= {}; c().petGrow[e.kind] = c().petGrow[e.kind] || 0;
     game.touch('bag');
-    say(`The pod opens… a small ${EGGS[e.kind].beast.toLowerCase()} unfolds, its core lights, and it looks up at you! It will follow you everywhere`, 'exp');
+    say(`The egg cracks open… a small ${EGGS[e.kind].beast.toLowerCase()} pushes out of the shell, its eyes light, and it looks up at you! It will follow you everywhere`, 'exp');
     onEvent?.('hatched', { kind: e.kind });
     makePet(item, e.x, e.z);
   }
@@ -214,9 +292,9 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
       } else if (d < EGG_NEAR && !e.needTurn && heatOk(e)) {
         e.warm = Math.min(E.secs, e.warm + dt);
         e.sinceTurn += dt;
-        if (e.warm >= E.secs) say(`The ${E.beast} Core Pod is opening! It is about to wake`, 'exp');
-        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Core Pod rocks: turn it ({key:use_animal} beside it), or it won't warm any more`, 'note'); }
-      } else if (d < 12 && !e.needTurn && !heatOk(e) && t - sayT > 45) { sayT = t; say(`The ${E.beast} Core Pod is cold. It needs ${HEAT[E.heat]}`, 'note'); }
+        if (e.warm >= E.secs) say(`The ${E.beast} Egg is cracking! It is about to hatch`, 'exp');
+        else if (e.sinceTurn > TURN_EVERY) { e.needTurn = true; if (d < 60) say(`The ${E.beast} Egg rocks: turn it ({key:use_animal} beside it), or it won't warm any more`, 'note'); }
+      } else if (d < 12 && !e.needTurn && !heatOk(e) && t - sayT > 45) { sayT = t; say(`The ${E.beast} Egg is cold. It needs ${HEAT[E.heat]}`, 'note'); }
       m.userData.tick(t, { rock: e.needTurn ? 1 : 0, crack: e.warm >= E.secs ? 1 : 0 });
     }
   }
@@ -298,7 +376,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     const p = getPos();
     scanT -= dt;
     if (scanT <= 0) { scanT = 2; scanNests(p); }
-    for (const n of nests.values()) for (const m of n.eggs) m.userData.tick(t);
+    for (const n of nests.values()) { n.tick(t); for (const m of n.eggs) m.userData.tick(t); }
     tickEggs(dt, t, p);
     tickPet(dt, t, p);
     saveT -= dt;
@@ -317,7 +395,7 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
     if (empty) {
       const next = Math.min(...taken(empty.L.id)) + EGG_RETURNS - Date.now();
       const mins = Math.max(1, Math.round(next / 60e3));
-      say(`The nest is empty. The ${EGGS[empty.kind].beast.toLowerCase()} will form another core pod in ${mins >= 90 ? `about ${Math.round(mins / 60)} hours` : `${mins} minutes`}`, 'note');
+      say(`The nest is empty. The ${EGGS[empty.kind].beast.toLowerCase()} will lay another egg in ${mins >= 90 ? `about ${Math.round(mins / 60)} hours` : `${mins} minutes`}`, 'note');
       return true;
     }
     return false;
@@ -326,13 +404,14 @@ export function createHatchery({ scene, game, say, onEvent, getPos, getPlayer, g
   function useLabel() {
     const p = getPos();
     if (eggNear(p.x, p.z)) return 'Your egg';
-    if (nestNear(p.x, p.z)) return 'Take an egg';
+    const n = nestNear(p.x, p.z);
+    if (n) return n.bound ? "Astrazhar's egg" : 'Take an egg';
     return [...nests.values()].some((q) => !q.eggs.length && Math.hypot(q.x - p.x, q.z - p.z) < 3.5) ? 'Empty nest' : null;
   }
   function tapTargets(list) {
     const p = getPos();
-    for (const e of eggs()) if (Math.hypot(e.x - p.x, e.z - p.z) < 14) list.push([e.x, landAt(e.x, e.z) + 0.4, e.z, 1.2, () => (Math.hypot(e.x - getPos().x, e.z - getPos().z) < 2.5 ? tendEgg(e) : say('Walk up to the pod', 'note'))]);
-    for (const n of nests.values()) if (n.eggs.length && Math.hypot(n.x - p.x, n.z - p.z) < 20) list.push([n.x, n.y + 0.6, n.z, 2.4, () => (Math.hypot(n.x - getPos().x, n.z - getPos().z) < 3.5 ? takeEgg(n) : say('Walk up to the nest', 'note'))]);
+    for (const e of eggs()) if (Math.hypot(e.x - p.x, e.z - p.z) < 14) list.push([e.x, landAt(e.x, e.z) + 0.4, e.z, 1.2, () => (Math.hypot(e.x - getPos().x, e.z - getPos().z) < 2.5 ? tendEgg(e) : say('Walk up to the egg', 'note'))]);
+    for (const n of nests.values()) if (n.eggs.length && Math.hypot(n.x - p.x, n.z - p.z) < 20) list.push([n.x, n.y + 0.6, n.z, 2.4, () => (Math.hypot(n.x - getPos().x, n.z - getPos().z) < n.reach ? takeEgg(n) : say('Walk up to the nest', 'note'))]);
   }
 
   return {

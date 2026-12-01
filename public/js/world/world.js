@@ -1312,7 +1312,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the great beasts (see beasts.js): a dragon sees you, the Spirit King rises, one is slain
     onBeast(m, what) {
       const name = m.kind.name;
-      if (what === 'grudge') say(`The ${name} knows you: you stole its core pod! It will never forget, and it comes for you!`, 'hurt');
+      if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
       else if (what === 'rise') say('The still water of the lake begins to glow…', 'note');
       else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
@@ -1560,7 +1560,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       landAt: (x, z, full) => (full ? sample(x, z, {}) : groundAt(x, z, 1e4)),
       fireNear: (x, z, r) => husbandry.fireNear(x, z, r),
       angerParent: (lairId) => creatures.angerLair(lairId),
-      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: core pods need the open air' : riding?.flying ? 'Land first' : null),
+      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: eggs need the open air' : riding?.flying ? 'Land first' : null),
       onGrown: (item, x, z, h) => riding?.adopt(item, x, z, h),
     });
   }
