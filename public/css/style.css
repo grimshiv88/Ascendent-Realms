@@ -2159,8 +2159,16 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
   .vc-panel { top: auto; bottom: 12px; max-height: calc(100vh - 24px); }
 }
 /* searching the Bag and the Shop: chips, rank, type and a name (bag.js itemFilterHtml) */
+/* the Bag and Shop search: a big bar on its own line, with Clear beside it */
+.item-filter .if-search { display: flex; gap: 6px; margin-bottom: 8px; }
+.item-filter .if-search input { flex: 1 1 auto; min-width: 0; font: 1.05rem Georgia, serif; padding: 10px 12px 10px 38px; border: 2px solid rgba(61, 155, 255, 0.75); border-radius: 6px;
+  background: #050b16 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%237fc1ff' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='6'/%3E%3Cpath d='M13 13 18 18'/%3E%3C/svg%3E") no-repeat 11px 50%; color: #dcecff; }
+.item-filter .if-search input:focus { outline: 2px solid #7fc1ff; outline-offset: 1px; }
+.item-filter .if-search button { flex: none; padding: 0 14px; border-radius: 6px; border: 1px solid rgba(61, 155, 255, 0.6); background: #0a1a30; color: #cfe4ff; font: 0.9rem 'Oswald', sans-serif; cursor: pointer; }
+.item-filter .if-search button:disabled { opacity: 0.4; cursor: default; }
+.item-filter .sk-filter-row input[type="number"] { flex: 0 1 90px; }
 .item-filter .if-afford { display: flex; align-items: center; gap: 5px; font-size: 0.85rem; white-space: nowrap; }
-.system-window .item-filter select, .system-window .item-filter input[type="search"] { border-color: rgba(61, 155, 255, 0.5); background: #050b16; color: #dcecff; }
+.system-window .item-filter select, .system-window .item-filter input[type="number"] { border-color: rgba(61, 155, 255, 0.5); background: #050b16; color: #dcecff; }
 .bag-slot.f-off { opacity: 0.18; filter: grayscale(1); }
 .sys-group[hidden], .sys-card[hidden], .sys-row[hidden], .item-filter .sk-filter-none[hidden] { display: none; }
 .item-filter .if-afford input { flex: none; width: auto; padding: 0; }
