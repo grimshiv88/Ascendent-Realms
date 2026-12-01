@@ -4,9 +4,9 @@
 //     the hull (cabins off a corridor, reached by a stair down from the salon), then decks stacked
 //     one above another, each smaller than the one under it: glass all round, a roof that is the
 //     open deck of the next, outside stairs up from deck to deck, and a sun deck with a radar arch.
-//   - Every room is furnished for what it is: the salon, dining room, halal galley, prayer room
-//     (prayer mats in rows and a qibla dial), majlis, library, gym, cabins, the
-//     bridge with her helm. Nothing haram aboard: no bar, no casino, no club.
+//   - Every room is furnished for what it is: the salon, dining room, halal galley, garden lounge,
+//     gallery, majlis, library, gym, cabins, the bridge with her helm. Nothing haram aboard: no bar,
+//     no casino, no club, and nothing religious.
 //   - What the sailing needs (boats.js): her floors (one above another: of the floors under you the
 //     one nearest your height is yours), her stairs, and `blocks`, boxes of wall and furniture
 //     [x0, x1, z0, z1, y0, y1] that stop you on their own deck only.
@@ -42,7 +42,7 @@ const PLAN = {
     sheer: [[0, 3.55], [0.5, 3.62], [0.8, 4.0], [1, 5.2]], transom: 0.88, entry: 0.36, run: 0.08,
     lower: { y: 0.65, stair: 0.3, s1: 0.72, port: [['cabin', 0.3, 0.44], ['cabin', 0.44, 0.58], ['cabin', 0.58, 0.72]], star: [['suite', 0.3, 0.49], ['cabin', 0.49, 0.61], ['cabin', 0.61, 0.72]] },
     levels: [
-      [0.27, 0.71, 1.5, [['salon', 0.27, 0.39], ['dining', 0.39, 0.49], ['prayer', 0.49, 0.62], ['galley', 0.62, 0.71]]],
+      [0.27, 0.71, 1.5, [['salon', 0.27, 0.39], ['dining', 0.39, 0.49], ['garden', 0.49, 0.62], ['galley', 0.62, 0.71]]],
       [0.35, 0.68, 0.4, [['majlis', 0.35, 0.45], ['library', 0.45, 0.54], ['gym', 0.54, 0.61], ['bridge', 0.61, 0.68]]],
       [0.42, 0.62, 0.5, [['skylounge', 0.42, 0.62]]],
     ],
@@ -53,7 +53,7 @@ const PLAN = {
     sheer: [[0, 4.15], [0.5, 4.22], [0.8, 4.7], [1, 6.2]], transom: 0.9, entry: 0.34, run: 0.07,
     lower: { y: 0.75, stair: 0.25, s1: 0.73, port: [['cabin', 0.25, 0.37], ['cabin', 0.37, 0.49], ['cabin', 0.49, 0.61], ['cabin', 0.61, 0.73]], star: [['cabin', 0.25, 0.37], ['cabin', 0.37, 0.49], ['cabin', 0.49, 0.61], ['cabin', 0.61, 0.73]] },
     levels: [
-      [0.22, 0.72, 1.6, [['majlis', 0.22, 0.34], ['banquet', 0.34, 0.47], ['galley', 0.47, 0.56], ['prayer', 0.56, 0.72]]],
+      [0.22, 0.72, 1.6, [['majlis', 0.22, 0.34], ['banquet', 0.34, 0.47], ['galley', 0.47, 0.56], ['gallery', 0.56, 0.72]]],
       [0.28, 0.69, 0.5, [['suite', 0.28, 0.39], ['library', 0.39, 0.5], ['gym', 0.5, 0.57], ['infirmary', 0.57, 0.62], ['workshop', 0.62, 0.69]]],
       [0.36, 0.66, 0.5, [['observation', 0.36, 0.48], ['family', 0.48, 0.57], ['bridge', 0.57, 0.66]]],
       [0.44, 0.6, 0.6, [['skylounge', 0.44, 0.6]]],
@@ -87,18 +87,6 @@ function mats() {
     }
   });
   teak.repeat.set(0.5, 0.5);
-  // prayer mats: rows of mats, each with a border and a plain arch at its head
-  const mats = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#1f4a3a'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-      const x = i * 128 + 10, y = j * 128 + 8, w = 108, h = 112;
-      g.fillStyle = (i + j) % 2 ? '#7a1f26' : '#1f5a44'; g.fillRect(x, y, w, h);
-      g.strokeStyle = '#d8b25a'; g.lineWidth = 4; g.strokeRect(x + 6, y + 6, w - 12, h - 12);
-      // (a pointed arch at the head of each mat, towards her bow; the canvas's foot is forward on the deck)
-      g.beginPath(); g.moveTo(x + 24, y + 44); g.lineTo(x + 24, y + 70); g.quadraticCurveTo(x + 26, y + 94, x + w / 2, y + 102); g.quadraticCurveTo(x + w - 26, y + 94, x + w - 24, y + 70); g.lineTo(x + w - 24, y + 44); g.stroke();
-      g.fillStyle = 'rgba(216,178,90,0.5)'; for (let k = 0; k < 5; k++) g.fillRect(x + 20 + k * 16, y + 20, 8, 8);
-    }
-  });
   const carpet = (a, b) => canvasTex(128, 128, (g) => {
     g.fillStyle = a; g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 700; i++) { g.fillStyle = i % 2 ? b : 'rgba(0,0,0,0.05)'; g.globalAlpha = 0.12; g.fillRect((i * 53) % 128, (i * 97) % 128, 2, 2); }
@@ -121,10 +109,10 @@ function mats() {
     teak: std('#ffffff', 0.75, 0, { map: teak }), cream: std('#ece3d0', 0.85), wall: std('#e9e1d2', 0.8), wood: std('#5a3a24', 0.55), darkWood: std('#3a2416', 0.5),
     sofa: std('#d8ccb4', 0.9), sofaBlue: std('#2a4a72', 0.9), cushion: std('#8a2a2e', 0.9), cushionGold: std('#b8903a', 0.85), linen: std('#f6f2ea', 0.95),
     carpet: std('#ffffff', 0.95, 0, { map: carpet('#d9ceb8', '#8a7a5a') }), carpetBlue: std('#ffffff', 0.95, 0, { map: carpet('#2c4466', '#c9a24a') }), carpetRed: std('#ffffff', 0.95, 0, { map: carpet('#7a2a28', '#d8b25a') }),
-    prayerMats: std('#ffffff', 0.95, 0, { map: mats }), books: std('#ffffff', 0.8, 0, { map: books }),
+    books: std('#ffffff', 0.8, 0, { map: books }),
     marble: std('#efece6', 0.2, 0.05), screen: std('#0c1a26', 0.2, 0.3, { emissive: '#163a5a', emissiveIntensity: 0.6 }),
     light: std('#fff6e0', 0.5, 0, { emissive: '#ffe9b8', emissiveIntensity: 1.1 }), red: std('#c0302a', 0.4, 0, { emissive: '#c0302a', emissiveIntensity: 0.8 }), green: std('#2aa04a', 0.4, 0, { emissive: '#2aa04a', emissiveIntensity: 0.8 }),
-    plant: std('#3e7a3a', 0.85), pot: std('#c8bca6', 0.6), water: std('#7ab8d8', 0.1, 0.2), pad: std('#3a4048', 0.7), padLine: std('#f2c24a', 0.5),
+    plant: std('#3e7a3a', 0.85), moss: std('#4a6a3a', 0.95), pot: std('#c8bca6', 0.6), water: std('#7ab8d8', 0.1, 0.2), pad: std('#3a4048', 0.7), padLine: std('#f2c24a', 0.5),
     rubber: std('#26292d', 0.9), canvas: std('#f1ede4', 0.95, 0, { side: THREE.DoubleSide }),
   };
   return YM;
@@ -401,12 +389,6 @@ export function buildYacht(id, root, rig) {
       look(M.linen, (along ? w : l) - 0.06, 0.12, (along ? l : w) - 0.06, x, y + 0.45, z);
       look(M.cushionGold, along ? w * 0.8 : 0.3, 0.12, along ? 0.3 : w * 0.8, x + (along ? 0 : (l / 2 - 0.25) * Math.sign(-x || 1) * -1), y + 0.57, z + (along ? l / 2 - 0.25 : 0));
     };
-    const qibla = (x, z, face) => {
-      // a round dial on the wall with a gold needle that shows the way to pray (it turns as she turns)
-      const d = part(root, new THREE.CylinderGeometry(0.28, 0.28, 0.04, 24), M.marble, x, y + 1.6, z);
-      d.rotation.x = Math.PI / 2;
-      box(root, M.gold, 0.05, 0.42, 0.05, x, y + 1.6, z + face * 0.03);
-    };
     if (kind === 'salon' || kind === 'family') {
       rug(kind === 'family' ? M.carpetBlue : M.carpet, wide - 1.6, zl - 1.4);
       const za = z0 + 0.8, zb = z1 - 0.8;
@@ -414,10 +396,6 @@ export function buildYacht(id, root, rig) {
       sofa(-1, za, za + Math.min(3.2, zl * 0.45));
       if (wide > 7) { table(x1 - 1.5, za + 1.4, 0.7, 1.4, 0.42, M.marble); table(x0 + 1.5, za + 1.4, 0.7, 1.4, 0.42, M.marble); }
       plant(x1 - 0.4, zb); plant(x0 + 0.4, zb);
-      if (R.y === main && kind === 'salon' && id === 'pearl') { // the Pearl's prayer corner, forward to port
-        look(M.prayerMats, 1.4, 0.02, 1.4, x0 + 1.1, y + 0.01, zb - 1.2);
-        qibla(x0 + 0.05, zb - 1.2, 1);
-      }
     } else if (kind === 'skylounge' || kind === 'observation') {
       rug(M.carpetBlue, wide - 1.6, zl - 1.2);
       for (let z = z0 + 1; z < z1 - 0.8; z += 1.5) for (const sd of [1, -1]) { chair(sideX(sd, 0.6), z, M.sofaBlue); if (wide > 4.5) table(sideX(sd, 1.4), z, 0.5, 0.5, 0.45, M.marble); }
@@ -447,13 +425,24 @@ export function buildYacht(id, root, rig) {
       thing(M.chrome, 0.7, 2.0, 0.9, sideX(-1, 0.36), y, z1 - 0.75);
       look(M.black, 0.5, 0.02, Math.min(1.2, zl * 0.4), sideX(1, 0.33), y + 0.89, zm);
       look(M.steel, 0.55, 0.3, 0.55, sideX(-1, 0.33), y + 0.9, zm - 0.6);
-    } else if (kind === 'prayer') {
-      // the prayer room: rows of prayer mats, the qibla dial on the forward wall, a shelf of books,
-      // and a rack for shoes by the door
-      look(M.prayerMats, wide - 0.4, 0.02, zl - 1.4, (x0 + x1) / 2, y + 0.01, zm + 0.4);
-      qibla(x0 + wide * 0.25, z1 - 0.08, -1);
-      shelf(1, z0 + 0.3, z0 + Math.min(2.2, zl * 0.4));
-      thing(M.wood, 0.4, 0.6, Math.min(1.6, zl * 0.3), sideX(-1, 0.25), y, z0 + 1.1);
+    } else if (kind === 'garden') {
+      // the garden lounge: green underfoot, plants all along both walls, a long low pool to port and
+      // benches to starboard (the middle kept clear from door to door)
+      rug(M.moss, wide - 0.4, zl - 0.4);
+      for (let z = z0 + 0.5; z < z1 - 0.3; z += 1.3) { plant(sideX(1, 0.3), z); plant(sideX(-1, 0.3), z); }
+      const pl = Math.min(4, zl - 2.4);
+      look(M.marble, 0.9, 0.3, pl, sideX(-1, 1.2), y, zm); look(M.water, 0.7, 0.02, pl - 0.2, sideX(-1, 1.2), y + 0.3, zm);
+      for (const z of [zm - 1, zm + 1]) thing(M.wood, 0.5, 0.45, 1.2, sideX(1, 1.0), y, z);
+    } else if (kind === 'gallery') {
+      // the gallery: trophies and treasures from her voyages on marble stands along both walls, and a
+      // great chart table of the seas at the far end
+      rug(M.carpetBlue, wide - 1.6, zl - 1.0);
+      for (let z = z0 + 1.0; z < z1 - 2.2; z += 1.6) for (const sd of [1, -1]) {
+        thing(M.marble, 0.6, 1.0, 0.6, sideX(sd, 0.5), y, z);
+        part(root, new THREE.SphereGeometry(0.16, 12, 9), M.cushionGold, sideX(sd, 0.5), y + 1.18, z);
+      }
+      table(sideX(1, 1.3), z1 - 1.2, 1.4, 1.0, 0.9, M.wood);
+      look(M.cream, 1.3, 0.02, 0.9, sideX(1, 1.3), y + 0.9, z1 - 1.2);
     } else if (kind === 'cabin' || kind === 'suite') {
       // a cabin off the corridor: the bed's head against her side, a wardrobe, a night table
       const sd = R.side || 1, big = kind === 'suite', bw = big ? 1.9 : 1.5;

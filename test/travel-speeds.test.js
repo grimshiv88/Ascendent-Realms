@@ -29,8 +29,8 @@ test('luxury ships: engines, no hire or building, bought with Gold, and faster t
     assert.ok(b.sea > sail, `${id} outruns the sailing ships`);
     assert.strictEqual(B.buildFee(id), 0);
     assert.ok(B.BERTH_FEES[id]?.day > 0, `${id} has a berth fee`);
-    // halal aboard: nothing of a bar, casino or club, and no washrooms (every being is a Construct)
-    for (const r of b.rooms) assert.ok(!/bar\b|casino|club|wine|washroom|toilet/i.test(r), `${id}: ${r}`);
+    // halal aboard: nothing of a bar, casino or club, nothing religious, and no washrooms (every being is a Construct)
+    for (const r of b.rooms) assert.ok(!/bar\b|casino|club|wine|washroom|toilet|prayer|qibla/i.test(r), `${id}: ${r}`);
   }
   // bigger costs more
   assert.ok(B.BOATS.pearl.price < B.BOATS.sapphire.price && B.BOATS.sapphire.price < B.BOATS.sovereign.price);

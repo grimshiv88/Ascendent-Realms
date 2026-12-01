@@ -51,7 +51,7 @@ function listPage() {
   return h('section.page', null,
     h('h1', null, 'Luxury ships'),
     h('p.entry-text', null, 'Three modern motor yachts, bought outright with Gold from any Shipwright. Their engines care nothing for the wind, and on the open sea they are the fastest things in the world. Walk through every deck of her once she is yours.'),
-    h('p.quiet', null, 'Everything aboard is halal: a prayer room or prayer hall with a qibla dial, a halal galley, a majlis for guests. No bar, no casino, no club.'),
+    h('p.quiet', null, 'Everything aboard is halal: a halal galley, a majlis for guests. No bar, no casino, no club.'),
     h('ul.ship-cards', null, LUXURY_IDS.map(card)),
     h('h2', null, 'Size beside each other'),
     h('figure.ship-figure', null, h('img', { src: 'media/ships/size-compare.jpg', alt: 'From above, left to right: the Great Galleon (36 m), the Pearl Yacht (32 m), the Sapphire Superyacht (55 m) and the Sovereign Gigayacht (80 m), sterns level', width: 1280, height: 720, loading: 'lazy' }),

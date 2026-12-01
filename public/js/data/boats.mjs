@@ -32,20 +32,20 @@ export const BOATS = {
   // The luxury ships: modern motor yachts with engines, not sails (the wind doesn't matter to them),
   // bought outright from a Shipwright for Gold. Never hired, never built from timber. Each is walked
   // through deck by deck: what she has aboard is in `rooms` (all of it halal: no bar, no casino, no
-  // club; a prayer room, a halal galley; no washrooms, since everyone is a Construct). `decks`: how many decks she has above the
+  // club; a halal galley; nothing religious; no washrooms, since everyone is a Construct). `decks`: how many decks she has above the
   // water; `guests`: how many she sleeps. `quay`: where she lies in a harbour's marina, [u, v] on its plan.
   pearl: { name: 'Pearl Yacht', icon: '🛥️', luxury: true, engine: true, len: 32, beam: 7.2, draft: 1.6, cruise: 18, full: 30, sea: 440, turn: 0.5,
     price: 250000, level: 40, hire: 0, build: null, decks: 3, guests: 8, crew: 4, quay: [94, 22],
-    rooms: ['Main salon with a prayer corner', 'Dining room for 8', 'Halal galley', '4 guest cabins', 'Open bridge', 'Sun deck with shade'],
+    rooms: ['Main salon', 'Dining room for 8', 'Halal galley', '4 guest cabins', 'Open bridge', 'Sun deck with shade'],
     text: 'A sleek white motor yacht, 32 metres long, on three decks. Her engines care nothing for the wind, and on the open sea she outruns every sailing ship.' },
   sapphire: { name: 'Sapphire Superyacht', icon: '🛳️', luxury: true, engine: true, len: 55, beam: 10, draft: 2.2, cruise: 20, full: 34, sea: 500, turn: 0.36,
     price: 800000, level: 90, hire: 0, build: null, decks: 4, guests: 12, crew: 10, quay: [120.5, 36],
-    rooms: ['Grand salon', 'Prayer room with a qibla dial', 'Majlis for guests', 'Library', 'Gym', 'Formal dining', 'Halal galley', '5 guest cabins and the owner\'s suite', 'Enclosed bridge', 'Dragon landing pad on the bow', 'Sky lounge and sun deck'],
+    rooms: ['Grand salon', 'Garden lounge with a pool', 'Majlis for guests', 'Library', 'Gym', 'Formal dining', 'Halal galley', '5 guest cabins and the owner\'s suite', 'Enclosed bridge', 'Dragon landing pad on the bow', 'Sky lounge and sun deck'],
     text: 'A 55-metre superyacht with deep blue glass, four decks high. A dragon can land on her bow.' },
   sovereign: { name: 'Sovereign Gigayacht', icon: '🚢', luxury: true, engine: true, len: 80, beam: 14, draft: 2.6, cruise: 22, full: 38, sea: 560, turn: 0.26,
     price: 2000000, level: 160, hire: 0, build: null, decks: 5, guests: 18, crew: 22, quay: [148.6, 48],
-    rooms: ['Prayer hall with a qibla dial', 'Grand majlis', 'Observation lounge', 'Library and study', 'Gym', 'Banquet hall', 'Halal galley and bakery', 'Family lounge', '8 guest cabins', 'Owner\'s suite', 'Workshop', 'Infirmary', 'Enclosed bridge', 'Two dragon pads (bow and stern)', 'Sky lounge and sun deck'],
-    text: 'The greatest ship afloat: 80 metres and five decks, with a prayer hall, a family lounge, eight guest cabins and room for two dragons. The fastest thing on the sea.' },
+    rooms: ['Gallery of trophies and charts', 'Grand majlis', 'Observation lounge', 'Library and study', 'Gym', 'Banquet hall', 'Halal galley and bakery', 'Family lounge', '8 guest cabins', 'Owner\'s suite', 'Workshop', 'Infirmary', 'Enclosed bridge', 'Two dragon pads (bow and stern)', 'Sky lounge and sun deck'],
+    text: 'The greatest ship afloat: 80 metres and five decks, with a grand majlis, a gallery, a family lounge, eight guest cabins and room for two dragons. The fastest thing on the sea.' },
 };
 export const BOAT_IDS = Object.keys(BOATS);
 export const LUXURY_IDS = BOAT_IDS.filter((id) => BOATS[id].luxury);
