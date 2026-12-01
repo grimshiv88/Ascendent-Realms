@@ -48,7 +48,7 @@ test.before(async () => {
 test.after(async () => { if (!skip) { server.close(); await db.run('DELETE FROM accounts WHERE username = ?', NAME); } });
 
 test('sign-up needs the tick box (the current policies version)', { skip }, async () => {
-  const body = { email: `${NAME}@example.com`, username: NAME, password: 'correct horse', birthdate: '1995-04-12' };
+  const body = { email: `${NAME}@example.com`, username: NAME, password: 'correct horse', birthdate: '1995-04-12', gender: 'male' };
   assert.equal((await call(null, '/api/signup', body)).status, 400);
   assert.equal((await call(null, '/api/signup', { ...body, terms: T.TERMS_VERSION - 1 })).status, 400);
   const ok = await call(null, '/api/signup', { ...body, terms: T.TERMS_VERSION });
