@@ -42,7 +42,7 @@ async function setPassword({ id, password }, me) {
   if (password.length < 8) return { error: 'The new password needs at least 8 characters.' };
   const row = await db.get('SELECT id, username FROM accounts WHERE id = ?', Number(id) || 0);
   if (!row) return { error: 'No such account.' };
-  await db.run('UPDATE accounts SET password_hash = ? WHERE id = ?', hashPassword(password), row.id);
+  await db.run('UPDATE accounts SET password_hash = ? WHERE id = ?', await hashPassword(password), row.id);
   await db.run('DELETE FROM sessions WHERE account_id = ?', row.id); // sign them out everywhere
   await log(me, 'new password', row.username);
   return { ok: true, target: row.id };

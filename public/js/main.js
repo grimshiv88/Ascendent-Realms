@@ -93,8 +93,9 @@ const typing = (e) => e.target.closest?.('input, textarea, select, [contentedita
 document.addEventListener('contextmenu', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('selectstart', (e) => { if (!typing(e)) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (!typing(e)) e.preventDefault(); });
-import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys } from './data/controls.mjs';
+import { actionFor, setKey, resetKeys, resetKey, clearKey, clashFor, CONTROL, PAD_SLOT, contextOf, isPad, codeFor, keyName, keyOrName, keyIs, closeKey, mouseCode, useAccountKeys, withKeys, useKeySet, useKeyDevice } from './data/controls.mjs';
 import { createGamepad } from './gamepad.js';
+import { thisDevice, uiScaleFor } from './data/device.mjs';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
 import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome } from './data/birth.mjs';
@@ -270,6 +271,16 @@ let coordsHud = null; // the coordinates under the minimap (coords.js)
 let compassBar = null; // the compass bar across the top (compassbar.js)
 let markReachTimer = null; // clears a map mark once you reach it
 const saveSettings = () => { try { localStorage.setItem('ar-settings', JSON.stringify(settings)); } catch { /* private window */ } };
+// The device the game is on (see data/device.mjs): the page knows it (body.dev-phone, dev-xbox ...),
+// and the windows, buttons and text are drawn bigger on a TV or console (Settings → Size of windows and text)
+function fitScreen() {
+  const kind = thisDevice().kind, b = document.body;
+  for (const c of [...b.classList]) if (c.startsWith('dev-')) b.classList.remove(c);
+  b.classList.add(`dev-${kind}`);
+  const size = Number(settings.uiSize) || uiScaleFor(kind);
+  document.documentElement.style.setProperty('--ui-zoom', String(Math.min(1.5, Math.max(1, size))));
+}
+fitScreen();
 setSystemWindowSeconds(settings.sysWinSec);
 const FIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a1.5 1.5 0 0 1 3 0V10m0-3.2a1.5 1.5 0 0 1 3 0V10m0-2.6a1.5 1.5 0 0 1 3 0V11m0-1.4a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2.2a2 2 0 0 1 2.4-2l1.6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SWORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-9.5 9.5M20 4h-4l-8 8m12-8v4l-8 8M6.5 13.5l4 4M8 15l-4 4m0 0l1 1m-1-1l-1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1399,6 +1410,8 @@ function startGame(character) {
   });
   overlay.addEventListener('change', (e) => {
     if (e.target.dataset?.feel || e.target.matches?.('[data-syswin-time]')) { saveSettings(); return; }
+    // Controls: which device's keys to use here
+    if (e.target.matches?.('[data-key-device]')) { useKeyDevice(e.target.value); ui.bindingControl = null; ui.clash = null; ui.controlMsg = `Now using the keys for ${e.target.selectedOptions[0]?.textContent || 'this device'}.`; drawPanel(); return; }
     if (e.target.matches?.('[data-country]')) {
       game.setCountry(e.target.value);
       const f = overlay.querySelector('[data-country-flag]');
@@ -2194,6 +2207,7 @@ function startGame(character) {
       drawPanel(); return;
     }
     // Settings → Controls
+    if ((v = t('data-key-set')) != null) { useKeySet(Number(v)); ui.bindingControl = null; ui.clash = null; ui.controlMsg = `Set ${Number(v) + 1} is on.`; drawPanel(); return; }
     if ((v = t('data-ctl-tab')) != null) { ui.ctlTab = v; ui.bindingControl = null; ui.clash = null; ui.controlMsg = ''; drawPanel(); return; }
     if ((v = t('data-control')) != null) { ui.bindingControl = ui.bindingControl === v ? null : v; ui.clash = null; ui.controlMsg = ''; drawPanel(); return; }
     if ((v = t('data-control-clear')) != null) { const [id, sl] = v.split(':'); clearKey(id, Number(sl)); ui.clash = null; ui.controlMsg = `${CONTROL[id].name}: that key is now empty.`; drawPanel(); return; }
@@ -2210,6 +2224,7 @@ function startGame(character) {
     if ((v = t('data-controls-reset')) != null) { resetKeys(v || undefined); ui.clash = null; ui.controlMsg = v ? 'The keys on this tab are back to how they started.' : 'Every key is back to how it started.'; drawPanel(); return; }
     if ((v = t('data-mouse')) != null) { settings.mouse = v; saveSettings(); world?.setMouseMode(v); drawPanel(); return; }
     if ((v = t('data-view')) != null) { settings.view = v; saveSettings(); world?.setView(v); drawPanel(); return; }
+    if ((v = t('data-ui-size')) != null) { settings.uiSize = v === 'auto' ? undefined : v; saveSettings(); fitScreen(); drawPanel(); return; }
     if ((v = t('data-graphics')) != null) { settings.graphics = v; saveSettings(); settings.graphicsNow = world?.setGraphics(v); drawPanel(); return; }
     if ((v = t('data-camera')) != null) { settings.camera = v; saveSettings(); world?.setCameraMode(v); drawPanel(); return; }
     if ((v = t('data-feel-invert')) != null) { settings.feel = { ...FEEL_DEFAULT, ...settings.feel, invertY: v === 'on' }; saveSettings(); world?.setFeel(settings.feel); drawPanel(); return; }
@@ -2366,7 +2381,7 @@ function startGame(character) {
   const gamepad = createGamepad({
     windowOpen: () => !overlay.classList.contains('hidden') || !!social?.typing,
     choosing: () => !!(ui.bindingControl || ui.binding),
-    onPad: (style) => showArea(`${style === 'ps' ? 'PlayStation' : 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
+    onPad: (style) => showArea(`${({ ps: 'PlayStation', nintendo: 'Switch' })[style] || 'Xbox'} gamepad ready (Settings → Controls to change its buttons)`),
   });
   world = startWorld($('world'), character, {
     game,
@@ -2402,6 +2417,8 @@ function startGame(character) {
       // the phone took the graphics away for a moment (see world.js): wait, or reload if they don't come back
       if (type === 'graphicsLost') { showArea('Getting the graphics back...'); return; }
       if (type === 'graphicsBack') { showArea('Graphics are back'); return; }
+      // Automatic brought the graphics down a step to stop the lag (and this device starts there next time)
+      if (type === 'graphicsLowered') { settings.graphicsNow = world?.graphics; showArea(`The game was running slowly, so the graphics are now on ${data} (Settings to change it)`); return; }
       if (type === 'graphicsGone') { markInWorld(false); Promise.resolve(game.saveNow()).finally(() => { api.leaveQuietly(); location.reload(); }); return; }
       if (type === 'carcass') { showCarcass(data); return; }
       if (type === 'plant') { showPlant(data); return; }
@@ -2639,6 +2656,7 @@ function startGame(character) {
       }
       if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
       if (act === 'land') toggleLand();
+      if (act === 'keyset' && !e.repeat) { const n = useKeySet(); showArea(`Key set ${n + 1} is on`); if (overlay.dataset.panel === 'controls' && !overlay.classList.contains('hidden')) drawPanel(); }
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();
       if (act === 'view') { e.preventDefault(); if (!e.repeat) world?.toggleView(); }
       if (act === 'chat') { e.preventDefault(); world?.releaseMouse(); social?.focusChat(); }

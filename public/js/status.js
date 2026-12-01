@@ -4,7 +4,9 @@ import { HUNGRY, hungerWord } from './data/hunger.mjs';
 import { TANK_ELEMENTS, TANK_ICON, TANK_LOW, tankLevel } from './data/tank.mjs';
 import { insideHtml } from './data/inside.mjs';
 import { CASTLES, castleOf, KING_RETURNS_MS, CHALLENGE_ANSWER_MS } from './data/kings.mjs';
-import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault } from './data/controls.mjs';
+import { CONTROLS, CATEGORIES, CONTROL, PAD_SLOT, PAD_ONLY, codeFor, codesFor, keyName, keyOrName, clashes, isDefault, keyDevice, setChanged } from './data/controls.mjs';
+import { DEVICE_KINDS, thisDevice, uiScaleFor } from './data/device.mjs';
+const QUALITY_NAMES = { low: 'Battery saver', medium: 'Balanced', high: 'Far view', ultra: 'Finest detail' };
 import {
   RACES, CLASSES, CLASS_GUIDE, ADVANCEMENTS, EVOLUTIONS, KEY_LEVELS, derivedStats, expToNext, rankFor, mayChangeForm, FORM_SWITCH_LEVEL, SPREAD_PLANS,
 } from './data/game-data.mjs';
@@ -483,9 +485,23 @@ export function renderControlsWindow(el, keys = {}) {
     <div class="status-window settings-window controls-window" role="dialog" aria-label="Controls">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       <h2>Controls</h2>
+      ${deviceBar()}
       ${renderControls(keys)}
       <p class="bag-hint ctl-more"><button type="button" class="link-button" data-open="settings">Settings</button><button type="button" class="link-button" data-switch>Switch account</button></p>
     </div>`;
+}
+// Which device the keys are for (each keeps its own), and its two sets
+function deviceBar() {
+  const d = keyDevice(), found = thisDevice().kind;
+  const second = d.kind === 'computer' ? 'Set 2 · touchpad' : 'Set 2';
+  return `<div class="ctl-device">
+      <label class="ctl-device-pick"><span>Keys for</span><select data-key-device aria-label="Which device these keys are for">
+        <option value="auto"${d.picked ? '' : ' selected'}>This device: ${esc(DEVICE_KINDS[found].name)}</option>
+        ${Object.entries(DEVICE_KINDS).map(([k, v]) => `<option value="${k}"${d.picked && d.kind === k ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}
+      </select></label>
+      <span class="ctl-sets" role="group" aria-label="Key set">${[0, 1].map((n) => `<button type="button" class="setting-chip" data-key-set="${n}" aria-pressed="${d.set === n}">${n ? second : 'Set 1'}${setChanged(n) ? ' ✎' : ''}</button>`).join('')}</span>
+    </div>
+    <p class="bag-hint">Every kind of device keeps its own keys, saved with your account: your computer's keys stay on your computer, and a PlayStation, Xbox or Switch uses the keys you saved on one (or its usual layout the first time). Each device has two sets to swap between${codeFor('keyset') ? ` (${esc(keyName(codeFor('keyset')))})` : ''}.${d.kind === 'computer' ? ' Set 2 starts as a touchpad layout: the arrow keys turn the camera and Right Ctrl attacks.' : ''}</p>`;
 }
 const SLOT_NAMES = ['Key', 'Second key', 'Gamepad button'];
 export function renderControls(keys = {}) {
@@ -522,7 +538,7 @@ export function renderControls(keys = {}) {
     ${tab === 'use' ? `<p class="bag-hint">The Use key (${esc(keyOrName('interact'))}) does all of these, whichever is in front of you, and the prompt on screen says which. Give one its own key and that key does it instead; the Use key then leaves it alone.</p>` : ''}
     ${tab === 'choices' ? '<p class="bag-hint">The numbered choices on small pop-up cards: a hunted animal\'s wreck, trophies, and seeds to plant.</p>' : ''}
     ${tab === 'forge' ? '<p class="bag-hint">Only at the anvil and the grinding wheel, so they may share keys with the rest of the game.</p>' : ''}
-    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, A (✕) presses, B (○) closes and the right stick scrolls.</p>
+    <p class="bag-hint">🎮 The third box is for a gamepad (Xbox, PlayStation, Switch and others): click it, then press the button you want. The left stick moves you and the right stick turns the camera. In a window the D-pad or left stick moves between buttons, ${esc(keyName(codesFor('ui_press')[PAD_SLOT]))} presses, ${esc(keyName(codesFor('ui_back')[PAD_SLOT]))} closes and the right stick scrolls.</p>
     ${ask}
     <p class="shop-msg" role="status">${esc(keys.message || '')}${Object.keys(bad).length ? `${keys.message ? ' ' : ''}<span class="ctl-warn">Keys in red are on two actions at once.</span>` : ''}</p>
     <div class="ctl-table" role="tabpanel">${rows}</div>
@@ -566,12 +582,19 @@ export function renderSettings(el, settings, accounts = null, cloud = false, pas
       </div>
       <h3 class="bag-sub">Graphics</h3>
       <div class="setting-opts">
-        ${[['auto', 'Automatic', `Picks for your device (${({ low: 'Battery saver', medium: 'Balanced', high: 'Far view' })[settings.graphicsNow] || 'Balanced'} on this one), and draws a little less sharply for a while if the game starts to lag.`],
-          ['low', 'Battery saver', 'For phones and tablets: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
+        ${[['auto', 'Automatic', `Picks for your device (${QUALITY_NAMES[settings.graphicsNow] || 'Balanced'} on this ${esc(DEVICE_KINDS[thisDevice().kind].name.toLowerCase())}), draws a little less sharply for a while if the game starts to lag, and comes down a step by itself if it keeps lagging.`],
+          ['low', 'Battery saver', 'For phones, tablets and older consoles: shorter view, no shadows or sun rays, fewer far townsfolk and details, 30 frames a second. Keeps the device cooler and smooth.'],
           ['medium', 'Balanced', 'Shadows, sun rays and a medium view distance.'],
-          ['high', 'Far view', 'For computers: sharp, with distant land, trees and grass drawn much further.']]
+          ['high', 'Far view', 'For gaming computers and the new consoles: sharp, with distant land, trees and grass drawn much further.'],
+          ['ultra', 'Finest detail', 'For the strongest computers: the sharpest picture, the finest shadows, thicker grass, more lamps lit at once, more townsfolk and the furthest view.']]
           .map(([v, title, text]) => `<button type="button" class="setting-opt" data-graphics="${v}" aria-pressed="${(settings.graphics || 'auto') === v}"><b>${title}</b><span>${esc(text)}</span></button>`).join('')}
       </div>
+      <h3 class="bag-sub">Size of windows and text</h3>
+      <div class="ui-sizes">
+        ${[['auto', `Automatic (${Math.round(uiScaleFor(thisDevice().kind) * 100)}%)`], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']]
+          .map(([v, title]) => `<button type="button" class="setting-chip" data-ui-size="${v}" aria-pressed="${String(settings.uiSize || 'auto') === v}">${title}</button>`).join('')}
+      </div>
+      <p class="bag-hint">The windows, buttons and text on screen. Automatic makes them bigger on a TV or console, which you watch from further away.</p>
       <h3 class="bag-sub">Sound</h3>
       <div class="setting-opts">
         <button type="button" class="setting-opt" data-sound="on" aria-pressed="${settings.sound !== 'off'}"><b>Weather sounds on</b><span>Rain, wind, hail, thunder, a tornado's roar, rockslides and falling trees. Sound effects only: the game has no music.</span></button>
