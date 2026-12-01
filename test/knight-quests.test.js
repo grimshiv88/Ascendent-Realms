@@ -60,3 +60,16 @@ test('saved quests keep only real ones and never lose one that was open', () => 
   const out = M.cleanKnightQuests({ nonsense: { at: 1 }, [STEP]: { at: 9, base: { night: 2.7, junk: 4 } } }, was);
   assert.deepEqual(out, { [FIST]: { at: 5, base: { bare: 3, den: 1 }, called: true }, [STEP]: { at: 9, base: { night: 2, chest: 0 } } });
 });
+
+test('a summoning knight\'s quest mark is on their own post, the same one the city puts them at', () => {
+  const { knightSpot, knightPosts } = require('../public/js/data/citylayout.mjs');
+  for (const city of new Set(M.MENTORS.map((m) => m.city))) {
+    const duty = M.knightsOnDuty(city), posts = knightPosts(duty.length);
+    const seen = new Set();
+    duty.forEach((m, i) => {
+      assert.deepEqual(knightSpot(m), posts[i], m.id);
+      seen.add(`${posts[i].x},${posts[i].z}`);
+    });
+    assert.equal(seen.size, duty.length, `${city}: every knight has a post of their own`);
+  }
+});

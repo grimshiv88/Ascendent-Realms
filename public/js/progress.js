@@ -9,7 +9,7 @@ import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
-import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
+import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
 import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
@@ -308,7 +308,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     saveTimer ??= setTimeout(() => { saveTimer = null; save?.(snapshot()); }, 1500);
   }
   const snapshot = () => ({
-    level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), stats: c.stats,
+    level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), maxHp: stats().hp, maxSp: stats().sp, stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
@@ -1150,6 +1150,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
       ruinVillage(v);
       practise('exploring', 40);
       changed('villages');
+    },
+    // a village's folk kept near its level (true when anything changed)
+    levelVillage(v, level) {
+      const n = levelVillage(v, level);
+      if (n) changed('villages');
+      return n;
     },
     // the fallen replaced and the ruins rebuilt, as time has passed (true when anything changed)
     tendVillage(v) {

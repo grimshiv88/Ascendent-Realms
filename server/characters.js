@@ -289,7 +289,9 @@ async function saveProgress(accountId, p) {
   if (stale) return stale;
   const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
   const fields = {
-    level: int(p.level, 1, 10000), exp: int(p.exp, 0, 1e12), coins: int(p.coins, 0, 1e12), hp: int(p.hp, 0, 1e9), sp: int(p.sp, 0, 1e9),
+    level: int(p.level, 1, 10000), exp: int(p.exp, 0, 1e12), coins: int(p.coins, 0, 1e12), hp: int(p.hp, 0, 1e12), sp: int(p.sp, 0, 1e12),
+    // (the full HP and SP the game works out with gear and titles, for the admin board: 0 when an old game doesn't send them)
+    maxHp: int(p.maxHp ?? 0, 0, 1e12), maxSp: int(p.maxSp ?? 0, 0, 1e12),
     unspentPoints: int(p.unspentPoints, 0, 1e6), uniquePoints: int(p.uniquePoints, 0, 1e6),
     fatigue: int(p.fatigue ?? 0, 0, 100), hunger: int(p.hunger ?? 100, 0, 100), savedAt: int(p.savedAt ?? 0, 0, 1e15),
   };
@@ -343,7 +345,7 @@ async function saveProgress(accountId, p) {
       && int(v.x, -1e6, 1e6) !== null && int(v.z, -1e6, 1e6) !== null && VILLAGE_RACES.includes(v.race)
       && Array.isArray(v.folk) && v.folk.length <= 16 && v.folk.every((f) => Array.isArray(f) && int(f[0], 0, 3) !== null && int(f[1], 1, 499) !== null)
       && Array.isArray(v.dead) && v.dead.every((i) => int(i, 0, 15) !== null))
-      .map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, size: ['small', 'village', 'big'].includes(v.size) ? v.size : 'village', folk: v.folk.map(([a, b]) => [a, b]), dead: [...new Set(v.dead)], looted: false,
+      .map((v) => ({ id: v.id, x: v.x, z: v.z, race: v.race, size: ['small', 'village', 'big'].includes(v.size) ? v.size : 'village', ...(int(v.level, 1, 499) !== null ? { level: v.level } : {}), folk: v.folk.map(([a, b]) => [a, b]), dead: [...new Set(v.dead)], looted: false,
         ruined: int(v.ruined, 1, 1e15) !== null ? v.ruined : null, fell: int(v.fell, 1, 1e15) !== null ? v.fell : null })), // (in ruins until; when the last of its folk fell)
   };
   // a Potion-Maker hired by a Businessman, and the potions brewing

@@ -91,6 +91,7 @@ const P = require('../public/js/data/citypass.mjs');
 const cults = require('./cults');
 const artifacts = require('./artifacts');
 const { settleBag } = require('../public/js/data/artifacts.mjs');
+const { duelStats } = require('../public/js/data/arena.mjs');
 const CU = require('../public/js/data/cults.mjs');
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -137,7 +138,7 @@ async function player({ id }) {
       owner: staff.isOwner(a), staff: staff.staffOf(a),
       owns: { plots: a.plots, caves: a.caves, homes: a.homes },
       character: c && {
-        name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, hp: c.hp, sp: c.sp,
+        name: c.name, race: c.race, cls: c.cls, form: c.form, level: c.level, exp: c.exp, coins: c.coins, ...health(c),
         stats: c.stats, unspentPoints: c.unspentPoints, downUntil: Number(c.downUntil) > Date.now() ? c.downUntil : null, downBy: c.downBy || null, deathWaitOff: !!c.deathWaitOff, injury: c.injury || null, location: c.location || null,
         inventory: (c.inventory || []).map((s) => ({ ...s, name: ITEMS[s.id]?.name || s.id, icon: ITEMS[s.id]?.icon || '' })),
         equipped: c.equipped || {}, uniqueSkill: c.uniqueSkill || null, child: B.isChild(c) ? { age: Math.floor(B.ageOf(c) * 10) / 10 } : null,
@@ -152,6 +153,16 @@ async function player({ id }) {
     },
   };
 }
+// HP and SP as the player's game shows them: now and full. The game saves its full numbers (gear and
+// titles included); until it has, after an admin change, they are worked out here from level, stats
+// and training. No HP saved (null) means full.
+function health(c) {
+  const d = duelStats(c), full = G.derivedStats(c.stats || {}, c.level || 1, c.trained || {}, c.extraHp || 0);
+  const maxHp = c.maxHp || d.hp, maxSp = c.maxSp || full.sp;
+  return { hp: Math.min(c.hp ?? maxHp, maxHp), maxHp, sp: Math.min(c.sp ?? maxSp, maxSp), maxSp };
+}
+// a change to the body (level, stats, race, class, extra HP) heals to its new full HP and SP
+const refill = (c) => { c.hp = null; c.sp = null; delete c.maxHp; delete c.maxSp; };
 const cultsState = async () => { const r = await db.get("SELECT data FROM world_state WHERE key = 'cults'"); return r ? JSON.parse(r.data) : { leaders: {} }; };
 
 // ---------- past lives ----------
@@ -188,7 +199,7 @@ async function restoreLife(body, me) {
   back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
   markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
   back.downUntil = null;
-  back.hp = null; back.injury = null;
+  refill(back); back.injury = null;
   delete back.tuning;
   await db.tx(async (t) => {
     if (now) await t.run('INSERT INTO past_lives (account_id, at, cause, data) VALUES (?, ?, ?, ?)', acc.id, Date.now(), 'set aside by an admin', JSON.stringify(now));
@@ -281,6 +292,7 @@ async function skillsBoard() {
 
 // The changes the board can make to a character (alive, or a past life). Pushes what changed onto
 // `said`; returns { error } when something is wrong.
+const GROWN_LEVEL = 10; // (an admin raising a child to this level ends their childhood)
 function changeCharacter(c, body, said) {
   if (body.name != null) { const v = short(body.name, 24); if (!v) return { error: 'Type a name.' }; said.push(`name ${c.name} → ${v}`); c.name = v; }
   if (body.level != null) {
@@ -292,6 +304,9 @@ function changeCharacter(c, body, said) {
     said.push(`level ${c.level} → ${v}${pts ? ` (+${pts} Stat Points)` : ''}`);
     c.unspentPoints = (c.unspentPoints || 0) + pts;
     c.level = v; c.exp = 0;
+    refill(c);
+    // (Mohammed: a child raised to level 10 or more is grown: made 7, so the Ceremony comes next)
+    if (v >= GROWN_LEVEL && B.isChild(c)) { endChildhood(c); said.push('childhood skipped (Ceremony next)'); }
   }
   if (body.coins != null) { const v = int(body.coins, 0, 1e12); if (v === null) return { error: 'Coins must be a whole number, 0 or more.' }; said.push(`coins ${c.coins} → ${v}`); c.coins = v; }
   // the death wait for this one player: switched off (they rise at once after any death) or back on
@@ -304,6 +319,7 @@ function changeCharacter(c, body, said) {
     if (!G.RACES[body.race]) return { error: 'No such race.' };
     const from = c.race;
     G.changeRace(c, body.race);
+    refill(c);
     said.push(`race ${from} → ${body.race}`);
   }
   if (body.cls != null && body.cls !== c.cls) {
@@ -311,6 +327,7 @@ function changeCharacter(c, body, said) {
     const from = c.cls;
     if (c.cls === 'child') { if (!G.growUp(c, body.cls)) return { error: 'That class can\'t be given.' }; }
     else G.changeClass(c, body.cls);
+    refill(c);
     said.push(`class ${from} → ${body.cls}`);
   }
   return null;
@@ -326,26 +343,31 @@ function outside(c, id, el, anyElement, said) {
   said.push(`(${el}, outside their element, given on purpose)`);
   return false;
 }
+// One id and/or a list of ids, without repeats (at most 50 in one save)
+const several = (one, many) => [...new Set([one, ...(Array.isArray(many) ? many : [])].filter((x) => typeof x === 'string' && x))].slice(0, 50);
 // The rest of the admins' powers over one character (see edit)
 function morePowers(c, body, said) {
   const r = changeCharacter(c, { name: body.rename, level: body.level, race: body.race, cls: body.cls, wake: body.wake, deathWaitOff: body.deathWaitOff }, said);
   if (r?.error) return r;
-  if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; c.hp = null; }
+  if (body.extraHp != null) { const v = int(body.extraHp, 0, 1e9); if (v === null) return { error: 'Extra HP must be 0 or more.' }; said.push(`extra HP ${c.extraHp || 0} → ${v}`); c.extraHp = v; refill(c); }
   if (body.cityAccess !== undefined) {
     const v = body.cityAccess || null;
     if (v !== null && !P.PASS_ORDER.includes(v)) return { error: 'No such ring of the city.' };
     said.push(`city pass granted: ${v ? P.PASS_NAME[v] : 'none'}`);
     c.cityAccess = v;
   }
-  if (body.addSkill) {
-    if (!SKILLS[body.addSkill]) return { error: 'No such skill.' };
+  // several at once (the board picks them, then saves them together); all or none, so a refused one
+  // leaves the others ungiven and the board says why
+  const waive = (id) => body.anyElement === true || (Array.isArray(body.anyElement) && body.anyElement.includes(id));
+  for (const id of several(body.addSkill, body.addSkills)) {
+    if (!SKILLS[id]) return { error: 'No such skill.' };
     c.skills ||= [];
-    if (c.skills.includes(body.addSkill)) return { error: 'They know that skill already.' };
-    if (outside(c, body.addSkill, SKILLS[body.addSkill].el, body.anyElement, said)) return { error: `${SKILLS[body.addSkill].name} is ${SKILLS[body.addSkill].el}, not one of their elements.` };
-    c.skills.push(body.addSkill);
+    if (c.skills.includes(id)) return { error: `They know ${SKILLS[id].name} already.` };
+    if (outside(c, id, SKILLS[id].el, waive(id), said)) return { error: `${SKILLS[id].name} is ${SKILLS[id].el}, not one of their elements.` };
+    c.skills.push(id);
     c.skillBar ||= [];
-    if (c.skillBar.length < 6) c.skillBar.push({ id: body.addSkill, key: null });
-    said.push(`gave skill ${SKILLS[body.addSkill].name}`);
+    if (c.skillBar.length < 6) c.skillBar.push({ id, key: null });
+    said.push(`gave skill ${SKILLS[id].name}`);
   }
   if (body.removeSkill) {
     if (!(c.skills || []).includes(body.removeSkill)) return { error: 'They don\'t know that skill.' };
@@ -354,13 +376,13 @@ function morePowers(c, body, said) {
     c.skillBar = (c.skillBar || []).filter((b) => b.id !== body.removeSkill);
     said.push(`took skill ${SKILLS[body.removeSkill]?.name || body.removeSkill}`);
   }
-  if (body.addSpell) {
-    if (!SPELLS[body.addSpell]) return { error: 'No such spell.' };
+  for (const id of several(body.addSpell, body.addSpells)) {
+    if (!SPELLS[id]) return { error: 'No such spell.' };
     c.spells ||= [];
-    if (c.spells.includes(body.addSpell)) return { error: 'They know that spell already.' };
-    if (outside(c, body.addSpell, SPELLS[body.addSpell].element, body.anyElement, said)) return { error: `${SPELLS[body.addSpell].name} is ${SPELLS[body.addSpell].element}, not one of their elements.` };
-    c.spells.push(body.addSpell);
-    said.push(`gave spell ${SPELLS[body.addSpell].name}`);
+    if (c.spells.includes(id)) return { error: `They know ${SPELLS[id].name} already.` };
+    if (outside(c, id, SPELLS[id].element, waive(id), said)) return { error: `${SPELLS[id].name} is ${SPELLS[id].element}, not one of their elements.` };
+    c.spells.push(id);
+    said.push(`gave spell ${SPELLS[id].name}`);
   }
   if (body.removeSpell) {
     c.spells = (c.spells || []).filter((x) => x !== body.removeSpell);
@@ -368,10 +390,10 @@ function morePowers(c, body, said) {
     said.push(`took spell ${SPELLS[body.removeSpell]?.name || body.removeSpell}`);
   }
   // titles (data/titles.mjs): a given title is held whatever the deeds; a taken one is not, even if earned
-  if (body.giveTitle) {
-    const t = T.TITLES[body.giveTitle];
+  for (const id of several(body.giveTitle, body.giveTitles)) {
+    const t = T.TITLES[id];
     if (!t) return { error: 'No such title.' };
-    if (T.holdsTitle(c, t.id)) return { error: 'They hold that title already.' };
+    if (T.holdsTitle(c, t.id)) return { error: `They hold the title ${t.name} already.` };
     c.titlesTaken = (c.titlesTaken || []).filter((x) => x !== t.id);
     if (!T.holdsTitle(c, t.id)) c.titlesGiven = [...(c.titlesGiven || []), t.id];
     c.titles = T.earnedTitles(c);
@@ -447,8 +469,9 @@ async function editCharacter(id, fn) {
   return { ok: true, acc, said: r?.said || '' };
 }
 
-// body: { id, coins, addCoins, level, exp, stat: {key, value}, points, addItem: {id, n}, removeItem: {index, n}, heal, lives,
-//   rename, race, cls, extraHp, cityAccess, addSkill, removeSkill, addSpell, removeSpell, anyElement, unique: {name, rank}, giveTitle, takeTitle }
+// body: { id, coins, addCoins, level, exp, stat: {key, value}, points, spread (a SPREAD_PLANS id), addItem: {id, n}, removeItem: {index, n}, heal, lives,
+//   rename, race, cls, extraHp, cityAccess, addSkill(s), removeSkill, addSpell(s), removeSpell,
+//   anyElement (true, or the ids given outside their element on purpose), unique: {name, rank}, giveTitle(s), takeTitle }
 async function edit(body, me) {
   const said = [];
   const r = await editCharacter(body.id, (c) => {
@@ -459,11 +482,22 @@ async function edit(body, me) {
     if (body.stat) {
       const k = String(body.stat.key || ''), v = int(body.stat.value, 0, 1e6);
       if (!c.stats || !(k in c.stats) || v === null) return { error: 'Choose a stat and a number.' };
-      said.push(`${k} ${c.stats[k]} → ${v}`); c.stats[k] = v;
+      said.push(`${k} ${c.stats[k]} → ${v}`); c.stats[k] = v; refill(c);
     }
     const more = morePowers(c, body, said);
     if (more?.error) return more;
-    if (body.heal) { c.injury = null; c.hp = Math.max(c.hp || 0, 1e6); c.fatigue = 0; said.push('healed (HP full, bones mended, rested)'); }
+    // spread all their unspent Stat Points by a plan (after any level raise above, so the new ones count)
+    if (body.spread != null) {
+      if (!G.SPREAD_PLANS[body.spread]) return { error: 'No such way to spread points.' };
+      const n = c.unspentPoints || 0;
+      if (n > 0) {
+        const add = G.spreadPoints(c, n, body.spread);
+        for (const k of G.MAIN_STATS) c.stats[k] = (c.stats[k] || 0) + add[k];
+        c.unspentPoints = 0;
+        said.push(`${n} Stat Points spread (${G.SPREAD_PLANS[body.spread].name}): ${G.MAIN_STATS.map((k) => `${k} +${add[k]}`).join(', ')}`);
+      }
+    }
+    if (body.heal) { c.injury = null; c.hp = null; c.fatigue = 0; said.push('healed (HP full, bones mended, rested)'); }
     if (body.addItem) {
       const n = int(body.addItem.n ?? 1, 1, 1e6);
       const it = ITEMS[body.addItem.id];
@@ -621,18 +655,12 @@ async function announcement() {
   return a && a.until > Date.now() ? a : null;
 }
 
-// Who owns what: land plots (by owner), caves, city houses, and the Kings' thrones
+// Who owns what: land plots (by owner), caves, city houses (the Kings' thrones: server/adminkings.js)
 async function world() {
   const plots = await db.all('SELECT l.account_id, a.username, l.owner, COUNT(*)::int AS n, MIN(l.ix) AS ix, MIN(l.iz) AS iz FROM lands l JOIN accounts a ON a.id = l.account_id GROUP BY l.account_id, a.username, l.owner ORDER BY n DESC');
   const caves = await db.all('SELECT v.cave, v.owner, a.username FROM cave_owners v JOIN accounts a ON a.id = v.account_id ORDER BY v.cave');
   const homes = await db.all('SELECT h.city, h.house, h.owner, a.username FROM city_homes h JOIN accounts a ON a.id = h.account_id ORDER BY h.city, h.house');
-  const courts = [];
-  for (const race of Object.keys(K.CASTLES)) {
-    const row = await db.get('SELECT data FROM courts WHERE race = ?', race);
-    const c = row ? JSON.parse(row.data) : K.startingCourt(race);
-    courts.push({ race, king: c.king, slainAt: c.slainAt || 0, challenge: c.challenge && !c.challenge.settled ? c.challenge : null });
-  }
-  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, artifacts: await artifacts.board(), announcement: await announcement() };
+  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, artifacts: await artifacts.board(), announcement: await announcement() };
 }
 
 // Take something back from a player: all their land, a cave, or a house
@@ -680,10 +708,11 @@ async function resetKing({ race }, me) {
 }
 
 // Skip a child's years (4 to 7): they are made 7 at once, so the Ceremony comes as soon as they play
+function endChildhood(c) { c.child.bornPlay = (c.playMs || 0) - (B.CEREMONY_AGE - B.BORN_AGE) * B.YEAR_MS - 1000; }
 async function skipChildhood(body, me) {
   const r = await editCharacter(body.id, (c) => {
     if (!B.isChild(c)) return { error: 'This character is grown up already.' };
-    c.child.bornPlay = (c.playMs || 0) - (B.CEREMONY_AGE - B.BORN_AGE) * B.YEAR_MS - 1000;
+    endChildhood(c);
     return { said: 'childhood skipped (Ceremony next)' };
   });
   if (r.error) return r;
@@ -759,7 +788,6 @@ async function setStaff(body, me) {
 
 // ---------- gifts, pets, monster attacks and the great beasts (see server/gifts.js) ----------
 const gifts = require('./gifts');
-const { BEASTS } = require('../public/js/data/beasts.mjs');
 const R = require('../public/js/data/raids.mjs');
 async function gift(body, me) {
   const r = await gifts.send(body, me);
@@ -787,8 +815,6 @@ async function raidsBoard() {
     raids: await gifts.raids(),
     places: PLACES.filter(R.raidable).map((p) => ({ id: p.id, name: p.name, city: !!p.city })),
     raiders: Object.entries(R.RAIDERS).map(([id, r]) => ({ id, name: r.name })),
-    beasts: Object.entries(BEASTS).map(([id, b]) => ({ id, name: b.name, king: !!b.king })),
-    revive: await gifts.lastRevive(),
   };
 }
 async function raid(body, me) {

@@ -2,7 +2,8 @@
 // on the server. Positions are metres from the city's middle (x east, z south); an angle a points
 // along x = sin a, z = cos a (0 is south, PI/2 east).
 //   - in the middle, the garden plaza round the shrine, with the city's portal beside it
-//   - Castle Hill, north of the plaza: the Emperors' Castle (the Central City only) in its gardens
+//   - Castle Hill, north of the plaza: the castle in its gardens (the Emperors' Castle in the Central
+//     City, a Citadel in each Monster City's own stone, with the Elders' Circle behind it)
 //   - the Noble Quarter, nearest the middle: manors with gardens on two broad ring roads
 //   - the Common Quarter: the shop row (the city's shops, the tavern, the Real Estate office, a
 //     furniture shop, the Job Office, the Bank, lots for Businessmen's shops, the Academies, a
@@ -14,6 +15,7 @@
 // rest are homes of the townsfolk (and of every child born in the city).
 import { TIERS, ROAD_ANGLES, ROAD_HALF, RAMP_WALL, RAMP_TOP, HILL, TERRACE, INNER_R, hillDist, alongRoad } from './citylevels.mjs';
 import { JOB_OFFICE_ID } from './jobs.mjs';
+import { knightsOnDuty } from './mentors.mjs';
 
 // a little seeded random, so the plan is always the same
 function seeded(seed) {
@@ -35,6 +37,8 @@ export const CASTLE_PLAN = {
 };
 // the keep's middle, on Castle Hill; it faces the plaza, its gate a few steps back from the top of the ramp
 export const CASTLE_SPOT = { x: 0, z: -(RAMP_TOP + 10) - CASTLE_PLAN.court.z1 };
+// what a city's castle is called
+export const castleName = (place) => (place.monster ? `${place.name} Citadel` : "The Emperors' Castle");
 export const CASTLE_GARDEN = 18;                 // the private gardens lie this far out round the castle's walls
 export const PORTAL_CLEAR = { x: 62, z: HILL.z + 16, r: 12 }; // the city's portal stands here, on the hill (data/portals.mjs)
 // the road round the foot of Castle Hill (its middle, from the hill's middle), and the two lanes
@@ -47,6 +51,8 @@ export const SIDE_LANE = { lat: ROAD_HALF + RAMP_WALL + 5.5, w: 10 };
 // 19). Each needs open ground in front for a sparring bout. Up to ten: [{ x, z, face }]
 const KNIGHT_X = [8.5, 13.5, 16.5, 21.5, 24.5];
 export const knightPosts = (n) => Array.from({ length: n }, (_, i) => ({ x: CASTLE_SPOT.x + (i % 2 ? 1 : -1) * KNIGHT_X[Math.floor(i / 2)], z: CASTLE_SPOT.z + CASTLE_PLAN.base.z1 + 2.4, face: 0 }));
+// a knight's own post, from their city's middle (the quest mark when they summon you)
+export const knightSpot = (m) => { const duty = knightsOnDuty(m.city); return knightPosts(duty.length)[duty.indexOf(m)] || null; };
 
 // ---------- the ring roads ----------
 // [radius of the middle, width]; the Dump's are dirt tracks. (Where one meets Castle Hill it stops

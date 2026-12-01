@@ -141,3 +141,18 @@ test('the levelled plots change the ground you walk on, but not the land as the 
   assert.equal(L.naturalSample(x, z, {}).h, was);
   L.setPreparedPlots([]);
 });
+
+test('after its boss falls, a Gate gives time to walk out of even its longest depths', () => {
+  const WALK = 3.4, TURNS = 1.4; // (world.js walking pace; tunnels wind, so the path is longer than chamber to chamber)
+  const start = Date.UTC(2026, 11, 3, 12);
+  let worst = 0;
+  for (let k = 0; k < 300; k++) for (const g of G.riftsAround(start + k * G.SLOT_MS, 0)) {
+    const ch = D.caveLayout(G.riftCave(g)).chambers;
+    let d = 0;
+    for (let i = 1; i < ch.length; i++) d += Math.hypot(ch[i].x - ch[i - 1].x, ch[i].z - ch[i - 1].z);
+    worst = Math.max(worst, d);
+  }
+  assert.ok(worst > 0);
+  assert.ok((worst * TURNS) / WALK * 1000 < G.EVACUATE_MS, `longest Gate ${Math.round(worst)} m`);
+  assert.ok(G.EVAC_HURT > 0 && G.EVAC_HURT < 1);
+});

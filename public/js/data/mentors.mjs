@@ -76,6 +76,9 @@ const RANK_OF = Object.fromEntries(SECRET_SKILLS.map((s) => [s[0], s[3]]));
 export const mentorRank = (m) => RANK_OF[m.teaches];
 export const mentorLevel = (m) => RANK_LEVEL[mentorRank(m)];
 export const mentorsIn = (cityId) => MENTORS.filter((m) => m.city === cityId);
+// a city's knights in the order they stand at their posts (citylayout knightPosts): the highest rank first
+const RANK_ORDER = Object.keys(RANK_LEVEL);
+export const knightsOnDuty = (cityId) => mentorsIn(cityId).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
 
 const EL_OF = Object.fromEntries(SECRET_SKILLS.map((s) => [s[0], s[4]]));
 const NAME_OF = Object.fromEntries(SECRET_SKILLS.map((s) => [s[0], s[1]]));
@@ -156,7 +159,8 @@ export function cleanKnightQuests(q, was = {}) {
 
 // the bout: the master fights a little above your level (never below their own), with far more HP
 // and harder blows than a monster of that level; you have your full HP for the bout; it ends after
-// BOUT_MS, or if you walk more than BOUT_REACH metres from their post
+// BOUT_MS, or if you walk more than BOUT_REACH metres from the bout ground (the Colosseum, or the
+// field outside a Monster City's gate: world.js spar)
 export const BOUT = { over: 5, hp: 2.5, hit: 1.6 };
 export const BOUT_MS = 3 * 60 * 1000;
 export const BOUT_REACH = 30;

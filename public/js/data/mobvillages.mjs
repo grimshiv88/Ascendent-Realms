@@ -1,6 +1,6 @@
 // Monster villages: camps of one monster race out in the wilds, a few kilometres from the towns.
-// Each holds plain monsters of the race, a couple that have made their first evolution (level 20)
-// and a chief that has made its second (level 50), with the village chest in the middle. When every
+// Each holds plain monsters of the race, a few a little stronger and a chief, all near the level of
+// the land it stands in (see villageFolk), with the village chest in the middle. When every
 // monster is beaten the chest opens; once it is looted the village lies in ruins, and its folk build
 // it up again hut by hut. Each character has their own villages (kept with the character).
 // The folk live there: guards at the two gates, a lookout up the watchtower, workers chopping wood,
@@ -34,33 +34,42 @@ export const raceForRegion = (region, rnd = Math.random) => {
   return list[Math.floor(rnd() * list.length)];
 };
 const between = (a, b, rnd) => a + Math.floor(rnd() * (b - a + 1));
+// how far a monster of this level has evolved (as wilds.mjs stageForLevel; kept here so the server needs no map data)
+const stageForLevel = (level) => [20, 50, 100].filter((l) => level >= l).length;
 
-// Who lives there: [stage, level] for each monster; the last one is the chief.
-// small: 3 to 5 plain ones (8 to 15), one evolved once (20 to 24), a chief evolved once (25 to 30).
-// village: 6 to 8 plain (10 to 19), 2 or 3 evolved once (20 to 28), a chief evolved twice (50 to 55).
-// big: 8 to 10 plain (15 to 19), 3 or 4 evolved once (20 to 35), a captain evolved twice (50 to 60)
-// and a chief evolved three times (100 to 110).
-export function villageFolk(rnd = Math.random, size = 'village') {
-  const folk = [];
-  if (size === 'small') {
-    for (let i = between(3, 5, rnd); i > 0; i--) folk.push([0, between(8, 15, rnd)]);
-    folk.push([1, between(20, 24, rnd)], [1, between(25, 30, rnd)]);
-  } else if (size === 'big') {
-    for (let i = between(8, 10, rnd); i > 0; i--) folk.push([0, between(15, 19, rnd)]);
-    for (let i = between(3, 4, rnd); i > 0; i--) folk.push([1, between(20, 35, rnd)]);
-    folk.push([2, between(50, 60, rnd)], [3, between(100, 110, rnd)]);
-  } else {
-    for (let i = between(6, 8, rnd); i > 0; i--) folk.push([0, between(10, 19, rnd)]);
-    for (let i = between(2, 3, rnd); i > 0; i--) folk.push([1, between(20, 28, rnd)]);
-    folk.push([2, between(50, 55, rnd)]);
-  }
+// Who lives there: [stage, level] for each monster; the last one is the chief. Every one of them is
+// near the village's own level, the wild level where it stands (Mohammed, 2026-12-01: a Lv 18 den had
+// a Lv 50+ boss, because the folk used to be fixed levels whatever the land): the plain folk a level or
+// two either side of it, the evolved ones a little above, the captain and chief only a few levels above.
+// Each has evolved as far as its level allows (the same levels players evolve at).
+// small: 3 to 5 plain, one evolved; village: 6 to 8 plain, 2 or 3 evolved; big: 8 to 10 plain,
+// 3 or 4 evolved and a captain. Then the chief.
+export const FOLK_STEP = { plain: [-2, 1], evolved: [1, 3], captain: [4, 5], chief: { small: [3, 4], village: [4, 5], big: [5, 6] } };
+const folkAt = (level, [lo, hi], rnd) => { const l = Math.max(1, level + between(lo, hi, rnd)); return [stageForLevel(l), l]; };
+export function villageFolk(rnd = Math.random, size = 'village', level = 15) {
+  const folk = [], S = FOLK_STEP;
+  const [plain, evolved] = size === 'small' ? [between(3, 5, rnd), 1] : size === 'big' ? [between(8, 10, rnd), between(3, 4, rnd)] : [between(6, 8, rnd), between(2, 3, rnd)];
+  for (let i = plain; i > 0; i--) folk.push(folkAt(level, S.plain, rnd));
+  for (let i = evolved; i > 0; i--) folk.push(folkAt(level, S.evolved, rnd));
+  if (size === 'big') folk.push(folkAt(level, S.captain, rnd));
+  folk.push(folkAt(level, (S.chief[size] || S.chief.village), rnd));
   return folk;
 }
+// are its folk the ones a village of this level holds? (villages saved before 2026-12-01 had fixed levels)
+export const folkFit = (v) => v.folk.every(([, l]) => l >= v.level + FOLK_STEP.plain[0] && l <= v.level + FOLK_STEP.chief.big[1]);
+// give an older village its level (where it stands) and, if its folk are out of step, new folk
+export function levelVillage(v, level, rnd = Math.random) {
+  if (v.level === level && folkFit(v)) return false;
+  v.level = level;
+  if (!folkFit(v)) { v.folk = villageFolk(rnd, v.size, level); v.dead = []; v.fell = null; }
+  return true;
+}
 
-// A new village at (x, z) for this region's race
-export function newVillage(x, z, region, rnd = Math.random, size = 'village') {
+// A new village at (x, z) for this region's race, of the wild level there
+export function newVillage(x, z, region, rnd = Math.random, size = 'village', level = 15) {
   const race = raceForRegion(region, rnd);
-  return { id: `v${Date.now().toString(36)}${Math.floor(rnd() * 1296).toString(36)}`, x: Math.round(x), z: Math.round(z), race, size, folk: villageFolk(rnd, size), dead: [], looted: false };
+  level = Math.max(1, Math.round(level));
+  return { id: `v${Date.now().toString(36)}${Math.floor(rnd() * 1296).toString(36)}`, x: Math.round(x), z: Math.round(z), race, size, level, folk: villageFolk(rnd, size, level), dead: [], looted: false };
 }
 
 // What each of the folk does: the last is the chief, a big village's one before it the captain;
@@ -95,7 +104,7 @@ export function hutsStanding(v, now = Date.now()) {
 export function rebuildVillage(v, now = Date.now(), rnd = Math.random) {
   if (!v.ruined || now < v.ruined) return false;
   v.ruined = null;
-  v.folk = villageFolk(rnd, v.size);
+  v.folk = villageFolk(rnd, v.size, v.level || 15);
   v.dead = [];
   return true;
 }
