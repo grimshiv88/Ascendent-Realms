@@ -104,20 +104,20 @@ const CATALOGUE = {
   roast_meat: { name: 'Energy Can', icon: '🥫', kind: 'food', heal: 70, price: 20, text: 'A full can of charge. Restores 70 HP.' },
   stew: { name: 'Large Battery', icon: '🔋', kind: 'food', heal: 180, price: 55, text: 'Heavy and long-lasting. Restores 180 HP.' },
   herb: { name: 'Repair Herb', icon: '🌿', kind: 'food', heal: 50, price: 15, text: 'Its sap seals a damaged frame. Restores 50 HP.' },
-  potion: { name: 'Health Potion', icon: '🧪', kind: 'food', heal: 150, price: 45, text: 'Restores 150 HP.' },
-  big_potion: { name: 'Greater Health Potion', icon: '⚗️', kind: 'food', heal: 500, price: 160, text: 'Restores 500 HP.' },
-  sp_potion: { name: 'GP Potion', icon: '🔵', kind: 'food', sp: 60, price: 30, text: 'Restores 60 GP.' },
-  strength_potion: { name: 'Strength Potion', icon: '💪', kind: 'food', buff: { stat: 'atk', pct: 25, minutes: 2 }, price: 70, text: '+25% ATK for 2 minutes.' },
-  stone_potion: { name: 'Stoneskin Potion', icon: '🪨', kind: 'food', buff: { stat: 'def', pct: 35, minutes: 2 }, price: 70, text: '+35% DEF for 2 minutes.' },
-  swift_potion: { name: 'Swiftness Potion', icon: '🪽', kind: 'food', buff: { stat: 'speed', pct: 25, minutes: 2 }, price: 60, text: 'Run 25% faster for 2 minutes.' },
-  calm_draught: { name: 'Calming Draught', icon: '🍵', kind: 'food', rest: 40, price: 50, text: 'Takes away 40 Fatigue.' },
+  potion: { name: 'Healing Tonic', icon: '🧪', kind: 'food', heal: 150, price: 45, text: 'Restores 150 HP.' },
+  big_potion: { name: 'Greater Healing Tonic', icon: '🧴', kind: 'food', heal: 500, price: 160, text: 'Restores 500 HP.' },
+  sp_potion: { name: 'GP Tonic', icon: '🔵', kind: 'food', sp: 60, price: 30, text: 'Restores 60 GP.' },
+  strength_potion: { name: 'Strength Tonic', icon: '💪', kind: 'food', buff: { stat: 'atk', pct: 25, minutes: 2 }, price: 70, text: '+25% ATK for 2 minutes.' },
+  stone_potion: { name: 'Stoneskin Salve', icon: '🪨', kind: 'food', buff: { stat: 'def', pct: 35, minutes: 2 }, price: 70, text: '+35% DEF for 2 minutes.' },
+  swift_potion: { name: 'Swiftness Tonic', icon: '🪽', kind: 'food', buff: { stat: 'speed', pct: 25, minutes: 2 }, price: 60, text: 'Run 25% faster for 2 minutes.' },
+  calm_draught: { name: 'Calming Syrup', icon: '🍵', kind: 'food', rest: 40, price: 50, text: 'Takes away 40 Fatigue.' },
   // coatings: a Blacksmith brushes these onto a weapon, and its next hits carry the effect
-  poison_potion: { name: 'Poison Potion', icon: '☠️', kind: 'coating', coat: 'poison', hits: 15, price: 55, text: 'Too foul to drink. A Blacksmith can coat a weapon with it: the next 15 hits poison foes.' },
+  poison_potion: { name: 'Poison Vial', icon: '☠️', kind: 'coating', coat: 'poison', hits: 15, price: 55, text: 'Too foul to drink. A Blacksmith can coat a weapon with it: the next 15 hits poison foes.' },
   fire_oil: { name: 'Fire Oil', icon: '🧯', kind: 'coating', coat: 'burn', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits set foes burning.' },
   frost_oil: { name: 'Frost Oil', icon: '🧊', kind: 'coating', coat: 'frost', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits slow foes with cold.' },
   // only a Potion-Maker can brew these
-  elixir_might: { name: 'Elixir of Might', icon: '🏺', kind: 'food', buff: { stat: 'atk', pct: 50, minutes: 5 }, price: 400, brewOnly: true, text: '+50% ATK for 5 minutes. Only a Potion-Maker can brew it.' },
-  elixir_life: { name: 'Elixir of Life', icon: '❤️‍🔥', kind: 'food', heal: 9999, sp: 9999, rest: 100, price: 600, brewOnly: true, text: 'Fills HP and GP and clears all Fatigue. Only a Potion-Maker can brew it.' },
+  elixir_might: { name: 'Tonic of Might', icon: '🏺', kind: 'food', buff: { stat: 'atk', pct: 50, minutes: 5 }, price: 400, brewOnly: true, text: '+50% ATK for 5 minutes. Only a Medicine Maker can mix it.' },
+  elixir_life: { name: 'Full Restorative', icon: '❤️‍🔥', kind: 'food', heal: 9999, sp: 9999, rest: 100, price: 600, brewOnly: true, text: 'Fills HP and GP and clears all Fatigue. Only a Medicine Maker can mix it.' },
   air_pearl: { name: 'Air Pearl', icon: '🫧', kind: 'food', buff: { stat: 'breath', pct: 100, minutes: 10 }, price: 150, text: 'A pearl of the Merfolk, full of air. Swallow it and you breathe under water for 10 minutes.' },
   sp_booster: { name: 'GP Booster', icon: '💠', kind: 'food', sp: 9999, boost: { sp: 50, minutes: 10 }, price: 120, text: 'Fills your GP and raises max GP by 50 for 10 minutes.' },
   // armour
@@ -729,7 +729,7 @@ export function categoryOf(it) {
   if (it.kind === 'weapon') return { cat: 'Weapon', sub: TYPE_NAMES[it.type] || 'Weapon' };
   if (it.kind === 'armour') return { cat: 'Armour', sub: SLOT_NAMES[it.slot] || 'Armour' };
   if (it.kind === 'coating') return { cat: 'Coating', sub: 'For weapons' };
-  if (it.kind === 'food') return { cat: it.heal || it.sp ? 'Energy' : 'Potion', sub: null };
+  if (it.kind === 'food') return { cat: it.heal || it.sp ? 'Energy' : 'Medicine', sub: null };
   if (it.kind === 'seed') return { cat: 'Seeds', sub: null };
   if (it.kind === 'mount') return { cat: 'Mount', sub: null };
   if (it.kind === 'boat') return { cat: 'Boat', sub: null };
@@ -798,12 +798,12 @@ export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(i
 export const MARKETS = {
   central: { name: 'Central Market', text: 'A bit of everything, and plenty of cells and cans.', kinds: ['food', 'weapon', 'armour', 'coating'], extra: ['arrow_bundle', 'bait_trap', 'taxidermy_kit', 'log', 'iron_ore', 'roast_meat', 'stew', 'apple', 'water_flask'] },
   crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore'] },
-  riverhold: { name: 'Riverhold Apothecary', text: 'Potions, herbs and energy cells.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
+  riverhold: { name: 'Riverhold Apothecary', text: 'Medicine, herbs and energy cells.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
   hills: { name: 'Hillfort Outfitters', text: 'Armour and shields.', kinds: ['armour'], extra: ['iron_ore', 'copper_ore', 'silver_ore', 'log'] },
   warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and cells.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
-  slimecaves: { name: 'Gloomhollow Exchange', text: 'Ore, gel and potions.', kinds: ['food', 'coating'], extra: ['slime_gel', 'copper_ore', 'iron_ore', 'crystal_shard'] },
+  slimecaves: { name: 'Gloomhollow Exchange', text: 'Ore, gel and remedies.', kinds: ['food', 'coating'], extra: ['slime_gel', 'copper_ore', 'iron_ore', 'crystal_shard'] },
   glade: { name: 'Glade Bazaar', text: 'Element power: staves, robes and fae goods.', kinds: ['weapon', 'armour', 'food'], only: (it) => it.kind === 'food' || it.magic || /mage/.test(it.id || ''), extra: ['fae_dust', 'herb', 'crystal_shard'] },
-  temple: { name: 'Lake Hall Market', text: 'Potions and gems from the lake.', kinds: ['food', 'coating'], extra: ['sapphire', 'emerald', 'serpent_fang', 'herb'] },
+  temple: { name: 'Lake Hall Market', text: 'Medicine and gems from the lake.', kinds: ['food', 'coating'], extra: ['sapphire', 'emerald', 'serpent_fang', 'herb'] },
   marsh: { name: 'Marsh Market', text: 'Scale armour and spears.', kinds: ['armour', 'weapon'], only: (it) => it.kind === 'armour' || it.type === 'spear', extra: ['lizard_scale', 'reed', 'herb'] },
   nests: { forge: true, name: 'Peak Forge', text: 'The finest weapons and armour, for those who can afford them.', kinds: ['weapon', 'armour'], extra: ['drake_horn', 'gold_ore', 'iron_ore'] }, // (rare ores and gems are never sold: only strong Dungeons hold them)
 };
@@ -814,7 +814,7 @@ const basicGear = (kind) => SHOP.filter(([id]) => ITEMS[id].kind === kind && (IT
 Object.assign(MARKETS, {
   // the Pearl Trader of an underwater city (data/seacities.mjs)
   merfolk: { name: 'The Pearl Grotto', text: 'The Merfolk trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
-  city_potions: { bot: true, name: 'The Green Vial', text: 'Small potions and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
+  city_potions: { bot: true, name: 'The Green Vial', text: 'Small tonics and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
   city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
@@ -829,7 +829,7 @@ Object.assign(MARKETS, {
   stall_drinks: { bot: true, name: 'Cans & Coolant', text: 'Cool cans, fruit-fuel and coolant.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask'] },
   stall_cloth: { bot: true, name: 'Cloth Stall', text: 'Plain clothes at market prices.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'turban'] },
   stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent'] },
-  stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small potions.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion', ...BOTTLE_IDS.filter((id) => !id.endsWith('_great'))] },
+  stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small remedies.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion', ...BOTTLE_IDS.filter((id) => !id.endsWith('_great'))] },
   stall_soup: { bot: true, name: 'Charging Post', text: 'A cheap charge for anyone.', items: ['lentil_soup', 'stew', 'bread', 'water_flask'] },
   stall_sweets: { bot: true, name: 'Quick Charge', text: 'Amber cells, quick-charge cans and fuel berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
   stall_roast: { bot: true, name: 'Battery Stall', text: 'Energy cans and charged cells.', items: ['roast_meat', 'cooked_poultry', 'cooked_mutton', 'bread'] },
@@ -837,7 +837,7 @@ Object.assign(MARKETS, {
   farm_stand: { name: 'Farm Stand', text: 'Galemanes, Packlings and Dunestriders to ride (buy one, press {key:mount} to call it, then {key:mount} again beside it to get on), Bloomhorns, Springhorns, Coilfleece, Sparkplumes and Fanplumes to keep on your own Farm land, fuel plants, hay, grain, mount cells, spark cubes and mount batteries for your creatures, and seeds and tools to grow your own.', items: ['riding_horse', 'riding_donkey', 'riding_camel', 'stock_cow', 'stock_goat', 'stock_sheep', 'stock_chicken', 'stock_turkey', 'carrot', 'cabbage', 'lettuce', 'turnip', 'potato', 'onion', 'pumpkin', 'apple', 'hay', 'grain', 'oats', 'sugar_cube', 'feed_sack', 'seed_carrot', 'seed_cabbage', 'seed_lettuce', 'seed_turnip', 'seed_potato', 'seed_onion', 'seed_pumpkin', 'seed_wheat', 'hoe', 'shovel', 'watering_can', 'dragon_bridle'] },
   butcher: { name: 'Salvager', text: 'Cells, drained and charged. Bring a beaten creature (drag its wreck here) and he will strip it for you, wasting nothing. Snare traps, arrows and trophy kits for hunters.', items: ['cooked_poultry', 'cooked_mutton', 'cooked_beef', 'cooked_venison', 'raw_mutton', 'raw_beef', 'raw_poultry', 'hunting_knife', 'butcher_knife', 'firewood', 'bait_trap', 'arrow_bundle', 'taxidermy_kit'] },
   // the stalls in the Lobby of the Tower of Ascent (data/ascent.mjs LOBBY_STALLS), run by the tower
-  tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Potions and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
+  tower_potions: { bot: true, name: "Climbers' Remedies", text: 'Tonics and remedies for the climb.', items: ['potion', 'sp_potion', 'big_potion', 'calm_draught', 'herb', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
   tower_forge: { bot: true, forge: true, name: 'Tower Forge', text: 'Weapons for the climb, and a forge to work at.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'arrow_bundle'] },
   tower_kitchen: { bot: true, name: "Climbers' Charging Post", text: 'Cells, batteries and cans before you go up.', items: ['bread', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'stew', 'date_bowl', 'mint_tea', 'fruit_juice', 'water_flask'] },
   tower_armoury: { bot: true, name: 'Tower Armoury', text: 'Plain armour and shields.', items: basicGear('armour') },

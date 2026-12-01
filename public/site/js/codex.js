@@ -101,7 +101,7 @@ function waysToMake(id, it) {
   if (byHand) ways.push({ title: 'Made by hand', needs: byHand.needs, note: 'Anyone can make it from what they carry, from the bag.' });
   if (id === SMELT.makes) ways.push({ title: 'Smelted at a forge', needs: [[SMELT.ore, SMELT.n], [SMELT.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
   if (id === SMELT_SCRAP.makes) ways.push({ title: 'Smelted from wreck scrap', needs: [[SMELT_SCRAP.ore, SMELT_SCRAP.n], [SMELT_SCRAP.fuel, 1]], note: 'A Blacksmith smelts it at a forge.' });
-  if (BREWS.includes(id)) ways.push({ title: 'Brewed by a Potion Maker', needs: [['herb', brewHerbs(id)]], coins: brewCost(id), note: `Only the Potion Maker class brews. It takes ${brewSeconds(id)} seconds.` });
+  if (BREWS.includes(id)) ways.push({ title: 'Mixed by a Medicine Maker', needs: [['herb', brewHerbs(id)]], coins: brewCost(id), note: `Only the Medicine Maker class mixes. It takes ${brewSeconds(id)} seconds.` });
   if (cookedFrom[id]) ways.push({ title: 'Recharged over a campfire', needs: [[cookedFrom[id], 1]], note: 'Light a campfire with Firewood, then recharge the drained cell at it.' });
   if (grownFrom[id]) { const c = grownFrom[id]; ways.push({ title: 'Grown in a farm bed', needs: [[c.seed, 1]], note: `Ripe in about ${c.mins} minutes, sooner if it is watered. One bed gives ${c.n[0]} to ${c.n[1]}, and a Farmer picks two more.` }); }
   if (it.trophy) ways.push({ title: 'Made with a Trophy Kit', needs: [['taxidermy_kit', TAXIDERMY[it.trophy].kits]], note: `Made beside a hunted ${ANIMALS[it.animal]?.name || 'animal'}.` });

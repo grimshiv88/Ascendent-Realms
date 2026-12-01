@@ -115,7 +115,7 @@ add('regrowth', 'Regrowth', '🌱', 'advanced', ['farmer', 'potion_maker'], 'Nat
 add('feast', 'Full Charge', '🔋', 'advanced', ['farmer', 'businessman'], 'Gold', 'eat', { type: 'heal', pct: 38, sp: 20, cd: 30 }, 'A full battery in the middle of a fight.');
 add('troll_blood', 'Troll Frame', '🔩', 'advanced', ['tank'], 'Nature', 'breathe', { type: 'heal', pct: 35, sp: 18, cd: 25 }, 'Your frame knits itself back together.');
 add('life_surge', 'Life Surge', '💗', 'expert', ['healer'], 'Light', 'channel', { type: 'heal', pct: 60, sp: 34, cd: 40 }, 'A flood of life fills you.');
-add('elixir_of_life', 'Elixir of Life', '⚗️', 'expert', ['potion_maker'], 'Water', 'eat', { type: 'heal', pct: 55, sp: 30, cd: 40 }, 'Drink a draught that heals almost anything.');
+add('elixir_of_life', 'Full Restorative', '🧪', 'expert', ['potion_maker'], 'Water', 'eat', { type: 'heal', pct: 55, sp: 30, cd: 40 }, 'Drink a dose that heals almost anything.');
 add('divine_grace', 'Radiant Grace', '💛', 'master', ['healer'], 'Light', 'channel', { type: 'heal', pct: 75, sp: 45, cd: 60 }, 'The light itself mends you.');
 add('phoenix_rebirth', 'Phoenix Rise', '🐦‍🔥', 'master', ['healer', 'mage'], 'Fire', 'channel', { type: 'heal', pct: 90, sp: 50, cd: 90 }, 'Rise from the flames, nearly whole.');
 // DEFENCE: guards that raise DEF

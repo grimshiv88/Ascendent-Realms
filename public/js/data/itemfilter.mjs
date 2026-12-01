@@ -11,7 +11,7 @@ export const ITEM_GROUPS = [
   { id: 'weapon', name: 'Weapons', icon: '⚔️' },
   { id: 'armour', name: 'Armour', icon: '🛡️' },
   { id: 'food', name: 'Energy', icon: '🔋' },
-  { id: 'potion', name: 'Potions', icon: '🧪' },
+  { id: 'potion', name: 'Medicine', icon: '🧪' },
   { id: 'coating', name: 'Coatings', icon: '🧴' },
   { id: 'ore', name: 'Ores & gems', icon: '⛏️' },
   { id: 'material', name: 'Materials', icon: '🪵' },

@@ -49,7 +49,7 @@ export const CLASSES = {
   blacksmith:  { name: 'Blacksmith',  bonus: { str: 4, sta: 4, dex: 2 }, main: 'str', blurb: 'Crafts and upgrades items 25% cheaper, and can open a shop.' },
   businessman: { name: 'Businessman', bonus: { int: 7, agi: 3 },         main: 'int', blurb: 'Can own trading buildings. Shops pay a Businessman far more for what they sell (70% of the price, not 40%).' },
   builder:     { name: 'Builder',     bonus: { str: 4, sta: 4, int: 2 }, main: 'sta', blurb: 'Builds 30% faster with 20% less material.' },
-  potion_maker: { name: 'Potion Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Brews potions and elixirs from herbs for far less than the shop asks. The only class with a Potion-Maker\'s kit.' },
+  potion_maker: { name: 'Medicine Maker', bonus: { int: 5, dex: 3, sta: 2 }, main: 'int', blurb: 'Mixes remedies and tonics from herbs for far less than the shop asks. The only class with a Medicine Maker\'s kit.' },
   farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows fuel crops and keeps creatures. Cells and cans made remove 50% more Fatigue.' },
   // taken only at the Main Guild Hall, from level 30 (it has no Academy, so nobody is born to it):
   // binds the Heart Gems of beaten monsters and raises them as a host of soldiers (data/host.mjs)
@@ -124,11 +124,11 @@ export const CLASS_GUIDE = {
     goals: ['Build a trading empire across the continents', 'Hire others through quests and guild work', 'Become the Businessman King'] },
   builder: { can: ['Build houses, shops and roads 30% faster with 20% less material', 'Raise ready buildings for far less than others pay', 'Clear and level land cheaply'],
     goals: ['Build homes and shops for other players', 'Build towns, roads and one day a castle for a nation', 'Become the Builder King'] },
-  potion_maker: { can: ['Brew potions and elixirs from herbs (Potion-Maker window)', 'Make elixirs no shop sells', 'Make coatings that poison, burn or freeze'],
-    goals: ['Keep every fighter supplied with potions', 'Brew the rare elixirs only you can make', 'Become the Potion Maker King'] },
+  potion_maker: { can: ['Mix remedies and tonics from herbs (Medicine Maker window)', 'Make tonics no shop sells', 'Make coatings that poison, burn or freeze'],
+    goals: ['Keep every fighter supplied with remedies', 'Mix the rare tonics only you can make', 'Become the Medicine Maker King'] },
   soulbinder: { can: ['Bind the Heart Gem of a monster you just beat (stand beside its wreck and press Use) and raise it as your soldier', 'Lead a host that grows with your level: up to 60 gems, 8 beside you at once', 'Order the host to fight, follow or stay (Pets window)'],
     goals: ['Bind stronger gems: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Corebinder King'] },
-  farmer: { can: ['Grow crops and raise creatures', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
+  farmer: { can: ['Grow crops and raise creatures', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Medicine Makers'],
     goals: ['Fuel the realm: every class needs Energy to heal and rest', 'Own a big farm with fields and creatures', 'Become the Farmer King'] },
   // the hidden classes (data/hiddenclasses.mjs): their perk and their own skill
   ...Object.fromEntries(Object.entries(HIDDEN_CLASSES).map(([id, h]) => [id, { can: [h.blurb, 'Use a skill no other class has', `Learn ${h.like.map((k) => CLASSES[k].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} skills as often as your own`],
@@ -155,7 +155,7 @@ export const ADVANCEMENTS = {
   blacksmith:  ['Blacksmith', 'Smith', 'Master Smith', 'Circuitsmith', 'Grand Artisan', 'Legendary Forger'],
   businessman: ['Businessman', 'Merchant', 'Trader', 'Guild Master', 'Tycoon', 'Merchant Sovereign'],
   builder:     ['Builder', 'Mason', 'Architect', 'Master Architect', 'City Builder', 'World Builder'],
-  potion_maker: ['Potion Maker', 'Apothecary', 'Alchemist', 'Master Alchemist', 'Grand Alchemist', 'Elixir Sovereign'],
+  potion_maker: ['Medicine Maker', 'Apothecary', 'Chemist', 'Master Chemist', 'Grand Chemist', 'Medicine Sovereign'],
   soulbinder:  ['Corebinder', 'Corekeeper', 'Lantern Bearer', 'Host Marshal', 'Warden of Cores', 'Sovereign of the Host'],
   farmer:      ['Farmer', 'Rancher', 'Harvest Master', 'Land Steward', 'Grand Steward', 'Lord of Harvest'],
   child:       ['Child', 'Child', 'Child', 'Child', 'Child', 'Child'],

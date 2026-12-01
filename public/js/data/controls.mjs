@@ -44,7 +44,7 @@ export const CONTROLS = [
   ['mythic', 'Mythic weapon skill', ['KeyJ', null], 'combat'],
   ['beast', 'Monster form power', ['Mouse4', 'Minus'], 'combat', 'Monster races only: your race\'s own power (Dragon Breath, Engulf, Tail Sweep...). It works only in your full monster form, never in humanoid form.'],
   ['lockon', 'Lock on to a foe', ['Mouse3', 'Tab'], 'combat', 'The camera holds on the nearest foe in front of you and your blows aim at it. Press again to let go.'],
-  ['useitem', 'Use the item in hand (hotbar)', ['Mouse2', null], 'combat', 'Uses the cell, can or potion picked on the hotbar, holds a torch, or puts on (or takes off) armour there.'],
+  ['useitem', 'Use the item in hand (hotbar)', ['Mouse2', null], 'combat', 'Uses the cell, can or remedy picked on the hotbar, holds a torch, or puts on (or takes off) armour there.'],
   ['hotnext', 'Hotbar: next slot', [null, null], 'combat', 'The mouse wheel zooms the camera; Controls → Sensitivity can make it move along the hotbar instead.'],
   ['hotprev', 'Hotbar: slot before', [null, null], 'combat'],
   ['hot1', 'Hotbar slot 1', [null, null], 'combat'],

@@ -4700,7 +4700,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!n) return;
     const cap = Math.floor(max * restCap(c.level, asleep));
     if (c.hp >= cap) {
-      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a potion to heal more.`, 'note'); }
+      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a remedy to heal more.`, 'note'); }
       return;
     }
     toldCap = false;

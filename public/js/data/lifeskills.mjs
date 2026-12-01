@@ -27,7 +27,7 @@ export const LIFE_SKILLS = {
   farming: { name: 'Farming', group: 'gather', grows: 'Plant seeds and harvest ripe beds.', done: count('bed harvested', 'beds harvested') },
   cooking: { name: 'Recharging', group: 'make', grows: 'Recharge drained cells over a fire.', done: count('cell recharged', 'cells recharged') },
   smithing: { name: 'Blacksmithing', group: 'make', grows: 'Forge, merge and coat gear. Only a Blacksmith can.', done: count('piece worked', 'pieces worked') },
-  potions: { name: 'Potion Making', group: 'make', grows: 'Brew potions. Only a Potion Maker can.', done: count('potion brewed', 'potions brewed') },
+  potions: { name: 'Medicine Making', group: 'make', grows: 'Mix remedies. Only a Medicine Maker can.', done: count('remedy mixed', 'remedies mixed') },
   trading: { name: 'Trading', group: 'world', grows: 'Sell goods, and trade with other players. Dearer goods teach more.', done: count('sale and trade', 'sales and trades') },
   riding: { name: 'Riding', group: 'world', grows: 'Ride or fly your mount. Every 100 m counts.', done: (n) => `${(n / 10).toFixed(1)} km ridden` },
   taming: { name: 'Taming', group: 'world', grows: 'Tame wild Galemanes and Dunestriders, hatch eggs, and bridle dragons and wyverns.', done: count('creature made yours', 'creatures made yours') },

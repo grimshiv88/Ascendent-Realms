@@ -95,7 +95,7 @@ export const SKILL_DESC = {
   feast: 'A full battery in the middle of a fight brings much of your strength back.',
   troll_blood: 'Your Heart Gem runs hot and your frame knits itself back together.',
   life_surge: 'A flood of life fills you and pushes the pain out. A very large heal.',
-  elixir_of_life: 'You drink a draught that heals almost anything. A very large heal.',
+  elixir_of_life: 'You drink a dose that heals almost anything. A very large heal.',
   divine_grace: 'Light pours down from above and mends you almost whole. Keep it for the worst moment.',
   phoenix_rebirth: 'You burst into flame and rise from it nearly whole, like a phoenix. The largest heal there is, with the longest rest.',
   // defence
@@ -258,7 +258,7 @@ export const UNIQUE_DESC = {
   'Merchant\'s Luck': 'You are always where the deal is, a step before anyone.',
   Stonemason: 'Stone obeys your hands and rises to shelter you.',
   'Architect\'s Eye': 'You see where any thing will break, and strike there from afar.',
-  'Alchemist\'s Breath': 'A cloud of your own brew bursts round you and stops foes where they stand.',
+  'Chemist\'s Breath': 'A cloud of your own mix bursts round you and stops foes where they stand.',
   'Herb Whisperer': 'Every leaf you touch gives up its cure, and your wounds close.',
   'Green Thumb': 'Life grows wherever you walk, and it grows back into you.',
   'Boulder Strength': 'The strength of a long day in the fields fills your arms.',

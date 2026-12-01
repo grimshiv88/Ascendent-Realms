@@ -54,5 +54,5 @@ export function insideHtml(c = null) {
   return `<div class="inside"><div class="inside-pic">${insideSvg(c)}</div>
     <div class="inside-words"><p class="inside-note">${NOT_MAGIC}</p><ol class="inside-parts">${parts}</ol></div>
     <ul class="inside-cells">${cells}</ul>
-    <p class="inside-note">An empty cell fills from a bottle of that element (sold with the potions), or by itself wherever the element is around you.</p></div>`;
+    <p class="inside-note">An empty cell fills from a bottle of that element (sold with the remedies), or by itself wherever the element is around you.</p></div>`;
 }

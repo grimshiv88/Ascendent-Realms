@@ -109,7 +109,7 @@ const MADE = [
   ['Merchant\'s Luck', 'dash', 'Wind', 'Always where the deal is, a step before anyone.', 'businessman'],
   ['Stonemason', 'ward', 'Earth', 'Stone obeys your hands, and shelters you.', 'builder'],
   ['Architect\'s Eye', 'bolt', 'Earth', 'You see where a thing will break, and strike there.', 'builder'],
-  ['Alchemist\'s Breath', 'freeze', 'Water', 'A cloud of your own brew stops foes where they stand.', 'potion_maker'],
+  ['Chemist\'s Breath', 'freeze', 'Water', 'A cloud of your own mix stops foes where they stand.', 'potion_maker'],
   ['Herb Whisperer', 'heal', 'Nature', 'Every leaf you touch gives up its cure.', 'potion_maker'],
   ['Green Thumb', 'heal', 'Nature', 'Life grows wherever you walk.', 'farmer'],
   ['Boulder Strength', 'fury', 'Earth', 'The strength of a long day in the fields.', 'farmer'],

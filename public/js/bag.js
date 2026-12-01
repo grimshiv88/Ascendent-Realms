@@ -128,7 +128,7 @@ let playingClass = null;
 export const setTabsClass = (cls) => { playingClass = cls; };
 export function tabsHtml(active) {
   const tab = (id, label, action) => `<button type="button" class="sw-tab" data-open="${id}" aria-pressed="${active === id}">${label}${action ? ` <kbd>${esc(keyName(codeFor(action)))}</kbd>` : ''}</button>`;
-  return `<div class="sw-tabs">${tab('status', 'Status', 'status')}${tab('bag', 'Bag', 'bag')}${tab('shop', 'Shop', 'shop')}${tab('quests', 'Quests', 'quests')}${playingClass === 'blacksmith' ? tab('smith', 'Blacksmith') : ''}${playingClass === 'potion_maker' ? tab('potions', 'Potion-Maker') : ''}</div>`;
+  return `<div class="sw-tabs">${tab('status', 'Status', 'status')}${tab('bag', 'Bag', 'bag')}${tab('shop', 'Shop', 'shop')}${tab('quests', 'Quests', 'quests')}${playingClass === 'blacksmith' ? tab('smith', 'Blacksmith') : ''}${playingClass === 'potion_maker' ? tab('potions', 'Medicine Maker') : ''}</div>`;
 }
 // "Weapon › Sword", "Armour › Helmet": what an item can be merged with
 const catTag = (it) => { const k = categoryOf(it); return `<span class="cat-tag">${k.cat}${k.sub ? ` › ${k.sub}` : ''}</span>`; };
@@ -423,7 +423,7 @@ export function renderShop(el, game, message = '', market = null) {
       ${forgeHtml}
       ${group('Weapons', 'weapon')}
       ${group(market === 'city_tailor' ? 'Clothes' : 'Armour', 'armour')}
-      ${group(mk?.bot && market !== 'city_potions' ? 'Energy cells and cans' : 'Potions and energy', 'food')}
+      ${group(mk?.bot && market !== 'city_potions' ? 'Energy cells and cans' : 'Medicine and energy', 'food')}
       ${group('Coatings for weapons', 'coating')}
       ${group('Furniture', 'furniture')}
       ${group('Cells and fuel for your Galemane and creatures', 'feed')}
@@ -508,7 +508,7 @@ document.addEventListener('toggle', (e) => {
 
 // The Sell list's order: A to Z (the default), by type, or most valuable first (the whole stack). Kept in this browser.
 const SELL_SORTS = [['name', 'A to Z'], ['type', 'By type'], ['value', 'Most valuable']];
-const SELL_TYPES = ['Weapon', 'Armour', 'Potion', 'Energy', 'Coating', 'Skill Stone', 'Mount', 'Boat', 'Seeds', 'Material'];
+const SELL_TYPES = ['Weapon', 'Armour', 'Medicine', 'Energy', 'Coating', 'Skill Stone', 'Mount', 'Boat', 'Seeds', 'Material'];
 const SELL_SORT_KEY = 'ar-sell-sort';
 let sellSort = (() => { try { const v = localStorage.getItem(SELL_SORT_KEY); return SELL_SORTS.some(([k]) => k === v) ? v : 'name'; } catch { return 'name'; } })();
 function orderSell(grid) {
@@ -606,7 +606,7 @@ export function renderSmith(el, game, pick = [], message = '', { at = null } = {
   const coatHtml = (w?.coat ? `<p class="bag-hint">${EFFECTS[w.coat.id].icon} ${esc(nameOf(w.entry))} is coated with ${EFFECTS[w.coat.id].name}: ${w.coat.hits} hits left. A new coating replaces it.</p>` : '')
     + (coatings.length ? coatings.map((e) => { const it = ITEMS[e.id]; return `<div class="shop-row"><span class="bag-icon">${it.icon}</span><span class="shop-name"><b>${esc(it.name)}</b><small>You have ${e.n} · ${esc(EFFECTS[it.coat].text)} on each of the next ${it.hits} hits</small></span>
       <button type="button" class="gold-button small" data-coat="${e.id}" ${can && w ? '' : 'disabled'}>${w ? `Coat ${esc(nameOf(w.entry))}` : 'Equip a weapon'}</button></div>`; }).join('')
-    : '<p class="bag-hint">No coatings. Buy a Poison Potion, Fire Oil or Frost Oil in the shop (or ask a Potion Maker) to coat your weapon.</p>');
+    : '<p class="bag-hint">No coatings. Buy a Poison Vial, Fire Oil or Frost Oil in the shop (or ask a Medicine Maker) to coat your weapon.</p>');
   // Minting: anyone can have their ore struck into coins here
   const mintHtml = Object.entries(MINT).map(([id, v]) => {
     const n = game.count(id);
@@ -689,30 +689,30 @@ export function renderPotions(el, game, message = '') {
   const c = game.character;
   const pm = c.potionMaker;
   const can = game.canBrew();
-  const top = can ? `<span>Brew from herbs: each potion needs <b>Healing Herbs</b> and a few coins. You have <b>${game.count('herb')} herbs</b>.</span>`
-    : '<span><b>Only the Potion Maker class can brew.</b> You can still see what they brew.</span>';
+  const top = can ? `<span>Mix from herbs: each remedy needs <b>Healing Herbs</b> and a few coins. You have <b>${game.count('herb')} herbs</b>.</span>`
+    : '<span><b>Only the Medicine Maker class can mix.</b> You can still see what they mix.</span>';
   const queue = pm?.queue?.length ? pm.queue.map((q) => {
     const left = Math.max(0, Math.ceil((q.ready - Date.now()) / 1000));
     return `<div class="shop-row"><span class="bag-icon">${ITEMS[q.id].icon}</span><span class="shop-name"><b>${esc(ITEMS[q.id].name)}</b><small>${left ? `Ready in ${left}s` : 'Ready: make room in your bag'}</small></span></div>`;
-  }).join('') : '<p class="bag-hint">Nothing brewing.</p>';
+  }).join('') : '<p class="bag-hint">Nothing being mixed.</p>';
   const list = BREWS.map((id) => {
     const it = ITEMS[id];
     const price = brewCost(id), herbs = brewHerbs(id);
     const ok = can && c.coins >= price && game.count('herb') >= herbs && (pm?.queue?.length || 0) < POTION_MAKER.queue;
-    return `<div class="shop-row"><span class="bag-icon">${it.icon}</span><span class="shop-name"><b>${esc(it.name)}</b><small>${describe(it)} · ${brewSeconds(id)}s to brew${it.brewOnly ? ' · <b>not sold in shops</b>' : ` · shop price ${money(it.price)}`}</small></span>
-      <button type="button" class="gold-button small" data-brew="${id}" ${ok ? '' : 'disabled'}>Brew · ${herbs} 🌿 + ${money(price)}</button></div>`;
+    return `<div class="shop-row"><span class="bag-icon">${it.icon}</span><span class="shop-name"><b>${esc(it.name)}</b><small>${describe(it)} · ${brewSeconds(id)}s to mix${it.brewOnly ? ' · <b>not sold in shops</b>' : ` · shop price ${money(it.price)}`}</small></span>
+      <button type="button" class="gold-button small" data-brew="${id}" ${ok ? '' : 'disabled'}>Mix · ${herbs} 🌿 + ${money(price)}</button></div>`;
   }).join('');
   el.innerHTML = `
     <div class="status-window bag-window" role="dialog" aria-label="Potion-Maker">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
       ${tabsHtml('potions')}
-      <h2>Potion-Maker</h2>
+      <h2>Medicine Maker</h2>
       <p class="bag-top">${top}</p>
       <p class="bag-top"><span>Coins: <b>${money(c.coins)}</b></span></p>
       <p class="shop-msg" role="status">${esc(message)}</p>
-      <h3 class="bag-sub">Brewing <small>(up to ${POTION_MAKER.queue} at a time; finished potions go into your bag)</small></h3>
+      <h3 class="bag-sub">Mixing <small>(up to ${POTION_MAKER.queue} at a time; finished remedies go into your bag)</small></h3>
       ${queue}
-      <h3 class="bag-sub">Brew a potion</h3>
+      <h3 class="bag-sub">Mix a remedy</h3>
       ${list}
     </div>`;
 }
