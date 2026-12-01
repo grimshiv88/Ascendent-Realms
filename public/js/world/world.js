@@ -8,7 +8,7 @@ import { sharedNotices } from '../notices.js';
 import { createEvacTimer } from '../evactimer.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand, solidAt } from './land.js';
-import { pickQuality, createSmoothness, isMobile } from './quality.js';
+import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower, QUALITY } from './quality.js';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
@@ -142,7 +142,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   allCastles(); // levels the ground under the Monster Kings' castles before any land is built
   allFarms(); // ...and under the farms outside the towns
   let quality = pickQuality(view?.graphics);
-  setLeanDetail(isMobile()); // phones skip the cities' smallest parts (see merge.js)
+  setLeanDetail(isLean()); // phones, tablets and small consoles skip the cities' smallest parts (see merge.js)
   // (smoothing the edges is chosen once, as the page starts: it can't change later)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
@@ -219,6 +219,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (!depth && !inside) scene.fog.density = q.fog;
     land.setQuality(q);
+  }
+  // On Automatic, when the game stays slow even at its softest, the setting itself comes down one
+  // step (Finest detail, Far view, Balanced, Battery saver), and this device starts there next time
+  function stepDown() {
+    const down = lowerTier(quality.key);
+    if (!down) return;
+    learnLower(down);
+    applyQuality({ key: down, auto: true, ...QUALITY[down] });
+    smooth.restart();
+    renderer.setPixelRatio(sharpness());
+    onEvent?.('graphicsLowered', QUALITY[down].name);
   }
   const colliders = land.colliders;
 
@@ -4670,7 +4681,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lastFrame = now;
     if (quality.auto) {
       const want = quality.fps || 60;
-      if (smooth.frame(now, want * 0.9) !== null) renderer.setPixelRatio(sharpness());
+      // (on a computer the sharpness can't go under one dot per pixel: there only the setting can come down)
+      const r = smooth.frame(now, want * 0.9, phone || sharpness() > Math.min(window.devicePixelRatio, quality.pixelRatio, 1) + 0.01);
+      if (r === 'lower') stepDown();
+      else if (r !== null) renderer.setPixelRatio(sharpness());
     }
     // (a slow frame still moves you the full distance; just after a heavy blow, time nearly stops)
     const dt = fight.slow(Math.min(clock.getDelta(), 0.1));
@@ -4683,9 +4697,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
     // a gamepad: its buttons are pressed as keys, its left stick moves you, its right stick turns the camera
     const sticks = pad && !veiled ? pad.poll(dt) : NO_STICKS;
-    if (sticks.rx || sticks.ry) {
-      yaw -= sticks.rx * dt * 2.8 * feel.pad;
-      pitch = THREE.MathUtils.clamp(pitch + sticks.ry * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
+    // ...and the camera keys (Controls → Camera: the arrows on a laptop's touchpad set) turn it the same way
+    const turnX = sticks.rx + (held('cam_right') ? 1 : 0) - (held('cam_left') ? 1 : 0);
+    const turnY = sticks.ry + (held('cam_down') ? 1 : 0) - (held('cam_up') ? 1 : 0);
+    if (turnX || turnY) {
+      yaw -= turnX * dt * 2.8 * feel.pad;
+      pitch = THREE.MathUtils.clamp(pitch + turnY * dt * 1.9 * feel.pad * (feel.invertY ? -1 : 1), pitchLo(), pitchHi());
       lookEnded = t;
     }
 

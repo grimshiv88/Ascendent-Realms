@@ -327,16 +327,33 @@ async function setTutorialDone(row) {
 }
 
 // ---------- the player's keys (Settings → Controls) ----------
-// only the shape is checked: action names and key names, at most 200 actions
+// only the shape is checked: action names and key names, at most 200 actions a set. Since devices
+// keep their own keys the save is { v: 3, book: { device: { set, sets: [keys or null, keys or null] } } }
+// for at most 12 devices; an older game still sends one set ({ action: [keys] }), kept as it is.
 function readKeys(text) { try { return text ? JSON.parse(text) : null; } catch { return null; } }
-async function setKeys(row, { keys }) {
-  if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return { error: 'Those keys could not be saved.' };
+function keySet(keys) {
   const out = {};
   for (const [id, v] of Object.entries(keys).slice(0, 200)) {
     if (!/^[a-z_0-9]{1,24}$/.test(id) || !Array.isArray(v)) continue; // (hot1, pick2 ...)
     // (main key, second key, gamepad button; a save from before gamepads has two and stays two)
     out[id] = v.slice(0, 3).map((k) => (typeof k === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k) ? k : null));
   }
+  return out;
+}
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+async function setKeys(row, { keys }) {
+  if (!isObj(keys)) return { error: 'Those keys could not be saved.' };
+  let out;
+  if (keys.v === 3) {
+    if (!isObj(keys.book)) return { error: 'Those keys could not be saved.' };
+    const book = {};
+    for (const [kind, page] of Object.entries(keys.book).slice(0, 12)) {
+      if (!/^[a-z]{2,16}$/.test(kind) || !isObj(page)) continue;
+      const sets = Array.isArray(page.sets) ? page.sets : [];
+      book[kind] = { set: page.set === 1 ? 1 : 0, sets: [0, 1].map((i) => (isObj(sets[i]) ? keySet(sets[i]) : null)) };
+    }
+    out = { v: 3, book };
+  } else out = keySet(keys);
   await db.run('UPDATE accounts SET keybinds = ? WHERE id = ?', JSON.stringify(out), row.id);
   return { ok: true };
 }
