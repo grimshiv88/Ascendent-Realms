@@ -9,7 +9,7 @@ import { MINT } from './data/money.mjs';
 import { HUNGER_MAX, fillOf, STARVE_ATK } from './data/hunger.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
-import { ruinVillage, rebuildVillage, folkFell, regrowFolk } from './data/mobvillages.mjs';
+import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
 import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
@@ -1150,6 +1150,12 @@ export function createProgress(c, { save, onChange, onEvent }) {
       ruinVillage(v);
       practise('exploring', 40);
       changed('villages');
+    },
+    // a village's folk kept near its level (true when anything changed)
+    levelVillage(v, level) {
+      const n = levelVillage(v, level);
+      if (n) changed('villages');
+      return n;
     },
     // the fallen replaced and the ruins rebuilt, as time has passed (true when anything changed)
     tendVillage(v) {

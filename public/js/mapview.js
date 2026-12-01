@@ -10,7 +10,7 @@ import { allCastles } from './data/kings.mjs';
 import { allWonders } from './data/wonders.mjs';
 import { ascentPlace, ASCENT_NAME } from './data/ascent.mjs';
 import { allLairs, BEASTS } from './data/beasts.mjs';
-import { allCaves } from './data/depths.mjs';
+import { allCaves, caveLevel, bossLevel } from './data/depths.mjs';
 import { allSites, campAway, siteLevels } from './data/sites.mjs';
 import { RANK, riftName, timeLeft, MARCH_MS } from './data/rifts.mjs';
 import { now as clockNow } from './data/clock.mjs';
@@ -102,7 +102,7 @@ function siteMark(ctx, x, y, kind, lv, me, k = 1) {
 let caveMarks = null, markList = null, markAt = 0;
 function siteMarks() {
   if (markList && Date.now() - markAt < 2000) return markList;
-  caveMarks ||= allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: c.danger, den: isDen(c) }));
+  caveMarks ||= allCaves().map((c) => ({ id: c.id, x: c.place.x, z: c.place.z, kind: c.dungeon ? 'dungeon' : 'cave', name: c.name, lv: caveLevel(c), top: bossLevel(c), den: isDen(c) }));
   markAt = Date.now();
   return (markList = [...caveMarks, ...allSites().filter((s) => !campAway(s)).map((s) => ({ id: s.id, x: s.x, z: s.z, kind: s.kind, name: s.name, lv: s.level, top: siteLevels(s)[1], floors: s.floors }))]);
 }
@@ -726,7 +726,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       siteMark(ctx, x, y, m.kind, m.lv, myLevel(), view.zoom < 2 ? 1.1 : 1.6);
       const named = m.kind === 'cave' ? view.zoom >= 8 : m.kind === 'tower' ? view.zoom >= 3 : view.zoom >= 5;
       if (!named) continue;
-      const label = `${m.name}${m.floors ? ` (${m.floors} floors)` : ''} · Lv ${m.lv}${m.top ? `-${m.top}` : ''}`; // (a stronghold: its monsters up to its chief or Warden)
+      const label = `${m.name}${m.floors ? ` (${m.floors} floors)` : ''} · Lv ${m.lv}${m.top ? `-${m.top}` : ''}`; // (its monsters up to its boss, chief or Warden)
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.strokeText(label, x, y - 21);
       ctx.fillStyle = '#f5ebd0'; ctx.fillText(label, x, y - 21);
     }

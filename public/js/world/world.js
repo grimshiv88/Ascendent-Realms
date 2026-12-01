@@ -1559,7 +1559,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const lvl = wildLevelAt(x, z);
       if (lvl < SZ.levels[0] || lvl > SZ.levels[1]) continue;
       if (game.villages().some((v) => Math.hypot(v.x - x, v.z - z) < 1500)) continue;
-      return newVillage(x, z, region, Math.random, size);
+      return newVillage(x, z, region, Math.random, size, lvl);
     }
     return null;
   }
@@ -1608,6 +1608,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const v of game.villages()) {
       const d = Math.hypot(pos.x - v.x, pos.z - v.z);
       let q = mobVillages.get(v.id);
+      if (!q?.out && game.levelVillage(v, Math.round(wildLevelAt(v.x, v.z))) && q) { dropVillage(q); q = null; } // (older villages: folk near its level)
       if (d > 900) { if (q) dropVillage(q); continue; }
       if (d > 700 && !q) continue;
       if (q?.lootedAt > Date.now() - 2500) continue;
