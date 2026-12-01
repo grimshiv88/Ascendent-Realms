@@ -244,7 +244,7 @@ export function pieceColliders(pieces, flatOf) {
     const y = storeyY(flatOf(p), p.l || 0);
     if (PIECES[p.t].on === 'edge') {
       const spots = p.t === 'door' ? [0.6, CELL - 0.6] : p.t === 'gate' ? [0.25, CELL - 0.25] : [0.6, CELL / 2, CELL - 0.6];
-      for (const s of spots) out.push({ x: p.e === 'n' ? p.x * CELL + s : p.x * CELL, z: p.e === 'n' ? p.z * CELL : p.z * CELL + s, r: 0.75, kind: 'wall', built: true, height: EDGE_TOP[p.t] ?? STOREY, y });
+      for (const s of spots) out.push({ x: p.e === 'n' ? p.x * CELL + s : p.x * CELL, z: p.e === 'n' ? p.z * CELL : p.z * CELL + s, r: 0.75, kind: 'wall', built: true, piece: true, height: EDGE_TOP[p.t] ?? STOREY, y });
     } else if (p.t === 'lantern' || p.t === 'electric_lamp') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.2, kind: 'wall', built: true, height: p.t === 'lantern' ? 2.5 : 3.6, y });
     else if (p.t === 'pillar') out.push({ x: p.x * CELL, z: p.z * CELL, r: 0.4, kind: 'wall', built: true, height: STOREY, y });
     else if (p.t === 'wall_tower') out.push({ x: p.x * CELL, z: p.z * CELL, r: 1.2, kind: 'wall', built: true, height: STOREY, y });

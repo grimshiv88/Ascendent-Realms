@@ -34,6 +34,8 @@ export function createSkillFx(scene) {
     coin: new THREE.CylinderGeometry(0.22, 0.22, 0.05, 14),
     spark: new THREE.TetrahedronGeometry(0.12, 0),
     lance: new THREE.ConeGeometry(0.16, 2.2, 6),
+    // a breath: an open cone 1 long with its tip at the mouth, pointing along +z
+    breath: new THREE.ConeGeometry(1, 1, 20, 4, true).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
   };
   // stripes for the whirlwind's spinning walls
   const windTex = (() => {
@@ -142,6 +144,34 @@ export function createSkillFx(scene) {
   // ---------- each skill ----------
   const chest = (p, h) => new THREE.Vector3(p.x, p.y + h * 0.6, p.z);
 
+  // Dragon breath (data/dragons.mjs): a roaring cone the full length of its reach, widest at the far
+  // end, its heart brighter and shorter; billows roll out along it and it fades from the mouth outwards.
+  const BREATH_LOOK = {
+    Fire: ['#ffd070', '#ff5a10', '#ff9a3a'], Water: ['#e8fbff', '#3aa8ff', '#8fd4ff'], Lightning: ['#ffffff', '#7ab8ff', '#fff27a'],
+    Dark: ['#e0b0ff', '#7a3aa8', '#a060d0'],
+  };
+  function breathCone(p, h, heading, reach, element = 'Fire') {
+    const [c1, c2, c3] = BREATH_LOOK[element] || BREATH_LOOK.Fire;
+    const g = new THREE.Group();
+    g.position.set(p.x + Math.sin(heading) * h * 0.25, p.y + h * 0.78, p.z + Math.cos(heading) * h * 0.25);
+    g.rotation.y = heading;
+    const outer = new THREE.Mesh(geo.breath, glow(c2, 0.5)), inner = new THREE.Mesh(geo.breath, glow(c1, 0.75));
+    g.add(outer, inner);
+    const w = reach * 0.16;
+    add(g, 0.95, (k) => {
+      const grow = Math.min(1, k * 5);                      // (it bursts out in the first fifth)
+      outer.scale.set(w * grow * (1 + Math.sin(k * 60) * 0.06), w * grow, reach * grow);
+      inner.scale.set(w * 0.42 * grow, w * 0.42 * grow, reach * 0.8 * grow);
+      inner.rotation.z = k * 9;
+      fade(outer, 0.5 * (1 - k * k)); fade(inner, 0.75 * (1 - k));
+    });
+    // billows of flame rolling out along it, bigger the further they go
+    for (let i = 0; i < 7; i++) setTimeout(() => {
+      const d = reach * (0.15 + i * 0.12);
+      puff(new THREE.Vector3(g.position.x + Math.sin(heading) * d, g.position.y - d * 0.02, g.position.z + Math.cos(heading) * d), c3, 0.3 + d * 0.06, 0.5, 0.8);
+    }, i * 40);
+  }
+
   function whirlwind(p, h, radius, color = '#d8f0ff') {
     const g = new THREE.Group();
     const walls = [];
@@ -236,6 +266,7 @@ export function createSkillFx(scene) {
     const id = sk.id;
     const from = chest(p, h);
     const hit = to ? new THREE.Vector3(to.x, to.y + (to.h || 1.6) * 0.6, to.z) : null;
+    if (sk.breath) return breathCone(p, h, heading, sk.reach || 20, sk.element || sk.el || 'Fire');
     if (sk.unique) return unique(sk, p, h, heading, from, to, hit, path);
     if (id === 'whirlwind') return whirlwind(p, h, sk.radius || 3.5);
     if (id === 'frost_nova') return frostNova(p, sk.radius || 5);
