@@ -133,7 +133,7 @@ export function renderParents(el, game, { visited = false } = {}) {
     return `<div class="id-card${alive ? '' : ' late'}">
         ${url ? `<img class="id-photo" src="${url}" alt="Photo of ${esc(p.name)}">` : '<div class="id-photo"></div>'}
         <dl>
-          <div><dt>Name</dt><dd>${esc(p.name)}${alive ? '' : ' <small>(core gone dark)</small>'}</dd></div>
+          <div><dt>Name</dt><dd>${esc(p.name)}${alive ? '' : ' <small>(gem gone dark)</small>'}</dd></div>
           <div><dt>Race</dt><dd>${esc(RACES[fam.race]?.name || fam.race)}</dd></div>
           <div><dt>Level</dt><dd>${p.level}</dd></div>
           <div><dt>Title</dt><dd>${esc(rankFor(p.level))}</dd></div>

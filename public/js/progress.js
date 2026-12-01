@@ -134,7 +134,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.torches ||= [];
     c.tent ??= null; // where your tent is pitched
     c.fatigue ??= 0;
-    c.hunger ??= HUNGER_MAX; // your Energy: how charged your core is (data/hunger.mjs)
+    c.hunger ??= HUNGER_MAX; // your Energy: how charged your Heart Gem is (data/hunger.mjs)
     c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands

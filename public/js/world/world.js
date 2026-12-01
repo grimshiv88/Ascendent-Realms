@@ -41,6 +41,8 @@ import { tickWind } from './trees.js';
 import { codeFor, actionFor, keyName, keyOrName, isHeld, mouseCode, keyIs, isPad, ownKey, useCodeFor, USE_PARTS } from '../data/controls.mjs';
 const ANY_PART = () => true; // (every Use part: the on-screen prompt, and taps)
 import { buildDepths } from './depths.js';
+import { buildFloorLand } from './floorland.js';
+import { packsNear, PACK_BACK_MS, floorBoss, themeOf, regionOf, compass, distWords, FIND_ROOM } from '../data/floorlands.mjs';
 import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
 import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
@@ -56,7 +58,7 @@ import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } fro
 import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
-import { ASCENT_NAME, HALL_H, inTower, floorCave, floorPlan, floorCoins, floorLevel as towerLevel, isBossFloor, FAKE_CHEST, chestCoins } from '../data/ascent.mjs';
+import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
 import { BREAKABLE, breakNeeds, treeShadowPass } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
@@ -64,7 +66,7 @@ import { createCombatFeel } from './combatfeel.js';
 import { createSeaCities } from './seacity.js';
 import { allSeaCities, CITY_NEAR } from '../data/seacities.mjs';
 import { createOthers } from './others.js';
-import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R, COLOSSEUM } from '../data/arena.mjs';
+import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R } from '../data/arena.mjs';
 import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
@@ -77,7 +79,7 @@ import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } fr
 import { BREATH_FX } from '../data/ailments.mjs';
 import { createAilments } from './ailmentfx.js';
 import { fightingGround } from '../data/pvp.mjs';
-import { coreOf, CORE_SHARD } from '../data/cores.mjs';
+import { gemOf, GEM_SHARD } from '../data/gems.mjs';
 import { skyCard } from './skycard.js';
 import { BODYGUARDS, guardHit } from '../data/hire.mjs';
 import { setSettledLand, wildLevelAt } from '../data/wilds.mjs';
@@ -470,8 +472,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const s of sites) if (s.place.city && s.built?.setOwners) s.built.setOwners(cityHomes[s.place.id] || {});
   }
   const builtCities = () => sites.filter((s) => s.place.city && s.built?.npcs);
-  // the Colosseum, once the Central City is built round you (see colosseum.js)
+  // the Colosseum of the great city built round you (see colosseum.js), and where it stands (arena.mjs)
   const colosseumHere = () => sites.find((s) => s.built?.colosseum)?.built.colosseum || null;
+  const onSand = () => { const c = colosseumHere(); return !!c && onFloor(pos.x, pos.z, c.place); };
   let arenaLock = false; // in a fight: kept on the sand
   // the cards of new Ceremonies, hanging in the sky over each city's shrine (the latest one per city)
   const skyCards = new Map(); // city id -> { at, card, place }
@@ -1322,7 +1325,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the great beasts (see beasts.js): a dragon sees you, the Spirit King rises, one is slain
     onBeast(m, what) {
       const name = m.kind.name;
-      if (what === 'grudge') say(`The ${name} knows you: you stole its core pod! It will never forget, and it comes for you!`, 'hurt');
+      if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
       else if (what === 'rise') say('The still water of the lake begins to glow…', 'note');
       else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
@@ -1570,7 +1573,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       landAt: (x, z, full) => (full ? sample(x, z, {}) : groundAt(x, z, 1e4)),
       fireNear: (x, z, r) => husbandry.fireNear(x, z, r),
       angerParent: (lairId) => creatures.angerLair(lairId),
-      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: core pods need the open air' : riding?.flying ? 'Land first' : null),
+      canPlace: () => (inside ? 'Set it down outdoors' : depth ? 'Not down here: eggs need the open air' : riding?.flying ? 'Land first' : null),
       onGrown: (item, x, z, h) => riding?.adopt(item, x, z, h),
     });
   }
@@ -1722,7 +1725,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dead) return;
     // an admin who can't die: brought back to their feet instead
     if (powers.nodeath) { game?.heal(1); if (cause === 'drown' || cause === 'fall') say('Death passes you by.', 'note'); return; }
-    if (cause !== 'age' && depth?.cave.tower) { towerFall(); return; } // (a fall in the Tower of Ascent costs no life)
+    if (cause !== 'age' && depth?.cave.tower && depth.cave.tower < FALL_COSTS_LIFE) { towerFall(); return; } // (a fall low in the Tower of Ascent costs no life)
     dead = true;
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
@@ -1956,6 +1959,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // dark). A dim cold light shows the walls, the floor and the monsters near you; a torch still lights
   // far more, and the crystals and ore veins glow through the dark.
   function applyDark() {
+    if (depth?.built.open) { openSky(); return; }
     if (depth?.built.world) { applyGateWorld(depth.built.world); return; }
     sun.intensity = 0;
     hemi.intensity = 0.9;
@@ -1969,6 +1973,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     scene.background = new THREE.Color('#16140f');
     lantern.intensity = 4;
     sky.setVisible(false);
+  }
+  // a floor of the Tower of Ascent is a land under its own sky: the sun, the moon, the stars and the
+  // haze of the world outside (applyTime has set them; only the dark of a cave is taken away)
+  function openSky() {
+    scene.environment = sky.env;
+    scene.background = null;
+    scene.fog.density = quality.fog;
+    sky.setVisible(true);
   }
   // the world beyond a Gate (data/rifts.mjs WORLDS) is lit, never pitch dark: an even light from
   // its sky (or its glowing rock), a sun over an open world, and a haze of its own colour
@@ -2000,13 +2012,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function downInfo(cave, rift) {
     const me = game.character.level || 1;
     if (cave.tower) {
-      const plan = floorPlan(cave.tower), gap = plan.level - me;
+      const n = cave.tower, lvl = towerLevel(n), boss = floorBoss(n), gap = lvl - me;
       return {
-        world: cave.world, over: depth ? 'Rising to' : 'The Teleporter takes you to', name: `Floor ${cave.tower}`, kind: `${ASCENT_NAME} · ${plan.boss ? 'Floor Boss' : 'Maze'}`,
-        level: `Monsters about Lv ${plan.level}${plan.boss ? ` · Boss Lv ${plan.boss[1]}` : ''} · You: Lv ${me}`,
-        danger: Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (plan.boss ? 1 : 0)),
-        warn: [gap > 20 && 'Its monsters are far above your level!', 'A maze: wrong turns end in rock. Watch the floor for trap plates, and jump the chasms.',
-          plan.boss ? 'The Rising Gate is sealed and dark until the Floor Boss is beaten, then it shines green.' : 'Find the green Rising Gate to go up to the next floor.', 'The red light where you arrive takes you back down to the Lobby.'].filter(Boolean).slice(0, 3),
+        world: cave.world, over: depth ? 'Rising to' : 'The Teleporter takes you to', name: `Floor ${n}`, kind: `${ASCENT_NAME} · ${themeOf(n).name}`,
+        level: `Creatures from Lv ${lvl} · Boss Lv ${boss.level} · You: Lv ${me}`,
+        danger: Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (boss.great ? 1 : 0)),
+        warn: [gap > 20 && 'Its creatures are far above your level!', 'A whole land: the further from the town, the stronger the creatures.',
+          'The boss room is marked nowhere. Explore to find it; the Rising Gate waits behind its boss.',
+          n >= FALL_COSTS_LIFE ? 'From Floor 10 up, falling here costs a life.' : 'The red light in the town square takes you back down to the Lobby.'].filter(Boolean).slice(0, 3),
       };
     }
     const lvl = rift ? rift.level : caveLevel(cave);
@@ -2047,7 +2060,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
   function goDown(cave, back, rift) {
-    const built = buildDepths(cave);
+    const built = cave.tower ? buildFloorLand(cave) : buildDepths(cave);
     setUnderground(built.sample);
     scene.add(built.group);
     colliders.add(built.solid);
@@ -2057,6 +2070,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     safeAt = null; pitTime = 0; openAt = null; stuckT = 0;
     pos.set(built.start.x, built.floorAt(built.start.x, built.start.z), built.start.z);
     heading = built.start.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
+    if (built.open) land.update(pos.x, pos.z, Infinity); // (the land round the town, behind the loading screen)
     if (cave.tower) { beginFloor(built); return; }
     const lvl = rift ? rift.level : caveLevel(cave); // (the cave's own level, the one on the map, whoever you are)
     const T = built.theme;
@@ -2107,56 +2121,99 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     say(holding || built.world ? `${cave.name}` : 'Dark in here. Light a torch ({key:torch}) to see far.', 'note');
     onEvent?.(rift ? 'rift-enter' : 'depths', { cave, rift });
   }
-  // ---------- a floor of the Tower of Ascent (data/ascent.mjs): its monsters, its Rising Gate, a fall ----------
-  // Climbers on the same floor share its monsters and its boss (the copies of creatures.js): the
-  // first to arrive brings them, in the rooms of the maze (never the one you arrive in, or the ones
-  // next to it), and whoever comes after meets those instead of their own. So a floor waits a
-  // moment before its monsters come, to hear whether someone is already there. On a boss floor the
-  // Floor Boss stands in its hall, and the Rising Gate is sealed until it falls, in anyone's game.
-  // Its chest is there the first time you beat it.
+  // ---------- a floor of the Tower of Ascent: an open land (data/floorlands.mjs, floorland.js) ----------
+  // You arrive in its town. Out in the land its creatures come to meet you as you walk (each square
+  // of the land has its pack, the same for everyone; a beaten pack comes back after a while). The
+  // boss room is marked nowhere: come close and you have found it (the badge then shows the way).
+  // Walk into it and its Floor Boss rises, shared with the climbers beside you (the copies of
+  // creatures.js): whoever comes in after meets the same boss. The Rising Gate behind it opens when
+  // it falls, in anyone's game, and its chest is yours the first time you beat it.
   function beginFloor(built) {
-    const n = built.cave.tower, boss = isBossFloor(n);
-    depth.floor = { wait: 2 + Math.random() * 2, checkT: 0, filled: false, shared: false, bossDown: !boss, first: n > (game.character.ascent?.best || 0) };
-    if (boss) { built.gate.set(false); if (!depth.floor.first) built.openChest(); }
+    const n = built.cave.tower, c = game.character;
+    depth.floor = { checkT: 0, badgeT: 0, bossDown: false, bossUp: false, first: n > (c.ascent?.best || 0), packs: new Map(), found: (c.ascent?.found || []).includes(n) };
+    built.gate.set(false);
+    if (!depth.floor.first) built.openChest();
     // the floor you were last on: the Teleporter takes you back to it after a fall (the server keeps its own note)
-    if (game.character.ascent?.last !== n) { game.character.ascent = { best: 0, ...game.character.ascent, last: n }; game.touch('ascent'); }
+    if (c.ascent?.last !== n) { c.ascent = { best: 0, ...c.ascent, last: n }; game.touch('ascent'); }
     for (const e of built.floorChests) e.fake = Math.random() < FAKE_CHEST.chance;
     applyDark();
-    ascent.badge(`${ASCENT_NAME} · Floor ${n} · ${boss ? 'Beat the Floor Boss' : 'Find the Rising Gate'}`);
-    say(boss ? `Floor ${n}: a Floor Boss waits at the end of the maze!` : `Floor ${n}: monsters about level ${towerLevel(n)}. Find the Rising Gate`, boss ? 'hurt' : 'area');
+    floorBadge();
+    say(`Floor ${n}: ${themeOf(n).name}. The town is safe; out in the land, find the boss room`, 'area');
     onEvent?.('depths', { cave: built.cave });
+  }
+  // the line under the minimap: where the town is, and the boss room once you have found it
+  function floorBadge() {
+    const { built: b, floor: F } = depth, n = depth.cave.tower;
+    const inTown = Math.hypot(pos.x - b.town.x, pos.z - b.town.z) < b.town.r;
+    const town = inTown ? 'In the town' : `Town ${distWords(Math.hypot(pos.x - b.town.x, pos.z - b.town.z))} ${compass(pos.x, pos.z, b.town.x, b.town.z)}`;
+    const room = F.bossDown ? 'Rising Gate open' : F.found ? `Boss room ${distWords(Math.hypot(pos.x - b.room.x, pos.z - b.room.z))} ${compass(pos.x, pos.z, b.room.x, b.room.z)}` : 'Boss room: not found';
+    ascent.badge(`Floor ${n} · ${town} · ${room}`);
   }
   function bossBeaten() {
     const F = depth.floor, n = depth.cave.tower;
+    if (F.bossDown) return;
     F.bossDown = true;
     depth.built.gate.set(true);
     if (F.first) depth.built.unlockChest();
     say(`The Boss of Floor ${n} is beaten! The Rising Gate is open${F.first ? ', and its chest is yours' : ''}`, 'exp');
     onEvent?.('cleared', { what: 'tower' });
-    ascent.badge(`${ASCENT_NAME} · Floor ${n} · The Rising Gate is open`);
+    floorBadge();
   }
-  function fillFloor() {
-    const { built, floor: F } = depth, n = built.cave.tower, plan = floorPlan(n), L = built.layout;
-    F.filled = true;
-    const rooms = L.chambers.filter((c) => !c.boss && c.steps > 1);
-    const extra = { keep: true, depth: true, shared: true };
-    for (const [kind, level] of F.shared ? [] : plan.foes) {
-      const c = rooms[Math.floor(Math.random() * rooms.length)], a = Math.random() * Math.PI * 2, r = c.r * 0.5 * Math.random();
-      creatures.spawnAt(kind, Math.max(1, level + Math.round(Math.random() * 2 - 1)), c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, { ...extra, title: `${ASCENT_NAME} · Floor ${n}` });
+  // the creatures of the land near you: a pack comes when you are near its square, and goes when
+  // you are far (unless it is after you); a beaten one stays away for PACK_BACK_MS
+  const PACK_NEAR = 210, PACK_FAR = 320;
+  function tickPacks() {
+    const F = depth.floor, n = depth.cave.tower, now = performance.now();
+    for (const p of packsNear(n, pos.x, pos.z, PACK_NEAR)) {
+      const had = F.packs.get(p.id);
+      if (had?.mobs || (had && now - had.beatenAt < PACK_BACK_MS)) continue;
+      const mobs = [];
+      for (let k = 0; k < p.count; k++) {
+        const a = Math.random() * Math.PI * 2, r = k ? 2 + Math.random() * 4 : 0;
+        const m = creatures.spawnAt(p.kind, p.level + (k ? Math.round(Math.random() * 2 - 1) : 0), p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, { keep: true, depth: true, title: `${p.tier.name ? `${p.tier.name} ` : ''}${KINDS[p.kind].name}` });
+        if (p.tier.size > 1) { m.body.scale.multiplyScalar(p.tier.size); m.height *= p.tier.size; m.radius *= p.tier.size; }
+        if (p.tier.hp > 1) { m.maxHp = m.hp = Math.round(m.maxHp * p.tier.hp); m.tag.draw(1); }
+        mobs.push(m);
+      }
+      F.packs.set(p.id, { mobs, x: p.x, z: p.z, beatenAt: 0 });
     }
-    if (plan.boss && !F.bossDown) creatures.spawnAt(...plan.boss, L.gate.x, L.gate.z, { ...extra, boss: true, angry: true, title: `Boss of Floor ${n}` }).onDeath = bossBeaten;
+    for (const [id, q] of F.packs) {
+      if (!q.mobs) continue;
+      if (q.mobs.every((m) => m.dead)) { q.mobs = null; q.beatenAt = now; continue; }
+      if (Math.hypot(q.x - pos.x, q.z - pos.z) > PACK_FAR && !q.mobs.some((m) => m.angry && !m.dead)) {
+        creatures.removeWhere((m) => q.mobs.includes(m) && !m.dead);
+        F.packs.delete(id);
+      }
+    }
   }
   function tickFloor(dt) {
-    const F = depth.floor, n = depth.cave.tower;
+    const F = depth.floor, b = depth.built, n = depth.cave.tower;
+    if ((F.badgeT -= dt) <= 0) { F.badgeT = 0.5; floorBadge(); }
     if ((F.checkT -= dt) > 0) return;
-    F.checkT = 0.5; F.wait -= 0.5;
-    const theirs = creatures.list.filter((m) => m.ghost && m.title?.endsWith(`Floor ${n}`));
-    if (theirs.length) { F.shared = true; F.wait = 6; }
-    if (!F.bossDown && theirs.some((m) => m.dead && m.title === `Boss of Floor ${n}`)) bossBeaten();
-    // nobody else's monsters here: yours come (if the others have left a boss floor before its boss fell, its boss)
-    if (!F.filled && F.wait <= 0 && (!F.shared || !F.bossDown)) fillFloor();
+    F.checkT = 0.5;
+    tickPacks();
+    // the boss room, found
+    if (!F.found && Math.hypot(pos.x - b.room.x, pos.z - b.room.z) < FIND_ROOM) {
+      F.found = true;
+      const c = game.character;
+      c.ascent = { best: 0, ...c.ascent, found: [...(c.ascent?.found || []).filter((f) => f !== n), n].slice(-40) };
+      game.touch('ascent');
+      say(`You have found the boss room of Floor ${n}!`, 'exp');
+    }
+    // another climber's boss here already: it is the one, and when it falls the gate opens for you too
+    const theirs = creatures.list.filter((m) => m.ghost && m.title?.endsWith(`Floor ${n}`) && m.boss);
+    if (theirs.length) F.bossUp = true;
+    if (!F.bossDown && theirs.some((m) => m.dead)) bossBeaten();
+    // you walk into the boss room: its Floor Boss rises (unless someone else's is already there)
+    if (!F.bossUp && !F.bossDown && b.inRoom(pos.x, pos.z)) {
+      F.bossUp = true;
+      const B = floorBoss(n);
+      const boss = creatures.spawnAt(B.kind, B.level, b.room.boss.x, b.room.boss.z, { keep: true, depth: true, shared: true, boss: true, angry: true, bossHp: B.bossHp, title: B.title });
+      boss.onDeath = bossBeaten;
+      say(`${B.title} rises!`, 'hurt big');
+    }
   }
-  // a chest in a dead end of the maze: treasure, or a trap that bites
+  // a chest hidden in the land: treasure, or a trap that bites
   function openFloorChest(e) {
     if (e.open) { say('The chest is empty', 'note'); return; }
     depth.built.openSecret(e);
@@ -2184,12 +2241,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     onEvent?.('ascent-cleared', { floor: n, first });
     openDepths(floorCave(n + 1), depth.back);
   }
-  // you fell on a floor: no life is lost, you wake in the Lobby with half your health
+  // you fell on a floor below FALL_COSTS_LIFE: no life is lost, you wake in the Lobby with half your health
   function towerFall() {
     const n = depth.cave.tower;
     leaveDepths(true);
     game.heal(Math.ceil(game.stats().hp * 0.5));
-    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life, and the Teleporter can take you back to Floor ${n}`, 'hurt');
+    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life below Floor ${FALL_COSTS_LIFE}, and the Teleporter can take you back to Floor ${n}`, 'hurt');
   }
   // (`quiet`: carried out of the tower, or going `on` to its next floor)
   function leaveDepths(quiet = false, on = false) {
@@ -2204,6 +2261,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     others.clear();
     pos.set(back.x, back.y ?? heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
+    if (built.open) land.update(pos.x, pos.z, 60); // (the land round the tower again; the rest streams in)
     scene.fog.density = quality.fog;
     scene.background = null;
     sky.setVisible(true);
@@ -2619,7 +2677,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (chest) return ['Open the chest', () => openChest(chest), 'use_open'];
     }
     if (inside) return indoorUse(ok);
-    if (depth) return null;
+    if (depth) { const u = ok('use_open') && depth.built.useLabel?.(pos.x, pos.z, onEvent); return u ? [...u, 'use_open'] : null; }
     if (sitting && ok('use_sit')) return ['Stand up', standUp, 'use_sit'];
     const tower = ok('use_open') && ascent?.useLabel(pos.x, pos.z);
     if (tower) return [...tower, 'use_open'];
@@ -2684,7 +2742,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (dig) return [dig, () => crops.interact(), 'use_farm'];
     if (ok('use_body')) {
       const soul = soulNear();
-      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s core`, () => bindSoul(soul), 'use_body'];
+      if (soul) return [`Bind the ${(soul.title || soul.kind.name).replace(/^Wild /, '').toLowerCase()}'s gem`, () => bindSoul(soul), 'use_body'];
       const body = corpseNear(pos.x, pos.z, 2.4);
       if (body) return [`Strip the ${body.kind.name.toLowerCase()} wreck`, () => harvestBody(body), 'use_body'];
     }
@@ -2815,7 +2873,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
       finishHit(m, creatures.hit(m, dmg, 'slash'));
     },
-    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Core Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
+    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
   const isBinder = () => game?.character.cls === 'soulbinder';
@@ -2843,16 +2901,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   function bindSoul(m) {
     const c = game.character, h = hostOf(), cap = hostCap(c.level), name = (m.title || m.kind.name).replace(/^Wild /, '');
-    if (h.souls.length >= cap) { say(`Your host is full (${cap} cores). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
+    if (h.souls.length >= cap) { say(`Your host is full (${cap} gems). Set a soldier free in the Pets window (${keyName(codeFor('pets'))}), or grow in level to hold more`, 'note'); return; }
     const cost = bindCost(m.level);
-    if (c.sp < cost) { say(`Binding this core takes ${cost} SP`, 'note'); return; }
+    if (c.sp < cost) { say(`Binding this gem takes ${cost} SP`, 'note'); return; }
     c.sp -= cost;
     game.touch('sp');
     m.bindTried = true;
     const at = new THREE.Vector3(m.x, m.y + 1.2, m.z);
     if (Math.random() >= bindChance(c.level, m.level, c.stats.int)) {
-      floatText('The core slips away', at, 'note');
-      say(`The ${name}'s core slips through your fingers. Stronger cores are harder to hold`, 'note');
+      floatText('The gem slips away', at, 'note');
+      say(`The ${name}'s gem slips through your fingers. Stronger gems are harder to hold`, 'note');
       return;
     }
     const soul = newSoul(m, h.next++);
@@ -2860,8 +2918,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures.removeWhere((q) => q === m);
     host.sync(h, c.level);
     floatText('Bound!', at, 'crit');
-    say(host.shown(soul.id) ? `The ${name}'s core is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
-      : `The ${name}'s core is bound to you and waits in your Core Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
+    say(host.shown(soul.id) ? `The ${name}'s gem is bound to you. It rises again as a soldier of your host (${h.souls.length} of ${cap})`
+      : `The ${name}'s gem is bound to you and waits in your Gem Lantern: ${fieldCap(c.level)} can stand beside you at once (${h.souls.length} of ${cap})`, 'exp');
     game.touch('bag');
     onEvent?.('host-bound', { kind: soul.kind, level: soul.level });
   }
@@ -2890,7 +2948,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const q of h.souls) if (id === 'all' || q.id === Number(id)) q.out = out;
     host.sync(h, game.character.level);
     game.touch('bag');
-    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Core Lantern' : '';
+    return out ? (id === 'all' ? `Your host stands up beside you (${fieldCap(game.character.level)} at most at once)` : '') : id === 'all' ? 'Your whole host goes back into your Gem Lantern' : '';
   }
   function hostRelease(id) {
     if (!isBinder()) return '';
@@ -2900,7 +2958,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     host.remove(q.id);
     host.sync(h, game.character.level);
     game.touch('bag');
-    return `The ${q.title.toLowerCase()}'s core is set free, and its light goes out in peace`;
+    return `The ${q.title.toLowerCase()}'s gem is set free, and its light goes out in peace`;
   }
 
   // ---------- attacking ----------
@@ -2921,12 +2979,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sayPutAway = () => { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('Weapons stay put away inside the city walls', 'note'); } };
   function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed; }); }
   function checkSheathed() {
-    const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onFloor(pos.x, pos.z);
+    const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onSand();
     if (now === sheathed) return;
     sheathed = now;
     showWeapon();
     if (sheathed && game?.weapon()) say('You put your weapon away: no weapons are drawn inside the city', 'note');
-    if (!sheathed && !depth && onFloor(pos.x, pos.z) && game?.weapon()) say('On the Colosseum\'s sand you may draw your weapon', 'note');
+    if (!sheathed && !depth && onSand() && game?.weapon()) say('On the Colosseum\'s sand you may draw your weapon', 'note');
   }
   // ---------- your tamed dragon or wyvern, fighting beside you (see riding.js) ----------
   // ---------- your pet in a fight (see riding.js and data/pets.mjs) ----------
@@ -2977,8 +3035,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     huntOn = null; huntMeal = m;
     const fill = Math.round(Math.max(15, Math.min(60, 15 + (m.height || 1) * 20)));
     riding.eat(fill);
-    floatText('Taking its core…', petTop(c), 'note');
-    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and takes in its core`, 'note');
+    floatText('Taking its gem…', petTop(c), 'note');
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) < 150) say(`Your ${c.name.toLowerCase()} caught a ${m.title || m.kind.name} and takes in its gem`, 'note');
   }
   // What it hunts now (a foe for dragonFight), 'busy' while it eats or goes back to its spot, or null
   function huntStep(dt, c) {
@@ -3116,7 +3174,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       const n = creatures.revive(m), name = (n.title || n.kind.name).toLowerCase();
       floatText('Revived!', new THREE.Vector3(n.x, n.y + n.height + 0.6, n.z), 'crit');
-      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s core lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
+      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s gem lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
         : n.kind.animal ? `The Phoenix Feather burns away, and the ${name} gets to its feet. It trusts you now`
           : `The Phoenix Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
       return 'creature';
@@ -3538,7 +3596,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
-    else if (m.t === 'kill') { say(`You beat ${m.name}! A Core Shard is yours`, 'exp'); game.addItem(CORE_SHARD, 1); }
+    else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
     else if (m.t === 'war' && m.text) say(m.text, 'exp');
   }
@@ -3642,10 +3700,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       onEvent?.('kill', reward);
     }
   }
-  // every beaten Construct leaves you its Core Crystal (data/cores.mjs); one you raised again has none left
+  // every beaten creature leaves you its Heart Gem (data/gems.mjs); one you raised again has none left
   function takeCore(m) {
     if (m.revived) return;
-    const id = coreOf(m.level, !!(m.boss || m.chief || m.wb || m.kind.royal));
+    const id = gemOf(m.kind, m.kindId, m.level, !!(m.boss || m.chief || m.wb || m.kind.royal || m.kind.beast?.boss));
     game.addItem(id, 1);
     floatText(ITEMS[id].name, new THREE.Vector3(m.x, m.y + m.height + 0.25, m.z), 'note');
   }
@@ -4932,7 +4990,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else shove.set(0, 0, 0);
     // in a Colosseum fight: kept on the sand (the gates are shut to the fighters)
     if (arenaLock && !inside && !depth) {
-      const c = colosseumPlace(), dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), max = FLOOR_R - 0.7;
+      const c = colosseumHere()?.place || colosseumPlace(), dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), max = FLOOR_R - 0.7;
       if (d > max) { pos.x = c.x + (dx / d) * max; pos.z = c.z + (dz / d) * max; }
     }
     // The city moats are deep: those who live in the city are hauled out by the watch, and anyone
@@ -5191,12 +5249,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
           else if (c.fatigue >= 85 && !warnedTired) { warnedTired = true; onEvent?.('tired'); }
           if (c.fatigue < 80) warnedTired = false;
         }
-        // Energy: your core runs down as you play (faster running, slower asleep). Low, your frame repairs slowly;
+        // Energy: your Heart Gem runs down as you play (faster running, slower asleep). Low, your frame repairs slowly;
         // drained, it doesn't repair and you slowly lose health (never below a tenth)
         const was = c.hunger ?? 100;
         if (!prayerSafe) game.hungerBy(-step * HUNGER_DRAIN * (sleeping ? 0.5 : riding?.riding ? 1 : running && speedNow > WALK ? 1.8 : 1) * (outside ? hungerIn(weather) : 1));
         if (was >= HUNGRY && c.hunger < HUNGRY) { say('Your Energy is low. Use a cell or a can soon', 'hurt'); onEvent?.('hungry'); }
-        if (was > 0 && c.hunger <= 0) say('Your core is drained! Charge up, or you will grow weak', 'hurt');
+        if (was > 0 && c.hunger <= 0) say('Your Heart Gem is drained! Charge up, or you will grow weak', 'hurt');
         if (c.hunger <= 0 && !prayerSafe) {
           starveAcc += step;
           const max = game.stats().hp;
@@ -5228,7 +5286,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       land.update(pos.x, pos.z);
       plots.update(pos.x, pos.z);
       stepCityJobs();
-    }
+    } else if (depth?.built.open) land.update(pos.x, pos.z);
     land.animate(t);
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
     creatures.update(dt, t);
@@ -5842,9 +5900,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     colosseum: () => colosseumHere(),
     // where you are in it: 'floor', 'stands' or null
     inColosseum() {
-      if (inside || depth) return null;
-      if (onFloor(pos.x, pos.z)) return 'floor';
-      return inColosseumAt(pos.x, pos.z) ? 'stands' : null;
+      const at = colosseumHere()?.place;
+      if (inside || depth || !at) return null;
+      if (onFloor(pos.x, pos.z, at)) return 'floor';
+      return inColosseumAt(pos.x, pos.z, at) ? 'stands' : null;
     },
     // summoned: straight onto the sand at this spot, facing this way
     goTo(x, z, h) {
@@ -5874,7 +5933,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const col = colosseumHere();
       if (!col) return null;
       creatures.removeWhere((q) => q.practice);
-      const spot = startSpots()[1];
+      const spot = startSpots(col.place)[1];
       const m = creatures.spawnAt('gladiator', level, spot.x, spot.z, { practice: true, keep: true, hurtBy: true, title: 'Gladiator', onStrike, onYield });
       m.angry = true; m.heading = spot.heading;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }) };
@@ -5897,27 +5956,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = heading + Math.PI;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), away: () => Math.hypot(m.x - pos.x, m.z - pos.z) };
     },
-    // a knight's sparring bout (data/mentors.mjs). No weapon is drawn inside a city, so the knight
-    // takes you to where a fight is allowed: in the Central City the Colosseum's sand (kept on it like
-    // a duel), in a Monster City the field outside its nearest gate. Their bout self fights you there,
-    // `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it hits you,
-    // `onYield()` when it is beaten); `stop()` takes you back to where you spoke to them, and `dist()`
-    // is how far you are from the middle of the bout ground
+    // a knight's sparring bout (data/mentors.mjs). No weapon is drawn in a city's streets, so the
+    // knight takes you to the sand of their city's Colosseum (kept on it like a duel) and their bout
+    // self fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)`
+    // when it hits you, `onYield()` when it is beaten); `stop()` takes you back to where you spoke to
+    // them, and `dist()` is how far you are from the middle of the sand
     spar(npc, level, { hp = 1, hit = 1, race, onStrike, onYield }) {
       const city = builtCities().find((q) => q.built.npcs.includes(npc));
-      if (!city || inside || depth || dead) return null;
+      const col = city?.built.colosseum?.place;
+      if (!col || inside || depth || dead) return null;
       const back = { x: pos.x, y: pos.y, z: pos.z, h: heading };
-      const col = city.place.id === COLOSSEUM.city && colosseumPlace();
-      let me, foe;
-      if (col) [me, foe] = startSpots(col);
-      else {
-        const g = city.built.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a));
-        const at = (d, h) => ({ x: g.x + Math.sin(g.a) * d, z: g.z + Math.cos(g.a) * d, heading: h });
-        me = at(16, g.a); foe = at(24, g.a + Math.PI);
-      }
+      const [me, foe] = startSpots(col);
       if (!this.goTo(me.x, me.z, me.heading)) return null;
-      const mid = col || { x: (me.x + foe.x) / 2, z: (me.z + foe.z) / 2 };
-      arenaLock = !!col;
+      arenaLock = true;
       creatures.removeWhere((q) => q.practice);
       const m = creatures.spawnAt(`mentor_${race}`, level, foe.x, foe.z, { practice: true, keep: true, hurtBy: true, title: npc.name, onStrike, onYield });
       m.maxHp = m.hp = Math.round(m.maxHp * hp); m.atk = Math.round(m.atk * hit);
@@ -5926,14 +5977,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return {
         stop: () => {
           creatures.removeWhere((q) => q === m);
-          if (col) arenaLock = false;
+          arenaLock = false;
           npc.away = false;
           if (city.built?.npcs.includes(npc)) city.built.hideNpc(npc, false);
           if (this.goTo(back.x, back.z, back.h)) pos.y = groundAt(back.x, back.z, back.y + 1); // (on the floor you stood on, not the ground under it)
         },
         hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }),
-        dist: () => Math.hypot(pos.x - mid.x, pos.z - mid.z),
-        where: col ? 'the sand of the Colosseum' : `the field outside ${city.place.name}'s gate`,
+        dist: () => Math.hypot(pos.x - col.x, pos.z - col.z),
+        where: `the sand of the ${city.place.monster ? `${city.place.name} ` : ''}Colosseum`,
       };
     },
     actOther: (m) => actOther(m),
@@ -6107,15 +6158,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugDangers() {
       if (!depth) return null;
       const b = depth.built, L = b.layout;
-      const pits = L.tunnels.filter((t) => t.chasm).map((t) => { const dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, l = Math.hypot(dx, dz), u = t.a.r + (l - t.a.r - t.b.r) * t.chasm.at; return { x: t.a.x + dx / l * u, z: t.a.z + dz / l * u, dir: Math.atan2(dx, dz) }; });
+      const pits = (L?.tunnels || []).filter((t) => t.chasm).map((t) => { const dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, l = Math.hypot(dx, dz), u = t.a.r + (l - t.a.r - t.b.r) * t.chasm.at; return { x: t.a.x + dx / l * u, z: t.a.z + dz / l * u, dir: Math.atan2(dx, dz) }; });
       return { pits, traps: b.traps.map((t) => ({ x: t.x, z: t.z, kind: t.kind })), cracks: b.cracks.map((c) => ({ x: c.x, z: c.z, ux: c.ux, uz: c.uz })), hp: game.character.hp };
     },
+    // straight onto floor `n` of the tower from wherever you are (for tests; the game goes by the Teleporter)
+    debugFloor(n) { if (depth) leaveDepths(true); return openDepths(floorCave(n), { x: pos.x, z: pos.z, heading }); },
     // the tower floor you are on (for tests): its Rising Gate, chests and monsters; `slay`: its monsters all fall
     debugTower(slay = false) {
       if (!depth?.cave.tower) return null;
       if (slay) for (const m of creatures.list.filter((q) => q.depth && !q.dead)) finishHit(m, creatures.hit(m, m.hp));
       const b = depth.built;
-      return { floor: depth.cave.tower, gate: { x: b.gate.x, z: b.gate.z, open: b.gate.open }, start: b.start, chests: b.floorChests.map((e) => ({ x: e.x, z: e.z, fake: e.fake, open: e.open })), mobs: creatures.list.filter((m) => m.depth && !m.dead).length, ...depth.floor };
+      return { floor: depth.cave.tower, gate: { x: b.gate.x, z: b.gate.z, open: b.gate.open }, room: { x: b.room.x, z: b.room.z }, town: b.town, start: b.start, chests: b.floorChests.map((e) => ({ x: e.x, z: e.z, fake: e.fake, open: e.open })), mobs: creatures.list.filter((m) => m.depth && !m.dead).length, region: regionOf(depth.cave.tower, pos.x, pos.z)?.name, checkT: depth.floor.checkT, found: depth.floor.found, bossDown: depth.floor.bossDown };
     },
     debugCam(at, look, showSelf = false) { camOverride = at ? [at, look, showSelf] : null; if (!at) avatar.visible = true; },
     debugMove(x, z, h) { pos.set(x, groundAt(x, z), z); if (h !== undefined) { heading = h; yaw = h + Math.PI; } },
