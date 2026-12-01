@@ -7,6 +7,7 @@ import { sample, rememberHeight, vnoise, SEA_LEVEL, lakesWithLevels, isFrozen, L
 import { scenery, hideInstance, BREAKABLE, setSceneryQuality } from './scenery.js';
 import { freezeStill } from './merge.js';
 import { createRivers } from './rivers.js';
+import { createWaterfalls } from './waterfalls.js';
 import { WIND } from './trees.js';
 
 export const CHUNK = 256;                 // metres per terrain tile
@@ -585,6 +586,7 @@ if (puddle > 0.05) {
   water.receiveShadow = true;
   scene.add(water);
   const rivers = createRivers(scene, waterMat); // (the rivers' flowing water, laid near you)
+  const falls = createWaterfalls(scene); // (and the waterfalls near you)
 
   // inland lakes, each with its own water surface
   const lakeMats = [], lakeDiscs = [];
@@ -736,6 +738,7 @@ if (puddle > 0.05) {
     // snap the water to whole ripple repeats so the ripples don't jump when it moves
     water.position.set(Math.round(x / 1400) * 1400, SEA_LEVEL, Math.round(z / 1400) * 1400);
     rivers.update(x, z);
+    falls.update(x, z);
 
     const pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK);
     const maxR = LODS[LODS.length - 1][0];
@@ -846,6 +849,7 @@ if (puddle > 0.05) {
       for (const L of lakeMats) { L.normalMap.offset.set(t * 0.024, -t * 0.016); L.normalScale.copy(waterMat.normalScale); }
       surfTime.value = t;
       rivers.animate(t, light);
+      falls.animate(t, light);
       veg.animate?.(t);
     },
     dispose() {
@@ -853,6 +857,7 @@ if (puddle > 0.05) {
       tiles.clear();
       far?.geometry.dispose();
       rivers.dispose();
+      falls.dispose();
     },
   };
 }
