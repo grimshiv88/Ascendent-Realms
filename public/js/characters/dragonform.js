@@ -363,6 +363,7 @@ export function buildDragonBody(def) {
   }
   root.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
   const B = { shape: wyvern ? 'wyvern' : 'dragon', beast, body, neck, neckBase, head, jaw: H.jaw, mouth: H.mouth, tail, wings, legs, y0, L, mats: { skin, belly: bellyM, wing: wingM, eye: eyeM } };
+  joinStill(root, [body, H.jaw, H.mouth, ...neck, ...tail]);
   root.userData.beast = B;
   root.userData.height = y0 + bh + L * 0.12;
   return root;
@@ -492,3 +493,45 @@ export function dragonewtHumanoid(m, stage, look, { sculptedHumanoid, line, horn
   return rig;
 }
 const dragonStageClaw = (s) => [0.015, 0.025, 0.035, 0.05, 0.07, 0.09][Math.max(0, Math.min(5, s))];
+
+// Fewer draw calls: under each joint, the still pieces that share a material are joined into one mesh
+// (a foot's toes, a wing's bones, a skull's horns). Pieces that move on their own are left alone.
+export function joinStill(root, keep = []) {
+  const skip = new Set(keep);
+  const joints = [];
+  root.traverse((o) => joints.push(o));
+  for (const j of joints) {
+    const groups = new Map();
+    for (const c of j.children) {
+      if (!c.isMesh || c.isInstancedMesh || c.isSkinnedMesh || c.children.length || skip.has(c) || !c.geometry.index) continue;
+      if (!groups.has(c.material)) groups.set(c.material, []);
+      groups.get(c.material).push(c);
+    }
+    for (const [mat, list] of groups) {
+      if (list.length < 2) continue;
+      let nv = 0, ni = 0;
+      for (const c of list) { nv += c.geometry.attributes.position.count; ni += c.geometry.index.count; }
+      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+      const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+      let ov = 0, oi = 0;
+      for (const c of list) {
+        c.updateMatrix();
+        nm.getNormalMatrix(c.matrix);
+        const g = c.geometry, P = g.attributes.position, N = g.attributes.normal, I = g.index;
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(c.matrix); pos.set([v.x, v.y, v.z], (ov + i) * 3);
+          v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (ov + i) * 3);
+        }
+        for (let i = 0; i < I.count; i++) idx[oi + i] = I.getX(i) + ov;
+        ov += P.count; oi += I.count;
+        j.remove(c);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = false;
+      j.add(m);
+    }
+  }
+}
