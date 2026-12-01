@@ -16,12 +16,13 @@ const PAGES = {
   orders: () => import('./views/orders.js'),
   invitations: () => import('./views/invitations.js'),
   support: () => import('./views/support.js'),
+  ships: () => import('./views/ships.js'),
 };
 // the bar across the top on wide screens; phones get the five tabs along the bottom (in index.html:
 // Home, Activity, Bag, Chat, Profile; searching starts from Home)
 const NAV = [['codex', 'Codex'], ['activity', 'Activity'], ['bag', 'Bag'], ['chat', 'Chat'], ['profile', 'Profile'], ['support', 'Support']];
 // pages reached from another page light that page's tab
-const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', player: 'activity', codex: '' };
+const UNDER = { invitations: 'activity', orders: 'activity', support: 'profile', player: 'activity', codex: '', ships: '' };
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');

@@ -614,6 +614,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Have him build one from your own timber: cheaper, but it takes a while ('busy': he is already building one for you)
     boatBuild(id, harbourId, now = Date.now()) {
       const B = BOATS[id], fee = buildFee(id, c.cls);
+      if (!B?.build) return 'locked';
       if (c.level < B.level) return 'level';
       if (count(boatItem(id))) return 'have';
       if (c.boatBuild) return 'busy';
@@ -655,6 +656,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // Hire one from a Harbour Master for an hour: gives when it is due back, or 'level' / 'coins'
     boatHire(id, now = Date.now()) {
       const B = BOATS[id];
+      if (!B?.hire) return 'locked';
       if (c.level < B.level) return 'level';
       if (c.coins < B.hire) return poor(B.hire);
       c.coins -= B.hire;

@@ -2453,3 +2453,12 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .order-quote { border-color: var(--rank); }
 .order-quote .sys-name small { display: block; }
 .sys-lv { display: block; margin: 2px 0; font: 0.78rem Georgia, serif; color: var(--sys-dim); }
+/* luxury ships in the Shipwright window */
+.lux-row { display: flex; gap: 12px; align-items: flex-start; }
+.lux-pic { width: 200px; max-width: 38%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.15); flex: none; margin-top: 8px; }
+.lux-main { flex: 1; min-width: 0; }
+.lux-main .sys-top { text-align: left; }
+.lux-rooms { margin-top: 6px; font-size: 0.9em; }
+.lux-rooms summary { cursor: pointer; }
+.lux-rooms ul { margin: 4px 0 0; padding-left: 18px; columns: 2 140px; }
+@media (max-width: 560px) { .lux-row { flex-direction: column; } .lux-pic { max-width: 100%; width: 100%; } }

@@ -230,7 +230,7 @@ export function createOthers(scene, hooks = {}) {
         const lying = o.pose === 'lie' || o.pose === 'dead';
         o.body.rotation.z = lying ? Math.PI / 2 : 0;
         const astride = o.pose === 'ride' || o.pose === 'fly';
-        animateCharacter(o.body, t, lying || o.pose === 'sit' || astride ? 0 : o.speed / WALK * 1.6);
+        animateCharacter(o.body, t, lying || o.pose === 'sit' || astride || (o.pose === 'sail' && o.speed > 9) ? 0 : o.speed / WALK * 1.6);
         // in the saddle: sitting astride, hands on the reins (the walk puts their legs back after)
         if (astride && o.body.userData.rig) poseRide(o.body.userData.rig);
         // swimming: the same front crawl or treading water as your own body

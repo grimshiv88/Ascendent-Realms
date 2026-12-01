@@ -15,6 +15,14 @@ const FIGHTER_MS = 30000;  // a player's fighting numbers (level, gear, skills) 
 
 // Where a long jump may land: a portal (any portal: the trip costs coins in the game) or a town or
 // landmark (where players come back to life, and where the Colosseum summons them)
+// where a ship can be: water a few metres from the shore or further out (a ship's hull reaches a
+// little past the waterline, and moves arrive a little late)
+function makeAfloat() {
+  const { seaAt } = require('../../public/js/data/boats.mjs');
+  const q = {};
+  return (x, z) => { seaAt(x, z, q); return q.depth > -2 || q.open > 0; };
+}
+
 function makeAnchors() {
   let list = null;
   return (x, z) => {
@@ -37,7 +45,7 @@ function makeAnchors() {
 //   origins       other web addresses allowed to open it, besides the game's own (LIVE_ORIGINS)
 //   trustProxy    true behind Caddy or nginx: the player's address is in X-Forwarded-For
 function startLive({ server, signIn, stillAllowed = async () => true, onFlag = () => {}, fighter = async () => null, onKill, origins = [], trustProxy = false, now = Date.now }) {
-  const hub = createHub({ now, anchors: makeAnchors(), onFlag, onKill });
+  const hub = createHub({ now, anchors: makeAnchors(), afloat: makeAfloat(), onFlag, onKill });
   const wss = new WebSocketServer({ noServer: true, maxPayload: N.MAX_MESSAGE, perMessageDeflate: false, clientTracking: false });
   const perIp = new Map();
   const sockets = new Set();

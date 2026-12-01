@@ -115,6 +115,8 @@ export default function home() {
       search,
       h('p.home-lede', null, 'Every weapon, skill, spell, race, creature and place a traveller can learn of, in one book.')),
     h('section.home-index', null, h('h2', null, 'The catalogue'), index, total),
+    h('section.home-index', null, h('h2', null, 'Luxury ships'),
+      h('p', null, 'Three modern motor yachts, the fastest things on the open sea. ', h('a', { href: address('ships') }, 'See inside them, how big they are and how fast they go'), '.')),
     top,
     h('section.home-play', null,
       h('h2', null, 'Your account, outside the game'),

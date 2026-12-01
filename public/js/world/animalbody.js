@@ -284,7 +284,9 @@ export function animateAnimal(root, t, speed = 0, grazing = false) {
   if (!p || p.dying) return;
   const dt = p.last === null ? 0 : Math.min(0.1, t - p.last);
   p.last = t;
-  p.phase += dt * (speed / p.stride) * Math.PI * 2;
+  // past 10 m/s the stride lengthens instead of the legs going faster (a mount galloping 80 km/h
+  // would otherwise be a blur of legs)
+  p.phase += dt * (Math.min(speed, Math.max(10, 2.8 * p.stride)) / p.stride) * Math.PI * 2;
   const ph = p.phase;
   const run = speed > p.stride * 2.4;
   const amp = Math.min(0.85, speed * 0.12 + (speed > 0.05 ? 0.25 : 0));
