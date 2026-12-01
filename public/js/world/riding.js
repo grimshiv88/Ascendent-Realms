@@ -42,7 +42,7 @@ const COME_FROM = 22;     // a called mount appears this far behind you (out of 
 // Left to itself it recharges itself: a horse, donkey or camel standing still on open ground draws
 // charge with its head down (GRAZE_FILL a second, on grass; a camel or donkey also on desert scrub),
 // and a dragon or wyvern told to stay, or waiting on your land, hunts weaker creatures for their
-// cores when it runs low (world.js: prowl, eat).
+// gems when it runs low (world.js: prowl, eat).
 const HUNGER_RUN = 100 / 480, HUNGER_WALK = 100 / 2400, HUNGRY = 15, FEED_FILL = 35, FEED_REACH = 4;
 const BEAST_FLY = 100 / 1800, BEAST_WALK = 100 / 5400, BEAST_SLOW = 0.7, MEAT_FILL = 30;
 const GRAZE_AFTER = 4, GRAZE_FILL = 100 / 300, HUNT_BELOW = 70, EAT_SECS = 6;
@@ -141,7 +141,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     const name = horse.a.name.toLowerCase();
     if (horse.fed >= 95) { say(`Your ${name} is fully charged (${Math.round(horse.fed)}%) and takes no more now. ${horse.beast ? 'Fly' : 'Ride'} it a while and it will run down again`, 'note'); return 'full'; }
     const food = foodFor(prefer);
-    if (!food) { say(horse.beast ? `You have nothing to charge your ${name} with: it takes drained cells (hunt, or buy them at a Salvager). Or tell it to stay, and it hunts for cores itself` : `You have nothing to charge your ${name} with. Mount cells, mount batteries, button cells, hay and carrots are sold in the Shop and at any Farm Stand. Or leave it standing on open ground, and it recharges itself`, 'hurt'); return 'food'; }
+    if (!food) { say(horse.beast ? `You have nothing to charge your ${name} with: it takes drained cells (hunt, or buy them at a Salvager). Or tell it to stay, and it hunts for gems itself` : `You have nothing to charge your ${name} with. Mount cells, mount batteries, button cells, hay and carrots are sold in the Shop and at any Farm Stand. Or leave it standing on open ground, and it recharges itself`, 'hurt'); return 'food'; }
     game.giveAway(food);
     horse.fed = Math.min(100, horse.fed + (horse.beast ? MEAT_FILL : ITEMS[food].mountFill || FEED_FILL));
     warned = 0;
@@ -308,8 +308,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       if (horse.beast && (flying || speed > 0.5)) {
         horse.fed = Math.max(0, horse.fed - (flying ? BEAST_FLY : BEAST_WALK) * dt);
         const name = horse.a.name.toLowerCase();
-        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too low on charge to fly fast. Give it drained cells, or land, tell it to stay and let it hunt for cores`, 'hurt'); }
-        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is running low. Give it drained cells, or leave it to hunt for cores (tell it to stay)`, 'note'); }
+        if (horse.fed < HUNGRY && warned < 2) { warned = 2; say(`Your ${name} is too low on charge to fly fast. Give it drained cells, or land, tell it to stay and let it hunt for gems`, 'hurt'); }
+        else if (horse.fed < 35 && warned < 1) { warned = 1; say(`Your ${name} is running low. Give it drained cells, or leave it to hunt for gems (tell it to stay)`, 'note'); }
       } else if (!horse.beast && speed > 0.5) {
         horse.fed = Math.max(0, horse.fed - (speed > horse.m.walk + 0.5 ? HUNGER_RUN : HUNGER_WALK) * dt);
         const name = horse.a.name.toLowerCase();

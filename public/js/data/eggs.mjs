@@ -1,6 +1,5 @@
-// Dragon and wyvern core pods (see world/hatchery.js; the code still calls them eggs). Dragons and
-// wyverns are Constructs like every other being: each lair has a nest with pods the beast formed, each
-// holding a young core, and they look like the beast that made them. Take one (the parent sees you and attacks), set it
+// Dragon and wyvern eggs (see world/hatchery.js). Every dragon's and wyvern's lair has a nest with
+// eggs that look like the beast that laid them, each holding a young Heart Gem. Take one (the parent sees you and attacks), set it
 // down somewhere that suits it, keep it warm (or cold, or out in the storms) and turn it now and
 // then, and it hatches into a baby that follows you about. It grows up into a beast you can fly.
 //   heat: what the egg needs round it to warm (see HEAT)
@@ -41,6 +40,6 @@ export const EGG_NEAR = 150;           // an egg only warms while you are this c
 // the items: an egg and a hatchling of each kind
 export const EGG_ITEMS = {};
 for (const [id, e] of Object.entries(EGGS)) {
-  EGG_ITEMS[`egg_${id}`] = { name: `${e.beast} Core Pod`, icon: '🔮', kind: 'egg', egg: id, price: e.price, text: `${e.text} To wake it, set it down with ${HEAT[e.heat]}, and turn it now and then.` };
+  EGG_ITEMS[`egg_${id}`] = { name: `${e.beast} Egg`, icon: '🥚', kind: 'egg', egg: id, price: e.price, text: `${e.text} To hatch it, set it down with ${HEAT[e.heat]}, and turn it now and then.` };
   EGG_ITEMS[`hatchling_${id}`] = { name: `Young ${e.beast}`, icon: e.beast.includes('Dragon') ? '🐲' : '🐉', kind: 'pet', hatchling: id, price: e.price * 2, text: `A young ${e.beast.toLowerCase()} that woke in your care. It follows you everywhere, and after ${GROW_SECS / 60} minutes with you it is grown enough to fly you.` };
 }

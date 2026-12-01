@@ -1,7 +1,7 @@
 // The creatures of the wilds and the farms: none of them is a real animal of our world. Each is a
 // creature of the realm, with a believable body that moves well and a few things no real beast has
 // (six legs, twin tails, crystal horns, stone shells, wing fins, glowing markings). Like every being
-// they are Constructs: a frame under the skin, run by a Core Crystal that glows faintly through the
+// they are Constructs: a frame under the skin, run by a Heart Gem that glows faintly through the
 // chest, with power cells inside. The code still calls them by the ids they had (save files keep
 // them), but players only ever see the names below.
 // Sizes are in metres: `len` nose to rump, `tall` the height at the shoulder.
@@ -15,7 +15,7 @@
 // where:  the regions it lives in ('farm' = only kept on farms), and whether it keeps to woods
 //
 // What makes each one unreal (world/animalbody.js builds these):
-//   glow     the colour of its Core Crystal (shows on the chest) and of its eyes
+//   glow     the colour of its Heart Gem (shows on the chest) and of its eyes
 //   runes    glowing stripes along the flanks, in the glow colour
 //   legs6    a third pair of legs, mid-body
 //   tails    two or three tails

@@ -71,7 +71,7 @@ export const CONTROLS = [
   // that key does it instead: the Use key then leaves it alone (on that keyboard or pad).
   ['use_board', 'Board or leave a boat', [null, null], 'use', 'Board your boat, take her helm, or step off her. (Mounts have their own key: Mount, on the Flying & riding tab.)'],
   ['use_body', 'Strip / collect from a wreck', [null, null], 'use', 'Strip a monster\'s wreck for struts and hide, open a hunted creature\'s wreck (drag, strip, bait, trophy), drag one to a Salvager, or bind a core.'],
-  ['use_animal', 'Charge, pet and tame creatures', [null, null], 'use', 'Charge or pet a creature or your mount, collect coolant, wire wool or spark pods, turn or pick up a core pod, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
+  ['use_animal', 'Charge, pet and tame creatures', [null, null], 'use', 'Charge or pet a creature or your mount, collect coolant, wire wool or spark pods, turn or pick up an egg, tame a worn-out beast, offer a drained cell to a dragon, or use a Phoenix Feather on a fallen pet.'],
   ['use_farm', 'Farm and recharge', [null, null], 'use', 'Plant, water, dig and harvest beds; recharge drained cells by a campfire, or put your campfire out.'],
   ['use_pickup', 'Pick up', [null, null], 'use', 'Things lying on the ground, your torches, and your tent.'],
   ['use_open', 'Open chests and doors', [null, null], 'use', 'Chests, doors, tower doors and meeting rooms.'],

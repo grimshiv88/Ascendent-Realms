@@ -8,7 +8,7 @@
 // Kings, their courts, bosses, the great beasts, animals and sea life can't be bound.
 //
 // How many souls you can hold grows with your level (hostCap), and so does how many of them can
-// stand beside you at once (fieldCap); the rest wait in your Core Lantern until you call them.
+// stand beside you at once (fieldCap); the rest wait in your Gem Lantern until you call them.
 // Orders are for the whole host, like a pet's: fight beside you, just follow, or stay where they are.
 // A soldier beaten in a fight is not lost: its soul goes back into the lantern and rests for
 // REST_SECS (real seconds) before it can stand again. A soldier grows a level for every
@@ -34,8 +34,8 @@ export const fieldCap = (level) => Math.min(FIELD_MAX, hostCap(level), 3 + Math.
 
 // Can this fallen monster be bound at all? '' if it can, else why not
 export function unbindable(m) {
-  if (!m || m.kind.animal || m.kind.sea || m.kind.beast) return 'Only a monster\'s core can be bound, not a creature\'s or a great beast\'s.';
-  if (m.kind.royal || m.boss || m.chief || m.raid || m.practice || m.ghost || m.duel || m.pvp) return 'This core is too proud to be bound.';
+  if (!m || m.kind.animal || m.kind.sea || m.kind.beast) return 'Only a monster\'s gem can be bound, not a creature\'s or a great beast\'s.';
+  if (m.kind.royal || m.boss || m.chief || m.raid || m.practice || m.ghost || m.duel || m.pvp) return 'This gem is too proud to be bound.';
   return '';
 }
 // the chance of holding the soul of a monster of level `lv` (your INT helps a little)

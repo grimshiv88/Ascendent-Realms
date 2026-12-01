@@ -5,9 +5,7 @@ import { meshField } from '../characters/body/mesher.js';
 import { shapeBox } from '../characters/body/sdf.js';
 import { goblinSkeleton } from '../characters/body/skeleton.js';
 import { goblinMuscles } from '../characters/body/muscles.js';
-import { goblinVessels } from '../characters/body/veins.js';
 import { goblinArmJoints, goblinLegJoints } from '../characters/body/joints.js';
-import { goblinOrgans } from '../characters/body/organs.js';
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -45,17 +43,16 @@ const MATS = {
 const grid = new THREE.GridHelper(2, 20, '#55555c', '#3a3a40'); scene.add(grid);
 
 let skel = null;
-// withMuscles: lay the muscles on; withVessels: the blood vessels (they need the muscles to lie on,
-// which are then built whether shown or not); pose: joint angles to use instead of the stance
+// withMuscles: lay the muscles on; pose: joint angles to use instead of the stance.
+// (Blood vessels and organs are gone: no creature has them, see data/gems.mjs. withVessels and
+// withOrgans are kept only so old calls still line up.)
 function build(make = goblinSkeleton, posed = true, withMuscles = false, withVessels = false, pose = null, withJoints = true, filter = null, withOrgans = false) {
   if (skel) scene.remove(skel.root);
   const S = make(), t0 = performance.now();
   if (pose) S.pose = { ...S.pose, ...pose };
   const mus = withMuscles || withVessels ? goblinMuscles(S, { posed }) : [];
-  if (withVessels) S.parts.push(...goblinVessels(S, mus, { posed }));
   if (withMuscles) S.parts.push(...mus);
   if (withJoints) S.parts.push(...goblinArmJoints(S, { posed }), ...goblinLegJoints(S, { posed }));
-  if (withOrgans) S.parts.push(...goblinOrgans(S));
   const nodes = {}, root = new THREE.Group();
   for (const j of S.joints) {
     const o = new THREE.Object3D(); o.name = j.name;

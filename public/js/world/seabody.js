@@ -23,7 +23,7 @@ function part(geo, m, parent, [x, y, z], [sx, sy, sz]) {
   return o;
 }
 const EYE = '#0c0c10';
-// lit from within (glowing eyes, stripes, a Core Crystal): its own colour, no lights
+// lit from within (glowing eyes, stripes, a Heart Gem): its own colour, no lights
 function glow(color, k = 1) {
   const key = `glow|${color}|${k}`;
   if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 * k, roughness: 0.4 }));
@@ -65,7 +65,7 @@ function buildFish(d, root) {
   if (d.blades) part(cone(), crystal(d.glow), body, [0, r * (0.85 + d.fin * 1.2), -L * 0.02], [r * 0.05, r * d.fin * 1.6, r * 0.35]).rotation.x = -0.6;
   // a second, smaller fin behind the first
   if (d.twinFin) part(cone(), back, body, [0, r * (0.7 + d.fin * 0.6), -L * 0.12], [r * 0.1, r * d.fin * 1.5, r * 0.5]).rotation.x = -0.5;
-  // the Core Crystal under the throat
+  // the Heart Gem under the throat
   if (d.glow) part(new THREE.OctahedronGeometry(1, 0), glow(d.glow, 1.3), body, [0, -r * 0.8, L * 0.24], [r * 0.14, r * 0.2, r * 0.1]);
   const tail = new THREE.Group();
   tail.position.set(0, 0, -L * 0.22);

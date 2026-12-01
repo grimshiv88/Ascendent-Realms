@@ -2,7 +2,7 @@
 // jointed legs that walk, trot and gallop (six-legged ones in a tripod gait), necks that bend down to
 // recharge, ears and tails that twitch, and a body that falls onto its side when it dies. None is a
 // real animal: on top of the body each kind gets what no real beast has (crystal horns, stone shells,
-// crests, twin tails, wing fins, glowing markings and the Core Crystal in its chest). The look of each
+// crests, twin tails, wing fins, glowing markings and the Heart Gem in its chest). The look of each
 // kind is in data/animals.mjs.
 //
 // To keep them light, everything that only rides along (horns, crests, plates, moss, markings) is
@@ -16,7 +16,7 @@ function mat(color, rough = 0.92, metal = 0) {
   if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
   return mats.get(k);
 }
-// something lit from within (a Core Crystal, glowing eyes, rune stripes): its own colour, no lights
+// something lit from within (a Heart Gem, glowing eyes, rune stripes): its own colour, no lights
 function glow(color, k = 1) {
   const key = `glow|${color}|${k}`;
   if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 * k, roughness: 0.4, metalness: 0 }));
@@ -274,7 +274,7 @@ function buildQuad(a, root, decos) {
   }
   // ---- what no real beast has ----
   const gl = a.glow || '#9ad8ff';
-  // the Core Crystal, glowing through the front of the chest
+  // the Heart Gem, glowing through the front of the chest
   mesh(new THREE.OctahedronGeometry(r * 0.2, 0), glow(gl, 1.3), bd, 0, -r * 0.05, L * 0.22 + r * 1.0).scale.set(1, 1.4, 0.6);
   // rune stripes along the flanks
   if (a.runes) for (const s of [-1, 1]) for (const [y, z, len] of [[0.25, 0.04, 0.5], [-0.1, -0.02, 0.38]]) {
@@ -442,7 +442,7 @@ function buildHopper(a, root, decos) {
   mesh(sphere(r), coat, bd, 0, 0, -L * 0.1).scale.set(0.95, 1, 1.25);
   mesh(sphere(r * 0.75), coat, bd, 0, r * 0.15, L * 0.18);
   mesh(sphere(r * 0.7), belly, bd, 0, -r * 0.3, L * 0.05).scale.set(0.8, 0.6, 1.2);
-  // its Core Crystal, glowing at the chest
+  // its Heart Gem, glowing at the chest
   mesh(new THREE.OctahedronGeometry(r * 0.16, 0), glow(gl, 1.3), bd, 0, -r * 0.05, L * 0.18 + r * 0.72).scale.set(1, 1.3, 0.6);
   // a fin crest down its back
   if (a.crest) for (let i = 0; i < 5; i++) {

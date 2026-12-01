@@ -382,6 +382,7 @@ export function setUnderground(fn) { underground = fn; }
 // Ascent, see ascent.mjs): no trees or rocks within r (scenery.js), and no grass within `k` times r
 const CLEARINGS = [];
 export function addClearing(c) { CLEARINGS.push(c); }
+export function removeClearing(c) { const i = CLEARINGS.indexOf(c); if (i >= 0) CLEARINGS.splice(i, 1); }
 export const inClearing = (x, z, k = 1) => CLEARINGS.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r * k) ** 2);
 // The land as the world made it, without the plots players have levelled (each game knows a
 // different set of those, and learns them at a different moment): for anything every game and the

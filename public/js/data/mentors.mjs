@@ -159,8 +159,8 @@ export function cleanKnightQuests(q, was = {}) {
 
 // the bout: the master fights a little above your level (never below their own), with far more HP
 // and harder blows than a monster of that level; you have your full HP for the bout; it ends after
-// BOUT_MS, or if you walk more than BOUT_REACH metres from the bout ground (the Colosseum, or the
-// field outside a Monster City's gate: world.js spar)
+// BOUT_MS, or if you walk more than BOUT_REACH metres from the middle of the sand of the city's
+// Colosseum, where the bout is fought (world.js spar)
 export const BOUT = { over: 5, hp: 2.5, hit: 1.6 };
 export const BOUT_MS = 3 * 60 * 1000;
 export const BOUT_REACH = 30;
