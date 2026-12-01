@@ -293,7 +293,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
             ${row('Social class', socialText(c))}
             ${(c.child?.family || c.family) ? row('Parents', (c.child?.family || c.family).parents.map((p, j) => `${esc(p.name)} <small>(${esc(PARENT_JOBS[p.job]?.name || p.job)}${parentAlive(c, j) ? '' : ', gone dark'})</small>`).join(', ')) : ''}
             ${(() => { const due = visitDue(c); return due === null ? '' : row('Visit parents', due > 0 ? `within ${Math.ceil(due / 60000)} min of play` : '<b>overdue</b>'); })()}
-            ${c.neglect ? row('Soul', 'Sinner <small>(left parents unvisited)</small>') : ''}
+            ${c.neglect ? row('Record', 'Marked <small>(left parents unvisited)</small>') : ''}
             ${passRows(c, perks)}
           </dl>
         </section>
@@ -305,7 +305,7 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
             ${row('Elements', c.elements.join(', '))}
             ${row(isMonster ? 'Next evolution' : 'Next advancement', `??? <small>at Lv ${KEY_LEVELS.find((k) => k > c.level) ?? '—'}</small>`)}
             ${row('Next upgrade', `Lv ${nextUpgrade(c.level)} <small>(stronger, + a new skill)</small>`)}
-            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the shrine renews you at ${RENEW_AGE})</small>`)}
+            ${row('Death', deathWaitOff(c) ? 'You rise at once <small>(the death wait is switched off)</small>' : c.level < WAIT_FROM_LEVEL ? `You rise at once <small>(from level ${WAIT_FROM_LEVEL}, a death means ${DEATH_WAIT_MS / 60000} minutes away from the game)</small>` : c.level >= UNDYING_LEVEL ? `Undying <small>(you rise at once, unless another player's hand slays you: then ${DEATH_WAIT_MS / 60000} minutes)</small>` : `${DEATH_WAIT_MS / 60000} minutes away from the game <small>(old age too: the Beacon renews you at ${RENEW_AGE})</small>`)}
           </dl>
         </section>
         <section class="st-card">

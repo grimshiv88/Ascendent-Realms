@@ -189,7 +189,7 @@ function spellsHtml(game) {
   if (!c.spells.length && c.pact !== 'dark' && c.cls !== 'mage') return '';
   const dark = darkSpells(c);
   const head = `<h3 class="bag-sub">Element Arts ${st ? `<small>(${st.spells.length} of ${st.slots} on your staff)</small>` : ''}</h3>
-    <p class="bag-hint">You learn an element art in your elements every ${DARK_SPELL_EVERY} levels, given at random.${dark ? ' Your element arts are used in their dark form: stronger, and black with shadow.' : ''} Attach element arts to a staff (3, or 5 on an Exalted or better staff), then the attack key uses the chosen one and ${esc(keyName(codeFor('spell')))} changes element art.${st ? '' : ' <b>Hold a staff to attach element arts.</b>'}</p>`;
+    <p class="bag-hint">You learn an element art in your elements every ${DARK_SPELL_EVERY} levels, given at random.${dark ? ' Your element arts are used in their shadow form: stronger, and black with shadow.' : ''} Attach element arts to a staff (3, or 5 on an Exalted or better staff), then the attack key uses the chosen one and ${esc(keyName(codeFor('spell')))} changes element art.${st ? '' : ' <b>Hold a staff to attach element arts.</b>'}</p>`;
   if (!c.spells.length) return `${head}<p class="bag-hint">No element arts yet.</p>`;
   return head + '<div class="sk-grid">' + c.spells.map((id) => {
     const sp = SPELLS[id];

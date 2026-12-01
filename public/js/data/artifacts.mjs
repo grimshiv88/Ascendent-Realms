@@ -40,9 +40,9 @@ export const ARTIFACTS = {
       text: 'Strung with a thread of lightning that has never gone out. Each arrow leaves it with a crack of thunder and scorches what it strikes.' }),
   },
   tidecrown: {
-    guard: 'beast:spirit_king', level: 300, rests: 'Under the still water of the great lake of Mirefall, with the Spirit King',
+    guard: 'beast:spirit_king', level: 300, rests: 'Under the still water of the great lake of Mirefall, with the Tide Warden',
     item: armour('head', { name: 'Crown of the Still Lake', icon: '👑', def: 55, mdef: 70, gift: { hp: 500, sp: 400, mdef: 40 }, look: { color: '#5ad0e8', trim: '#f0e0a0', metal: true },
-      text: 'A crown of lake-pearl and pale gold. The Spirit King wore it when the lake was a sea, and the water has remembered its shape ever since.' }),
+      text: 'A crown of lake-pearl and pale gold. The Tide Warden wore it when the lake was a sea, and the water has remembered its shape ever since.' }),
   },
   hordebreaker: {
     guard: 'castle:goblin', level: 400, rests: 'In the Treasury of Gravelmaw Keep, with the Keeper of the Hoard',

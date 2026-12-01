@@ -103,7 +103,7 @@ const beasts = () => {
   const rv = data.revive;
   return `<div class="card kd-wide">
   <h2>The King of the Wild Dragons and the great beasts</h2>
-  <p class="quiet">Dragons, wyverns and the Spirit King. Each game draws its own copy at the lair, so how hurt one is right now differs from player to player: these are the numbers each one starts with. A change reaches every open game within a few seconds: the ones flying now take their new numbers at once (keeping how hurt they are). "Bring back to life" fills a slain one's empty lair at once in every game.${rv ? ` Last brought back: ${esc(rv.kind === 'all' ? 'every great beast' : data.beasts.find((b) => b.id === rv.kind)?.name || rv.kind)}, ${new Date(rv.at).toLocaleString()}.` : ''}</p>
+  <p class="quiet">Dragons, wyverns and the Tide Warden. Each game draws its own copy at the lair, so how hurt one is right now differs from player to player: these are the numbers each one starts with. A change reaches every open game within a few seconds: the ones flying now take their new numbers at once (keeping how hurt they are). "Bring back to life" fills a slain one's empty lair at once in every game.${rv ? ` Last brought back: ${esc(rv.kind === 'all' ? 'every great beast' : data.beasts.find((b) => b.id === rv.kind)?.name || rv.kind)}, ${new Date(rv.at).toLocaleString()}.` : ''}</p>
   <div class="row" style="margin-bottom:10px"><button type="button" data-revive="all">Bring every slain great beast back</button></div>
   <div class="kd-grid">${order.map(beast).join('')}</div></div>`;
 };

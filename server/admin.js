@@ -178,14 +178,14 @@ async function pastLives(accountId) {
 async function editPastLife(body, me) {
   const acc = await accountById(body.id);
   const row = acc && await db.get('SELECT id, data FROM past_lives WHERE id = ? AND account_id = ?', int(body.life, 1, 2e9) || 0, acc.id);
-  if (!row) return { error: 'No such past life.' };
+  if (!row) return { error: 'No such earlier character.' };
   const c = JSON.parse(row.data);
   const said = [];
   const r = changeCharacter(c, body, said);
   if (r?.error) return r;
   if (!said.length) return { error: 'Nothing to change.' };
   await db.run('UPDATE past_lives SET data = ? WHERE id = ?', JSON.stringify(c), row.id);
-  await log(me, 'edit past life', acc.username, `${c.name}: ${said.join(', ')}`);
+  await log(me, 'edit earlier character', acc.username, `${c.name}: ${said.join(', ')}`);
   return { ok: true, ...(await player({ id: acc.id })) };
 }
 // Bring a player back to a past life: it becomes their character again (with at least one life),
@@ -193,11 +193,11 @@ async function editPastLife(body, me) {
 async function restoreLife(body, me) {
   const acc = await accountById(body.id);
   const row = acc && await db.get('SELECT id, data FROM past_lives WHERE id = ? AND account_id = ?', int(body.life, 1, 2e9) || 0, acc.id);
-  if (!row) return { error: 'No such past life.' };
+  if (!row) return { error: 'No such earlier character.' };
   const back = JSON.parse(row.data);
   const now = await characters.load(acc.id);
   back.adminRev = Math.max(back.adminRev || 0, now?.adminRev || 0);
-  markChange(back, `brought you back to a past life: ${back.name}, level ${back.level}`, true);
+  markChange(back, `brought you back to a earlier character: ${back.name}, level ${back.level}`, true);
   back.downUntil = null;
   refill(back); back.injury = null;
   delete back.tuning;
@@ -208,7 +208,7 @@ async function restoreLife(body, me) {
     await t.run('INSERT INTO characters (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, updated_at = now()', acc.id, JSON.stringify(back));
   });
   await presence.adminChanged(acc.id, back.adminRev);
-  await log(me, 'return to past life', acc.username, `${back.name}, Lv ${back.level} ${back.race} ${back.cls}`);
+  await log(me, 'return to earlier character', acc.username, `${back.name}, Lv ${back.level} ${back.race} ${back.cls}`);
   return { ok: true, ...(await player({ id: acc.id })) };
 }
 
@@ -216,26 +216,26 @@ async function restoreLife(body, me) {
 // body: { side: 'dark'|'light', id (account, or none to take the title away) }
 async function appointLeader(body, me) {
   const side = body.side === 'dark' ? 'dark' : body.side === 'light' ? 'light' : null;
-  if (!side) return { error: 'Which sect?' };
+  if (!side) return { error: 'Which faction?' };
   if (!body.id) {
     const r = await cults.appoint(side, null);
     if (r.error) return r;
-    await log(me, 'remove sect leader', r.before, side === 'dark' ? 'evil sect' : 'good sect');
+    await log(me, 'remove faction leader', r.before, side === 'dark' ? 'Shadow faction' : 'Dawn faction');
     return { ok: true, leaders: await cults.leaders() };
   }
   const acc = await accountById(body.id);
   const c = acc && await characters.load(acc.id);
   if (!c) return { error: 'This account has no character.' };
-  if (B.isChild(c)) return { error: 'A child can\'t lead a sect.' };
+  if (B.isChild(c)) return { error: 'A child can\'t lead a faction.' };
   const r = await cults.appoint(side, c.name);
   if (r.error) return r;
   // they serve that side now: the dark pact (spells, dark and stronger), or the Light with its Book
   await editCharacter(acc.id, (ch) => {
     ch.pact = side === 'dark' ? 'dark' : 'holy';
     if (side === 'light' && !(ch.inventory || []).some((x) => x.id === 'dawn_book') && ITEMS.dawn_book) (ch.inventory ||= []).push({ id: 'dawn_book', n: 1 });
-    return { note: side === 'dark' ? 'made you leader of the evil sect (Dark Side)' : 'made you leader of the good sect (Order of the Dawn)' };
+    return { note: side === 'dark' ? 'made you leader of the Shadow faction (Shadow Side)' : 'made you leader of the Dawn faction (Order of the Dawn)' };
   });
-  await log(me, 'appoint sect leader', acc.username, `${side === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}${r.before ? `, replacing ${r.before}` : ''}`);
+  await log(me, 'appoint faction leader', acc.username, `${side === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}${r.before ? `, replacing ${r.before}` : ''}`);
   return { ok: true, leaders: await cults.leaders(), ...(await player({ id: acc.id })) };
 }
 

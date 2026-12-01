@@ -22,7 +22,7 @@ export const RACES = {
   beastkin:  { side: 'player',  name: 'Beastkin',  stats: { str: 11, agi: 15, dex: 9,  sta: 10, int: 5  }, element: 'Lightning', expMult: 1.0,
                home: 'Central forest', blurb: 'Wolf-headed hunters covered in fur, with a tail and powerful legs. The fastest race of all.' },
   // Monster races
-  goblin:    { side: 'monster', name: 'Goblin',    stats: { str: 10, agi: 12, dex: 10, sta: 10, int: 8  }, element: 'Dark',      expMult: 1.0,
+  goblin:    { side: 'monster', name: 'Goblin',    stats: { str: 10, agi: 12, dex: 10, sta: 10, int: 8  }, element: 'Shadow',      expMult: 1.0,
                home: 'Goblin Warrens', blurb: 'Small, cunning and green, with huge ears. The easiest monster race to grow.' },
   slime:     { side: 'monster', name: 'Slime',     stats: { str: 8,  agi: 8,  dex: 8,  sta: 14, int: 12 }, element: 'Water',     expMult: 1.15,
                home: 'Slime Caves', blurb: 'A living blob of gel that can take a person-like shape. Absorbs what it defeats.' },
@@ -31,7 +31,7 @@ export const RACES = {
   lizardman: { side: 'monster', name: 'Lizardman', stats: { str: 12, agi: 9,  dex: 9,  sta: 13, int: 7  }, element: 'Water',     expMult: 1.25,
                home: 'Lizardman Marsh', blurb: 'Scaled marsh warriors with a heavy tail. Tough, patient and dangerous in water.' },
   naga:      { side: 'monster', name: 'Naga',      stats: { str: 9,  agi: 10, dex: 11, sta: 8,  int: 12 }, element: 'Water',     expMult: 1.35,
-               home: 'Naga Lake Temple', blurb: 'Serpent-bodied priests of the deep lake. Clever, venomous and precise.' },
+               home: 'Naga Lake Hall', blurb: 'Serpent-bodied keepers of the deep lake. Clever, venomous and precise.' },
   dragonewt: { side: 'monster', name: 'Dragonewt', stats: { str: 13, agi: 10, dex: 8,  sta: 10, int: 9  }, element: 'Fire',      expMult: 1.6,
                home: 'Dragon Peaks', blurb: 'Young dragon-kin with horns, wings and fire in their blood. The hardest monster race to raise.' },
 };
@@ -51,7 +51,7 @@ export const CLASSES = {
   farmer:      { name: 'Farmer',      bonus: { sta: 6, str: 4 },         main: 'sta', blurb: 'Grows fuel crops and keeps animals. Cells and cans made remove 50% more Fatigue.' },
   // taken only at the Main Guild Hall, from level 30 (it has no Academy, so nobody is born to it):
   // binds the Heart Gems of beaten monsters and raises them as a host of soldiers (data/host.mjs)
-  soulbinder:  { name: 'Soulbinder',  bonus: { int: 5, sta: 3, dex: 2 }, main: 'int', guild: true, minLevel: 30, blurb: 'Binds the Heart Gems of beaten monsters and raises them again as a loyal host of soldiers. More of them as you level.' },
+  soulbinder:  { name: 'Corebinder',  bonus: { int: 5, sta: 3, dex: 2 }, main: 'int', guild: true, minLevel: 30, blurb: 'Binds the Heart Gems of beaten monsters and raises them again as a loyal host of soldiers. More of them as you level.' },
   // every character is a Child from birth (age 4) until the Ceremony of Revealing at 7 (see birth.mjs)
   child:       { name: 'Child',       bonus: {},                         main: 'int', blurb: 'Your class is revealed at the Ceremony, at the age of 7.', hidden: true },
   // the hidden classes, opened only by strange deeds (data/hiddenclasses.mjs)
@@ -125,7 +125,7 @@ export const CLASS_GUIDE = {
   potion_maker: { can: ['Brew potions and elixirs from herbs (Potion-Maker window)', 'Make elixirs no shop sells', 'Make coatings that poison, burn or freeze'],
     goals: ['Keep every fighter supplied with potions', 'Brew the rare elixirs only you can make', 'Become the Potion Maker King'] },
   soulbinder: { can: ['Bind the Heart Gem of a monster you just beat (stand beside its wreck and press Use) and raise it as your soldier', 'Lead a host that grows with your level: up to 60 gems, 8 beside you at once', 'Order the host to fight, follow or stay (Pets window)'],
-    goals: ['Bind stronger gems: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Soulbinder King'] },
+    goals: ['Bind stronger gems: each soldier is as strong as the monster it was, and grows as it fights', 'Lead your host into caves and against strongholds', 'Become the Corebinder King'] },
   farmer: { can: ['Grow crops and raise animals', 'Make cells and cans that remove 50% more Fatigue', 'Gather herbs and plants for Potion Makers'],
     goals: ['Fuel the realm: every class needs Energy to heal and rest', 'Own a big farm with fields and animals', 'Become the Farmer King'] },
   // the hidden classes (data/hiddenclasses.mjs): their perk and their own skill
@@ -137,30 +137,30 @@ export const CLASS_GUIDE = {
 export const EVOLUTIONS = {
   goblin:    ['Goblin', 'Hobgoblin', 'Goblin Chieftain', 'Goblin Lord', 'Ogre Lord', 'Goblin Emperor'],
   slime:     ['Slime', 'Greater Slime', 'Elemental Slime', 'Slime Lord', 'Primordial Slime', 'Devourer Slime'],
-  fairy:     ['Fairy', 'High Fairy', 'Fae Knight', 'Fae Noble', 'Fae Monarch', 'Spirit of the Wild'],
+  fairy:     ['Fairy', 'High Fairy', 'Fae Knight', 'Fae Noble', 'Fae Monarch', 'Heart of the Wild'],
   lizardman: ['Lizardman', 'Lizard Warrior', 'Dragon Lizard', 'Lizard Lord', 'Wyrm Lord', 'Dragonborn Lord'],
-  naga:      ['Naga', 'Serpent Naga', 'Naga Priest', 'Naga Lord', 'Abyss Naga', 'Leviathan'],
+  naga:      ['Naga', 'Serpent Naga', 'Naga Sage', 'Naga Lord', 'Abyss Naga', 'Leviathan'],
   dragonewt: ['Dragonewt', 'Drake Knight', 'Dragon Knight', 'Lesser Dragon', 'True Dragon', 'Ancient Dragon'],
 };
 export const EVOLUTION_LEVELS = [1, 20, 50, 100, 200, 500];
 
 export const ADVANCEMENTS = {
   mage:        ['Elementalist', 'Battle Elementalist', 'Arch-Elementalist', 'Sage', 'Grand Sage', 'Element Sovereign'],
-  swordsman:   ['Swordsman', 'Knight', 'Sword Master', 'Blade Saint', 'Sword Emperor', 'Sword Sovereign'],
+  swordsman:   ['Swordsman', 'Knight', 'Sword Master', 'Blade Paragon', 'Sword Emperor', 'Sword Sovereign'],
   tank:        ['Tank', 'Guardian', 'Iron Wall', 'Fortress', 'Bastion Lord', 'Unbreakable'],
   assassin:    ['Assassin', 'Shadow', 'Nightblade', 'Phantom', 'Reaper', "Death's Shadow"],
-  healer:      ['Healer', 'Cleric', 'High Priest', 'Saint', 'Archsaint', 'Hand of Life'],
-  blacksmith:  ['Blacksmith', 'Smith', 'Master Smith', 'Runesmith', 'Grand Artisan', 'Legendary Forger'],
+  healer:      ['Healer', 'Mender', 'High Mender', 'Lifewarden', 'Arch-Lifewarden', 'Hand of Life'],
+  blacksmith:  ['Blacksmith', 'Smith', 'Master Smith', 'Circuitsmith', 'Grand Artisan', 'Legendary Forger'],
   businessman: ['Businessman', 'Merchant', 'Trader', 'Guild Master', 'Tycoon', 'Merchant Sovereign'],
   builder:     ['Builder', 'Mason', 'Architect', 'Master Architect', 'City Builder', 'World Builder'],
   potion_maker: ['Potion Maker', 'Apothecary', 'Alchemist', 'Master Alchemist', 'Grand Alchemist', 'Elixir Sovereign'],
-  soulbinder:  ['Soulbinder', 'Soulkeeper', 'Lantern Bearer', 'Host Marshal', 'Warden of Souls', 'Sovereign of the Host'],
+  soulbinder:  ['Corebinder', 'Corekeeper', 'Lantern Bearer', 'Host Marshal', 'Warden of Cores', 'Sovereign of the Host'],
   farmer:      ['Farmer', 'Rancher', 'Harvest Master', 'Land Steward', 'Grand Steward', 'Lord of Harvest'],
   child:       ['Child', 'Child', 'Child', 'Child', 'Child', 'Child'],
 };
 
-export const CLASS_ELEMENT = { assassin: 'Dark', healer: 'Light', blacksmith: 'Fire', builder: 'Earth', farmer: 'Nature', potion_maker: 'Water' };
-export const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Dark'];
+export const CLASS_ELEMENT = { assassin: 'Shadow', healer: 'Light', blacksmith: 'Fire', builder: 'Earth', farmer: 'Nature', potion_maker: 'Water' };
+export const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Shadow'];
 
 // Unique Skills live in unique.mjs
 export { UNIQUE_SKILLS } from './unique.mjs';

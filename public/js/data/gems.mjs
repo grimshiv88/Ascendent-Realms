@@ -37,7 +37,7 @@ export const FAMILIES = {
   verdant: { name: 'Verdant Gem', color: '#3fae5a', icon: '🍃', does: 'heal', from: 'elves and hobbits' },
   valour: { name: 'Valour Gem', color: '#d8dce8', icon: '⚪', does: 'power', from: 'beastkin and soldiers' },
   wild: { name: 'Wild Gem', color: '#e0a030', icon: '🟡', does: 'energy', from: 'animals' },
-  tide: { name: 'Tide Gem', color: '#2a7ad8', icon: '🔵', does: 'breath', from: 'sea creatures and water spirits' },
+  tide: { name: 'Tide Gem', color: '#2a7ad8', icon: '🔵', does: 'breath', from: 'sea creatures and the Tide Warden' },
   star: { name: 'Star Gem', color: '#7a3ad8', icon: '🌌', does: 'atk', from: 'the King of the Wild Dragons' },
 };
 const BY_RACE = { slime: 'gel', goblin: 'brute', lizardman: 'scale', naga: 'venom', fairy: 'glimmer', dragonewt: 'ember',

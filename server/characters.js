@@ -13,6 +13,7 @@ const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR, cleanKnightQuests } = require('../public/js/data/mentors.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, gearLevel } = require('../public/js/data/items.mjs');
 const { cleanTank } = require('../public/js/data/tank.mjs');
+const { renameOld } = require('../public/js/data/elements.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
@@ -56,7 +57,8 @@ async function load(accountId) {
   if (!row) return null;
   const c = JSON.parse(row.data);
   // saved before the world grew: carried to the same spot on the new map
-  if (moveToNewWorld(c)) await db.run('UPDATE characters SET data = ? WHERE account_id = ?', JSON.stringify(c), accountId);
+  const renamed = renameOld(c); // (the Dark element is Shadow now: data/elements.mjs)
+  if (moveToNewWorld(c) || renamed) await db.run('UPDATE characters SET data = ? WHERE account_id = ?', JSON.stringify(c), accountId);
   return c;
 }
 

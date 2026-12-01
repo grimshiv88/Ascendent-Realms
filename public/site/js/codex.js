@@ -167,7 +167,7 @@ for (const [id, s] of Object.entries(SKILLS)) {
 }
 // (said on every Element Art: none of this is magic)
 const NOT_MAGIC_SHORT = 'Not magic: the body is a machine that stores this element in its Element Tank and drives it out with the Heart Gem.';
-const ELEMENT_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌪️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Dark: '🌑' };
+const ELEMENT_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌪️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Shadow: '🌑' };
 for (const [id, sp] of Object.entries(SPELLS)) {
   if (!shown(sp)) continue;
   add('spells', id, {
@@ -184,7 +184,7 @@ for (const [id, r] of Object.entries(RACES)) {
   if (!shown(r)) continue;
   const monster = r.side === 'monster';
   add('races', id, {
-    name: r.name, icon: monster ? '👹' : '🧝', text: r.blurb,
+    name: r.name, icon: monster ? '👾' : '🧝', text: r.blurb,
     more: monster ? 'A monster race has two looks: its full monster form, and a humanoid form that keeps its monster features. It changes as it grows, and what it becomes is for you to find out.' : '',
     kind: monster ? 'Monster race' : 'Player race', tags: [r.element, r.home, monster ? 'monster' : 'player'],
     facts: [['Side', monster ? 'Monsters' : 'Players'], ['Homeland', r.home], ['Element', r.element], ['Starting stats', statLine(r.stats)]],

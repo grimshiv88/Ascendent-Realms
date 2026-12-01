@@ -8,10 +8,10 @@
 //     the sea, in a thunderstorm, on a high peak, down a cave, in the woods, by day, by night.
 // Saved as character.tank = { Fire: 0-100, ... }; a cell never set yet is full.
 export const TANK_MAX = 100;
-export const TANK_ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Dark'];
+export const TANK_ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Shadow'];
 export const TANK_LOW = 20;      // a cell at or under this is shown as low, and you are told once
-export const TANK_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌬️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Dark: '🌑' };
-export const TANK_COLOR = { Fire: '#ff7a3c', Water: '#4fa8ff', Earth: '#b08a58', Wind: '#bfe8e0', Lightning: '#ffe14a', Nature: '#6fcf5a', Light: '#fff2b0', Dark: '#8a6fd0' };
+export const TANK_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌬️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Shadow: '🌑' };
+export const TANK_COLOR = { Fire: '#ff7a3c', Water: '#4fa8ff', Earth: '#b08a58', Wind: '#bfe8e0', Lightning: '#ffe14a', Nature: '#6fcf5a', Light: '#fff2b0', Shadow: '#8a6fd0' };
 
 const isEl = (el) => TANK_ELEMENTS.includes(el);
 export const tankLevel = (c, el) => Math.max(0, Math.min(TANK_MAX, c?.tank?.[el] ?? TANK_MAX));
@@ -34,7 +34,7 @@ export function fillTank(c, el, n) {
   (c.tank ||= {})[el] = now;
   return now - have;
 }
-export const emptyText = (el, name) => `Your ${el} cell is empty${name ? ` (${name})` : ''}. Use a ${el} Bottle, or stand where ${el === 'Light' ? 'daylight' : el === 'Dark' ? 'the dark' : el.toLowerCase()} is`;
+export const emptyText = (el, name) => `Your ${el} cell is empty${name ? ` (${name})` : ''}. Use a ${el} Bottle, or stand where ${el === 'Light' ? 'daylight' : el === 'Shadow' ? 'shadow' : el.toLowerCase()} is`;
 
 // Where each element is taken in by itself, and how fast (units a second). `env` is what the world
 // knows about where you stand: { fire, swim, rain, storm, snow, wind, high, cave, woods, day, night, heat, dust }
@@ -46,7 +46,7 @@ export const SOURCES = {
   Lightning: { where: 'out in a thunderstorm', rate: (e) => (e.storm ? 1.5 : 0) },
   Nature: { where: 'among the trees of a forest, jungle or swamp', rate: (e) => (e.woods ? 0.6 : 0) },
   Light: { where: 'outdoors in daylight', rate: (e) => (e.day ? 0.4 : 0) },
-  Dark: { where: 'outdoors at night, or deep in a cave', rate: (e) => (e.night || e.cave ? 0.4 : 0) },
+  Shadow: { where: 'outdoors at night, or deep in a cave', rate: (e) => (e.night || e.cave ? 0.4 : 0) },
 };
 // one second of standing somewhere: fills every cell whose element is here. Returns the elements
 // that just became full (to say so once).

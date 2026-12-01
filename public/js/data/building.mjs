@@ -67,7 +67,7 @@ export const PIECES = {
   roof: { name: 'Roof', on: 'cell', price: 45, text: 'Sits on top of the walls of its storey. Add more storeys and roof them again.' },
   anvil: { name: 'Anvil and Forge', on: 'cell', price: 400, know: 'ironwork', text: 'A Blacksmith\'s own anvil, forge and mould. A Blacksmith working here can forge more pieces than anywhere else. Stands on a foundation or floor.' },
   stand: { name: 'Display stand', on: 'cell', price: 50, text: 'A Blacksmith puts a weapon or piece of armour they made on it, so everyone who comes by can see their work and touch it to read about it. Stands on a foundation or floor.' },
-  spawn: { name: 'Spawn Shrine', on: 'cell', price: 800, text: 'When you fall, you wake up here instead of back home. One per player. Stands on a foundation or floor.' },
+  spawn: { name: 'Spawn Beacon', on: 'cell', price: 800, text: 'When you fall, you wake up here instead of back home. One per player. Stands on a foundation or floor.' },
   // fortress and castle walls: stone, thick, and they can stand straight on levelled ground
   stone_wall: { know: 'masonry', name: 'Fortress wall', on: 'edge', price: 55, wall: true, ground: true, text: 'Thick stone. Stands on levelled ground, a foundation, or another wall.' },
   slit_wall: { know: 'masonry', name: 'Arrow-slit wall', on: 'edge', price: 60, wall: true, ground: true, text: 'Fortress wall with a narrow slit to shoot through.' },
@@ -318,7 +318,7 @@ export const BUILDINGS = {
   great_castle: { name: 'Great castle', ruler: true, def: 1, sizes: [
     { W: 14, wallH: 4, towerW: 3, towerH: 6, keepW: 6, keepH: 5 }, { W: 16, wallH: 4, towerW: 3, towerH: 7, keepW: 6, keepH: 6 }, { W: 20, wallH: 5, towerW: 3, towerH: 8, keepW: 8, keepH: 7 },
   ].map((o) => ({ size: [o.W, o.W], pieces: () => castle(o) })), text: 'Towering walls, tall corner towers and a great keep. Only for a nation\'s founder.' },
-  shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
+  shrine: { name: 'Spawn Beacon', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
 };
 // The resting places for creatures built on your plots: [{ name, rest, x, z, plots }], `rest` being
 // which creatures rest there, x, z the middle of the building (world metres) and `plots` the keys
@@ -606,7 +606,7 @@ export function applyBuild(plots, body, cls, now, known) {
   const next = [...kept, ...add];
   const most = isRuler(plots) ? RULER_PIECES : MAX_PIECES;
   if (next.length > most) return { error: `That's more than ${most} pieces.` };
-  if (next.filter((p) => p.t === 'spawn').length > MAX_SPAWNS) return { error: 'You can have only one Spawn Shrine. Take the old one down first.' };
+  if (next.filter((p) => p.t === 'spawn').length > MAX_SPAWNS) return { error: 'You can have only one Spawn Beacon. Take the old one down first.' };
   // nothing goes up over ground that is dug out (data/dig.mjs): it would hang in the air
   const dug = new Set(plots.flatMap((p) => Object.keys(p.dig || {})));
   if (dug.size && add.some((p) => !p.l && [[0, 0], [1, 0], [0, 1], [1, 1]].some(([dx, dz]) => (p.e !== 'w' || !dx) && (p.e !== 'n' || !dz) && (PIECES[p.t].on !== 'corner' || (!dx && !dz)) && dug.has(`${p.x + dx},${p.z + dz}`)))) return { error: 'That ground is dug out. Fill it in first (Dig, depth 0), or build beside it.' };

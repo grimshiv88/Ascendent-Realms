@@ -36,7 +36,7 @@ async function act(me, body = {}) {
     case 'done': r = C.finishMission(s, w, Number(body.id)); break;
     case 'ack': r = C.ackStrip(s, w.name); break;
     case 'mage': {
-      if (!C.mayBecomeMage(s, w.name)) return { error: 'Only those who serve the Dark Side may become Elementalists.' };
+      if (!C.mayBecomeMage(s, w.name)) return { error: 'Only those who serve the Shadow Side may become Elementalists.' };
       const ch = await characters.load(me);
       if (!becomeMage(ch)) return { error: 'You are an Elementalist already.' };
       await characters.store(me, ch);

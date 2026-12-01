@@ -44,7 +44,7 @@ test('cells fill by themselves where the element is', () => {
 });
 
 test('the server keeps only whole numbers 0 to 100 for real elements', () => {
-  assert.deepEqual(cleanTank({ Fire: 55.4, Water: 999, Steel: 5, Dark: -3, Light: 'x' }), { Fire: 55, Water: 100, Dark: 0 });
+  assert.deepEqual(cleanTank({ Fire: 55.4, Water: 999, Steel: 5, Shadow: -3, Light: 'x' }), { Fire: 55, Water: 100, Shadow: 0 });
   assert.deepEqual(cleanTank(null), {});
 });
 

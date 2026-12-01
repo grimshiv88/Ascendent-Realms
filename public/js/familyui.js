@@ -22,7 +22,7 @@ export function renderFamily(el, game, { server = null, message = '' } = {}) {
     marry = `<p class="sys-hint">You can marry at ${MARRY_AGE}. That is about ${hours(msUntilAge(c, MARRY_AGE))} of play from now.</p>`;
   } else {
     const suitors = suitorsFor(c, gameTime().day);
-    marry = `<p class="sys-hint">Townsfolk of any race who would marry you (new faces each day of the realm). A wedding at the shrine costs ${money(WEDDING_FEE)}.</p>
+    marry = `<p class="sys-hint">Townsfolk of any race who would marry you (new faces each day of the realm). A wedding at the Beacon costs ${money(WEDDING_FEE)}.</p>
       <div class="quest-list">${suitors.map((s, i) => `<div class="bounty"><b>${esc(s.name)}</b><span>${esc(RACES[s.race].name)} · ${esc(className(s.cls))} · Lv ${s.level}</span>
         <button type="button" class="gold-button small" data-marry="${i}">Marry</button></div>`).join('')}</div>
       <h3 class="sys-sub">Marry another player</h3>
@@ -45,11 +45,11 @@ export function renderFamily(el, game, { server = null, message = '' } = {}) {
       ${asks ? `<div class="quest-list">${asks}</div>` : ''}
       ${marry}
       <h3 class="sys-sub">Children</h3>
-      <p class="sys-hint">A child is born when its two parents make it together: a married couple builds each child, and the Temple can give you one. A child takes your race or your spouse's (half and half). At their Ceremony they become your class or your spouse's (a quarter each), or anything at all (the other half).</p>
+      <p class="sys-hint">A child is born when its two parents make it together: a married couple builds each child, and the Children's House can give you one. A child takes your race or your spouse's (half and half). At their Ceremony they become your class or your spouse's (a quarter each), or anything at all (the other half).</p>
       ${kidRows ? `<div class="quest-list">${kidRows}</div>` : '<p class="sys-hint">No children yet.</p>'}
       ${full ? '<p class="sys-hint">Your house is full.</p>' : `
         <p>School for the new child: ${schoolPick('data-new-school', '')}</p>
         ${sp ? (wait > 0 ? `<p class="sys-hint">You can build your next child in about ${hours(wait)} of play.</p>` : '<button type="button" class="gold-button small" data-have-child>Build a child</button>') : ''}
-        <button type="button" class="gold-button small" data-adopt>Ask the Temple for a child · ${money(ADOPT_FEE)}</button>`}
+        <button type="button" class="gold-button small" data-adopt>Ask the Children's House for a child · ${money(ADOPT_FEE)}</button>`}
     </div>`;
 }

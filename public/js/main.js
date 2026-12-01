@@ -471,7 +471,7 @@ function startGame(character) {
       if (type === 'element-swaps') tellSwaps(data);
       if (type === 'technique') { world?.say(`New technique: ${SKILLS[data.id].name}`, 'exp'); showArea(`Your teacher taught you ${SKILLS[data.id].name}. It is on your skills now.`); drawSkillBar(); }
       if (type === 'life-level') { world?.say(`${LIFE_SKILLS[data.id].name} level ${data.level}`, 'exp'); showArea(`${LIFE_SKILLS[data.id].name} is now level ${data.level}${data.level % 10 ? '' : `: you are ${/^[AE]/.test(data.title) ? 'an' : 'a'} ${data.title}`}. See your Skills page in Status.`); }
-      if (type === 'neglect') showArea('You have not visited your parents for too long. You are now counted a sinner in this life.');
+      if (type === 'neglect') showArea('You have not visited your parents for too long. It is now on your record.');
       if (type === 'evolved') { world?.say('Your weapon evolved!', 'exp'); showArea(`Your weapon evolved into the ${data.name}!`); }
       if (type === 'spell') {
         const sp = SPELLS[data.id];
@@ -625,17 +625,17 @@ function startGame(character) {
     if (!v) return;
     ui.cult = v;
     // the Cult / Order window shows in the menu only for those who have had the call (or could found a cult)
-    const menu = v.cult ? 'Cult' : v.order ? 'The Order' : v.canFound ? 'Cult' : null;
+    const menu = v.cult ? 'Syndicate' : v.order ? 'The Order' : v.canFound ? 'Syndicate' : null;
     if (menu !== (character.secretMenu || null)) { character.secretMenu = menu; drawHud(); }
     // gave the cult away: its powers and its coins are gone
     if (v.stripped && !ui.stripping) {
       ui.stripping = true;
       game.loseCult(v.stripped.reduce((a, x) => a + (x.coins || 0), 0));
-      showArea('You gave the cult away. Its dark powers and every coin it gave you are gone.');
+      showArea('You gave the syndicate away. Its shadow powers and every coin it gave you are gone.');
       api.cultAct({ action: 'ack' }).then((r) => { ui.stripping = false; takeCult(r); }).catch(() => { ui.stripping = false; });
     }
     // the call comes out of nowhere: the message springs open at once
-    if (v.invited && !ui.cultOffered) { ui.cultOffered = true; world?.say('A voice speaks in the dark…', 'hurt'); openPanel('cult'); return; }
+    if (v.invited && !ui.cultOffered) { ui.cultOffered = true; world?.say('A voice speaks in the shadows…', 'hurt'); openPanel('cult'); return; }
     if (overlay.dataset.panel === 'cult' && !overlay.classList.contains('hidden')) drawPanel();
   }
   function loadCult() { api.cultsView().then(takeCult).catch(() => {}); }
@@ -1284,7 +1284,7 @@ function startGame(character) {
       if (Number.isFinite(r?.downUntil)) until = r.downUntil;
     } catch { /* offline: the wait is kept here until the next save */ }
     const waits = until > realmNow();
-    const note = (out.renewed ? `The shrine renews you at the age of ${RENEW_AGE}. ` : '')
+    const note = (out.renewed ? `The Beacon renews you at the age of ${RENEW_AGE}. ` : '')
       + (waits ? `<b class="death-lives">You must rest ${Math.max(1, Math.round((until - realmNow()) / 60000))} minutes in the Hall of Rest before you play again.</b>`
         : deathWaitOff(character) || out.waitMs ? 'The death wait is switched off. <b>You rise at once.</b>'
         : character.level < WAIT_FROM_LEVEL ? `Below level ${WAIT_FROM_LEVEL} there is no wait. <b>You rise at once.</b>` : `Past level ${UNDYING_LEVEL}, death cannot hold you. <b>You rise at once.</b>`);
@@ -1986,7 +1986,7 @@ function startGame(character) {
     if ((v = t('data-marry')) != null) {
       const s2 = suitorsFor(character, realmTime().day)[Number(v)];
       const r = s2 ? game.marryNpc(s2) : 'gone';
-      ui.familyMsg = { married: `You and ${s2?.name} are married at the shrine!`, coins: 'You cannot afford the wedding.', young: `You must be ${MARRY_AGE} to marry.`, 'married-already': 'You are already married.' }[r] || '';
+      ui.familyMsg = { married: `You and ${s2?.name} are married at the Beacon!`, coins: 'You cannot afford the wedding.', young: `You must be ${MARRY_AGE} to marry.`, 'married-already': 'You are already married.' }[r] || '';
       drawPanel(); drawHud(); return;
     }
     if ((v = t('data-answer')) != null) {
@@ -2182,7 +2182,7 @@ function startGame(character) {
           for (const id of game.takePact(r.reward)) { game.attachSpell(id); world?.say(`New element art: ${SPELLS[id].name}`, 'exp'); newPower({ kind: 'spell', id }); }
         }
         if (r.mage) { game.becameMage(r.mage.cls, r.mage.stats); world?.say('You are an Elementalist now', 'exp'); }
-        ui.cultMsg = { mage: 'You are an Elementalist now. The Elementalist ranks are yours to climb.', answer: { dark: 'You have joined the Dark Side. Dark element power fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your cult is founded. You are its Cult Leader.',
+        ui.cultMsg = { mage: 'You are an Elementalist now. The Elementalist ranks are yours to climb.', answer: { dark: 'You have joined the Shadow Side. Shadow element power fills you. Tell no one.', light: 'You have become Light. The Book of the Dawn is in your bag. Tell no one.', none: 'The voice fades. You must never speak of it.' }[body.choice], found: 'Your syndicate is founded. You are its Syndicate Boss.',
           ask: 'A new mission.', give: 'The mission has gone down to them.' }[v] || '';
         takeCult(r);
         if (v === 'answer' && body.choice === 'none') closePanel(); else drawPanel();
@@ -2470,7 +2470,7 @@ function startGame(character) {
       }
       if (type === 'depths') $('minimap').classList.add('hidden'); // no map underground
       if (type === 'depths' && data.cave.tower) { showArea(`${data.cave.name}: a maze. Find the green Rising Gate to go up${data.cave.tower % 5 === 0 ? ' (dark and sealed until the Floor Boss is beaten)' : ''}. Watch for trap plates, chasms and chests that bite. The red light where you arrived takes you back down to the Lobby.`); return; }
-      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Dark: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
+      if (type === 'depths') showArea(`${data.cave.name}: ${data.cave.size === 'great' ? 'a Great Cavern, rare and huge, far deeper than any other, with twice the ore and a much stronger boss' : `${{ small: 'a small', medium: 'a winding', deep: 'a deep' }[data.cave.size]} ${data.cave.dungeon ? 'dungeon in the mountain' : 'cave'}`}. Not every tunnel leads down to the boss: some are false routes that go deep and end in rock. ${world?.holding ? '' : 'Shadow: light a torch ({key:torch}) to see far. '}Mine glowing ore veins, break nests, and find the boss at the bottom.`);
       if (type === 'rift-enter') showArea(`You step through the ${data.cave.name}. A dungeon from another world: beat the boss in its last hall to close the Gate for the whole realm before it breaks. If someone else closes it first, or it breaks, you are thrown back out.`);
       // a Gate's boss is beaten: the server closes the Gate (the first to beat it is named) (data/rifts.mjs)
       if (type === 'rift-boss') { Promise.resolve(game.saveNow()).then(() => api.riftClear(data.id)).then((r) => world?.riftClosed(r, data.id)).catch((e) => showArea(e.message)); return; }
@@ -2996,7 +2996,7 @@ function startGame(character) {
     if (!ceremonyDue(character) || overlay.dataset.panel === 'ceremony' && !overlay.classList.contains('hidden')) return;
     if (world?.atShrine()) { if (!ui.ceremonyShown) { ui.ceremonyShown = true; ui.grown = null; openPanel('ceremony'); } return; }
     ui.ceremonyShown = false;
-    if (Date.now() - ceremonyNag > 90000) { ceremonyNag = Date.now(); showArea('You are 7! Go to the shrine in the middle of your city for your Ceremony of Revealing.'); }
+    if (Date.now() - ceremonyNag > 90000) { ceremonyNag = Date.now(); showArea('You are 7! Go to the Beacon in the middle of your city for your Ceremony of Revealing.'); }
   }, 2000);
   // the bridges over the city moats: raised in times of war or attack (set by the realm's keepers)
   const loadCityGates = () => api.cityGates().then((r) => { world?.setCityGates(r.raised); world?.setCeremonies(r.ceremonies || []); }).catch(() => {});
@@ -3066,7 +3066,7 @@ function startGame(character) {
   runJourney();
   openPanel('welcome');
   // back before a death's wait is over: lying at the shrine, with the countdown again
-  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the shrine after your death.', character.downUntil, realmNow);
+  if (downFor(character, realmNow()) > 0) deathScreen.resume(character.downCause === 'player' && character.downBy ? `You were slain by <b>${esc(character.downBy)}</b>.` : 'You are resting at the Beacon after your death.', character.downUntil, realmNow);
   // the loading clouds stay up until the world has caught up (see world.settle)
   return world.settle?.(14000, (key, frac) => loading.step(key, frac)) || Promise.resolve();
 }

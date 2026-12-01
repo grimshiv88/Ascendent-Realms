@@ -34,7 +34,7 @@
 import { cleanText } from './social.mjs';
 
 export const CULT_FOUND_LEVEL = 200;
-export const CULT_RANKS = ['Cult Leader', 'High Priest', 'Zealot', 'Acolyte', 'Initiate'];
+export const CULT_RANKS = ['Syndicate Boss', 'Underboss', 'Enforcer', 'Agent', 'Recruit'];
 export const INITIATE = CULT_RANKS.length - 1;
 export const PROMOTE_AT = [Infinity, 15, 8, 3, 0]; // favour that lifts a member to each rank
 export const ORDER_NAME = 'Order of the Dawn';
@@ -54,8 +54,8 @@ export const spellStrength = (casterInt, power) => Math.max(1, Math.round((caste
 export const bookStops = (int, strength) => Math.min(1, bookLevel(int) / Math.max(1, strength));
 
 // the two answers to the call, as the message words them
-export const ACCEPT_TEXT = 'Accept and join the Dark Side';
-export const REJECT_TEXT = 'Reject and fight the Evil, Become Light!';
+export const ACCEPT_TEXT = 'Accept and join the Shadow Side';
+export const REJECT_TEXT = 'Reject and fight the Shadow, Become Light!';
 
 // ---------- the hidden deeds that may bring the call ----------
 // The pool. Only a few are live at a time (chosen at random by the server, kept secret), and a live
@@ -97,14 +97,14 @@ const choiceOf = (s, name) => s.choices[String(name).toLowerCase()] || null;
 export const MISSIONS = {
   cult: [
     { kind: 'gates', need: 12, text: 'Bring terror to the gates: slay 12 monsters within 1.5 km of a town or village, so their bodies are found at dawn.' },
-    { kind: 'night', need: 15, text: 'Feed the dark: slay 15 monsters by night.' },
-    { kind: 'omen', need: 1, text: 'Leave an omen: stand at a village waystone at night.' },
+    { kind: 'night', need: 15, text: 'Prove yourself: beat 15 monsters by night.' },
+    { kind: 'omen', need: 1, text: 'Leave a mark: stand at a village waystone at night.' },
     { kind: 'gates', need: 25, text: 'A night of fear: slay 25 monsters within 1.5 km of a town or village.' },
   ],
   order: [
     { kind: 'gates', need: 12, text: 'Keep the roads safe: slay 12 monsters within 1.5 km of a town or village.' },
     { kind: 'night', need: 15, text: 'Stand the night watch: slay 15 monsters by night.' },
-    { kind: 'omen', need: 1, text: 'Hold the vigil: stand at a village waystone at night.' },
+    { kind: 'omen', need: 1, text: 'Keep the watch: stand at a village waystone at night.' },
   ],
 };
 export const GATES_R = 1500;
@@ -113,7 +113,7 @@ export const missionReward = (level, need) => Math.round((40 + level * 2) * Math
 // ---------- the cult itself ----------
 export function checkCultName(s, raw) {
   const name = String(raw || '').trim().replace(/\s+/g, ' ');
-  if (name.length < 3 || name.length > 28) return { error: 'A cult name is 3 to 28 letters long.' };
+  if (name.length < 3 || name.length > 28) return { error: 'A syndicate name is 3 to 28 letters long.' };
   if (!/^[A-Za-z0-9 ']+$/.test(name)) return { error: 'Use only letters, numbers and spaces in the name.' };
   if (cleanText(name) !== name) return { error: 'Choose a cleaner name.' };
   if (s.cults.some((c) => same(c.name, name)) || same(name, ORDER_NAME)) return { error: 'That name is taken.' };
@@ -121,11 +121,11 @@ export function checkCultName(s, raw) {
 }
 // `me` is { name, race, side, level }
 export function found(s, me, rawName, now = Date.now()) {
-  if (me.side !== 'monster') return { error: 'Only monsters can found a cult.' };
-  if (me.level < CULT_FOUND_LEVEL) return { error: `You must be level ${CULT_FOUND_LEVEL} to found a cult.` };
-  if (cultOf(s, me.name)) return { error: 'You already serve a cult.' };
+  if (me.side !== 'monster') return { error: 'Only monsters can found a syndicate.' };
+  if (me.level < CULT_FOUND_LEVEL) return { error: `You must be level ${CULT_FOUND_LEVEL} to found a syndicate.` };
+  if (cultOf(s, me.name)) return { error: 'You already serve a syndicate.' };
   if (inOrder(s, me.name)) return { error: 'The Order of the Dawn would never let you.' };
-  if (s.cults.some((c) => c.race === me.race)) return { error: 'Your race already has its cult. There can only be one.' };
+  if (s.cults.some((c) => c.race === me.race)) return { error: 'Your race already has its syndicate. There can only be one.' };
   const check = checkCultName(s, rawName);
   if (check.error) return check;
   const cult = { id: s.next++, race: me.race, name: check.name, founded: now, members: [{ name: me.name, rank: 0, joined: now, gained: 0, favour: 0, level: me.level }], invites: [], missions: [] };
@@ -162,7 +162,7 @@ export function answer(s, me, choice, now = Date.now()) {
   if (!cult) return { error: 'The voice is gone.' };
   cult.invites = cult.invites.filter((i) => !same(i.to, me.name));
   if (choice === 'dark') {
-    if (cult.members.length >= capacity(cult)) { s.choices[me.name.toLowerCase()] = 'silent'; return { error: 'The voice falls silent. The dark has no room for you.' }; }
+    if (cult.members.length >= capacity(cult)) { s.choices[me.name.toLowerCase()] = 'silent'; return { error: 'The voice falls silent. The Shadow Side has no room for you.' }; }
     const coins = JOIN_COINS(me.level);
     cult.members.push({ name: me.name, rank: INITIATE, joined: now, gained: coins, favour: 0, level: me.level });
     s.choices[me.name.toLowerCase()] = 'joined';
@@ -197,11 +197,11 @@ export function strip(s, name, now = Date.now()) {
 // and one leader of the good sect (the Order of the Dawn). Only one of each at a time. The Dark
 // leader sees every cult and every member, whatever their rank; the Light leader sees everyone
 // sworn to the Order. `side` is 'dark' or 'light'; `name` null takes the title away.
-export const LEADER_TITLE = { dark: 'Leader of the Dark Side', light: `Leader of the ${ORDER_NAME}` };
+export const LEADER_TITLE = { dark: 'Leader of the Shadow Side', light: `Leader of the ${ORDER_NAME}` };
 export const leaderOf = (s, side) => s.leaders?.[side] || null;
 export const leads = (s, name) => (['dark', 'light'].find((k) => s.leaders?.[k] && same(s.leaders[k], name)) || null);
 export function appoint(s, side, name, now = Date.now()) {
-  if (!LEADER_TITLE[side]) return { error: 'Which sect?' };
+  if (!LEADER_TITLE[side]) return { error: 'Which faction?' };
   s.leaders ||= { dark: null, light: null };
   const before = s.leaders[side];
   if (!name) { s.leaders[side] = null; return { ok: true, before }; }
@@ -270,7 +270,7 @@ function newMission(s, side, level, from, to, pick) {
 export function askMission(s, me) {
   const cult = cultOf(s, me.name);
   const side = cult ? 'cult' : inOrder(s, me.name) ? 'order' : null;
-  if (!side) return { error: 'You serve neither a cult nor the Order.' };
+  if (!side) return { error: 'You serve neither a syndicate nor the Order.' };
   const holder = cult || s;
   holder.missions ||= [];
   if (holder.missions.some((x) => same(x.to, me.name) && !x.done && x.from === 'self')) return { error: 'Finish the mission you have first.' };
@@ -282,7 +282,7 @@ export function askMission(s, me) {
 export function giveMission(s, me, toName, pick, toLevel = null) {
   const cult = cultOf(s, me.name);
   const m = memberOf(cult, me.name), t = memberOf(cult, toName);
-  if (!m) return { error: 'You serve no cult.' };
+  if (!m) return { error: 'You serve no syndicate.' };
   if (!t || t.rank <= m.rank) return { error: 'You can only give missions to those below you.' };
   if (cult.missions.filter((x) => same(x.to, t.name) && !x.done && x.from === 'above').length >= 2) return { error: 'They already have two missions from above.' };
   cult.missions.push(newMission(s, 'cult', toLevel || me.level, 'above', t.name, pick));

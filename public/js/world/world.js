@@ -1329,7 +1329,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (what === 'grudge') say(`The ${name} knows you: you stole its egg! It will never forget, and it comes for you!`, 'hurt');
       else if (what === 'notice') say(`The ${name} has seen you! ${m.kind.beast.breath ? 'Keep out of its breath' : 'It dives at you'}`, 'hurt');
       else if (what === 'rise') say('The still water of the lake begins to glow…', 'note');
-      else if (what === 'greet' && !m.kind.beast.king) say('The Spirit King rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
+      else if (what === 'greet' && !m.kind.beast.king) say('The Tide Warden rises from the lake: "Walk in peace, traveller. Raise your hand against me and the lake itself will answer."', 'note');
       else if (what === 'greet' && m.kind.beast.king) say(`${name}, ${m.kind.beast.title}, comes down from the stars to look at you: "Small one. I have watched your world turn since before your cities were stone. Go in peace, or strike, and learn what the sky can do."`, 'note');
       else if (what === 'land') say(`The ${name} lands with a crash and comes at you on foot! Watch its tail`, 'hurt');
       else if (what === 'downed') say(`The ${name} sinks to the ground, worn out! Use a Dragon Bridle on it now ({key:use_animal} beside it) to tame it, or finish it off`, 'exp');
@@ -1342,7 +1342,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (what === 'slain') onEvent?.('guard-beaten', `beast:${m.kind.beastId}`);
       if (what === 'slain' && m.lair && game?.character.grudges?.[m.lair.id]) { delete game.character.grudges[m.lair.id]; game.touch('bag'); }
       if (what === 'slain' && m.kind.beast.king) say(`${name}, ${m.kind.beast.title}, falls from the sky! His Star Throne will stand empty for a day.`, 'exp');
-      else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Spirit King sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
+      else if (what === 'slain') say(m.kind.beast.shape === 'spirit' ? 'The Tide Warden sinks back into the lake. One day he will rise again' : `The ${name} crashes to the ground!`, 'exp');
     },
     // `breath`: fire, frost, storm or water from a great beast (half again as strong as a bite)
     onHitPlayer(m, breath = null) {
@@ -2874,7 +2874,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
       finishHit(m, creatures.hit(m, dmg, 'slash'));
     },
-    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its soul goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
+    onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its gem goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
   const isBinder = () => game?.character.cls === 'soulbinder';
@@ -3920,7 +3920,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         game.heal(amt);
         floatText(`+${amt} HP`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'exp');
       } else buffs[sp.kind === 'ward' ? 'def' : 'matk'] = { pct, until: clock.elapsedTime + sp.secs };
-      const look = darkSpells(c) ? 'Dark' : sp.element;
+      const look = darkSpells(c) ? 'Shadow' : sp.element;
       skillFx.play({ id: sp.id, unique: true, element: look, tier: 1, type: sp.kind === 'heal' ? 'heal' : 'buff' }, { p: pos.clone(), h: bodyH, heading });
       share({ k: 'self', el: look, heal: sp.kind === 'heal' });
       c.sp = Math.max(0, c.sp - cost);
@@ -3956,7 +3956,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (sp.stun && !m.dead && m.hp > 0) pinFoe(m, sp.stun);
       }
       // the Dark Side's spells come out black with shadow (the Dark element's look)
-      const look = darkSpells(c) ? 'Dark' : sp.element;
+      const look = darkSpells(c) ? 'Shadow' : sp.element;
       if (to) skillFx.spell(look, from, to);
       else for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; skillFx.spell(look, from, new THREE.Vector3(pos.x + Math.sin(a) * 6, pos.y + 0.4, pos.z + Math.cos(a) * 6)); }
       share({ k: 'spell', el: look, f: vec(from), t: to ? vec(to) : null });
@@ -4050,7 +4050,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (may.ok) {
       if (inner.nodded !== G || t - inner.asked > 20) {
         inner.nodded = G; inner.asked = t;
-        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', summons: 'Guard: "A summons from the guard. Go on up, you are expected."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the shrine, young one."' }[may.how], 'exp');
+        say({ pass: `Guard: "${PASS_NAME[cityPass(character, { homes, crowned: passPerks.crowned }).tier]} pass. Go ahead."`, day: 'Guard: "Your day pass is good. Go ahead."', summons: 'Guard: "A summons from the guard. Go on up, you are expected."', school: 'Guard: "Off to school? Up you go."', ceremony: 'Guard: "Your Ceremony is today? Go up to the Beacon, young one."' }[may.how], 'exp');
       }
       return;
     }

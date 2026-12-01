@@ -36,17 +36,17 @@ export const SPELLS = {
   wrath_of_the_wild: { name: 'Wrath of the Wild', element: 'Nature', level: 120, kind: 'burst', power: 3.7, sp: 42, cd: 18, effect: { id: 'poison', chance: 0.8 } },
   light_ray: { name: 'Light Ray', element: 'Light', level: 1, kind: 'beam', power: 1.15, sp: 4, cd: 1.2 },
   radiance: { name: 'Radiance', element: 'Light', level: 20, kind: 'nova', power: 1.3, sp: 10, cd: 5, effect: { id: 'drain', chance: 0.4 } },
-  holy_lance: { name: 'Holy Lance', element: 'Light', level: 60, kind: 'beam', power: 2.6, sp: 22, cd: 9 },
-  judgement: { name: 'Judgement', element: 'Light', level: 120, kind: 'burst', power: 4, sp: 44, cd: 18, effect: { id: 'drain', chance: 0.6 } },
-  shadow_bolt: { name: 'Shadow Bolt', element: 'Dark', level: 1, kind: 'bolt', power: 1.3, sp: 4, cd: 1.2, effect: { id: 'drain', chance: 0.15 } },
-  curse: { name: 'Curse', element: 'Dark', level: 20, kind: 'burst', power: 1.3, sp: 10, cd: 4, effect: { id: 'poison', chance: 0.6 } },
-  void_nova: { name: 'Void Nova', element: 'Dark', level: 60, kind: 'nova', power: 2.2, sp: 23, cd: 10, effect: { id: 'drain', chance: 0.4 } },
-  oblivion: { name: 'Oblivion', element: 'Dark', level: 120, kind: 'burst', power: 4.1, sp: 46, cd: 19, effect: { id: 'drain', chance: 0.6 } },
+  holy_lance: { name: 'Radiant Lance', element: 'Light', level: 60, kind: 'beam', power: 2.6, sp: 22, cd: 9 },
+  judgement: { name: 'Sunstrike', element: 'Light', level: 120, kind: 'burst', power: 4, sp: 44, cd: 18, effect: { id: 'drain', chance: 0.6 } },
+  shadow_bolt: { name: 'Shadow Bolt', element: 'Shadow', level: 1, kind: 'bolt', power: 1.3, sp: 4, cd: 1.2, effect: { id: 'drain', chance: 0.15 } },
+  curse: { name: 'Corrode', element: 'Shadow', level: 20, kind: 'burst', power: 1.3, sp: 10, cd: 4, effect: { id: 'poison', chance: 0.6 } },
+  void_nova: { name: 'Void Nova', element: 'Shadow', level: 60, kind: 'nova', power: 2.2, sp: 23, cd: 10, effect: { id: 'drain', chance: 0.4 } },
+  oblivion: { name: 'Oblivion', element: 'Shadow', level: 120, kind: 'burst', power: 4.1, sp: 46, cd: 19, effect: { id: 'drain', chance: 0.6 } },
   // ---- the wider book of spells: more attacks, and spells that heal (heal), guard (ward: +DEF),
   // empower (+MATK) or pin foes in place (stun, seconds; half as long on bosses) ----
   flame_whip: { name: 'Flame Whip', element: 'Fire', level: 5, kind: 'beam', power: 1.3, sp: 5, cd: 1.6, effect: { id: 'burn', chance: 0.3 } },
   ember_shield: { name: 'Ember Shield', element: 'Fire', level: 10, kind: 'ward', pct: 30, secs: 15, sp: 8, cd: 25 },
-  kindle_the_soul: { name: 'Kindle the Soul', element: 'Fire', level: 30, kind: 'empower', pct: 40, secs: 15, sp: 14, cd: 35 },
+  kindle_the_soul: { name: 'Kindle the Core', element: 'Fire', level: 30, kind: 'empower', pct: 40, secs: 15, sp: 14, cd: 35 },
   wall_of_fire: { name: 'Wall of Fire', element: 'Fire', level: 40, kind: 'nova', power: 1.6, sp: 16, cd: 8, effect: { id: 'burn', chance: 0.5 } },
   phoenix_flame: { name: 'Phoenix Flame', element: 'Fire', level: 90, kind: 'heal', pct: 40, sp: 26, cd: 35 },
   sun_collapse: { name: 'Sun Collapse', element: 'Fire', level: 200, kind: 'burst', power: 6, sp: 70, cd: 30, effect: { id: 'burn', chance: 1 } },
@@ -67,31 +67,31 @@ export const SPELLS = {
   vacuum_blade: { name: 'Vacuum Blade', element: 'Wind', level: 30, kind: 'beam', power: 2, sp: 13, cd: 4, effect: { id: 'bleed', chance: 0.4 } },
   downdraft: { name: 'Downdraft', element: 'Wind', level: 40, kind: 'nova', power: 1.5, sp: 15, cd: 10, stun: 2 },
   breath_of_life: { name: 'Breath of Life', element: 'Wind', level: 90, kind: 'heal', pct: 35, sp: 24, cd: 30 },
-  heavens_gale: { name: 'Heaven\'s Gale', element: 'Wind', level: 200, kind: 'beam', power: 5.6, sp: 66, cd: 28, effect: { id: 'bleed', chance: 0.6 } },
+  heavens_gale: { name: 'Sky Gale', element: 'Wind', level: 200, kind: 'beam', power: 5.6, sp: 66, cd: 28, effect: { id: 'bleed', chance: 0.6 } },
   static_charge: { name: 'Static Charge', element: 'Lightning', level: 5, kind: 'empower', pct: 25, secs: 15, sp: 7, cd: 25 },
   shock_net: { name: 'Shock Net', element: 'Lightning', level: 10, kind: 'burst', power: 1, sp: 7, cd: 8, stun: 1.5 },
   thunder_spear: { name: 'Thunder Spear', element: 'Lightning', level: 30, kind: 'bolt', power: 2.4, sp: 14, cd: 4.5 },
   lightning_armour: { name: 'Lightning Armour', element: 'Lightning', level: 40, kind: 'ward', pct: 50, secs: 15, sp: 15, cd: 35 },
   plasma_storm: { name: 'Plasma Storm', element: 'Lightning', level: 90, kind: 'nova', power: 3.2, sp: 34, cd: 16 },
-  wrath_of_heaven: { name: 'Wrath of Heaven', element: 'Lightning', level: 200, kind: 'burst', power: 6.4, sp: 72, cd: 32 },
+  wrath_of_heaven: { name: 'Wrath of the Sky', element: 'Lightning', level: 200, kind: 'burst', power: 6.4, sp: 72, cd: 32 },
   rejuvenate: { name: 'Rejuvenate', element: 'Nature', level: 5, kind: 'heal', pct: 18, sp: 6, cd: 18 },
   bark_ward: { name: 'Bark Ward', element: 'Nature', level: 10, kind: 'ward', pct: 30, secs: 18, sp: 7, cd: 25 },
   vine_lash: { name: 'Vine Lash', element: 'Nature', level: 30, kind: 'beam', power: 1.8, sp: 12, cd: 4, effect: { id: 'poison', chance: 0.5 } },
   root_prison: { name: 'Root Prison', element: 'Nature', level: 40, kind: 'burst', power: 1.2, sp: 15, cd: 12, stun: 3 },
   spore_bloom: { name: 'Spore Bloom', element: 'Nature', level: 90, kind: 'nova', power: 2.8, sp: 30, cd: 16, effect: { id: 'poison', chance: 0.8 } },
-  world_tree_blessing: { name: 'Blessing of the World Tree', element: 'Nature', level: 200, kind: 'heal', pct: 80, sp: 60, cd: 60 },
+  world_tree_blessing: { name: 'Gift of the World Tree', element: 'Nature', level: 200, kind: 'heal', pct: 80, sp: 60, cd: 60 },
   holy_light_spell: { name: 'Healing Light', element: 'Light', level: 5, kind: 'heal', pct: 20, sp: 7, cd: 18 },
   sanctuary: { name: 'Sanctuary', element: 'Light', level: 10, kind: 'ward', pct: 35, secs: 15, sp: 8, cd: 25 },
   blinding_flash: { name: 'Blinding Flash', element: 'Light', level: 30, kind: 'nova', power: 1.1, sp: 13, cd: 12, stun: 2.5 },
-  divine_favour: { name: 'Divine Favour', element: 'Light', level: 40, kind: 'empower', pct: 45, secs: 15, sp: 16, cd: 35 },
+  divine_favour: { name: 'Sunlit Favour', element: 'Light', level: 40, kind: 'empower', pct: 45, secs: 15, sp: 16, cd: 35 },
   lay_on_hands: { name: 'Lay on Hands', element: 'Light', level: 90, kind: 'heal', pct: 55, sp: 30, cd: 40 },
-  celestial_ray: { name: 'Celestial Ray', element: 'Light', level: 200, kind: 'beam', power: 6.2, sp: 70, cd: 30, effect: { id: 'drain', chance: 0.6 } },
-  dark_pact: { name: 'Dark Pact', element: 'Dark', level: 5, kind: 'empower', pct: 30, secs: 15, sp: 7, cd: 25 },
-  shadow_cloak: { name: 'Shadow Cloak', element: 'Dark', level: 10, kind: 'ward', pct: 30, secs: 15, sp: 7, cd: 25 },
-  soul_leech: { name: 'Soul Leech', element: 'Dark', level: 30, kind: 'bolt', power: 1.8, sp: 12, cd: 3.5, effect: { id: 'drain', chance: 1 } },
-  nightmare: { name: 'Nightmare', element: 'Dark', level: 40, kind: 'burst', power: 1.4, sp: 15, cd: 12, stun: 2.5 },
-  blood_ritual: { name: 'Dark Ritual', element: 'Dark', level: 90, kind: 'heal', pct: 45, sp: 26, cd: 35 },
-  the_abyss: { name: 'The Abyss', element: 'Dark', level: 200, kind: 'nova', power: 6, sp: 70, cd: 32, effect: { id: 'drain', chance: 0.8 } },
+  celestial_ray: { name: 'Starlit Ray', element: 'Light', level: 200, kind: 'beam', power: 6.2, sp: 70, cd: 30, effect: { id: 'drain', chance: 0.6 } },
+  dark_pact: { name: 'Shadow Surge', element: 'Shadow', level: 5, kind: 'empower', pct: 30, secs: 15, sp: 7, cd: 25 },
+  shadow_cloak: { name: 'Shadow Cloak', element: 'Shadow', level: 10, kind: 'ward', pct: 30, secs: 15, sp: 7, cd: 25 },
+  soul_leech: { name: 'Core Leech', element: 'Shadow', level: 30, kind: 'bolt', power: 1.8, sp: 12, cd: 3.5, effect: { id: 'drain', chance: 1 } },
+  nightmare: { name: 'Nightmare', element: 'Shadow', level: 40, kind: 'burst', power: 1.4, sp: 15, cd: 12, stun: 2.5 },
+  blood_ritual: { name: 'Shadow Siphon', element: 'Shadow', level: 90, kind: 'heal', pct: 45, sp: 26, cd: 35 },
+  the_abyss: { name: 'The Abyss', element: 'Shadow', level: 200, kind: 'nova', power: 6, sp: 70, cd: 32, effect: { id: 'drain', chance: 0.8 } },
 };
 // desc: what it looks like and when to use it (data/descriptions.mjs)
 for (const [id, s] of Object.entries(SPELLS)) { s.id = id; s.desc = SPELL_DESC[id] || ''; }
@@ -99,7 +99,7 @@ for (const [id, s] of Object.entries(SPELLS)) { s.id = id; s.desc = SPELL_DESC[i
 // the Dark Side casts the same spells, dark and stronger
 export const DARK_SPELL_POWER = 1.35;
 export const darkSpells = (c) => c?.pact === 'dark';
-export const spellName = (sp, c) => (darkSpells(c) ? `Dark ${sp.name}` : sp.name);
+export const spellName = (sp, c) => (darkSpells(c) ? `Shadow ${sp.name}` : sp.name);
 export const spellPower = (sp, c) => sp.power * (darkSpells(c) ? DARK_SPELL_POWER : 1);
 
 export const SPELL_EVERY = { mage: 10, other: 20 };

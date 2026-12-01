@@ -243,7 +243,7 @@ const THEMES = {
   },
   // ----- Naga Lake Temple -----
   temple: {
-    road: '#b9b29c', hall: 'Temple of the Deep', wallStep: 3, wallSolid: 0.55, wallH: 1.9,
+    road: '#b9b29c', hall: 'Hall of the Deep', wallStep: 3, wallSolid: 0.55, wallH: 1.9,
     home(K, big, n) {
       const w = big ? 9 : 6.8, d = big ? 7.6 : 6, st = stoneWallMat('#c9c2ae'), tile = plain(pick(['#2f8f8a', '#2a7a90', '#3a9a78'], n), 0.6), gold = plain('#d8b040', 0.4, 0.6);
       K.box(stoneWallMat('#a8a290'), 0, -1.5, 0, w + 2, 2.3, d + 2);

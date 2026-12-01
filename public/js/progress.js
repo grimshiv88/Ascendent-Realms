@@ -49,7 +49,7 @@ import { actionFor } from './data/controls.mjs';
 import { LIFE_SKILLS, LIFE_MAX, lifeLevel, cleanLifeSkills } from './data/lifeskills.mjs';
 import { SKILLS, UPGRADE_EVERY, UPGRADE_STATS, SKILL_BAR, DEFAULT_KEYS, randomSkill } from './data/skills.mjs';
 import { SPELLS, randomSpell, staffSlots } from './data/spells.mjs';
-import { mayHold, fitsElement } from './data/elements.mjs';
+import { mayHold, fitsElement, renameOld } from './data/elements.mjs';
 import { mentorFor, nextKnightQuest, startKnightQuest, openKnightQuests, trialsDone, cleanKnightQuests } from './data/mentors.mjs';
 
 // A new level gives back only a little health and SP (a part of the full amount), not all of it
@@ -135,6 +135,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.torches ||= [];
     c.tent ??= null; // where your tent is pitched
     c.fatigue ??= 0;
+    renameOld(c); // (saved before the Dark element became Shadow: data/elements.mjs)
     c.hunger ??= HUNGER_MAX; // your Energy: how charged your Heart Gem is (data/hunger.mjs)
     c.crops = cleanBeds(c.crops); // the beds you have planted (data/crops.mjs)
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)

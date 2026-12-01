@@ -262,8 +262,8 @@
           <div id="dw-list" class="quiet" style="margin-top:8px"></div>
         </div>
         <div class="card" data-need="world">
-          <h2>Sect leaders</h2>
-          <p class="quiet">One leader of each sect at a time. Appoint someone from their card on the Players tab.</p>
+          <h2>Faction leaders</h2>
+          <p class="quiet">One leader of each faction at a time. Appoint someone from their card on the Players tab.</p>
           <div class="tablewrap"><table><tbody id="sects"></tbody></table></div>
         </div>
         <div class="card">
@@ -610,7 +610,7 @@ document.addEventListener('toggle', (e) => {
 // typing in a search box redraws its list a moment after the last key, not on every key
 function soon(fn, ms = 160) { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 const typed = (e) => e.type === 'input' && (e.target.type === 'search' || e.target.type === 'number' || e.target.type === 'text');
-const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Dark'];
+const ELEMENTS = ['Fire', 'Water', 'Earth', 'Wind', 'Lightning', 'Nature', 'Light', 'Shadow'];
 const titleName = (id) => catalogue.titles?.find((t) => t.id === id)?.name || id;
 const rankName = (id) => catalogue.ranks?.find((r) => r.id === id)?.name || id;
 const rankTag = (id) => (id ? `<span class="rk rk-${esc(id)}">${esc(rankName(id))}</span>` : '');
@@ -941,7 +941,7 @@ function drawCard(p) {
           <dt>GP</dt><dd>${c.sp.toLocaleString()} / ${c.maxSp.toLocaleString()}</dd>
           <dt>Life</dt><dd>number ${c.lives}${c.deathWaitOff ? ' · <b>no death wait</b>' : ''}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
-          ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the evil sect (Dark Side)' : 'the good sect (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Dark Side' : 'the Light'}</dd>` : ''}
+          ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the Shadow faction (Shadow Side)' : 'the Dawn faction (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Shadow Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
           ${c.child ? `<dt>Childhood</dt><dd>a child of ${c.child.age}: <b>can't fight or leave their city yet</b>, whatever their level. Use Skip childhood (Ceremony next), raise them to level 10 or more, or give them a class below.</dd>` : ''}
           ${c.injury ? `<dt>Injury</dt><dd>${esc(c.injury.name || c.injury.kind || 'hurt')}</dd>` : ''}
@@ -991,11 +991,11 @@ function drawCard(p) {
       </form>
 
       <div class="card" data-need="world">
-        <h3>Sects</h3>
-        <p class="quiet">${p.leads ? `Leads the ${p.leads === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}.` : 'Leads no sect.'} The leader of the evil sect sees every cult and member and casts dark spells; the leader of the good sect sees everyone in the Order and gets the Book of the Dawn. Appointing someone takes the title from whoever had it.</p>
+        <h3>Factions</h3>
+        <p class="quiet">${p.leads ? `Leads the ${p.leads === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}.` : 'Leads no faction.'} The leader of the Shadow faction sees every syndicate and member and casts shadow Element Arts; the leader of the Dawn faction sees everyone in the Order and gets the Book of the Dawn. Appointing someone takes the title from whoever had it.</p>
         <div class="row">
-          <button type="button" data-act="lead-dark"${p.leads === 'dark' ? ' disabled' : ''}>Make leader of the evil sect</button>
-          <button type="button" data-act="lead-light"${p.leads === 'light' ? ' disabled' : ''}>Make leader of the good sect</button>
+          <button type="button" data-act="lead-dark"${p.leads === 'dark' ? ' disabled' : ''}>Make leader of the Shadow faction</button>
+          <button type="button" data-act="lead-light"${p.leads === 'light' ? ' disabled' : ''}>Make leader of the Dawn faction</button>
           ${p.leads ? `<button type="button" class="danger" data-act="unlead" data-side="${p.leads}">Take the title away</button>` : ''}
         </div>
       </div>
@@ -1014,7 +1014,7 @@ function drawCard(p) {
       <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
       ${fold('card-spells', `Element Arts <span class="quiet">(${c.spells.length})</span>`, () => `
       ${noteHtml('spell')}
-      <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot${isNew('spell', id)}"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No spells. Mages and the Dark Side learn them.</p>'}</div>
+      <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot${isNew('spell', id)}"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No Element Arts. Elementalists and the Shadow Side learn them.</p>'}</div>
       ${pickerHtml('spell', c.spells)}`)}
       ${fold('card-unique', `Unique Skill <span class="quiet">${c.uniqueSkill ? `(${esc(c.uniqueSkill.name)}, ${esc(c.uniqueSkill.rank)})` : '(none)'}</span>`, () => `
       ${noteHtml('unique')}
@@ -1074,7 +1074,7 @@ function drawCard(p) {
     </form>` : '<div class="card empty">This account has no character yet.</div>'}
 
     <div class="card" data-need="owner">
-      <h3>Past lives</h3>
+      <h3>Earlier characters</h3>
       <p class="quiet">Every life they lose is kept here (from now on). Change one, or bring them back to it: it becomes their character again with at least 1 life, and the life they have now is kept here instead.</p>
       ${p.pastLives.lives.length ? `<div class="tablewrap"><table><thead><tr><th>Lost</th><th>Character</th><th>Change it</th><th></th></tr></thead><tbody>${p.pastLives.lives.map((l) => `<tr>
         <td class="quiet">${when(l.at)}<br>${esc(l.cause || '')}</td>
@@ -1087,7 +1087,7 @@ function drawCard(p) {
           <select name="cls"><option value="">Class</option>${catalogue.classes.map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
           <button type="submit">Save</button></form></td>
         <td><button type="button" class="primary" data-restore="${l.id}">Return to this life</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="quiet">No lives lost yet (lives lost before this board could keep them aren\'t here).</p>'}
-      ${p.pastLives.passedOn ? `<p class="quiet">Passed on from the last death: ${esc(p.pastLives.passedOn.uniqueSkill?.name || '')} (${esc(p.pastLives.passedOn.uniqueSkill?.rank || '')}), life number ${p.pastLives.passedOn.lives}${p.pastLives.passedOn.soul ? `, a ${esc(p.pastLives.passedOn.soul)} soul` : ''}.</p>` : ''}
+      ${p.pastLives.passedOn ? `<p class="quiet">Passed on from the last death: ${esc(p.pastLives.passedOn.uniqueSkill?.name || '')} (${esc(p.pastLives.passedOn.uniqueSkill?.rank || '')}), life number ${p.pastLives.passedOn.lives}${p.pastLives.passedOn.soul ? `, record: ${esc({ sinner: "marked", blessed: "honoured" }[p.pastLives.passedOn.soul] || p.pastLives.passedOn.soul)}` : ''}.</p>` : ''}
     </div>
 
     <div class="grid2">
@@ -1258,18 +1258,18 @@ $('pcard').addEventListener('click', async (e) => {
   if (b.dataset.unskill) return change('api/admin/edit', { removeSkill: b.dataset.unskill }, 'Skill taken away.');
   if (b.dataset.unspell) return change('api/admin/edit', { removeSpell: b.dataset.unspell }, 'Element Art taken away.');
   if (b.dataset.restore) {
-    if (!confirm(`Bring ${name} back to this past life? The life they have now is kept among the past lives.`)) return;
+    if (!confirm(`Bring ${name} back to this earlier character? The one they have now is kept among the earlier characters.`)) return;
     return change('api/admin/life/restore', { life: Number(b.dataset.restore) }, `${name} is back in that life. If they are playing, their game loads it.`);
   }
   const a = b.dataset.act;
   if (a === 'lead-dark' || a === 'lead-light') {
     const side = a === 'lead-dark' ? 'dark' : 'light';
-    if (!confirm(`Make ${name} the leader of the ${side === 'dark' ? 'evil sect (Dark Side)' : 'good sect (Order of the Dawn)'}? They join that side, and whoever led it before loses the title.`)) return;
-    return change('api/admin/sects', { side }, `${name} now leads the ${side === 'dark' ? 'evil' : 'good'} sect.`);
+    if (!confirm(`Make ${name} the leader of the ${side === 'dark' ? 'Shadow faction (Shadow Side)' : 'Dawn faction (Order of the Dawn)'}? They join that side, and whoever led it before loses the title.`)) return;
+    return change('api/admin/sects', { side }, `${name} now leads the ${side === 'dark' ? 'Shadow' : 'Dawn'} faction.`);
   }
   if (a === 'unlead') {
     const side = b.dataset.side;
-    try { await call('api/admin/sects', { side }); say(`${name} no longer leads a sect.`, true); openPlayer(open); } catch (err) { say(err.message); }
+    try { await call('api/admin/sects', { side }); say(`${name} no longer leads a faction.`, true); openPlayer(open); } catch (err) { say(err.message); }
     return;
   }
   if (a === 'unstaff') {
@@ -1284,7 +1284,7 @@ $('pcard').addEventListener('click', async (e) => {
   if (a === 'waitoff') return change('api/admin/edit', { deathWaitOff: true }, `${name} now rises at once after a death (no wait).`);
   if (a === 'waiton') return change('api/admin/edit', { deathWaitOff: false }, `The death wait is back on for ${name}.`);
   if (a === 'wake') return change('api/admin/edit', { wake: true }, `${name} may play again now. An open game stands them up within a minute (or when they next come in).`);
-  if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the shrine.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
+  if (a === 'skipchild') { if (confirm(`Make ${name} 7 now? Their Ceremony happens when they next reach the Beacon.`)) change('api/admin/skip/childhood', {}, `${name}'s childhood was skipped.`); return; }
   if (a === 'unban') return change('api/admin/ban', { lift: true }, `${name}'s ban was lifted.`);
   if (a === 'unmute') return change('api/admin/mute', { lift: true }, `${name} can chat again.`);
   if (a === 'signout') return change('api/admin/signout', {}, `${name} was signed out everywhere.`);
@@ -1331,7 +1331,7 @@ $('pcard').addEventListener('submit', async (e) => {
     const body = { life: Number(f.dataset.life) };
     for (const k of ['name', 'race', 'cls']) if (v(k)) body[k] = v(k);
     for (const k of ['level', 'coins']) if (v(k)) body[k] = Number(v(k));
-    change('api/admin/life/edit', body, 'The past life was changed.');
+    change('api/admin/life/edit', body, 'The earlier character was changed.');
   }
   if (kind === 'gift') {
     const items = basketList('card');
@@ -1643,7 +1643,7 @@ async function drawTuning() {
   for (const k of ['hpBase', 'hpPerLevel', 'healPerLevel']) $('tuning').elements[k].value = t[k];
   showTuning();
   const { leaders } = await call('api/admin/sects');
-  $('sects').innerHTML = [['dark', 'Evil sect (Dark Side)'], ['light', 'Good sect (Order of the Dawn)']].map(([k, n]) => `<tr><td>${n}</td><td>${leaders[k] ? esc(leaders[k]) : '<span class="quiet">nobody</span>'}</td><td>${leaders[k] ? `<button type="button" class="danger" data-unlead="${k}">Take the title away</button>` : ''}</td></tr>`).join('');
+  $('sects').innerHTML = [['dark', 'Shadow faction (Shadow Side)'], ['light', 'Dawn faction (Order of the Dawn)']].map(([k, n]) => `<tr><td>${n}</td><td>${leaders[k] ? esc(leaders[k]) : '<span class="quiet">nobody</span>'}</td><td>${leaders[k] ? `<button type="button" class="danger" data-unlead="${k}">Take the title away</button>` : ''}</td></tr>`).join('');
 }
 function showTuning() {
   const f = $('tuning').elements, n = (k) => Number(f[k].value) || 0;
@@ -1663,7 +1663,7 @@ $('tuning-reset').addEventListener('click', async () => {
 });
 $('sects').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-unlead]');
-  if (!b || !confirm('Take this sect leader\'s title away?')) return;
+  if (!b || !confirm('Take this faction leader\'s title away?')) return;
   try { await call('api/admin/sects', { side: b.dataset.unlead }); say('The title was taken away.', true); drawTuning(); } catch (err) { say(err.message); }
 });
 

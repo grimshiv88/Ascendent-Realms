@@ -90,7 +90,7 @@ export const SKILL_DESC = {
   first_aid: 'Quick, careful care for your wounds. A little stronger than a bandage.',
   herbal_remedy: 'You chew a handful of healing herbs. A plain heal from the land.',
   meditate: 'You close your eyes for a breath and your body mends itself. Cheap and steady.',
-  greater_mend: 'A strong prayer, and light closes your wounds. A large heal.',
+  greater_mend: 'A strong pulse, and light closes your wounds. A large heal.',
   regrowth: 'Your wounds close like new leaves opening. A large heal.',
   feast: 'A full battery in the middle of a fight brings much of your strength back.',
   troll_blood: 'Your Heart Gem runs hot and your frame knits itself back together.',
@@ -108,9 +108,9 @@ export const SKILL_DESC = {
   frost_armour: 'A shell of ice forms over your body and cracks instead of you.',
   bark_skin: 'Your skin grows thick and tough as old bark. Lasts a long time.',
   unbreakable: 'For a short while nothing can break you. Your guard is doubled.',
-  aegis: 'The shield of the heavens forms in front of you. Your guard almost doubles.',
+  aegis: 'The shield of the sky forms in front of you. Your guard almost doubles.',
   storm_ward: 'Lightning circles you and turns blows aside.',
-  divine_bulwark: 'A great wall of light rises round you, as if heaven itself holds it up. The strongest guard there is.',
+  divine_bulwark: 'A great wall of light rises round you, as if the sky itself holds it up. The strongest guard there is.',
   dragon_scales: 'You grow the hard, shining scales of a dragon for a while. Anyone can be given it.',
   // support
   focus: 'You breathe in, steady your hands and aim true. Your blows land harder for a while.',
@@ -188,7 +188,7 @@ export const SPELL_DESC = {
   vacuum_blade: 'A blade of empty air that cuts up to three foes in a line and often makes them leak oil.',
   downdraft: 'A downward blast of wind pins every foe near you to the ground.',
   breath_of_life: 'A fresh wind blows through your frame and mends you.',
-  heavens_gale: 'A wind from the heavens cuts through up to three foes in a line. A Master element art.',
+  heavens_gale: 'A wind from the sky cuts through up to three foes in a line. A Master element art.',
   // Lightning
   spark: 'A crack of lightning from the staff. The first element art of lightning.',
   chain_lightning: 'Lightning that jumps through up to three foes in a line.',
@@ -219,19 +219,19 @@ export const SPELL_DESC = {
   holy_light_spell: 'A warm light closes your wounds.',
   sanctuary: 'A circle of light shields you.',
   blinding_flash: 'A blinding flash leaves every foe near you dazed and pinned.',
-  divine_favour: 'Heaven favours you and your element power grows stronger.',
+  divine_favour: 'Sunlight charges you and your element power grows stronger.',
   lay_on_hands: 'You lay your hand on your wound and light heals it.',
-  celestial_ray: 'A ray from the heavens through up to three foes, often draining their life. A Master element art.',
+  celestial_ray: 'A ray from the sky through up to three foes, often draining their life. A Master element art.',
   // Dark
-  shadow_bolt: 'A bolt of shadow that can drain the foe\'s life. The first element art of the dark.',
-  curse: 'A curse falls on a foe and those near it and often poisons them.',
-  void_nova: 'Darkness bursts out round you and can drain foes\' life.',
-  oblivion: 'Darkness swallows a foe and those around it, and often drains their life.',
-  dark_pact: 'You make a pact with the dark and your element power grows stronger.',
+  shadow_bolt: 'A bolt of shadow that can drain the foe\'s life. The first element art of shadow.',
+  curse: 'Corrosion spreads over a foe and those near it and often poisons them.',
+  void_nova: 'Shadow bursts out round you and can drain foes\' life.',
+  oblivion: 'Shadow swallows a foe and those around it, and often drains their life.',
+  dark_pact: 'You open your Shadow cell wide and your element power grows stronger.',
   shadow_cloak: 'A cloak of shadow wraps round you.',
   soul_leech: 'A bolt that always drains the foe\'s life into you.',
   nightmare: 'A nightmare grips a foe and those near it and holds them.',
-  blood_ritual: 'A dark ritual turns your damage back into charge.',
+  blood_ritual: 'A shadow siphon turns your damage back into charge.',
   the_abyss: 'The abyss opens round you and swallows foes, often draining their life. A Master element art.',
 };
 
@@ -262,11 +262,11 @@ export const UNIQUE_DESC = {
   'Herb Whisperer': 'Every leaf you touch gives up its cure, and your wounds close.',
   'Green Thumb': 'Life grows wherever you walk, and it grows back into you.',
   'Ox Strength': 'The strength of a long day in the fields fills your arms.',
-  'Blade Saint': 'One cut, perfect and final.',
+  'Blade Paragon': 'One cut, perfect and final.',
   'Thousand Cuts': 'Your blade is everywhere at once.',
   'Unbreakable Wall': 'You become a wall that nothing passes.',
   'Silent Death': 'Nobody hears you come, and nobody sees you go.',
-  'Saint\'s Grace': 'A soft light falls on you and closes every wound.',
+  'Lifewarden\'s Grace': 'A soft light falls on you and closes every wound.',
 };
 // how each element looks when the power is let out (and the hurt it can leave, as in unique.mjs ELEMENT_EFFECT)
 export const UNIQUE_ELEMENT_LOOK = {
@@ -277,11 +277,11 @@ export const UNIQUE_ELEMENT_LOOK = {
   Lightning: 'It comes with a crack of lightning and the boom of thunder.',
   Nature: 'It comes with thorns, roots and green life, and can poison foes.',
   Light: 'It comes as blinding, golden light.',
-  Dark: 'It comes as creeping shadow and can poison foes.',
+  Shadow: 'It comes as creeping shadow and can poison foes.',
 };
 // the word at the front of the name: what it calls up
 export const UNIQUE_WORD_LOOK = {
-  Ember: 'glowing embers', Inferno: 'a raging inferno', Cinder: 'hot cinders and ash', Phoenix: 'the fire of a reborn phoenix', Blaze: 'a bright blaze',
+  Ember: 'glowing embers', Inferno: 'a raging inferno', Cinder: 'hot cinders and ash', Phoenix: 'the fire of a phoenix', Blaze: 'a bright blaze',
   Molten: 'molten rock', Pyre: 'the flames of a great pyre', Scorch: 'scorching heat', Ashen: 'grey ash and smouldering heat', 'Solar Flame': 'the flame of the sun',
   Tidal: 'the pull of the tide', Abyssal: 'the cold of the deep sea', Rain: 'a driving rain', Frost: 'white frost', Glacier: 'the slow crush of a glacier',
   Mist: 'a cold, clinging mist', Deluge: 'a flood', Coral: 'sharp coral', Riptide: 'a riptide', Leviathan: 'the might of the great sea beast',
@@ -293,10 +293,10 @@ export const UNIQUE_WORD_LOOK = {
   Static: 'crackling static', Skyfire: 'fire from the sky', Bolt: 'a lightning bolt', Plasma: 'white-hot plasma', Thunderbird: 'the wings of the thunderbird',
   Thorn: 'sharp thorns', Verdant: 'fresh green growth', Wildwood: 'the wild forest', Bloom: 'blooming flowers', 'Elder Oak': 'the strength of an ancient oak',
   Briar: 'tangled briars', Moss: 'soft, deep moss', Beast: 'the fury of wild beasts', Spore: 'clouds of spores', Ivy: 'creeping ivy',
-  Radiant: 'radiant light', Dawn: 'the first light of dawn', Halo: 'a ring of holy light', Sun: 'the sun\'s warmth', Seraph: 'the wings of a seraph',
-  Gleam: 'a sudden gleam', Prism: 'light split into every colour', Star: 'starlight', Aurora: 'the dancing colours of an aurora', Holy: 'holy light',
-  Shadow: 'deep shadow', Night: 'the dark of night', Void: 'the empty void', Eclipse: 'the black ring of an eclipse', Grave: 'the chill of the grave',
-  Umbral: 'the darkest shade', Abyss: 'the bottomless abyss', Raven: 'black raven wings', Dusk: 'the gloom of dusk', Wraith: 'the cold touch of a wraith',
+  Radiant: 'radiant light', Dawn: 'the first light of dawn', Beacon: 'a ring of bright light', Sun: 'the sun\'s warmth', Daybreak: 'wings of light',
+  Gleam: 'a sudden gleam', Prism: 'light split into every colour', Star: 'starlight', Aurora: 'the dancing colours of an aurora', Lumen: 'bright light',
+  Shadow: 'deep shadow', Night: 'the dark of night', Void: 'the empty void', Eclipse: 'the black ring of an eclipse', Murk: 'a deep chill',
+  Umbral: 'the darkest shade', Abyss: 'the bottomless abyss', Raven: 'black raven wings', Dusk: 'the gloom of dusk', Gloom: 'a cold touch in the gloom',
 };
 // what each kind of power is for, and when to use it
 export const UNIQUE_KIND_USE = {
