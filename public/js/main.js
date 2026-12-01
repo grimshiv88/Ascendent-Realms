@@ -1,6 +1,7 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
 import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT } from './data/game-data.mjs';
+import { applyBeastRules } from './data/beasts.mjs';
 import { HIDDEN_CLASSES, awakenBlocked, perkOf } from './data/hiddenclasses.mjs';
 import { CLASS_CHANGE, RACE_CHANGE, socialClass, SOCIAL_NAME } from './data/standing.mjs';
 import { sharedNotices } from './notices.js';
@@ -2660,7 +2661,7 @@ function startGame(character) {
   // brought back to life: they come with the chat's check every few seconds (no reload needed)
   gifts?.dispose();
   gifts = createGifts({ game, world: () => world, say: (t) => world?.say(t, 'note'), onBag: () => { if (overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden')) drawPanel(); } });
-  let reviveSeen = null;
+  let reviveSeen = null, beastRulesAt = null;
   const onWorld = (r) => {
     if (r.deliveries) gifts.take(r.deliveries);
     if (r.monitor) monitorNotice(r.monitor);
@@ -2671,6 +2672,12 @@ function startGame(character) {
       const at = r.revive?.at || 0;
       if (reviveSeen !== null && at > reviveSeen) world?.reviveBeasts(r.revive.kind);
       reviveSeen = at;
+    }
+    // the owner's changes to the great beasts (Admin Board): levels, health, strength, names, speed
+    if (r.beastRules && r.beastRules.at !== beastRulesAt) {
+      beastRulesAt = r.beastRules.at;
+      applyBeastRules(r.beastRules.rules);
+      world?.retuneBeasts();
     }
   };
   // for the owner and admins who handle reports: each new ban for a bad word shows as a notice
@@ -2916,7 +2923,7 @@ function startGame(character) {
   loadBridges();
   setInterval(loadBridges, 180000); // (others build bridges too)
   api.kingsList().then((r) => { takeCourts(r.courts); world.setCourts(r.courts); }).catch(() => {});
-  setInterval(() => api.kingsList().then((r) => takeCourts(r.courts)).catch(() => {}), 60000);
+  setInterval(() => api.kingsList().then((r) => { takeCourts(r.courts); world?.setCourts(r.courts); }).catch(() => {}), 60000);
   loadCult(); // a cult's offer, a mission, or news that you were stripped
   // Explore quests finish when you reach the place
   game.fillQuests(here());

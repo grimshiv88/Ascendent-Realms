@@ -45,7 +45,7 @@ import { buildPortal } from './portal.js';
 import { buildPieces, pieceColliders, storeyY } from './buildings.js';
 import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
 import { perkOf } from '../data/hiddenclasses.mjs';
-import { allCastles, KING_RETURNS_MS } from '../data/kings.mjs';
+import { allCastles, KING_RETURNS_MS, kingMaxHp, kingStrength } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
@@ -71,7 +71,7 @@ import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
-import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
+import { RACES, restCap, killExpScale, EVOLUTIONS, expToNext, monsterHp, monsterAtk, climbCost, climbSpeed, climbsOn, CLIMB_PACE, CLIMB_FIGHT_S, WATER_FIGHT } from '../data/game-data.mjs';
 import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER } from '../data/spells.mjs';
 import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from '../data/elements.mjs';
 import { BREATH_FX } from '../data/ailments.mjs';
@@ -433,9 +433,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     });
     // the King sits the throne, unless it is empty or a player wears the crown
     if (court.king?.npc && Date.now() - (court.slainAt || 0) >= KING_RETURNS_MS) {
-      const lvl = court.king.level;
-      const king = creatures.spawnAt(`king_${race}`, lvl, x + S.king[0], z + S.king[1], extra({ y: q.c.flat + S.king[2], guard: { heading: 0 }, boss: true, title: `${court.king.name}, ${title}`, maxHp: Math.round((8 + lvl * 3.5) * 12), hp: Math.round((8 + lvl * 3.5) * 12) }));
-      king.onDeath = () => onEvent?.('king-slain', { race, name: court.king.name, title });
+      const lvl = court.king.level, hp = kingMaxHp(court.king);
+      const king = creatures.spawnAt(`king_${race}`, lvl, x + S.king[0], z + S.king[1], extra({ y: q.c.flat + S.king[2], guard: { heading: 0 }, boss: true, title: `${court.king.name}, ${title}`, maxHp: hp, hp }));
+      king.atk = Math.round(king.atk * kingStrength(court.king));
+      king.baseAtk = king.atk / kingStrength(court.king); // (what the owner's strength multiplies)
+      king.onDeath = () => onEvent?.('king-slain', { race, name: q.court.king.name, title });
+      q.kingM = king;
     }
   }
   // your family's house (its parents stand at the door), and which cities have their bridges raised
@@ -6069,7 +6072,24 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       keys.clear();
     },
     // the Monster Kings' courts, from the server
-    setCourts(list) { courts = list || []; for (const q of castles) { if (q.court && q.built) continue; seatCourt(q); } },
+    setCourts(list) {
+      courts = list || [];
+      for (const q of castles) {
+        if (!(q.court && q.built)) { seatCourt(q); continue; }
+        // the owner changed the NPC King on the Admin Board: the King on the throne takes it at once
+        q.court = courts.find((c) => c.race === q.c.race) || q.court;
+        const k = q.court.king, m = q.kingM;
+        if (!k?.npc || !m || m.dead) continue;
+        const title = `${k.name}, ${q.c.title}`;
+        const lvl = k.level, hp = kingMaxHp(k);
+        if (lvl === m.level && hp === m.maxHp && title === (m.tagName ?? m.title) && Math.round(m.baseAtk * kingStrength(k)) === m.atk) continue;
+        // (a new level changes its blows as it would a new King's: see creatures.js make)
+        if (lvl !== m.level) m.baseAtk = m.baseAtk * monsterAtk(lvl) / monsterAtk(m.level);
+        creatures.retune(m, { level: lvl, maxHp: hp, atk: m.baseAtk * kingStrength(k), def: 1 + lvl, title });
+      }
+    },
+    // the owner changed the great beasts on the Admin Board (data/beasts.mjs applyBeastRules)
+    retuneBeasts: () => creatures.retuneBeasts(),
     attack,
     useSkill,
     nextSpell,

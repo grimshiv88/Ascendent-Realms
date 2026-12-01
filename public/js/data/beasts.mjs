@@ -6,6 +6,7 @@
 //   - the Storm Dragon rules the highest peak of the Stonecrown Highlands; Peak Wyverns the others
 //   - the Spirit King rests in the great lake of Mirefall, and leaves you alone unless you strike first
 import { sample, toWorld, SECTIONS, VOLCANOES, LAKE } from './world-layout.mjs';
+import { monsterHp, monsterAtk } from './game-data.mjs';
 
 // shape: what its body is built as (world/beasts.js). breath: what it breathes. len: nose to tail (m)
 export const BEASTS = {
@@ -62,6 +63,82 @@ export const BEASTS = {
   },
 };
 export const BEAST_RETURNS = 10 * 60; // seconds until a slain beast's lair has a new one
+
+// ---------- how strong each one is, and the owner's changes (Admin Board, Kings & dragons tab) ----------
+// Health and attack are a common monster's of its level (game-data.mjs) times these: a boss dragon or the
+// Spirit King has 6 times the health and hits twice as hard, a wyvern its own `hpMul` and 1.5 times.
+export const beastHpMul = (b) => b.hpMul ?? (b.boss ? 6 : 1);
+export const beastAtkMul = (b) => b.atkMul ?? (b.boss ? 2 : 1.5);
+export const beastReturns = (b) => b.returns ?? BEAST_RETURNS; // seconds
+// its numbers at a level (`n`: its own nature, data/pets.mjs natureOf; none for the plain middle one)
+export const beastNumbers = (b, level, n = null) => ({
+  hp: Math.round(monsterHp(level) * beastHpMul(b) * (n?.hp ?? 1)),
+  atk: Math.round(monsterAtk(level) * beastAtkMul(b) * (n?.str ?? 1)),
+  def: 1 + level,
+  speed: Math.round(b.fly * (n?.spd ?? 1) * 10) / 10,
+});
+// What the owner may change, and in what range. A change is kept on the server (world_state
+// 'beast_rules', server/adminkings.js) and every open game takes it within seconds (main.js onWorld).
+export const BEAST_EDITS = {
+  name: { label: 'Name', text: true, max: 40 },
+  title: { label: 'Title', text: true, max: 60 },
+  lo: { label: 'Lowest level', min: 1, max: 10000 },
+  hi: { label: 'Highest level', min: 1, max: 10000 },
+  hpMul: { label: 'Health ×', min: 0.1, max: 1000 },
+  atkMul: { label: 'Strength ×', min: 0.1, max: 1000 },
+  fly: { label: 'Flying speed (m/s)', min: 1, max: 200 },
+  returns: { label: 'Comes back after (minutes)', min: 1, max: 30 * 24 * 60 },
+};
+// the numbers each one starts with, so a change can always be undone
+const START = Object.fromEntries(Object.entries(BEASTS).map(([id, b]) => [id, { name: b.name, title: b.title, levels: [...b.levels], hpMul: b.hpMul, atkMul: b.atkMul, fly: b.fly, returns: b.returns }]));
+// A change sent by the board, checked: { name?, title?, lo?, hi?, hpMul?, atkMul?, fly?, returns? }
+// (only what differs from the start is kept). Returns { rule } or { error }.
+export function cleanBeastRule(id, body = {}) {
+  const s = START[id];
+  if (!s) return { error: 'There is no such beast.' };
+  const rule = {};
+  for (const [k, f] of Object.entries(BEAST_EDITS)) {
+    const v = body[k];
+    if (v == null || v === '') continue;
+    if (f.text) {
+      const t = String(v).trim().slice(0, f.max);
+      if (!t) return { error: `${f.label} can't be empty.` };
+      if (t !== (s[k] || '')) rule[k] = t;
+      continue;
+    }
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < f.min || n > f.max) return { error: `${f.label} must be ${f.min} to ${f.max}.` };
+    rule[k] = k === 'lo' || k === 'hi' || k === 'returns' ? Math.round(n) : Math.round(n * 100) / 100;
+  }
+  if (rule.title && !s.title) delete rule.title; // (only the King of the Wild Dragons has a title)
+  const lo = rule.lo ?? s.levels[0], hi = rule.hi ?? s.levels[1];
+  if (lo > hi) return { error: 'The lowest level must not be above the highest.' };
+  if (rule.lo === s.levels[0]) delete rule.lo;
+  if (rule.hi === s.levels[1]) delete rule.hi;
+  if (rule.hpMul === beastHpMul(s)) delete rule.hpMul;
+  if (rule.atkMul === beastAtkMul(s)) delete rule.atkMul;
+  if (rule.fly === s.fly) delete rule.fly;
+  if (rule.returns === Math.round(beastReturns(s) / 60)) delete rule.returns;
+  return { rule };
+}
+// One beast as it is with these changes (a copy; the start is never touched)
+export function beastWith(id, rule = {}) {
+  const s = START[id];
+  return {
+    ...BEASTS[id], ...s, levels: [rule.lo ?? s.levels[0], rule.hi ?? s.levels[1]],
+    ...(rule.name ? { name: rule.name } : {}), ...(rule.title ? { title: rule.title } : {}),
+    ...(rule.hpMul != null ? { hpMul: rule.hpMul } : {}), ...(rule.atkMul != null ? { atkMul: rule.atkMul } : {}),
+    ...(rule.fly != null ? { fly: rule.fly } : {}), ...(rule.returns != null ? { returns: rule.returns * 60 } : {}),
+  };
+}
+// The game: every beast as the owner has set it ({ id: rule }; a beast left out is back to its start).
+// Changes BEASTS itself, so the bodies, tags, radar and everything else that reads it agree.
+export function applyBeastRules(rules = {}) {
+  for (const id of Object.keys(BEASTS)) {
+    const w = beastWith(id, rules[id] || {}), b = BEASTS[id];
+    for (const k of ['name', 'title', 'levels', 'hpMul', 'atkMul', 'fly', 'returns']) { if (w[k] === undefined) delete b[k]; else b[k] = w[k]; }
+  }
+}
 
 // ---------- the lairs ----------
 // Each group is found when you first come near its land (a quick look over the heights there).

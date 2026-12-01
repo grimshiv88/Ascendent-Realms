@@ -179,3 +179,49 @@ export function settleChallenge(court, now = Date.now()) {
     challenge: { ...ch, settled: true, settledAt: now, outcome: 'forfeit' },
   };
 }
+
+// ---------- the NPC King's might, and the owner's changes to a court (Admin Board) ----------
+// An NPC King's health is (8 + 3.5 a level) × 12 unless the owner set it (`hp`); `str` multiplies
+// the blows the King's level and weapon give (1 = as it was).
+export const kingMaxHp = (k) => k?.hp || Math.round((8 + (k?.level || KING_LEVEL) * 3.5) * 12);
+export const kingStrength = (k) => k?.str || 1;
+// A change to a court from the board: { king: { name, level, hp, str }, overlords: [{ name, level }] }.
+// A player King is changed on their own card (their name and level are their character's), so only
+// the NPC King's name, level, health and strength change here, and only the NPC Overlords' names and
+// levels. Returns { court, said: [what changed] } or { error }.
+export function editCourt(court, body = {}) {
+  const next = { ...court, king: { ...court.king }, overlords: court.overlords.map((o) => ({ ...o })) };
+  const said = [];
+  const num = (v, lo, hi, what, whole = true) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < lo || n > hi || (whole && !Number.isInteger(n))) throw new Error(`${what} must be ${whole ? 'a whole number, ' : ''}${lo} to ${hi}.`);
+    return whole ? n : Math.round(n * 100) / 100;
+  };
+  const name = (v, what) => { const t = String(v ?? '').trim().slice(0, 40); if (!t) throw new Error(`${what} needs a name.`); return t; };
+  try {
+    const k = body.king;
+    if (k && typeof k === 'object') {
+      if (!next.king.npc && Object.keys(k).length) return { error: 'A player wears this crown: change them on their own card (Players tab).' };
+      if (k.name != null) { const v = name(k.name, 'The King'); if (v !== next.king.name) { said.push(`King's name ${next.king.name} → ${v}`); next.king.name = v; } }
+      if (k.level != null) { const v = num(k.level, 1, 10000, 'The King\'s level'); if (v !== next.king.level) { said.push(`King's level ${next.king.level} → ${v}`); next.king.level = v; } }
+      if (k.hp != null) {
+        const v = k.hp === '' || k.hp === 0 ? 0 : num(k.hp, 1, 1e12, 'The King\'s health');
+        if ((v || 0) !== (next.king.hp || 0)) { said.push(v ? `King's health → ${v}` : 'King\'s health back to the usual'); if (v) next.king.hp = v; else delete next.king.hp; }
+      }
+      if (k.str != null) {
+        const v = num(k.str, 0.1, 1000, 'The King\'s strength', false);
+        if (v !== kingStrength(next.king)) { said.push(`King's strength ×${kingStrength(next.king)} → ×${v}`); if (v === 1) delete next.king.str; else next.king.str = v; }
+      }
+    }
+    if (Array.isArray(body.overlords)) {
+      body.overlords.slice(0, next.overlords.length).forEach((o, i) => {
+        const was = next.overlords[i];
+        if (!o || was.player) return; // (a player among them is changed on their card)
+        if (o.name != null) { const v = `Overlord ${name(String(o.name).replace(/^Overlord\s+/i, ''), 'An Overlord')}`; if (v !== was.name) { said.push(`${was.name} → ${v}`); was.name = v; } }
+        if (o.level != null) { const v = num(o.level, 1, 10000, 'An Overlord\'s level'); if (v !== was.level) { said.push(`${was.name} level ${was.level} → ${v}`); was.level = v; } }
+      });
+    }
+  } catch (e) { return { error: e.message }; }
+  if (!said.length) return { error: 'Nothing to change.' };
+  return { court: next, said };
+}
