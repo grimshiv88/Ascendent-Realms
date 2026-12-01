@@ -101,7 +101,7 @@ test('a cheated save is held: the server keeps its copy and the game is told to 
       const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
       return { status: res.status, ...(await res.json()) };
     };
-    const s = await call('/api/signup', { email: `${NAME}@example.com`, username: NAME, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION });
+    const s = await call('/api/signup', { email: `${NAME}@example.com`, username: NAME, password: 'correct horse', birthdate: '1995-04-12', gender: 'male', terms: TERMS_VERSION });
     const made = await call('/api/character', { side: 'player' }, s.token);
     const c = made.character;
     const save = { ...c, hp: 50, sp: 20, adminRev: c.adminRev || 0 };

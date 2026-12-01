@@ -440,9 +440,15 @@ export const removeCost = (pieces, cls) => pieces.length ? Math.max(pieces.lengt
 //    anyone else pays a fortune for it
 // The design, its size and its material all change the price.
 export const READY_MARKUP = 6;
-export function buildingCost(type, cls, how, s, m) {
+// A hired builder knows every craft and brings the materials. So when you haven't discovered
+// what a building needs yet (Stone cutting, the kiln...), you can still hire one to raise it,
+// for MASTER_FEE× the usual hire price. Raising it yourself still needs the discovery.
+// Pass `known` (your discoveries) to get the price you would really pay.
+export const MASTER_FEE = 1.5;
+const hirePrice = (base, lacks) => (lacks.length ? Math.round(base * MASTER_FEE) : base);
+export function buildingCost(type, cls, how, s, m, known) {
   const base = piecesPrice(placeBuilding(type, 0, 0, 0, s, m));
-  if (how === 'hire') return base;
+  if (how === 'hire') return known ? hirePrice(base, buildingNeeds(type, s, m).filter((k) => !known.includes(k))) : base;
   return Math.round(base * (cls === 'builder' ? 0.7 : READY_MARKUP));
 }
 // how long a hired builder takes: a minute for every 12 pieces, at least 2
@@ -548,9 +554,10 @@ export function fitWall(plots, w) {
   return { add, left: cols.length - ok.length, all: cols.flatMap((c) => c.pieces) };
 }
 // What a drawn wall costs: 'hire' a builder for the fair price, or 'self' (a Builder's 0.7×, anyone else READY_MARKUP×)
-export function wallCost(pieces, cls, how) {
+export function wallCost(pieces, cls, how, known) {
   const base = piecesPrice(pieces);
-  return how === 'hire' ? base : Math.round(base * (cls === 'builder' ? 0.7 : READY_MARKUP));
+  if (how === 'hire') return known ? hirePrice(base, unknownFor(pieces, known)) : base;
+  return Math.round(base * (cls === 'builder' ? 0.7 : READY_MARKUP));
 }
 
 // Work out a build on your plots ([{ix, iz, flat, pieces}]): `body` is { add: [pieces], remove: [keys] }
@@ -561,7 +568,7 @@ export function applyBuild(plots, body, cls, now, known) {
   const mine = new Map(plots.map((p) => [`${p.ix},${p.iz}`, p]));
   const ground = (ix, iz) => mine.get(`${ix},${iz}`)?.flat != null;
   const current = plots.flatMap((p) => p.pieces || []);
-  let add, cost;
+  let add, cost, hired = false;
   const b = body?.building, w = body?.wall;
   if (w) {
     if (!isRuler(plots)) return { error: `Only a nation's founder can raise walls in a shape (own at least ${COUNTRY_PLOTS} plots, all joined up, or an island of your own).` };
@@ -572,7 +579,8 @@ export function applyBuild(plots, body, cls, now, known) {
     const how = w.how === 'hire' ? 'hire' : 'self';
     add = fit.add.map((p) => ({ ...p }));
     if (how === 'hire') { const u = now + minutesFor(add.length) * 60000; for (const p of add) p.u = u; }
-    cost = wallCost(add, cls, how);
+    cost = wallCost(add, cls, how, known);
+    hired = how === 'hire';
   } else if (b) {
     if (!BUILDINGS[b.type]) return { error: 'Choose a building.' };
     if (!Number.isInteger(b.x) || !Number.isInteger(b.z) || ![0, 1, 2, 3].includes(b.r)) return { error: 'Choose where it goes.' };
@@ -582,7 +590,8 @@ export function applyBuild(plots, body, cls, now, known) {
     const how = b.how === 'hire' ? 'hire' : 'self';
     add = placeBuilding(b.type, b.x, b.z, b.r, b.s, b.m);
     if (how === 'hire') { const u = now + hireMinutes(b.type, b.s) * 60000; for (const p of add) p.u = u; }
-    cost = buildingCost(b.type, cls, how, b.s, b.m);
+    cost = buildingCost(b.type, cls, how, b.s, b.m, known);
+    hired = how === 'hire';
   } else {
     add = Array.isArray(body?.add) ? body.add : [];
     if (add.length > 500) return { error: 'Too many pieces at once.' };
@@ -591,8 +600,9 @@ export function applyBuild(plots, body, cls, now, known) {
     add = add.map((p) => cleanPiece({ ...p, u: undefined }));
     cost = piecesCost(add, cls);
   }
-  const lacks = unknownFor(add, known);
-  if (lacks.length) return { error: `You have not discovered ${DISCOVERIES[lacks[0]].name} yet. Work it out on the Discoveries page of the Builder View.`, lacks };
+  // a hired builder brings the know-how (and was paid the master's fee above); anything you raise yourself you must know
+  const lacks = hired ? [] : unknownFor(add, known);
+  if (lacks.length) return { error: `You have not discovered ${DISCOVERIES[lacks[0]].name} yet. Work it out on the Discoveries page of the Builder View${b || w ? ', or hire a builder who knows it' : ''}.`, lacks };
   const remove = new Set(Array.isArray(body?.remove) ? body.remove.map(String) : []);
   if (current.some((p) => p.show && remove.has(pieceKey(p)))) return { error: 'Take the piece off the display stand before you take the stand down.' };
   if (current.some((p) => PIECES[p.t].chest && remove.has(pieceKey(p)))) return { error: 'Empty your chest and pick it up (open it beside it) before you take it away.' };

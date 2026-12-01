@@ -26,9 +26,9 @@ export const BEAST_POWERS = {
   naga: { name: 'Venom Spit', icon: '🐍', element: 'Water', type: 'bolt', how: 'poison', sp: 10, cd: 12,
     base: { mult: 1.5, reach: 14 }, grow: { mult: 0.3, reach: 2 }, effect: 'poison',
     text: 'Rears up on the serpent coils and spits a long jet of venom at a foe, which keeps burning through it after.' },
-  dragonewt: { name: 'Dragon Breath', icon: '🔥', element: 'Fire', type: 'bolt', how: 'fire', sp: 15, cd: 20,
-    base: { mult: 2, reach: 12 }, grow: { mult: 0.45, reach: 2 }, effect: 'burn',
-    text: 'Draws a deep breath and blasts a roaring gout of dragon fire from the throat. What it hits keeps burning.' },
+  dragonewt: { name: 'Dragon Breath', icon: '🔥', element: 'Fire', type: 'bolt', breath: true, how: 'fire', sp: 15, cd: 20,
+    base: { mult: 2, reach: 20 }, grow: { mult: 0.45, reach: 4 }, effect: 'burn',
+    text: 'Draws a deep breath and blasts a long cone of dragon fire from the throat. It burns every foe along it, hardest up close and weaker far off, and what it hits keeps burning.' },
 };
 
 // the power that belongs to this race's monster body (whatever form they are in now), or null
@@ -45,7 +45,7 @@ export function beastPower(c, any = false) {
   const t = Math.max(0, Math.min(5, Math.floor(Number(c.stage) || 0)));
   const at = (k) => (p.base[k] == null ? undefined : r1(p.base[k] + (p.grow[k] || 0) * t));
   const sk = {
-    id: 'beast', unique: true, beast: true, name: p.name, icon: p.icon, element: p.element, type: p.type, how: p.how, tier: t,
+    id: 'beast', unique: true, beast: true, breath: !!p.breath, name: p.name, icon: p.icon, element: p.element, type: p.type, how: p.how, tier: t,
     sp: p.sp + t * 3, cd: p.cd, mult: at('mult'), dist: at('dist'), reach: at('reach'), radius: at('radius'),
     hold: at('hold'), stun: at('stun'), drain: at('drain'), effect: p.effect || null,
   };
@@ -56,6 +56,7 @@ export function beastPower(c, any = false) {
 function powerWhat(sk) {
   const dmg = `${sk.mult}× damage`;
   if (sk.type === 'dash') return `rush ${sk.dist} m and strike for ${dmg}${sk.effect ? `, and ${sk.effect}s it` : ''}`;
+  if (sk.breath) return `${dmg} close up (130% within 3 m, falling to 35% at the end), every foe in a cone up to ${sk.reach} m${sk.effect === 'burn' ? ', and sets them burning' : ''}`;
   if (sk.type === 'bolt') return `${dmg} up to ${sk.reach} m away${sk.effect ? `, and ${sk.effect === 'burn' ? 'sets it burning' : `${sk.effect}s it`}` : ''}`;
   if (sk.type === 'sweep') return `${dmg} to every foe within ${sk.radius} m${sk.hold ? `, slowed for ${sk.hold} s` : ''}${sk.stun ? `, knocked down for ${sk.stun} s` : ''}`;
   return `one blow for ${dmg}${sk.drain ? ` that heals you by ${Math.round(sk.drain * 100)}% of it` : ''}`;
