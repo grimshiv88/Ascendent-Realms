@@ -706,8 +706,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-key .k-home { border-radius: 2px 2px 3px 3px; background: #ff7a8a; border: 2px solid #3a0d14; box-sizing: border-box; clip-path: polygon(0 40%, 50% 0, 100% 40%, 100% 100%, 0 100%); }
 .map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
 .map-key .k-pin { font-size: 12px; }
-.map-key .k-quest, .map-list li i.quest { background: #ffb627; color: #2a1600; border: 1.5px solid #2a1600; box-sizing: border-box; font: 900 9px/1 Georgia, serif; display: inline-grid; place-items: center; }
-.map-list li i.quest { width: 13px; height: 13px; }
+.map-key .k-quest, .map-list li i.quest { background: #ffb627; color: #2a1600; border: 1.5px solid #2a1600; box-sizing: border-box; font: 900 9px/1 Georgia, serif; display: inline-grid; place-items: center; padding: 0; }
+.map-list li i.quest { width: 13px; height: 13px; padding: 0; margin: 0; }
 
 /* EXP bar, points and stat + buttons */
 .hud-bar.exp { height: 10px; }
