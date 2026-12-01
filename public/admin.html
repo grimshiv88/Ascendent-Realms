@@ -106,6 +106,18 @@
     /* skill and spell picker: filter by kind, rank, class, element, reach and name */
     .picker { margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: #100c07; }
     .picker .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-bottom: 8px; }
+    /* Kings & dragons tab (js/admin-kings.js) */
+    .kd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
+    .kd-item { display: grid; gap: 4px; align-content: start; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #100c07; min-width: 0; }
+    .kd-item h3 { margin: 0; }
+    .kd-item.kd-king { border-color: var(--gold-3); }
+    .kd-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.9rem; }
+    .kd-nums b { color: var(--gold-1); font-weight: 500; }
+    .kd-edit > summary { cursor: pointer; color: var(--gold-2); margin-top: 4px; }
+    .kd-edit form { margin-top: 6px; }
+    .kd-check { display: flex; flex-direction: row; gap: 6px; align-items: center; color: var(--ink); }
+    button.link { background: none; border: 0; padding: 0; color: var(--gold-1); text-decoration: underline; font-size: inherit; }
     .land-mapbox { width: 100%; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #0e0b07; }
     .land-map { display: block; width: 100%; height: 440px; touch-action: none; cursor: grab; }
     .land-tools { align-items: center; margin-bottom: 8px; }
@@ -184,6 +196,7 @@
       <button type="button" role="tab" data-tab="skills" data-need="edit">Skills</button>
       <button type="button" role="tab" data-tab="gifts" data-need="edit">Gifts</button>
       <button type="button" role="tab" data-tab="world" data-need="world announce">World</button>
+      <button type="button" role="tab" data-tab="kings" data-need="world">Kings &amp; dragons</button>
       <button type="button" role="tab" data-tab="servers" data-need="owner">Servers</button>
       <button type="button" role="tab" data-tab="admins" data-need="owner">Admins</button>
       <button type="button" role="tab" data-tab="log" data-need="owner">Log</button>
@@ -296,22 +309,9 @@
           <div class="tablewrap" style="max-height:420px;overflow-y:auto"><table><thead id="places-head"><tr><th data-sort="name" style="cursor:pointer">Name<i></i></th><th data-sort="land" style="cursor:pointer">Land<i></i></th><th data-sort="rank" style="cursor:pointer">Rank<i></i></th><th data-sort="level" style="cursor:pointer">Level<i></i></th><th data-sort="x" style="cursor:pointer" title="Click: west to east (X), click again: north to south (Z)">Coordinates<i></i></th><th></th><th></th></tr></thead><tbody id="places"></tbody></table></div>
         </div>
         <div class="card" data-need="world">
-          <h2>Dragons and great beasts</h2>
-          <p class="quiet">Bring a slain dragon, wyvern or the Spirit King back to life: its empty lair has it again at once, in every game that is open (otherwise a slain beast comes back after 10 minutes, the King of the Wild Dragons after a day).</p>
-          <form id="reviveform" class="row">
-            <select name="kind" aria-label="Which beast"></select>
-            <button class="primary" type="submit">Bring back to life</button>
-          </form>
-          <p class="quiet" id="revive-last"></p>
-        </div>
-        <div class="card" data-need="world">
           <h2>City bridges</h2>
           <p class="quiet">Raise a city's bridges in a war or a monster attack: they stand up and shut the inner gates.</p>
           <div class="row" id="gates"></div>
-        </div>
-        <div class="card" data-need="world">
-          <h2>Kings' thrones</h2>
-          <div class="tablewrap"><table><thead><tr><th>Throne</th><th>King</th></tr></thead><tbody id="courts"></tbody></table></div>
         </div>
         <div class="card" data-need="world" style="grid-column: 1 / -1">
           <h2>Artifacts</h2>
@@ -331,6 +331,10 @@
           <div class="tablewrap"><table><thead><tr><th>House</th><th>Owner</th><th></th></tr></thead><tbody id="homes"></tbody></table></div>
         </div>
       </div>
+    </div>
+
+    <div data-panel="kings" hidden>
+      <div id="kd" class="kd"></div>
     </div>
 
     <div data-panel="servers" class="card" hidden>
@@ -419,7 +423,8 @@ let accounts = [];
 let catalogue = { items: [], places: [], races: [] };
 let open = null; // the player whose card is open
 // what the board's modules (js/admin-land.js) use from here
-window.adminBoard = { call, say: (t, good) => say(t, good), openId: () => open, name: () => $('pcard').dataset.name, changed: () => { drawStats().catch(() => {}); openPlayer(open); } };
+window.adminBoard = { call, say: (t, good) => say(t, good), openId: () => open, name: () => $('pcard').dataset.name, changed: () => { drawStats().catch(() => {}); openPlayer(open); },
+  look: (id) => { document.querySelector('[data-tab="players"]').click(); openPlayer(id); } };
 
 // ---------- what this admin may do ----------
 // The owner can do everything. An admin the owner made sees only what their permissions allow (the
@@ -539,7 +544,7 @@ async function drawStats() {
 }
 
 // ---------- tabs ----------
-const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, monitor: drawMonitor, skills: drawSkills, world: drawWorld, servers: drawServers, admins: drawAdmins, log: drawLog };
+const loaders = { gifts: drawGifts, online: drawOnline, players: drawPlayers, chat: drawChat, reports: drawReports, monitor: drawMonitor, skills: drawSkills, world: drawWorld, kings: () => window.adminKings.draw(), servers: drawServers, admins: drawAdmins, log: drawLog };
 $('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (!b) return;
@@ -1486,7 +1491,6 @@ async function drawRaids() {
   if (!f.place.options.length) {
     f.place.innerHTML = `<option value="">Which town?</option><optgroup label="Cities">${raidInfo.places.filter((p) => p.city).map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup><optgroup label="Villages">${raidInfo.places.filter((p) => !p.city).map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup>`;
     f.raiders.innerHTML = raidInfo.raiders.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
-    $('reviveform').elements.kind.innerHTML = `<option value="all">Every slain great beast</option>${raidInfo.beasts.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}${b.king ? ' (the King of the Wild Dragons)' : ''}</option>`).join('')}`;
   }
   const now = Date.now();
   $('raids').innerHTML = raidInfo.raids.slice().reverse().map((r) => {
@@ -1495,8 +1499,6 @@ async function drawRaids() {
       <td class="quiet">${when(r.at)}</td><td>${on ? `<span class="tag bad">Under attack</span> <span class="quiet">until ${new Date(r.until).toLocaleTimeString()}</span>` : `<span class="tag">Over</span> <span class="quiet">${r.endedAt ? 'driven off' : 'time ran out'}</span>`}</td>
       <td>${on ? `<button type="button" data-endraid="${r.id}">Drive them off</button>` : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="quiet">No attacks lately.</td></tr>';
-  const rv = raidInfo.revive;
-  $('revive-last').textContent = rv ? `Last brought back: ${rv.kind === 'all' ? 'every great beast' : raidInfo.beasts.find((b) => b.id === rv.kind)?.name || rv.kind}, ${ago(rv.at)}.` : '';
 }
 // ---------- world bosses (World tab) ----------
 const BOSS_STATE = { sleeping: 'Asleep under its seal', awake: 'Fighting', slain: 'Slain', fled: 'Broke free' };
@@ -1531,11 +1533,6 @@ $('raids').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-endraid]');
   if (!b) return;
   try { await call('api/admin/raid/end', { raid: Number(b.dataset.endraid) }); say('The monsters were driven off.', true); drawRaids(); drawWorld().catch(() => {}); } catch (err) { say(err.message); }
-});
-$('reviveform').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const sel = e.target.elements.kind;
-  try { await call('api/admin/revive', { kind: sel.value }); say(`${sel.selectedOptions[0].textContent}: back to life in every open game within a few seconds.`, true); drawRaids(); } catch (err) { say(err.message); }
 });
 
 // ---------- chat ----------
@@ -1593,7 +1590,6 @@ async function drawWorld() {
   if (can('world')) { drawTuning().catch((err) => say(err.message)); drawDeathWait().catch((err) => say(err.message)); drawRaids().catch((err) => say(err.message)); drawWorldBosses().catch((err) => say(err.message)); }
   const w = await call('api/admin/world');
   $('ann-now').innerHTML = w.announcement ? `Showing now: “${esc(w.announcement.text)}” until ${when(w.announcement.until)}` : 'Nothing is showing now.';
-  $('courts').innerHTML = w.courts.map((c) => `<tr><td>${esc(nice(c.race))}</td><td>${esc(c.king.name)} <span class="quiet">Lv ${c.king.level}${c.king.npc ? ' · the first King' : ' · a player'}</span>${c.king.npc ? '' : `<div><button type="button" class="danger" data-king="${esc(c.race)}">Put the first King back</button></div>`}</td></tr>`).join('');
   $('artifacts').innerHTML = w.artifacts.map((a) => `<div class="art"><h3>${esc(a.icon)} ${esc(a.name)} <span class="tag">needs Lv ${a.level}</span></h3>
     <div class="quiet">${esc(a.rests)}</div>
     <div>${a.bearer ? `Bearer: <b>${esc(a.bearer.name)}</b> <span class="quiet">(${esc(a.bearer.username)}) since ${when(a.bearer.since)}</span>` : '<span class="quiet">No bearer: it is with its guardian</span>'}</div>
@@ -1609,7 +1605,6 @@ $('board').querySelector('[data-panel="world"]').addEventListener('click', async
   if (!b) return;
   const go = async (path, body, done, ask) => { if (ask && !confirm(ask)) return; try { await call(path, body); say(done, true); drawWorld(); } catch (err) { say(err.message); } };
   if (b.dataset.gate) return go('api/admin/gates', { city: b.dataset.gate, raised: !!b.dataset.up }, 'Done. Players see it within a minute.');
-  if (b.dataset.king) return go('api/admin/kings/reset', { race: b.dataset.king }, 'The first King is back on the throne.', 'Take the throne from the player King and give it back to the first King?');
   if (b.dataset.give) {
     const to = document.querySelector(`[data-to="${b.dataset.give}"]`).value.trim();
     if (!to) return say('Type the username of the player to give it to.');
@@ -1769,5 +1764,6 @@ start();
 </script>
 <script type="module" src="js/admin-places.js"></script>
 <script type="module" src="js/admin-land.js"></script>
+<script type="module" src="js/admin-kings.js"></script>
 </body>
 </html>

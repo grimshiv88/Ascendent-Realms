@@ -638,18 +638,12 @@ async function announcement() {
   return a && a.until > Date.now() ? a : null;
 }
 
-// Who owns what: land plots (by owner), caves, city houses, and the Kings' thrones
+// Who owns what: land plots (by owner), caves, city houses (the Kings' thrones: server/adminkings.js)
 async function world() {
   const plots = await db.all('SELECT l.account_id, a.username, l.owner, COUNT(*)::int AS n, MIN(l.ix) AS ix, MIN(l.iz) AS iz FROM lands l JOIN accounts a ON a.id = l.account_id GROUP BY l.account_id, a.username, l.owner ORDER BY n DESC');
   const caves = await db.all('SELECT v.cave, v.owner, a.username FROM cave_owners v JOIN accounts a ON a.id = v.account_id ORDER BY v.cave');
   const homes = await db.all('SELECT h.city, h.house, h.owner, a.username FROM city_homes h JOIN accounts a ON a.id = h.account_id ORDER BY h.city, h.house');
-  const courts = [];
-  for (const race of Object.keys(K.CASTLES)) {
-    const row = await db.get('SELECT data FROM courts WHERE race = ?', race);
-    const c = row ? JSON.parse(row.data) : K.startingCourt(race);
-    courts.push({ race, king: c.king, slainAt: c.slainAt || 0, challenge: c.challenge && !c.challenge.settled ? c.challenge : null });
-  }
-  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, courts, artifacts: await artifacts.board(), announcement: await announcement() };
+  return { land: plots.map((p) => ({ username: p.username, owner: p.owner, plots: p.n })), caves, homes, artifacts: await artifacts.board(), announcement: await announcement() };
 }
 
 // Take something back from a player: all their land, a cave, or a house
@@ -776,7 +770,6 @@ async function setStaff(body, me) {
 
 // ---------- gifts, pets, monster attacks and the great beasts (see server/gifts.js) ----------
 const gifts = require('./gifts');
-const { BEASTS } = require('../public/js/data/beasts.mjs');
 const R = require('../public/js/data/raids.mjs');
 async function gift(body, me) {
   const r = await gifts.send(body, me);
@@ -804,8 +797,6 @@ async function raidsBoard() {
     raids: await gifts.raids(),
     places: PLACES.filter(R.raidable).map((p) => ({ id: p.id, name: p.name, city: !!p.city })),
     raiders: Object.entries(R.RAIDERS).map(([id, r]) => ({ id, name: r.name })),
-    beasts: Object.entries(BEASTS).map(([id, b]) => ({ id, name: b.name, king: !!b.king })),
-    revive: await gifts.lastRevive(),
   };
 }
 async function raid(body, me) {
