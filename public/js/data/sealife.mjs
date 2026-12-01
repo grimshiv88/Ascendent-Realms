@@ -31,7 +31,7 @@ export const SEA = {
     back: '#6a2a3a', belly: '#e0b8a8', drops: [['kraken_ink', 1, 2, 4], ['pearl', 1, 2, 5], ['sapphire', 0.6, 1, 3], ['moonstone', 0.4, 1, 2]] },
   // The Merfolk: the people of the underwater cities (data/seacities.mjs). Gentle, unless one of
   // them is struck: then the whole city turns on you. They live nowhere else (`city`).
-  merfolk: { name: 'Merfolk', shape: 'merfolk', len: 2.3, temper: 'calm', fights: true, city: true, speed: 5, hp: 90, atk: 1.4, levels: [40, 250], open: [0, 1e9], deep: 6, ride: 0, notice: 45,
+  merfolk: { name: 'Tidekin', shape: 'merfolk', len: 2.3, temper: 'calm', fights: true, city: true, speed: 5, hp: 90, atk: 1.4, levels: [40, 250], open: [0, 1e9], deep: 6, ride: 0, notice: 45,
     skin: '#7fc8c0', back: '#2a7a8a', hair: '#1a3a4a', drops: [['pearl', 0.5, 1, 1]] },
 };
 
