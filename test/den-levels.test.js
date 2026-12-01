@@ -60,3 +60,12 @@ test('camps and towers: the map label runs from their own level up to the chief 
     if (s.kind === 'camp') assert.equal(hi - lo, 6);
   }
 });
+
+// Mohammed, 2026-12-01: a Lv 10 den sent out Lv 183 goblins: its nests hatched them at the player's level
+test('cave nests hatch monsters of the cave level, never yours', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../public/js/world/world.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function tickNests('), src.indexOf('function mineVein('));
+  assert.ok(body.includes('caveLevel(depth.cave)'));
+  assert.ok(!/character\.level/.test(body));
+});
