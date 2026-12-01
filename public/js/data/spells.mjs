@@ -2,7 +2,7 @@
 // every 10 levels, given at random from their elements, like skills). Those who join the Dark Side
 // get a spell in each of their elements as well, and cast every spell in its dark form: the same
 // spell, black with shadow and stronger (DARK_SPELL_POWER). See progress.js spellsDue. Spells are attached to
-// a staff to be cast: 3 to a staff, 5 to a Legendary or Mythic one. The attack key casts the chosen
+// a staff to be cast: 3 to a staff, 5 to a Heroic or Mythic one. The attack key casts the chosen
 // spell; the Spell key (X) changes which one.
 //
 // kind: bolt (one foe at range), burst (a foe and those around it), nova (everything round you),

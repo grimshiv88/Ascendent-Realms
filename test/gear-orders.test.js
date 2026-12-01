@@ -6,10 +6,10 @@ import { ITEMS, RANKS, RANK, ORDER, madeId, isDesign, orderCost, orderDesigns, o
 import { recipeFor, mergeOutcome } from '../public/js/data/merges.mjs';
 
 test('eleven ranks from Basic to Mythic, each with its own band of levels', () => {
-  assert.deepEqual(RANKS.map((r) => r.name), ['Basic', 'Common', 'Uncommon', 'Refined', 'Rare', 'Heroic', 'Epic', 'Exalted', 'Legendary', 'Celestial', 'Mythic']);
+  assert.deepEqual(RANKS.map((r) => r.name), ['Basic', 'Common', 'Uncommon', 'Refined', 'Rare', 'Epic', 'Legendary', 'Exalted', 'Heroic', 'Celestial', 'Mythic']);
   for (let r = 1; r < RANKS.length; r++) assert.ok(RANKS[r].levels[0] > RANKS[r - 1].levels[1], RANKS[r].name);
   assert.equal(new Set(RANKS.map((r) => r.color)).size, RANKS.length);
-  // what was Rare, Epic and Legendary before still holds skills, and only Mythic is Mythic
+  // what was Rare, Epic and Legendary before (now Rare, Legendary and Heroic) still holds skills, and only Mythic is Mythic
   assert.equal(gearSkillSlots(ITEMS.steel_sword), 3);
   assert.equal(gearSkillSlots(ITEMS.dragonbone_sword), 5);
   assert.ok(isMythic(ITEMS.nightfall) && !isMythic(ITEMS.orichalcum_blade));
@@ -17,9 +17,9 @@ test('eleven ranks from Basic to Mythic, each with its own band of levels', () =
 });
 
 test('a piece made to order has the rank, level and strength that were asked for', () => {
-  const it = ITEMS[madeId('steel_sword', RANK.EPIC, 100)];
+  const it = ITEMS[madeId('steel_sword', RANK.LEGENDARY, 100)];
   assert.equal(it.name, 'Steel Sword');
-  assert.equal(it.rank, RANK.EPIC);
+  assert.equal(it.rank, RANK.LEGENDARY);
   assert.equal(gearLevel(it), 100);
   assert.equal(it.model || it.base, 'steel_sword');
   // more level is always more strength and more worth; a dagger hits lighter than a sword
@@ -36,7 +36,7 @@ test('a piece made to order has the rank, level and strength that were asked for
     assert.ok(same.power >= own.power * 0.75 && same.power <= own.power * 1.3, `${id}: ${same.power} against ${own.power}`);
   }
   // armour: a body piece guards more than boots; a robe keeps its magic guard
-  const plate = ITEMS[madeId('steel_plate', RANK.HEROIC, 60)], boots = ITEMS[madeId('steel_boots', RANK.HEROIC, 60)], robe = ITEMS[madeId('mage_robe', RANK.HEROIC, 60)];
+  const plate = ITEMS[madeId('steel_plate', RANK.EPIC, 60)], boots = ITEMS[madeId('steel_boots', RANK.EPIC, 60)], robe = ITEMS[madeId('mage_robe', RANK.EPIC, 60)];
   assert.ok(plate.def > boots.def && plate.price > boots.price);
   assert.ok(robe.mdef > robe.def && !plate.mdef);
 });
@@ -60,16 +60,16 @@ test('the price is fair: more for more, never a profit to sell back, less coin w
   }
 });
 
-test('who may order what: your own side\'s designs, up to Legendary, a few levels above you at most', () => {
+test('who may order what: your own side\'s designs, up to Heroic, a few levels above you at most', () => {
   const c = { side: 'player', level: 50 }, m = { side: 'monster', level: 50 };
   assert.ok(orderDesigns(c).some((it) => it.id === 'steel_sword') && orderDesigns(c).every((it) => !it.beast && !it.artifact && !it.fashion));
   assert.ok(orderDesigns(m).some((it) => it.id === 'warlord_fang') && orderDesigns(m).every((it) => it.beast));
   assert.equal(orderTop(50), 60);
-  assert.equal(orderTop(900), RANKS[RANK.LEGENDARY].levels[1]);
+  assert.equal(orderTop(900), RANKS[RANK.HEROIC].levels[1]);
   assert.equal(orderFor(c, 'steel_sword', RANK.RARE, 50).id, madeId('steel_sword', RANK.RARE, 50));
-  assert.equal(orderFor(c, 'steel_plate', RANK.HEROIC, 58).lvl, 58); // (one for later: it can't be worn yet)
-  assert.equal(orderFor(c, 'steel_sword', RANK.EPIC, 100), null); // far above you
-  assert.equal(orderFor({ side: 'player', level: 900 }, 'steel_sword', RANK.CELESTIAL, 400), null); // above Legendary
+  assert.equal(orderFor(c, 'steel_plate', RANK.EPIC, 58).lvl, 58); // (one for later: it can't be worn yet)
+  assert.equal(orderFor(c, 'steel_sword', RANK.LEGENDARY, 100), null); // far above you
+  assert.equal(orderFor({ side: 'player', level: 900 }, 'steel_sword', RANK.CELESTIAL, 400), null); // above Heroic
   assert.equal(orderFor(c, 'nightfall', RANK.RARE, 50), null);
   assert.equal(orderFor(c, 'warlord_fang', RANK.RARE, 50), null);
   assert.equal(orderFor(m, 'warlord_fang', RANK.RARE, 50).base, 'warlord_fang');

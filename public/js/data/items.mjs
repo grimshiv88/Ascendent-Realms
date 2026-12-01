@@ -483,9 +483,9 @@ export function reachText(it) {
 export const RANKS = [
   { name: 'Basic', color: '#8a8a80', tier: 0, levels: [1, 1] }, { name: 'Common', color: '#b9b9b9', tier: 1, levels: [2, 9] },
   { name: 'Uncommon', color: '#62c462', tier: 2, levels: [10, 19] }, { name: 'Refined', color: '#3fc1b0', tier: 3, levels: [20, 34] },
-  { name: 'Rare', color: '#4a9cff', tier: 3, levels: [35, 54] }, { name: 'Heroic', color: '#7a7cff', tier: 4, levels: [55, 79] },
-  { name: 'Epic', color: '#b562ff', tier: 4, levels: [80, 119] }, { name: 'Exalted', color: '#ff62c0', tier: 5, levels: [120, 179] },
-  { name: 'Legendary', color: '#ffae2e', tier: 5, levels: [180, 299] }, { name: 'Celestial', color: '#a8f0ff', tier: 5, levels: [300, 449] },
+  { name: 'Rare', color: '#4a9cff', tier: 3, levels: [35, 54] }, { name: 'Epic', color: '#b562ff', tier: 4, levels: [55, 79] },
+  { name: 'Legendary', color: '#ffae2e', tier: 4, levels: [80, 119] }, { name: 'Exalted', color: '#ff62c0', tier: 5, levels: [120, 179] },
+  { name: 'Heroic', color: '#e8d04a', tier: 5, levels: [180, 299] }, { name: 'Celestial', color: '#a8f0ff', tier: 5, levels: [300, 449] },
   { name: 'Mythic', color: '#ff5050', tier: 6, levels: [500, 500] },
 ];
 // the ranks by name: RANK.RARE and so on
@@ -525,7 +525,7 @@ export function gearLevel(it, plus = 0) {
 const POWER_AT = (level) => 4 + 1.6 * level ** 0.7, DEF_AT = (level) => 3 + 2.3 * level ** 0.57, WORTH_AT = (level) => 12 * level ** 1.35;
 const WEAPON_SHAPE = { sword: 1, axe: 1.1, mace: 1.08, club: 1, spear: 0.95, bow: 0.9, dagger: 0.75, staff: 0.75 };
 const SLOT_SHAPE = { body: [1, 0.8], shield: [0.85, 0.7], legs: [0.68, 0.55], head: [0.58, 0.45], feet: [0.42, 0.35] }; // [defence, worth]
-export const ORDER = { coins: 1.3, labour: 0.25, maxRank: RANKS.length - 3, ahead: 10 }; // (up to Legendary; up to 10 levels above you)
+export const ORDER = { coins: 1.3, labour: 0.25, maxRank: RANKS.length - 3, ahead: 10 }; // (up to Heroic; up to 10 levels above you)
 export const madeId = (design, rank, level) => `${design}~${rank}~${level}`;
 // a design a smith will work from: any catalogue weapon, armour piece or shield but artifacts and clothes
 export const isDesign = (it) => levelled(it) && !it.base;
@@ -553,7 +553,7 @@ function made(id) {
   MADE.set(id, it);
   return it;
 }
-// Who may ask for what: any design of your own side's gear, at a rank up to Legendary and a level
+// Who may ask for what: any design of your own side's gear, at a rank up to Heroic and a level
 // no more than a few above your own
 export const orderTop = (level) => Math.min(RANKS[ORDER.maxRank].levels[1], level + ORDER.ahead);
 export const orderDesigns = (c) => Object.values(CATALOGUE).filter((it) => isDesign(it) && !it.beast === (c?.side !== 'monster'));
@@ -765,11 +765,11 @@ export function categoryOf(it) {
 }
 
 // Forging. A Blacksmith unlocks the ranks of gear as they level: Basic from the start, Common at
-// level 20, Uncommon at 50, Refined at 75, Rare at 100, Heroic at 150, Epic at 200, Exalted at 350,
-// Legendary at 500 and Celestial at 700. Mythic is never
+// level 20, Uncommon at 50, Refined at 75, Rare at 100, Epic at 150, Legendary at 200, Exalted at 350,
+// Heroic at 500 and Celestial at 700. Mythic is never
 // forged; only the Kings hold those. What a smith can make: everything in the shop plus the forge-only pieces.
 export const FORGE_RANK_LEVEL = [1, 20, 50, 75, 100, 150, 200, 350, 500, 700, Infinity];
-// metal for each rank (iron for Basic and Common up to dragonite for Legendary). Forging with a better metal
+// metal for each rank (iron for Basic and Common up to dragonite for Heroic). Forging with a better metal
 // than needed makes the piece stronger: +1 for each step up, at most +2 (diamond and orichalcum are
 // the best there are). Pieces made of one metal of their own (copper gear, the diamond and
 // orichalcum pieces) name it as `ore` and always use it.
@@ -914,7 +914,7 @@ export const brewHerbs = (id) => (ITEMS[id].brewOnly ? 6 : ITEMS[id].price >= 15
 export const brewSeconds = (id) => (ITEMS[id].brewOnly ? 90 : 20);
 
 // ---------- skills on gear ----------
-// Refined to Epic gear holds up to 3 skills (from Skill Stones), Exalted and above up to 5
+// Refined to Legendary gear holds up to 3 skills (from Skill Stones), Exalted and above up to 5
 export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); return r >= RANK.EXALTED ? 5 : r >= RANK.REFINED ? 3 : 0; };
 export const STONES = Object.values(ITEMS).filter((it) => it.kind === 'stone').map((it) => it.id);
 // the chance a slain monster drops a Skill Stone (a little more for stronger monsters), and which one
