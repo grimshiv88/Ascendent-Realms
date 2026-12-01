@@ -1,4 +1,4 @@
-# Running Ascendant Realms on your own server
+# Running Corecrown on your own server
 
 On Vercel the game's server only wakes up when someone asks it something, and every move goes
 through Supabase, so players see each other late and the first request after a quiet spell can

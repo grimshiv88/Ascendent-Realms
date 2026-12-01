@@ -38,6 +38,6 @@ function check(secret, code, now = Date.now()) {
   return [-1, 0, 1].some((d) => crypto.timingSafeEqual(Buffer.from(codeAt(secret, step + d)), Buffer.from(code)));
 }
 // the link an authenticator app understands (also drawn as the QR code)
-const uri = (secret, username) => `otpauth://totp/${encodeURIComponent(`Ascendant Realms:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Ascendant Realms')}&digits=6&period=30`;
+const uri = (secret, username) => `otpauth://totp/${encodeURIComponent(`Corecrown:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Corecrown')}&digits=6&period=30`;
 
 module.exports = { newSecret, check, uri, codeAt };

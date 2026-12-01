@@ -17,7 +17,7 @@ export default function signin(at) {
   function password() {
     fill(el, 
       h('h1', null, 'Sign in'),
-      h('p', null, 'Use your Ascendant Realms account: the same username or email and password as in the game.'),
+      h('p', null, 'Use your Corecrown account: the same username or email and password as in the game.'),
       form('stack', [
         field('Username or email', { name: 'login', autocomplete: 'username', required: true, maxLength: 120, autocapitalize: 'none', spellcheck: false }),
         field('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxLength: 200 }),

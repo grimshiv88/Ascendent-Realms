@@ -33,7 +33,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 export function trailer({ autoplay = !still.matches } = {}) {
   const video = h('video.trailer-film', {
     src: 'media/trailer.mp4', poster: 'media/trailer-poster.jpg', muted: true, loop: true, playsInline: true, preload: 'metadata',
-    'aria-label': 'The Ascendant Realms trailer. It has no sound.',
+    'aria-label': 'The Corecrown trailer. It has no sound.',
   });
   const press = (name, label, click) => h('button.trailer-button', { type: 'button', 'aria-label': label, title: label, on: { click } }, icon(name));
   const length = () => (Number.isFinite(video.duration) ? video.duration : 0);
@@ -80,7 +80,7 @@ export function trailer({ autoplay = !still.matches } = {}) {
 export function watchTrailer() {
   const film = trailer({ autoplay: true });
   const shut = h('button.modal-close', { type: 'button', 'aria-label': 'Close the trailer', on: { click: () => box.close() } }, '×');
-  const box = h('dialog.modal.modal-film', { 'aria-label': 'The Ascendant Realms trailer' }, shut, film.el);
+  const box = h('dialog.modal.modal-film', { 'aria-label': 'The Corecrown trailer' }, shut, film.el);
   box.addEventListener('close', () => { film.stop(); box.remove(); });
   // pressing the dark space around the film closes it too
   box.addEventListener('click', (e) => { if (e.target === box) box.close(); });

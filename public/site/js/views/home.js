@@ -17,7 +17,7 @@ function hero(counts) {
   const el = h('section.hero', null, back,
     h('div.hero-in', null,
       h('p.eyebrow', null, 'An open-world adventure · Played in your browser'),
-      h('h1.hero-title', null, 'Ascendant Realms'),
+      h('h1.hero-title', null, 'Corecrown'),
       h('p.hero-line', null, 'Be born into a living realm. Learn a trade, take up a blade, build a name, and rise until the whole server knows it.'),
       h('div.hero-acts', null,
         h('a.button.big', { href: '../' }, 'Play free now'),

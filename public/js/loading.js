@@ -48,7 +48,7 @@ export function createLoading(host) {
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
   el.innerHTML = `${svg}
-    <p class="ld-name">Ascendant Realms</p>
+    <p class="ld-name">Corecrown</p>
     <p class="ld-step">Loading the realm</p>
     <p class="ld-tip"></p>`;
   host.appendChild(el);

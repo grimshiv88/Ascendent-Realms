@@ -9,19 +9,19 @@ export const TERMS_VERSION = 2;
 export const TERMS_DATE = '1 December 2026';
 
 // Who runs the game. Fill these in with the owner's real details (never invented): until then the
-// pages say "the owner of Ascendant Realms" and point to the Support page.
+// pages say "the owner of Corecrown" and point to the Support page.
 export const OWNER = {
   name: 'Mohammad Abdulla Abdulqader Alhajri', // the owner's full legal name, or the registered company's name
   licence: '', // the trade licence or company registration number, if a company
   address: 'Al Mizhar 1, Dubai, United Arab Emirates', // a business or postal address (the city and country at least)
   email: 'Mohammed.daily09@gmail.com', // the email for support, privacy and legal questions
 };
-const who = () => OWNER.name || 'the owner of Ascendant Realms';
+const who = () => OWNER.name || 'the owner of Corecrown';
 const reach = () => `${OWNER.email ? `email ${OWNER.email}, or ` : ''}write to the Support Team on the Support page of the game's website (in the game, the Report button reaches them too)`;
 // the owner's details as lines (the website footer and the "Who we are" sections)
 export function ownerLines() {
   return [
-    `Ascendant Realms is run by ${who()}${OWNER.licence ? ` (licence ${OWNER.licence})` : ''}.`,
+    `Corecrown is run by ${who()}${OWNER.licence ? ` (licence ${OWNER.licence})` : ''}.`,
     OWNER.address ? `Address: ${OWNER.address}.` : null,
     OWNER.email ? `Email: ${OWNER.email}.` : 'Contact: the Support page on the game\'s website.',
   ].filter(Boolean);
@@ -30,7 +30,7 @@ export function ownerLines() {
 // [heading, [paragraph, ...]]; a paragraph starting with "• " is a point in a list
 export const TERMS = [
   ['1. Who we are and these terms', [
-    `Ascendant Realms ("the game") is an online adventure game run by ${who()} ("we", "us"). These Terms of Service, together with our Privacy Policy, Refund Policy and Cookie Policy, are the agreement between you and us. By making an account or playing, you agree to all four. If you do not agree, please do not play.`,
+    `Corecrown ("the game") is an online adventure game run by ${who()} ("we", "us"). These Terms of Service, together with our Privacy Policy, Refund Policy and Cookie Policy, are the agreement between you and us. By making an account or playing, you agree to all four. If you do not agree, please do not play.`,
     'If you are under 18, read these terms with a parent or guardian. They must agree to them for you, and they are responsible for how you use the game.',
     `Questions, appeals and requests: ${reach()}.`,
   ]],
@@ -77,7 +77,7 @@ export const TERMS = [
     '• The game has no music, no alcohol or other haram goods, and no gambling.',
   ]],
   ['9. Buying the game and paying in it', [
-    'Ascendant Realms is a paid game: you buy it to play, and some extras can be bought in the game with real money.',
+    'Corecrown is a paid game: you buy it to play, and some extras can be bought in the game with real money.',
     '• The full price, including any tax, is shown before you pay. There are no hidden fees and no charges you did not choose.',
     '• Nothing sold is random: no loot boxes, prize draws or gambling of any kind.',
     '• Nothing sold makes a character stronger than players who do not pay.',
@@ -109,7 +109,7 @@ export const TERMS = [
 
 export const PRIVACY = [
   ['1. Who looks after your data', [
-    `${who()} runs Ascendant Realms and is responsible for the personal data it keeps (the "data controller"). For any question about your data, or to use any of your rights below, ${reach()}.`,
+    `${who()} runs Corecrown and is responsible for the personal data it keeps (the "data controller"). For any question about your data, or to use any of your rights below, ${reach()}.`,
   ]],
   ['2. What the game keeps about you', [
     'We ask only for what the game needs to work.',
@@ -178,7 +178,7 @@ export const PRIVACY = [
 
 export const REFUNDS = [
   ['1. What this covers', [
-    'This policy covers everything you pay real money for in Ascendant Realms: buying the game itself, and extras bought in the game. Coins, items and everything else earned by playing have no real-money value and are never exchanged for money.',
+    'This policy covers everything you pay real money for in Corecrown: buying the game itself, and extras bought in the game. Coins, items and everything else earned by playing have no real-money value and are never exchanged for money.',
     'If you bought the game or an extra through another store (such as an app store or a console store), that store handles the payment and its own refund rules apply as well; we will help you where we can.',
   ]],
   ['2. Before you pay', [
@@ -211,7 +211,7 @@ export const REFUNDS = [
 
 export const COOKIES = [
   ['1. In short', [
-    'Ascendant Realms uses no advertising or tracking cookies and no analytics. It keeps only what is needed for the game to work on your device. Because nothing optional is kept, there is nothing to switch off: the notice you see on your first visit only tells you this.',
+    'Corecrown uses no advertising or tracking cookies and no analytics. It keeps only what is needed for the game to work on your device. Because nothing optional is kept, there is nothing to switch off: the notice you see on your first visit only tells you this.',
   ]],
   ['2. What is kept on your device', [
     'The game and its website do not set cookies. They use your browser\'s own storage (called local storage), which works like a cookie and stays on your device:',

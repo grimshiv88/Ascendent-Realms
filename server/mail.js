@@ -2,7 +2,7 @@
 // They go out through Resend (resend.com). Three settings switch them on (set in Vercel, never in
 // the code):
 //   RESEND_API_KEY  the key from Resend (API Keys, "Sending access")
-//   MAIL_FROM       who the emails come from, e.g. "Ascendant Realms <noreply@yourdomain.com>"
+//   MAIL_FROM       who the emails come from, e.g. "Corecrown <noreply@yourdomain.com>"
 //   APP_URL         the game's address, for the links in the emails (e.g. https://ascendent-realms.vercel.app)
 // Without RESEND_API_KEY no email is sent, and the game doesn't ask for codes it can't deliver.
 // MAIL_SHOW_CODES=1 (only for testing on your own computer) puts each code in the server log
@@ -10,7 +10,7 @@
 
 const ready = () => !!process.env.RESEND_API_KEY;
 const appUrl = () => (process.env.APP_URL || 'https://ascendent-realms.vercel.app').replace(/\/+$/, '');
-const from = () => process.env.MAIL_FROM || 'Ascendant Realms <onboarding@resend.dev>';
+const from = () => process.env.MAIL_FROM || 'Corecrown <onboarding@resend.dev>';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -22,7 +22,7 @@ function page(title, paragraphs, { code = null, button = null, off = null } = {}
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#0f0d0a;font-family:Georgia,serif;color:#e8dfcc">
 <div style="max-width:520px;margin:0 auto;padding:26px;background:#17140f;border:1px solid #3a3020;border-radius:12px">
 <h1 style="margin:0 0 18px;font-size:22px;color:#f3d98b;letter-spacing:1px">${esc(title)}</h1>${p}${codeBox}${btn}
-<p style="margin:22px 0 0;font-size:12px;color:#9a8f78">Ascendant Realms · ${off ? `You get this because Colosseum emails are on for your account. <a href="${esc(off)}" style="color:#c9a24a">Unsubscribe</a>` : 'If you didn\'t ask for this email, you can ignore it.'}</p>
+<p style="margin:22px 0 0;font-size:12px;color:#9a8f78">Corecrown · ${off ? `You get this because Colosseum emails are on for your account. <a href="${esc(off)}" style="color:#c9a24a">Unsubscribe</a>` : 'If you didn\'t ask for this email, you can ignore it.'}</p>
 </div></body></html>`;
 }
 
@@ -92,7 +92,7 @@ const emails = {
   verify: (to, name, ticket, code) => send(to, `Confirm your email: ${code}`,
     page('Confirm your email', [`Welcome, <b>${esc(name)}</b>. Confirm this is your email to finish making your account.`, 'Click the button, or type this code in the game. It works for 5 minutes. If it runs out, ask the game to send a new one.'], { code, button: { href: link({ verify: ticket, code }), text: 'Confirm my email' } }),
     `Welcome, ${name}. Your code is ${code}, or open ${link({ verify: ticket, code })} (works for 5 minutes).`),
-  welcome: (to, name) => send(to, 'Welcome to Ascendant Realms',
+  welcome: (to, name) => send(to, 'Welcome to Corecrown',
     page('Welcome to the realm', [`Your email is confirmed, <b>${esc(name)}</b>.`, 'Your story starts the day you are born: a family in one of the great cities, lucky or not. Grow, train, find your class and climb as high as you can.', 'You can turn on 2-step sign-in in Options, then Settings, to keep your account safe.'], { button: { href: appUrl(), text: 'Enter the realm' } }),
     `Your email is confirmed, ${name}. Play at ${appUrl()}`),
   reset: (to, name, ticket, code) => send(to, `Reset your password: ${code}`,

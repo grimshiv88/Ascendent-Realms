@@ -31,7 +31,7 @@ export const VOICE_AGE = 16;
 // the youngest age that may play at all, and the age from which blood and wounds are shown
 export const MIN_AGE = 13; // (13 since 1 December 2026: below it, US and EU law need proven parent consent)
 export const GORE_AGE = 14;
-export const TOO_YOUNG = `Ascendant Realms is for players ${MIN_AGE} and over. Please come back when you are ${MIN_AGE}.`;
+export const TOO_YOUNG = `Corecrown is for players ${MIN_AGE} and over. Please come back when you are ${MIN_AGE}.`;
 // what the age allows: { tooYoung, gore } (no birth date yet: not blocked, and no blood till one is given)
 export function ageRules(date, now = new Date()) {
   const age = ageOf(date, now);
