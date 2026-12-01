@@ -5,6 +5,7 @@ import { itemModel } from '../characters/icons.js';
 import * as THREE from 'three';
 import { GlowLight, lightPool } from './lightpool.js';
 import { sharedNotices } from '../notices.js';
+import { createEvacTimer } from '../evactimer.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile } from './quality.js';
@@ -103,7 +104,7 @@ import { createCaravans } from './caravans.js';
 import { moneyWords } from '../data/money.mjs';
 import { createRifts } from './rifts.js';
 import { createBreakMarch } from './breakmarch.js';
-import { riftCave, riftName, RIFT_RANKS, RANK as RIFT_RANK, CLEAR_EXP } from '../data/rifts.mjs';
+import { riftCave, riftName, RIFT_RANKS, RANK as RIFT_RANK, CLEAR_EXP, EVACUATE_MS, EVAC_HURT } from '../data/rifts.mjs';
 import { createDungeonLoad } from '../dungeonload.js';
 import { createHatchery } from './hatchery.js';
 import { BEAST_TAME, MOUNT_ITEMS } from '../data/mounts.mjs';
@@ -1407,15 +1408,41 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     creatures, say, floatText, groundAt: (x, z) => groundAt(x, z, pos.y + 1.5),
     getPos: () => ({ x: pos.x, z: pos.z }), inWorld: () => !inside && !depth && !dead,
   });
-  // in a Gate's dungeon: if someone else closes it, or it breaks, it throws you back out
+  const evacTimer = createEvacTimer(canvas.parentElement);
+  // once a Gate's boss falls (yours or someone else's kill) the Gate collapses: everyone inside has
+  // EVACUATE_MS to reach the way out, with a timer at the top of the screen
+  function startEvac(text = '') {
+    if (!depth?.rift || depth.evacEnd) return;
+    depth.closed = true;
+    depth.evacEnd = performance.now() + EVACUATE_MS;
+    say(`${text ? `${text} ` : ''}The Gate is collapsing: get out by the way out within ${EVACUATE_MS / 60000} minutes!`, 'hurt big');
+  }
+  // time up: the Gate throws you out, hurt, and whatever was left inside (an unopened chest) is lost
+  function collapseGate() {
+    leaveDepths(true);
+    const c = game.character, n = Math.min(Math.ceil(game.stats().hp * EVAC_HURT), Math.max(0, Math.floor(c.hp - 1)));
+    if (n > 0) { c.hp -= n; floatText(`-${n}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); game.touch('hp'); }
+    say('The Gate collapsed with you still inside and hurled you out! Anything left in there is lost.', 'hurt big');
+  }
+  // in a Gate's dungeon: if someone else closes it you must get out in time; if it breaks, or a guild
+  // buys it, it throws you straight back out
   function checkRift() {
     const g = depth?.rift;
-    if (!g || depth.closed) return;
+    if (!g) return;
+    if (depth.evacEnd) {
+      const left = depth.evacEnd - performance.now();
+      evacTimer.set(left);
+      if (left <= 60000 && !depth.evacWarned) { depth.evacWarned = true; say('One minute before the Gate collapses! Get to the way out.', 'hurt big'); }
+      if (left <= 0 && !dead && !veiled) collapseGate();
+      return;
+    }
+    if (depth.closed) return;
     if (!rifts.allowed(g)) { leaveDepths(); const who = rifts.open().find((x) => x.id === g.id)?.owner; say(`${who ? `The guild ${who}` : 'A guild'} has bought this Gate. You are sent back out.`, 'hurt'); return; }
     if (rifts.stillOpen(g.id)) return;
     const by = rifts.closedBy(g.id);
+    if (by) { startEvac(`${by} beat the boss and closed the Gate.`); return; }
     leaveDepths();
-    say(by ? `${by} beat the boss and closed the Gate. You are thrown back out!` : 'The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
+    say('The Gate breaks and throws you back out! Its monsters are pouring out toward the town.', 'hurt');
   }
   // the server's answer once you beat a Gate's boss (main.js): the first to beat it closes it
   function riftClosed(r, id) {
@@ -1999,8 +2026,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const boss = creatures.spawnAt(T.boss, Math.round(rift.level * 1.1 + 3), c.x, c.z, { boss: true, keep: true, depth: true, angry: true, title: `${riftName(rift)} Boss`, ...(greatCave(cave) ? { bossHp: GREAT.bossHp, bossHit: GREAT.bossHit } : {}) });
         boss.onDeath = () => {
           built.unlockChest();
-          if (depth?.rift) depth.closed = true; // (the Gate closes with you inside: you leave by the way out)
           say('The Gate\'s boss is beaten! Its chest is open to you', 'exp');
+          startEvac(); // (you leave by the way out, before the timer runs out)
           onEvent?.('rift-boss', { id: rift.id });
           onEvent?.('cleared', { what: 'den' });
         };
@@ -2129,6 +2156,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     built.dispose();
     setUnderground(null);
     depth = null;
+    evacTimer.set(null);
     others.clear();
     pos.set(back.x, back.y ?? heightAt(back.x, back.z), back.z);
     heading = back.heading; yaw = heading + Math.PI; velY = 0; speedNow = 0; snapCam = true;
