@@ -115,6 +115,17 @@
     .picker .filters select { appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
       background: #0e0b07 no-repeat right 9px center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23f5c84c' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E"); }
     .picker .filters input[type="number"] { width: 90px; }
+    /* Undo (server/adminundo.js): the bar after a change, and the Undo column of the Log */
+    .undo-toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px;
+      max-width: calc(100vw - 32px); padding: 10px 12px 10px 16px; border: 1px solid var(--gold-3); border-radius: 8px; background: #1d170e; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+    .undo-toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .undo-toast .x { border: 0; background: none; color: var(--quiet); font-size: 1.2rem; padding: 0 4px; }
+    .undo-cell { min-width: 120px; }
+    .undo-cell small { display: block; color: var(--quiet); font-size: 0.75rem; max-width: 220px; }
+    tr.was-undone td:not(.undo-cell) { opacity: 0.5; text-decoration: line-through; text-decoration-color: rgba(244, 234, 210, 0.35); }
+    .log-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .log-tools input[type="search"] { flex: 1 1 200px; }
+    .history td { font-size: 0.88rem; }
     /* Kings & dragons tab (js/admin-kings.js) */
     .kd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
@@ -431,11 +442,17 @@
 
     <div data-panel="log" class="card" hidden>
       <h2>Admin log</h2>
-      <p class="quiet">Everything done from this board, newest first.</p>
-      <div class="tablewrap"><table><thead><tr><th>When</th><th>Admin</th><th>What</th><th>Who</th><th>Details</th></tr></thead><tbody id="log"></tbody></table></div>
+      <p class="quiet">Everything done from this board, newest first. <b>Undo</b> puts a change back as it was before it, for any admin's change. If something it touched changed again since (the player spent the coins, opened the gift, walked on), you are shown what first and choose. An Undo can be undone too. Only you (the owner) can undo.</p>
+      <div class="log-tools">
+        <button type="button" class="primary" data-undo-last>Undo my last change</button>
+        <input type="search" id="log-search" placeholder="Search the log (a player, an admin, a change)" aria-label="Search the log">
+        <select id="log-show" aria-label="Which changes"><option value="">Every change</option><option value="yes">Can be undone</option><option value="undone">Undone</option></select>
+      </div>
+      <div class="tablewrap"><table><thead><tr><th>When</th><th>Admin</th><th>What</th><th>Who</th><th>Details</th><th>Undo</th></tr></thead><tbody id="log"></tbody></table></div>
     </div>
   </section>
 </main>
+<div id="undo-toast" class="undo-toast" role="status" hidden><span></span><button type="button" class="primary" data-toast-undo>Undo</button><button type="button" class="x" data-toast-close aria-label="Close">×</button></div>
 <script>
 const KEY = 'ar.admin.token';
 const $ = (id) => document.getElementById(id);
@@ -451,6 +468,8 @@ async function call(path, body) {
   const res = await fetch(routed(path), { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token.get() || ''}` }, body: body && JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(data.error || 'Something went wrong.'); e.status = res.status; e.body = data; throw e; }
+  // every change the owner makes can be undone at once from the bar at the bottom
+  if (body && data.undoId && me.owner && !/admin\/undo$/.test(path)) undoToast(data.undoId, 'Saved.');
   return data;
 }
 function say(text, good) { $('msg').textContent = text; $('msg').className = `msg ${good ? 'good' : 'bad'}`; }
@@ -643,6 +662,7 @@ document.addEventListener('toggle', (e) => {
   if (!key) return;
   foldState[key] = d.open;
   try { localStorage.setItem(FOLDS_KEY, JSON.stringify(foldState)); } catch {}
+  if (d.open && key === 'history') drawHistory($('pcard').dataset.name);
   if (d.open) {
     const box = d.querySelector(':scope > .fold-body');
     if (box && !box.childElementCount && lazyFolds.has(key)) box.innerHTML = lazyFolds.get(key)();
@@ -1166,8 +1186,10 @@ function drawCard(p) {
         </div>
       </div>
     </div>
-    ${me.owner ? accessCard(p) : ''}`;
+    ${me.owner ? accessCard(p) : ''}
+    ${me.owner ? `<div class="card">${fold('history', 'Changes made to them <span class="quiet">(undo any of them)</span>', '<div data-history></div>')}</div>` : ''}`;
   limitCard(p);
+  if (me.owner && foldState.history) drawHistory(p.username);
   $('pcard').dataset.id = p.id;
   $('pcard').dataset.unique = c?.uniqueSkill?.name || '';
   $('pcard').dataset.name = p.username;
@@ -1787,10 +1809,79 @@ setInterval(() => {
   drawStats().catch(() => {});
 }, 10000);
 
-async function drawLog() {
-  const { log } = await call('api/admin/log');
-  $('log').innerHTML = log.map((l) => `<tr><td class="quiet">${when(l.at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}</td><td>${esc(l.target || '')}</td><td>${esc(l.detail || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="quiet">Nothing done yet.</td></tr>';
+// ---------- the Log, and Undo (server/adminundo.js) ----------
+let logLines = [];
+const undoCell = (l) => `<td class="undo-cell">${l.undo === 'yes' ? `<button type="button" data-undo="${l.id}">${l.action === 'undo' ? 'Put it back' : 'Undo'}</button>`
+  : l.undo === 'undone' ? `<span class="tag">Undone</span><small>by ${esc(l.undoneBy || '?')}, ${esc(when(l.undoneAt))}</small>`
+  : `<small>${esc(l.why || 'Can\'t be undone')}</small>`}</td>`;
+const logRow = (l, who = true) => `<tr class="${l.undo === 'undone' ? 'was-undone' : ''}"><td class="quiet">${when(l.at)}</td><td>${esc(l.admin)}</td><td>${esc(l.action)}</td>${who ? `<td>${esc(l.target || '')}</td>` : ''}<td>${esc(l.detail || '')}</td>${undoCell(l)}</tr>`;
+function showLog() {
+  const q = $('log-search').value.trim().toLowerCase(), only = $('log-show').value;
+  const list = logLines.filter((l) => (!only || l.undo === only) && (!q || [l.admin, l.action, l.target, l.detail].some((v) => String(v || '').toLowerCase().includes(q))));
+  $('log').innerHTML = list.map((l) => logRow(l)).join('') || `<tr><td colspan="6" class="quiet">${logLines.length ? 'Nothing matches.' : 'Nothing done yet.'}</td></tr>`;
 }
+async function drawLog() { logLines = (await call('api/admin/log')).log; showLog(); }
+$('log-search').addEventListener('input', soon(showLog, 120));
+$('log-show').addEventListener('change', showLog);
+// on a player's card: the changes made to them
+async function drawHistory(username) {
+  const box = $('pcard').querySelector('[data-history]');
+  if (!box || !username) return;
+  box.innerHTML = '<p class="quiet">Loading…</p>';
+  try {
+    const { log } = await call(`api/admin/log?target=${encodeURIComponent(username)}`);
+    if ($('pcard').dataset.name !== username) return;
+    box.innerHTML = log.length ? `<div class="tablewrap history"><table><thead><tr><th>When</th><th>Admin</th><th>What</th><th>Details</th><th>Undo</th></tr></thead><tbody>${log.slice(0, 60).map((l) => logRow(l, false)).join('')}</tbody></table></div>`
+      : '<p class="quiet">No admin has changed them yet.</p>';
+  } catch (err) { box.innerHTML = `<p class="quiet">${esc(err.message)}</p>`; }
+}
+// the bar at the bottom after a change: Undo it at once
+let toastTimer = 0;
+function undoToast(id, text, button = 'Undo') {
+  const t = $('undo-toast');
+  t.querySelector('span').textContent = text;
+  t.querySelector('[data-toast-undo]').textContent = button;
+  t.dataset.id = id;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 15000);
+}
+$('undo-toast').addEventListener('click', (e) => {
+  const t = $('undo-toast');
+  if (e.target.closest('[data-toast-close]')) t.hidden = true;
+  if (e.target.closest('[data-toast-undo]')) { t.hidden = true; doUndo({ log: Number(t.dataset.id) }); }
+});
+// Undo one change (or the owner's last one): what changed again since is shown first; giving admin
+// access back asks for the emailed code. Then everything on the board is drawn again.
+async function doUndo(body) {
+  try {
+    let r = await call('api/admin/undo', body), force = false;
+    if (r.conflict) {
+      const ask = `Undo "${r.what}"?\n\nSince that change:\n• ${r.changed.join('\n• ')}\n\n${r.keeps
+        ? 'Gifts already opened and pet orders already carried out stay as they are. Everything else is put back.'
+        : 'Undo anyway puts these back as they were before the change, and what happened to them since is lost.'}`;
+      if (!confirm(ask)) { say('Nothing was undone.', true); return; }
+      force = true;
+      r = await call('api/admin/undo', { log: r.log, force });
+    }
+    while (r.needCode) {
+      const code = prompt(`Undo gives their admin access back, so it needs the code the game just emailed to ${r.sentTo}:`);
+      if (!code) { say('Nothing was undone.', true); return; }
+      try { r = await call('api/admin/undo', { log: r.log, force, ticket: r.ticket, code }); } catch (err) { alert(err.message); }
+    }
+    say(`${r.action === 'redo' ? 'Put back' : 'Undone'}: ${r.what}${r.skipped ? ` (${r.skipped} opened or carried out already: left as they are)` : ''}. Their game has it at once.`, true);
+    undoToast(r.undoId, r.action === 'redo' ? 'Put back.' : 'Undone.', r.action === 'redo' ? 'Undo' : 'Put it back');
+    const tab = document.querySelector('[data-tab][aria-selected="true"]')?.dataset.tab;
+    drawStats().catch(() => {});
+    if (tab && tab !== 'players') await loaders[tab]().catch(() => {});
+    if (open && (tab === 'players' || !tab)) openPlayer(open);
+  } catch (err) { say(err.message); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-undo], [data-undo-last]');
+  if (!b) return;
+  doUndo(b.dataset.undoLast !== undefined ? { last: true } : { log: Number(b.dataset.undo) });
+});
 
 // ---------- signing in ----------
 async function start() {
