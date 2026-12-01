@@ -122,6 +122,7 @@ export function stoneBox(w, h, d) {
   // faces in order: +x, -x (d by h), +y, -y (w by d), +z, -z (w by h); one texture is 2.4 m by 2.4 m
   const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * size[f][0] / 2.4, uv.getY(i) * size[f][1] / 2.4); }
+  geo.userData.laid = 2.4; // (merged, its texture runs on across the joints: see bake in merge.js)
   return geo;
 }
 // A guard in the city's armour, built only when you come near (see lazyCharacter)
@@ -342,8 +343,10 @@ export function* buildCitySteps(place, opts = {}) {
   g.add(paving);
   // a strip of street along road `ra` from `from` to `to` metres out, `half` wide either side of
   // `lat`, lying on the ground as it is (so the north road climbs the ramp)
+  // (a point every metre: every 4 m, it cut the corner at the top of the ramp and sank under the
+  // hill's edge, leaving a green line across the road there)
   const strip = (ra, from, to, half, lat, y, layer, colour = S.street) => {
-    const pos = [], idx = [], n = Math.ceil((to - from) / 4);
+    const pos = [], idx = [], n = Math.ceil(to - from);
     for (let i = 0; i <= n; i++) {
       const along = from + (to - from) * (i / n), gy = yAt(Math.sin(ra) * along + Math.cos(ra) * lat, Math.cos(ra) * along - Math.sin(ra) * lat);
       for (const l of [lat - half, lat + half]) pos.push(Math.sin(ra) * along + Math.cos(ra) * l, gy + y, Math.cos(ra) * along - Math.sin(ra) * l);
@@ -656,7 +659,7 @@ export function* buildCitySteps(place, opts = {}) {
     for (const side of [-1, 1]) {
       const race = guardRaces[(n * 2 + (side > 0 ? 1 : 0) + 1) % guardRaces.length];
       const body = lazyGuard(race, guardGear);
-      const along = G.line - 1.6, lat = side * (ROAD_HALF - 0.7);
+      const along = G.line - 2.4, lat = side * (ROAD_HALF - 1.4); // (clear of the towers: a guard pressed into one looked half inside it)
       const x = HILL.x + Math.sin(G.a) * along + Math.cos(G.a) * lat, z = HILL.z + Math.cos(G.a) * along - Math.sin(G.a) * lat;
       body.position.set(x, yAt(x, z), z);
       body.rotation.y = G.a; // facing out, down the ramp, towards those coming up

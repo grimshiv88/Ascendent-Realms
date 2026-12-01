@@ -156,6 +156,7 @@ function* bake(parts, withUv) {
     const idx = geo.index?.array, count = idx ? idx.length : P.count;
     const e = at.elements;
     const n3 = nm.getNormalMatrix(at).elements;
+    const laid = uv && N && geo.userData.laid;
     for (let i = 0; i < count; i++, o++) {
       const v = idx ? idx[i] : i;
       const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
@@ -169,7 +170,14 @@ function* bake(parts, withUv) {
         const l = Math.hypot(nx, ny, nz) || 1;
         nor[o * 3] = nx / l; nor[o * 3 + 1] = ny / l; nor[o * 3 + 2] = nz / l;
       }
-      if (U) { uv[o * 2] = U.getX(v); uv[o * 2 + 1] = U.getY(v); }
+      if (laid) {
+        // laid stone (see stoneBox): the blocks' texture is laid by where each corner ends up, so the
+        // courses run on unbroken from one block to the next (no seam where two blocks meet, on a
+        // wall top or round a bend, and the courses of a stepped wall line up)
+        const px = pos[o * 3], py = pos[o * 3 + 1], pz = pos[o * 3 + 2], nx = nor[o * 3], nz = nor[o * 3 + 2];
+        if (Math.abs(nor[o * 3 + 1]) > 0.7) { uv[o * 2] = px / laid; uv[o * 2 + 1] = pz / laid; }
+        else { const l = Math.hypot(nx, nz) || 1; uv[o * 2] = (px * -nz + pz * nx) / l / laid; uv[o * 2 + 1] = py / laid; }
+      } else if (U) { uv[o * 2] = U.getX(v); uv[o * 2 + 1] = U.getY(v); }
       if (col && tint) { col[o * 3] = tint.r; col[o * 3 + 1] = tint.g; col[o * 3 + 2] = tint.b; }
     }
   }

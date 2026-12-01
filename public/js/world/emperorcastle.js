@@ -97,7 +97,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   // solid circles: one, or a row of them from (ax, az) to (bx, bz); y is above the hill
   const stone = (lx, lz, r, y, height) => { const w = toWorld(lx, lz); solid.push({ x: w.x, z: w.z, r, kind: 'wall', y: ground + y, height }); };
   const row = (ax, az, bx, bz, r, y, height) => {
-    const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / (r * 1.4)));
+    const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / (r * 0.8))); // (close: no body slips in between two)
     for (let i = 0; i <= n; i++) stone(ax + (bx - ax) * i / n, az + (bz - az) * i / n, r, y, height);
   };
   // a block filled solid (for anything coming down from above), and its faces fenced closely
@@ -210,17 +210,17 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   // ---------- the stairs: wide stone steps with a landing, between solid balustrades ----------
   for (const q of STEPS) {
     const depth = q.z1 - q.z0, zc = (q.z0 + q.z1) / 2;
-    put(new THREE.BoxGeometry(ST.half * 2, q.top, depth), paleMat, 0, q.top / 2, zc);
+    put(new THREE.BoxGeometry(ST.half * 2, q.top, depth), paleMat, 0, q.top / 2, zc).userData.camSolid = true; // (the camera never goes into the stairs)
     carpet(q.z0, q.z1, q.top);
     for (const sx of [-1, 1]) {
-      put(stoneBox(0.7, q.top + 1.05, depth), stoneMat, sx * (ST.half + 0.35), (q.top + 1.05) / 2, zc);
+      put(stoneBox(0.7, q.top + 1.05, depth), stoneMat, sx * (ST.half + 0.35), (q.top + 1.05) / 2, zc).userData.camSolid = true;
       put(new THREE.BoxGeometry(0.9, 0.14, depth), trimMat, sx * (ST.half + 0.35), q.top + 1.12, zc);
       row(sx * (ST.half + 0.35), q.z0 + 0.25, sx * (ST.half + 0.35), q.z1 - 0.25, 0.45, 0, q.top + 1);
     }
   }
   // a plinth with a fire bowl at the head and the foot of the stairs, and a stone ball at the landing
   const plinth = (x, z, y0, fire) => {
-    put(stoneBox(1.3, y0 + 1.7, 1.3), trimMat, x, (y0 + 1.7) / 2, z);
+    put(stoneBox(1.3, y0 + 1.7, 1.3), stoneMat, x, (y0 + 1.7) / 2, z); // (dressed stone like the balustrades, not a plain block)
     stone(x, z, 0.8, 0, y0 + 1.7);
     if (!fire) { put(new THREE.SphereGeometry(0.55, 12, 8), paleMat, x, y0 + 2.2, z); return; }
     put(new THREE.CylinderGeometry(0.6, 0.3, 0.5, 10), ironMat, x, y0 + 1.95, z);
@@ -299,7 +299,9 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   const WS = WALL_STAIR;
   for (let i = 0; i < WS.n; i++) {
     const top = h * (i + 1) / WS.n, w = (WS.x1 - WS.x0) / WS.n;
-    put(stoneBox(w, top, WS.z1 - WS.z0), trimMat, WS.x0 + (i + 0.5) * w, top / 2, (WS.z0 + WS.z1) / 2);
+    put(stoneBox(w, top, WS.z1 - WS.z0), wallMat, WS.x0 + (i + 0.5) * w, top / 2, (WS.z0 + WS.z1) / 2).userData.camSolid = true; // (the wall's own stone: in plain trim it looked like a block left unfinished)
+    // its open side is a wall as high as each step: you go up from its foot, never into its side
+    for (const f of [0.25, 0.75]) stone(WS.x0 + (i + f) * w, WS.z0 + 0.3, 0.38, 0, top);
   }
 
   // ---------- the great doors and the two guards who open them ----------
@@ -345,7 +347,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
     k.add(b); guards.push(b);
     if (!y) stone(lx, lz, 0.6, 0, 2);
   };
-  guard(-gate - 0.9, C.z1 + 2.2, 0, 0, 'dwarf'); guard(gate + 0.9, C.z1 + 2.2, 0, 0, 'elf');
+  guard(-gate - 0.9, C.z1 + 2.9, 0, 0, 'dwarf'); guard(gate + 0.9, C.z1 + 2.9, 0, 0, 'elf'); // (clear of the gate towers)
   guard(-14, C.z1, h, 0, 'elf'); guard(14, C.z1, h, 0, 'beastkin');
 
   yield;

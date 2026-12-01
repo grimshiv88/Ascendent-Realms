@@ -133,7 +133,9 @@ function maker(cx, F, cz) {
     // something solid: circles of radius r along a line (local coords), standing from y up h metres
     solidLine(x0, z0, x1, z1, y, h, r, yAt = null, hAt = null) {
       const len = Math.hypot(x1 - x0, z1 - z0);
-      const step = Math.max(0.5, r * 1.1);
+      // (close enough that the gaps between the circles still hold a body back from the face:
+      // spaced r * 1.1 apart, half a body slipped into a thick wall between two of them)
+      const step = Math.max(0.5, r * 0.6);
       const n = Math.max(1, Math.ceil(len / step));
       for (let i = 0; i <= n; i++) {
         const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
@@ -144,10 +146,19 @@ function maker(cx, F, cz) {
     // only looks one 8 m square around you, so one huge circle could be missed)
     solidDisc(x, z, R, y, h) {
       if (R <= 5) { solids.push({ x: cx + x, z: cz + z, r: R, kind: 'wall', built: true, y: F + y, height: h }); return; }
-      const n = Math.ceil((Math.PI * 2 * (R - 1.6)) / 2.2);
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; solids.push({ x: cx + x + Math.cos(a) * (R - 1.6), z: cz + z + Math.sin(a) * (R - 1.6), r: 1.6, kind: 'wall', built: true, y: F + y, height: h }); }
+      const n = Math.ceil((Math.PI * 2 * (R - 1.6)) / 1.2); // (1.2 m apart and a little proud of the drawn face: no body slips in between two)
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; solids.push({ x: cx + x + Math.cos(a) * (R - 1.6), z: cz + z + Math.sin(a) * (R - 1.6), r: 1.75, kind: 'wall', built: true, y: F + y, height: h }); }
     },
-    floor(x0, x1, z0, z1, y) { floors.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y }); },
+    // a solid square-cornered block (a plinth) hw by hd from its middle: rows of circles round its edge,
+    // a little proud of it, so its corners stop you as well as its sides (one round disc left them open)
+    solidRect(x, z, hw, hd, y, h) {
+      const r = 0.6, i = r - 0.15;
+      B.solidLine(x - hw + i, z - hd + i, x + hw - i, z - hd + i, y, h, r);
+      B.solidLine(x - hw + i, z + hd - i, x + hw - i, z + hd - i, y, h, r);
+      B.solidLine(x - hw + i, z - hd + i, x - hw + i, z + hd - i, y, h, r);
+      B.solidLine(x + hw - i, z - hd + i, x + hw - i, z + hd - i, y, h, r);
+    },
+    floor(x0, x1, z0, z1, y, t) { floors.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y, t }); },
     // a stair you walk up: from a0 (height y0) to a1 (height y1) along `axis`, drawn as steps
     stair(mat, x0, x1, z0, z1, axis, a0, a1, y0, y1, base = y0) {
       const r = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), axis, a0, a1, y0, y1, base };
@@ -161,6 +172,16 @@ function maker(cx, F, cz) {
         else B.box(mat, (r.x0 + r.x1) / 2, base, (lo + hi) / 2, r.x1 - r.x0, top - base, hi - lo);
       }
       return r;
+    },
+    // a low wall along a stair's open side, stepping up with its steps (from a0 at y0 to a1 at y1, at
+    // `at` across it), drawn where its blockers stand so what you see is what stops you
+    stairWall(mat, axis, a0, a1, at, y0, y1, h = 1.1, t = 0.4) {
+      const n = Math.ceil(Math.abs(y1 - y0) / 0.5);
+      for (let i = 0; i < n; i++) {
+        const s0 = a0 + ((a1 - a0) * i) / n, s1 = a0 + ((a1 - a0) * (i + 1)) / n, top = y0 + ((y1 - y0) * (i + 1)) / n;
+        if (axis === 'x') B.box(mat, (s0 + s1) / 2, top, at, Math.abs(s1 - s0) + 0.02, h, t);
+        else B.box(mat, at, top, (s0 + s1) / 2, t, h, Math.abs(s1 - s0) + 0.02);
+      }
     },
     // a roof ridge: a long three-sided prism `w` wide at its foot, `h` high, `len` long along z (or x)
     prism(mat, x, y, z, w, h, len, alongX = false) {
@@ -191,7 +212,7 @@ function wall(B, mat, axis, at, a, b, y0, h, t, gaps = [], { solid = true } = {}
     if (axis === 'x') B.box(mat, mid, y0 + lo, at, len, h - lo, t);
     else B.box(mat, at, y0 + lo, mid, t, h - lo, len);
     if (solid && top === undefined) {
-      const r = Math.max(0.6, t / 2);
+      const r = Math.max(0.6, t / 2 + 0.15); // (a hand's breadth proud of each face, see solidLine)
       if (axis === 'x') B.solidLine(p0 + r * 0.5, at, p1 - r * 0.5, at, y0, h, r);
       else B.solidLine(at, p0 + r * 0.5, at, p1 - r * 0.5, y0, h, r);
     }
@@ -251,6 +272,7 @@ function towerRoof(B, T, x, y, z, r) {
 function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
   const stone = stoneWallMat(T.wall2), dark = plain(T.trim, 0.8), gold = plain(T.gold, 0.35, 0.6), eye = glowing(T.glow, 2);
   B.box(stone, x, y0, z, 5 * s, 2 * s, 5 * s);
+  B.solidRect(x, z, 2.5 * s, 2.5 * s, y0, 2 * s); // (its plinth, corners and all; the figure on it has its own)
   const y = y0 + 2 * s;
   const at = (dx, dz) => [x + Math.cos(ry) * dx + Math.sin(ry) * dz, z - Math.sin(ry) * dx + Math.cos(ry) * dz];
   switch (T.statue) {
@@ -384,29 +406,32 @@ function throne(B, T, x, y, z, H) {
   }
 }
 
-// The King's wonders either side of the courtyard (local x, z: the middle of one)
+// The King's wonders either side of the courtyard (local x, z: the middle of one); everything in
+// them that stands up (rocks, stones, drums, trunks, totems, the fire) stops you
 function wonder(B, T, x, z) {
   const stone = stoneWallMat(T.wall2);
   switch (T.special) {
     case 'lava': { // a pool of lava in a ring of black rock, and the bones of a great dragon beside it
       B.cyl(plain('#1e1a1a', 0.95), x, 0, z, 13, 0.9, 20);
       B.cyl(glowing('#ff5a10', 2.2), x, 0.05, z, 11, 0.95, 20);
-      for (let i = 0; i < 9; i++) { const a = i * 0.7; B.mesh(new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.5, 0), plain('#2a2222', 0.95), x + Math.cos(a) * 12.5, 0.6, z + Math.sin(a) * 12.5); }
+      for (let i = 0; i < 9; i++) { const a = i * 0.7; B.mesh(new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.5, 0), plain('#2a2222', 0.95), x + Math.cos(a) * 12.5, 0.6, z + Math.sin(a) * 12.5); B.solidDisc(x + Math.cos(a) * 12.5, z + Math.sin(a) * 12.5, 1.3 + (i % 3) * 0.5, 0, 2 + (i % 3)); }
       B.light(x, 4, z, '#ff6a18', 90, 40);
       const bone = plain('#e6dcc4', 0.7);
       const rx = x + Math.sign(x) * 26;
       for (let i = 0; i < 8; i++) B.mesh(new THREE.TorusGeometry(4.6 - Math.abs(i - 3.5) * 0.45, 0.35, 6, 14, Math.PI), bone, rx, 0, z - 14 + i * 3.4);
       B.mesh(new THREE.CylinderGeometry(0.5, 0.5, 30, 8), bone, rx, 4.4, z - 2, Math.PI / 2, 0, 0);
       B.mesh(new THREE.SphereGeometry(2.4, 10, 8), bone, rx, 2.2, z + 16.5).scale.set(1, 0.7, 1.6);
+      B.solidLine(rx, z + 14.6, rx, z + 18.4, 0, 3.8, 2.3); // (the skull)
       break;
     }
     case 'bonfire': { // a great bonfire in a ring of standing stones, with drums and spikes
       B.cyl(plain('#2a2420', 0.95), x, 0, z, 6, 0.5, 14);
       for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; B.mesh(new THREE.ConeGeometry(0.5, 7, 6), plain(T.trim, 0.9), x + Math.cos(a) * 3, 2.8, z + Math.sin(a) * 3, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); }
       B.cone(glowing('#ff8a20', 2.6), x, 0.5, z, 2.6, 6, 10);
+      B.solidDisc(x, z, 3.4, 0, 6.5); // (the fire and the spikes round it)
       B.light(x, 5, z, '#ff9030', 90, 38);
-      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; B.box(stone, x + Math.cos(a) * 13, 0, z + Math.sin(a) * 13, 1.6, 5 + (i % 3), 1.2, -a); }
-      for (const s of [-1, 1]) { B.cyl(plain('#7a5030', 0.8), x + s * 8, 0, z + 8, 1.6, 2.4, 14); B.cyl(plain('#d8c8a0', 0.9), x + s * 8, 2.4, z + 8, 1.65, 0.15, 14); }
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; B.box(stone, x + Math.cos(a) * 13, 0, z + Math.sin(a) * 13, 1.6, 5 + (i % 3), 1.2, -a); B.solidDisc(x + Math.cos(a) * 13, z + Math.sin(a) * 13, 1.1, 0, 5 + (i % 3)); }
+      for (const s of [-1, 1]) { B.cyl(plain('#7a5030', 0.8), x + s * 8, 0, z + 8, 1.6, 2.4, 14); B.cyl(plain('#d8c8a0', 0.9), x + s * 8, 2.4, z + 8, 1.65, 0.15, 14); B.solidDisc(x + s * 8, z + 8, 1.7, 0, 2.55); }
       break;
     }
     case 'gel': { // pools of glowing gel with crystals rising out of them
@@ -414,7 +439,7 @@ function wonder(B, T, x, z) {
         B.cyl(stone, x + dx, 0, z + dz, r + 1, 0.6, 18);
         B.cyl(water(T.glow), x + dx, 0.1, z + dz, r, 0.6, 18);
       }
-      for (let i = 0; i < 7; i++) { const a = i * 0.9; B.mesh(new THREE.OctahedronGeometry(1.2 + (i % 3) * 0.6, 0), glowing('#9af4ff', 1.5), x + Math.cos(a) * 5, 2 + (i % 3), z + Math.sin(a) * 5).scale.set(0.6, 2.4, 0.6); }
+      for (let i = 0; i < 7; i++) { const a = i * 0.9; B.mesh(new THREE.OctahedronGeometry(1.2 + (i % 3) * 0.6, 0), glowing('#9af4ff', 1.5), x + Math.cos(a) * 5, 2 + (i % 3), z + Math.sin(a) * 5).scale.set(0.6, 2.4, 0.6); B.solidDisc(x + Math.cos(a) * 5, z + Math.sin(a) * 5, 0.5 + (i % 3) * 0.3, 0, 2 + (i % 3) + 3); }
       B.light(x, 4, z, T.light, 70, 36);
       break;
     }
@@ -424,6 +449,7 @@ function wonder(B, T, x, z) {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2, tx = x + Math.cos(a) * 14, tz = z + Math.sin(a) * 14;
         B.cyl(plain('#d8d0e8', 0.7), tx, 0, tz, 0.9, 9, 8, 0.5);
+        B.solidDisc(tx, tz, 0.95, 0, 9);
         B.mesh(new THREE.IcosahedronGeometry(4.2, 1), glowing(i % 2 ? T.glow : '#b8f0ff', 0.9), tx, 11, tz).scale.set(1, 0.8, 1);
       }
       B.ball(glowing('#f4f0ff', 2.4), x, 9, z, 1.4, 14);
@@ -434,7 +460,7 @@ function wonder(B, T, x, z) {
       B.cyl(plain('#3a3a28', 0.95), x, 0, z, 13, 0.3, 18);
       B.cyl(water('#3a5a3a'), x, 0.05, z, 11.5, 0.35, 18);
       for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 8 + (i % 4); B.cyl(plain('#7a8a40', 0.9), x + Math.cos(a) * r, 0, z + Math.sin(a) * r, 0.08, 2.5 + (i % 3) * 0.6, 4); }
-      for (const s of [-1, 1]) { B.cyl(plain(T.trim), x + s * 15, 0, z, 0.5, 8, 8); B.mesh(new THREE.SphereGeometry(1.2, 10, 8), plain('#e4dabc', 0.7), x + s * 15, 8.6, z).scale.set(1, 0.8, 1.4); B.ball(glowing(T.glow, 2), x + s * 15, 6, z, 0.4, 8); }
+      for (const s of [-1, 1]) { B.cyl(plain(T.trim), x + s * 15, 0, z, 0.5, 8, 8); B.solidDisc(x + s * 15, z, 0.6, 0, 8); B.mesh(new THREE.SphereGeometry(1.2, 10, 8), plain('#e4dabc', 0.7), x + s * 15, 8.6, z).scale.set(1, 0.8, 1.4); B.ball(glowing(T.glow, 2), x + s * 15, 6, z, 0.4, 8); }
       B.light(x, 3, z, T.light, 50, 30);
       break;
     }
@@ -443,6 +469,7 @@ function wonder(B, T, x, z) {
       B.box(water('#2aa8a0'), x, 0.1, z, 14, 0.6, 32);
       for (const dz of [-12, 0, 12]) {
         B.cyl(plain(T.gold, 0.35, 0.6), x, 0.6, z + dz, 0.4, 3, 8);
+        B.solidDisc(x, z + dz, 0.5, 0.6, 3);
         B.ball(glowing(T.glow, 2), x, 3.8, z + dz, 0.5, 10);
       }
       B.light(x, 4, z, T.light, 60, 36);
@@ -517,12 +544,14 @@ export function buildKingCastle(c) {
     const x2 = RAMP.x1 - 5; // (a landing at the top, level with the walk, to step across onto it)
     B.stair(wall2M, s * RAMP.x0, s * x2, z0, z1, 'x', s * RAMP.x0, s * x2, 0.1, WH, 0);
     B.box(wall2M, s * (x2 + RAMP.x1) / 2, 0, (z0 + z1) / 2, RAMP.x1 - x2, WH, z1 - z0);
-    B.floor(s * x2, s * RAMP.x1, z0, z1, WH);
-    // a low wall along its open side
+    B.floor(s * x2, s * RAMP.x1, z0, z1, WH, WH); // (solid stone all the way down, like the stair)
+    // a low wall along its open side, the whole way up and round the landing (drawn where it blocks)
     B.solidLine(s * RAMP.x0, z0 + 0.3, s * x2, z0 + 0.3, 0, 1.2, 0.35, (x) => (Math.abs(x) - RAMP.x0) / (x2 - RAMP.x0) * WH);
     B.solidLine(s * x2, z0 + 0.3, s * RAMP.x1, z0 + 0.3, WH, 1.2, 0.35);
     B.solidLine(s * (RAMP.x1 + 0.3), z0 + 0.3, s * (RAMP.x1 + 0.3), z1 - 0.5, WH, 1.2, 0.35);
-    B.box(goldM, s * (x2 + RAMP.x1) / 2, WH, z0 + 0.3, RAMP.x1 - x2, 1.1, 0.3);
+    B.stairWall(wall2M, 'x', s * RAMP.x0, s * x2, z0 + 0.25, 0.1, WH);
+    B.box(wall2M, s * (x2 + RAMP.x1 + 0.5) / 2, WH, z0 + 0.25, RAMP.x1 + 0.5 - x2, 1.1, 0.4);
+    B.box(wall2M, s * (RAMP.x1 + 0.3), WH, (z0 + z1) / 2, 0.4, 1.1, z1 - z0);
   }
   // the towers: round drums as high as the wall, a ring of merlons round their tops (open where the
   // walk comes in), and a turret rising from each with the King's own roof
@@ -607,8 +636,8 @@ export function buildKingCastle(c) {
   }
   // buttresses up the long sides, front and back
   for (const s of [-1, 1]) {
-    for (const z of [-64, -40, -16]) { B.box(wall2M, s * (K.x + 1.6), 0, z, 1.6, TOP - 6, 3); B.solidDisc(s * (K.x + 1.6), z, 1.4, 0, TOP); }
-    for (const x of [22, 33]) for (const z of [K.n - 1.6, K.s + 1.6]) { B.box(wall2M, s * x, 0, z, 3, TOP - 6, 1.6); B.solidDisc(s * x, z, 1.4, 0, TOP); }
+    for (const z of [-64, -40, -16]) { B.box(wall2M, s * (K.x + 1.6), 0, z, 1.6, TOP - 6, 3); B.solidRect(s * (K.x + 1.6), z, 0.8, 1.5, 0, TOP - 6); }
+    for (const x of [22, 33]) for (const z of [K.n - 1.6, K.s + 1.6]) { B.box(wall2M, s * x, 0, z, 3, TOP - 6, 1.6); B.solidRect(s * x, z, 1.5, 0.8, 0, TOP - 6); }
   }
   // the roof: a deck with merlons round its edge and a great ridge roof in the King's colour
   B.box(wall2M, 0, TOP, (K.n + K.s) / 2, 2 * K.x + 3, 1.2, K.s - K.n + 3);
@@ -671,11 +700,10 @@ export function buildKingCastle(c) {
     slab(y1, [hx0, hx1, SR.z1, SR.z0]);
     B.stair(wall2M, hx0, hx1, SR.z1, SR.z0, 'z', SR.z0, SR.z1, k ? y0 : 0.15, y1, y0);
     const rampY = (z) => y0 + (y1 - y0) * Math.min(1, Math.max(0, (SR.z0 - z) / (SR.z0 - SR.z1)));
-    // its open side: a solid face from the floor up to a rail along the stair
+    // its open side: a solid face from the floor up to a low wall along the stair, drawn the whole way
     B.solidLine(s * (SR.x0 + 0.3), SR.z0, s * (SR.x0 + 0.3), SR.z1, y0, 1.2, 0.35, null, (x, z) => rampY(z) - y0 + 1.2);
     B.box(goldM, s * (SR.x0 + 0.2), y0, (SR.z0 + SR.z1) / 2, 0.3, 0.1, SR.z0 - SR.z1); // (a gold edge along its foot)
-    for (let z = SR.z0 - 2; z > SR.z1; z -= 4) B.box(goldM, s * (SR.x0 + 0.25), rampY(z), z, 0.25, 1.15, 0.25);
-    B.mesh(new THREE.CylinderGeometry(0.12, 0.12, Math.hypot(SR.z0 - SR.z1, y1 - y0), 6), goldM, s * (SR.x0 + 0.25), (y0 + y1) / 2 + 1.15, (SR.z0 + SR.z1) / 2, Math.atan2(SR.z0 - SR.z1, y1 - y0), 0, 0);
+    B.stairWall(wall2M, 'z', SR.z0, SR.z1, s * (SR.x0 + 0.25), y0, y1);
     // rails round the stairwell above (not at its north end, where the stair comes up)
     B.solidLine(s * (SR.x0 - 0.2), SR.z1, s * (SR.x0 - 0.2), SR.z0 + 0.2, y1, 1.2, 0.35);
     B.solidLine(s * SR.x0, SR.z0 + 0.3, s * SR.x1, SR.z0 + 0.3, y1, 1.2, 0.35);
@@ -695,7 +723,7 @@ export function buildKingCastle(c) {
     B.cyl(wall2M, x, y, z, r + 0.2, 1.2, 12, r + 0.7);
     B.cyl(wallM, x, y + 1.2, z, r, h - 3, 14);
     B.cyl(goldM, x, y + h - 1.8, z, r + 0.9, 1.8, 14, r);
-    B.solidDisc(x, z, r + 0.2, y, h);
+    B.solidDisc(x, z, r + 0.5, y, h); // (as wide as its flared foot about knee high)
   };
   const lamps = (y, list) => { for (const [x, z] of list) B.light(x, y + 10, z, T.light, 150, 60); };
   // a ring of fire hanging on a chain from the ceiling
