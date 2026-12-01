@@ -385,6 +385,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   const slain = new Map(); // lair id -> when a new beast comes to it
   let nowT = 0, beastTimer = 0;
   const groundH = (x, z) => { const s = sample(x, z, tmp); return Math.max(s.h, s.water); };
+  const lookOf = (b) => `${Object.values(b.colors).join()}|${b.len}|${b.height}`; // (what its body is built from)
   function makeBeast(kindId, level, x, y, z, extra = {}) {
     const kind = KINDS[kindId], b = kind.beast;
     const nature = natureFor(kind, kindId, extra);
@@ -399,7 +400,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       kind, kindId, level, stage: 5, body, tag, x, z, y, heading: Math.random() * 6.28, hp: maxHp, maxHp, nature, seed: nature.seed,
       atk, def, speed: b.fly * nature.spd,
       radius: (spirit ? b.height * 0.16 : b.len * 0.16) * nature.size, height: h, state: 'wander', timer: 0, attackCd: 0, angry: false, hurt: 0, dead: 0,
-      keep: true, boss: !!b.boss, tagName: b.name, air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
+      keep: true, boss: !!b.boss, tagName: b.name, look: lookOf(b), air: spirit ? 0 : b.cruise, mode: 'circle', modeT: 0, orbit: Math.random() * 6.28, breathCd: 3, ...extra,
     };
     if (spirit) body.visible = false; // (until he rises from the lake)
     body.position.set(x, y + m.air, z);
@@ -413,9 +414,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     for (const L of lairsNear(p.x, p.z, 2500)) {
       if (lavaLakes.has(L.id)) continue;
       let g;
-      if (L.kind === 'fire_dragon') { g = buildLavaLake(170); g.position.set(L.x, sample(L.x + 170, L.z, tmp).h - 6, L.z); }
+      if (L.kind === 'fire_dragon' && !L.moved) { g = buildLavaLake(170); g.position.set(L.x, sample(L.x + 170, L.z, tmp).h - 6, L.z); } // (in its volcano's crater only)
       else if (L.kind === 'dragon_king') { g = buildStarThrone(40); g.position.set(L.x, groundH(L.x, L.z), L.z); } // (the Star Throne)
       else continue;
+      g.userData.lair = L; g.userData.lairX = L.x; g.userData.lairZ = L.z;
       scene.add(g); lavaLakes.set(L.id, g);
     }
   }
@@ -487,7 +489,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const grudge = !!(m.lair && p.grudges?.[m.lair.id]);
     const sees = !p.dead && !p.underground && !p.zone && (fromLair < b.range || (grudge && (fromLair < b.range * 3 || dist < b.notice * 4)));
     // (the King of the Wild Dragons never strikes first: he only fights once you have struck him)
-    const calmKing = b.king && !m.angry;
+    const calmKing = b.peaceful && !m.angry; // (the owner may make any dragon or wyvern so, or the King not: Admin Board)
     // (one you set free, or brought back to life, leaves you be unless you strike it; one that has
     //  eaten your offering leaves you be for a while)
     if (m.calmT > 0) m.calmT -= dt;
@@ -1499,7 +1501,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       return m.boss ? { ...r, exp: r.exp * 5, coins: r.coins * 10 } : m.kind.sea.temper === 'calm' ? { ...r, exp: Math.max(1, Math.round(m.maxHp / 12)), coins: 0 } : r;
     }
     if (m.kind.beast) {
-      if (m.kind.beast.king && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
+      if (m.kind.beast.peaceful && !m.angry) { m.angry = true; m.hover = null; onBeast?.(m, 'wrath'); }
       if (m.mode === 'circle' || m.mode === 'feed') { m.mode = 'dive'; m.modeT = 0; m.calmT = 0; m.trust = 0; m.eatT = 0; }
       // a dragon or wyvern beaten below 15% of its health lands, worn out, and can be tamed
       if (m.hp > 0 && BEAST_TAME[m.kind.beastId] && !m.downedOnce && m.hp < m.maxHp * 0.15) { m.downedOnce = true; m.mode = 'downed'; m.modeT = 0; endBreath(m); onBeast?.(m, 'downed'); }
@@ -1547,13 +1549,19 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     // the realm's keepers bring slain great beasts back: their empty lairs have them again at once
     revive(lairIds) { let n = 0; for (const id of lairIds) if ((slain.get(id) || 0) > nowT) { slain.delete(id); n++; } beastTimer = 0; return n; },
     // the owner changed the great beasts (Admin Board, data/beasts.mjs applyBeastRules): the ones in
-    // the world now take their new names, levels, health, strength and speed at once (keeping how
-    // hurt they are); a slain one's lair keeps its wait
+    // the world now take their new names, levels, health, strength, speed, temper and drops at once
+    // (keeping how hurt they are) and fly to a moved lair; one with a new look or size is drawn anew;
+    // a slain one's lair keeps its wait
     retuneBeasts() {
-      for (const [id, b] of Object.entries(BEASTS)) Object.assign(KINDS[`b_${id}`], { name: b.name, levels: b.levels, speed: b.fly });
-      for (const m of list) {
+      for (const [id, b] of Object.entries(BEASTS)) Object.assign(KINDS[`b_${id}`], { name: b.name, levels: b.levels, speed: b.fly, aggressive: !b.peaceful, drops: b.drops });
+      // (a lair the owner moved: its lava lake or Star Throne is drawn again where it is now)
+      for (const [id, g] of lavaLakes) { const L = g.userData.lair; if (g.userData.lairX !== L.x || g.userData.lairZ !== L.z) { scene.remove(g); lavaLakes.delete(id); } }
+      for (const m of [...list]) { // (a copy: one may go)
         const b = m.kind.beast;
         if (!b || m.dead || m.friend) continue;
+        if (m.lair) m.home = { x: m.lair.x, z: m.lair.z }; // (it flies to its lair's new place)
+        // (a new look or size: one not fighting anyone goes, and its lair has it again at once, new)
+        if (m.lair && !m.angry && m.look !== lookOf(b)) { remove(m); continue; }
         const level = Math.max(b.levels[0], Math.min(b.levels[1], m.level)), n = beastNumbers(b, level, m.nature);
         retune(m, { level, maxHp: n.hp, atk: n.atk, def: n.def, title: b.name });
         m.speed = b.fly * m.nature.spd;

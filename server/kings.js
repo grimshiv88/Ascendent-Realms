@@ -16,7 +16,9 @@ async function court(race) {
 }
 
 async function list() {
-  return { courts: await Promise.all(Object.keys(K.CASTLES).map(court)) };
+  const courts = await Promise.all(Object.keys(K.CASTLES).map(court));
+  K.applyCourtLooks(courts); // (the server's own copy, for its messages, reads as the owner wrote it too)
+  return { courts };
 }
 
 // The King of `race` was struck down by this account's character
