@@ -5,7 +5,6 @@ import { ITEMS, RANK } from './items.mjs';
 import { wildLevelAt } from './wilds.mjs';
 import { dangerAt } from './sites.mjs';
 import { landOres } from './goods.mjs';
-import { floorLayout } from './ascent.mjs';
 const oreRank = (id) => ITEMS[id]?.rank || 0;
 
 // What lives in each kind of cave, what can be mined there (with how often each ore turns up),
@@ -157,7 +156,6 @@ export const caveLevel = (cave) => Math.max(1, Math.round(cave.danger || cave.le
 export const GATE_WAY = { tunnel: 10, room: 1.35, turn: 0.6, drop: 0 };
 const wayOf = (cave) => (cave.rift ? GATE_WAY : null);
 export function caveLayout(cave) {
-  if (cave.tower) return floorLayout(cave.tower); // (a floor of the Tower of Ascent: a maze, see ascent.mjs)
   const GW = wayOf(cave);
   const rnd = seeded(cave.index * 31 + 3);
   const n = SIZES[cave.size].chambers;
@@ -194,7 +192,7 @@ export const TRAPS = {
   spikes: { name: 'a spike trap', hurt: 0.14, say: 'Spikes shoot up from the floor!' },
   darts: { name: 'a dart trap', hurt: 0.1, say: 'Darts fly out of the wall!' },
   rocks: { name: 'falling rocks', hurt: 0.2, say: 'Rocks fall from the roof!' },
-  // (only in the Tower of Ascent's mazes, from its higher floors: see ascent.mjs floorTraps)
+  // (only on the Tower of Ascent's floors, from its higher ones: see floorlands.mjs floorTrapKinds)
   flame: { name: 'a flame trap', hurt: 0.17, say: 'Fire bursts from the floor!' },
   blades: { name: 'a blade trap', hurt: 0.22, say: 'Blades sweep out of the walls!' },
   arrows: { name: 'an arrow trap', hurt: 0.15, say: 'Arrows fly from slits in the wall!' },

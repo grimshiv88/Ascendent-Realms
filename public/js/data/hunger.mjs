@@ -1,6 +1,6 @@
-// Energy: how much charge your Core Crystal holds, from 100 (just charged) down to 0 (drained). It
+// Energy: how much charge your Heart Gem holds, from 100 (just charged) down to 0 (drained). It
 // falls slowly while you play (faster when you run or fight) and rises when you use a cell, a can,
-// a battery or a Core Crystal. Potions give none; coolant a little.
+// a battery or a Heart Gem. Potions give none; coolant a little.
 // (It is saved as `hunger`, the name it had before every being became a Construct.)
 //   70+       Charged: once nothing has hurt you for a few seconds your frame repairs itself quickly
 //   30-69     Steady: you repair at the normal pace
