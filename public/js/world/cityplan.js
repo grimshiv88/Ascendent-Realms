@@ -6,7 +6,7 @@ import { CITY_R, placesWithPositions } from '../data/world-layout.mjs';
 import { MARKETS } from '../data/items.mjs';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS } from '../data/birth.mjs';
 import { TIERS, TERRACE, ROAD_ANGLES, ROAD_HALF, HILL, RAMP, RAMP_WALL } from '../data/citylevels.mjs';
-import { cityPlan, PLAZA_R, GARDEN_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, CASTLE_PLAN, CASTLE_GARDEN } from '../data/citylayout.mjs';
+import { cityPlan, PLAZA_R, GARDEN_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, CASTLE_PLAN, CASTLE_GARDEN, castleName } from '../data/citylayout.mjs';
 import { BANK_NAME } from '../data/economy.mjs';
 import { JOB_OFFICE_ID, JOB_OFFICE_NAME } from '../data/jobs.mjs';
 import { INNER_R, MOAT, GATE_ANGLES, GUILD_NAME, DARK_GUILD_NAME, ESTATE_NAME } from './city.js';
@@ -140,7 +140,7 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
     else rect(h.x, h.z, h.w, h.d, h.rot, h.style === 'shack' ? '#6a5a44' : '#8a7a5a', how ? 'rgba(30, 20, 10, 0.6)' : '#7aff8a', how ? 0.6 : 1.2);
   }
   // the castle and the city's own buildings, outlined in gold
-  if (!monster) {
+  {
     const { base: B, keep: K, court: C } = CASTLE_PLAN; // (the castle faces south on the map, as it is built)
     // (its private gardens, round the outside of its walls)
     { const z1 = CASTLE_SPOT.z + C.z1 + CASTLE_GARDEN, z0 = HILL.z - Math.sqrt((HILL.r - 8) ** 2 - (C.x + CASTLE_GARDEN) ** 2); rect(CASTLE_SPOT.x, (z0 + z1) / 2, (C.x + CASTLE_GARDEN) * 2, z1 - z0, 0, '#6f9a4a', '#3e6a32', 1.4); }
@@ -180,7 +180,7 @@ export function drawCityPlan(ctx, place, at, k, alpha = 1, labels = true) {
   if (k >= 2.5) {
     const size = Math.min(16, Math.max(10, k * 4));
     for (const [name, x, z] of named) label(name, x, z, size);
-    if (!monster) label("The Emperors' Castle", CASTLE_SPOT.x, CASTLE_SPOT.z, size);
+    label(castleName(place), CASTLE_SPOT.x, CASTLE_SPOT.z, size);
     if (k >= 3.5) for (const [name, x, z] of academies) label(name, x, z, size * 0.7);
     label('Playground', PG.x, PG.z, size * 0.85);
     label('Plaza', 0, 0, size);
