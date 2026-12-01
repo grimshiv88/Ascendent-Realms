@@ -132,6 +132,17 @@
     .pick { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: #0b0906; }
     .pick .ic { font-size: 1.3rem; text-align: center; }
     .pick small { display: block; color: var(--quiet); font-size: 0.8rem; }
+    .pick.picked { border-color: var(--gold-3); background: #1f180b; }
+    /* pick, then Save: the bar with what is picked stays in sight at the bottom of the section */
+    .savebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; padding: 8px; border: 1px solid var(--gold-4); border-radius: 6px; background: #17110a; }
+    .savebar.has { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.5); }
+    .savebar .tag button { padding: 0 4px; margin-left: 2px; border: 0; background: none; color: inherit; }
+    .savebar .go { margin-left: auto; display: flex; gap: 6px; }
+    .savenote:empty { display: none; }
+    .savenote { margin: 8px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid; }
+    .savenote.good { border-color: var(--ok); color: var(--ok); background: rgba(80, 200, 120, 0.08); }
+    .savenote.bad { border-color: var(--bad); color: var(--bad); background: rgba(220, 80, 60, 0.08); }
+    .slot.new { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
     small.desc { display: block; font-style: italic; font-size: 0.82rem; margin: 2px 0; opacity: 0.92; }
     small.desc[hidden] { display: none; }
     small.more { display: block; color: var(--gold-2); font-size: 0.78rem; cursor: pointer; }
@@ -557,7 +568,7 @@ $('search').addEventListener('input', soon(drawList, 120));
 $('plist').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openPlayer(Number(b.dataset.open)); });
 
 async function openPlayer(id) {
-  if (open !== id) baskets.card = []; // a gift being put together is for the player it was started for
+  if (open !== id) { baskets.card = []; for (const k in picked) picked[k].clear(); saved = null; } // picks and gifts are for the player they were started for
   open = id;
   heldLoaded = false; // who holds which Unique Skill may have changed
   drawList();
@@ -614,6 +625,7 @@ function pickerHtml(kind, owned = []) {
       <input type="search" data-pick="q" placeholder="Search by name" value="${esc(f.q)}" aria-label="Search by name">
     </div>
     <div class="pick-list">${pickListHtml(kind, owned)}</div>
+    ${kind === 'skill' || kind === 'spell' ? saveBarHtml(kind) : ''}
   </div>`;
 }
 function pickListHtml(kind, owned = []) {
@@ -630,10 +642,10 @@ function pickListHtml(kind, owned = []) {
       && (!q || x.name.toLowerCase().includes(q)))
     .sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank) || (spells ? a.level - b.level : a.power - b.power) || a.name.localeCompare(b.name));
   const kindOf = (id) => catalogue.categories.find((k) => k.id === id);
-  const rows = list.map((x) => { const k = kindOf(x.category); return `<div class="pick"><span class="ic">${esc(spells ? '✨' : x.icon)}</span>
+  const rows = list.map((x) => { const k = kindOf(x.category); return `<div class="pick${give && picked[kind].has(x.id) ? ' picked' : ''}"><span class="ic">${esc(spells ? '✨' : x.icon)}</span>
     <span><b>${esc(x.name)}</b>${rankTag(x.rank)} <span class="tag">${esc(k?.icon || '')} ${esc(k?.name || '')}</span>${x.element ? ` <span class="tag">${esc(x.element)}</span>` : ''}
       ${descHtml(x.desc)}<small>${esc(x.text)} · ${x.sp} SP · ${x.cd}s rest${spells ? ` · from Lv ${x.level}` : x.classes.length ? ` · ${esc(x.classes.map((id) => catalogue.classes.find((k) => k.id === id)?.name || id).join(', '))}${x.general ? ', anyone' : ''}` : ' · anyone'}</small></span>
-    ${give ? `<button type="button" class="primary" data-give-${kind}="${esc(x.id)}">Give</button>` : '<span></span>'}</div>`; }).join('');
+    ${give ? pickButton(kind, x.id) : '<span></span>'}</div>`; }).join('');
   return `<p class="quiet" style="margin:0 0 4px">${list.length} of ${all.length - owned.length} shown${owned.length ? ` (${owned.length} already known are left out)` : ''}</p>${rows || '<p class="quiet">Nothing matches. Try another kind or rank.</p>'}`;
 }
 // filters change in place: only the list is drawn again
@@ -800,7 +812,7 @@ function uniquePickerHtml(mine) {
   setTimeout(loadHeld);
   return `<div class="picker" data-upicker="ugive">${uniqueFilters('ugive', false)}
     <div class="row" style="margin-bottom:8px"><label style="grid-auto-flow:column;align-items:center">Rank to give <select data-u="give">${catalogue.uniqueRanks.slice().reverse().map((r) => `<option${r === (f.give || mine?.rank || 'B') ? ' selected' : ''}>${r}</option>`).join('')}</select></label></div>
-    <div class="pick-list">${uniqueListHtml(mine)}</div></div>`;
+    <div class="pick-list">${uniqueListHtml(mine)}</div>${saveBarHtml('unique')}</div>`;
 }
 // A Unique Skill has no rank of its own: the rank is rolled (or chosen here) when someone gets it,
 // so the same skill can be F for one player and S for another. The Give list's rank filter is the
@@ -829,9 +841,9 @@ function uniqueListHtml(mine) {
   const list = catalogue.uniqueList.filter(([name, kind, el, fit]) => name !== mine?.name && uMatch({ ...f, rank: 'all' }, { kind, el, fit, name }) && rankOk(name));
   const heldTag = (name) => { const h = holders.get(name.toLowerCase()) || [];
     return h.length ? ` <span class="tag rk rk-${esc(h[0].rank)}">Held at ${esc(h[0].rank)} by ${esc(h[0].name)}${h.length > 1 ? ` +${h.length - 1}` : ''}</span>` : ' <span class="tag">Free</span>'; };
-  const rows = list.slice(0, U_SHOW).map(([name, kind, el, fit]) => { const k = catalogue.categories.find((x) => x.id === uCat(kind)); return `<div class="pick"><span class="ic">${esc(k?.icon || '✦')}</span>
+  const rows = list.slice(0, U_SHOW).map(([name, kind, el, fit]) => { const k = catalogue.categories.find((x) => x.id === uCat(kind)); return `<div class="pick${picked.unique.has(name) ? ' picked' : ''}"><span class="ic">${esc(k?.icon || '✦')}</span>
     <span><b>${esc(name)}</b> <span class="tag">${esc(k?.name || '')}</span> <span class="tag">${esc(kindName(kind))}</span>${el ? ` <span class="tag">${esc(el)}</span>` : ''}${heldTag(name)}${descHtml(uDesc(name, kind, el))}<small>${fit ? `Suits a ${esc(clsName(fit))}` : ''}</small></span>
-    <button type="button" class="primary" data-give-unique="${esc(name)}">Give</button></div>`; }).join('');
+    ${pickButton('unique', name)}</div>`; }).join('');
   return `<p class="quiet" style="margin:0 0 4px">${list.length} match${list.length === 1 ? '' : 'es'}${list.length > U_SHOW ? `, showing the first ${U_SHOW}: narrow the filters or type a name` : ''}</p>${rows || '<p class="quiet">Nothing matches.</p>'}`;
 }
 let heldUniques = [];
@@ -984,26 +996,30 @@ function drawCard(p) {
     </div>
 
     <div class="card" data-need="edit">
-      ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `
-      ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
+      ${fold('card-skills', `Skills <span class="quiet">(${c.skills.length})</span>`, () => `${noteHtml('skill')}
+      ${skillGroups(c.skills).map((g) => `<p class="quiet" style="margin:8px 0 4px">${g.icon} ${esc(g.name)}</p><div class="bag">${g.list.map((sk) => `<div class="slot${isNew('skill', sk.id)}"><span>${esc(sk.icon)}</span><span class="nm">${esc(sk.name)}</span>${rankTag(sk.rank)}<button type="button" data-unskill="${sk.id}" title="Take away">✕</button></div>`).join('')}</div>`).join('') || '<p class="quiet">No skills yet.</p>'}
       ${pickerHtml('skill', c.skills)}`)}
       ${fold('card-titles', `Titles <span class="quiet">(${(c.titles || []).length}${c.worn?.length ? `, wears ${c.worn.map((id) => esc(titleName(id))).join(', ')}` : ''})</span>`, () => `
-      <div class="bag">${(c.titles || []).map((id) => `<div class="slot"><span>🏷️</span><span class="nm">${esc(titleName(id))}${c.worn?.includes(id) ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
+      ${noteHtml('title')}
+      <div class="bag">${(c.titles || []).map((id) => `<div class="slot${isNew('title', id)}"><span>🏷️</span><span class="nm">${esc(titleName(id))}${c.worn?.includes(id) ? ' <span class="quiet">(worn)</span>' : ''}</span><button type="button" data-untitle="${esc(id)}" title="Take away">✕</button></div>`).join('') || '<p class="quiet">No titles yet.</p>'}</div>
       <p class="row"><select id="give-title" aria-label="Title to give">${(catalogue.titles || []).filter((t) => !(c.titles || []).includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.bonus)}${t.kind === 'deed' ? '' : `, ${esc(t.kind)}`})</option>`).join('')}</select>
-        <button type="button" data-give-title>Give title</button></p>
+        <button type="button" data-pick-title>Pick</button></p>
+      ${saveBarHtml('title')}
       <p class="quiet">A title taken away stays away, even if they do the deed again, until it is given back. Taking a first title does not let anyone else win it.</p>`)}
       ${fold('card-spells', `Spells <span class="quiet">(${c.spells.length})</span>`, () => `
-      <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No spells. Mages and the Dark Side learn them.</p>'}</div>
+      ${noteHtml('spell')}
+      <div class="bag">${c.spells.map((id) => { const sp = catalogue.spells.find((x) => x.id === id); return `<div class="slot${isNew('spell', id)}"><span>✨</span><span class="nm">${esc(sp?.name || id)} <span class="quiet">${esc(sp?.element || '')}</span></span>${sp ? rankTag(sp.rank) : ''}<button type="button" data-unspell="${esc(id)}" title="Take away">✕</button></div>`; }).join('') || '<p class="quiet">No spells. Mages and the Dark Side learn them.</p>'}</div>
       ${pickerHtml('spell', c.spells)}`)}
       ${fold('card-unique', `Unique Skill <span class="quiet">${c.uniqueSkill ? `(${esc(c.uniqueSkill.name)}, ${esc(c.uniqueSkill.rank)})` : '(none)'}</span>`, () => `
+      ${noteHtml('unique')}
       <p>${c.uniqueSkill ? `${esc(c.uniqueSkill.name)} <span class="tag">${esc(c.uniqueSkill.rank)}</span> <span class="quiet">${esc(c.uniqueSkill.element || '')}</span>` : 'None'}</p>
       <form data-form="unique" class="row">
         <input name="uname" placeholder="Unique Skill name (or find it below)">
         <select name="rank" aria-label="Rank">${catalogue.uniqueRanks.slice().reverse().map((r) => `<option${r === c.uniqueSkill?.rank ? ' selected' : ''}>${r}</option>`).join('')}</select>
-        <button class="primary" type="submit">Change</button>
+        <button class="primary" type="submit">Save</button>
       </form>
       <p class="quiet">Leave the name empty to keep the skill and only change its rank. The admin can go past the world limits for SS and SSS.</p>
-      <p class="quiet" style="margin:10px 0 0">Or find one with the filters and press Give. A Unique Skill has no rank of its own: it gets one (F to SSS) when someone receives it, so the same skill can be F for one player and S for another. Here it gets the Rank to give you pick; the rank filter shows which skills are free or held, and at what rank.</p>
+      <p class="quiet" style="margin:10px 0 0">Or find one with the filters, press Pick, then Save. A Unique Skill has no rank of its own: it gets one (F to SSS) when someone receives it, so the same skill can be F for one player and S for another. Here it gets the Rank to give you pick; the rank filter shows which skills are free or held, and at what rank.</p>
       ${uniquePickerHtml(c.uniqueSkill)}`)}
     </div>
 
@@ -1112,15 +1128,94 @@ function drawCard(p) {
   window.dispatchEvent(new Event('admin-card')); // (the Land card goes into its slot: js/admin-land.js)
 }
 
-// every button and form on the open card
-// Players only get skills and spells of their own element. One outside it is given only if you say so,
-// and then it stays with them.
-function giveAbility(kind, id) {
-  const x = (kind === 'skill' ? catalogue.skills : catalogue.spells).find((k) => k.id === id);
-  const els = ($('pcard').dataset.elements || '').split(',').filter(Boolean), name = $('pcard').dataset.name;
-  const outside = !!x?.element && !els.includes(x.element);
-  if (outside && !confirm(`${x.name} is ${x.element}, and ${name}'s elements are ${els.join(', ') || 'none'}. Players only get skills and spells of their own element. Give it anyway? It will stay with them.`)) return;
-  return change('api/admin/edit', { [kind === 'skill' ? 'addSkill' : 'addSpell']: id, anyElement: outside }, `${kind === 'skill' ? 'Skill' : 'Spell'} given to ${name}.`);
+// ---------- pick, then Save ----------
+// Skills, spells, titles and the Unique Skill are picked first (Pick), then given together with Save.
+// After Save the board asks the server for the player again and only says "Saved" when the new ones
+// are really there; they are lit up in the list they joined. Picks are for the open player only.
+const picked = { skill: new Set(), spell: new Set(), title: new Set(), unique: new Set() };
+const PICK_FOLD = { skill: 'card-skills', spell: 'card-spells', title: 'card-titles', unique: 'card-unique' };
+const PICK_WORD = { skill: ['skill', 'skills'], spell: ['spell', 'spells'], title: ['title', 'titles'], unique: ['Unique Skill', 'Unique Skills'] };
+let saved = null; // { kind, ok, text, ids } the last Save, shown in its section until another player is opened
+const pickName = (kind, id) => kind === 'skill' ? catalogue.skills.find((x) => x.id === id)?.name || id
+  : kind === 'spell' ? catalogue.spells.find((x) => x.id === id)?.name || id : kind === 'title' ? titleName(id) : id;
+const pickButton = (kind, id) => (picked[kind].has(id)
+  ? `<button type="button" data-pick-one="${kind}" data-id="${esc(id)}">Picked ✓</button>`
+  : `<button type="button" class="primary" data-pick-one="${kind}" data-id="${esc(id)}">Pick</button>`);
+const isNew = (kind, id) => (saved?.ok && saved.kind === kind && saved.ids.includes(id) ? ' new' : '');
+const noteHtml = (kind) => `<div class="savenote${saved?.kind === kind ? (saved.ok ? ' good' : ' bad') : ''}" data-note="${kind}" role="status">${saved?.kind === kind ? esc(saved.text) : ''}</div>`;
+function saveBarHtml(kind) {
+  const ids = [...picked[kind]], [one, many] = PICK_WORD[kind];
+  if (!ids.length) return `<div class="savebar" data-savebar="${kind}"><span class="quiet">Press Pick on ${kind === 'unique' ? 'the one' : 'each one'} to give, then Save.</span></div>`;
+  return `<div class="savebar has" data-savebar="${kind}"><span class="quiet">Picked:</span>
+    ${ids.map((id) => `<span class="tag">${esc(pickName(kind, id))}<button type="button" data-pick-one="${kind}" data-id="${esc(id)}" title="Unpick">✕</button></span>`).join('')}
+    <span class="go"><button type="button" data-pick-clear="${kind}">Clear</button><button type="button" class="primary" data-pick-save="${kind}">Save ${kind === 'unique' ? '' : `${ids.length} `}${ids.length === 1 ? one : many}</button></span></div>`;
+}
+// draw again only the Pick buttons and the bar (not the whole card)
+function redrawPicks(kind) {
+  for (const b of $('pcard').querySelectorAll(`.pick-list [data-pick-one="${kind}"]`)) {
+    const on = picked[kind].has(b.dataset.id);
+    b.textContent = on ? 'Picked ✓' : 'Pick';
+    b.classList.toggle('primary', !on);
+    b.closest('.pick')?.classList.toggle('picked', on);
+  }
+  const bar = $('pcard').querySelector(`[data-savebar="${kind}"]`);
+  if (bar) bar.outerHTML = saveBarHtml(kind);
+}
+function pickOne(kind, id) {
+  if (!id) return;
+  if (picked[kind].has(id)) picked[kind].delete(id);
+  else { if (kind === 'unique') picked.unique.clear(); picked[kind].add(id); } // only one Unique Skill
+  redrawPicks(kind);
+}
+// what the player has of this kind, from the server's answer
+function holds(kind, c, id) {
+  if (kind === 'skill') return (c.skills || []).some((x) => (x.id || x) === id);
+  if (kind === 'spell') return (c.spells || []).includes(id);
+  if (kind === 'title') return (c.titles || []).includes(id);
+  return c.uniqueSkill?.name?.toLowerCase() === id.toLowerCase();
+}
+function showSaved(kind, ok, text, ids = []) {
+  saved = { kind, ok, text, ids };
+  const box = $('pcard').querySelector(`[data-note="${kind}"]`);
+  if (box) { box.outerHTML = noteHtml(kind); $('pcard').querySelector(`[data-note="${kind}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  say(text, ok);
+}
+// Give what is picked. Players only get skills and spells of their own element: ones outside it are
+// given only if you say so, and then they stay with them.
+async function savePicks(kind, rank) {
+  const ids = [...picked[kind]], name = $('pcard').dataset.name;
+  if (!ids.length) return;
+  const body = { id: open };
+  if (kind === 'skill' || kind === 'spell') {
+    const els = ($('pcard').dataset.elements || '').split(',').filter(Boolean);
+    const out = ids.map((id) => (kind === 'skill' ? catalogue.skills : catalogue.spells).find((k) => k.id === id)).filter((x) => x?.element && !els.includes(x.element));
+    if (out.length && !confirm(`${out.map((x) => `${x.name} (${x.element})`).join(', ')} ${out.length === 1 ? 'is' : 'are'} outside ${name}'s elements (${els.join(', ') || 'none'}). Players only get skills and spells of their own element. Give ${out.length === 1 ? 'it' : 'them'} anyway? ${out.length === 1 ? 'It' : 'They'} will stay with them.`)) return;
+    body[kind === 'skill' ? 'addSkills' : 'addSpells'] = ids;
+    body.anyElement = out.map((x) => x.id);
+  } else if (kind === 'title') body.giveTitles = ids;
+  else body.unique = { name: ids[0], rank };
+  const bar = $('pcard').querySelector(`[data-savebar="${kind}"] [data-pick-save]`);
+  if (bar) { bar.disabled = true; bar.textContent = 'Saving…'; }
+  try {
+    const r = await call('api/admin/edit', body);
+    const c = r.player?.character || {};
+    const missing = ids.filter((id) => !holds(kind, c, id));
+    if (missing.length) {
+      showSaved(kind, false, `Not saved: the server did not keep ${missing.map((id) => pickName(kind, id)).join(', ')}. Try Save again.`);
+      return;
+    }
+    picked[kind].clear();
+    const list = ids.map((id) => pickName(kind, id)).join(', ');
+    saved = { kind, ok: true, ids, text: kind === 'unique'
+      ? `✓ Saved. ${name}'s Unique Skill is now ${c.uniqueSkill?.name} (${c.uniqueSkill?.rank}). Checked with the server.`
+      : `✓ Saved. ${list} ${ids.length === 1 ? 'is' : 'are'} now in ${name}'s ${PICK_WORD[kind][1]} (lit up in green below). Checked with the server.` };
+    drawCard(r.player);
+    showSaved(kind, true, saved.text, ids);
+    drawStats().catch(() => {});
+  } catch (err) {
+    showSaved(kind, false, `Not saved: ${err.message} Nothing was given.`);
+    redrawPicks(kind);
+  }
 }
 async function change(path, body, done) {
   try {
@@ -1140,14 +1235,14 @@ async function moveTo(id, body, who) {
   } catch (err) { say(err.message); }
 }
 $('pcard').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-give-skill], button[data-give-spell], button[data-give-unique], button[data-untitle], button[data-give-title]');
+  const b = e.target.closest('button[data-act], button[data-pet], button[data-remove], button[data-unskill], button[data-unspell], button[data-restore], button[data-pick-one], button[data-pick-clear], button[data-pick-save], button[data-pick-title], button[data-untitle]');
   if (!b) return;
   const name = $('pcard').dataset.name;
-  if (b.dataset.giveUnique) return change('api/admin/edit', { unique: { name: b.dataset.giveUnique, rank: uFilter('ugive').give || 'B' } }, `${name}'s Unique Skill is now ${b.dataset.giveUnique}.`);
+  if (b.dataset.pickOne) return pickOne(b.dataset.pickOne, b.dataset.id);
+  if (b.dataset.pickClear) { picked[b.dataset.pickClear].clear(); return redrawPicks(b.dataset.pickClear); }
+  if (b.dataset.pickSave) return savePicks(b.dataset.pickSave, uFilter('ugive').give || 'B');
+  if (b.hasAttribute('data-pick-title')) { const id = $('give-title')?.value; if (!id) return say('Choose a title.'); if (!picked.title.has(id)) pickOne('title', id); return; }
   if (b.dataset.untitle) return change('api/admin/edit', { takeTitle: b.dataset.untitle }, `Title taken from ${name}.`);
-  if (b.hasAttribute('data-give-title')) { const id = $('give-title')?.value; if (!id) return say('Choose a title.'); return change('api/admin/edit', { giveTitle: id }, `Title given to ${name}.`); }
-  if (b.dataset.giveSkill) return giveAbility('skill', b.dataset.giveSkill);
-  if (b.dataset.giveSpell) return giveAbility('spell', b.dataset.giveSpell);
   if (b.dataset.pet) {
     const what = `${PET_DO[b.dataset.pet]} (${itemName(b.dataset.item)})`;
     if (b.dataset.pet === 'take' && !confirm(`Take ${name}'s ${itemName(b.dataset.item)} away? It won't be theirs any more.`)) return;
@@ -1220,9 +1315,12 @@ $('pcard').addEventListener('submit', async (e) => {
     if (v('cls')) body.cls = v('cls');
     change('api/admin/edit', body, `${name}'s race, class and city pass were saved.`);
   }
-  if (kind === 'skill') { if (!v('skill')) return say('Choose a skill.'); giveAbility('skill', v('skill')); }
-  if (kind === 'spell') { if (!v('spell')) return say('Choose a spell.'); giveAbility('spell', v('spell')); }
-  if (kind === 'unique') change('api/admin/edit', { unique: { name: v('uname') || $('pcard').dataset.unique, rank: v('rank') } }, `${name}'s Unique Skill was changed.`);
+  if (kind === 'unique') {
+    const uname = v('uname') || $('pcard').dataset.unique;
+    if (!uname) return say('Type a Unique Skill name, or find one below.');
+    picked.unique = new Set([uname]);
+    savePicks('unique', v('rank'));
+  }
   if (kind === 'life') {
     const body = { life: Number(f.dataset.life) };
     for (const k of ['name', 'race', 'cls']) if (v(k)) body[k] = v(k);
