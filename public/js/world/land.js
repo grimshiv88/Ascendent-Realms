@@ -30,6 +30,7 @@ const PAL = {
   ice: C('#a9c9d8'), ice2: C('#d6e6ee'),
   tundra: C('#9aa08a'), darkFloor: C('#1f2a17'), gold: C('#a39a48'), gold2: C('#b8a457'),
   jungle: C('#3f8a2c'), heath: C('#7a7a52'), cinder: C('#2a2220'), lavaRock: C('#6a2412'),
+  straw: C('#b59a52'), straw2: C('#a08a44'), redEarth: C('#9a5a36'),
 };
 // the volcanoes' black cinder cones, with no snow on them (they are too hot), and red rock round the craters
 const VOLCANO_AT = VOLCANOES.map(([px, py]) => toWorld(px, py));
@@ -81,6 +82,13 @@ function groundColor(s, ny, wx, wz, far, out) {
       break;
     case 'sun':
       out.copy(PAL.dune).lerp(PAL.dune2, n);
+      // the savannah: sun-bleached gold grass, with patches of red earth and greener hollows
+      if (s.sav) {
+        tmpC.copy(PAL.straw).lerp(PAL.straw2, n);
+        if (n < 0.3) tmpC.lerp(PAL.redEarth, (0.3 - n) * 2.2);
+        tmpC.lerp(PAL.grass2, s.forest * 0.6);
+        out.lerp(tmpC, s.sav);
+      }
       break;
     default:
       out.copy(PAL.sand);

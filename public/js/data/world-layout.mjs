@@ -97,6 +97,7 @@ export const SECTIONS = [
   ['frost', 'Whiteveil Icefield', 240, 110, 120, 'icefield'],
   ['sun', 'Sunscar Dunes', 290, 880, 90, 'desert'],
   ['sun', 'Palmwater Oasis', 400, 890, 35, 'oasis'],
+  ['sun', 'Goldmane Savannah', 470, 860, 55, 'savannah'],
 ].map(([region, name, px, py, r, biome]) => ({ region, name, px, py, r, biome }));
 // How each kind of land is shaped: how thick the trees grow, how hilly, how mountainous (sharp
 // peaks), how much is flat-topped mesa, and how dark the woods are
@@ -116,6 +117,17 @@ export function sectionAt(px, py, region) {
   let best = null, bd = Infinity;
   for (const sc of SECTIONS_OF[region] || []) { const d = Math.hypot(px - sc.px, py - sc.py) / sc.r; if (d < bd) { bd = d; best = sc; } }
   return best;
+}
+// how far into the savannah a point of the Sunscar is (0 in the dunes, 1 well inside it)
+const SAVANNAH = SECTIONS.find((q) => q.biome === 'savannah');
+function savannahAt(px, py) {
+  const sc = sectionAt(px, py, 'sun');
+  if (sc !== SAVANNAH) return 0;
+  // (the nearest other section, measured the same way, so the edge fades where the two meet)
+  const d = Math.hypot(px - sc.px, py - sc.py) / sc.r;
+  let other = Infinity;
+  for (const q of SECTIONS_OF.sun) if (q !== sc) other = Math.min(other, Math.hypot(px - q.px, py - q.py) / q.r);
+  return smoothstep(other - d, 0, 0.35);
 }
 // a soft blend of the sections' land shapes around a map point, so one kind of land fades into the next
 const _mix = { forest: 0, hills: 0, peaks: 0, mesa: 0, dark: 0 };
@@ -415,6 +427,7 @@ export function sample(x, z, out = {}, withLakes = true) {
   let wet = 0;        // marsh
   let lake = 0;
   let dark = 0;       // how gloomy the woods are (the Dark Forests)
+  let sav = 0;        // how far into the savannah (the Sunscar's grassland)
   if (coast < 0) {
     h = Math.max(-80, coast * 0.04) - 1.5;
     region = coast > -1500 ? region : null;
@@ -502,8 +515,11 @@ export function sample(x, z, out = {}, withLakes = true) {
         break;
       case 'sun': {
         const dunes = Math.abs(Math.sin((x * 0.8 + z * 0.35) / 140 + fbm(x / 900, z / 900, 3) * 7));
-        base = 10 + dunes * 18 + roll * 70;
-        forest = 0.02;
+        // the Goldmane Savannah to the east: the dunes settle into wide, gently rolling grassland
+        // with trees standing apart (it fades in over the last third of the way to it)
+        sav = savannahAt(px, py);
+        base = 10 + dunes * 18 * (1 - sav * 0.85) + roll * 70;
+        forest = 0.02 + sav * Math.max(0, fbm(x / 650 - 3, z / 650 + 8, 3) - 0.35) * 0.3; // (mostly open grass, with thicker stands of trees here and there)
         if (gorgesOn) base = brokenLand(x, z, base, smoothstep(coast, 400, 2000), 7);
         break;
       }
@@ -622,6 +638,7 @@ export function sample(x, z, out = {}, withLakes = true) {
   out.lake = lake;
   out.coast = coast;
   out.dark = dark;
+  out.sav = sav;
   out.ice = ice;
   out.biome = isle ? isle.biome : region ? sectionAt(px, py, region)?.biome || region : null;
   return out;

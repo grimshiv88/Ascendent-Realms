@@ -45,6 +45,7 @@ export const CLIMATES = {
   icefield: { rain: 0.14, storm: 0.35, fog: 0.1, cold: true },
   desert: { rain: 0.015, storm: 0.5, dust: 0.24, heat: 1, twist: 0.7 },
   oasis: { rain: 0.03, storm: 0.3, dust: 0.1, heat: 0.7 },
+  savannah: { rain: 0.05, storm: 0.55, dust: 0.1, heat: 0.7, twist: 0.4 },
   sea: { rain: 0.1, storm: 0.4, fog: 0.12 },
 };
 // the weather where this player stands, for the screen to show (set by the world each frame)

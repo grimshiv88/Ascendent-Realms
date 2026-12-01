@@ -1,10 +1,10 @@
 // Trees, rocks, reeds and grass for each terrain tile, chosen by region. Every model is one
 // merged mesh with its colours baked in, drawn many times at once (instancing).
 import * as THREE from 'three';
-import { sample, placesWithPositions, isPrepared, inClearing, surfaceAt, HOME_TOWN_R } from '../data/world-layout.mjs';
+import { sample, placesWithPositions, isPrepared, inClearing, surfaceAt, HOME_TOWN_R, vnoise } from '../data/world-layout.mjs';
 import { allPortals } from '../data/portals.mjs';
 import { landLevelAt } from '../data/wilds.mjs';
-import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
+import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, acaciaTree, baobabTree, palmTree, birchTree, bambooClump, jungleTree, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
 
 // ---------- building the models ----------
 
@@ -97,6 +97,17 @@ function lowGeos() {
     young: merge([{ geo: new THREE.CylinderGeometry(0.07, 0.12, 2, 4), color: BARK, at: [0, 1, 0] }, { geo: new THREE.ConeGeometry(1.1, 3, 5), color: '#456a32', at: [0, 2.6, 0] }]),
     bush: merge([{ geo: new THREE.IcosahedronGeometry(0.75, 0), color: '#3e5e2a', at: [0, 0.5, 0], scale: [1.1, 0.8, 1.1] }]),
     cactus: merge([{ geo: new THREE.CylinderGeometry(0.32, 0.38, 4.3, 5), color: '#5a7a3a', at: [0, 2.15, 0] }, { geo: new THREE.CylinderGeometry(0.2, 0.22, 1.6, 4), color: '#5a7a3a', at: [0.75, 2.6, 0] }]),
+    // (the other lands' trees, far off: the same outline in a handful of faces)
+    acacia: merge([{ geo: new THREE.CylinderGeometry(0.18, 0.3, 5.5, 5), color: '#4a3a2c', at: [0, 2.75, 0] }, { geo: new THREE.IcosahedronGeometry(3.8, 0), color: '#56692c', at: [0, 6.2, 0], scale: [1.25, 0.22, 1.25] }]),
+    baobab: blobs({ geo: new THREE.CylinderGeometry(1.0, 1.7, 9, 7), color: '#6a5a4a', at: [0, 4.5, 0] }, [[0, 10, 0, 2.6]], '#4e6a2c'),
+    // (a palm far off: its trunk and a star of drooping fronds, each a long thin leaf bent down)
+    palm: merge([{ geo: new THREE.CylinderGeometry(0.2, 0.3, 9.5, 5), color: '#5e5040', at: [0.6, 4.75, 0], rot: [0, 0, -0.12] },
+      ...[0, 1, 2, 3, 4, 5, 6].map((k) => ({ geo: new THREE.ConeGeometry(0.45, 4.2, 3), color: k % 2 ? '#3f6a2a' : '#4a7a32', at: [1.2 + Math.sin(k * 0.9) * 1.7, 9.0, Math.cos(k * 0.9) * 1.7], rot: [Math.PI / 2 + 0.45, k * 0.9, 0], scale: [1, 1, 0.3] }))]), // (tipped out, then turned round)
+    birch: blobs({ geo: new THREE.CylinderGeometry(0.1, 0.22, 9, 5), color: '#d8d4cc', at: [0, 4.5, 0] }, [[0, 8.6, 0, 2.2], [0.6, 7, 0.3, 1.6]], '#6f8a3a'),
+    aspen: blobs({ geo: new THREE.CylinderGeometry(0.1, 0.22, 9, 5), color: '#d8d4cc', at: [0, 4.5, 0] }, [[0, 8.6, 0, 2.2], [0.6, 7, 0.3, 1.6]], '#c8a032'),
+    maple: blobs({ geo: new THREE.CylinderGeometry(0.35, 0.65, 6, 5), color: BARK, at: [0, 3, 0] }, [[0, 8, 0, 3.4], [1.9, 7, 0.6, 2.5], [-1.8, 7.2, -0.6, 2.5]], '#b0502a'),
+    bamboo: merge([{ geo: new THREE.CylinderGeometry(0.5, 0.7, 10, 5), color: '#6d8a3a', at: [0, 5, 0] }, { geo: new THREE.IcosahedronGeometry(1.8, 0), color: '#4f7a30', at: [0, 9.5, 0], scale: [1, 1.4, 1] }]),
+    jungle: blobs({ geo: new THREE.CylinderGeometry(0.6, 1.1, 19, 6), color: '#5a4c3c', at: [0, 9.5, 0] }, [[0, 21, 0, 5.5], [4, 19.5, 1, 4], [-3.6, 20, -1.2, 4]], '#2f5a22'),
   };
 }
 
@@ -121,6 +132,66 @@ function grassGeo() {
   return merge(parts);
 }
 
+// The other lands' ground cover (2026-12-01). Each is one merged mesh, drawn many times.
+// The savannah's tall grass: a sheaf of long blades, straw at the tips, greener at the foot
+function tallGrassGeo() {
+  const parts = [];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 0.57, h = 0.9 + (i % 4) * 0.22;
+    parts.push({ geo: new THREE.ConeGeometry(0.028, h, 3, 1, true), color: (v, c) => c.set('#6a6a30').lerp(new THREE.Color('#d6c27a'), Math.min(1, v.y / h)), at: [Math.cos(a) * 0.14, h / 2, Math.sin(a) * 0.14], rot: [Math.sin(a) * 0.22, 0, Math.cos(a) * 0.22] });
+  }
+  // (a few seed heads nodding at the top)
+  for (let i = 0; i < 3; i++) parts.push({ geo: new THREE.ConeGeometry(0.035, 0.22, 4), color: '#c8ac64', at: [Math.cos(i * 2.1) * 0.12, 1.35 + i * 0.08, Math.sin(i * 2.1) * 0.12], rot: [0, 0, Math.PI] });
+  return merge(parts);
+}
+// dry tufts of the deserts, wastes and mountainsides: short, brown and sparse
+function dryGrassGeo() {
+  const parts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05;
+    parts.push({ geo: new THREE.ConeGeometry(0.025, 0.3 + (i % 3) * 0.08, 3, 1, true), color: (v, c) => c.set('#6e5a38').lerp(new THREE.Color('#b8a070'), Math.min(1, v.y / 0.35)), at: [Math.cos(a) * 0.08, 0.15, Math.sin(a) * 0.08], rot: [Math.sin(a) * 0.55, 0, Math.cos(a) * 0.55] });
+  }
+  return merge(parts);
+}
+// the tundra's low grass, pale and frost-tipped
+function tundraGrassGeo() {
+  const parts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.1;
+    parts.push({ geo: new THREE.ConeGeometry(0.022, 0.22 + (i % 2) * 0.08, 3, 1, true), color: (v, c) => c.set('#5e6a4a').lerp(new THREE.Color('#e6ecef'), Math.min(1, Math.max(0, v.y - 0.1) / 0.18)), at: [Math.cos(a) * 0.07, 0.11, Math.sin(a) * 0.07], rot: [Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35] });
+  }
+  return merge(parts);
+}
+// a fern of the forest floor: fronds arching out from the middle, each a stem with leaflets
+function fernGeo() {
+  const parts = [];
+  const green = (v, c) => c.set('#2f5a22').lerp(new THREE.Color('#78a848'), Math.min(1, Math.hypot(v.x, v.z) / 0.8));
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + 0.2, L = 0.75 + (i % 3) * 0.12;
+    for (let j = 0; j < 5; j++) {
+      const t = (j + 0.5) / 5, d = L * t, y = 0.12 + Math.sin(t * Math.PI * 0.8) * 0.4 * L;
+      const w = 0.16 * (1 - t * 0.7);
+      parts.push({ geo: new THREE.PlaneGeometry(w * 2, L / 5 * 1.15), color: green, at: [Math.cos(a) * d, y, Math.sin(a) * d], rot: [-Math.PI / 2 + 0.6 - t * 1.1, -a - Math.PI / 2, 0] });
+    }
+  }
+  return merge(parts);
+}
+// wild flowers: a few stems, each with a small bloom; `palette` the blooms' colours
+function flowerGeo(palette) {
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4, r = 0.05 + (i % 3) * 0.09, h = 0.28 + (i % 4) * 0.08;
+    parts.push({ geo: new THREE.CylinderGeometry(0.008, 0.012, h, 3), color: '#4f7a30', at: [Math.cos(a) * r, h / 2, Math.sin(a) * r] });
+    parts.push({ geo: new THREE.IcosahedronGeometry(0.045, 0), color: palette[i % palette.length], at: [Math.cos(a) * r, h + 0.02, Math.sin(a) * r], scale: [1.2, 0.6, 1.2] });
+    parts.push({ geo: new THREE.SphereGeometry(0.014, 4, 3), color: '#e8c840', at: [Math.cos(a) * r, h + 0.05, Math.sin(a) * r] });
+  }
+  for (let i = 0; i < 4; i++) parts.push({ geo: new THREE.ConeGeometry(0.03, 0.3, 3, 1, true), color: (v, c) => c.set('#4a6a28').lerp(new THREE.Color('#8ab052'), Math.min(1, v.y / 0.3)), at: [Math.cos(i * 1.6) * 0.06, 0.15, Math.sin(i * 1.6) * 0.06], rot: [Math.sin(i) * 0.4, 0, Math.cos(i) * 0.4] });
+  return merge(parts);
+}
+const FLOWER_PALETTES = [['#f4f2ea', '#f0e070', '#f6f4ee'], ['#a888e0', '#7a5ac8', '#c8b0f0'], ['#e04a3a', '#f08a3a', '#f4d050'], ['#f0a8c8', '#f4f2ea', '#d870a8']];
+// the fae isles' flowers glow softly (their blooms are drawn lighter and greener-blue)
+const FAE_FLOWERS = ['#9af0e0', '#c8a8ff', '#f0f8ff'];
+
 // ---------- what grows where ----------
 
 // For each region: [kind, chance per cell when the forest value is 1, chance with no forest]
@@ -134,10 +205,33 @@ const FLORA = {
   sun: [['cactus', 0, 0.012], ['rock', 0, 0.025]],
   // the Heartland's own kinds of land (sections)
   darkwood: [['great', 0.02, 0], ['pine', 0.45, 0.01], ['oak', 0.3, 0.01], ['dead', 0.06, 0.02], ['bush', 0.02, 0.01], ['rock', 0.04, 0.02]],
-  jungle: [['great', 0.012, 0], ['oak', 0.5, 0.02], ['young', 0.18, 0.03], ['bush', 0.12, 0.04], ['swamp', 0.06, 0], ['rock', 0.02, 0.01]],
   plains: [['oak', 0.3, 0.003], ['young', 0.1, 0.004], ['bush', 0.05, 0.01], ['rock', 0.02, 0.006]],
   highland: [['pine', 0.4, 0.004], ['young', 0.08, 0.006], ['bush', 0.02, 0.006], ['rock', 0.06, 0.05]],
+  jungle: [['great', 0.012, 0], ['jungle', 0.09, 0.004], ['oak', 0.38, 0.02], ['bamboo', 0.07, 0.004], ['palm', 0.04, 0.006], ['young', 0.14, 0.03], ['bush', 0.12, 0.04], ['swamp', 0.05, 0], ['rock', 0.02, 0.01]],
+  // the dry lands' own (2026-12-01): the savannah's acacias and baobabs, the oasis's palms
+  savannah: [['acacia', 0.55, 0.01], ['baobab', 0.05, 0.0012], ['bush', 0.04, 0.005], ['dead', 0.01, 0.002], ['rock', 0.01, 0.008]],
+  oasis: [['palm', 0.6, 0.012], ['bush', 0.04, 0.004], ['rock', 0, 0.02]],
 };
+// The trees added for the other lands (trees.js): drawn, felled and blown down like the rest
+const NEW_TREES = ['acacia', 'baobab', 'palm', 'birch', 'aspen', 'maple', 'bamboo', 'jungle'];
+// the autumn groves' leaves, one colour to each of a kind's three shapes
+const AUTUMN_GOLD = ['#e0b43c', '#d8a030', '#e8c450'], AUTUMN_RED = ['#c8522a', '#d66a2a', '#b83e2a'];
+// Groves: patches of a few hundred metres inside a wood where another tree takes over (the same
+// for everyone, from the place): birch woods in the green forests and by the lakes, and in the
+// hill country the autumn groves, red maples and golden aspens
+const GROVE_LANDS = new Set(['forest', 'lakeland', 'hills', 'plains', 'highland']);
+function groveKind(kind, s, x, z) {
+  if (kind !== 'oak' && kind !== 'young' && kind !== 'pine') return kind;
+  if (s.look !== 'heart' || !GROVE_LANDS.has(s.biome) || s.dark > 0.3) return kind;
+  const g = vnoise(x / 320 + 17, z / 320 - 4), fall = vnoise(x / 520 - 9, z / 520 + 31);
+  if (s.biome === 'hills' || fall > 0.72) {
+    if (g > 0.6) return kind === 'pine' ? kind : 'maple';
+    if (g < 0.3) return 'aspen';
+    return kind;
+  }
+  if (g > 0.63) return kind === 'pine' && g < 0.7 ? kind : 'birch';
+  return kind;
+}
 // Small things you can break with your hands (or a weapon): hit points, and what they drop
 // What can be broken, and what it takes. Big trees need an axe (`chop`: a Hand Axe is 3, a War Axe 4)
 // and enough Strength, or a great deal of Strength to fell them with whatever you hold (`bare`).
@@ -153,6 +247,14 @@ export const BREAKABLE = {
   swamp: { hp: 9, drops: [['log', 5, 8], ['reed', 1, 2]], label: 'Swamp tree', needs: { chop: 3, str: 28, bare: 60 } },
   glow: { hp: 8, drops: [['log', 3, 5], ['fae_dust', 1, 2]], label: 'Glowing fae tree', needs: { chop: 3, str: 32, bare: 70 } },
   great: { hp: 24, drops: [['log', 15, 25]], label: 'Great tree', needs: { chop: 4, str: 60, bare: 150 } },
+  acacia: { hp: 6, drops: [['log', 3, 5]], label: 'Acacia', needs: { chop: 3, str: 15, bare: 40 } },
+  baobab: { hp: 16, drops: [['log', 10, 16]], label: 'Baobab', needs: { chop: 4, str: 45, bare: 110 } },
+  palm: { hp: 5, drops: [['log', 3, 4]], label: 'Palm', needs: { chop: 3, str: 12, bare: 35 } },
+  birch: { hp: 6, drops: [['log', 4, 6]], label: 'Birch', needs: { chop: 3, str: 15, bare: 40 } },
+  aspen: { hp: 6, drops: [['log', 4, 6]], label: 'Golden aspen', needs: { chop: 3, str: 15, bare: 40 } },
+  maple: { hp: 8, drops: [['log', 5, 8]], label: 'Red maple', needs: { chop: 3, str: 22, bare: 50 } },
+  bamboo: { hp: 3, drops: [['log', 2, 3], ['reed', 2, 4]], label: 'Bamboo' },
+  jungle: { hp: 14, drops: [['log', 9, 14]], label: 'Rainforest giant', needs: { chop: 4, str: 40, bare: 100 } },
 };
 // "Needs an axe and 22 STR (or 50 STR without one)"
 export function breakNeeds(kind) {
@@ -253,6 +355,8 @@ export function scenery() {
       else Object.assign(out, {
         [`pine#${v}`]: pineTree(false, k(2)), [`snowpine#${v}`]: pineTree(true, k(2)), [`oak#${v}`]: oakTree(k(1)), [`dead#${v}`]: deadTree(k(7)),
         [`swamp#${v}`]: swampTree(k(5)), [`glow#${v}`]: glowTree(k(6)), [`young#${v}`]: youngTree(k(3)), [`bush#${v}`]: berryBush(k(8)), [`great#${v}`]: greatTree(k(4)),
+        [`acacia#${v}`]: acaciaTree(k(9)), [`baobab#${v}`]: baobabTree(k(10)), [`palm#${v}`]: palmTree(k(11)), [`birch#${v}`]: birchTree(k(12)),
+        [`aspen#${v}`]: birchTree(k(12) + 7, AUTUMN_GOLD[v]), [`maple#${v}`]: oakTree(k(1) + 5, false, AUTUMN_RED[v]), [`bamboo#${v}`]: bambooClump(k(13)), [`jungle#${v}`]: jungleTree(k(14)),
       });
     }
     return out;
@@ -261,18 +365,26 @@ export function scenery() {
   const treeGeos = (tall) => (grown[(tall ? 'tall' : '') + getLeafDetail()] ||= growAll(tall));
   // the same trees built lighter, for the middle distance (the full ones are only drawn close by)
   const midGeos = (tall) => (grown[(tall ? 'tallmid' : 'mid') + getLeafDetail()] ||= grownLite(() => growAll(tall)));
-  const TREES = new Set(['pine', 'snowpine', 'oak', 'dead', 'swamp', 'glow', 'young', 'bush', 'great']);
+  const TREES = new Set(['pine', 'snowpine', 'oak', 'dead', 'swamp', 'glow', 'young', 'bush', 'great', ...NEW_TREES]);
   const tree = treeMaterials(), glowTreeMat = treeMaterials({ emissive: '#2fa080', emissiveIntensity: 0.45, emissiveMap: null });
   const low = lowGeos();
   const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const mats = {
     pine: tree.mat, snowpine: tree.mat, oak: tree.mat, dead: tree.mat, swamp: tree.mat, young: tree.mat, bush: tree.mat, great: tree.mat,
+    ...Object.fromEntries(NEW_TREES.map((k) => [k, tree.mat])),
     glow: glowTreeMat.mat,
     reeds: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })),
     rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }),
   };
-  const grass = withSway(grassGeo(), 0.18);
+  // the ground cover, by kind (see coverAt): the geometry and how far it sways in a full gust
+  const COVER = {
+    meadow: withSway(grassGeo(), 0.18), tall: withSway(tallGrassGeo(), 0.3), dry: withSway(dryGrassGeo(), 0.12), tundra: withSway(tundraGrassGeo(), 0.1),
+    fern: withSway(fernGeo(), 0.1), fae: withSway(flowerGeo(FAE_FLOWERS), 0.16),
+    ...Object.fromEntries(FLOWER_PALETTES.map((p, i) => [`flower${i}`, withSway(flowerGeo(p), 0.16)])),
+  };
   const grassMat = windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  const fernMat = windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); // (flat leaflets, seen from both sides)
+  const faeGrassMat = windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#3a8a7a', emissiveIntensity: 0.35 }));
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const s = {};
@@ -297,13 +409,14 @@ export function scenery() {
         const r = rand();
         if (nearPlace(x, z) || isPrepared(x, z) || inClearing(x, z)) continue;
         sample(x, z, s);
-        const flora = (s.look === 'heart' && FLORA[s.biome]) || FLORA[s.look];
+        const flora = FLORA[s.biome] || FLORA[s.look];
         if (!flora) continue;
         let acc = 0;
-        for (const [kind, inForest, open] of flora) {
+        for (const [first, inForest, open] of flora) {
           const chance = open + (inForest - open) * s.forest;
           acc += chance;
           if (r >= acc) continue;
+          const kind = groveKind(first, s, x, z);
           if (kind === 'reeds') { if (s.h < -0.6 || s.h > 1.6) break; } else if (s.h < 0.6) break;
           if (kind !== 'rock' && s.look === 'peaks' && s.h > 900) break;
           if (s.h < s.water + 0.6 && kind !== 'reeds') break;
@@ -503,49 +616,99 @@ export function scenery() {
     let r; do r = it.next(); while (!r.done);
     return r.value;
   }
+  // What covers the ground at a point (null: bare), and its tint: meadow grass, the savannah's tall
+  // grass, dry tufts, tundra grass, ferns under the trees, or a patch of wild flowers
+  const coverPick = { kind: null, look: 0 };
+  function coverAt(x, z, s, roll) {
+    const P = coverPick; P.kind = null; P.look = 0;
+    const flowers = vnoise(x / 60 + 5, z / 60 - 11); // (flowers grow in drifts, not one by one)
+    switch (s.look) {
+      case 'heart':
+      case 'mire':
+        if (roll > 0.85 - s.forest * 0.5) return P;
+        if (s.forest > 0.45 && roll < (s.biome === 'jungle' ? 0.35 : 0.2) * s.forest) { P.kind = 'fern'; return P; }
+        if (s.forest < 0.4 && flowers > 0.66 && roll < 0.3 && s.look === 'heart' && s.biome !== 'highland') { P.kind = `flower${Math.floor(vnoise(x / 140, z / 140) * 4) % 4}`; return P; }
+        P.kind = s.biome === 'highland' && roll > 0.55 ? 'dry' : 'meadow';
+        P.look = s.biome === 'plains' ? 1 : s.dark > 0.4 ? 2 : 0;
+        return P;
+      case 'fae':
+        if (roll > 0.85 - s.forest * 0.5) return P;
+        P.kind = flowers > 0.6 && roll < 0.35 ? 'fae' : 'meadow';
+        return P;
+      case 'sun':
+        if (s.sav > 0.2) { if (roll < 0.78 * s.sav) { P.kind = roll < 0.1 && flowers > 0.7 ? 'flower2' : 'tall'; P.look = 3; } return P; }
+        if (s.biome === 'oasis' && roll < 0.45) { P.kind = roll < 0.06 && flowers > 0.6 ? 'flower2' : roll < 0.3 ? 'meadow' : 'dry'; return P; }
+        if (roll < 0.05) P.kind = 'dry';
+        return P;
+      case 'warrens':
+        if (roll < 0.07) P.kind = 'dry';
+        return P;
+      case 'peaks':
+        if (s.h < 320 && roll < 0.2) P.kind = s.h < 150 ? 'meadow' : 'dry';
+        return P;
+      case 'frost':
+        if (s.ice || roll > 0.3) return P;
+        P.kind = 'tundra';
+        return P;
+      default:
+        return P;
+    }
+  }
   function* grassSteps(cx, cz, size) {
     const rand = rng((cx * 92837111) ^ (cz * 689287499) ^ 7);
-    const list = [];
+    const lists = {};
+    let found = 0;
     for (let n = 0; n < 2600 * grassDensity; n++) {
       const x = cx * size + rand() * size, z = cz * size + rand() * size;
       if (isPrepared(x, z) || inClearing(x, z, 0.55)) continue; // cleared land has no grass
       sample(x, z, s);
       if (s.h < s.water + 0.4) continue;
-      if (s.look !== 'heart' && s.look !== 'fae' && s.look !== 'mire') continue;
-      if (rand() > 0.85 - s.forest * 0.5) continue;
-      list.push([x, surfaceAt(x, z) - 0.05, z, s.biome === 'plains' ? 1 : s.dark > 0.4 ? 2 : 0]); // (the drawn land, so tufts never hover on ridges)
+      const c = coverAt(x, z, s, rand());
+      if (!c.kind) continue;
+      (lists[c.kind] ||= []).push([x, surfaceAt(x, z) - 0.05, z, c.look]); // (the drawn land, so tufts never hover on ridges)
+      found++;
       if (n % 250 === 249) yield;
     }
     yield;
-    if (!list.length) return null;
-    const mesh = new THREE.InstancedMesh(grass, grassMat, list.length);
-    list.forEach(([x, y, z, look], i) => {
-      dummy.position.set(x, y, z);
-      dummy.rotation.set((rand() - 0.5) * 0.3, rand() * 3, (rand() - 0.5) * 0.3);
-      dummy.scale.setScalar(0.7 + rand() * 0.9);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      if (look === 1) tint.setHSL(0.14 + rand() * 0.04, 0.45, 0.5 + rand() * 0.12); // golden plains grass
-      else tint.setHSL(0.22 + rand() * 0.06, 0.4, (0.42 + rand() * 0.14) * (look === 2 ? 0.55 : 1));
-      mesh.setColorAt(i, tint);
-    });
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    mesh.userData.tufts = list;
-    return mesh;
+    if (!found) return null;
+    const group = new THREE.Group();
+    for (const [kind, list] of Object.entries(lists)) {
+      const mesh = new THREE.InstancedMesh(COVER[kind], kind === 'fae' ? faeGrassMat : kind === 'fern' ? fernMat : grassMat, list.length);
+      const flower = kind.startsWith('flower') || kind === 'fae', fern = kind === 'fern';
+      list.forEach(([x, y, z, look], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set((rand() - 0.5) * (fern ? 0.15 : 0.3), rand() * 6.283, (rand() - 0.5) * (fern ? 0.15 : 0.3));
+        dummy.scale.setScalar((fern ? 0.8 : kind === 'tall' ? 0.75 : 0.7) + rand() * (fern ? 0.9 : 0.9));
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        if (flower || kind === 'tall' || kind === 'dry' || kind === 'tundra') tint.setScalar(0.85 + rand() * 0.3); // (their own colours, a little lighter or darker)
+        else if (fern) tint.setHSL(0.27 + rand() * 0.04, 0.35, 0.5 + rand() * 0.15);
+        else if (look === 1) tint.setHSL(0.14 + rand() * 0.04, 0.45, 0.5 + rand() * 0.12); // golden plains grass
+        else tint.setHSL(0.22 + rand() * 0.06, 0.4, (0.42 + rand() * 0.14) * (look === 2 ? 0.55 : 1));
+        mesh.setColorAt(i, tint);
+      });
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      mesh.userData.tufts = list;
+      group.add(mesh);
+    }
+    group.dispose = () => { for (const m of group.children) m.dispose(); };
+    return group;
   }
   // the ground changed inside `box`: tufts on cleared land go, the rest move onto the new ground
-  function refreshGrass(mesh, box) {
-    const list = mesh.userData.tufts, a = mesh.instanceMatrix.array;
-    let moved = false;
-    list?.forEach((t, i) => {
-      if (t[0] < box.x0 || t[0] > box.x1 || t[2] < box.z0 || t[2] > box.z1 || t[4]) return;
-      moved = true;
-      if (isPrepared(t[0], t[2])) { t[4] = 1; a.fill(0, i * 16, i * 16 + 15); return; }
-      const y = surfaceAt(t[0], t[2]) - 0.05;
-      a[i * 16 + 13] += y - t[1]; t[1] = y;
-    });
-    if (moved) mesh.instanceMatrix.needsUpdate = true;
+  function refreshGrass(group, box) {
+    for (const mesh of group.children) {
+      const list = mesh.userData.tufts, a = mesh.instanceMatrix.array;
+      let moved = false;
+      list?.forEach((t, i) => {
+        if (t[0] < box.x0 || t[0] > box.x1 || t[2] < box.z0 || t[2] > box.z1 || t[4]) return;
+        moved = true;
+        if (isPrepared(t[0], t[2])) { t[4] = 1; a.fill(0, i * 16, i * 16 + 15); return; }
+        const y = surfaceAt(t[0], t[2]) - 0.05;
+        a[i * 16 + 13] += y - t[1]; t[1] = y;
+      });
+      if (moved) mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   return { forTile, forTileSteps, grassForTile, grassSteps, refreshGrass };

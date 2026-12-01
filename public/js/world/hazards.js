@@ -23,7 +23,7 @@ const WORDS = {
   heat: 'The heat is fierce: you tire and grow hungry faster until the sun is lower.',
   clear: 'The sky clears.',
 };
-const FALLS_OVER = new Set(['young', 'dead', 'pine', 'snowpine', 'oak', 'swamp']); // trees a gale can bring down
+const FALLS_OVER = new Set(['young', 'dead', 'pine', 'snowpine', 'oak', 'swamp', 'acacia', 'palm', 'birch', 'aspen', 'maple']); // trees a gale can bring down
 const TALL = (e) => BREAKABLE[e.kind] && e.kind !== 'bush' && e.kind !== 'reeds' && e.kind !== 'cactus' && e.mesh && (e.height || 0) > 2.5;
 const waitFor = (mean) => -Math.log(1 - Math.random() * 0.999) * mean; // (a wait that averages `mean` seconds)
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

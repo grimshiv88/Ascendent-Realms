@@ -16,7 +16,7 @@ const PIECE_SECS = 600;     // wood pieces lie 10 minutes
 const MAX_PIECES = 96;
 const STUMP_SECS = 1800;    // stumps stay half an hour
 const MAX_STUMPS = 40;
-export const FALLS = new Set(['young', 'dead', 'pine', 'snowpine', 'oak', 'swamp', 'glow', 'great']); // (bushes, reeds and cacti just break)
+export const FALLS = new Set(['young', 'dead', 'pine', 'snowpine', 'oak', 'swamp', 'glow', 'great', 'acacia', 'baobab', 'palm', 'birch', 'aspen', 'maple', 'jungle']); // (bushes, reeds and cacti just break)
 export const WOOD_NEAR = 3; // metres: you pick up every piece this close at once
 // pieces that are not wood are tinted (reeds from a swamp tree, fae dust from a glowing one)
 const TINT = { reed: '#9fc06a', fae_dust: '#e8a8ff' };

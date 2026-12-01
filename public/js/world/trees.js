@@ -28,8 +28,10 @@ attribute float aSway;
 attribute float aFlutter;
 uniform float uTime;
 uniform float uWind;
-uniform vec2 uWindDir;`)
+uniform vec2 uWindDir;
+varying float vLeaf;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+vLeaf = step(0.5, aFlutter);
 {
 #ifdef USE_INSTANCING
   vec3 ip = instanceMatrix[3].xyz; mat3 im = mat3(instanceMatrix);
@@ -52,15 +54,23 @@ uniform vec2 uWindDir;`)
 }`);
   };
   // (a leaf seen from behind is lit like its front: otherwise half of every crown turns black)
-  const fs = THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '');
+  // (and a leaf's light is softened toward the sky's: leaves let light through and catch it from all
+  // round, so the underside of a crown is a shaded green, never black)
+  const fs = THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '')
+    + '\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.42 * vLeaf));';
   const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => { prev(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', fs); };
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeaf;').replace('#include <normal_fragment_begin>', fs);
+  };
   mat.customProgramCacheKey = () => 'windy';
   return mat;
 }
 
 // ---------- the picture: bark on the left half, four kinds of leaves on the right ----------
 // (drawn once, light grey and white, and coloured per tree by its vertex colours)
+// the bark's strips of the picture: the common grey-brown bark, and the birch's white bark
+const BARK_U = [0.01, 0.36], BIRCH_U = [0.375, 0.488];
 const LEAF_UV = { broad: [0.5, 0], willow: [0.75, 0], needle: [0.5, 0.5], round: [0.75, 0.5] }; // (the picture is flipped: its top is v = 1)
 let atlas = null;
 export function treeAtlas() {
@@ -78,6 +88,21 @@ export function treeAtlas() {
     for (const dy of [0, 512, -512]) { g.beginPath(); g.ellipse(x, y + dy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2); g.fill(); } // (tiles up and down)
   }
   for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(235,230,220,${r() * 0.18})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 4 + r() * 18); }
+  // birch bark (x 384 to 500): chalk white with a faint silver sheen, short black dashes across it
+  // (lenticels) and here and there a dark diamond where a twig once grew
+  const bx = 384, bw = 116;
+  g.fillStyle = '#f4f1ea'; g.fillRect(bx, 0, bw, 512);
+  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${200 + r() * 30},${196 + r() * 30},${190 + r() * 30},${0.3 + r() * 0.4})`; g.fillRect(bx, r() * 512, bw, 1 + r() * 4); }
+  for (let i = 0; i < 120; i++) {
+    const y = r() * 512, x = bx + r() * bw, w = 6 + r() * 30, h = 1.5 + r() * 3.5;
+    g.fillStyle = `rgba(${30 + r() * 20},${26 + r() * 18},${22 + r() * 16},${0.65 + r() * 0.35})`;
+    for (const dy of [0, 512, -512]) { g.beginPath(); g.ellipse(Math.min(x, bx + bw - w / 2), y + dy, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
+  }
+  for (let i = 0; i < 7; i++) {
+    const y = r() * 512, x = bx + 15 + r() * (bw - 30);
+    g.fillStyle = 'rgba(28,24,20,0.85)';
+    for (const dy of [0, 512, -512]) { g.beginPath(); g.moveTo(x - 9, y + dy); g.lineTo(x, y + dy - 14); g.lineTo(x + 9, y + dy); g.lineTo(x, y + dy + 14); g.fill(); }
+  }
   // leaves: a sprig in each quarter of the right half (each 256 x 256)
   const sprig = (ox, oy, draw) => { g.save(); g.translate(ox, oy); draw(); g.restore(); };
   const leaf = (x, y, ang, len, wid, tone) => {
@@ -166,7 +191,7 @@ function rng(seed) {
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 class Builder {
-  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.fl = []; this.col = new THREE.Color(); }
+  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.fl = []; this.col = new THREE.Color(); this.ub = BARK_U; }
   vert(p, n, u, v, color, flutter) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.uv.push(u, v); this.c.push(color.r, color.g, color.b); this.fl.push(flutter); }
   // a tapering bark tube along points, radius r0 to r1, `sides` round
   tube(pts, r0, r1, sides, color) {
@@ -192,7 +217,7 @@ class Builder {
     for (let i = 0; i < N - 1; i++) for (let k = 0; k < sides; k++) {
       const A = rings[i], B = rings[i + 1];
       const [p00, n00] = at(A, k), [p01, n01] = at(A, k + 1), [p10, n10] = at(B, k), [p11, n11] = at(B, k + 1);
-      const u0 = 0.01 + 0.48 * (k / sides), u1 = 0.01 + 0.48 * ((k + 1) / sides);
+      const [ua, ub] = this.ub, u0 = ua + (ub - ua) * (k / sides), u1 = ua + (ub - ua) * ((k + 1) / sides);
       this.vert(p00, n00, u0, A.v, col, 0); this.vert(p10, n10, u0, B.v, col, 0); this.vert(p11, n11, u1, B.v, col, 0);
       this.vert(p00, n00, u0, A.v, col, 0); this.vert(p11, n11, u1, B.v, col, 0); this.vert(p01, n01, u1, A.v, col, 0);
     }
@@ -301,7 +326,7 @@ function grow(B, plan, r, crown) {
 // `tall`: the same tree grown as the old giants of the deep wilds are, on a long bare trunk with
 // its first branches high overhead, so the biggest creatures walk under them (see scenery.js)
 const BARK = '#a08468';
-export function oakTree(seed = 1, tall = false) {
+export function oakTree(seed = 1, tall = false, leaf = '#86b552') {
   const B = new Builder(), r = rng(seed);
   // a short thick bole that flares at the foot, then splits into spreading limbs
   grow(B, {
@@ -312,7 +337,7 @@ export function oakTree(seed = 1, tall = false) {
       { len: 0.55, thick: 0.62, segs: 4, up: 0.25, wob: 0.4, taper: 0.4, sides: 5, kids: [2, 3], at: [0.35, 0.95], angle: [0.6, 1.0] },
       { len: 0.55, thick: 0.6, segs: 3, up: 0.2, wob: 0.5, taper: 0.4, sides: 4 },
     ],
-    leaves: { from: 2, per: [6, 9], start: 0.25, size: 1.35, kind: 'broad', color: '#86b552' },
+    leaves: { from: 2, per: [6, 9], start: 0.25, size: 1.35, kind: 'broad', color: leaf },
   }, r, V(0, tall ? 12.2 : 8, 0));
   // the flare of the roots at the foot
   const roots = [];
@@ -489,4 +514,183 @@ export function berryBush(seed = 8) {
     for (let j = 0; j < bp.count; j++) B.vert(V(bp.getX(j), bp.getY(j), bp.getZ(j)).add(c), V(bn.getX(j), bn.getY(j), bn.getZ(j)), 0.2, 0.5, berry, 0.6);
   }
   return footing(B.geometry(1.4, 0.9, 0.05), 0.4); // (you push through the twigs to its middle)
+}
+
+// ---------- the trees of the other lands (2026-12-01) ----------
+
+// The savannah's acacia: a thin trunk that forks low into two or three leaning limbs, which spread
+// into one wide, flat-topped crown of small leaves (the shade the herds stand under at noon)
+export function acaciaTree(seed = 9) {
+  const B = new Builder(), r = rng(seed), bark = '#7e6a58';
+  const trunk = path(V(0, 0, 0), V(0.06, 1, 0.03), 2.4, 4, 0, 0.08, r);
+  B.tube(trunk, (t) => 0.3 - 0.08 * t + (t < 0.08 ? (0.08 - t) * 2.2 : 0), 0, 8, bark);
+  const fork = trunk[trunk.length - 1], n = 3 + Math.round(r());
+  for (let k = 0; k < n; k++) {
+    // the limbs lean well out, so their ends spread the crown wide
+    const a = (k / n) * Math.PI * 2 + r() * 0.6;
+    const limb = path(fork, V(Math.cos(a) * 1.1, 1, Math.sin(a) * 1.1), 4.4 + r() * 1.0, 5, 0.25, 0.15, r);
+    B.tube(limb, 0.19, 0.07, 6, bark);
+    const top = limb[limb.length - 1];
+    // the branches run out level from each limb's end, all the way round, and the leaves lie in a
+    // layer a metre thick on top of them: one wide flat roof over the whole tree
+    for (let j = 0; j < 8; j++) {
+      const b = (j / 8) * Math.PI * 2 + r() * 0.5;
+      const reach = (Math.cos(b - a) > 0 ? 2.8 : 1.6) + r() * 1.2; // (longer on the side away from the trunk)
+      const twig = path(top, V(Math.cos(b), 0.14, Math.sin(b)), reach, 3, 0.04, 0.25, r);
+      B.tube(twig, 0.06, 0.02, 4, bark);
+      for (let q = 0; q < 18; q++) {
+        const { p } = along(twig, 0.04 + q * 0.056);
+        const lay = p.clone().add(V((r() - 0.5) * 0.9, 0, (r() - 0.5) * 0.9));
+        lay.y = p.y + 0.1 + r() * 0.9 * (1 - q / 24); // (on and just over its branch; thinner toward the rim)
+        const col = B.col.set('#8aa84a').offsetHSL((r() - 0.5) * 0.05, (r() - 0.5) * 0.1, (r() - 0.5) * 0.1 + (lay.y - p.y) * 0.05);
+        const c = r() * Math.PI * 2;
+        B.card(lay, V(Math.cos(c), 0.15 + r() * 0.35, Math.sin(c)), V(r() - 0.5, (r() - 0.5) * 0.5, r() - 0.5), 1.8, 1.6, 'round', col.clone(), V(0, 1, 0).lerp(lay.clone().setY(0).normalize(), 0.35));
+      }
+    }
+  }
+  return footing(B.geometry(8, 6, 0.022), 0.32);
+}
+// The baobab: a vast bottle of a trunk, swollen in the middle, with stubby branches splayed at the
+// top like roots in the sky and only a few leaves
+export function baobabTree(seed = 10) {
+  const B = new Builder(), r = rng(seed), bark = '#b09a86', H = 9;
+  const trunk = path(V(0, 0, 0), V(0, 1, 0), H, 9, 0, 0.02, r);
+  B.tube(trunk, (t) => 1.55 + Math.sin(Math.min(1, t * 1.25) * Math.PI) * 0.45 - t * 0.95 + (t < 0.06 ? (0.06 - t) * 6 : 0), 0, 16, bark);
+  B._mark = B.p.length;
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.39996 + r() * 0.4;
+    grow(B, {
+      bark, height: 2.8 + r() * 1.6, radius: 0.32, lean: V(Math.cos(a) * 1.9, 1, Math.sin(a) * 1.9),
+      levels: [
+        { segs: 4, up: 0.2, wob: 0.3, taper: 0.45, sides: 7, kids: [2, 3], at: [0.55, 0.95], angle: [0.5, 0.9] },
+        { len: 0.55, thick: 0.55, segs: 3, up: 0.3, wob: 0.5, taper: 0.4, sides: 4 },
+      ],
+      leaves: { from: 1, per: [4], start: 0.4, size: 0.9, kind: 'broad', color: '#7fa24c' },
+    }, r, V(0, 1.5, 0));
+    shiftFrom(B, V(Math.cos(a) * 0.4, H - 0.6, Math.sin(a) * 0.4));
+  }
+  return footing(B.geometry(H + 3, 4, 0.008), 1.9);
+}
+// The palm: a slender ringed trunk that curves as it climbs, and a crown of long arching fronds,
+// each a midrib with leaflets down both sides (oases, warm shores and the jungle's edge)
+export function palmTree(seed = 11) {
+  const B = new Builder(), r = rng(seed), H = 8.5 + r() * 2;
+  const bend = V((r() - 0.5) * 0.9, 1, (r() - 0.5) * 0.9);
+  const trunk = path(V(0, 0, 0), V(0, 1, 0), H, 12, 0, 0.0, r).map((p, i, a) => p.clone().add(bend.clone().setY(0).multiplyScalar(Math.pow(i / (a.length - 1), 2) * 2.2)));
+  // (the rings of old leaf scars: the trunk swells a little at each)
+  B.tube(trunk, (t) => 0.27 - 0.07 * t + (Math.sin(t * 60) > 0.6 ? 0.02 : 0) + (t < 0.06 ? (0.06 - t) * 3 : 0), 0, 9, '#d2c4ac');
+  const top = trunk[trunk.length - 1];
+  const fronds = 14;
+  for (let k = 0; k < fronds; k++) {
+    // (the young fronds stand up in the middle, the old ones arch out and hang)
+    const a = (k / fronds) * Math.PI * 2 + r() * 0.3, young = k % 4 === 0, droop = young ? -0.5 : k % 2 ? -1.6 : -1.15;
+    const rib = path(top, V(Math.cos(a), young ? 1.3 : 0.45, Math.sin(a)), (young ? 3.4 : 4.8) + r() * 1.0, 7, droop, 0.04, r);
+    B.tube(rib, 0.05, 0.012, 3, '#7a8a48');
+    const side = V(-Math.sin(a), 0, Math.cos(a));
+    for (let j = 1; j < 16; j++) {
+      const { p, d } = along(rib, j / 16);
+      const col = B.col.set(young ? '#8ab452' : '#6f9c46').offsetHSL((r() - 0.5) * 0.03, 0, (r() - 0.5) * 0.08 - j * 0.004);
+      const len = 1.7 * Math.sin((j / 16) * Math.PI * 0.9 + 0.15) + 0.35;
+      for (const s of [-1, 1]) {
+        // (the leaflets on each side fan out and hang a little, as a frond's do)
+        const out = side.clone().multiplyScalar(s).add(d.clone().multiplyScalar(0.45)).add(V(0, -0.45, 0)).normalize();
+        B.card(p, out, d.clone().add(V(0, 0.4, 0)), 0.95, len, 'needle', col.clone(), V(0, 1, 0).lerp(out, 0.3));
+      }
+    }
+  }
+  return footing(B.geometry(H + 1.5, 4.5, 0.03), 0.3);
+}
+// The birch: tall and slender with pale bark, light airy crown of small round leaves that shiver
+// in any breeze. `leaf`: its colour (a fresh green, or gold and orange in the autumn groves)
+export function birchTree(seed = 12, leaf = '#a0c25c') {
+  const B = new Builder(), r = rng(seed);
+  B.ub = BIRCH_U;
+  grow(B, {
+    bark: '#ffffff', height: 11, radius: 0.2, lean: V(0, 1, 0),
+    levels: [
+      { segs: 8, up: 0, wob: 0, taper: 0.3, sides: 9, kids: [7, 9], at: [0.38, 0.97], angle: [0.45, 0.75], shorten: 0.6 },
+      { len: 0.34, thick: 0.45, segs: 4, up: -0.15, wob: 0.3, taper: 0.4, sides: 4, kids: [3, 4], at: [0.25, 0.95], angle: [0.4, 0.8] },
+      { len: 0.5, thick: 0.6, segs: 3, up: -0.3, wob: 0.4, taper: 0.4, sides: 3 },
+    ],
+    leaves: { from: 1, per: [8, 11], start: 0.15, size: 1.05, kind: 'round', color: leaf, lift: 0.2 },
+  }, r, V(0, 8.5, 0));
+  // the foot of an old birch is dark and rough where the white bark has cracked away
+  const mark = new THREE.Color('#5a5048');
+  for (let k = 0; k < 6; k++) birchMark(B, 0.02, 0.2 * (1 - 0.7 * 0.05 / 11) + 0.012, k * 1.05 + r() * 0.3, 0.8, 0.18 + r() * 0.25, mark);
+  return footing(B.geometry(12.5, 2.8, 0.03), 0.22);
+}
+// one dark mark on a birch: a strip of bark `h` tall wrapped `span` radians round the trunk at `y`
+function birchMark(B, y, rad, a0, span, h, color) {
+  const n = 4;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (span * i) / n, b = a0 + (span * (i + 1)) / n;
+    const na = V(Math.cos(a), 0, Math.sin(a)), nb = V(Math.cos(b), 0, Math.sin(b));
+    const p0 = na.clone().multiplyScalar(rad).setY(y), p1 = nb.clone().multiplyScalar(rad).setY(y);
+    const p2 = p1.clone().setY(y + h), p3 = p0.clone().setY(y + h);
+    // (the edges taper: the strip is thinner at its two ends)
+    if (i === 0) p3.y = y + h * 0.4;
+    if (i === n - 1) p2.y = y + h * 0.4;
+    const u = 0.2;
+    B.vert(p0, na, u, 0.1, color, 0); B.vert(p1, nb, u + 0.02, 0.1, color, 0); B.vert(p2, nb, u + 0.02, 0.12, color, 0);
+    B.vert(p0, na, u, 0.1, color, 0); B.vert(p2, nb, u + 0.02, 0.12, color, 0); B.vert(p3, na, u, 0.12, color, 0);
+  }
+}
+// Bamboo: a clump of tall jointed canes that lean apart, with sprays of narrow leaves high up
+export function bambooClump(seed = 13) {
+  const B = new Builder(), r = rng(seed), cane = '#b4c068', node = new THREE.Color('#7a8640');
+  const n = 9 + Math.round(r() * 5);
+  for (let k = 0; k < n; k++) {
+    const a = r() * Math.PI * 2, d = r() * 0.7, h = 9 + r() * 6;
+    const base = V(Math.cos(a) * d, 0, Math.sin(a) * d);
+    const pts = path(base, V(Math.cos(a) * 0.12, 1, Math.sin(a) * 0.12), h, 8, -0.05, 0.02, r);
+    B.tube(pts, 0.065, 0.04, 6, cane);
+    // the joints: a slightly fatter, darker ring every so often
+    for (let j = 1; j < 8; j++) { const q = along(pts, j / 8); B.tube([q.p.clone().addScaledVector(q.d, -0.03), q.p.clone().addScaledVector(q.d, 0.03)], 0.075, 0.075, 6, node); }
+    for (let j = 0; j < 10; j++) {
+      const { p, d } = along(pts, 0.6 + j * 0.04); // (the leaves only up in the top of the cane)
+      const b = r() * Math.PI * 2, out = V(Math.cos(b), -0.2, Math.sin(b)).normalize();
+      const col = B.col.set('#86ab4e').offsetHSL((r() - 0.5) * 0.04, 0, (r() - 0.5) * 0.1);
+      for (const turn of [0, 2.1, 4.2]) B.card(p, out.clone().applyAxisAngle(V(0, 1, 0), turn + r() * 0.5), d, 0.55, 1.5 + r() * 0.4, 'broad', col.clone(), out.clone().lerp(V(0, 1, 0), 0.5));
+    }
+  }
+  return footing(B.geometry(15, 1.2, 0.05), 0.75);
+}
+// The rainforest giant: a straight pale trunk on wide plank buttresses, its crown spread high over
+// the jungle roof, with lianas hanging down from the limbs
+export function jungleTree(seed = 14) {
+  const B = new Builder(), r = rng(seed), bark = '#a69580', H = 18;
+  const trunk = path(V(0, 0, 0), V(0, 1, 0), H, 9, 0, 0.02, r);
+  B.tube(trunk, (t) => 1.05 - 0.45 * t + (t < 0.12 ? (0.12 - t) * 4 : 0), 0, 12, bark);
+  const roots = [];
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + r() * 0.4;
+    // a plank buttress: a few flat fins of tube stacked as a wall running out from the trunk
+    for (let f = 0; f < 3; f++) B.tube([V(Math.cos(a) * 0.7, 3.2 - f * 0.9, Math.sin(a) * 0.7), V(Math.cos(a) * 1.8, 1.4 - f * 0.45, Math.sin(a) * 1.8), V(Math.cos(a) * 2.8, -0.2, Math.sin(a) * 2.8)], 0.22 - f * 0.04, 0.08, 5, bark);
+    for (const d of [1.4, 2.1]) roots.push([Math.cos(a) * d, Math.sin(a) * d, 0.3, rootTop(d, 0.7, 3.2, 1.8, 1.4, 2.8, -0.2)]);
+  }
+  B._mark = B.p.length;
+  const ends = [];
+  for (let k = 0; k < 6; k++) {
+    const a = k * 2.39996 + r() * 0.3;
+    grow(B, {
+      bark, height: 8.5 + r() * 2.5, radius: 0.5, lean: V(Math.cos(a), 0.5, Math.sin(a)),
+      levels: [
+        { segs: 5, up: 0.25, wob: 0.15, taper: 0.4, sides: 7, kids: [3, 4], at: [0.35, 0.95], angle: [0.5, 0.9] },
+        { len: 0.55, thick: 0.6, segs: 3, up: 0.25, wob: 0.35, taper: 0.4, sides: 4 },
+      ],
+      leaves: { from: 0, per: [8, 12], start: 0.3, size: 3.0, kind: 'broad', color: '#5f9a3e' },
+    }, r, V(0, 3, 0));
+    // (the lianas hang from under the limbs, where the leaves hide where they are tied)
+    const along0 = 2 + r() * 2.5;
+    ends.push(V(Math.cos(a) * along0, H - 1 + along0 * 0.5, Math.sin(a) * along0));
+    shiftFrom(B, V(0, H - 1, 0));
+  }
+  // lianas: thin woody ropes hanging from the limbs, swinging a little, a few leaves along them
+  for (const e of ends) {
+    const len = 6 + r() * 7, pts = [];
+    for (let i = 0; i <= 6; i++) pts.push(e.clone().add(V(Math.sin(i * 0.9) * 0.25, -len * (i / 6), Math.cos(i * 1.1) * 0.25)));
+    B.tube(pts, 0.035, 0.03, 4, '#6e6046');
+    for (let i = 1; i < 6; i++) B.card(pts[i], V(r() - 0.5, -1, r() - 0.5), V(1, 0, 0), 0.5, 0.6, 'broad', B.col.set('#5a8f3c').clone(), V(0, 0, 1));
+  }
+  return footing(B.geometry(H + 6, 7, 0.01), 1.1, roots);
 }
