@@ -9,16 +9,7 @@ test('every floor is harder than the one below, without end', () => {
   for (let n = 1; n < 2000; n++) assert.ok(A.floorLevel(n + 1) > A.floorLevel(n));
   assert.equal(A.floorLevel(1), 1);
   assert.equal(A.floorLevel(334), 1000);
-  const p = A.floorPlan(2500);
-  assert.ok(p.foes.length > 0 && p.level > 7000);
-});
-
-test('a Floor Boss on every 5th floor, more monsters as you rise (at most 14)', () => {
-  assert.equal(A.floorPlan(4).boss, null);
-  assert.ok(A.floorPlan(5).boss);
-  assert.ok(A.floorPlan(5).boss[1] > A.floorPlan(5).level);
-  assert.ok(A.floorPlan(1).foes.length >= 4);
-  for (let n = 1; n < 500; n++) assert.ok(A.floorPlan(n).foes.length <= 14);
+  assert.ok(A.floorLevel(2500) > 7000);
 });
 
 test('checkpoints: Floor 1, or the floor just above a Floor Boss you have beaten', () => {
@@ -32,40 +23,55 @@ test('checkpoints: Floor 1, or the floor just above a Floor Boss you have beaten
   assert.ok(!A.canStartAt(6, 4));
 });
 
-test('every floor is a maze: one way from any room to any other, the Rising Gate furthest in', () => {
-  for (const n of [1, 2, 5, 10, 17, 40, 95, 300]) {
-    const L = A.floorLayout(n), N = A.mazeSize(n);
-    assert.equal(L.chambers.length, N * N + (A.isBossFloor(n) ? 1 : 0));
-    assert.equal(L.tunnels.length, L.chambers.length - 1, 'a tree: no loops');
-    assert.ok(L.chambers.every((c) => c.steps != null), 'every room can be reached');
-    assert.equal(L.gate.steps, Math.max(...L.chambers.map((c) => c.steps)));
-    assert.equal(!!L.gate.boss, A.isBossFloor(n));
-    assert.ok(L.gate.steps >= N, 'not next to where you arrive');
-    for (const t of L.traps) assert.ok(A.floorTraps(n).includes(t.kind));
-    for (const c of L.chests) assert.ok(c.links.length === 1 && c !== L.entry && c !== L.gate, 'chests wait in dead ends');
-    // the same maze for everyone
-    const again = A.floorLayout(n);
-    assert.deepEqual(again.tunnels.map((t) => [t.a.i, t.a.j, t.b.i, t.b.j]), L.tunnels.map((t) => [t.a.i, t.a.j, t.b.i, t.b.j]));
-  }
-  assert.ok(A.mazeSize(1) >= 6 && A.mazeSize(200) <= 9);
-  assert.ok(A.floorTraps(1).length < A.floorTraps(10).length, 'more kinds of trap higher up');
-});
-
-test('the floors change their look every 5 floors, and none is open to the sky', () => {
-  const { WORLDS } = require('../public/js/data/rifts.mjs');
-  for (let n = 1; n < 60; n++) assert.equal(WORLDS[A.floorWorld(n)].open, false);
-  // eight designs of the tower's own, each with a ceiling and paving, and no Gate opens onto one
+test('the floors change their look every 5 floors, each design its own lands', async () => {
+  const F = await import('../public/js/data/floorlands.mjs');
   const designs = new Set();
-  for (let n = 1; n <= 40; n += 5) { const w = A.floorWorld(n); designs.add(w); assert.ok(w.startsWith('tower_') && WORLDS[w].roof && WORLDS[w].tile); assert.equal(A.floorWorld(n + 4), w); }
+  for (let n = 1; n <= 40; n += 5) { const w = A.floorWorld(n); designs.add(w); assert.ok(w.startsWith('tower_') && F.themeOf(n)); assert.equal(A.floorWorld(n + 4), w); }
   assert.equal(designs.size, 8);
+  assert.notEqual(A.floorWorld(5), A.floorWorld(6));
   const { riftsAround } = require('../public/js/data/rifts.mjs');
   for (const g of riftsAround(Date.UTC(2026, 11, 1), 6 * 3600 * 1000)) assert.ok(!g.world.startsWith('tower_'));
-  // arrow shooters and collapsing floors are among the tower's traps, wide passages for a party
+  // arrow shooters and collapsing floors are among the tower's traps
   const { TRAPS } = require('../public/js/data/depths.mjs');
-  for (const k of A.floorTraps(50)) assert.ok(TRAPS[k], k);
-  assert.ok(A.floorTraps(2).includes('arrows') && A.floorTraps(2).includes('collapse'));
-  assert.ok(A.floorLayout(3).tunnels.every((t) => t.w >= 9));
-  assert.notEqual(A.floorWorld(5), A.floorWorld(6));
+  for (const k of F.floorTrapKinds(50)) assert.ok(TRAPS[k], k);
+  assert.ok(F.floorTrapKinds(1).length < F.floorTrapKinds(10).length, 'more kinds of trap higher up');
+});
+
+test('every floor is a whole land: kilometres across, a safe town in the middle, a boss room out in it', async () => {
+  const F = await import('../public/js/data/floorlands.mjs');
+  assert.ok(F.landRadius(1) >= 2000 && F.landRadius(50) === 4000 && F.landRadius(500) === 4000);
+  for (const n of [1, 2, 5, 13, 40, 95, 300]) {
+    const P = F.floorLand(n), room = F.roomAt(n), town = F.townAt();
+    const d = Math.hypot(room.x - town.x, room.z - town.z);
+    assert.ok(d > P.R * 0.5 && d < P.R * 0.85, `Floor ${n}: the boss room is out in the land`);
+    const s = F.floorSample(n, room.x, room.z);
+    assert.ok(s.h > 0.5, `Floor ${n}: the boss room stands on dry land`);
+    assert.ok(F.onFloorLand(n, room.x, room.z) && !F.onFloorLand(n, town.x + P.R, town.z));
+    const t = F.floorSample(n, town.x + 10, town.z + 10);
+    assert.ok(t.town && t.h > 0 && t.forest === 0, 'the town is flat, dry and clear of trees');
+    assert.ok(P.chests.length >= 8 && P.traps.length >= 6);
+    for (const c of P.chests) assert.ok(Math.hypot(c.x, c.z) > F.TOWN_R + 50, 'no chests in the town');
+    // the same land for everyone
+    assert.deepEqual(F.floorLand(n), P);
+    const b = F.floorBoss(n);
+    assert.equal(b.great, A.isBossFloor(n));
+    assert.ok(b.level > A.floorLevel(n) && !/slime|wisp/.test(b.kind));
+  }
+  // the regions have names, and stronger creatures roam further out
+  const n = 3, P = F.floorLand(n);
+  const near = F.packsNear(n, F.LAND_AT.x, F.LAND_AT.z, P.R * 0.35), far = F.packsNear(n, F.LAND_AT.x, F.LAND_AT.z, P.R);
+  assert.ok(near.length > 0 && far.length > near.length);
+  const avg = (l, f) => l.reduce((a, q) => a + f(q), 0) / l.length;
+  assert.ok(avg(far, (q) => q.level) > avg(near, (q) => q.level), 'stronger further out');
+  assert.ok(avg(far, (q) => F.TIERS.indexOf(q.tier)) > avg(near, (q) => F.TIERS.indexOf(q.tier)), 'more Bronze, Crimson and Elite further out');
+  assert.ok(far.every((q) => q.region && q.count >= 1));
+  for (const q of near) assert.ok(Math.hypot(q.x - F.LAND_AT.x, q.z - F.LAND_AT.z) > F.TOWN_R, 'no creatures in the town');
+});
+
+test('from Floor 10 up a fall costs a life; a climb is kept for hours', () => {
+  assert.equal(A.FALL_COSTS_LIFE, 10);
+  assert.ok(A.RUN_IDLE_MS >= 6 * 3600 * 1000);
+  assert.match(A.ASCENT_RULES, /Floor 10/);
 });
 
 test('the tower door is a safe zone, and its stalls sell real things', () => {

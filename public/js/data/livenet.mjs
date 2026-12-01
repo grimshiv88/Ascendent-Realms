@@ -37,15 +37,17 @@ export const MAX_MESSAGE = 24 * 1024;      // bytes; anything bigger closes the 
 export const MAX_ACT = 4 * 1024;           // an attack or spell, as text
 export const MAX_MOBS = 16 * 1024;         // a monster update (the monsters near one player)
 export const MAX_PER_SECOND = 80;          // messages a game may send in one second, whatever they are
-export const ACTS = ['swing', 'arrow', 'skill', 'self', 'spell', 'mobs', 'mobhit', 'mobwon', 'haz'];
+export const ACTS = ['swing', 'arrow', 'skill', 'self', 'spell', 'mobs', 'mobhit', 'mobwon', 'haz', 'roll', 'flinch', 'parry'];
 // how many of each a game may send in one second (more are dropped, not passed on)
 export const ACT_RATE = { mobs: 6, mobhit: 12, mobwon: 12, other: 8 };
 
 // The fastest anyone can really go (metres a second), with room to spare for boosts and lag.
-// On foot the fastest run is 8 m/s before boosts; a galloping wild horse 17; the fastest dragon 50.
-export const TOP_SPEED = { foot: 30, ride: 50, fly: 100 };
+// On foot the fastest run is 8 m/s before boosts; a mount gallops at most 40 (RUN_CAP), a dragon
+// flies at most 190 (FLY_CAP, see mounts.mjs); a ship on the open sea up to 600 (boats.mjs), and
+// only while she really is on water (the server checks, see `afloat` in hub.js).
+export const TOP_SPEED = { foot: 30, ride: 55, fly: 220, sail: 700 };
 const BURST_S = 1.5; // moves can arrive bunched up after a hiccup: this many seconds of travel may come at once
-export const speedFor = (pose) => (pose === 'fly' ? TOP_SPEED.fly : pose === 'ride' ? TOP_SPEED.ride : TOP_SPEED.foot);
+export const speedFor = (pose) => TOP_SPEED[pose === 'fly' || pose === 'ride' || pose === 'sail' ? pose : 'foot'];
 // A jump further than this is a portal, a respawn or a summons (see anchors below), not a walk
 export const ANCHOR_REACH = { portal: 30, place: 320 };
 export const STRIKES_TO_FLAG = 5;          // refused moves in a minute before the admins are told

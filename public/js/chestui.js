@@ -6,7 +6,7 @@ import { isArtifact } from './data/artifacts.mjs';
 import { isChest, chestSlots, chestSpaces } from './data/chests.mjs';
 import * as api from './api.js';
 
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const nameOf = (e) => `${ITEMS[e.id]?.name || e.id}${e.plus ? ` +${e.plus}` : ''}`;
 const row = (s, attr) => `<button type="button" class="shop-row smith-row" ${attr}="${esc(s.key)}"><span class="smith-pic"><img class="item-pic" data-icon="${esc(s.e.id)}" data-plus="${s.e.plus || 0}" alt=""><span class="bag-icon">${ITEMS[s.e.id]?.icon || '?'}</span></span><span class="shop-name"><b>${esc(nameOf(s.e))}</b>${s.n > 1 ? `<small>${s.n}x</small>` : ''}</span></button>`;
 

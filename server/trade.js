@@ -65,7 +65,8 @@ async function act(me, body = {}) {
   switch (body.action) {
     case 'ask': {
       const them = await byName(body.name);
-      if (!them) return { error: 'There is no player with that name.' };
+      // a player of another server: their character lives in another world, so no trading with it
+      if (!them) return { error: (await require('./social').farPlayer(body.name)) ? `${String(body.name).trim()} is not on this server. You can only trade with players on your own server.` : 'There is no player with that name.' };
       if (them.id !== me) {
         if (!(await characters.load(them.id))) return { error: `${them.username} has no character yet.` };
         const n = await near(me, them.id, them.username, now);

@@ -9,7 +9,7 @@
 //     soon one comes back; bring a slain one back to life.
 //   - Dragons and wyverns players own: level, EXP, name, heal.
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const big = (n) => Number(n || 0).toLocaleString();
 const STATS = [['str', 'STR'], ['agi', 'AGI'], ['dex', 'DEX'], ['sta', 'STA'], ['int', 'INT']];
@@ -26,7 +26,7 @@ function leader(p, side) {
   const crown = p.king ? '<span class="tag">👑 King</span>' : `<span class="tag bad">not King yet</span>`;
   return `<div>${look(p.id, p.name)} ${crown}</div>
     <div class="quiet">Lv ${p.level} ${esc(nice(p.race))} · ${esc(p.username)}${p.king ? '' : ` · leads the class (King from Lv ${data.kingLevel + 1})`}</div>
-    <div class="kd-nums"><span>HP <b>${big(p.hp)}</b>/${big(p.maxHp)}</span><span>ATK <b>${big(p.atk)}</b></span><span>MATK <b>${big(p.matk)}</b></span><span>DEF <b>${big(p.def)}</b></span></div>
+    <div class="kd-nums"><span>HP <b>${big(p.hp)}</b>/${big(p.maxHp)}</span><span>ATK <b>${big(p.atk)}</b></span><span>EATK <b>${big(p.matk)}</b></span><span>DEF <b>${big(p.def)}</b></span></div>
     <div class="kd-nums">${STATS.map(([k, n]) => `<span>${n} <b>${big(p.stats[k])}</b></span>`).join('')}${p.unspent ? `<span>unspent <b>${p.unspent}</b></span>` : ''}</div>
     <div class="quiet">Where: ${place(p.where)}</div>
     ${fold('Change', `<form class="statgrid" data-form="leader" data-id="${p.id}">
@@ -81,7 +81,7 @@ function beast(b) {
   const range = (k) => (b.low[k] === b.high[k] ? big(b.low[k]) : `${big(b.low[k])}-${big(b.high[k])}`);
   return `<div class="kd-item${b.king ? ' kd-king' : ''}">
     <h3>${b.king ? '👑 ' : ''}${esc(b.name)}${b.title ? ` <span class="quiet">· ${esc(b.title)}</span>` : ''}${b.changed ? '<span class="tag">changed</span>' : ''}</h3>
-    <div class="kd-nums"><span><b>${lv}</b></span><span>HP <b>${range('hp')}</b></span><span>ATK <b>${range('atk')}</b></span><span>DEF <b>${range('def')}</b></span><span>Speed <b>${b.fly}</b> m/s</span></div>
+    <div class="kd-nums"><span><b>${lv}</b></span><span>HP <b>${range('hp')}</b></span><span>ATK <b>${range('atk')}</b></span><span>DEF <b>${range('def')}</b></span><span>Speed <b>${Math.round(b.fly * 3.6)}</b> km/h</span></div>
     <div class="kd-nums"><span>Health <b>×${b.hpMul}</b></span><span>Strength <b>×${b.atkMul}</b></span><span>Comes back after <b>${b.returns >= 120 ? `${Math.round(b.returns / 6) / 10} h` : `${b.returns} min`}</b></span></div>
     <div class="quiet">${esc(nice(b.shape))}${b.breath ? ` · breathes ${esc(b.breath)}` : ''}${b.peaceful ? ' · never strikes first' : ''}${b.tame ? ` · a Dragon Bridle holds ${Math.round(b.tame * 100)}%` : b.king ? ' · can never be tamed' : ''}</div>
     <div class="quiet">Drops: ${b.drops.map((d) => `${esc(d.name)} ${d.min === d.max ? d.min : `${d.min}-${d.max}`}${d.chance < 1 ? ` (${Math.round(d.chance * 100)}%)` : ''}`).join(', ')}</div>
@@ -93,7 +93,7 @@ function beast(b) {
       <label>Highest level <input name="hi" type="number" min="1" max="10000" value="${b.levels[1]}"></label>
       <label>Health × <input name="hpMul" type="number" min="0.1" max="1000" step="0.1" value="${b.hpMul}"></label>
       <label>Strength × <input name="atkMul" type="number" min="0.1" max="1000" step="0.1" value="${b.atkMul}"></label>
-      <label>Flying speed (m/s) <input name="fly" type="number" min="1" max="200" step="0.5" value="${b.fly}"></label>
+      <label>Flying speed (m/s, ×3.6 for km/h) <input name="fly" type="number" min="1" max="200" step="0.5" value="${b.fly}"></label>
       <label>Comes back after (min) <input name="returns" type="number" min="1" max="43200" value="${b.returns}"></label>
     </div><div class="row" style="margin-top:8px"><button class="primary" type="submit">Save</button>${b.changed ? `<button type="button" data-reset="${esc(b.id)}">Back to the starting numbers</button>` : ''}</div></form>`)}
     <div class="row" style="margin-top:6px"><button type="button" data-revive="${esc(b.id)}">Bring back to life</button></div></div>`;
@@ -103,7 +103,7 @@ const beasts = () => {
   const rv = data.revive;
   return `<div class="card kd-wide">
   <h2>The King of the Wild Dragons and the great beasts</h2>
-  <p class="quiet">Dragons, wyverns and the Spirit King. Each game draws its own copy at the lair, so how hurt one is right now differs from player to player: these are the numbers each one starts with. A change reaches every open game within a few seconds: the ones flying now take their new numbers at once (keeping how hurt they are). "Bring back to life" fills a slain one's empty lair at once in every game.${rv ? ` Last brought back: ${esc(rv.kind === 'all' ? 'every great beast' : data.beasts.find((b) => b.id === rv.kind)?.name || rv.kind)}, ${new Date(rv.at).toLocaleString()}.` : ''}</p>
+  <p class="quiet">Dragons, wyverns and the Tide Warden. Each game draws its own copy at the lair, so how hurt one is right now differs from player to player: these are the numbers each one starts with. A change reaches every open game within a few seconds: the ones flying now take their new numbers at once (keeping how hurt they are). "Bring back to life" fills a slain one's empty lair at once in every game.${rv ? ` Last brought back: ${esc(rv.kind === 'all' ? 'every great beast' : data.beasts.find((b) => b.id === rv.kind)?.name || rv.kind)}, ${new Date(rv.at).toLocaleString()}.` : ''}</p>
   <div class="row" style="margin-bottom:10px"><button type="button" data-revive="all">Bring every slain great beast back</button></div>
   <div class="kd-grid">${order.map(beast).join('')}</div></div>`;
 };

@@ -2,14 +2,23 @@
 // one back), the Harbour Master (hire a boat by the hour, put your own in the water, have it brought
 // round from where you left it, berths in the marina, a skipper) and, at sea, your skipper (pick a
 // harbour and he sails you there). The rules are in data/boats.mjs.
-import { BOATS, BOAT_IDS, HARBOURS, boatItem, buildFee, fetchFee, berth, harbourById, harbourLand, SELL_SHARE, BERTH_FEES, SKIPPER_DAY, weekFee, voyageMins } from './data/boats.mjs';
+import { BOATS, BOAT_IDS, LUXURY_IDS, HARBOURS, boatItem, buildFee, fetchFee, berth, harbourById, harbourLand, SELL_SHARE, BERTH_FEES, SKIPPER_DAY, weekFee, voyageMins } from './data/boats.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const mins = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const needsText = (id) => BOATS[id].build.needs.map(([it, n]) => `${n} ${ITEMS[it].name}`).join(', ');
-const spec = (B) => `${B.len} m long · up to ${Math.round(B.sea * 3.6)} km/h at sea${B.shore ? ' · stays near the coast' : ' · crosses open sea'} · level ${B.level}`;
+const spec = (B) => `${B.len} m long · ${kmh(B.full)} km/h near land, ${kmh(B.sea)} km/h at sea${B.shore ? ' · stays near the coast' : ' · crosses open sea'} · level ${B.level}`;
+const kmh = (ms) => Math.round(ms * 3.6);
+const SAILING_IDS = BOAT_IDS.filter((id) => !BOATS[id].luxury);
+// a luxury ship's card: her picture, what she is, what she has aboard (and where to see inside her)
+const luxuryCard = (id, B, buttons) => `<div class="boat-row lux-row">
+  <img class="lux-pic" src="media/ships/${id}.jpg" alt="The ${esc(B.name)}, seen from her starboard bow" width="240" height="135" loading="lazy">
+  <div class="lux-main"><p class="sys-top">${B.icon} <b>${esc(B.name)}</b> <span>·</span> ${B.len} m · ${B.decks} decks · sleeps ${B.guests}</p>
+  <p class="sys-hint">${esc(B.text)} Engines: ${kmh(B.full)} km/h near land, ${kmh(B.sea)} km/h on the open sea. Level ${B.level}.</p>
+  <details class="lux-rooms"><summary>Aboard her (${B.rooms.length})</summary><ul>${B.rooms.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>
+  <div class="land-actions">${buttons}<a class="sys-button ghost" href="site/#/ships/${id}" target="_blank" rel="noopener">See inside her</a></div></div></div>`;
 // how far the boat you left out lies from this harbour's berth for it, in kilometres
 const away = (h, out) => { const b = berth(h, out.id); return Math.hypot(out.x - b.x, out.z - b.z) / 1000; };
 const until = (ms) => { const d = Math.floor(ms / 86400000); return d ? `${d} day${d > 1 ? 's' : ''} ${Math.floor((ms % 86400000) / 3600000)} h` : mins(ms); };
@@ -63,9 +72,15 @@ export function renderHarbour(el, game, d, { out = null, message = '', bad = fal
         ? `<p class="sys-top">Your <b>${BOATS[job.id].name}</b> is finished.</p><div class="land-actions"><button type="button" class="sys-button" data-harbour="collect">Take her over</button></div>`
         : `<p class="sys-top">Your <b>${BOATS[job.id].name}</b> is finished, at ${esc(harbourById(job.at)?.name || 'another harbour')}. Collect her from the Shipwright there.</p>`)
         : `<p class="sys-top">Your <b>${BOATS[job.id].name}</b> is on the stocks${job.at === h.id ? '' : ` at ${esc(harbourById(job.at)?.name || 'another harbour')}`}: ready in ${mins(job.done - now)}.</p>`;
+    const luxury = LUXURY_IDS.map((id) => {
+      const B = BOATS[id], low = c.level < B.level, mine = own(id), afloat = out?.id === id && !out.hire;
+      return luxuryCard(id, B, mine
+        ? `<button type="button" class="sys-button ghost" data-harbour="sell:${id}" ${afloat ? 'disabled' : ''}>Sell for ${money(Math.round(B.price * SELL_SHARE))}${afloat ? ' (take her out of the water first)' : ''}</button>`
+        : `<button type="button" class="sys-button" data-harbour="buy:${id}" ${low ? 'disabled' : ''}>Buy · ${money(B.price)}${low ? ` (level ${B.level})` : ''}</button>`);
+    }).join('');
     body = `<p class="sys-hint">Buy a boat ready-made, or bring the timber and he builds it for a smaller fee. You have ${money(c.coins)}.</p>
       ${jobLine}
-      ${BOAT_IDS.map((id) => {
+      ${SAILING_IDS.map((id) => {
     const B = BOATS[id], low = c.level < B.level, mine = own(id), afloat = out?.id === id && !out.hire;
     return `<div class="boat-row"><p class="sys-top">${B.icon} <b>${B.name}</b> <span>·</span> ${spec(B)}</p>
         <p class="sys-hint">${esc(B.text)}</p>
@@ -74,6 +89,9 @@ export function renderHarbour(el, game, d, { out = null, message = '', bad = fal
     : `<button type="button" class="sys-button" data-harbour="buy:${id}" ${low ? 'disabled' : ''}>Buy · ${money(B.price)}</button>
           <button type="button" class="sys-button ghost" data-harbour="build:${id}" ${low || job ? 'disabled' : ''} title="Needs ${needsText(id)}">Build · ${money(buildFee(id, c.cls))} + ${needsText(id)} · ${mins(B.build.mins * 60000)}</button>`}</div></div>`;
   }).join('')}
+      <p class="sys-top">Luxury ships</p>
+      <p class="sys-hint">Modern motor yachts, sold whole: they are never hired or built from timber. Walk through every deck of her once she is yours.</p>
+      ${luxury}
       <div class="land-actions"><button type="button" class="sys-button ghost" data-harbour="cloth">Buy a bolt of Sailcloth · ${money(ITEMS.sailcloth.price)}</button></div>
       ${launchButtons(ashore(game, out, h))}`;
   } else if (d.who === 'skipper') {
@@ -89,7 +107,7 @@ export function renderHarbour(el, game, d, { out = null, message = '', bad = fal
       ${launchButtons(ashore(game, out, h))}
       ${berthsBody(game, h)}
       <p class="sys-top">Hire a boat by the hour</p>
-      ${BOAT_IDS.map((id) => {
+      ${SAILING_IDS.map((id) => {
     const B = BOATS[id];
     return `<div class="boat-row"><p class="sys-top">${B.icon} <b>${B.name}</b> <span>·</span> ${spec(B)}</p>
         <div class="land-actions"><button type="button" class="sys-button ghost" data-harbour="hire:${id}" ${c.level < B.level ? 'disabled' : ''}>Hire · ${money(B.hire)} an hour</button></div></div>`;
@@ -116,7 +134,7 @@ export function harbourAct(v, game, world, d) {
   const no = (why) => ({ message: WHY[why] || 'That can\'t be done', bad: true });
   const ok = (message) => ({ message, bad: false });
   if (act === 'buy') { const r = game.boatBuy(id); return r === 'ok' ? ok(`The ${B.name} is yours. Press "Put the ${B.name} in the water" below, then walk to her and press Use (F) to step aboard`) : no(r); }
-  if (act === 'build') { const r = game.boatBuild(id, h.id); return r === 'ok' ? ok(`He lays her keel today. Come back in ${mins(B.build.mins * 60000)}`) : no(r); }
+  if (act === 'build') { if (!B?.build) return no(); const r = game.boatBuild(id, h.id); return r === 'ok' ? ok(`He lays her keel today. Come back in ${mins(B.build.mins * 60000)}`) : no(r); }
   if (act === 'collect') { const r = game.boatCollect(h.id); return r === 'ok' ? ok('She is yours. Press "Put her in the water" below, then walk to her and press Use (F) to step aboard') : no(r); }
   if (act === 'sell') {
     if (out?.id === id && !out.hire) return no();
@@ -127,7 +145,7 @@ export function harbourAct(v, game, world, d) {
   if (act === 'launch') {
     if (!game.has(boatItem(id))) return no();
     world.launchBoat(id, h, 0);
-    return ok(`Your ${B.name} is in the water at the ${B.len > 10 ? 'long pier' : 'low jetty'}. Walk to her and press Use (F) beside her to step aboard`);
+    return ok(`Your ${B.name} is in the water ${B.luxury ? 'at her berth in the marina' : `at the ${B.len > 10 ? 'long pier' : 'low jetty'}`}. Walk to her and press Use (F) beside her to step aboard`);
   }
   if (act.startsWith('berth-')) {
     const what = act.slice(6);
@@ -145,6 +163,7 @@ export function harbourAct(v, game, world, d) {
   if (act === 'helm') { world.takeHelm(); return { ...ok('The helm is yours'), close: true }; }
   if (act === 'stepoff') { world.stepOffBoat(); return { ...ok(''), close: true }; }
   if (act === 'hire') {
+    if (!B?.hire) return no();
     const until = game.boatHire(id);
     if (typeof until !== 'number') return no(until);
     world.launchBoat(id, h, until);

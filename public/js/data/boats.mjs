@@ -13,23 +13,42 @@
 // What lives in the sea (monsters, islands to discover) comes later: see `seaAt` at the end.
 import { REGIONS, toWorld, sample, addFixedFlats, addSafeZone, PLOT } from './world-layout.mjs';
 
-// Sizes in metres, speeds in metres per second (you run 8 on foot, a horse gallops 15).
+// Sizes in metres, speeds in metres per second (you run 8 on foot, a horse gallops 22; players see
+// km/h, which is m/s × 3.6). Near-land speeds raised 2026-12-01 so voyages are quicker.
 // `cruise` is its speed with the sail half set (or rowing steadily), `full` with every sail set
 // (hold Run), near land. `sea`: her speed under full sail out on the open sea, more than about 600 m
 // from land, where she can fly along (she shortens sail again as she comes in to a coast). `draft` is how deep the hull sits: it runs aground in water shallower than that.
 // `shore`: a Rowboat is swamped by the swell further than this from land.
 // `build`: what the Shipwright needs from you to build it yourself, his fee, and the minutes it takes.
 export const BOATS = {
-  rowboat: { name: 'Rowboat', icon: '🛶', len: 4.6, beam: 1.5, draft: 0.22, cruise: 4, full: 7, sea: 12, turn: 1.3, price: 250, level: 1, hire: 12, shore: 1500,
+  rowboat: { name: 'Rowboat', icon: '🛶', len: 4.6, beam: 1.5, draft: 0.22, cruise: 5, full: 9, sea: 14, turn: 1.3, price: 250, level: 1, hire: 12, shore: 1500,
     build: { needs: [['log', 15]], fee: 60, mins: 2 }, text: 'A small open boat with two oars. For rivers, lakes and the coast: the swell of the open sea would swamp it.' },
-  sailboat: { name: 'Sailboat', icon: '⛵', len: 8.6, beam: 2.8, draft: 0.55, cruise: 9, full: 16, sea: 200, turn: 0.8, price: 2200, level: 10, hire: 90,
+  sailboat: { name: 'Sailboat', icon: '⛵', len: 8.6, beam: 2.8, draft: 0.55, cruise: 11, full: 20, sea: 220, turn: 0.8, price: 2200, level: 10, hire: 90,
     build: { needs: [['log', 60], ['sailcloth', 2], ['steel_ingot', 2]], fee: 600, mins: 10 }, text: 'One mast, one sail and a tiller. The smallest boat that can cross the sea to another continent.' },
-  cog: { name: 'Merchant Cog', icon: '🚢', len: 19, beam: 6, draft: 1.3, cruise: 11, full: 20, sea: 280, turn: 0.42, price: 14000, level: 30, hire: 500,
-    build: { needs: [['log', 300], ['sailcloth', 8], ['steel_ingot', 12]], fee: 4000, mins: 30 }, text: 'A broad trading ship with a great square sail and castles fore and aft. As fast as a galloping horse with the wind behind it.' },
-  galleon: { name: 'Great Galleon', icon: '⛴️', len: 36, beam: 9, draft: 2.4, cruise: 13, full: 24, sea: 380, turn: 0.26, price: 70000, level: 60, hire: 2000,
+  cog: { name: 'Merchant Cog', icon: '🚢', len: 19, beam: 6, draft: 1.3, cruise: 13, full: 24, sea: 300, turn: 0.42, price: 14000, level: 30, hire: 500,
+    build: { needs: [['log', 300], ['sailcloth', 8], ['steel_ingot', 12]], fee: 4000, mins: 30 }, text: 'A broad trading ship with a great square sail and castles fore and aft. As fast as a galloping Galemane with the wind behind it.' },
+  galleon: { name: 'Great Galleon', icon: '⛴️', len: 36, beam: 9, draft: 2.4, cruise: 15, full: 28, sea: 400, turn: 0.26, price: 70000, level: 60, hire: 2000,
     build: { needs: [['log', 900], ['sailcloth', 24], ['steel_ingot', 40]], fee: 20000, mins: 120 }, text: 'Three masts and a high stern: the greatest ship on the sea, and the fastest. It needs deep water.' },
+  // The luxury ships: modern motor yachts with engines, not sails (the wind doesn't matter to them),
+  // bought outright from a Shipwright for Gold. Never hired, never built from timber. Each is walked
+  // through deck by deck: what she has aboard is in `rooms` (all of it halal: no bar, no casino, no
+  // club; a halal galley; nothing religious; no washrooms, since everyone is a Construct). `decks`: how many decks she has above the
+  // water; `guests`: how many she sleeps. `quay`: where she lies in a harbour's marina, [u, v] on its plan.
+  pearl: { name: 'Pearl Yacht', icon: '🛥️', luxury: true, engine: true, len: 32, beam: 7.2, draft: 1.6, cruise: 18, full: 30, sea: 440, turn: 0.5,
+    price: 250000, level: 40, hire: 0, build: null, decks: 3, guests: 8, crew: 4, quay: [94, 22],
+    rooms: ['Main salon', 'Dining room for 8', 'Halal galley', '4 guest cabins', 'Open bridge', 'Sun deck with shade'],
+    text: 'A sleek white motor yacht, 32 metres long, on three decks. Her engines care nothing for the wind, and on the open sea she outruns every sailing ship.' },
+  sapphire: { name: 'Sapphire Superyacht', icon: '🛳️', luxury: true, engine: true, len: 55, beam: 10, draft: 2.2, cruise: 20, full: 34, sea: 500, turn: 0.36,
+    price: 800000, level: 90, hire: 0, build: null, decks: 4, guests: 12, crew: 10, quay: [120.5, 36],
+    rooms: ['Grand salon', 'Garden lounge with a pool', 'Majlis for guests', 'Library', 'Gym', 'Formal dining', 'Halal galley', '5 guest cabins and the owner\'s suite', 'Enclosed bridge', 'Dragon landing pad on the bow', 'Sky lounge and sun deck'],
+    text: 'A 55-metre superyacht with deep blue glass, four decks high. A dragon can land on her bow.' },
+  sovereign: { name: 'Sovereign Gigayacht', icon: '🚢', luxury: true, engine: true, len: 80, beam: 14, draft: 2.6, cruise: 22, full: 38, sea: 560, turn: 0.26,
+    price: 2000000, level: 160, hire: 0, build: null, decks: 5, guests: 18, crew: 22, quay: [148.6, 48],
+    rooms: ['Gallery of trophies and charts', 'Grand majlis', 'Observation lounge', 'Library and study', 'Gym', 'Banquet hall', 'Halal galley and bakery', 'Family lounge', '8 guest cabins', 'Owner\'s suite', 'Workshop', 'Infirmary', 'Enclosed bridge', 'Two dragon pads (bow and stern)', 'Sky lounge and sun deck'],
+    text: 'The greatest ship afloat: 80 metres and five decks, with a grand majlis, a gallery, a family lounge, eight guest cabins and room for two dragons. The fastest thing on the sea.' },
 };
 export const BOAT_IDS = Object.keys(BOATS);
+export const LUXURY_IDS = BOAT_IDS.filter((id) => BOATS[id].luxury);
 // How fast she may go `open` metres from the nearest land: her harbour speeds near a coast, rising to
 // her sea speed from 60 m out to 600 m out. (k: how far she is into the open sea, 0…1)
 export const seaShare = (open) => { const k = Math.min(1, Math.max(0, (open - 60) / 540)); return k * k * (3 - 2 * k); };
@@ -43,9 +62,9 @@ export const boatItem = (id) => `boat_${id}`;           // the item that makes i
 export const BUILDER_FEE = 0.7;                         // a Builder pays this share of the Shipwright's fee
 export const SELL_SHARE = 0.5;                          // the Shipwright buys a boat back for half
 export const HIRE_MS = 60 * 60 * 1000;                  // a hire lasts an hour (it renews while you are aboard)
-export const buildFee = (id, cls) => Math.round(BOATS[id].build.fee * (cls === 'builder' ? BUILDER_FEE : 1));
+export const buildFee = (id, cls) => (BOATS[id].build ? Math.round(BOATS[id].build.fee * (cls === 'builder' ? BUILDER_FEE : 1)) : 0);
 // Bringing your boat round from where you left it: 10 Copper plus 2 a kilometre, more for a bigger one
-export const fetchFee = (id, km) => Math.round((10 + km * 2) * (1 + BOAT_IDS.indexOf(id)));
+export const fetchFee = (id, km) => Math.round((10 + km * 2) * (1 + Math.min(4, BOAT_IDS.indexOf(id))));
 
 // How the wind helps a sail: `off` is the angle between where the boat points and where the wind
 // blows to (0 = wind right behind, π = straight into it). Best with the wind on the quarter;
@@ -89,7 +108,8 @@ export const FINGER = { w: 2.4, top: 1.4 };   // (a step down from the quay)
 // each boat's berth in the marina: beside which finger, which side of it, and how far out
 const SLOTS = { rowboat: [84, 1, 12], sailboat: [72, 1, 12], cog: [104, 1, 40], galleon: [140, -1, 52] };
 // Berth fees by the day, and to buy one for good (Copper)
-export const BERTH_FEES = { rowboat: { day: 5, buy: 400 }, sailboat: { day: 25, buy: 2500 }, cog: { day: 90, buy: 12000 }, galleon: { day: 250, buy: 40000 } };
+export const BERTH_FEES = { rowboat: { day: 5, buy: 400 }, sailboat: { day: 25, buy: 2500 }, cog: { day: 90, buy: 12000 }, galleon: { day: 250, buy: 40000 },
+  pearl: { day: 600, buy: 90000 }, sapphire: { day: 1500, buy: 240000 }, sovereign: { day: 4000, buy: 600000 } };
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const RENT_DAYS = [1, 7];              // you rent a berth (or a skipper) for a day or a week
 export const weekFee = (day) => day * 6;      // (a week costs six days)
@@ -141,11 +161,13 @@ export function harbourNear(x, z, r = HARBOUR_R) {
 }
 // where a boat of this kind lies at a harbour: { x, z, heading }
 export function berth(h, id) {
+  if (BOATS[id].quay) return berthSlot(h, id); // (a luxury ship is put in the water at her own berth)
   const [u, v, along] = BERTHS[id];
   return { ...harbourPoint(h, u, v), heading: h.heading + (along ? Math.PI / 2 : 0) };
 }
 // where a boat of this kind lies at its berth in the marina: { x, z, heading } (bow out to sea)
 export function berthSlot(h, id) {
+  if (BOATS[id].quay) { const [u, v] = BOATS[id].quay; return { ...harbourPoint(h, u, v), heading: h.heading, u, v }; }
   const [fu, side, v] = SLOTS[id], u = fu + side * (FINGER.w / 2 + 0.4 + BOATS[id].beam / 2);
   return { ...harbourPoint(h, u, v), heading: h.heading, u, v };
 }

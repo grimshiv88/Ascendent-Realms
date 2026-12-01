@@ -18,8 +18,34 @@ export const continentName = (id) => CONTINENTS.find(([c]) => c === id)?.[1] || 
 // open: takes new players. closed: plays on, but takes no new players. soon: listed, not open yet.
 export const STATUSES = ['open', 'closed', 'soon'];
 
+// ---------- men's and women's servers ----------
+// Every player gives their gender when making the account, and men and women never share an official
+// server: male players join men's servers, female players women's servers. Only a private Realm (a
+// server someone pays for and shares by its code, for a family) may be for both.
+// The gender belongs to the email, on every server, and the player can't change it.
+export const GENDERS = [['male', 'Male'], ['female', 'Female']];
+export const isGender = (g) => GENDERS.some(([id]) => id === g);
+export const genderName = (g) => GENDERS.find(([id]) => id === g)?.[1] || '';
+// who a server is for: men, women, or (a private Realm only) a family
+export const WHO = [['men', "Men's server"], ['women', "Women's server"], ['family', 'Family Realm (both)']];
+// servers from before this rule were all men's servers (the first one is)
+export const whoOf = (s) => (WHO.some(([id]) => id === s?.who) ? s.who : 'men');
+export const whoName = (s) => WHO.find(([id]) => id === whoOf(s))?.[1] || '';
+export const whoFor = (gender) => (gender === 'female' ? 'women' : 'men');
+// may a player of this gender be on this server?
+export const fitsGender = (s, gender) => isGender(gender) && (whoOf(s) === 'family' || whoOf(s) === whoFor(gender));
+export const otherGender = (g) => (g === 'female' ? 'male' : 'female');
+
+// Pretending to be the other gender (to get onto the other side's server). A report alone never does
+// anything: an admin who may ban looks at it first. Proven once: the account is moved, with its
+// character, to a server for its real gender and warned. Proven again: banned for good.
+export const GENDER_REASON = 'Pretending to be the other gender';
+export const GENDER_BAN_AT = 2;
+export const genderWarning = (to) => `You were moved to ${to}. Reports showed that you pretended to be the other gender, which is against the game's rules: men and women play on separate servers. This is your one warning. If it happens again, your account will be banned for good.`;
+export const genderBan = 'Banned for good: pretended to be the other gender a second time (men and women play on separate servers).';
+
 // The first server, made by itself when the game has none yet (the owner can rename it)
-export const FIRST_SERVER = { code: 'GULF-1', name: 'Gulf 1', continent: 'asia', region: 'Middle East', url: '', capacity: 1000, accountsMax: 20000, status: 'open', sort: 0 };
+export const FIRST_SERVER = { code: 'GULF-1', name: 'Gulf 1', continent: 'asia', region: 'Middle East', url: '', capacity: 1000, accountsMax: 20000, status: 'open', sort: 0, who: 'men', private: false };
 
 // A server's code is what friends tell each other: capital letters, numbers and dashes
 export const CODE_RE = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
@@ -42,7 +68,11 @@ export function cleanServer(raw = {}) {
     try { const u = new URL(url); if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') throw new Error('not https'); url = u.origin; } catch { return { error: 'The server\'s address must start with https://, like https://gulf1.example.com.' }; }
   }
   const capacity = whole(raw.capacity, 50, 100000, 1000);
-  return { code, name, continent: raw.continent, region, url, capacity,
+  // a Realm is private: joined only by its code, never by "Join any server"
+  const priv = raw.private === true || raw.private === 'on' || raw.private === 'true';
+  const who = WHO.some(([id]) => id === raw.who) ? raw.who : 'men';
+  if (who === 'family' && !priv) return { error: 'Only a private Realm can be for both men and women. Tick "Private Realm", or choose men\'s or women\'s.' };
+  return { code, name, continent: raw.continent, region, url, capacity, who, private: priv,
     accountsMax: whole(raw.accountsMax, capacity, 5000000, capacity * 20),
     status: STATUSES.includes(raw.status) ? raw.status : 'open', sort: whole(raw.sort, 0, 9999, 0) };
 }
@@ -58,10 +88,10 @@ export function fill(s) {
   return { id: 'quiet', label: 'Room for you', joinable: true };
 }
 
-// "Join any server": the open server with the most room, in the player's own continent when it has
-// one (closer servers answer faster), else anywhere
-export function pickAny(list, continent = null) {
-  const open = list.filter((s) => fill(s).joinable);
+// "Join any server": the open server with the most room for the player's gender, in the player's own
+// continent when it has one (closer servers answer faster), else anywhere. Private Realms never.
+export function pickAny(list, continent = null, gender = 'male') {
+  const open = list.filter((s) => fill(s).joinable && !s.private && whoOf(s) === whoFor(gender));
   const near = open.filter((s) => s.continent === continent);
   const room = (s) => 1 - Math.max((s.online || 0) / s.capacity, (s.accounts || 0) / s.accountsMax);
   return (near.length ? near : open).sort((a, b) => room(b) - room(a) || a.sort - b.sort || a.code.localeCompare(b.code))[0] || null;
@@ -80,5 +110,11 @@ export function continentOfZone(zone) {
   return null;
 }
 
-// "Gulf 1 · GULF-1 · Middle East, Asia"
-export const serverLine = (s) => `${s.name} · ${s.code} · ${s.region}, ${continentName(s.continent)}`;
+// "Gulf 1 · GULF-1 · Middle East, Asia · Men's server"
+export const serverLine = (s) => `${s.name} · ${s.code} · ${s.region}, ${continentName(s.continent)} · ${whoName(s)}`;
+// Why this player can't join that server, or '' when they can
+export function genderBlock(s, gender) {
+  if (!isGender(gender)) return 'Choose Male or Female first.';
+  if (fitsGender(s, gender)) return '';
+  return `${s.name} is a ${whoOf(s) === 'men' ? "men's" : "women's"} server. Men and women play on separate servers, so please join a ${gender === 'female' ? "women's" : "men's"} server.`;
+}

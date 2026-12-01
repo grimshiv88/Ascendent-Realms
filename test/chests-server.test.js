@@ -23,7 +23,7 @@ test.before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
   for (const n of NAMES) {
-    const r = await call(n, '/api/signup', { email: `${n}@example.com`, username: n, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION });
+    const r = await call(n, '/api/signup', { email: `${n}@example.com`, username: n, password: 'correct horse', birthdate: '1995-04-12', terms: TERMS_VERSION, gender: 'male' });
     assert.equal(r.status, 201, r.error);
     tokens[n] = r.token;
     assert.ok((await call(n, '/api/character', { side: 'player' })).character);

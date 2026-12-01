@@ -40,7 +40,7 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
     const t = now();
     const ids = (Array.isArray(msg?.o) ? msg.o : [msg?.o]).filter(Number.isInteger).slice(0, V.MAX_TARGETS);
     if (!ids.length || !canFight(p, t)) return refuse(p, 'You can\'t fight here.');
-    if (shielded(p, t)) return refuse(p, 'You have just risen at the shrine: you can\'t strike other players for a moment.');
+    if (shielded(p, t)) return refuse(p, 'You have just risen at the Beacon: you can\'t strike other players for a moment.');
     const blow = V.blowOf(p.fight, { k: msg.k, id: typeof msg.id === 'string' ? msg.id.slice(0, 40) : '', n: msg.n });
     if (!blow) return refuse(p, null);
     p.rested ||= {};

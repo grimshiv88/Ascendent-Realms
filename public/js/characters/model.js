@@ -8,6 +8,7 @@ import { GlowLight } from '../world/lightpool.js';
 import { childSize } from '../data/birth.mjs';
 import { APPEARANCE } from '../data/game-data.mjs';
 import { hasSculpt, sculptedRig } from './sculpt.js';
+import { kagariBody } from './hornfolk.js';
 import {
   sculptedHumanoid, goblinHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
   furMantle, toothNecklace, warPaint, spikedCrown,
@@ -16,6 +17,11 @@ import {
 const TAU = Math.PI * 2;
 
 // ---------- materials ----------
+
+// Gold worn on the body (crowns, shoulder pads, capes) is not halal for men, so it is shown only where
+// `look.goldWorn` is set (the women's servers); everyone else wears orichalcum, a red-gold metal.
+export const ORICHALCUM = '#c4703f';
+const royalMetal = (look) => (look.goldWorn ? '#d9a93a' : ORICHALCUM);
 
 function makeMaterials(raceId, look, stage) {
   const pal = APPEARANCE[raceId];
@@ -34,7 +40,7 @@ function makeMaterials(raceId, look, stage) {
     dark: new THREE.MeshStandardMaterial({ color: new THREE.Color(skinHex).multiplyScalar(0.45), roughness: 0.8 }),
     bone: new THREE.MeshStandardMaterial({ color: '#e9e0c8', roughness: 0.55 }),
     cloth: new THREE.MeshStandardMaterial({ color: '#5a4630', roughness: 0.9 }),
-    metal: new THREE.MeshStandardMaterial({ color: stage >= 4 ? '#d9a93a' : '#8f949c', roughness: 0.35, metalness: 0.8 }),
+    metal: new THREE.MeshStandardMaterial({ color: stage >= 4 ? royalMetal(look) : '#8f949c', roughness: 0.35, metalness: 0.8 }),
     eye: new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6 + stage * 0.25, roughness: 0.2 }),
     pupil: new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.3 }),
     glow: new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: glow * 3, transparent: true, opacity: 0.85 }),
@@ -170,6 +176,8 @@ function addEyes(head, r, mats, { spacing = 0.42, forward = 0.82, height = 0.12,
     const pupil = ellipsoid(r * size * (slit ? 0.22 : 0.5), r * size * (slit ? 0.8 : 0.5), r * size * 0.3, mats.pupil);
     pupil.position.set(side * r * spacing, r * height, r * forward + r * size * 0.62);
     head.add(pupil);
+    // (they shut for a blink: see idleLife)
+    (head.userData.eyes ??= []).push(eye, pupil);
   }
 }
 
@@ -549,7 +557,7 @@ const OUTFITS = {
   dwarf:     { shirt: '#7a2e22', trousers: '#4a3a2a', boots: '#2a2018', skirt: true },
   hobbit:    { shirt: '#c9a24a', trousers: '#5a4a2a', boots: null },
   giant:     { shirt: '#6b5a42', trousers: '#4a3e30', boots: '#3a2e22', skirt: true },
-  beastkin:  { shirt: '#4a3626', trousers: '#3a3a3a', boots: null, skirt: true },
+  beastkin:  { shirt: '#2a304a', trousers: '#24221e', boots: '#1e1a16', skirt: true },
   goblin:    { shirt: '#5a4630', trousers: null, boots: null },
   fairy:     { shirt: '#6fae6a', trousers: null, boots: null, skirt: true },
   lizardman: { shirt: null, trousers: null, boots: null, skirt: true, skirtColor: '#6a4a2a' },
@@ -809,17 +817,12 @@ const BUILDERS = {
     rockPlates(rig, m, 4.0);
     return rig;
   },
-  beastkin(m) {
-    const rig = humanoid({ height: 2.0, bulk: 1.05, muscle: 0.5, legFrac: 0.48, headScale: 1.0, armFrac: 0.38, digitigrade: true, claws: true, toes: true }, m);
-    headFeatures(rig, m, { ears: 'wolf', snout: 0.9, jaw: true, fangs: true, eyes: { size: 0.15, spacing: 0.45, height: 0.25, forward: 0.75 } });
-    const t = tail(0.75, 0.09, m.accent, { segments: 6, droop: -0.22 });
-    t.position.set(0, 0, -0.12);
-    rig.hips.add(t);
-    rig.tail = t;
-    return rig;
+  // the Kagari: the horned folk (characters/hornfolk.js), no animal parts
+  beastkin(m, stage, form, look) {
+    return kagariBody(m, stage, look);
   },
 
-  goblin(m, stage, form) {
+  goblin(m, stage, form, look = {}) {
     const s = GOBLIN_STAGES[stage] || GOBLIN_STAGES[0];
     const human = form === 'humanoid';
     if (s.skinShift) shiftSkin(m, s.skinShift);
@@ -837,7 +840,7 @@ const BUILDERS = {
     pointedEars(rig.head, rig.headR, m, { size: s.ears * (human ? 0.75 : 1), lift: stage === 0 ? 0.25 : 0.4, sweep: 0.3 });
     if (s.hair) hair(rig.head, rig.headR, m.accent, { ...s.hair, seed: 20 + stage });
     wearOutfit(rig, m, s.outfit, 30 + stage);
-    if (s.outfit.crown) spikedCrown(rig.head, rig.headR);
+    if (s.outfit.crown) spikedCrown(rig.head, rig.headR, { color: royalMetal(look) });
     const bend = human ? s.bend * 0.2 : s.bend;
     if (bend > 0) bendKnees(rig, bend);
     if (s.spread && !human) for (const leg of rig.legs) leg.hip.parent.rotation.z = leg.side * s.spread;
@@ -992,22 +995,22 @@ function wingsOn(parent, span, at, m, rig) {
 }
 
 // What each stage adds on top of the body.
-function applyEvolution(rig, raceId, form, stage, m) {
+function applyEvolution(rig, raceId, form, stage, m, look = {}) {
   const r = rig.headR || 0.1;
   if (PLAYER_RACES.includes(raceId)) {
     // Player races advance their class instead of evolving: gear and aura change, not the body
     if (stage <= 0) return;
     if (stage >= 1) shoulderPads(rig, rig.root.userData.height, m);
     if (stage >= 3) rig.aura = aura(rig.root, rig.root.userData.height * 0.45, rig.root.userData.height, m.glow);
-    if (stage >= 4) cape(rig, rig.root.userData.height, m, stage >= 5 ? '#d9a93a' : '#6a1a1a');
-    if (stage >= 5) crown(rig.head, r, m, 7);
+    if (stage >= 4) cape(rig, rig.root.userData.height, m, stage >= 5 ? (look.goldWorn ? '#d9a93a' : '#3a1e5a') : '#6a1a1a');
+    if (stage >= 5 && !rig.horns) crown(rig.head, r, m, 7); // horned folk wear their horns instead
     return;
   }
   if (raceId === 'goblin') return; // the Goblin line is built stage by stage
   if (rig.tier) {
     // humanoid forms of the other monster races
     wearOutfit(rig, m, tierOutfit(rig.tier.outfit, RACE_CLOTH[raceId]), 40 + stage);
-    if (stage >= 5) spikedCrown(rig.head, r);
+    if (stage >= 5) spikedCrown(rig.head, r, { color: royalMetal(look) });
     return;
   }
   if (raceId === 'fairy') {
@@ -1022,7 +1025,7 @@ function applyEvolution(rig, raceId, form, stage, m) {
   if (rig.body && raceId === 'naga') spineSpikes(rig.head, 2 + stage, new THREE.Vector3(0, r * 0.5, 0), new THREE.Vector3(0, r * 0.3, -r * 0.9), size, m.accent);
   if (stage >= 2 && raceId === 'lizardman') hornsOn(rig.head, r, 0.4 + stage * 0.15, m);
   if (stage >= 3 && raceId === 'slime' && rig.core) rig.core.scale.multiplyScalar(1 + stage * 0.15);
-  if (stage >= 5) spikedCrown(rig.head, r * (raceId === 'slime' ? 0.9 : 1));
+  if (stage >= 5) spikedCrown(rig.head, r * (raceId === 'slime' ? 0.9 : 1), { color: royalMetal(look) });
 }
 
 // ---------- public API ----------
@@ -1036,14 +1039,14 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   const awaken = Math.min(5, Math.floor(Number(look.awaken) || 0));
   const tint = typeof look.awakenTint === 'string' ? look.awakenTint : '#fff1a8';
   if (awaken >= 3) { mats.eye.color.set(tint); mats.eye.emissive.set(tint); mats.eye.emissiveIntensity += awaken * 0.3; }
-  const rig = BUILDERS[race](mats, stage, form);
+  const rig = BUILDERS[race](mats, stage, form, look);
   rig.race = race;
   rig.form = form;
   rig.stage = stage;
   if (!rig.root.userData.height) rig.root.userData.height = bodyHeight(race, form);
   const baseHeight = rig.root.userData.height;
   if (rig.arms && !rig.sculpt && (PLAYER_RACES.includes(race) || rig.dressed)) dress(rig, race);
-  applyEvolution(rig, race, form, stage, mats);
+  applyEvolution(rig, race, form, stage, mats, look);
   if (awaken > 0) rig.awakenFx = awakenFx(rig.root, rig.root.userData.height, awaken, tint);
   const size = scaleFor(race, form, stage, growth, !!rig.sculpted) * (look.size || 1) * (age != null ? childSize(age) : 1);
   if (age != null) rig.root.traverse((o) => { if (/beard/i.test(o.name)) o.visible = false; });
@@ -1133,6 +1136,55 @@ function walkCycle(rig, t, speed) {
     rig.headX0 ??= rig.head.rotation.x;
     rig.head.rotation.x = rig.headX0 - 0.15 * r; // eyes stay on the road ahead
   }
+  idleLife(rig, t, dt, a);
+}
+
+// Standing, a body is never quite still: it breathes (the chest rises and the shoulders lift a
+// little, about 16 breaths a minute), now and then shifts its weight onto the other foot (that
+// hip drops, the free knee eases), looks about, and blinks. All of it fades out as it walks
+// off; the look comes back to straight ahead. Each body keeps its own rhythm, so a crowd
+// doesn't breathe in step. `a` 0 standing .. 1 walking.
+function idleLife(rig, t, dt, a) {
+  const L = (rig.life ??= { seed: Math.random() * 100, rate: 0.85 + Math.random() * 0.3, look: 0, lookTo: 0, tilt: 0, next: 0, shift: 0, shiftTo: 1, blink: -1, blinkAt: 1 + Math.random() * 3 });
+  const still = 1 - a;
+  if (t >= L.next) {
+    L.next = t + (2.5 + Math.random() * 5) / L.rate;
+    const glance = Math.random();
+    L.lookTo = glance < 0.35 ? 0 : (Math.random() - 0.5) * 1.1; // (often just ahead again)
+    L.tiltTo = (Math.random() - 0.5) * 0.12;
+    if (Math.random() < 0.45) L.shiftTo = -L.shiftTo;
+  }
+  const ease = 1 - Math.exp(-dt * 2.4);
+  L.look += (L.lookTo * still - L.look) * ease;
+  L.tilt += ((L.tiltTo || 0) * still - L.tilt) * ease;
+  L.shift += (L.shiftTo - L.shift) * (1 - Math.exp(-dt * 1.6));
+  if (rig.head) { rig.head.rotation.y = L.look; rig.head.rotation.x += L.tilt; }
+  // blinking: every 2 to 6 seconds, the lids shut for about an eighth of a second (sometimes twice)
+  const eyes = rig.head?.userData.eyes;
+  if (eyes) {
+    if (L.blink < 0 && t >= L.blinkAt) { L.blink = t; L.blinkAt = t + (Math.random() < 0.15 ? 0.3 : 2 + Math.random() * 4); }
+    const k = L.blink < 0 ? 1 : (t - L.blink) / 0.13;
+    const open = k >= 1 ? 1 : Math.max(0.08, Math.abs(1 - 2 * k));
+    if (k >= 1) L.blink = -1;
+    if (open !== L.open) {
+      L.open = open;
+      for (const e of eyes) { e.userData.sy ??= e.scale.y; e.scale.y = e.userData.sy * open; }
+    }
+  }
+  if (still < 0.01 || !rig.arms) return; // (a beast on four legs stands square; it breathes in beasts.js's own way)
+  const br = Math.sin((t * L.rate + L.seed) * (Math.PI * 2 / 3.8)) * still;
+  if (rig.spine) rig.spine.rotation.x -= 0.02 * br; // (the chest lifts as it breathes in)
+  if (rig.head) rig.head.rotation.x += 0.012 * br;
+  for (const arm of rig.arms) arm.shoulder.rotation.z += arm.side * 0.012 * (br + 1) * 0.5;
+  // the weight on one foot: that hip rises, the other knee softens
+  const w = L.shift * still;
+  if (rig.hips) rig.hips.rotation.z += 0.028 * w;
+  for (const leg of rig.legs) {
+    const free = Math.max(0, -w * Math.sign(leg.side || 1));
+    leg.hip.rotation.x -= 0.05 * free;
+    leg.knee.rotation.x += 0.12 * free;
+    if (leg.ankle) leg.ankle.rotation.x -= 0.07 * free; // (the sole stays flat)
+  }
 }
 
 export function animateCharacter(character, t, speed = 0) {
@@ -1198,6 +1250,12 @@ export function animateCharacter(character, t, speed = 0) {
     rig.baseTorsoY ??= rig.torso.position.y;
     rig.torso.position.y = rig.baseTorsoY + (speed > 0.05 ? Math.abs(Math.cos(cycle)) * 0.03 * Math.min(speed, 2) : 0);
     if (rig.head) rig.head.rotation.x = Math.sin(cycle * 2) * swing * 0.05;
+    // standing, a beast looks about, now and then lowers its head to sniff the ground, and blinks
+    const G = (rig.gait ??= { last: t });
+    const dt = Math.max(0, Math.min(0.1, t - G.last));
+    G.last = t;
+    idleLife(rig, t, dt, Math.min(1, speed));
+    if (rig.head && speed < 0.05) rig.head.rotation.x += 0.18 * Math.max(0, Math.sin((t + rig.life.seed) * 0.45)) ** 8;
   }
   // fliers lean into the way they go, and beat their wings harder
   if (rig.hovers && rig.wings) rig.root.rotation.x = Math.min(speed, 2) * 0.12;

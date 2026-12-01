@@ -77,10 +77,10 @@ export function createDeathScreen({ world, onStood = () => {} }) {
   function carry(box, until, now) {
     const wait = box.querySelector('.death-wait');
     box.classList.add('dark');
-    wait.textContent = 'Carried to the shrine…';
+    wait.textContent = 'Carried to the Beacon…';
     setTimeout(() => requestAnimationFrame(() => {
       const where = world()?.riseAtShrine();
-      wait.textContent = `Resting at the shrine of ${where || 'the nearest town'}…`;
+      wait.textContent = `Resting at the Beacon of ${where || 'the nearest town'}…`;
       const s0 = performance.now();
       const step = () => {
         if (el !== box) return;
@@ -98,7 +98,7 @@ export function createDeathScreen({ world, onStood = () => {} }) {
       const box = build(what, note);
       const wait = box.querySelector('.death-wait');
       const t0 = performance.now();
-      const tick = () => { if (el === box && !box.classList.contains('dark')) wait.textContent = `Carried to the shrine in ${Math.max(1, Math.ceil((GREY_MS - (performance.now() - t0)) / 1000))}…`; };
+      const tick = () => { if (el === box && !box.classList.contains('dark')) wait.textContent = `Carried to the Beacon in ${Math.max(1, Math.ceil((GREY_MS - (performance.now() - t0)) / 1000))}…`; };
       tick();
       timer = setInterval(tick, 250);
       setTimeout(() => { clearInterval(timer); if (el === box) carry(box, until, now); }, GREY_MS);

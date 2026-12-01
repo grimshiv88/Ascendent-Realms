@@ -29,7 +29,7 @@ export const REGIONS = [
   { id: 'fae', name: 'The Fae Isles', who: 'Fairies', islands: [[1395, 300, 70, 21], [1475, 410, 52, 22], [1365, 470, 46, 23], [1500, 220, 40, 24], [1450, 540, 34, 25]],
     text: 'An archipelago of glowing islands in the east. The Fairy Glade sits on the largest island, hidden by mist.', size: 'Islands of 25 to 70 km' },
   { id: 'mire', name: 'Mirefall', who: 'Lizardmen and Nagas', land: { x: 1130, y: 905, r: 150, seed: 5, stretch: [1.7, 0.45] },
-    text: 'A southern land of swamps around a great lake. Lizardmen live in the Lizardman Marsh. The Naga Lake Temple rises from the middle of the lake.', size: 'About 250 km wide' },
+    text: 'A southern land of swamps around a great lake. Lizardmen live in the Lizardman Marsh. The Naga Lake Hall rises from the middle of the lake.', size: 'About 250 km wide' },
   { id: 'frost', name: 'Frostreach', who: 'Unclaimed (future)', land: { x: 240, y: 110, r: 120, seed: 13, stretch: [1.3, 0.6] },
     text: 'Frozen land in the north-west, saved for a future expansion.', size: 'About 120 km wide' },
   { id: 'sun', name: 'Sunscar Desert', who: 'Unclaimed (future)', land: { x: 330, y: 880, r: 140, seed: 17, stretch: [1.4, 0.55] },
@@ -145,7 +145,7 @@ export const PLACES = [
   { id: 'warrens', name: 'Goblin Warrens', px: 250, py: 420, region: 'warrens', home: 'Goblin Warrens' },
   { id: 'slimecaves', name: 'Slime Caves (Gloomhollow)', px: 200, py: 610, region: 'warrens', home: 'Slime Caves' },
   { id: 'glade', name: 'Fairy Glade', px: 1395, py: 300, region: 'fae', home: 'Fairy Glade' },
-  { id: 'temple', name: 'Naga Lake Temple', px: 1130, py: 905, region: 'mire', home: 'Naga Lake Temple' },
+  { id: 'temple', name: 'Naga Lake Hall', px: 1130, py: 905, region: 'mire', home: 'Naga Lake Hall' },
   { id: 'marsh', name: 'Lizardman Marsh', px: 930, py: 900, region: 'mire', home: 'Lizardman Marsh' },
   // the Monster Cities: one in the middle of each monster continent, owned by no one, each built in its land's own style
   { id: 'emberfall', name: 'Emberfall', px: 854, py: 100, region: 'peaks', city: true, monster: true, style: 'peaks' },
@@ -382,6 +382,7 @@ export function setUnderground(fn) { underground = fn; }
 // Ascent, see ascent.mjs): no trees or rocks within r (scenery.js), and no grass within `k` times r
 const CLEARINGS = [];
 export function addClearing(c) { CLEARINGS.push(c); }
+export function removeClearing(c) { const i = CLEARINGS.indexOf(c); if (i >= 0) CLEARINGS.splice(i, 1); }
 export const inClearing = (x, z, k = 1) => CLEARINGS.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r * k) ** 2);
 // The land as the world made it, without the plots players have levelled (each game knows a
 // different set of those, and learns them at a different moment): for anything every game and the
@@ -816,7 +817,6 @@ export function rememberHeight(x, z, h) {
   if (hCache.size >= H_KEEP) hCache.clear();
   hCache.set(hKey(gx, gz), h);
 }
-export const forgetHeights = () => hCache.clear();
 // forget the remembered heights inside a box (x0..x1, z0..z1)
 export function forgetHeightsIn(x0, z0, x1, z1) {
   for (let gx = Math.floor(x0 / SURFACE_STEP); gx <= Math.ceil(x1 / SURFACE_STEP); gx++) {
@@ -878,11 +878,6 @@ export function outsideZone(zone, x, z, pad = 4) {
 export function lakesWithLevels() {
   for (const L of LAKE_POS) if (L.level === undefined) L.level = lakeLevel(L);
   return LAKE_POS;
-}
-
-// The height of the water surface at a point (the sea, or a lake)
-export function waterLevelAt(x, z) {
-  return sample(x, z, _tmp).water;
 }
 
 export function regionName(id) {

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { poseSwim, endSwim } from '../characters/moves.js';
+import { GUARD_RAISE, GUARD_DROP, FLINCH_TIME, poseGuard, endGuard, guardOf, poseFlinch } from '../characters/fightmotion.js';
 import { wearGear } from '../characters/gear.js';
 import { ITEMS } from '../data/items.mjs';
 import { TITLES } from '../data/titles.mjs';
@@ -17,7 +18,7 @@ import { MOUNTS } from '../data/mounts.mjs';
 import { BOATS } from '../data/boats.mjs';
 import { buildBoat, poseBoat } from './boats.js';
 
-// a player's dragon, wyvern, hatchling ('h:<kind>'), saddled horse, donkey or camel ('m:<kind>') or the
+// a player's dragon, wyvern, hatchling ('h:<kind>'), saddled Galemane, Packling or Dunestrider ('m:<kind>') or the
 // boat they sail ('b:<kind>'), drawn like the real thing
 function makePet(k) {
   if (k.startsWith('b:')) return BOATS[k.slice(2)] ? { k, root: buildBoat(k.slice(2)), boat: true } : null;
@@ -230,7 +231,7 @@ export function createOthers(scene, hooks = {}) {
         const lying = o.pose === 'lie' || o.pose === 'dead';
         o.body.rotation.z = lying ? Math.PI / 2 : 0;
         const astride = o.pose === 'ride' || o.pose === 'fly';
-        animateCharacter(o.body, t, lying || o.pose === 'sit' || astride ? 0 : o.speed / WALK * 1.6);
+        animateCharacter(o.body, t, lying || o.pose === 'sit' || astride || (o.pose === 'sail' && o.speed > 9) ? 0 : o.speed / WALK * 1.6);
         // in the saddle: sitting astride, hands on the reins (the walk puts their legs back after)
         if (astride && o.body.userData.rig) poseRide(o.body.userData.rig);
         // swimming: the same front crawl or treading water as your own body
@@ -243,6 +244,14 @@ export function createOthers(scene, hooks = {}) {
           o.act.t += dt;
           try { hooks.pose?.(o, o.act); } catch { o.act = null; }
           if (o.act && o.act.t >= o.act.dur) o.act = null;
+        }
+        // their guard raised (fightmotion.js): shield, blade or fists, whichever they carry
+        const rig = o.body.userData.rig;
+        if (rig) {
+          o.guardUp = Math.max(0, Math.min(1, (o.guardUp || 0) + (o.pose === 'guard' && !o.act ? dt / GUARD_RAISE : -dt / GUARD_DROP)));
+          if (o.guardUp > 0) { o.guardWith ??= guardOf(rig); poseGuard(rig, o.guardWith, o.guardUp); } else { o.guardWith = null; endGuard(rig); }
+          // struck: they jolt back from the blow
+          if (o.flinch) { o.flinch.t += dt; poseFlinch(rig, o.flinch.t / FLINCH_TIME, o.flinch.s); if (o.flinch.t >= FLINCH_TIME) o.flinch = null; }
         }
         const q = o.pet;
         if (q) {
@@ -272,6 +281,8 @@ export function createOthers(scene, hooks = {}) {
     },
     // they attacked or cast: show the move on their body (a newer one replaces it)
     act(id, a) { const o = seen.get(id); if (o) o.act = { t: 0, dur: 0.6, ...a }; },
+    // they were struck: their body jolts back (s: how hard)
+    flinch(id, s = 1) { const o = seen.get(id); if (o) o.flinch = { t: 0, s }; },
     // the boats other players are sailing close by (solid: see hullBlocks in boats.js)
     someBoat(test) { for (const o of seen.values()) if (o.pet?.boat && test(o.pet.root)) return true; return false; },
     entry: (id) => seen.get(id), // (their whole record: body, pose, act)

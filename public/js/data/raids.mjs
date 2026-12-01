@@ -42,7 +42,7 @@ export function newsLine(r, speaker = 0, now = Date.now()) {
     `${who} at ${at}! ${r.city ? (r.bridges === false ? 'The guards are holding the walls.' : 'They have raised the bridges there.') : 'The villagers are barring their doors.'}`,
     `A rider came in from ${at}: ${r.n} ${who.toLowerCase()} or more, led by a big one.`,
     `If you can fight, go to ${at}. They need every blade.`,
-    `I have family in ${at}... I pray they are safe.`,
+    `I have family in ${at}... I hope they are safe.`,
   ] : [
     `${at} held! The ${who.toLowerCase()} were driven off.`,
     `They say the ${who.toLowerCase()} at ${at} are gone. Thank goodness.`,

@@ -23,8 +23,12 @@ import { placesWithPositions } from './world-layout.mjs';
 
 // ---------- the building ----------
 // where it stands in the Central City: its middle this far from the city's middle, at this angle
-// (x = sin a, z = cos a; 0 is south, PI/2 east)
+// (x = sin a, z = cos a; 0 is south, PI/2 east). The duels and the Weekly Championship are fought here.
 export const COLOSSEUM = { city: 'central', a: Math.PI / 4, r: 404 };
+// Every great city has one, in the same place in its Dump (the cities share one plan, see
+// citylayout.mjs): the Central City's and one in each Monster City, built in that city's own stone
+// (world/city.js), where its champions hold their sparring bouts (data/mentors.mjs)
+export const COLOSSEUM_CITIES = ['central', 'emberfall', 'ashgrave', 'lumenhollow', 'mirehaven'];
 export const FLOOR_R = 14;        // the sand floor the fights are on
 export const PODIUM_R = 15;       // the wall round the floor (its outer face)
 export const PODIUM_H = 2.6;      // how high that wall stands
@@ -46,19 +50,14 @@ export const RAMP_R0 = WALL_R1 + 0.2, RAMP_R1 = RAMP_R0 + 2.6;
 export const RAMP_A0 = 0.22, RAMP_A1 = 1.0, LANDING_A1 = 1.13;
 export const OUTER_R = RAMP_R1 + 0.6; // nothing else is built inside this
 
-// The Colosseum's middle in the world, its turn (local 0 points at the city's middle), and its
-// floor's height is the Dump's (the city works that out)
-export function colosseumPlace() {
-  const city = placesWithPositions().find((p) => p.id === COLOSSEUM.city);
+// A city's Colosseum in the world (the Central City's unless another is named): its middle, its
+// turn (local 0 points at the city's middle), and its floor's height is the Dump's (the city works that out)
+export function colosseumPlace(cityId = COLOSSEUM.city) {
+  if (!COLOSSEUM_CITIES.includes(cityId)) return null;
+  const city = placesWithPositions().find((p) => p.id === cityId);
   if (!city) return null;
   const lx = Math.sin(COLOSSEUM.a) * COLOSSEUM.r, lz = Math.cos(COLOSSEUM.a) * COLOSSEUM.r;
   return { x: city.x + lx, z: city.z + lz, lx, lz, turn: COLOSSEUM.a + Math.PI, city };
-}
-// (x, z) in the Colosseum's own frame: r from its middle, and the angle round it (0 = the city gate)
-export function colosseumLocal(x, z, at = colosseumPlace()) {
-  const dx = x - at.x, dz = z - at.z;
-  const a = Math.atan2(dx, dz) - at.turn;
-  return { r: Math.hypot(dx, dz), a: Math.atan2(Math.sin(a), Math.cos(a)) };
 }
 export const inColosseum = (x, z, at = colosseumPlace()) => !!at && Math.hypot(x - at.x, z - at.z) < WALL_R1;
 export const onFloor = (x, z, at = colosseumPlace()) => !!at && Math.hypot(x - at.x, z - at.z) < FLOOR_R;
@@ -157,17 +156,11 @@ export function nextRound(matches) {
   }
   return out;
 }
-// A time in words for the emails (UTC), e.g. "Saturday 18:15 UTC"
-export function utcWords(t) {
-  const d = new Date(t);
-  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
-  return `${day} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
-}
 
 // Is (lx, lz), in the city's own frame, where the Colosseum stands in city `cityId`? (the Dump's
 // shacks, junk and yards there were cleared away to build it)
 export function underColosseum(cityId, lx, lz, pad = 2) {
-  if (cityId !== COLOSSEUM.city) return false;
+  if (!COLOSSEUM_CITIES.includes(cityId)) return false;
   const x = Math.sin(COLOSSEUM.a) * COLOSSEUM.r, z = Math.cos(COLOSSEUM.a) * COLOSSEUM.r;
   return Math.hypot(lx - x, lz - z) < OUTER_R + pad;
 }

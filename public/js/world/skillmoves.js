@@ -193,12 +193,11 @@ export const MOVES = {
     crouch(r, key(k, [[0, 0], [0.4, 0.5], [0.55, 0.05], [1, 0]]));
     lean(r, key(k, [[0, 0], [0.4, 0.45], [0.55, -0.1], [0.8, -0.1], [1, 0]]));
   } },
-  // hands together in front, then lifted to the sky, face turned up
-  pray: { dur: 1, hit: 0.55, pose(r, k) {
-    const join = ph(k, 0, 0.3), lift = ph(k, 0.3, 0.55), back = ph(k, 0.8, 1);
-    for (const a of r.arms || []) arm(a, L(L(0, -1, join), -2.9, lift) * (1 - back), L(L(0, -0.4, join), 0.3, lift) * (1 - back), L(L(0, -1.3, join), 0, lift) * (1 - back));
-    lean(r, L(L(0, 0.15, join), -0.15, lift) * (1 - back));
-    if (r.head) r.head.rotation.x = r.headBase + L(L(0, 0.25, join), -0.35, lift) * (1 - back);
+  // fists drawn in to the chest while the power gathers, then both palms pushed out in front
+  channel: { dur: 1, hit: 0.55, pose(r, k) {
+    const draw = ph(k, 0, 0.3), push = ph(k, 0.3, 0.55), back = ph(k, 0.8, 1);
+    for (const a of r.arms || []) arm(a, L(L(0, -0.7, draw), -1.5, push) * (1 - back), L(L(0, -0.5, draw), 0.1, push) * (1 - back), L(L(0, -1.9, draw), -0.2, push) * (1 - back));
+    lean(r, L(L(0, -0.1, draw), 0.15, push) * (1 - back));
   } },
   // both hands pressed to the chest, head bowed, then opened outward as the wound closes
   mend: { dur: 0.9, hit: 0.5, pose(r, k) {
@@ -246,7 +245,7 @@ const BY_ID = {
   power_strike: 'overhead', hammer_blow: 'hammer', backstab: 'thrust', shield_bash: 'bash',
   fire_bolt: 'throw', arcane_lance: 'lance', coin_toss: 'flick',
   charge: 'charge', shadow_step: 'shadow',
-  battle_cry: 'roar', iron_skin: 'brace', quick_wall: 'raise', blessing: 'pray', haggle: 'coin',
+  battle_cry: 'roar', iron_skin: 'brace', quick_wall: 'raise', blessing: 'channel', haggle: 'coin',
   mend: 'mend', second_wind: 'breathe', hearty_meal: 'eat',
 };
 const BY_KIND = { strike: 'overhead', devour: 'bite', sweep: 'scythe', freeze: 'nova', bolt: 'lance', dash: 'charge', heal: 'mend', fury: 'roar', ward: 'brace' };

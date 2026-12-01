@@ -16,7 +16,7 @@ import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
 import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
 import { cityPlan, knightPosts, castleName, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
-import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
+import { COLOSSEUM, COLOSSEUM_CITIES, colosseumPlace, underColosseum } from '../data/arena.mjs';
 import { knightsOnDuty, knightTitle } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
@@ -53,19 +53,19 @@ export const CITY_STYLES = {
     tones: [['#d2c4a4', '#7a3a24'], ['#c4b494', '#4a5a6a'], ['#dccfb2', '#6a4a2a'], ['#b8a888', '#3a4a3a']],
     guards: ['dwarf', 'elf', 'giant', 'beastkin', 'hobbit', 'elf', 'dwarf', 'beastkin'], gear: { weapon: 'iron_spear', head: 'knight_helm', body: 'knight_plate' } },
   // Dragon Peaks: black basalt and red tiles, lit by pools of lava
-  peaks: { paving: '#3a3230', street: '#2a2422', wall: '#3c3430', lamp: ['#ff8a3a', '#ff4a0a'], decor: 'lava',
+  peaks: { paving: '#3a3230', street: '#2a2422', wall: '#3c3430', lamp: ['#ff8a3a', '#ff4a0a'], decor: 'lava', sand: '#5a4a42',
     tones: [['#4a3e38', '#8a2a1a'], ['#3e3430', '#6a1a10'], ['#54463e', '#a03a1a']], guards: ['dragonewt'], gear: { weapon: 'wyrm_glaive', head: 'horned_helm', body: 'drake_plate' },
     castle: { stone: '#4a3e3a', wall: '#3e3430', trim: '#2a2220', pale: '#5e504a', roof: '#6a1a10', gold: '#d8a030', cloth: '#9a1a10', carpet: '#7a1a10', glass: '#ffa050', glow: '#ff6a18', leaf: '#4a3a2a', horn: '#e8d8b8' } },
   // Ashen Wastes: sun-baked mud brick, bone spikes and hide awnings
-  wastes: { paving: '#b08a5a', street: '#9a7a4e', wall: '#a0784a', lamp: ['#ffc070', '#ff8a2a'], decor: 'bones',
+  wastes: { paving: '#b08a5a', street: '#9a7a4e', wall: '#a0784a', lamp: ['#ffc070', '#ff8a2a'], decor: 'bones', sand: '#d4b27c',
     tones: [['#c49a62', '#6a4a2a'], ['#b88a52', '#5a3a22'], ['#d0a870', '#7a5232']], guards: ['goblin', 'slime'], gear: { weapon: 'tusk_spear', head: 'bone_mask', body: 'scale_mail' },
     castle: { stone: '#a8805a', wall: '#9a7450', trim: '#5a3e26', pale: '#c49a6a', roof: '#4e3a26', gold: '#b08a40', cloth: '#4a7a24', carpet: '#3d5a22', glass: '#ffb050', glow: '#ff9a30', leaf: '#6a6a30', horn: '#efe6cc' } },
   // The Fae Isles: white stone under violet and sea-green roofs, with floating crystals
-  fae: { paving: '#d8e4e0', street: '#c4d4d0', wall: '#e8eef0', lamp: ['#d8b0ff', '#a060ff'], decor: 'crystals',
+  fae: { paving: '#d8e4e0', street: '#c4d4d0', wall: '#e8eef0', lamp: ['#d8b0ff', '#a060ff'], decor: 'crystals', sand: '#ece6da',
     tones: [['#f0f0f8', '#8a5ac8'], ['#e6f2ee', '#3aa89a'], ['#f4eef8', '#c060a8']], guards: ['fairy'], gear: { weapon: 'spirit_totem', head: 'warlord_crown', body: 'shaman_mantle' },
     castle: { stone: '#e4e0ee', wall: '#d4cee4', trim: '#a898d8', pale: '#f0eef8', roof: '#5e4ca8', gold: '#e8d8a0', cloth: '#8a5ad0', carpet: '#6a3a9a', glass: '#e0c8ff', glow: '#c890ff', leaf: '#3aa89a', horn: '#f4f0ff' } },
   // Mirefall: dark timber on stilts, reed roofs, moss and green lanterns
-  mire: { paving: '#5a5a3a', street: '#4a4a30', wall: '#5a4a2e', lamp: ['#b0ffa0', '#40c060'], decor: 'reeds',
+  mire: { paving: '#5a5a3a', street: '#4a4a30', wall: '#5a4a2e', lamp: ['#b0ffa0', '#40c060'], decor: 'reeds', sand: '#7a6e48',
     tones: [['#7a6a48', '#4a6a3a'], ['#6a5a3c', '#5a7a3a'], ['#82704c', '#3a5a2e']], guards: ['lizardman', 'naga'], gear: { weapon: 'tusk_spear', head: 'horned_helm', body: 'scale_mail' },
     castle: { stone: '#5a6644', wall: '#4a5638', trim: '#3a2e1c', pale: '#6e7a56', roof: '#3a5a2e', gold: '#b8a050', cloth: '#3a7a4a', carpet: '#2f5a3a', glass: '#d8ff90', glow: '#c8ff6a', leaf: '#4a6a3a', horn: '#e0d8b0' } },
 };
@@ -199,8 +199,11 @@ function stilts(b, w, d) {
 function boxColliders(x, z, w, d, rot, out, height = 6) {
   const c = Math.cos(rot), s = Math.sin(rot);
   const put = (lx, lz) => out.push({ x: x + lx * c + lz * s, z: z - lx * s + lz * c, r: 1.1, kind: 'wall', height });
-  for (let lx = -w / 2; lx <= w / 2 + 0.01; lx += 1.8) { put(lx, -d / 2 + 0.6); put(lx, d / 2 - 0.6); }
-  for (let lz = -d / 2; lz <= d / 2 + 0.01; lz += 1.8) { put(-w / 2 + 0.6, lz); put(w / 2 - 0.6, lz); }
+  // (spread evenly from corner to corner: stepped 1.8 m from one corner, the last post could stop
+  // 1.7 m short of the other and leave its corner soft)
+  const nw = Math.ceil(w / 1.8), nd = Math.ceil(d / 1.8);
+  for (let i = 0; i <= nw; i++) { const lx = -w / 2 + (w * i) / nw; put(lx, -d / 2 + 0.6); put(lx, d / 2 - 0.6); }
+  for (let i = 0; i <= nd; i++) { const lz = -d / 2 + (d * i) / nd; put(-w / 2 + 0.6, lz); put(w / 2 - 0.6, lz); }
 }
 
 // A building at angle `a` on a ring of radius `r` round (0, 0), its door facing the middle.
@@ -430,7 +433,9 @@ export function* buildCitySteps(place, opts = {}) {
     for (let i = 0; i < n; i++) {
       if (i % 40 === 39) yield;
       const a = (i / n) * Math.PI * 2;
-      if (gap(a, face, ROAD_HALF + 0.5)) continue;
+      // (none reaching into the ramp's road: a stretch is 3 m long, so one whose middle stood just
+      // off the road stuck 0.65 m out into it; the ramp's own wall fills the corner)
+      if (gap(a, face, ROAD_HALF + seg / 2)) continue;
       // the face of the wall, from the city up past the hill's top (a parapet), and the walk on top
       // (every other stretch a hair thicker: where neighbours overlap at the joint their faces never
       // lie in one plane, which made the joints flicker)
@@ -601,14 +606,19 @@ export function* buildCitySteps(place, opts = {}) {
   for (const j of plan.junk) if (!cleared(j)) junkPile(fixed, j, solid, cx, cz);
   const fires = dumpBleak({ fixed, solid, cx, cz, matOf, S, placeId: place.id });
 
-  // the Colosseum, in the Dump of the Central City between the south and east roads (see arena.mjs)
+  // the Colosseum, in the Dump between the south and east roads (see arena.mjs): the Central City's,
+  // with the duels' notice board, and each Monster City's in its own stone, for its champions' bouts
   yield;
   let colosseum = null;
-  if (!monster && place.id === COLOSSEUM.city) {
+  if (COLOSSEUM_CITIES.includes(place.id)) {
     const lx = Math.sin(COLOSSEUM.a) * COLOSSEUM.r, lz = Math.cos(COLOSSEUM.a) * COLOSSEUM.r;
-    colosseum = buildColosseum({ fixed, g, lx, lz, turn: COLOSSEUM.a + Math.PI, y: 0, cx, cz, cityY: heightAt(cx, cz), solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races: S.guards });
-    shops.push({ id: 'colosseum', name: 'The Colosseum', x: colosseum.board.x, z: colosseum.board.z });
-    colosseumBoard(fixed, colosseum.board.x - cx, 0, colosseum.board.z - cz, colosseum.centre.x - cx, colosseum.centre.z - cz, solid, cx, cz, wallBase);
+    const look = monster ? { ...S.castle, sand: S.sand, decor: S.decor, name: `${place.name} Colosseum` } : null;
+    colosseum = buildColosseum({ fixed, g, lx, lz, turn: COLOSSEUM.a + Math.PI, y: 0, cx, cz, cityY: heightAt(cx, cz), solid, matOf, textTexture, lazyCharacter, buildCharacter, bodyHeight, races: S.guards, look });
+    colosseum.place = colosseumPlace(place.id);
+    if (!monster) {
+      shops.push({ id: 'colosseum', name: 'The Colosseum', x: colosseum.board.x, z: colosseum.board.z });
+      colosseumBoard(fixed, colosseum.board.x - cx, 0, colosseum.board.z - cz, colosseum.centre.x - cx, colosseum.centre.z - cz, solid, cx, cz, wallBase);
+    }
   }
 
   // the walls: outer fortress wall, moat, inner wall (see walls())
@@ -1114,7 +1124,7 @@ function quarters(g, S, solid, cx, cz, plan) {
   add(new THREE.BoxGeometry(0.4, 0.5, 0.4), dark, -4, 0.25, 3);
   const slide = add(new THREE.BoxGeometry(0.9, 0.08, 3.4), matOf('#c8503a', 0.6), 0.5, 1.1, -1.5); slide.rotation.x = 0.5;
   add(new THREE.BoxGeometry(1.2, 2.2, 1.2), wood, 0.5, 1.1, -3.6);
-  put(0.5, -2.6, 1.4, 2.2);
+  put(0.5, -2.6, 1.4, 2.2); put(0.5, -3.6, 0.85, 2.2); // (the slide, and its tower behind)
   sign('Playground', 0, P.d / 2 + 1, 0);
   const kids = [[-4.5, -1.5], [-3, 0], [4, 1], [0, 2], [-2, 3], [2, 3.5]].map(([lx, lz]) => { const w = world(lx, lz); return [w.x, w.z]; });
   return { kids };
@@ -1275,7 +1285,11 @@ function* walls(g, live, S, wallMat, cx, cz, solid, base) {
       g.add(w);
       // battlements along the top
       if (i % 2 === 0) { const m = new THREE.Mesh(topGeo, wallMat); m.position.set(x, height + 0.55, z); m.rotation.y = a; g.add(m); }
-      solid.push({ x: cx + x, z: cz + z, r: thick, kind: 'wall', height }, { x: cx + Math.sin(a + 1 / R) * R, z: cz + Math.cos(a + 1 / R) * R, r: thick, kind: 'wall', height });
+      // solid as drawn: a close row of posts down its middle, as thick as the wall and a hair more,
+      // from end to end (two fat posts a stretch stood a metre proud of its faces, and left the last
+      // stretch's end by a gate open to walk half into)
+      const pr = thick / 2 + 0.15;
+      for (let l = -seg / 2 - 0.15; l <= seg / 2 + 0.16; l += (seg + 0.3) / 6) solid.push({ x: cx + x + Math.cos(a) * l, z: cz + z - Math.sin(a) * l, r: pr, kind: 'wall', height });
     }
     if (every) {
       const count = Math.round((2 * Math.PI * R) / every);
