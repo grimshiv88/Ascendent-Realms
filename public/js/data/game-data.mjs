@@ -3,6 +3,7 @@ import { homePlace, toWorld, PLACES, WORLD_VERSION } from './world-layout.mjs';
 import { STARTER_ITEMS } from './items.mjs';
 import { pickUnique, uniqueByName, uniqueSlot } from './unique.mjs';
 import { HIDDEN_CLASSES, awakenBlocked } from './hiddenclasses.mjs';
+import { hasLineages, lineagesFor, BASE_LINEAGE } from './lineages.mjs';
 
 export const MAIN_STATS = ['str', 'agi', 'dex', 'sta', 'int'];
 export const STAT_NAMES = { str: 'Strength', agi: 'Agility', dex: 'Dexterity (AIM)', sta: 'Stamina', int: 'Intelligence' };
@@ -19,8 +20,9 @@ export const RACES = {
                home: 'Central forest', blurb: 'Small, nimble folk with large furred feet and sharp eyes. Hard to catch and hard to miss with.' },
   giant:     { side: 'player',  name: 'Giant',     stats: { str: 16, agi: 5,  dex: 6,  sta: 16, int: 7  }, element: 'Earth',     expMult: 1.0,
                home: 'Central forest', blurb: 'Four metres of muscle with tusks and craggy skin. Slow, but nearly impossible to stop.' },
-  beastkin:  { side: 'player',  name: 'Beastkin',  stats: { str: 11, agi: 15, dex: 9,  sta: 10, int: 5  }, element: 'Lightning', expMult: 1.0,
-               home: 'Central forest', blurb: 'Wolf-headed hunters covered in fur, with a tail and powerful legs. The fastest race of all.' },
+  // the Kagari (race id 'beastkin' kept for saves): the horned folk, see data/lineages.mjs
+  beastkin:  { side: 'player',  name: 'Kagari',  stats: { str: 11, agi: 15, dex: 9,  sta: 10, int: 5  }, element: 'Lightning', expMult: 1.0,
+               home: 'Central forest', blurb: 'A lean, horned folk with sharp glowing eyes and Core lines that shine in battle. The fastest race of all.' },
   // Monster races
   goblin:    { side: 'monster', name: 'Goblin',    stats: { str: 10, agi: 12, dex: 10, sta: 10, int: 8  }, element: 'Dark',      expMult: 1.0,
                home: 'Goblin Warrens', blurb: 'Small, cunning and green, with huge ears. The easiest monster race to grow.' },
@@ -343,7 +345,8 @@ export const APPEARANCE = {
   dwarf:     { skin: ['#8e8a84', '#a08670', '#6f7a80', '#b09a7a'], accent: ['#b5562a', '#2b2622', '#d8d2c4', '#a77b3a'], eyes: ['#5fb0ff', '#ffb347', '#8fe07f', '#e0e0e0'] },
   hobbit:    { skin: ['#c99b6d', '#a7764f', '#d8b48a', '#8a6a4a'], accent: ['#6b3f1f', '#2f2018', '#c78a3a', '#9a5a2a'], eyes: ['#5a8f4a', '#4a6fa5', '#8a5a2a', '#3a3a3a'] },
   giant:     { skin: ['#8f8778', '#7d8a8f', '#9a7f6a', '#6f7a64'], accent: ['#e8e0cc', '#4a3a2a', '#9aa3a8', '#c9b98f'], eyes: ['#ffd36b', '#8fd3ff', '#ff8f6b', '#d0d0d0'] },
-  beastkin:  { skin: ['#7a5a3a', '#9a9a9a', '#c08a4a', '#3a3530'], accent: ['#efe6d6', '#2a2522', '#d8b07a', '#6a6a6a'], eyes: ['#ffcf3f', '#7fd0ff', '#9fe07f', '#ff7f4f'] },
+  // Kagari: skin tones, hair colours (accent) and eye colours
+  beastkin:  { skin: ['#e6c4a6', '#ecd0b6', '#d6a888', '#c49478'], accent: ['#3a2a26', '#b8322a', '#e8eef4', '#16181e'], eyes: ['#e0a040', '#e8302a', '#3ac0ff', '#a890e0'] },
   goblin:    { skin: ['#5f7a36', '#5a7f3a', '#8aa35a', '#4f6f5a'], accent: ['#3a2a1e', '#8a3a2a', '#c9b98f', '#2a2a3a'], eyes: ['#ffd23f', '#ff5f3f', '#9fff7f', '#ffffff'] },
   slime:     { skin: ['#4fb3ff', '#5fe0a0', '#c07fff', '#ff7fae'], accent: ['#dff4ff', '#e6fff2', '#f2e6ff', '#ffe6f0'], eyes: ['#ffffff', '#1a1a2a', '#ffe14f', '#ff4f4f'] },
   fairy:     { skin: ['#f4dcc8', '#c8e8d8', '#dcd0f4', '#f4e8b8'], accent: ['#9fe8ff', '#ffb8f0', '#b8ffb0', '#ffe08a'], eyes: ['#5ff0ff', '#ff7fe0', '#7fff8f', '#ffd24f'] },
@@ -374,6 +377,9 @@ export function cleanLook(raceId, look = {}) {
   }
   const size = Number(look.size);
   out.size = Number.isFinite(size) ? Math.min(1.1, Math.max(0.9, Math.round(size * 100) / 100)) : 1;
+  // a lineage chosen by the player: only the base and Commoner ones here (Noble lineages are
+  // given by the server when the character has earned them)
+  if (hasLineages(raceId)) out.lineage = lineagesFor(raceId, 'commoner').includes(look.lineage) ? look.lineage : BASE_LINEAGE[raceId];
   return out;
 }
 

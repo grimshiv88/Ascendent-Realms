@@ -7,6 +7,7 @@ import { GlowLight } from '../world/lightpool.js';
 import { childSize } from '../data/birth.mjs';
 import { APPEARANCE } from '../data/game-data.mjs';
 import { hasSculpt, sculptedRig } from './sculpt.js';
+import { kagariBody } from './hornfolk.js';
 import {
   sculptedHumanoid, goblinHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
   furMantle, toothNecklace, warPaint, spikedCrown,
@@ -548,7 +549,7 @@ const OUTFITS = {
   dwarf:     { shirt: '#7a2e22', trousers: '#4a3a2a', boots: '#2a2018', skirt: true },
   hobbit:    { shirt: '#c9a24a', trousers: '#5a4a2a', boots: null },
   giant:     { shirt: '#6b5a42', trousers: '#4a3e30', boots: '#3a2e22', skirt: true },
-  beastkin:  { shirt: '#4a3626', trousers: '#3a3a3a', boots: null, skirt: true },
+  beastkin:  { shirt: '#2a304a', trousers: '#24221e', boots: '#1e1a16', skirt: true },
   goblin:    { shirt: '#5a4630', trousers: null, boots: null },
   fairy:     { shirt: '#6fae6a', trousers: null, boots: null, skirt: true },
   lizardman: { shirt: null, trousers: null, boots: null, skirt: true, skirtColor: '#6a4a2a' },
@@ -808,14 +809,9 @@ const BUILDERS = {
     rockPlates(rig, m, 4.0);
     return rig;
   },
-  beastkin(m) {
-    const rig = humanoid({ height: 2.0, bulk: 1.05, muscle: 0.5, legFrac: 0.48, headScale: 1.0, armFrac: 0.38, digitigrade: true, claws: true, toes: true }, m);
-    headFeatures(rig, m, { ears: 'wolf', snout: 0.9, jaw: true, fangs: true, eyes: { size: 0.15, spacing: 0.45, height: 0.25, forward: 0.75 } });
-    const t = tail(0.75, 0.09, m.accent, { segments: 6, droop: -0.22 });
-    t.position.set(0, 0, -0.12);
-    rig.hips.add(t);
-    rig.tail = t;
-    return rig;
+  // the Kagari: the horned folk (characters/hornfolk.js), no animal parts
+  beastkin(m, stage, form, look) {
+    return kagariBody(m, stage, look);
   },
 
   goblin(m, stage, form) {
@@ -999,7 +995,7 @@ function applyEvolution(rig, raceId, form, stage, m) {
     if (stage >= 1) shoulderPads(rig, rig.root.userData.height, m);
     if (stage >= 3) rig.aura = aura(rig.root, rig.root.userData.height * 0.45, rig.root.userData.height, m.glow);
     if (stage >= 4) cape(rig, rig.root.userData.height, m, stage >= 5 ? '#d9a93a' : '#6a1a1a');
-    if (stage >= 5) crown(rig.head, r, m, 7);
+    if (stage >= 5 && !rig.horns) crown(rig.head, r, m, 7); // horned folk wear their horns instead
     return;
   }
   if (raceId === 'goblin') return; // the Goblin line is built stage by stage
@@ -1028,7 +1024,7 @@ function applyEvolution(rig, raceId, form, stage, m) {
 
 export function bodyHeight(raceId, form) {
   const table = {
-    elf: 1.95, dwarf: 1.35, hobbit: 1.05, giant: 4.0, beastkin: 2.0,
+    elf: 1.95, dwarf: 1.35, hobbit: 1.05, giant: 4.0, beastkin: 1.86,
     goblin: form === 'humanoid' ? 1.55 : 1.0, slime: form === 'humanoid' ? 1.7 : 0.75,
     fairy: form === 'humanoid' ? 1.6 : 0.3, lizardman: form === 'humanoid' ? 2.0 : 0.7,
     naga: form === 'humanoid' ? 1.9 : 1.4, dragonewt: form === 'humanoid' ? 1.9 : 1.6,
@@ -1043,7 +1039,7 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   const awaken = Math.min(5, Math.floor(Number(look.awaken) || 0));
   const tint = typeof look.awakenTint === 'string' ? look.awakenTint : '#fff1a8';
   if (awaken >= 3) { mats.eye.color.set(tint); mats.eye.emissive.set(tint); mats.eye.emissiveIntensity += awaken * 0.3; }
-  const rig = BUILDERS[race](mats, stage, form);
+  const rig = BUILDERS[race](mats, stage, form, look);
   rig.race = race;
   rig.form = form;
   rig.stage = stage;
