@@ -1213,7 +1213,9 @@ $('pcard').addEventListener('submit', async (e) => {
 // ---------- gifts ----------
 const PET_DO = { call: 'Call it to them', home: 'Send it home', take: 'Take it away' };
 const itemName = (id) => catalogue.items.find((x) => x.id === id)?.name || id;
-const petOptions = () => `<option value="">— choose —</option>${catalogue.items.filter((x) => x.kind === 'mount').map((x) => `<option value="${esc(x.id)}">${esc(x.icon)} ${esc(x.name)}</option>`).join('')}`;
+// ordinary mounts first, then wyverns, then dragons (A-Z inside each group)
+const mountGroup = (x) => (/wyvern/i.test(x.id) ? 1 : /dragon/i.test(x.id) ? 2 : 0);
+const petOptions = () => `<option value="">— choose —</option>${catalogue.items.filter((x) => x.kind === 'mount').sort((a, b) => mountGroup(a) - mountGroup(b) || a.name.localeCompare(b.name)).map((x) => `<option value="${esc(x.id)}">${esc(x.icon)} ${esc(x.name)}</option>`).join('')}`;
 // What goes in a gift: a list of { id, n } kept for each form ('card' on a player's card, 'tab' on
 // the Gifts tab) while the board is open. Up to 10 different things in one gift.
 const GIFT_MAX = 10;
