@@ -3,7 +3,7 @@
 // Hall's window and bout, and the Crown Room's.
 import * as P from './data/castleplan.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const FLOORS = ['Ground floor', 'Upper floor', 'Third floor'];
 // which floor a height is on
 export const floorOf = (y = 0, z = 0) => (z < 0 ? 0 : y > P.TOP_Y - 0.9 ? 2 : y > P.UP_Y - 0.9 ? 1 : 0);

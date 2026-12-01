@@ -21,7 +21,7 @@ import { drawCityPlan, myHomeSpots, homeMark, familyHomeSpot, familyMark } from 
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
 import { where, xz, readXZ } from './coords.js';
 
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+import { esc } from './esc.mjs';
 
 const W = 1600, H = 1000;          // the map canvas, in map pixels at zoom 1
 const MAX_ZOOM = 2560;             // at the closest, the window is about 250 m across
@@ -501,7 +501,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.save();
       ctx.globalAlpha = detail;
       ctx.textAlign = 'center';
-      // every farm's Farm Stand, where horses and donkeys are sold
+      // every farm's Farm Stand, where Galemanes and Packlings are sold
       ctx.font = '600 13px Cinzel, Georgia, serif';
       for (const f of allFarms()) {
         const st = standOf(f), m = toMap(st.x, st.z);
@@ -509,11 +509,11 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, f)) continue;
         ctx.fillStyle = '#3d7a2a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.font = '12px serif'; ctx.fillText('🐎', x, y + 4);
+        ctx.font = '12px serif'; ctx.fillText('🦄', x, y + 4);
         ctx.font = '600 13px Cinzel, Georgia, serif';
         if (view.zoom < ZOOM_SMALL) continue; // (its name only close in, where it is clear of the town's)
-        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Farm Stand · horses', x, y - 13);
-        ctx.fillStyle = '#d8f5c0'; ctx.fillText('Farm Stand · horses', x, y - 13);
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Farm Stand · Galemanes', x, y - 13);
+        ctx.fillStyle = '#d8f5c0'; ctx.fillText('Farm Stand · Galemanes', x, y - 13);
       }
       // and the farm's Butcher (meat), beside it: its mark shows from as far out as the Farm Stand's
       for (const f of allFarms()) {

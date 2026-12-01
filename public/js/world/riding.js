@@ -569,8 +569,13 @@ export function camBox(obj, poses = [null]) {
 export function saddledAnimal(id, nature = null) {
   const root = buildAnimal(nature ? tintAll(ANIMALS[id], nature, ['coat', 'belly', 'face']) : ANIMALS[id]);
   const p = root.userData.beast;
+  // (what grows on its back, humps or a pack-shell, and its wing fins are left out of the measure: the
+  // saddle sits between them)
+  const aside = [p.back, ...(p.wingfins || [])].filter(Boolean);
+  for (const o of aside) p.body.remove(o);
   root.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(p.body);
+  for (const o of aside) p.body.add(o);
   const by = p.body.position.y;
   const top = bb.max.y - by, W = (bb.max.x - bb.min.x) / 2, len = bb.max.z - bb.min.z;
   const sz = len * 0.04; // a little in front of the middle of the back
@@ -601,7 +606,7 @@ export function saddledAnimal(id, nature = null) {
   return { root, saddle, seatZ: sz };
 }
 
-// The rider's pose: sitting astride, knees bent round the horse's sides, hands forward on the reins.
+// The rider's pose: sitting astride, knees bent round the Galemane's sides, hands forward on the reins.
 // This is the plain pose (on a dragon, or before the legs are fitted to a horse: see seatRider).
 // The rest values of what it turns are kept on each leg (leg.ride); the walk puts them back
 // (walkCycle in model.js), so the legs are straight again as soon as you get off.

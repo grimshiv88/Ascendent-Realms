@@ -19,9 +19,9 @@ const count = (one, many) => (n) => `${n.toLocaleString('en')} ${n === 1 ? one :
 export const LIFE_SKILLS = {
   blade: { name: 'Weapon Fighting', group: 'fight', grows: 'Beat monsters with a sword, dagger, axe, mace, spear or your bare hands. Stronger monsters and bosses teach more.', done: count('monster beaten', 'monsters beaten') },
   archery: { name: 'Archery', group: 'fight', grows: 'Beat monsters with a bow in your hand.', done: count('monster shot down', 'monsters shot down') },
-  magic: { name: 'Spellcraft', group: 'fight', grows: 'Beat monsters with a staff in your hand.', done: count('monster beaten by magic', 'monsters beaten by magic') },
-  hunting: { name: 'Hunting', group: 'gather', grows: 'Bring down wild animals. Bigger and stronger animals teach more.', done: count('animal hunted', 'animals hunted') },
-  butchery: { name: 'Salvage', group: 'gather', grows: 'Strip a beaten animal or monster yourself, or keep a trophy with a Trophy Kit.', done: count('wreck stripped', 'wrecks stripped') },
+  magic: { name: 'Element Craft', group: 'fight', grows: 'Beat monsters with a staff in your hand.', done: count('monster beaten by element arts', 'monsters beaten by element arts') },
+  hunting: { name: 'Hunting', group: 'gather', grows: 'Bring down wild creatures. Bigger and stronger creatures teach more.', done: count('creature hunted', 'creatures hunted') },
+  butchery: { name: 'Salvage', group: 'gather', grows: 'Strip a beaten creature or monster yourself, or keep a trophy with a Trophy Kit.', done: count('wreck stripped', 'wrecks stripped') },
   woodcutting: { name: 'Woodcutting', group: 'gather', grows: 'Fell trees. Every log counts.', done: count('tree felled', 'trees felled') },
   mining: { name: 'Mining', group: 'gather', grows: 'Break ore veins in caves and dungeons. Every piece of ore counts.', done: count('vein broken', 'veins broken') },
   farming: { name: 'Farming', group: 'gather', grows: 'Plant seeds and harvest ripe beds.', done: count('bed harvested', 'beds harvested') },
@@ -30,7 +30,7 @@ export const LIFE_SKILLS = {
   potions: { name: 'Potion Making', group: 'make', grows: 'Brew potions. Only a Potion Maker can.', done: count('potion brewed', 'potions brewed') },
   trading: { name: 'Trading', group: 'world', grows: 'Sell goods, and trade with other players. Dearer goods teach more.', done: count('sale and trade', 'sales and trades') },
   riding: { name: 'Riding', group: 'world', grows: 'Ride or fly your mount. Every 100 m counts.', done: (n) => `${(n / 10).toFixed(1)} km ridden` },
-  taming: { name: 'Taming', group: 'world', grows: 'Tame wild horses and camels, hatch eggs, and bridle dragons and wyverns.', done: count('creature made yours', 'creatures made yours') },
+  taming: { name: 'Taming', group: 'world', grows: 'Tame wild Galemanes and Dunestriders, hatch eggs, and bridle dragons and wyverns.', done: count('creature made yours', 'creatures made yours') },
   exploring: { name: 'Exploring', group: 'world', grows: 'Beat cave bosses, open chests, loot monster villages and travel by portal.', done: count('find', 'finds') },
 };
 

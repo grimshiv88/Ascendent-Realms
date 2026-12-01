@@ -67,7 +67,7 @@ export const PIECES = {
   roof: { name: 'Roof', on: 'cell', price: 45, text: 'Sits on top of the walls of its storey. Add more storeys and roof them again.' },
   anvil: { name: 'Anvil and Forge', on: 'cell', price: 400, know: 'ironwork', text: 'A Blacksmith\'s own anvil, forge and mould. A Blacksmith working here can forge more pieces than anywhere else. Stands on a foundation or floor.' },
   stand: { name: 'Display stand', on: 'cell', price: 50, text: 'A Blacksmith puts a weapon or piece of armour they made on it, so everyone who comes by can see their work and touch it to read about it. Stands on a foundation or floor.' },
-  spawn: { name: 'Spawn Shrine', on: 'cell', price: 800, text: 'When you fall, you wake up here instead of back home. One per player. Stands on a foundation or floor.' },
+  spawn: { name: 'Spawn Beacon', on: 'cell', price: 800, text: 'When you fall, you wake up here instead of back home. One per player. Stands on a foundation or floor.' },
   // fortress and castle walls: stone, thick, and they can stand straight on levelled ground
   stone_wall: { know: 'masonry', name: 'Fortress wall', on: 'edge', price: 55, wall: true, ground: true, text: 'Thick stone. Stands on levelled ground, a foundation, or another wall.' },
   slit_wall: { know: 'masonry', name: 'Arrow-slit wall', on: 'edge', price: 60, wall: true, ground: true, text: 'Fortress wall with a narrow slit to shoot through.' },
@@ -292,8 +292,8 @@ export const BUILDINGS = {
   smithy: { name: 'Smithy', size: [3, 3], pieces: () => [...box(3, 3, 1, { doors: [[0, 3], [1, 3], [2, 3]], windows: false }), { t: 'anvil', x: 1, z: 1, l: 0 }, { t: 'stand', x: 0, z: 2, l: 0 }, { t: 'stand', x: 2, z: 2, l: 0 }], text: 'Open to the street, with an anvil and forge inside, and two display stands at the front to show off your work.' },
   // places for your creatures: `rest` is which of them rest there ('steed': horses, camels and
   // donkeys; 'beast': dragons and wyverns; 'small': small pets), and the Pets window names it
-  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: ['steed'], text: 'Tall and wide, for animals and crops. Your horses, camels and donkeys can rest in it.' },
-  stable: { name: 'Stable', def: 1, sizes: boxes([[4, 3, 1], [6, 3, 1], [8, 4, 1]], (w, d) => ({ doors: Array.from({ length: w }, (_, x) => [x, d]), windows: false })), rest: ['steed'], text: 'A row of stalls, each open to the yard. Your horses, camels and donkeys rest here.' },
+  barn: { name: 'Barn', def: 0, sizes: boxes([[4, 5, 2], [5, 6, 2], [6, 8, 2]], (w, d) => ({ doors: [[Math.floor(w / 2) - 1, d], [Math.floor(w / 2), d]], windows: false })), rest: ['steed'], text: 'Tall and wide, for creatures and crops. Your Galemanes, Dunestriders and Packlings can rest in it.' },
+  stable: { name: 'Stable', def: 1, sizes: boxes([[4, 3, 1], [6, 3, 1], [8, 4, 1]], (w, d) => ({ doors: Array.from({ length: w }, (_, x) => [x, d]), windows: false })), rest: ['steed'], text: 'A row of stalls, each open to the yard. Your Galemanes, Dunestriders and Packlings rest here.' },
   kennel: { name: 'Kennel', def: 0, sizes: boxes([[2, 2, 1], [3, 2, 1]], () => ({ windows: false })), rest: ['small'], text: 'A snug shelter for small pets, ready for when you have one.' },
   dragon_roost: { name: 'Dragon Roost', def: 1, sizes: [[4, 3, 3], [6, 5, 4], [8, 6, 5]].map(([w, d, h]) => ({ size: [w, d], pieces: () => roost(w, d, h) })), rest: ['beast'], text: 'A great open hall, roofed and walled at the back, tall enough for a dragon to fly straight in. Your dragons and wyverns rest here (small size: wyverns only).' },
   market_hall: { name: 'Market hall', def: 1, sizes: [4, 6, 8, 10].map((w) => ({ size: [w, 4], pieces: () => box(w, 4, 1, { doors: Array.from({ length: w }, (_, x) => [x, 4]), windows: false }) })), text: 'A long hall open to the street all along its front, for stalls.' },
@@ -318,7 +318,7 @@ export const BUILDINGS = {
   great_castle: { name: 'Great castle', ruler: true, def: 1, sizes: [
     { W: 14, wallH: 4, towerW: 3, towerH: 6, keepW: 6, keepH: 5 }, { W: 16, wallH: 4, towerW: 3, towerH: 7, keepW: 6, keepH: 6 }, { W: 20, wallH: 5, towerW: 3, towerH: 8, keepW: 8, keepH: 7 },
   ].map((o) => ({ size: [o.W, o.W], pieces: () => castle(o) })), text: 'Towering walls, tall corner towers and a great keep. Only for a nation\'s founder.' },
-  shrine: { name: 'Spawn Shrine', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
+  shrine: { name: 'Spawn Beacon', size: [1, 1], pieces: () => [{ t: 'foundation', x: 0, z: 0, l: 0 }, { t: 'spawn', x: 0, z: 0, l: 0 }], text: 'Wake up here when you fall, instead of back home. Only one.' },
 };
 // The resting places for creatures built on your plots: [{ name, rest, x, z, plots }], `rest` being
 // which creatures rest there, x, z the middle of the building (world metres) and `plots` the keys
@@ -379,7 +379,7 @@ export const matOrDef = (type, m) => (BUILDINGS[type].mats.includes(m) ? m : BUI
 export const BUILDING_GROUPS = [
   ['Houses', ['hut', 'cottage', 'house', 'manor', 'row_houses']],
   ['Shops and work', ['shop', 'smithy', 'market_hall', 'inn']],
-  ['For your animals', ['barn', 'stable', 'kennel', 'dragon_roost']],
+  ['For your creatures', ['barn', 'stable', 'kennel', 'dragon_roost']],
   ['Walls and fences', ['fence_run', 'railings', 'palisade_run', 'fortress_wall', 'castle_wall', 'gatehouse']],
   ['Towers and forts', ['tower', 'turret', 'fort', 'stone_keep']],
   ['Castles', ['castle', 'great_castle', 'town_hall']],
@@ -606,7 +606,7 @@ export function applyBuild(plots, body, cls, now, known) {
   const next = [...kept, ...add];
   const most = isRuler(plots) ? RULER_PIECES : MAX_PIECES;
   if (next.length > most) return { error: `That's more than ${most} pieces.` };
-  if (next.filter((p) => p.t === 'spawn').length > MAX_SPAWNS) return { error: 'You can have only one Spawn Shrine. Take the old one down first.' };
+  if (next.filter((p) => p.t === 'spawn').length > MAX_SPAWNS) return { error: 'You can have only one Spawn Beacon. Take the old one down first.' };
   // nothing goes up over ground that is dug out (data/dig.mjs): it would hang in the air
   const dug = new Set(plots.flatMap((p) => Object.keys(p.dig || {})));
   if (dug.size && add.some((p) => !p.l && [[0, 0], [1, 0], [0, 1], [1, 1]].some(([dx, dz]) => (p.e !== 'w' || !dx) && (p.e !== 'n' || !dz) && (PIECES[p.t].on !== 'corner' || (!dx && !dz)) && dug.has(`${p.x + dx},${p.z + dz}`)))) return { error: 'That ground is dug out. Fill it in first (Dig, depth 0), or build beside it.' };
