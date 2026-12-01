@@ -17,8 +17,8 @@ const pic = (id, file) => `media/ships/${id}-${file}`;
 function speeds(highlight) {
   const rows = [
     ['Running, on foot', kmh(8), 'foot'], ['Sprinting, on foot', kmh(8 * 1.3), 'foot'],
-    ['Horse at a gallop', kmh(MOUNTS.horse.run), 'mount'], ['Wild horse at a gallop', kmh(MOUNTS.wild_horse.run), 'mount'],
-    ['Fire Wyvern, flying', kmh(MOUNTS.fire_wyvern.fly), 'fly'], ['Storm Dragon, flying', kmh(MOUNTS.storm_dragon.fly), 'fly'],
+    [`${MOUNTS.horse.name} at a gallop`, kmh(MOUNTS.horse.run), 'mount'], [`${MOUNTS.wild_horse.name} at a gallop`, kmh(MOUNTS.wild_horse.run), 'mount'],
+    [`${MOUNTS.fire_wyvern.name}, flying`, kmh(MOUNTS.fire_wyvern.fly), 'fly'], [`${MOUNTS.storm_dragon.name}, flying`, kmh(MOUNTS.storm_dragon.fly), 'fly'],
     ['Great Galleon, open sea', kmh(BOATS.galleon.sea), 'ship'],
     ...LUXURY_IDS.map((id) => [`${BOATS[id].name}, open sea`, kmh(BOATS[id].sea), id === highlight ? 'this' : 'lux']),
   ];
