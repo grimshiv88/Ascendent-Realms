@@ -64,7 +64,7 @@ import { createCombatFeel } from './combatfeel.js';
 import { createSeaCities } from './seacity.js';
 import { allSeaCities, CITY_NEAR } from '../data/seacities.mjs';
 import { createOthers } from './others.js';
-import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R, COLOSSEUM } from '../data/arena.mjs';
+import { onFloor, inColosseum as inColosseumAt, startSpots, colosseumPlace, FLOOR_R } from '../data/arena.mjs';
 import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.js';
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
@@ -459,8 +459,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const s of sites) if (s.place.city && s.built?.setOwners) s.built.setOwners(cityHomes[s.place.id] || {});
   }
   const builtCities = () => sites.filter((s) => s.place.city && s.built?.npcs);
-  // the Colosseum, once the Central City is built round you (see colosseum.js)
+  // the Colosseum of the great city built round you (see colosseum.js), and where it stands (arena.mjs)
   const colosseumHere = () => sites.find((s) => s.built?.colosseum)?.built.colosseum || null;
+  const onSand = () => { const c = colosseumHere(); return !!c && onFloor(pos.x, pos.z, c.place); };
   let arenaLock = false; // in a fight: kept on the sand
   // the cards of new Ceremonies, hanging in the sky over each city's shrine (the latest one per city)
   const skyCards = new Map(); // city id -> { at, card, place }
@@ -2910,12 +2911,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sayPutAway = () => { if (clock.elapsedTime - sheathSaidAt > 3) { sheathSaidAt = clock.elapsedTime; say('Weapons stay put away inside the city walls', 'note'); } };
   function showWeapon() { avatar.traverse((o) => { if (o.userData.weapon) o.visible = !sheathed; }); }
   function checkSheathed() {
-    const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onFloor(pos.x, pos.z);
+    const now = !depth && builtCities().some((c) => Math.hypot(pos.x - c.place.x, pos.z - c.place.z) < CITY_R) && !onSand();
     if (now === sheathed) return;
     sheathed = now;
     showWeapon();
     if (sheathed && game?.weapon()) say('You put your weapon away: no weapons are drawn inside the city', 'note');
-    if (!sheathed && !depth && onFloor(pos.x, pos.z) && game?.weapon()) say('On the Colosseum\'s sand you may draw your weapon', 'note');
+    if (!sheathed && !depth && onSand() && game?.weapon()) say('On the Colosseum\'s sand you may draw your weapon', 'note');
   }
   // ---------- your tamed dragon or wyvern, fighting beside you (see riding.js) ----------
   // ---------- your pet in a fight (see riding.js and data/pets.mjs) ----------
@@ -4915,7 +4916,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else shove.set(0, 0, 0);
     // in a Colosseum fight: kept on the sand (the gates are shut to the fighters)
     if (arenaLock && !inside && !depth) {
-      const c = colosseumPlace(), dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), max = FLOOR_R - 0.7;
+      const c = colosseumHere()?.place || colosseumPlace(), dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), max = FLOOR_R - 0.7;
       if (d > max) { pos.x = c.x + (dx / d) * max; pos.z = c.z + (dz / d) * max; }
     }
     // The city moats are deep: those who live in the city are hauled out by the watch, and anyone
@@ -5825,9 +5826,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     colosseum: () => colosseumHere(),
     // where you are in it: 'floor', 'stands' or null
     inColosseum() {
-      if (inside || depth) return null;
-      if (onFloor(pos.x, pos.z)) return 'floor';
-      return inColosseumAt(pos.x, pos.z) ? 'stands' : null;
+      const at = colosseumHere()?.place;
+      if (inside || depth || !at) return null;
+      if (onFloor(pos.x, pos.z, at)) return 'floor';
+      return inColosseumAt(pos.x, pos.z, at) ? 'stands' : null;
     },
     // summoned: straight onto the sand at this spot, facing this way
     goTo(x, z, h) {
@@ -5857,7 +5859,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const col = colosseumHere();
       if (!col) return null;
       creatures.removeWhere((q) => q.practice);
-      const spot = startSpots()[1];
+      const spot = startSpots(col.place)[1];
       const m = creatures.spawnAt('gladiator', level, spot.x, spot.z, { practice: true, keep: true, hurtBy: true, title: 'Gladiator', onStrike, onYield });
       m.angry = true; m.heading = spot.heading;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }) };
@@ -5880,27 +5882,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       m.angry = true; m.heading = heading + Math.PI;
       return { stop: () => creatures.removeWhere((q) => q === m), hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }), away: () => Math.hypot(m.x - pos.x, m.z - pos.z) };
     },
-    // a knight's sparring bout (data/mentors.mjs). No weapon is drawn inside a city, so the knight
-    // takes you to where a fight is allowed: in the Central City the Colosseum's sand (kept on it like
-    // a duel), in a Monster City the field outside its nearest gate. Their bout self fights you there,
-    // `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)` when it hits you,
-    // `onYield()` when it is beaten); `stop()` takes you back to where you spoke to them, and `dist()`
-    // is how far you are from the middle of the bout ground
+    // a knight's sparring bout (data/mentors.mjs). No weapon is drawn in a city's streets, so the
+    // knight takes you to the sand of their city's Colosseum (kept on it like a duel) and their bout
+    // self fights you there, `hp` and `hit` times as tough as a monster of `level` (`onStrike(dmg)`
+    // when it hits you, `onYield()` when it is beaten); `stop()` takes you back to where you spoke to
+    // them, and `dist()` is how far you are from the middle of the sand
     spar(npc, level, { hp = 1, hit = 1, race, onStrike, onYield }) {
       const city = builtCities().find((q) => q.built.npcs.includes(npc));
-      if (!city || inside || depth || dead) return null;
+      const col = city?.built.colosseum?.place;
+      if (!col || inside || depth || dead) return null;
       const back = { x: pos.x, y: pos.y, z: pos.z, h: heading };
-      const col = city.place.id === COLOSSEUM.city && colosseumPlace();
-      let me, foe;
-      if (col) [me, foe] = startSpots(col);
-      else {
-        const g = city.built.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a));
-        const at = (d, h) => ({ x: g.x + Math.sin(g.a) * d, z: g.z + Math.cos(g.a) * d, heading: h });
-        me = at(16, g.a); foe = at(24, g.a + Math.PI);
-      }
+      const [me, foe] = startSpots(col);
       if (!this.goTo(me.x, me.z, me.heading)) return null;
-      const mid = col || { x: (me.x + foe.x) / 2, z: (me.z + foe.z) / 2 };
-      arenaLock = !!col;
+      arenaLock = true;
       creatures.removeWhere((q) => q.practice);
       const m = creatures.spawnAt(`mentor_${race}`, level, foe.x, foe.z, { practice: true, keep: true, hurtBy: true, title: npc.name, onStrike, onYield });
       m.maxHp = m.hp = Math.round(m.maxHp * hp); m.atk = Math.round(m.atk * hit);
@@ -5909,14 +5903,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return {
         stop: () => {
           creatures.removeWhere((q) => q === m);
-          if (col) arenaLock = false;
+          arenaLock = false;
           npc.away = false;
           if (city.built?.npcs.includes(npc)) city.built.hideNpc(npc, false);
           if (this.goTo(back.x, back.z, back.h)) pos.y = groundAt(back.x, back.z, back.y + 1); // (on the floor you stood on, not the ground under it)
         },
         hp: () => ({ hp: Math.max(0, Math.round(m.hp)), max: m.maxHp }),
-        dist: () => Math.hypot(pos.x - mid.x, pos.z - mid.z),
-        where: col ? 'the sand of the Colosseum' : `the field outside ${city.place.name}'s gate`,
+        dist: () => Math.hypot(pos.x - col.x, pos.z - col.z),
+        where: `the sand of the ${city.place.monster ? `${city.place.name} ` : ''}Colosseum`,
       };
     },
     actOther: (m) => actOther(m),
