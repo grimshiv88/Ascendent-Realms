@@ -750,7 +750,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!rig?.root) return;
       if (a.kind === 'swing') poseAttack(rig, Math.min(1, a.t / a.dur), a.armed, a.bow, a.blade, h);
       else if (a.kind === 'roll') { const b = o.body; poseRoll(b, b.position.x, b.position.y, b.position.z, b.rotation.y, Math.min(1, a.t / a.dur)); }
-      else poseSkill(rig, a, { bodyH: h, avatar: o.body, heading: o.body.rotation.y });
+      else try { poseSkill(rig, a, { bodyH: h, avatar: o.body, heading: o.body.rotation.y }); } catch (e) { a.t = a.dur; } // (never stops your game)
     },
   });
 
@@ -4565,8 +4565,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         rig.root.position.y = rig.restPose.y;
         if (rig.head) rig.head.rotation.x = rig.restPose.head;
         if (rig.spine) rig.spine.rotation.x = 0;
-        for (const l of rig.legs || []) l.hip.rotation.z = 0;
-        for (const a of rig.arms || []) a.elbow.rotation.x = 0;
+        for (const l of rig.legs || []) if (l.hip) l.hip.rotation.z = 0;
+        for (const a of rig.arms || []) if (a.elbow) a.elbow.rotation.x = 0;
       }
     } else rig.root.position.z = Math.sin(k * Math.PI) * who.bodyH * 0.2; // (bodies without arms lunge instead)
   }
@@ -5085,7 +5085,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     mobsSent -= dt;
     if (mobsSent <= 0 && others.count() > 0) { mobsSent = 0.25; share({ k: 'mobs', l: creatures.netState(pos) }); }
 
-    if (skillPose) { skillPose.t += dt; poseSkill(rig, skillPose); if (skillPose.t >= skillPose.dur) skillPose = null; }
+    // (a pose that goes wrong only ends the pose: an error here would stop the whole game's loop)
+    if (skillPose) { skillPose.t += dt; try { poseSkill(rig, skillPose); } catch (e) { console.warn('skill pose', e); skillPose.t = skillPose.dur; } if (skillPose.t >= skillPose.dur) skillPose = null; }
     // throwing a thing down: the arm swings back, then forward and lets go
     if (throwT >= 0 && rig.arms) {
       throwT += dt;
