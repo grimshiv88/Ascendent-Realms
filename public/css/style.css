@@ -1914,6 +1914,9 @@ button, a, label, select, summary, [data-open], [data-act] { touch-action: manip
 .pw-row span { display: flex; flex-direction: column; }
 .pw-row small { font-size: 0.74rem; opacity: 0.75; }
 .pw-sky { cursor: default; }
+.pw-pace { display: grid; grid-template-columns: auto 1fr 3.2em; gap: 8px; align-items: center; padding: 0 0 8px 22px; font-size: 0.78rem; }
+.pw-pace input { width: 100%; min-width: 0; accent-color: var(--gold-2); }
+.pw-pace output { text-align: right; color: var(--gold-2); font-variant-numeric: tabular-nums; }
 .pw-sky-row { display: flex; flex-direction: row !important; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .pw-sky-row button { min-width: 34px; padding: 4px 6px; font-size: 1rem; }
 .pw-down { position: absolute; right: 128px; bottom: 110px; z-index: 3; width: 56px; height: 56px; border-radius: 50%; font-size: 1.3rem; color: #fff; background: rgba(10, 8, 4, 0.6); border: 2px solid rgba(200, 146, 26, 0.7); touch-action: none; }

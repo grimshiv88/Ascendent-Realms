@@ -122,6 +122,7 @@ import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseCli
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
 const RUN = 8;
+const FAST_CAP = 150; // m/s: the most an admin's Run fast takes you (a dragon at its old 3x), so the land loads in time
 const STEP = 0.2;      // the longest single step of movement checked against walls and trees (metres)
 const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster than anything goes)
 // how hard you push off the ground to jump (m/s): about 1.5 m high, up to 1.9 m with high agility
@@ -1221,7 +1222,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- monsters ----------
   let dead = false;
   let inHall = false; // in the Hall of Rest, waiting out a death (see restInHall)
-  // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed }
+  // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed } (speed: how many times as fast, or 0)
   let powers = {};
   let lastHurt = -99;
   let rollSafe = -1; // nothing can hit you until then (the middle of a dodge roll)
@@ -1961,7 +1962,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         level: `Monsters about Lv ${plan.level}${plan.boss ? ` · Boss Lv ${plan.boss[1]}` : ''} · You: Lv ${me}`,
         danger: Math.min(4, (gap <= -10 ? 0 : gap <= 5 ? 1 : gap <= 20 ? 2 : gap <= 45 ? 3 : 4) + (plan.boss ? 1 : 0)),
         warn: [gap > 20 && 'Its monsters are far above your level!', 'A maze: wrong turns end in rock. Watch the floor for trap plates, and jump the chasms.',
-          plan.boss ? 'The Rising Gate is sealed until the Floor Boss is beaten.' : 'Find the Rising Gate to reach the next floor.', 'The shaft of light where you arrive takes you back to the Lobby.'].filter(Boolean).slice(0, 3),
+          plan.boss ? 'The Rising Gate is sealed and dark until the Floor Boss is beaten, then it shines green.' : 'Find the green Rising Gate to go up to the next floor.', 'The red light where you arrive takes you back down to the Lobby.'].filter(Boolean).slice(0, 3),
       };
     }
     const lvl = rift ? rift.level : caveLevel(cave);
@@ -2073,6 +2074,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const n = built.cave.tower, boss = isBossFloor(n);
     depth.floor = { wait: 2 + Math.random() * 2, checkT: 0, filled: false, shared: false, bossDown: !boss, first: n > (game.character.ascent?.best || 0) };
     if (boss) { built.gate.set(false); if (!depth.floor.first) built.openChest(); }
+    // the floor you were last on: the Teleporter takes you back to it after a fall (the server keeps its own note)
+    if (game.character.ascent?.last !== n) { game.character.ascent = { best: 0, ...game.character.ascent, last: n }; game.touch('ascent'); }
     for (const e of built.floorChests) e.fake = Math.random() < FAKE_CHEST.chance;
     applyDark();
     ascent.badge(`${ASCENT_NAME} · Floor ${n} · ${boss ? 'Beat the Floor Boss' : 'Find the Rising Gate'}`);
@@ -2132,7 +2135,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function riseFloor() {
     const n = depth.cave.tower, c = game.character, first = n > (c.ascent?.best || 0);
     game.gainCoins(floorCoins(n));
-    if (first) { c.ascent = { best: n, at: Date.now() }; game.touch('ascent'); }
+    if (first) { c.ascent = { ...c.ascent, best: n, at: Date.now() }; game.touch('ascent'); }
     say(`Floor ${n} cleared! +${money(floorCoins(n))}`, 'exp');
     onEvent?.('ascent-cleared', { floor: n, first });
     openDepths(floorCave(n + 1), depth.back);
@@ -2142,7 +2145,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const n = depth.cave.tower;
     leaveDepths(true);
     game.heal(Math.ceil(game.stats().hp * 0.5));
-    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life`, 'hurt');
+    say(`You fall on Floor ${n}, and the tower carries you down to its Lobby. You lose no life, and the Teleporter can take you back to Floor ${n}`, 'hurt');
   }
   // (`quiet`: carried out of the tower, or going `on` to its next floor)
   function leaveDepths(quiet = false, on = false) {
@@ -2324,7 +2327,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       n.timer = 16;
       if (Math.hypot(pos.x - n.x, pos.z - n.z) > 35) continue;
       if (creatures.list.filter((m) => m.nest === n && !m.dead).length >= 3) continue;
-      const m = creatures.spawnAt(depth.built.theme.nest, (depth.rift?.level ?? game?.character.level ?? 1) - 1, n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
+      // (a nest's young are the cave's own level, a little under it; they used to hatch at YOUR level,
+      //  so a Lv 10 den sent a Lv 183 player Lv 183 goblins: Mohammed, 2026-12-01)
+      const lvl = depth.rift?.level ?? (depth.cave.tower ? towerLevel(depth.cave.tower) : caveLevel(depth.cave));
+      const m = creatures.spawnAt(depth.built.theme.nest, lvl - 1 - Math.floor(Math.random() * 2), n.x + 1.5, n.z + 1.5, { keep: true, depth: true, nest: n, angry: true });
       m.state = 'chase';
     }
   }
@@ -4738,7 +4744,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * Math.min(1, dt * 3);
       if (Math.abs(fz) > 0.05) {
         move.set(Math.sin(heading) * Math.sign(fz), 0, Math.cos(heading) * Math.sign(fz));
-        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed ? 3 : 1);
+        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed || 1);
       }
       if (fz > 0.05) {
         const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
@@ -4752,7 +4758,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (Math.abs(fz) > 0.05) {
         const h = aboutFace ? backHeading : heading; // turning round: walk the new way straight away
         move.set(Math.sin(h) * Math.sign(fz), 0, Math.cos(h) * Math.sign(fz));
-        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
       }
       if (!look) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
@@ -4780,9 +4786,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
     }
     if (sprinting) target *= SPRINT;
+    if (powers.speed && target > FAST_CAP) target = FAST_CAP; // (an admin's Run fast never outruns the world loading round you)
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
     // slowly, holding on with stamina, or slide back down when it runs out
     const wasClimbing = climbing;

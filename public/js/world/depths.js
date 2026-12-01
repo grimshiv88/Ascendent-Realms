@@ -181,14 +181,16 @@ export function buildDepths(cave) {
   g.add(crystals);
 
   // ---------- the way out: a shaft of daylight in the first chamber ----------
+  // (on a tower's floor it is the way DOWN to the Lobby, and it shines red; the Rising Gate, the way up, is green)
+  const outCol = cave.tower ? '#ff4a3a' : '#ffe6a0', outLight = cave.tower ? '#ff5040' : '#ffe8b0';
   const exit = { x: L.entry.x, z: L.entry.z };
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, ceiling, 16, 1, true),
-    new THREE.MeshBasicMaterial({ color: '#fff2c8', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: cave.tower ? outCol : '#fff2c8', transparent: true, opacity: cave.tower ? 0.2 : 0.1, side: THREE.DoubleSide, depthWrite: false }));
   shaft.position.set(exit.x, L.entry.y + ceiling / 2, exit.z);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 24), setLayer(new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.6 }), 2));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 24), setLayer(new THREE.MeshBasicMaterial({ color: outCol, transparent: true, opacity: cave.tower ? 0.85 : 0.6 }), 2));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(exit.x, L.entry.y + 0.08, exit.z);
-  const daylight = new GlowLight('#ffe8b0', 6, 10, 1.6);
+  const daylight = new GlowLight(outLight, 6, 10, 1.6);
   daylight.position.set(exit.x, L.entry.y + 4, exit.z);
   g.add(shaft, ring, daylight);
   // you arrive a few steps from the shaft, facing into the cave
@@ -293,23 +295,24 @@ export function buildDepths(cave) {
   if (chest) solid.push(chest);
 
   // ---------- the Rising Gate of a tower's floor: a ring of light that takes you up to the next ----------
-  // (red and faint while it is sealed, on a Floor Boss's floor, until the boss falls)
+  // (green, the colour of the way up; grey and dark while it is sealed, on a Floor Boss's floor, until the boss falls.
+  // Red is kept for the way down, so a sealed gate is never red)
   let gate = null;
   if (cave.tower) {
     const x = last.x + (last.boss ? Math.sin(back) * 5 : 0), z = last.z + (last.boss ? Math.cos(back) * 5 : 0), y = sampleAt(x, z, tmp).h;
-    const ringMat = setLayer(new THREE.MeshBasicMaterial({ color: '#ffe6a0', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 2);
+    const ringMat = setLayer(new THREE.MeshBasicMaterial({ color: '#38f060', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 2);
     const gateRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.7, 32), ringMat);
     gateRing.rotation.x = -Math.PI / 2;
     gateRing.position.set(x, y + 0.1, z);
-    const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const beamMat = new THREE.MeshBasicMaterial({ color: '#14c83c', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
     const gateBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, ceiling - 0.5, 20, 1, true), beamMat);
     gateBeam.position.set(x, y + (ceiling - 0.5) / 2, z);
-    const glow = new GlowLight('#ffe0a0', 30, 18, 1.5);
+    const glow = new GlowLight('#50ff78', 30, 18, 1.5);
     glow.position.set(x, y + 3, z);
     g.add(gateRing, gateBeam, glow);
     gate = {
       x, z, r: 1.3, open: true,
-      set(open) { gate.open = open; ringMat.color.set(open ? '#ffe6a0' : '#ff5a4a'); ringMat.opacity = open ? 0.85 : 0.45; gateBeam.visible = open; glow.color.set(open ? '#ffe0a0' : '#ff4a3a'); },
+      set(open) { gate.open = open; ringMat.color.set(open ? '#38f060' : '#8a8f98'); ringMat.opacity = open ? 0.85 : 0.45; gateBeam.visible = open; glow.color.set(open ? '#50ff78' : '#6a707a'); },
       pulse(t) { beamMat.opacity = 0.26 + Math.sin(t * 3) * 0.08; },
     };
   }

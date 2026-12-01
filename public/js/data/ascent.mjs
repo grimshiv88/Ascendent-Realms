@@ -79,14 +79,19 @@ export function floorPlan(n) {
 // coins for clearing floor n (Copper)
 export const floorCoins = (n) => 5 + 2 * n;
 // The Teleporter takes you to Floor 1, or to the floor just above any Floor Boss you have beaten
-// (`best`: the highest floor you have cleared)
+// (`best`: the highest floor you have cleared), or back to the floor you were last on (`last`): the
+// one you fell on or left, even in the middle of a set of five
 export const checkpointOf = (best) => Math.floor(Math.max(0, best || 0) / BOSS_EVERY) * BOSS_EVERY;
-export function startFloors(best) {
+// (nobody was last on a floor more than one above their best)
+export const lastFloor = (best, last) => (Number.isInteger(last) && last >= 1 && last <= (best || 0) + 1 ? last : 0);
+export function startFloors(best, last) {
   const out = [1];
   for (let f = BOSS_EVERY; f <= checkpointOf(best); f += BOSS_EVERY) out.push(f + 1);
-  return out;
+  const l = lastFloor(best, last);
+  if (l && !out.includes(l)) out.push(l);
+  return out.sort((a, b) => a - b);
 }
-export const canStartAt = (from, best) => Number.isInteger(from) && from >= 1 && (from - 1) % BOSS_EVERY === 0 && from - 1 <= checkpointOf(best);
+export const canStartAt = (from, best, last) => Number.isInteger(from) && from >= 1 && (((from - 1) % BOSS_EVERY === 0 && from - 1 <= checkpointOf(best)) || from === lastFloor(best, last));
 
 // The design of the floors changes every 5 floors (data/rifts.mjs WORLDS, the tower_ ones): each has
 // its own stone, paving, ceiling and things standing about. All are closed halls: no sky, so no
@@ -180,4 +185,4 @@ export const FAKE_CHEST = { chance: 0.4, hurt: 0.18 };
 // a real one's coins (Copper): far more the first time you climb that floor
 export const chestCoins = (n, first) => floorCoins(n) * (first ? 4 : 1);
 
-export const ASCENT_RULES = 'Every floor is a great maze with halls, traps, chasms, dead ends and chests (some of them bite). Find its Rising Gate and step in to reach the next floor, where the monsters are stronger. Every 5th floor has a Floor Boss: its Rising Gate stays sealed until the boss is beaten, and beating it is a checkpoint you can start from next time. Climbers on the same floor fight the same monsters, so bring a party. If you fall in the tower you lose no life and none of your things: you wake here in the Lobby.';
+export const ASCENT_RULES = 'Every floor is a great maze with halls, traps, chasms, dead ends and chests (some of them bite). Find its Rising Gate and step in to reach the next floor, where the monsters are stronger. Every 5th floor has a Floor Boss: its Rising Gate stays sealed until the boss is beaten, and beating it is a checkpoint you can start from next time. Climbers on the same floor fight the same monsters, so bring a party. If you fall in the tower you lose no life and none of your things: you wake here in the Lobby, and the Teleporter can take you straight back to the floor you were on.';

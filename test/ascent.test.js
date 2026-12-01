@@ -97,11 +97,11 @@ function server() {
     },
     async all() { return [...rows.values()].filter((r) => r.best > 0).sort((x, y) => y.best - x.best || x.best_at - y.best_at).map((r) => ({ name: r.name, best: r.best })); },
     async run(sql, ...a) {
-      if (sql.startsWith('INSERT')) { const [id, name, f, at] = a; rows.set(id, { ...(rows.get(id) || { best: 0, best_at: 0 }), name, run_floor: f, run_at: at }); return {}; }
+      if (sql.startsWith('INSERT')) { const [id, name, f, at, last] = a; rows.set(id, { ...(rows.get(id) || { best: 0, best_at: 0 }), name, run_floor: f, run_at: at, last_floor: last }); return {}; }
       if (sql.includes('run_floor = NULL')) { rows.get(a[0]).run_floor = null; return {}; }
       const id = a[a.length - 1], r = rows.get(id);
-      r.run_floor = a[0]; r.run_at = a[1];
-      if (a.length > 3) { r.best = a[2]; r.best_at = a[3]; }
+      r.run_floor = a[0]; r.run_at = a[1]; r.last_floor = a[2];
+      if (a.length > 4) { r.best = a[3]; r.best_at = a[4]; }
       return {};
     },
   };
@@ -124,9 +124,26 @@ test('the server: floors one at a time, not too fast, and the board', async () =
   assert.ok((await S.act(me, { do: 'clear', floor: 11 }, t += A.MIN_FLOOR_MS)).error, 'not climbing');
   assert.ok((await S.act(me, { do: 'start', from: 11 }, t)).ok, 'the checkpoint at 10');
   assert.ok((await S.act(me, { do: 'start', from: 9 }, t)).error, 'only just above a boss');
+  // fallen on Floor 13: the Teleporter goes back to it, and to no other floor in the middle of a five
+  for (const f of [11, 12]) assert.ok((await S.act(me, { do: 'clear', floor: f }, t += A.MIN_FLOOR_MS)).ok);
+  assert.ok((await S.act(me, { do: 'end' }, t)).ok);
+  assert.ok((await S.act(me, { do: 'start', from: 12 }, t)).error, 'not the floor below');
+  assert.ok((await S.act(me, { do: 'start', from: 14 }, t)).error, 'not the floor above');
+  assert.ok((await S.act(me, { do: 'start', from: 13 }, t)).ok, 'the floor you were last on');
   await S.act({ id: 2 }, { do: 'start', from: 1 }, t);
   await S.act({ id: 2 }, { do: 'clear', floor: 1 }, t += A.MIN_FLOOR_MS);
   const b = await S.board(me);
-  assert.deepEqual(b.me, { best: 10, rank: 1 });
-  assert.deepEqual(b.top.map((r) => r.best), [10, 1]);
+  assert.deepEqual(b.me, { best: 12, rank: 1, last: 13 });
+  assert.deepEqual(b.top.map((r) => r.best), [12, 1]);
+});
+
+test('the Teleporter also goes back to the floor you were last on, and no higher than one above your best', async () => {
+  const A = await import('../public/js/data/ascent.mjs');
+  assert.deepEqual(A.startFloors(77, 78), [1, 6, 11, 16, 21, 26, 31, 36, 41, 46, 51, 56, 61, 66, 71, 76, 78]);
+  assert.deepEqual(A.startFloors(77, 76), A.startFloors(77));
+  assert.equal(A.canStartAt(78, 77, 78), true);
+  assert.equal(A.canStartAt(78, 77, 0), false);
+  assert.equal(A.canStartAt(77, 77, 78), false);
+  assert.equal(A.canStartAt(90, 77, 90), false);
+  assert.equal(A.canStartAt(3, 2, 3), true);
 });
