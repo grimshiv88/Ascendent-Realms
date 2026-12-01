@@ -121,6 +121,7 @@ import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, SLIDE_S, poseCli
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
 const RUN = 8;
+const FAST_CAP = 150; // m/s: the most an admin's Run fast takes you (a dragon at its old 3x), so the land loads in time
 const STEP = 0.2;      // the longest single step of movement checked against walls and trees (metres)
 const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster than anything goes)
 // how hard you push off the ground to jump (m/s): about 1.5 m high, up to 1.9 m with high agility
@@ -1220,7 +1221,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // ---------- monsters ----------
   let dead = false;
   let inHall = false; // in the Hall of Rest, waiting out a death (see restInHall)
-  // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed }
+  // the powers an admin turned on (see data/staff.mjs): { fly, nodeath, speed } (speed: how many times as fast, or 0)
   let powers = {};
   let lastHurt = -99;
   let rollSafe = -1; // nothing can hit you until then (the middle of a dodge roll)
@@ -4710,7 +4711,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * Math.min(1, dt * 3);
       if (Math.abs(fz) > 0.05) {
         move.set(Math.sin(heading) * Math.sign(fz), 0, Math.cos(heading) * Math.sign(fz));
-        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed ? 3 : 1);
+        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed || 1);
       }
       if (fz > 0.05) {
         const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
@@ -4724,7 +4725,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (Math.abs(fz) > 0.05) {
         const h = aboutFace ? backHeading : heading; // turning round: walk the new way straight away
         move.set(Math.sin(h) * Math.sign(fz), 0, Math.cos(h) * Math.sign(fz));
-        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
       }
       if (!look) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
@@ -4752,9 +4753,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed ? 3 : 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
     }
     if (sprinting) target *= SPRINT;
+    if (powers.speed && target > FAST_CAP) target = FAST_CAP; // (an admin's Run fast never outruns the world loading round you)
     // Slopes: uphill slows you, downhill a little faster. Steeper than 45° is a cliff: you climb it,
     // slowly, holding on with stamina, or slide back down when it runs out
     const wasClimbing = climbing;
