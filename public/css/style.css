@@ -817,7 +817,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .bag-eq { position: absolute; right: 3px; top: 1px; font-size: 0.65rem; color: #000; background: #f2b51e; border-radius: 2px; padding: 0 3px; }
 .bag-hint { margin: 12px 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
 .bag-detail { display: flex; gap: 14px; margin-top: 14px; padding: 12px; border: 1px solid #4a3608; border-radius: 4px; background: #0d0a05; }
-.bag-detail h3 { margin: 0 0 4px; font-size: 1.1rem; color: #f2b51e; }
+.bag-detail h3 { margin: 0 0 4px; font-size: 1.1rem; color: var(--rank, #f2b51e); } /* gear shows its name in its rank's colour, so a Basic sword never reads as a high rank */
 .bag-detail p { margin: 0 0 6px; font: 0.85rem Georgia, serif; color: #e8dcc0; letter-spacing: 0; }
 .bag-detail .bag-stat { font-family: 'Oswald', sans-serif; color: #8fd8ff; }
 .bag-big { font-size: 2.6rem; line-height: 1; }

@@ -3,6 +3,7 @@
 // living water. Built from simple shapes, in metres, standing on the ground at y = 0.
 import * as THREE from 'three';
 import { GlowLight } from './lightpool.js';
+import { buildDragonBody } from '../characters/dragonform.js';
 
 const mats = new Map();
 function mat(color, o = {}) {
@@ -31,120 +32,24 @@ export function buildBeast(def) {
 }
 
 // ---------- dragons and wyverns ----------
+// (the body itself: characters/dragonform.js; each kind its own horns, tail tip and spines)
+const LOOKS = {
+  fire_dragon: { horns: 6, tailTip: 'spade', spines: 13, frill: true },
+  frost_dragon: { horns: 4, tailTip: 'blade', spines: 13 },
+  storm_dragon: { horns: 4, tailTip: 'fork', spines: 13, frill: true },
+  dragon_king: { horns: 8, tailTip: 'star', spines: 21, crown: true, frill: true },
+  fire_wyvern: { horns: 2, spines: 9 }, frost_wyvern: { horns: 2, spines: 9 }, peak_wyvern: { horns: 4, spines: 9 },
+};
+const lookOf = (def) => def.look || LOOKS[Object.keys(LOOKS).find((k) => def.name && k.replace('_', ' ') === def.name.toLowerCase())] || LOOKS[def.cosmic ? 'dragon_king' : def.shape === 'wyvern' ? 'fire_wyvern' : 'fire_dragon'];
 function buildDragon(def) {
-  const L = def.len, C = def.colors, wyvern = def.shape === 'wyvern';
-  const scales = mat(C.scales, { roughness: 0.55, metalness: 0.15 });
-  const belly = mat(C.belly, { roughness: 0.6 });
-  const horn = mat(C.horn, { roughness: 0.4 });
-  const spine = mat(C.spine, { roughness: 0.5 });
-  const eyeM = new THREE.MeshStandardMaterial({ color: C.eye, emissive: C.eye, emissiveIntensity: 2.5 });
-  const wingM = new THREE.MeshStandardMaterial({ color: C.wing, roughness: 0.8, side: THREE.DoubleSide, transparent: true, opacity: 0.94 });
-
-  const root = new THREE.Group();
-  const y0 = L * (wyvern ? 0.15 : 0.17);
-  const beast = new THREE.Group(); beast.position.y = y0; root.add(beast);
-  // the body: a long barrel, paler underneath
-  const bw = L * (wyvern ? 0.06 : 0.075), bh = L * (wyvern ? 0.06 : 0.07), bl = L * (wyvern ? 0.15 : 0.17);
-  const body = mesh(new THREE.SphereGeometry(1, 16, 12), scales, beast); body.scale.set(bw, bh, bl);
-  const under = mesh(new THREE.SphereGeometry(1, 14, 10), belly, beast, 0, -bh * 0.28, 0); under.scale.set(bw * 0.86, bh * 0.78, bl * 0.92);
-  // spines down the back
-  const spike = (parent, s, z, y) => { const c = mesh(new THREE.ConeGeometry(s * 0.35, s, 5), spine, parent, 0, y, z); c.rotation.x = -0.5; return c; };
-  for (let i = -3; i <= 3; i++) spike(beast, L * 0.022 * (1 - Math.abs(i) * 0.1), (i / 3) * bl * 0.8, bh * 0.95);
-
-  // the neck: a chain of joints rising forward to the head
-  const neck = [];
-  const nSeg = wyvern ? 4 : 5, segL = L * (wyvern ? 0.045 : 0.05);
-  let parent = new THREE.Group(); parent.position.set(0, bh * 0.35, bl * 0.85); beast.add(parent);
-  const neckBase = parent;
-  for (let i = 0; i < nSeg; i++) {
-    const g = new THREE.Group();
-    g.position.z = i === 0 ? 0 : segL;
-    g.rotation.x = i < 2 ? -0.32 : 0.12;
-    parent.add(g);
-    const r = L * (wyvern ? 0.026 : 0.032) * (1 - i * 0.08);
-    const s = mesh(new THREE.SphereGeometry(1, 10, 8), scales, g, 0, 0, segL * 0.5); s.scale.set(r, r, segL * 0.85);
-    spike(g, L * 0.015, segL * 0.5, r * 0.9);
-    neck.push(g);
-    parent = g;
-  }
-  // the head, with a jaw that opens, horns swept back and burning eyes
-  const head = new THREE.Group(); head.position.z = segL; head.rotation.x = 0.25; parent.add(head);
-  const hs = L * (wyvern ? 0.04 : 0.045);
-  const skull = mesh(new THREE.BoxGeometry(hs * 1.3, hs, hs * 1.6), scales, head, 0, hs * 0.15, hs * 0.5);
-  const snout = mesh(new THREE.BoxGeometry(hs * 0.9, hs * 0.6, hs * 1.4), scales, head, 0, hs * 0.05, hs * 1.7);
-  void skull; void snout;
-  const jaw = new THREE.Group(); jaw.position.set(0, -hs * 0.3, hs * 0.1); head.add(jaw);
-  mesh(new THREE.BoxGeometry(hs * 0.85, hs * 0.28, hs * 2.3), belly, jaw, 0, -hs * 0.05, hs * 1.15);
-  for (const s of [-1, 1]) {
-    const h1 = mesh(new THREE.ConeGeometry(hs * 0.18, hs * 1.6, 6), horn, head, s * hs * 0.45, hs * 0.75, -hs * 0.3);
-    h1.rotation.set(-1.9, 0, s * -0.25);
-    const h2 = mesh(new THREE.ConeGeometry(hs * 0.1, hs * 0.8, 5), horn, head, s * hs * 0.6, hs * 0.35, -hs * 0.1);
-    h2.rotation.set(-1.7, 0, s * -0.7);
-    mesh(new THREE.SphereGeometry(hs * 0.14, 8, 6), eyeM, head, s * hs * 0.58, hs * 0.38, hs * 0.75);
-    for (let k = 0; k < 3; k++) { const t = mesh(new THREE.ConeGeometry(hs * 0.06, hs * 0.22, 4), mat('#f4eee0'), head, s * hs * 0.38, -hs * 0.28, hs * (1.4 + k * 0.4)); t.rotation.x = Math.PI; }
-  }
-  const mouth = new THREE.Object3D(); mouth.position.set(0, -hs * 0.2, hs * 2.5); head.add(mouth);
-
-  // the tail, tapering to a spade
-  const tail = [];
-  parent = new THREE.Group(); parent.position.set(0, bh * 0.1, -bl * 0.9); parent.rotation.y = Math.PI; beast.add(parent);
-  const tSeg = 9, tL = L * (wyvern ? 0.06 : 0.055);
-  for (let i = 0; i < tSeg; i++) {
-    const g = new THREE.Group();
-    g.position.z = i === 0 ? 0 : tL;
-    g.rotation.x = i === 0 ? 0.15 : 0.03;
-    parent.add(g);
-    const r = L * 0.04 * (1 - i / (tSeg + 1));
-    const s = mesh(new THREE.SphereGeometry(1, 9, 7), scales, g, 0, 0, tL * 0.5); s.scale.set(r, r * 0.9, tL * 0.62);
-    if (i % 2 === 0) spike(g, L * 0.014 * (1 - i / tSeg), tL * 0.5, r * 0.85).rotation.x = 0.5;
-    tail.push(g);
-    parent = g;
-  }
-  const spade = mesh(new THREE.ConeGeometry(L * 0.025, L * 0.05, 4), spine, parent, 0, 0, tL + L * 0.02);
-  spade.rotation.x = Math.PI / 2; spade.scale.set(1.4, 1, 0.3);
-
-  // the wings: a long arm to the wrist, fingers fanning back, and the skin stretched between
-  const wings = [];
-  const S = L * (wyvern ? 0.62 : 0.56);
-  for (const side of [1, -1]) {
-    const g = new THREE.Group();
-    g.position.set(side * bw * 0.7, bh * 0.55, wyvern ? bl * 0.5 : bl * 0.35);
-    beast.add(g);
-    const inner = new THREE.Group(); inner.scale.x = side; g.add(inner);
-    const P = (x, back) => new THREE.Vector3(x * S, 0, -back * S);
-    const wrist = P(0.42, -0.08);
-    const tips = [P(1, 0.1), P(0.82, 0.42), P(0.56, 0.6), P(0.3, 0.62)];
-    bone(inner, P(0, 0), wrist, S * 0.035, S * 0.025, scales);
-    for (const tp of tips) bone(inner, wrist, tp, S * 0.016, S * 0.005, scales);
-    mesh(new THREE.ConeGeometry(S * 0.02, S * 0.09, 5), horn, inner, wrist.x, wrist.y, wrist.z + S * 0.04).rotation.x = Math.PI / 2;
-    const shape = new THREE.Shape();
-    const pts = [[0, 0], [0.42, -0.08], [1, 0.1], [0.82, 0.42], [0.56, 0.6], [0.3, 0.62], [0.04, 0.42]];
-    pts.forEach(([x, b], i) => (i ? shape.lineTo(x * S, b * S) : shape.moveTo(x * S, b * S)));
-    const skin = new THREE.Mesh(new THREE.ShapeGeometry(shape), wingM);
-    skin.rotation.x = -Math.PI / 2; // (the shape's y runs back along the body)
-    skin.castShadow = true;
-    inner.add(skin);
-    wings.push({ g, side });
-  }
-
-  // legs: four on a dragon; a wyvern stands on its two hind legs
-  const legs = [];
-  const legL = y0 - bh * 0.4;
-  for (const [z, front] of wyvern ? [[-bl * 0.35, false]] : [[bl * 0.55, true], [-bl * 0.45, false]]) {
-    for (const side of [1, -1]) {
-      const hip = new THREE.Group(); hip.position.set(side * bw * 0.75, -bh * 0.4, z); beast.add(hip);
-      const thick = L * (front ? 0.022 : wyvern ? 0.03 : 0.028);
-      const th = mesh(new THREE.CylinderGeometry(thick, thick * 0.8, legL * 0.55, 8), scales, hip, 0, -legL * 0.27, 0);
-      void th;
-      const knee = new THREE.Group(); knee.position.y = -legL * 0.52; hip.add(knee);
-      knee.rotation.x = front ? 0.2 : -0.3;
-      mesh(new THREE.CylinderGeometry(thick * 0.75, thick * 0.6, legL * 0.5, 7), scales, knee, 0, -legL * 0.24, 0);
-      const foot = new THREE.Group(); foot.position.y = -legL * 0.48; knee.add(foot);
-      for (const a of [-0.4, 0, 0.4]) { const c = mesh(new THREE.ConeGeometry(thick * 0.25, thick * 1.6, 5), horn, foot, Math.sin(a) * thick, 0, Math.cos(a) * thick * 0.9); c.rotation.x = Math.PI / 2 + 0.3; c.rotation.y = a; }
-      legs.push({ hip, knee, front, side });
-    }
-  }
-
+  const L = def.len, wyvern = def.shape === 'wyvern';
+  const root = buildDragonBody({ len: L, wyvern, colors: { ...def.colors, tip: def.colors.tip || '#16110e' }, ...lookOf(def) });
+  const B = root.userData.beast;
+  const { beast, head, wings } = B;
+  const bw = L * (wyvern ? 0.058 : 0.07), bh = L * (wyvern ? 0.062 : 0.074), bl = L * (wyvern ? 0.15 : 0.17);
+  const hs = L * (wyvern ? 0.036 : 0.04), S = L * (wyvern ? 0.62 : 0.56);
+  const scales = B.mats.skin, wingM = B.mats.wing;
+  void bl;
   // the King of the Wild Dragons: scales full of stars, wings like a nebula, a crown and a halo of stars
   let cosmic = null;
   if (def.cosmic) {
@@ -172,9 +77,7 @@ function buildDragon(def) {
     cosmic = { halo, orbs, light, r: bw * 2.2, wingM };
   }
 
-  root.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
-  root.userData.beast = { shape: def.shape, beast, body, neck, neckBase, head, jaw, mouth, tail, wings, legs, y0, L, cosmic };
-  root.userData.height = y0 + bh + L * 0.12;
+  B.cosmic = cosmic;
   return root;
 }
 
@@ -263,9 +166,14 @@ export function animateBeast(root, t, o = {}) {
   // wings beat while it flies (slower as it glides), and fold along its sides on the ground
   const rate = shape === 'wyvern' ? 4.4 : 3.4;
   const beat = Math.sin(t * rate);
+  // (folding: the arm swings back along its side and the fingers close up, so the skin bunches
+  //  into a narrow folded wing; it opens out again over half a second when it takes off)
+  B.fold = (B.fold ?? 1) + ((flying ? 0 : 1) - (B.fold ?? 1)) * Math.min(1, (o.dt || 0.016) * 4);
+  const f = B.fold;
   for (const w of wings) {
-    if (flying) { w.g.rotation.set(0, 0, w.side * (beat * 0.62 + 0.12)); }
-    else { w.g.rotation.set(0, w.side * 1.25, w.side * 0.35); } // (swept back along its sides)
+    const inner = w.g.children[0];
+    inner.scale.set(w.side * (1 - 0.58 * f), 1, 1 - 0.25 * f);
+    w.g.rotation.set(0.25 * f, w.side * 0.3 * f, w.side * ((beat * 0.62 + 0.12) * (1 - f) + 1.05 * f));
   }
   beast.position.y = y0 + (flying ? -beat * y0 * 0.05 : 0);
   beast.rotation.x = flying ? (o.pitch || 0) : 0;
