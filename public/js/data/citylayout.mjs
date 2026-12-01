@@ -15,6 +15,7 @@
 // rest are homes of the townsfolk (and of every child born in the city).
 import { TIERS, ROAD_ANGLES, ROAD_HALF, RAMP_WALL, RAMP_TOP, HILL, TERRACE, INNER_R, hillDist, alongRoad } from './citylevels.mjs';
 import { JOB_OFFICE_ID } from './jobs.mjs';
+import { knightsOnDuty } from './mentors.mjs';
 
 // a little seeded random, so the plan is always the same
 function seeded(seed) {
@@ -50,6 +51,8 @@ export const SIDE_LANE = { lat: ROAD_HALF + RAMP_WALL + 5.5, w: 10 };
 // 19). Each needs open ground in front for a sparring bout. Up to ten: [{ x, z, face }]
 const KNIGHT_X = [8.5, 13.5, 16.5, 21.5, 24.5];
 export const knightPosts = (n) => Array.from({ length: n }, (_, i) => ({ x: CASTLE_SPOT.x + (i % 2 ? 1 : -1) * KNIGHT_X[Math.floor(i / 2)], z: CASTLE_SPOT.z + CASTLE_PLAN.base.z1 + 2.4, face: 0 }));
+// a knight's own post, from their city's middle (the quest mark when they summon you)
+export const knightSpot = (m) => { const duty = knightsOnDuty(m.city); return knightPosts(duty.length)[duty.indexOf(m)] || null; };
 
 // ---------- the ring roads ----------
 // [radius of the middle, width]; the Dump's are dirt tracks. (Where one meets Castle Hill it stops

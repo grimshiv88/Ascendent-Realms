@@ -76,6 +76,9 @@ const RANK_OF = Object.fromEntries(SECRET_SKILLS.map((s) => [s[0], s[3]]));
 export const mentorRank = (m) => RANK_OF[m.teaches];
 export const mentorLevel = (m) => RANK_LEVEL[mentorRank(m)];
 export const mentorsIn = (cityId) => MENTORS.filter((m) => m.city === cityId);
+// a city's knights in the order they stand at their posts (citylayout knightPosts): the highest rank first
+const RANK_ORDER = Object.keys(RANK_LEVEL);
+export const knightsOnDuty = (cityId) => mentorsIn(cityId).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
 
 const EL_OF = Object.fromEntries(SECRET_SKILLS.map((s) => [s[0], s[4]]));
 const NAME_OF = Object.fromEntries(SECRET_SKILLS.map((s) => [s[0], s[1]]));

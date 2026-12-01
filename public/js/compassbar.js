@@ -11,7 +11,7 @@ const LABEL = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const dist = (d) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(d < 100000 ? 1 : 0)} km`);
 
 // `getView()` -> { x, z, look } (look: the way the camera faces, as a heading); `getMarks()` -> [{ id, x, z, colour, name, home }]
-// (home: your family's house, drawn as a little house instead of a dot)
+// (home: your family's house, drawn as a little house instead of a dot; quest: where a quest sends you, a gold "!")
 export function createCompassBar(host, getView, getMarks, shown) {
   const el = document.createElement('div');
   el.className = 'compass-bar';
@@ -44,7 +44,7 @@ export function createCompassBar(host, getView, getMarks, shown) {
     const key = marks.map((m) => `${m.id}|${m.colour}`).join(',');
     if (key !== lastKey) {
       lastKey = key;
-      marksEl.innerHTML = marks.map((m) => `<span class="cb-dot${m.home ? ' home' : ''}" style="--c:${/^#[0-9a-f]{3,8}$/i.test(m.colour || '') ? m.colour : '#ffd23f'}"><i></i><small></small></span>`).join('');
+      marksEl.innerHTML = marks.map((m) => `<span class="cb-dot${m.home ? ' home' : m.quest ? ' quest' : ''}" style="--c:${/^#[0-9a-f]{3,8}$/i.test(m.colour || '') ? m.colour : '#ffd23f'}"><i></i><small></small></span>`).join('');
       dots = [...marksEl.children];
       lastLook = NaN; textAt = 0;
     }

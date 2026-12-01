@@ -21,6 +21,7 @@ import { escortsNear, escortPay, legByKey, merchantOf, guardsOf, stopName, cargo
 import { withKeys, keyOrName } from './data/controls.mjs';
 import { KNIGHT_QUESTS, openKnightQuests, questTrials, trialsDone, mentorFor, knightTitle, postWords } from './data/mentors.mjs';
 import { PLACES } from './data/world-layout.mjs';
+import { knightSpot } from './data/citylayout.mjs';
 
 export const BOARD = 4;
 export const QUESTS_PER_DAY = 3;
@@ -164,6 +165,26 @@ export function questsToday(c) {
 export function progressOf(q, game) {
   if (q.type === 'gather') return Math.min(q.need, game.count(q.item));
   return Math.min(q.need, q.have);
+}
+
+// Where your quests send you, for the marks on the world map, the minimap, the compass bar and a
+// pillar of light: each Explore quest you hold (board or guild) until you get there, and the post of
+// each knight who has summoned you (a secret quest with its tasks done) until they have taught you.
+// [{ id, x, z, name }]
+export function questTargets(c) {
+  const out = [];
+  for (const q of [...(c.quests || []), ...(c.guildQuests || [])]) {
+    if (q.accepted && q.type === 'explore' && !q.have && q.place) out.push({ id: `quest:${q.place.x},${q.place.z}`, x: q.place.x, z: q.place.z, name: q.title.replace(/^.*Explore: /, '') });
+  }
+  const monster = RACES[c.race]?.side === 'monster';
+  for (const tech of openKnightQuests(c)) {
+    if (!trialsDone(c, tech)) continue;
+    const m = mentorFor(tech, monster), city = m && placesWithPositions().find((p) => p.id === m.city);
+    if (!city) continue;
+    const post = knightSpot(m);
+    if (post) out.push({ id: `knight:${tech}`, x: Math.round(city.x + post.x), z: Math.round(city.z + post.z), name: m.name });
+  }
+  return out;
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
