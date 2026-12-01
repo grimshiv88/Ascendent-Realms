@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
 import { maim, startDeath as beginDeath, tickDeath, clearDeath } from './deaths.js';
-import { sample, toWorld, PLACES, safeZoneAt, outsideZone, gorgeDepth } from '../data/world-layout.mjs';
+import { sample, toWorld, PLACES, safeZoneAt, outsideZone, gorgeDepth, placesWithPositions, safeRadius } from '../data/world-layout.mjs';
 import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
 import { wildLevelAt, stageForLevel, wardedAt } from '../data/wilds.mjs';
 import { ANIMALS, wildAnimalsAt } from '../data/animals.mjs';
@@ -409,12 +409,16 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
   // the lava lakes in the volcanoes' craters (drawn while you are near)
   const lavaLakes = new Map(); // lair id -> lake
+  const LAVA_R = 170;
+  // (no lake where a town or city stands in the crater, as the Dragon Nests do: it would flood the
+  // town's levelled floor up to the rooftops)
+  const townInCrater = (x, z) => placesWithPositions().some((q) => (q.home || q.city) && Math.hypot(q.x - x, q.z - z) < LAVA_R + safeRadius(q));
   function updateLava(p) {
     for (const [id, g] of lavaLakes) if (Math.hypot(g.position.x - p.x, g.position.z - p.z) > 3000) { scene.remove(g); lavaLakes.delete(id); }
     for (const L of lairsNear(p.x, p.z, 2500)) {
       if (lavaLakes.has(L.id)) continue;
       let g;
-      if (L.kind === 'fire_dragon' && !L.moved) { g = buildLavaLake(170); g.position.set(L.x, sample(L.x + 170, L.z, tmp).h - 6, L.z); } // (in its volcano's crater only)
+      if (L.kind === 'fire_dragon' && !L.moved && !townInCrater(L.x, L.z)) { g = buildLavaLake(LAVA_R); g.position.set(L.x, sample(L.x + LAVA_R, L.z, tmp).h - 6, L.z); } // (in its volcano's crater only)
       else if (L.kind === 'dragon_king') { g = buildStarThrone(40); g.position.set(L.x, groundH(L.x, L.z), L.z); } // (the Star Throne)
       else continue;
       g.userData.lair = L; g.userData.lairX = L.x; g.userData.lairZ = L.z;
