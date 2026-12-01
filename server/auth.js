@@ -69,7 +69,7 @@ async function publicAccount(row) {
     birthdate: row.birthdate || null,
     age: ageOf(row.birthdate),
     needsBirthdate: !row.birthdate,
-    // the age rules (under 12 can't play; blood and wounds from 14) and the game's terms
+    // the age rules (under 13 can't play; blood and wounds from 14) and the game's terms
     ...ageRules(row.birthdate),
     termsVersion: Number(row.terms_version) || 0,
     needsTerms: (Number(row.terms_version) || 0) < TERMS_VERSION,
@@ -133,7 +133,7 @@ async function signUp({ email, password, username, country, birthdate, terms, se
   const born = checkBirthdate(birthdate);
   if (born.error) return born;
   if (ageOf(born.date) < MIN_AGE) return { error: TOO_YOUNG, tooYoung: true };
-  if (!terms || Number(terms) !== TERMS_VERSION) return { error: 'Please read and accept the Terms and the Privacy Policy to make an account.' };
+  if (!terms || Number(terms) !== TERMS_VERSION) return { error: 'Please tick the box to accept the game\'s policies to make an account.' };
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?)', email)) {
     return { error: 'An account with this email already exists. Try signing in.' };
   }
@@ -316,7 +316,7 @@ async function acceptTerms(row, { version }) {
 // may this account not play yet? (too young, or the terms not accepted): what it is told, or null
 function mayNotPlay(row) {
   if (ageRules(row.birthdate).tooYoung) return { error: TOO_YOUNG, tooYoung: true };
-  if ((Number(row.terms_version) || 0) < TERMS_VERSION) return { error: 'Please read and accept the Terms and the Privacy Policy first.', needsTerms: true };
+  if ((Number(row.terms_version) || 0) < TERMS_VERSION) return { error: 'Please read and accept the game\'s policies first.', needsTerms: true };
   return null;
 }
 
@@ -415,8 +415,24 @@ async function twofaOff(row, { password }) {
   return { ok: true, account: await publicAccount(acc) };
 }
 
+// ---------- deleting the account ----------
+// The player deletes their own account (Options > Settings in the game, or Profile on the website):
+// the password and the username typed again. Everything the account owns goes with it (ON DELETE
+// CASCADE), and so do its chat lines; the email is free to join a server again. The owner's account
+// can't be deleted this way (another owner, or the database, has to do it).
+async function deleteAccount(row, { password, confirm }) {
+  if (!checkPassword(password, row.password_hash)) return { error: 'Your password isn\'t right.' };
+  if (String(confirm || '').trim().toLowerCase() !== String(row.username || '').toLowerCase()) return { error: `Type your username (${row.username}) to confirm.` };
+  if (require('./staff').isOwner(row)) return { error: 'This is an owner account: remove its email from ADMIN_EMAILS first.' };
+  await db.run("DELETE FROM chat WHERE from_id = ? OR channel LIKE ? OR channel LIKE ?", row.id, `dm:${row.id}:%`, `dm:%:${row.id}`);
+  await db.run('DELETE FROM accounts WHERE id = ?', row.id);
+  await require('./servers').release(row.email);
+  if (hasEmail(row.email) && row.email_verified) await mail.accountDeleted(row.email, row.username).catch(() => {});
+  return { ok: true };
+}
+
 module.exports = {
   shownEmail, hasEmail, mustVerify, banned, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
   makeCode, useCode, ticketRow, hideEmail,
-  sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff,
+  sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff, deleteAccount,
 };

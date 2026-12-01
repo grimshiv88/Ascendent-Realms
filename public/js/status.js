@@ -341,7 +341,8 @@ export function renderStatus(el, c, pending = {}, d = derivedStats(c.stats, c.le
   fillFlags(el);
 }
 
-// The account part of Settings: the email (confirmed or not) and 2-step sign-in.
+// The account part of Settings: the email (confirmed or not), 2-step sign-in, the game's policies
+// and deleting the account.
 // `st` is what is going on: { msg, app: { secret, uri } while an authenticator app is being set up, code }
 function accountSettings(a, st) {
   const pw = '<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required>';
@@ -375,6 +376,13 @@ function accountSettings(a, st) {
   const born = a.birthdate ? `<p class="bag-hint">Birth date: <b>${esc(birthdateWords(a.birthdate))}</b> (age ${a.age}). Only you can see it. If it is wrong, ask the game's owner.</p>` : '';
   return `${server}${born}<h4 class="ctl-group">Email</h4>${email}${change}
     <h4 class="ctl-group">2-step sign-in</h4>${twofa}
+    <h4 class="ctl-group">Policies and your data</h4>
+    <p class="bag-hint">Read the <button type="button" class="link-inline" data-terms="terms">Terms of Service</button>, <button type="button" class="link-inline" data-terms="privacy">Privacy Policy</button>, <button type="button" class="link-inline" data-terms="refunds">Refund Policy</button> or <button type="button" class="link-inline" data-terms="cookies">Cookie Policy</button>.</p>
+    <details class="acct-more acct-delete"><summary>Delete my account</summary>
+      <p class="bag-hint"><b>This cannot be undone.</b> Your account, character, items, coins, land, houses, pets, friends and messages are deleted straight away, and from backups within 30 days.</p>
+      <form class="pw-change" data-acct="delete"><label>Password ${pw}</label>
+      <label>Type your username (<b>${esc(a.username || '')}</b>) to confirm <input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <div class="pw-buttons"><button type="submit" class="danger-button small">Delete my account for good</button></div></form></details>
     ${st.code ? `<p class="preview-code">Preview only, no real email is sent here. Your code is <b>${esc(st.code)}</b></p>` : ''}
     <p class="shop-msg" role="status">${esc(st.msg || '')}</p>`;
 }

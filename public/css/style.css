@@ -1109,10 +1109,10 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .remember.terms-ok { align-items: flex-start; }
 .remember.terms-ok input { flex: none; margin-top: 2px; }
 .link-inline { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
-/* the Terms and Privacy Policy window (termsview.js) */
+/* the game's policies reading window (termsview.js) */
 .terms-view { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
 .terms-view[hidden] { display: none; }
-.terms-box { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; width: min(720px, 100%); max-height: calc(100dvh - 32px); padding: 22px 20px 16px; background: #120e08; border: 1px solid var(--gold-3); border-radius: 6px; box-shadow: 0 0 40px rgba(245, 200, 76, 0.18); }
+.terms-box { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; width: min(720px, 100%); max-height: calc(100dvh - 32px); padding: 22px 20px 16px; background: #120e08; border: 1px solid var(--gold-3); border-radius: 6px; box-shadow: 0 0 40px rgba(245, 200, 76, 0.18); }
 .terms-text { overflow-y: auto; padding-right: 6px; text-align: left; font: 0.9rem/1.5 Georgia, serif; color: var(--ink); }
 .terms-text h3 { margin: 6px 0 2px; color: var(--gold-2); letter-spacing: 0.08em; text-transform: uppercase; font-size: 1.05rem; }
 .terms-text h4 { margin: 14px 0 4px; color: var(--gold-1); font-size: 0.95rem; }
@@ -1121,6 +1121,10 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .terms-date { color: var(--ink-quiet); font-size: 0.8rem; }
 .terms-close { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--ink-quiet); font-size: 1.1rem; cursor: pointer; }
 .terms-done { justify-self: center; }
+.terms-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 28px; }
+.terms-tabs [role="tab"] { padding: 6px 10px; border: 1px solid rgba(200, 146, 26, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.35); color: var(--ink); font: 600 0.85rem/1.2 Georgia, serif; cursor: pointer; }
+.terms-tabs [role="tab"][aria-selected="true"] { background: rgba(242, 181, 30, 0.18); border-color: var(--gold-2); color: var(--gold-1); }
+.terms-tabs [role="tab"]:focus-visible, .terms-text:focus-visible, .link-inline:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
 
 /* Settings: change password */
 .pw-change { display: grid; gap: 8px; margin-bottom: 12px; }
@@ -2453,3 +2457,17 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .order-quote { border-color: var(--rank); }
 .order-quote .sys-name small { display: block; }
 .sys-lv { display: block; margin: 2px 0; font: 0.78rem Georgia, serif; color: var(--sys-dim); }
+
+/* the first-visit notice about what is kept on the device (cookienotice.js), on the title screen */
+.cookie-notice { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(680px, calc(100% - 32px)); padding: 10px 14px; background: rgba(18, 14, 8, 0.94); border: 1px solid var(--gold-3); border-radius: 6px; color: var(--ink); font: 0.85rem/1.45 Georgia, serif; }
+.cookie-notice p { margin: 0; flex: 1; }
+.cookie-notice .cookie-read { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
+.cookie-notice .cookie-ok { flex: none; min-width: 64px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--gold-2); border-radius: 4px; background: rgba(242, 181, 30, 0.2); color: var(--gold-1); font: 700 0.9rem/1 Georgia, serif; cursor: pointer; }
+.cookie-notice button:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
+
+/* Settings: deleting the account */
+.acct-delete summary { color: var(--danger); }
+.danger-button { padding: 6px 14px; border: 1px solid var(--danger); border-radius: 4px; background: rgba(255, 90, 60, 0.14); color: #ffd2c6; font: 700 0.85rem/1.2 Georgia, serif; cursor: pointer; }
+.danger-button:hover { background: rgba(255, 90, 60, 0.26); }
+.danger-button:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
+@media (max-width: 600px) { .cookie-notice { top: max(12px, env(safe-area-inset-top)); bottom: auto; font-size: 0.8rem; } } /* (on phones at the top, so the Sign Up button stays in view) */
