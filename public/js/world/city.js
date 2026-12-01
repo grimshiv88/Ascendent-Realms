@@ -15,13 +15,13 @@ import { onLayer, setLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
 import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
-import { cityPlan, knightPosts, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
+import { cityPlan, knightPosts, castleName, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, underColosseum } from '../data/arena.mjs';
 import { mentorsIn, mentorRank, knightTitle, RANK_LEVEL } from '../data/mentors.mjs';
 import { buildColosseum } from './colosseum.js';
 import { GlowLight } from './lightpool.js';
 import { buildEmperorsCastle } from './emperorcastle.js';
-import { plazaGardens, castleGardens, hillCircle, guildTerrace, avenueTrees, dumpBleak } from './citygardens.js';
+import { plazaGardens, castleGardens, guildTerrace, avenueTrees, dumpBleak } from './citygardens.js';
 
 export { PLAZA_R, INNER_R };
 // the look of the city's own buildings: [wall, roof, awning or banner colour]
@@ -54,16 +54,20 @@ export const CITY_STYLES = {
     guards: ['dwarf', 'elf', 'giant', 'beastkin', 'hobbit', 'elf', 'dwarf', 'beastkin'], gear: { weapon: 'iron_spear', head: 'knight_helm', body: 'knight_plate' } },
   // Dragon Peaks: black basalt and red tiles, lit by pools of lava
   peaks: { paving: '#3a3230', street: '#2a2422', wall: '#3c3430', lamp: ['#ff8a3a', '#ff4a0a'], decor: 'lava',
-    tones: [['#4a3e38', '#8a2a1a'], ['#3e3430', '#6a1a10'], ['#54463e', '#a03a1a']], guards: ['dragonewt'], gear: { weapon: 'wyrm_glaive', head: 'horned_helm', body: 'drake_plate' } },
+    tones: [['#4a3e38', '#8a2a1a'], ['#3e3430', '#6a1a10'], ['#54463e', '#a03a1a']], guards: ['dragonewt'], gear: { weapon: 'wyrm_glaive', head: 'horned_helm', body: 'drake_plate' },
+    castle: { stone: '#4a3e3a', wall: '#3e3430', trim: '#2a2220', pale: '#5e504a', roof: '#6a1a10', gold: '#d8a030', cloth: '#9a1a10', carpet: '#7a1a10', glass: '#ffa050', glow: '#ff6a18', leaf: '#4a3a2a', horn: '#e8d8b8' } },
   // Ashen Wastes: sun-baked mud brick, bone spikes and hide awnings
   wastes: { paving: '#b08a5a', street: '#9a7a4e', wall: '#a0784a', lamp: ['#ffc070', '#ff8a2a'], decor: 'bones',
-    tones: [['#c49a62', '#6a4a2a'], ['#b88a52', '#5a3a22'], ['#d0a870', '#7a5232']], guards: ['goblin', 'slime'], gear: { weapon: 'tusk_spear', head: 'bone_mask', body: 'scale_mail' } },
+    tones: [['#c49a62', '#6a4a2a'], ['#b88a52', '#5a3a22'], ['#d0a870', '#7a5232']], guards: ['goblin', 'slime'], gear: { weapon: 'tusk_spear', head: 'bone_mask', body: 'scale_mail' },
+    castle: { stone: '#a8805a', wall: '#9a7450', trim: '#5a3e26', pale: '#c49a6a', roof: '#4e3a26', gold: '#b08a40', cloth: '#4a7a24', carpet: '#3d5a22', glass: '#ffb050', glow: '#ff9a30', leaf: '#6a6a30', horn: '#efe6cc' } },
   // The Fae Isles: white stone under violet and sea-green roofs, with floating crystals
   fae: { paving: '#d8e4e0', street: '#c4d4d0', wall: '#e8eef0', lamp: ['#d8b0ff', '#a060ff'], decor: 'crystals',
-    tones: [['#f0f0f8', '#8a5ac8'], ['#e6f2ee', '#3aa89a'], ['#f4eef8', '#c060a8']], guards: ['fairy'], gear: { weapon: 'spirit_totem', head: 'warlord_crown', body: 'shaman_mantle' } },
+    tones: [['#f0f0f8', '#8a5ac8'], ['#e6f2ee', '#3aa89a'], ['#f4eef8', '#c060a8']], guards: ['fairy'], gear: { weapon: 'spirit_totem', head: 'warlord_crown', body: 'shaman_mantle' },
+    castle: { stone: '#e4e0ee', wall: '#d4cee4', trim: '#a898d8', pale: '#f0eef8', roof: '#5e4ca8', gold: '#e8d8a0', cloth: '#8a5ad0', carpet: '#6a3a9a', glass: '#e0c8ff', glow: '#c890ff', leaf: '#3aa89a', horn: '#f4f0ff' } },
   // Mirefall: dark timber on stilts, reed roofs, moss and green lanterns
   mire: { paving: '#5a5a3a', street: '#4a4a30', wall: '#5a4a2e', lamp: ['#b0ffa0', '#40c060'], decor: 'reeds',
-    tones: [['#7a6a48', '#4a6a3a'], ['#6a5a3c', '#5a7a3a'], ['#82704c', '#3a5a2e']], guards: ['lizardman', 'naga'], gear: { weapon: 'tusk_spear', head: 'horned_helm', body: 'scale_mail' } },
+    tones: [['#7a6a48', '#4a6a3a'], ['#6a5a3c', '#5a7a3a'], ['#82704c', '#3a5a2e']], guards: ['lizardman', 'naga'], gear: { weapon: 'tusk_spear', head: 'horned_helm', body: 'scale_mail' },
+    castle: { stone: '#5a6644', wall: '#4a5638', trim: '#3a2e1c', pale: '#6e7a56', roof: '#3a5a2e', gold: '#b8a050', cloth: '#3a7a4a', carpet: '#2f5a3a', glass: '#d8ff90', glow: '#c8ff6a', leaf: '#4a6a3a', horn: '#e0d8b0' } },
 };
 
 // materials shared by colour, so a city's houses can be merged into a few meshes
@@ -526,23 +530,22 @@ export function* buildCitySteps(place, opts = {}) {
   avenueTrees({ fixed, solid, lamps: lampSpots, cx, cz, matOf, S });
   yield;
 
-  // the Emperors' Castle on top of Castle Hill, north of the plaza, its doors facing the middle of
-  // the city (only the Central City has it: see emperorcastle.js)
-  let castle = null;
-  if (!monster) {
-    yield;
-    const gearOf = Object.fromEntries(Object.entries(S.gear).map(([key, id]) => [key, ITEMS[id]]));
-    castle = yield* buildEmperorsCastle({ spot: CASTLE_SPOT, rot: Math.atan2(-CASTLE_SPOT.x, -CASTLE_SPOT.z), cx, cz, solid,
-      kit: { matOf, stoneWallMat, stoneBox, guard: (race) => lazyGuard(race, gearOf) } });
-    g.add(castle.group);
-    shops.push({ id: 'castle', name: "The Emperors' Castle", x: castle.door.x, z: castle.door.z, building: true });
-    yield;
-    // its private gardens, round the outside of its walls
-    castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S, stone: stoneWallMat('#d6cdb8'), stoneBox });
-    yield;
-  }
-  // (a monster city has no castle: the Elders' Circle and its great fire stand on the hill)
-  const hillFire = monster ? hillCircle({ fixed, solid, lamps: lampSpots, cx, cz, matOf, S }) : null;
+  // the castle on top of Castle Hill, north of the plaza, its doors facing the middle of the city:
+  // the Emperors' Castle, or in a Monster City its Citadel, the same castle in the city's own stone
+  // and colours, with horns on its towers and its own guards (see emperorcastle.js)
+  yield;
+  const gearOf = Object.fromEntries(Object.entries(S.gear).map(([key, id]) => [key, ITEMS[id]]));
+  const castleTitle = castleName(place), G = S.guards;
+  const theme = monster ? { ...S.castle, name: castleTitle, horns: true, doorGuards: [G[0], G[1 % G.length]], gateGuards: [G[0], G[1 % G.length]], wallGuards: [G[1 % G.length], G[0]] } : null;
+  const castle = yield* buildEmperorsCastle({ spot: CASTLE_SPOT, rot: Math.atan2(-CASTLE_SPOT.x, -CASTLE_SPOT.z), cx, cz, solid, theme,
+    kit: { matOf, stoneWallMat, stoneBox, guard: (race) => lazyGuard(race, gearOf) } });
+  g.add(castle.group);
+  shops.push({ id: 'castle', name: castleTitle, x: castle.door.x, z: castle.door.z, building: true });
+  yield;
+  // its private gardens, round the outside of its walls (in a Monster City, the Elders' Circle and
+  // its great fire stand in the garden behind the castle)
+  const hillFire = castleGardens({ fixed, solid, pads, lamps: lampSpots, cx, cz, matOf, S, stone: stoneWallMat(monster ? S.castle.pale : '#d6cdb8'), stoneBox, elders: monster, name: monster ? 'Citadel Gardens' : 'Royal Gardens' });
+  yield;
 
   // the houses of the townsfolk: shacks in the Dump, town houses in the Common Quarter, manors
   // in the Noble Quarter; and the houses standing empty, for sale (a sign in front says so, or
@@ -945,11 +948,10 @@ export function* buildCitySteps(place, opts = {}) {
 
   // ---------- the knights who teach secret techniques (data/mentors.mjs) ----------
   // High-rank soldiers of the city in its guard's armour, the highest rank first. In the Central
-  // City they stand guard in the forecourt of the Emperors' Castle (knightPosts); in a monster city,
-  // which has no castle, in a row across the north of the shrine plaza, facing the shrine.
+  // City they stand guard in the forecourt of the city's castle (knightPosts).
   const RANK_ORDER = Object.keys(RANK_LEVEL);
   const knights = mentorsIn(place.id).sort((a, b) => RANK_ORDER.indexOf(mentorRank(b)) - RANK_ORDER.indexOf(mentorRank(a)));
-  const posts = monster ? knights.map((m, i) => ({ x: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 4.5, z: -20, face: 0 })) : knightPosts(knights.length);
+  const posts = knightPosts(knights.length);
   knights.forEach((m, i) => addNpc(m.race, posts[i].x, posts[i].z, posts[i].face, { kind: 'mentor', mentor: m.id, name: m.name, title: knightTitle(m), still: true, gear: guardGear }));
   // a knight steps off their post for a sparring bout (their bout self fights you instead)
   const hideNpc = (npc, on) => { const w = walkers.find((q) => q.npc === npc); if (w) w.body.visible = !on; };

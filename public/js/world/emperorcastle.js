@@ -8,6 +8,9 @@
 // the terrace, the wall-walk and the keep's flat roofs are there to stand on.
 // Sizes are in data/citylayout.mjs (CASTLE_PLAN), in the castle's own space: x across, z towards
 // the plaza, y up from the hill, turned by `rot` round the castle's spot.
+// The four Monster Cities raise the same castle in their own stone and colours (`theme`, from the
+// city's style in city.js): horns in place of the gold tips, a horned crest over the doors in place
+// of the crown, and their own guards.
 import * as THREE from 'three';
 import { onLayer } from './depthlayer.js';
 import { heightAt } from '../data/world-layout.mjs';
@@ -72,11 +75,19 @@ function battered(geo, flare) {
   return geo;
 }
 
+// The Central City's look; a Monster City passes its own (any colour left out is this one)
+const EMPERORS = {
+  name: "The Emperors' Castle", stone: '#9a9284', wall: '#8a8274', trim: '#6f685c', pale: '#b9ae98', roof: '#3a3e5a',
+  gold: '#d9b24a', cloth: '#8a1418', carpet: '#9c1620', glass: '#ffd98a', glow: '#ffb84a', leaf: '#3f6a34',
+  horns: false, doorGuards: ['elf', 'beastkin'], gateGuards: ['dwarf', 'elf'], wallGuards: ['elf', 'beastkin'],
+};
+
 // kit: { matOf, stoneWallMat, stoneBox, guard(race) } from the city (its shared materials and guards)
 // A generator, built a step at a time with the city (see buildCitySteps): it returns
 // { group, door: where you go in (world), topAt(x, z), update(t, you, mayEnter) }
-export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
+export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit, theme }) {
   const { matOf, stoneBox } = kit;
+  const T = { ...EMPERORS, ...theme };
   const ox = cx + spot.x, oz = cz + spot.z, ground = heightAt(ox, oz);
   const c = Math.cos(rot), s = Math.sin(rot);
   const toWorld = (lx, lz) => ({ x: ox + lx * c + lz * s, z: oz - lx * s + lz * c });
@@ -86,14 +97,24 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   k.position.set(spot.x, ground - heightAt(cx, cz), spot.z);
   k.rotation.y = rot;
 
-  const stoneMat = kit.stoneWallMat('#9a9284'), wallMat = kit.stoneWallMat('#8a8274');
-  const trimMat = matOf('#6f685c', 0.95), paleMat = matOf('#b9ae98', 0.95), roofMat = matOf('#3a3e5a', 0.8);
-  const goldMat = matOf('#d9b24a', 0.35, { metalness: 0.8 }), clothMat = matOf('#8a1418', 0.9), carpetMat = matOf('#9c1620', 1);
-  const glassMat = matOf('#ffd98a', 0.4, { emissive: '#ffb84a', emissiveIntensity: 1.1 });
+  const stoneMat = kit.stoneWallMat(T.stone), wallMat = kit.stoneWallMat(T.wall);
+  const trimMat = matOf(T.trim, 0.95), paleMat = matOf(T.pale, 0.95), roofMat = matOf(T.roof, 0.8);
+  const goldMat = matOf(T.gold, 0.35, { metalness: 0.8 }), clothMat = matOf(T.cloth, 0.9), carpetMat = matOf(T.carpet, 1);
+  const glassMat = matOf(T.glass, 0.4, { emissive: T.glow, emissiveIntensity: 1.1 });
   const woodMat = matOf('#4a2e1a', 0.8), ironMat = matOf('#2e2c2a', 0.5, { metalness: 0.6 });
   const fireMat = matOf('#ffb040', 0.6, { emissive: '#ff7a1a', emissiveIntensity: 2 });
-  const leafMat = matOf('#3f6a34', 1);
+  const leafMat = matOf(T.leaf, 1), hornMat = matOf(T.horn || '#e8dcc0', 0.6);
   const put = (geo, m, x, y, z, into = still) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); into.add(o); return o; };
+  // the tip of a roof at (x, y, z): a gold ball, or on a monster castle a pair of horns curving up
+  // and out from it (`size`: about the ball's size)
+  const tip = (x, y, z, size) => {
+    if (!T.horns) return put(new THREE.SphereGeometry(size, 8, 6), goldMat, x, y, z);
+    for (const sx of [-1, 1]) {
+      const h = size * 5;
+      put(new THREE.ConeGeometry(size * 0.9, h * 0.6, 7), hornMat, x + sx * size * 0.9, y + h * 0.22, z).rotation.z = -sx * 0.55;
+      put(new THREE.ConeGeometry(size * 0.55, h * 0.5, 7), hornMat, x + sx * size * 2.1, y + h * 0.62, z).rotation.z = sx * 0.05;
+    }
+  };
   // solid circles: one, or a row of them from (ax, az) to (bx, bz); y is above the hill
   const stone = (lx, lz, r, y, height) => { const w = toWorld(lx, lz); solid.push({ x: w.x, z: w.z, r, kind: 'wall', y: ground + y, height }); };
   const row = (ax, az, bx, bz, r, y, height) => {
@@ -143,7 +164,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
     put(new THREE.CylinderGeometry(r, r * 1.08, h, 16), stoneMat, x, y0 + h / 2, z);
     put(new THREE.CylinderGeometry(r * 1.18, r, 1.2, 16), trimMat, x, y0 + h - 0.6, z);
     put(new THREE.ConeGeometry(r * 1.3, roof, 16), roofMat, x, y0 + h + roof / 2, z);
-    put(new THREE.SphereGeometry(r * 0.09 + 0.1, 8, 6), goldMat, x, y0 + h + roof + 0.2, z);
+    tip(x, y0 + h + roof + 0.2, z, r * 0.09 + 0.1);
   };
   const Y2 = P + TIER1, Y3 = Y2 + TIER2, Y4 = Y3 + TIER3;
   tier(K.w, K.d, P, TIER1, [8, 16], true);
@@ -159,7 +180,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   // the spire on the great tower
   put(new THREE.ConeGeometry(TOP.w * 0.75, 22, 4), roofMat, 0, Y4 + 11, K.z).rotation.y = Math.PI / 4;
   put(new THREE.CylinderGeometry(0.14, 0.14, 6, 6), goldMat, 0, Y4 + 24.5, K.z);
-  put(new THREE.SphereGeometry(0.8, 10, 8), goldMat, 0, Y4 + 28, K.z);
+  tip(0, Y4 + 28, K.z, 0.8);
   // buttresses up the bottom tier's sides and back, and a band of darker stone half way up
   for (let x = -K.w / 2 + 6.5; x <= K.w / 2 - 6; x += 5.5) put(stoneBox(1.4, 17, 1.2), trimMat, x, P + 8.5, K.z - K.d / 2 - 0.6);
   for (let z = -K.d / 2 + 5; z <= K.d / 2 - 4.5; z += 4) for (const sx of [-1, 1]) put(stoneBox(1.2, 17, 1.4), trimMat, sx * (K.w / 2 + 0.6), P + 8.5, K.z + z);
@@ -186,16 +207,25 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
   const hall = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.half * 2, DOOR.h), new THREE.MeshBasicMaterial({ map: hallTexture() }));
   hall.position.set(0, P + DOOR.h / 2, FRONT + 0.06);
   k.add(hall);
-  // a gold crown on the keystone
-  put(new THREE.CylinderGeometry(0.62, 0.55, 0.45, 10), goldMat, 0, P + DOOR.h + DOOR.half + 1.5, FRONT + 1.2);
-  for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.5; put(new THREE.ConeGeometry(0.13, 0.5, 6), goldMat, Math.sin(a) * 0.6, P + DOOR.h + DOOR.half + 1.95, FRONT + 1.2 + Math.cos(a) * 0.6 - 0.3); }
+  // a gold crown on the keystone (on a monster castle: a horned crest, a great pair of horns)
+  const KEY = P + DOOR.h + DOOR.half + 1.5;
+  if (!T.horns) {
+    put(new THREE.CylinderGeometry(0.62, 0.55, 0.45, 10), goldMat, 0, KEY, FRONT + 1.2);
+    for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.5; put(new THREE.ConeGeometry(0.13, 0.5, 6), goldMat, Math.sin(a) * 0.6, KEY + 0.45, FRONT + 1.2 + Math.cos(a) * 0.6 - 0.3); }
+  } else {
+    put(new THREE.CylinderGeometry(0.75, 0.6, 0.9, 6), goldMat, 0, KEY, FRONT + 1.2).rotation.x = Math.PI / 2;
+    for (const sx of [-1, 1]) {
+      put(new THREE.ConeGeometry(0.34, 2.2, 8), hornMat, sx * 1.3, KEY + 0.35, FRONT + 1.3).rotation.z = -sx * 1.15;
+      put(new THREE.ConeGeometry(0.2, 1.4, 8), hornMat, sx * 2.25, KEY + 1.25, FRONT + 1.3).rotation.z = -sx * 0.2;
+    }
+  }
   // the balcony between the entrance towers
   const BALC = P + DOOR.h + DOOR.half + 2.6;
   put(stoneBox(10, 0.5, 2.4), trimMat, 0, BALC, FRONT + 1.2);
   put(stoneBox(10, 1.1, 0.35), stoneMat, 0, BALC + 0.8, FRONT + 2.2);
   put(new THREE.BoxGeometry(2.4, 4.2, 0.2), glassMat, 0, BALC + 2.4, FRONT + 0.02);
   for (const sx of [-3.4, 3.4]) put(stoneBox(0.9, 1.6, 2.2), trimMat, sx, BALC - 1, FRONT + 1.1); // its brackets
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ map: textTexture("The Emperors' Castle"), transparent: true }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ map: textTexture(T.name), transparent: true }));
   sign.position.set(0, BALC + 0.8, FRONT + 2.4);
   k.add(sign);
 
@@ -283,7 +313,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
     put(new THREE.BoxGeometry(2.6, 0.6, 3.6), trimMat, sx * (gate + 1.1), h + 4.4, C.z1);
     const cap = put(new THREE.ConeGeometry(2.3, 3.4, 4), roofMat, sx * (gate + 1.1), h + 6.4, C.z1);
     cap.rotation.y = Math.PI / 4;
-    put(new THREE.SphereGeometry(0.22, 8, 6), goldMat, sx * (gate + 1.1), h + 8.2, C.z1);
+    tip(sx * (gate + 1.1), h + 8.2, C.z1, 0.22);
     put(new THREE.BoxGeometry(1.2, 4.4, 0.08), clothMat, sx * (gate + 1.1), h + 1.2, C.z1 + 1.66);
     row(sx * (gate + 1.1), C.z1 - 0.9, sx * (gate + 1.1), C.z1 + 0.9, 1.15, 0, h + 4.5);
     tower(sx * C.x, C.z1, 2.5, 0, h + 3, 3.4); stone(sx * C.x, C.z1, 2.7, 0, h + 3);
@@ -315,7 +345,7 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
     put(new THREE.BoxGeometry(0.14, DOOR.h, 0.3), goldMat, -sx * (DOOR.half - 0.07), DOOR.h / 2, 0, hinge);
     put(new THREE.TorusGeometry(0.22, 0.045, 6, 12), goldMat, -sx * (DOOR.half - 0.55), 2.5, 0.2, hinge);
     still.add(hinge);
-    const body = kit.guard(sx < 0 ? 'elf' : 'beastkin');
+    const body = kit.guard(T.doorGuards[sx < 0 ? 0 : 1]);
     k.add(body);
     return { sx, hinge, body, face: 0, x: 0, z: 0 };
   });
@@ -345,8 +375,8 @@ export function* buildEmperorsCastle({ spot, rot, cx, cz, solid, kit }) {
     k.add(b); guards.push(b);
     if (!y) stone(lx, lz, 0.6, 0, 2);
   };
-  guard(-gate - 0.9, C.z1 + 2.2, 0, 0, 'dwarf'); guard(gate + 0.9, C.z1 + 2.2, 0, 0, 'elf');
-  guard(-14, C.z1, h, 0, 'elf'); guard(14, C.z1, h, 0, 'beastkin');
+  guard(-gate - 0.9, C.z1 + 2.2, 0, 0, T.gateGuards[0]); guard(gate + 0.9, C.z1 + 2.2, 0, 0, T.gateGuards[1]);
+  guard(-14, C.z1, h, 0, T.wallGuards[0]); guard(14, C.z1, h, 0, T.wallGuards[1]);
 
   yield;
   yield* mergeStillSteps(still);
