@@ -213,7 +213,7 @@ export function view(s, now = Date.now(), me = null) {
 
 // The banner every player sees when something happens to one
 export function newsText(v, what) {
-  if (what === 'risen') return `☠ ${v.name} has risen near ${v.place}. Its seal breaks when ${MIN_FIGHTERS} fighters of level ${v.minLevel}+ stand before it.`;
+  if (what === 'risen') return `⚔ ${v.name} has risen near ${v.place}. Its seal breaks when ${MIN_FIGHTERS} fighters of level ${v.minLevel}+ stand before it.`;
   if (what === 'woke') return `⚔ The seal is broken! ${v.n} ${v.n === 1 ? 'fighter faces' : 'fighters face'} ${v.name} near ${v.place}.`;
   if (what === 'slain') return `🏆 ${v.name} has fallen!${v.top?.length ? ` Bravest fighters: ${v.top.join(', ')}.` : ''}`;
   if (what === 'fled') return `${v.name} was not beaten in time. It broke free and left ${v.place}.`;

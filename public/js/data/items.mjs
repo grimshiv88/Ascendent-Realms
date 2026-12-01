@@ -111,7 +111,7 @@ const CATALOGUE = {
   swift_potion: { name: 'Swiftness Potion', icon: '🪽', kind: 'food', buff: { stat: 'speed', pct: 25, minutes: 2 }, price: 60, text: 'Run 25% faster for 2 minutes.' },
   calm_draught: { name: 'Calming Draught', icon: '🍵', kind: 'food', rest: 40, price: 50, text: 'Takes away 40 Fatigue.' },
   // coatings: a Blacksmith brushes these onto a weapon, and its next hits carry the effect
-  poison_potion: { name: 'Poison Potion', icon: '☠️', kind: 'coating', coat: 'poison', hits: 15, price: 55, text: 'Too foul to drink. A Blacksmith can coat a weapon with it: the next 15 hits poison foes.' },
+  poison_potion: { name: 'Poison Potion', icon: '🧪', kind: 'coating', coat: 'poison', hits: 15, price: 55, text: 'Too foul to drink. A Blacksmith can coat a weapon with it: the next 15 hits poison foes.' },
   fire_oil: { name: 'Fire Oil', icon: '🧯', kind: 'coating', coat: 'burn', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits set foes burning.' },
   frost_oil: { name: 'Frost Oil', icon: '🧊', kind: 'coating', coat: 'frost', hits: 15, price: 80, text: 'A Blacksmith can coat a weapon with it: the next 15 hits slow foes with cold.' },
   // only a Potion-Maker can brew these
@@ -184,7 +184,7 @@ const CATALOGUE = {
   turnip: { name: 'Turnip', icon: '🧅', kind: 'food', heal: 9, fill: 9, feed: true, price: 2, text: 'A purple-topped fuel root. Bloomhorns take them too.' },
   potato: { name: 'Potato', icon: '🥔', kind: 'food', heal: 6, fill: 10, feed: true, price: 2, text: 'Slow-burning plant fuel, if plain.' },
   onion: { name: 'Onion', icon: '🧅', kind: 'food', heal: 4, fill: 4, price: 1, text: 'Weak fuel on its own.' },
-  pumpkin: { name: 'Pumpkin', icon: '🎃', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Fuel for a whole farmyard.' },
+  pumpkin: { name: 'Pumpkin', icon: '🟠', kind: 'food', heal: 20, fill: 22, feed: true, price: 6, text: 'Big and orange. Fuel for a whole farmyard.' },
   hay: { name: 'Hay', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'Dried grass, burnt as fuel by Galemanes, Bloomhorns, Coilfleece and Springhorns.' },
   grain: { name: 'Grain', icon: '🌾', kind: 'material', feed: true, price: 1, text: 'A handful of wheat. Sparkplumes, Reedgliders and Fanplumes run on it.' },
   // cells sold in the Shop for horses, donkeys, camels and farm animals (mountFill: how much one charges a
@@ -573,7 +573,7 @@ export const evolvedName = (it, plus = 0) => (it.kind === 'weapon' && evolveStag
 // poison/burn/bleed/wither hurt a foe each second; frost and soak slow it; shock, quake and gust stun
 // it for a moment; dazzle makes its blows miss; drain heals you. How they play out: data/ailments.mjs.
 export const EFFECTS = {
-  poison: { name: 'Poison', icon: '☠️', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
+  poison: { name: 'Poison', icon: '🧪', dot: 0.12, secs: 6, text: 'poison the foe for 6 s' },
   burn: { name: 'Burn', icon: '🔥', dot: 0.2, secs: 4, text: 'set the foe burning for 4 s' },
   bleed: { name: 'Oil Leak', icon: '🛢️', dot: 0.1, secs: 5, text: 'make the foe leak oil for 5 s' },
   frost: { name: 'Frost', icon: '❄️', slow: 0.5, secs: 3, text: 'slow the foe to half speed for 3 s (enough frost freezes it solid)' },

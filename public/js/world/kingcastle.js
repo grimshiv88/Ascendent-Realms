@@ -270,7 +270,7 @@ function towerRoof(B, T, x, y, z, r) {
 
 // A great statue on a plinth, facing `ry` (0 = facing south, out towards the gate)
 function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
-  const stone = stoneWallMat(T.wall2), dark = plain(T.trim, 0.8), gold = plain(T.gold, 0.35, 0.6), eye = glowing(T.glow, 2);
+  const stone = stoneWallMat(T.wall2), dark = plain(T.trim, 0.8), gold = plain(T.gold, 0.35, 0.6);
   B.box(stone, x, y0, z, 5 * s, 2 * s, 5 * s);
   B.solidRect(x, z, 2.5 * s, 2.5 * s, y0, 2 * s); // (its plinth, corners and all; the figure on it has its own)
   const y = y0 + 2 * s;
@@ -287,7 +287,6 @@ function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
       const [jx, jz] = at(0, 2.3 * s);
       B.box(body, jx, y + 5.8 * s, jz, 1 * s, 0.4 * s, 1.8 * s, ry);
       for (const k of [-1, 1]) {
-        const [ex, ez] = at(k * 0.5 * s, 2.6 * s); B.ball(eye, ex, y + 6.6 * s, ez, 0.16 * s, 6);
         const [hx2, hz2] = at(k * 0.5 * s, 1.2 * s); B.mesh(new THREE.ConeGeometry(0.22 * s, 1.8 * s, 6), plain('#e8dcc0', 0.6), hx2, y + 7.2 * s, hz2, -0.6, ry, 0);
         // the wings: thin fans of stone
         const wing = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(5.5 * s, 3.2 * s), new THREE.Vector2(6.4 * s, -0.6 * s), new THREE.Vector2(4.4 * s, -1.4 * s), new THREE.Vector2(3 * s, -2.6 * s), new THREE.Vector2(1.2 * s, -2.4 * s)]);
@@ -301,16 +300,11 @@ function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
       const [tx, tz] = at(0, -3.2 * s); B.box(body, tx, y, tz, 1 * s, 1 * s, 4.5 * s, ry);
       break;
     }
-    case 'skull': { // a war totem: a pole of skulls and a great horned skull on top
-      B.cyl(dark, x, y, z, 0.4 * s, 9 * s, 8);
-      const bone = plain('#e4dabc', 0.7);
-      for (let i = 0; i < 3; i++) B.ball(bone, x, y + (2 + i * 1.6) * s, z, 0.55 * s, 8);
-      B.mesh(new THREE.SphereGeometry(1.5 * s, 12, 10), bone, x, y + 9.5 * s, z).scale.set(1, 0.9, 1.1);
-      const [jx, jz] = at(0, 0.7 * s); B.box(bone, jx, y + 8.2 * s, jz, 1.6 * s, 0.6 * s, 1.2 * s, ry);
-      for (const k of [-1, 1]) {
-        const [ex, ez] = at(k * 0.55 * s, 1.3 * s); B.ball(eye, ex, y + 9.7 * s, ez, 0.28 * s, 6);
-        B.mesh(new THREE.ConeGeometry(0.35 * s, 2.6 * s, 6), bone, x + Math.cos(ry) * k * 1.6 * s, y + 10.4 * s, z - Math.sin(ry) * k * 1.6 * s, 0, 0, -k * 0.9);
-      }
+    case 'boulder': { // a great standing stone bound with iron bands, a crown of rough rock on top
+      const rock = plain('#8a7e6e', 0.95);
+      B.cyl(rock, x, y, z, 1.5 * s, 7.5 * s, 9, 1.1 * s);
+      for (const h of [1.6, 4, 6.4]) B.cyl(dark, x, y + h * s, z, (1.52 - h * 0.05) * s, 0.45 * s, 12);
+      B.mesh(new THREE.DodecahedronGeometry(1.6 * s, 0), rock, x, y + 8.6 * s, z).scale.set(1, 0.8, 1);
       break;
     }
     case 'gel': { // a towering drop of living gel with a heart of light
@@ -326,13 +320,11 @@ function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
       for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; B.mesh(new THREE.OctahedronGeometry(0.5 * s, 0), glowing('#fff0c0', 1.8), x + Math.cos(a) * 2.4 * s, y + 4 * s, z + Math.sin(a) * 2.4 * s).scale.set(0.7, 1.6, 0.7); }
       break;
     }
-    case 'totem': { // a carved lizard totem: stacked faces with bared teeth
+    case 'totem': { // a carved pillar of stone and wood blocks, each ringed with a pale band (no faces)
       const wood = plain(T.trim, 0.85);
       for (let i = 0; i < 4; i++) {
         B.box(i % 2 ? wood : stone, x, y + i * 2.1 * s, z, 2.2 * s, 2 * s, 2.2 * s, ry);
-        const [ex, ez] = at(0, 1.15 * s);
-        B.box(plain('#e8e0c8', 0.7), ex, y + (i * 2.1 + 0.4) * s, ez, 1.6 * s, 0.3 * s, 0.2 * s, ry);
-        for (const k of [-1, 1]) { const [qx, qz] = at(k * 0.5 * s, 1.12 * s); B.ball(eye, qx, y + (i * 2.1 + 1.4) * s, qz, 0.2 * s, 6); }
+        B.box(plain('#e8e0c8', 0.7), x, y + (i * 2.1 + 1.6) * s, z, 2.35 * s, 0.25 * s, 2.35 * s, ry);
       }
       const [fx, fz] = at(0, 0); B.cone(plain(T.roof, 0.8), fx, y + 8.4 * s, fz, 1.8 * s, 2.4 * s, 4);
       break;
@@ -344,7 +336,6 @@ function statue(B, T, x, z, s = 1, ry = 0, y0 = 0) {
       const [hx, hz] = at(0, 0.5 * s);
       B.mesh(new THREE.SphereGeometry(1.5 * s, 12, 8), plain(T.gold, 0.35, 0.6), hx, y + 8.2 * s, hz).scale.set(1.2, 1.1, 0.35);
       B.box(scales, hx, y + 7.8 * s, hz, 0.9 * s, 0.8 * s, 1.8 * s, ry);
-      for (const k of [-1, 1]) { const [ex, ez] = at(k * 0.3 * s, 1.4 * s); B.ball(eye, ex, y + 8.3 * s, ez, 0.14 * s, 6); }
       break;
     }
   }

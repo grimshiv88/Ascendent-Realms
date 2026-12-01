@@ -9,13 +9,13 @@ export const WONDERS = [
   { id: 'eldertree', region: 'heart', name: 'The Elder Tree', map: [740, 470], look: 'tree', r: 70,
     text: 'The oldest living thing in the Heartland: a tree 140 m tall whose leaves glow at night. Its roots are older than the Central City.' },
   { id: 'wyrmbones', region: 'peaks', name: 'The Wyrmbone Field', map: [610, 150], look: 'bones', r: 90,
-    text: 'The bones of the first dragon, 150 m from nose to tail, half sunk in the ash of the Cinder Steppe. Dragons come here to die.' },
-  { id: 'titanskull', region: 'warrens', name: "The Titan's Skull", map: [290, 380], look: 'skull', r: 60,
-    text: 'A skull of rock 60 m high in the Redsand Mesas, with eyes that burn green at night. The goblins say a titan fell here.' },
+    text: 'The bones of the first dragon, 150 m from nose to tail, half sunk in the ash of the Cinder Steppe. Only the spine, the ribs and two great horns are left.' },
+  { id: 'titanskull', region: 'warrens', name: 'The Sundered Arch', map: [290, 380], look: 'arch', r: 60, // (id kept for saved discoveries)
+    text: 'An arch of red rock 60 m high in the Redsand Mesas, split down the middle by a seam of crystal that glows green at night.' },
   { id: 'moonwell', region: 'fae', name: 'The Moonwell Isle', map: [1470, 405], look: 'isle', r: 60,
     text: 'An island of rock floating above the sea, with a waterfall of light pouring from it. Only fairies have stood on it.' },
-  { id: 'colossus', region: 'mire', name: 'The Sunken Colossus', map: [1010, 930], look: 'colossus', r: 70,
-    text: 'The head and hand of a giant stone king rising from the swamp. Nobody knows who carved him, or what pulled him under.' },
+  { id: 'colossus', region: 'mire', name: 'The Sunken Crown', map: [1010, 930], look: 'crown', r: 70, // (id kept for saved discoveries)
+    text: 'A crown of gold the size of a hall, tipped half into the swamp beside a toppled pillar. Nobody knows whose it was, or what pulled it under.' },
   { id: 'frozenheart', region: 'frost', name: 'The Frozen Heart', map: [270, 130], look: 'ice', r: 60,
     text: 'A cluster of blue ice crystals as tall as towers, glowing from within. The cold never leaves it, even in summer.' },
   { id: 'sunpyramid', region: 'sun', name: 'The Sun Pyramid', map: [330, 875], look: 'pyramid', r: 90,
