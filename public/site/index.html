@@ -8,7 +8,7 @@
   <meta name="referrer" content="same-origin">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b1626">
-  <meta name="description" content="The Codex of Ascendant Realms: search every weapon, skill, spell, race, creature and place in the game, see your achievements, chat with friends and write to the Support Team.">
+  <meta name="description" content="Ascendant Realms, the open-world adventure you play in your browser. News, the world and its races, pictures and the trailer, and the Codex: search every weapon, skill, spell, race, creature and place in the game, see your achievements, chat with friends and write to the Support Team.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,23 +16,24 @@
   <link rel="apple-touch-icon" href="media/icon-180.png">
   <link rel="icon" type="image/png" href="media/icon-180.png">
   <link rel="manifest" href="site.webmanifest">
-  <title>Ascendant Realms Codex</title>
+  <title>Ascendant Realms: Official Site</title>
   <link rel="preload" href="fonts/cinzel-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/alegreya-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
   <a class="skip" href="#view">Skip to the page</a>
-  <header class="top">
-    <a class="wordmark" href="#/" aria-label="Ascendant Realms Codex, home">
-      <span class="wordmark-name">Ascendant Realms</span>
-      <span class="wordmark-sub">Codex</span>
+  <header class="top" id="top">
+    <a class="wordmark" href="#/" aria-label="Ascendant Realms, home">
+      <svg class="wordmark-crest" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 35 9v11c0 9-6.500 15-15 18C11.500 35 5 29 5 20V9z"/><path d="M20 9l3.500 9.500L20 31l-3.500-12.500z"/><path d="M11 17h18"/></svg>
+      <span class="wordmark-text"><span class="wordmark-name">Ascendant Realms</span><span class="wordmark-sub">Official site</span></span>
     </a>
+    <nav class="nav" id="nav" aria-label="The game"></nav>
     <form class="top-search" id="top-search" role="search" hidden>
       <label class="sr" for="top-q">Search the Codex</label>
       <input id="top-q" type="search" name="q" placeholder="Search the Codex" autocomplete="off" spellcheck="false" maxlength="60">
     </form>
-    <nav class="nav" id="nav" aria-label="Pages"></nav>
+    <div class="top-end" id="top-end"></div>
   </header>
   <main id="view" tabindex="-1"></main>
   <nav class="tabbar" id="tabbar" aria-label="Pages">
@@ -43,9 +44,22 @@
     <a href="#/profile" data-page="profile"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500"/></svg><span>Profile</span></a>
   </nav>
   <footer class="foot">
-    <p>Ascendant Realms is played in your browser. <a href="../">Enter the realm</a></p>
-    <p class="foot-quiet">This Codex shows what any traveller can learn. What your character will become is for you to find out in the game.</p>
-    <div class="foot-legal" id="foot-legal"></div>
+    <div class="foot-cta">
+      <p class="foot-cta-title">Your ascent begins in your browser</p>
+      <p class="foot-cta-text">Free to play on computer, tablet and phone. Nothing to install.</p>
+      <a class="button big" href="../">Play now</a>
+    </div>
+    <div class="foot-cols">
+      <div class="foot-brand">
+        <p class="foot-name">Ascendant Realms</p>
+        <p class="foot-quiet">This site shows what any traveller can learn. What your character will become is for you to find out in the game.</p>
+      </div>
+      <nav class="foot-col" aria-label="The game"><p class="foot-head">The game</p><a href="#/news">News</a><a href="#/world">The World</a><a href="#/media">Media</a><a href="../">Play now</a></nav>
+      <nav class="foot-col" aria-label="The Codex"><p class="foot-head">The Codex</p><a href="#/codex?in=weapons">Weapons</a><a href="#/codex?in=races">Races</a><a href="#/codex?in=classes">Classes</a><a href="#/codex">Search everything</a></nav>
+      <nav class="foot-col" aria-label="Your account"><p class="foot-head">Your account</p><a href="#/profile">Profile</a><a href="#/activity">Activity</a><a href="#/chat">Chat</a><a href="#/support">Support</a></nav>
+      <div class="foot-col foot-legal" id="foot-legal"><p class="foot-head">Legal</p><a href="#/support">Contact us</a></div>
+    </div>
+    <p class="foot-base">© <span id="foot-year">2026</span> Ascendant Realms. All rights reserved.</p>
   </footer>
   <noscript><p class="noscript">The Codex needs JavaScript switched on in your browser.</p></noscript>
   <script type="module" src="js/app.js"></script>

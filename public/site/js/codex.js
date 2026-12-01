@@ -28,7 +28,7 @@ export const CATEGORIES = [
   { id: 'armour', name: 'Armour', one: 'Armour' },
   { id: 'items', name: 'Items', one: 'Item' },
   { id: 'skills', name: 'Skills', one: 'Skill' },
-  { id: 'spells', name: 'Spells', one: 'Spell' },
+  { id: 'spells', name: 'Element Arts', one: 'Element Art' },
   { id: 'races', name: 'Races', one: 'Race' },
   { id: 'classes', name: 'Classes', one: 'Class' },
   { id: 'creatures', name: 'Creatures', one: 'Creature' },
