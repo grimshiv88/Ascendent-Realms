@@ -320,6 +320,8 @@ CREATE TABLE IF NOT EXISTS ascent_climbers (
   run_floor  INTEGER,
   run_at     BIGINT
 );
+-- (the floor the climber was last on: the Teleporter takes them back to it)
+ALTER TABLE ascent_climbers ADD COLUMN IF NOT EXISTS last_floor INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS ascent_climbers_best ON ascent_climbers (best DESC, best_at);
 -- what the realm's keepers send into a player's game without a reload (see server/gifts.js):
 -- gifts (kind 'gift', opened from the bag) and orders for their pets (kind 'pet')
