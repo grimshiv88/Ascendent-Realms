@@ -6,7 +6,7 @@
 //   Ships: every boat you own, where she lies, and putting her in the water when you stand at a harbour.
 // (They are still kept in character.inventory, so trades and saves are as before: see OWNED_KINDS.)
 import { ITEMS } from './data/items.mjs';
-import { MOUNTS } from './data/mounts.mjs';
+import { MOUNTS, kmh, FLY_CAP, RUN_CAP } from './data/mounts.mjs';
 import { PET_SKILLS, ORDERS, SKILL_EVERY, REVIVE_ITEM, REVIVE_SECS, natureWords, coatWord, petExpToNext, skillLine, mountOf, isBeastPet, habitatOf, petPlace } from './data/pets.mjs';
 import { keyName, keyOrName, codeFor } from './data/controls.mjs';
 import { HOST_ORDERS, REST_SECS, KILLS_PER_LEVEL } from './data/host.mjs';
@@ -108,7 +108,7 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
     const hp = rec.hp ?? st.maxHp, words = natureWords(n);
     const line = skillLine(item), next = line.find((s) => !rec.skills.includes(s));
     const toSkill = SKILL_EVERY - ((rec.ups || 0) % SKILL_EVERY);
-    const pace = beast ? `flies ${(m.fly * st.speed).toFixed(1)} m/s` : `runs ${(m.run * st.speed).toFixed(1)} m/s`;
+    const pace = beast ? `flies ${kmh(Math.min(FLY_CAP, m.fly * st.speed))} km/h` : `runs ${kmh(Math.min(RUN_CAP, m.run * st.speed))} km/h`;
     const fallen = where === 'fallen';
     // (every mount gets hungry as you ride it; left to itself it grazes, or a dragon or wyvern hunts)
     const fed = game.mountFed?.(item) ?? null;

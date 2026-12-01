@@ -6010,7 +6010,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
       const place = placeNow();
-      const pose = dead && revivable ? 'dead' : dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : guardUp > GUARD_AT ? 'guard' : '';
+      const pose = dead && revivable ? 'dead' : dead || sleeping || collapsed > 0 ? 'lie' : sitting ? 'sit' : riding?.flying ? 'fly' : riding?.riding ? 'ride' : sailing?.aboard ? 'sail' : clock.elapsedTime - swungAt < 0.6 ? 'swing' : swimming ? 'swim' : guardUp > GUARD_AT ? 'guard' : '';
       // your dragon (ridden or beside you) or your hatchling, for everyone to see
       // (or your horse, donkey or camel, under you or waiting where you left it; one animal is shown:
       // the one you ride, else your hatchling, else the horse left waiting)

@@ -86,6 +86,8 @@ export default function home() {
       search, tiles)),
     ladder,
     h('section.band', null, h('div.wrap', null, h('p.eyebrow', null, 'No magic'), h('h2', null, 'How a body works'), h('div', { innerHTML: insideHtml() }))),
+    h('section.band', null, h('div.wrap', null, h('p.eyebrow', null, 'At sea'), h('h2', null, 'Luxury ships'),
+      h('p', null, 'Three modern motor yachts, the fastest things on the open sea. ', h('a', { href: address('ships') }, 'See inside them, how big they are and how fast they go'), '.'))),
     h('section.band', null, h('div.wrap', null, head('Media', 'Pictures from the realm', ['#/media', 'See the gallery']),
       h('ul.strip', null, GALLERY.slice(0, 4).map(([pic, caption]) => h('li', null, h('a', { href: address('media', [], { pic }) },
         h('img', { src: shot(pic, true), alt: caption, loading: 'lazy', decoding: 'async', width: 640, height: 360 }))))))),
