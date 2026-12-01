@@ -1,6 +1,6 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
-import { fallenKeep, rebornWith, rebirthAsChild, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
+import { rebornWith, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
 import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
 import { moneyWords } from './data/money.mjs';
@@ -641,16 +641,14 @@ export async function createCharacter(choice) {
       if (acc.character) throw new Error('This account already has a character.');
       // born at random into a house of the race's city (the preview keeps no count of full houses)
       const B = birthData;
-      const asKid = Number.isInteger(choice?.asChild) ? rebirthAsChild(acc.fallen, choice.asChild, B.rollBirth) : null;
-      const birth = asKid?.birth || B.rollBirth(choice?.side || null);
+      const birth = B.rollBirth(choice?.side || null);
       const city = B.BIRTH_CITY[birth.race];
       // birth luck: a noble house, the Common Quarter or the Dump (data/citypass.mjs)
       const onTier = P.housesOnTier(city, P.rollBirthTier());
       const held = acc.fallen?.uniqueSkill ? new Set([acc.fallen.uniqueSkill.name]) : new Set();
-      const result = B.bornCharacter(acc.username, birth, asKid?.home || { city, house: onTier.length ? onTier[Math.floor(Math.random() * onTier.length)] : Math.floor(Math.random() * B.houseCount(city)) }, { takenUniques: held, appraisal: !held.has('Appraisal') });
+      const result = B.bornCharacter(acc.username, birth, { city, house: onTier.length ? onTier[Math.floor(Math.random() * onTier.length)] : Math.floor(Math.random() * B.houseCount(city)) }, { takenUniques: held, appraisal: !held.has('Appraisal') });
       if (result.error) throw new Error(result.error);
       result.character.country = acc.country || null; // the flag chosen at sign-up
-      if (asKid) { result.character.child.school = asKid.kid.school || null; result.character.child.plan = asKid.kid.plan; result.character.rebornFrom = acc.fallen.name || null; }
       if (acc.fallen) { rebornWith(result.character, acc.fallen); delete acc.fallen; }
       acc.character = result.character;
       return result;
@@ -772,21 +770,6 @@ export async function died(body) {
     });
   }
   return request('api/character/died', { method: 'POST', body });
-}
-
-// The end of a life (old age): the character is gone, and only their Unique Skill passes to the next one
-export async function fall() {
-  if (await isPreviewMode()) {
-    return updatePreviewAccount((acc) => {
-      if (!acc.character) return { error: 'No character yet.' };
-      forgetPreviewCults(acc.username);
-      previewArtifacts.giveBack(acc.character.name);
-      acc.fallen = fallenKeep(acc.character);
-      acc.character = null;
-      return { ok: true, kept: acc.fallen };
-    });
-  }
-  return request('api/character/fall', { method: 'POST' });
 }
 
 export async function saveLocation(loc) {

@@ -200,13 +200,6 @@ app.post('/api/character/ceremony', requireAccount, async (req, res) => {
   res.status(result.error ? 400 : 200).json(result);
 });
 
-app.post('/api/character/fall', requireAccount, async (req, res) => {
-  await cults.forget(req.account.id);
-  const result = await characters.fall(req.account.id);
-  if (result.ok) await economy.forget(req.account.id); // the derricks of a life that ended come down
-  res.status(result.error ? 400 : 200).json(result);
-});
-
 // a death you rise from: the server starts the wait before you may play again (see data/life.mjs)
 app.post('/api/character/died', requireAccount, answer(async (body, acc) => {
   const r = await characters.died(acc.id, body);

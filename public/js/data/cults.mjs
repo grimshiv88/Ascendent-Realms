@@ -18,9 +18,8 @@
 // of the Dawn, which works against the cults).
 //  - The Dark Side: money, stronger attacks, magic in your elements (a spell for each at once, then
 //    one every 10 levels, and stronger spells), and the Mage class (only the Dark Side may take it).
-//    But you die a sinner: the next life starts weaker.
 //  - The Light: none of that, but the Book of the Dawn, which stops Dark Side spells that hit you
-//    (as far as its level, your Intelligence, reaches), and the next life starts stronger.
+//    (as far as its level, your Intelligence, reaches).
 // Or walk away from both. Whatever you choose, the call is a secret: anyone who has had it can't
 // speak of it in chat (the words are blotted out), and a cult member who gives the cult away loses
 // its powers and its coins. Neither side is ever given a mission that names a player.

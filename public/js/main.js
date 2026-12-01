@@ -228,10 +228,7 @@ function openCreation(username) {
   creator = openCreator($('creator-root'), {
     username,
     async onBorn() {
-      // reborn as one of your children (chosen on the screen of your final death)
-      let asChild = null;
-      try { const v = sessionStorage.getItem('ar.rebirth'); if (v != null) asChild = Number(v); sessionStorage.removeItem('ar.rebirth'); } catch { /* blocked */ }
-      return (await api.createCharacter(Number.isInteger(asChild) ? { asChild } : {})).character;
+      return (await api.createCharacter({})).character;
     },
     async onEnter(character) {
       await cloudTransition(async () => {
@@ -766,7 +763,7 @@ function startGame(character) {
   // the Potion-Maker's brewing: finished potions go into the bag
   setInterval(() => {
     const got = game.collectBrews();
-    if (got.length) world?.say(`Brewed: ${got.join(', ')}`, 'exp');
+    if (got.length) world?.say(`Mixed: ${got.join(', ')}`, 'exp');
     if (overlay.dataset.panel === 'potions' && !overlay.classList.contains('hidden')) drawPanel();
   }, 1000);
   // choosing a key for a skill or an action: the next key pressed is the one
@@ -1248,7 +1245,7 @@ function startGame(character) {
     el.id = 'death-screen';
     el.setAttribute('role', 'alert');
     el.innerHTML = `<div class="death-box"><h2>You have fallen</h2>
-      <p>A player near you can still bring you back with a Phoenix Feather.</p>
+      <p>A player near you can still bring you back with a Emberwing Feather.</p>
       <p class="death-wait"><span data-count>${REVIVE_SECS}</span> seconds left…</p>
       <p><button type="button" class="gold-button small" data-give-up>Don't wait</button></p></div>`;
     document.body.append(el);
@@ -1271,7 +1268,7 @@ function startGame(character) {
     game.heal(Math.ceil(game.stats().hp * REVIVE_HP));
     world.stand();
     drawHud();
-    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Phoenix Feather. No wait.`);
+    showArea(`${world.playerName?.(by) || 'A player'} brought you back with a Emberwing Feather. No wait.`);
   }
   async function diedNow(by, cause) {
     const out = game.die(cause);
@@ -1579,7 +1576,7 @@ function startGame(character) {
     world?.say(it.bagSlots ? `🎒 Bag upgraded: ${game.bagSlots} slots` : `Bought: ${it.name}`, 'exp');
     drawHud();
   }
-  const BREW_SAYS = { ok: 'Brewing…', class: 'Only a Potion Maker can brew.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already brewing as much as you can.', pick: '' };
+  const BREW_SAYS = { ok: 'Mixing…', class: 'Only a Medicine Maker can mix.', coins: 'Not enough coins.', herbs: 'Not enough Healing Herbs. Buy them in the shop or find them on monsters.', busy: 'You are already mixing as much as you can.', pick: '' };
   const FORGE_SAYS = { class: 'Only a Blacksmith can forge.', forge: 'You need to be at a forge: a public one, or your own Anvil.', level: 'You are not high enough level for that yet.', coins: 'Not enough coins for the smith\'s labour.', parts: 'You are missing some of the materials.', full: 'Your bag is full.', pick: '' };
   setTabsClass(character.cls);
   const SMITH_SAYS = { ok: 'Merged! The item is stronger.', evolved: 'Merged, and the weapon evolved! It climbed a rank.', coins: 'Not enough coins to pay for the merge.', parts: 'You need more monster parts for this merge.', class: 'Only a Blacksmith can merge.', pick: 'Pick two items.', kind: 'Those two are different kinds.', max: 'That item is already at its strongest.' };

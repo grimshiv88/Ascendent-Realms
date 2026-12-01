@@ -1,13 +1,13 @@
 // Character creation and saving. The rules live in the shared game-data module.
 const db = require('./db');
 const anticheat = require('./anticheat');
-const { fallenKeep, rebornWith, rebirthAsChild, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
+const { rebornWith, mayChangeForm, growUp } = require('../public/js/data/game-data.mjs');
 const { rollBirthTier, housesOnTier, PASS_ORDER, DAY_PASS_MS } = require('../public/js/data/citypass.mjs');
 const { cleanVisas } = require('../public/js/data/visas.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { cleanLifeSkills } = require('../public/js/data/lifeskills.mjs');
 const { cleanSecrets } = require('../public/js/data/hiddenclasses.mjs');
-const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, houseCount, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
+const { SCHOOLS, BIRTH_CITY, BIRTH_CITIES, KIDS_PER_HOUSE, rollBirth, bornCharacter, ceremonyDue, rollClass, CEREMONY_SHOW_MS } = require('../public/js/data/birth.mjs');
 const { moveToNewWorld } = require('../public/js/data/world-layout.mjs');
 const { pickUnique, uniqueSlot, APPRAISAL_AWAY_MS, rankProofs, climbedRank, rankOf, RANK_CAP, isAppraisal } = require('../public/js/data/unique.mjs');
 const { SKILLS } = require('../public/js/data/skills.mjs');
@@ -98,16 +98,13 @@ async function create(accountId, username, body) {
   const opts = await uniquesHeld();
   const kept = await db.get('SELECT data FROM fallen WHERE account_id = ?', accountId);
   const keep = kept ? JSON.parse(kept.data) : null;
-  // born again as one of your own children, or at random into a family
-  const asKid = Number.isInteger(body?.asChild) ? rebirthAsChild(keep, body.asChild, rollBirth) : null;
-  const birth = asKid?.birth || rollBirth(['player', 'monster'].includes(body?.side) ? body.side : null);
-  const result = bornCharacter(username, birth, (asKid?.home && houseCount(asKid.home.city) > asKid.home.house ? asKid.home : null) || await findHome(birth.race), opts);
+  const birth = rollBirth(['player', 'monster'].includes(body?.side) ? body.side : null);
+  const result = bornCharacter(username, birth, await findHome(birth.race), opts);
   if (result.error) return result;
   // the flag chosen at sign-up goes on the ID
   const acc = await db.get('SELECT country FROM accounts WHERE id = ?', accountId);
   result.character.country = cleanCountry(acc?.country);
-  if (asKid) { result.character.child.school = asKid.kid.school || null; result.character.child.plan = asKid.kid.plan; result.character.rebornFrom = keep.name || null; }
-  // a character who fell before passes their Unique Skill on
+  // an account whose character was set aside by an admin keeps its Unique Skill
   if (keep) rebornWith(result.character, keep);
   try {
     await db.run('INSERT INTO characters (account_id, data) VALUES (?, ?)', accountId, JSON.stringify(result.character));
@@ -177,23 +174,6 @@ async function keepAppraisalHeld(now = Date.now()) {
     k.uniqueSkill = await fresh();
     await db.run('UPDATE fallen SET data = ? WHERE account_id = ?', JSON.stringify(k), r.account_id);
   }
-}
-
-// Death is final: the character is gone and the player starts again from the beginning, born anew
-// at random into a new family. Only the Unique Skill (and a sinner's or blessed soul) passes on.
-async function fall(accountId) {
-  const character = await load(accountId);
-  if (!character) return { error: 'No character yet.' };
-  const keep = fallenKeep(character);
-  await db.tx(async (t) => {
-    await t.run('INSERT INTO fallen (account_id, data) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET data = excluded.data', accountId, JSON.stringify(keep));
-    // the whole of the life is kept too, so an admin can look at it, change it, or bring the player back to it
-    await t.run('INSERT INTO past_lives (account_id, at, cause, data) VALUES (?, ?, ?, ?)', accountId, Date.now(), 'died', JSON.stringify(character));
-    await t.run('DELETE FROM characters WHERE account_id = ?', accountId);
-    // any artifact they bore goes back to its guardian
-    await t.run('DELETE FROM artifacts WHERE account_id = ?', accountId);
-  });
-  return { ok: true, kept: keep };
 }
 
 // A death the player rises from: the server starts the wait (see data/life.mjs) and keeps it, so
@@ -567,4 +547,4 @@ async function top(limit = 10, now = Date.now()) {
   return list;
 }
 
-module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, fall, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };
+module.exports = { tuning, withTuning, deathWaitAllOff, cleanItem, create, died, startWait, rankUp, load, store, saveLocation, saveProgress, top, ceremony, recentCeremonies, keepAppraisalHeld };

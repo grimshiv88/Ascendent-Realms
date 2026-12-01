@@ -3211,7 +3211,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     riding.fall();
     petDown = { item: c.item, name: c.name.toLowerCase(), t: REVIVE_SECS };
     game.touch('bag');
-    say(`Your ${petDown.name} has fallen to the ${foe.title || foe.kind.name}! ${game.has(REVIVE_ITEM) ? `Press ${keyName(codeFor('interact'))} beside it within ${REVIVE_SECS} seconds to use a Phoenix Feather` : `Only a Phoenix Feather can bring it back, within ${REVIVE_SECS} seconds`}, or it is lost for good`, 'hurt');
+    say(`Your ${petDown.name} has fallen to the ${foe.title || foe.kind.name}! ${game.has(REVIVE_ITEM) ? `Press ${keyName(codeFor('interact'))} beside it within ${REVIVE_SECS} seconds to use a Emberwing Feather` : `Only a Emberwing Feather can bring it back, within ${REVIVE_SECS} seconds`}, or it is lost for good`, 'hurt');
     onEvent?.('pet-fell', { item: c.item, secs: REVIVE_SECS });
   }
   function losePet() {
@@ -3248,7 +3248,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       rec.hp = Math.round(petStats(petDown.item, rec).maxHp * REVIVE_HP);
       riding.rise();
-      say(`The Phoenix Feather burns away in gold fire, and your ${petDown.name} opens its eyes and gets to its feet!`, 'exp');
+      say(`The Emberwing Feather burns away in gold fire, and your ${petDown.name} opens its eyes and gets to its feet!`, 'exp');
       petDown = null;
       return 'pet';
     }
@@ -3256,7 +3256,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (friend) {
       game.removeItem(REVIVE_ITEM, 1);
       share({ k: 'revive', to: friend.id });
-      say(`You lay the Phoenix Feather on ${friend.name}. It burns away in gold fire…`, 'exp');
+      say(`You lay the Emberwing Feather on ${friend.name}. It burns away in gold fire…`, 'exp');
       return 'friend';
     }
     const m = any && !inside && !depth && creatures.fallenNear(pos.x, pos.z, 5);
@@ -3264,9 +3264,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       game.removeItem(REVIVE_ITEM, 1);
       const n = creatures.revive(m), name = (n.title || n.kind.name).toLowerCase();
       floatText('Revived!', new THREE.Vector3(n.x, n.y + n.height + 0.6, n.z), 'crit');
-      say(n.kind.beast ? `The Phoenix Feather burns away, and the ${name}'s gem lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
-        : n.kind.animal ? `The Phoenix Feather burns away, and the ${name} gets to its feet. It trusts you now`
-          : `The Phoenix Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
+      say(n.kind.beast ? `The Emberwing Feather burns away, and the ${name}'s gem lights again. It lies worn out and will not forget this: a Dragon Bridle holds far better on it now`
+        : n.kind.animal ? `The Emberwing Feather burns away, and the ${name} gets to its feet. It trusts you now`
+          : `The Emberwing Feather burns away, and the ${name} gets to its feet. It leaves you be unless you strike it again`, 'exp');
       return 'creature';
     }
     return any ? 'nothing' : 'none';
@@ -4700,7 +4700,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!n) return;
     const cap = Math.floor(max * restCap(c.level, asleep));
     if (c.hp >= cap) {
-      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a potion to heal more.`, 'note'); }
+      if (!toldCap && c.hp < max) { toldCap = true; say(`Rest only heals you to ${Math.round(restCap(c.level, asleep) * 100)}%. Use a cell, a can or a remedy to heal more.`, 'note'); }
       return;
     }
     toldCap = false;

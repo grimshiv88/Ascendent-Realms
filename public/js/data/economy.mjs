@@ -29,7 +29,7 @@ export const CURRENCIES = {
   crown: { name: 'Crown', plural: 'Crowns', icon: '🟤', region: 'heart', city: 'central', par: 1, note: 'Crown note', text: 'Crown notes printed by the Bank of the Central City, with Copper, Silver and Gold coins as small change. Every shop takes them.' },
   ember: { name: 'Ember Note', plural: 'Ember Notes', icon: '🔶', region: 'peaks', city: 'emberfall', par: 40, swing: 0.16, note: 'Ember Note', text: 'Red-gold banknotes printed by the Bank of Emberfall, in the Dragon Peaks.' },
   ash: { name: 'Ash Mark', plural: 'Ash Marks', icon: '⚫', region: 'warrens', city: 'ashgrave', par: 6, swing: 0.22, note: 'Ash Mark', text: 'Grey, soot-stamped banknotes printed by the Bank of Ashgrave, in the Ashen Wastes.' },
-  glimmer: { name: 'Glimmer', plural: 'Glimmers', icon: '✨', region: 'fae', city: 'lumenhollow', par: 15, swing: 0.12, note: 'Glimmer note', text: 'Shimmering leaf-paper banknotes printed by the Bank of Lumenhollow, on the Fae Isles.' },
+  glimmer: { name: 'Glimmer', plural: 'Glimmers', icon: '✨', region: 'fae', city: 'lumenhollow', par: 15, swing: 0.12, note: 'Glimmer note', text: 'Shimmering leaf-paper banknotes printed by the Bank of Lumenhollow, on the Lumari Isles.' },
   pearl: { name: 'Mire Pearl', plural: 'Mire Pearls', icon: '⚪', region: 'mire', city: 'mirehaven', par: 25, swing: 0.1, note: 'Mire Pearl note', text: 'Pale green banknotes with a pearl seal, printed by the Bank of Mirehaven, in Mirefall.' },
 };
 // The notes each land prints (in its own money). The Crown's are counted in Copper: 1, 5 and 10

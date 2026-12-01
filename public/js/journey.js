@@ -34,10 +34,10 @@ const FIGHT = {
   blacksmith: () => `Swing hard with your hammer or blade (${key('attack')}). Your strong arms hit hard.`,
   builder: () => `Hit hard and steady (${key('attack')}). You are tough: stand your ground.`,
   farmer: () => `Strike with what you carry (${key('attack')}). You are sturdy and can take a few hits.`,
-  potion_maker: () => `Strike (${key('attack')}) and drink a potion from your Bag (${key('bag')}) when your HP runs low.`,
+  potion_maker: () => `Strike (${key('attack')}) and drink a remedy from your Bag (${key('bag')}) when your HP runs low.`,
   businessman: () => `Strike quickly (${key('attack')}) and step back. Buy a better weapon from the Shop (${key('shop')}) when you can.`,
 };
-const fightTip = (cls) => (FIGHT[cls] || (() => `Attack with ${key('attack')} or a click, and use a cell or a potion from your Bag when HP runs low.`))();
+const fightTip = (cls) => (FIGHT[cls] || (() => `Attack with ${key('attack')} or a click, and use a cell or a remedy from your Bag when HP runs low.`))();
 
 // Where the journey's places are in a great city (in the world)
 export function placesOf(cityId) {
@@ -97,7 +97,7 @@ function buildSteps(c, P, game, getWorld) {
     { id: 'practice', child: true, goal: 'Beat the practice monster at your Academy, the way it teaches', skip: () => !isChild(c) || !school(), event: 'practice-win',
       after: () => ({ title: 'Well fought!', text: 'You beat the practice monster the way your Academy teaches. Come back and fight it again whenever you like: every win is good training. Now go and see the rest of the city.' }) },
     { id: 'market', goal: 'See the market street', target: P.market, near: 14,
-      reach: { title: 'The market street', text: `The city's own shops: energy cells, potions, a tailor, a smith, an armoury and the tavern. Walk up to a counter and press ${key('interact')} to buy. Sell for less than you paid.` } },
+      reach: { title: 'The market street', text: `The city's own shops: energy cells, remedies, a tailor, a smith, an armoury and the tavern. Walk up to a counter and press ${key('interact')} to buy. Sell for less than you paid.` } },
     { id: 'estate', goal: 'Visit the Real Estate office', target: P.estate, near: 14,
       reach: { title: 'The Real Estate office', text: 'Houses for sale in every quarter of the city are bought here, once you have the coins. A house of your own lets you into its quarter of the city.' } },
     { id: 'bank', goal: 'Find the city Bank', target: P.bank, near: 14,

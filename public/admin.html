@@ -965,7 +965,7 @@ function drawCard(p) {
           <dt>EXP</dt><dd>${c.exp}</dd>
           <dt>HP</dt><dd>${c.hp.toLocaleString()} / ${c.maxHp.toLocaleString()}</dd>
           <dt>GP</dt><dd>${c.sp.toLocaleString()} / ${c.maxSp.toLocaleString()}</dd>
-          <dt>Life</dt><dd>number ${c.lives}${c.deathWaitOff ? ' · <b>no death wait</b>' : ''}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
+          <dt>Life</dt><dd>${c.deathWaitOff ? '<b>no death wait</b>' : 'death wait on'}${c.downUntil ? ` · <b>dead, resting until ${when(c.downUntil)}</b>${c.downBy ? ` (slain by ${esc(c.downBy)})` : ''}` : ''}</dd>
           <dt>City pass</dt><dd>${esc(c.cityPass.name)} <span class="quiet">(${esc(c.cityPass.why)})</span></dd>
           ${p.leads ? `<dt>Leads</dt><dd>${p.leads === 'dark' ? 'the Shadow faction (Shadow Side)' : 'the Dawn faction (Order of the Dawn)'}</dd>` : c.pact ? `<dt>Side</dt><dd>${c.pact === 'dark' ? 'Shadow Side' : 'the Light'}</dd>` : ''}
           <dt>Unspent points</dt><dd>${c.unspentPoints || 0}</dd>
@@ -1101,7 +1101,7 @@ function drawCard(p) {
 
     <div class="card" data-need="owner">
       <h3>Earlier characters</h3>
-      <p class="quiet">Every life they lose is kept here (from now on). Change one, or bring them back to it: it becomes their character again with at least 1 life, and the life they have now is kept here instead.</p>
+      <p class="quiet">Players never lose a character: no death is final. A character is kept here only when an admin sets it aside. Change one, or bring the player back to it: it becomes their character again, and the one they have now is kept here instead.</p>
       ${p.pastLives.lives.length ? `<div class="tablewrap"><table><thead><tr><th>Lost</th><th>Character</th><th>Change it</th><th></th></tr></thead><tbody>${p.pastLives.lives.map((l) => `<tr>
         <td class="quiet">${when(l.at)}<br>${esc(l.cause || '')}</td>
         <td><b>${esc(l.name)}</b><br><span class="quiet">Lv ${l.level} ${esc(nice(l.race))} ${esc(nice(l.cls))} · ${l.coins} Copper${l.unique ? ` · ${esc(l.unique)}` : ''}</span></td>
@@ -1113,7 +1113,7 @@ function drawCard(p) {
           <select name="cls"><option value="">Class</option>${catalogue.classes.map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select>
           <button type="submit">Save</button></form></td>
         <td><button type="button" class="primary" data-restore="${l.id}">Return to this life</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="quiet">No lives lost yet (lives lost before this board could keep them aren\'t here).</p>'}
-      ${p.pastLives.passedOn ? `<p class="quiet">Passed on from the last death: ${esc(p.pastLives.passedOn.uniqueSkill?.name || '')} (${esc(p.pastLives.passedOn.uniqueSkill?.rank || '')}), life number ${p.pastLives.passedOn.lives}${p.pastLives.passedOn.soul ? `, record: ${esc({ sinner: "marked", blessed: "honoured" }[p.pastLives.passedOn.soul] || p.pastLives.passedOn.soul)}` : ''}.</p>` : ''}
+      ${p.pastLives.passedOn ? `<p class="quiet">Kept for their next character: ${esc(p.pastLives.passedOn.uniqueSkill?.name || '')} (${esc(p.pastLives.passedOn.uniqueSkill?.rank || '')}).</p>` : ''}
     </div>
 
     <div class="grid2">

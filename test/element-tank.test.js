@@ -21,7 +21,7 @@ test('every Element Art can be used at least 4 times on a full cell', () => {
   for (const sp of Object.values(SPELLS)) assert.ok(tankCost(sp.sp) * 4 <= TANK_MAX, sp.name);
 });
 
-test('bottles fill their own cell, and every potion shop sells them', () => {
+test('bottles fill their own cell, and every medicine shop sells them', () => {
   const c = { tank: { Fire: 10 } };
   assert.equal(fillTank(c, 'Fire', BOTTLE_ITEMS.bottle_fire.tank.n), 50);
   assert.equal(fillTank(c, 'Fire', BOTTLE_ITEMS.bottle_fire_great.tank.n), 40);
