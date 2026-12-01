@@ -532,20 +532,27 @@ if (vGroundW.y > -0.8 && vGroundW.y < 1.2 && dot(diffuseColor.rgb, vec3(0.333)) 
 // the weather left on the ground: rain darkens it and pools in the flat hollows; snow lies on the
 // gentler slopes (thin first, in patches, then all over); frost whitens it a little
 if (uWet + uSnow + uFrost > 0.001) {
+  // (each part works out its noise only when its weather is about: rain alone costs little)
   vec2 wp = vGroundW.xz;
-  float patchy = surfNoise(wp * 0.11) * 0.65 + surfNoise(wp * 0.6) * 0.35;
-  float lie = uSnow * smoothstep(0.62, 0.86, vFlat) * smoothstep(0.0, 0.35, uSnow * 1.3 - (1.0 - patchy) * 0.6);
   float pale = dot(diffuseColor.rgb, vec3(0.333));
-  diffuseColor.rgb *= 1.0 - 0.22 * uWet * (1.0 - lie) * step(pale, 0.72);
-  puddle = uWet * smoothstep(0.982, 0.995, vFlat) * smoothstep(0.66, 0.72, surfNoise(wp * 0.13 + 3.1) * 0.8 + surfNoise(wp * 0.7) * 0.2) * (1.0 - lie) * step(pale, 0.72);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.35, 0.38, 0.42), puddle);
-  surfWet = max(surfWet, uWet * 0.7);
-  // (snow keeps a little of the ground's grain, so it is not a flat white sheet, and drifts deeper in places)
-  float grain = dot(sampledDiffuseColor.rgb, vec3(0.333));
-  vec3 snow = vec3(0.89, 0.92, 0.96) * (0.84 + 0.22 * grain) * (0.93 + 0.1 * patchy);
-  diffuseColor.rgb = mix(diffuseColor.rgb, snow, clamp(lie, 0.0, 1.0));
-  float rime = smoothstep(0.4, 0.78, surfNoise(wp * 2.3) * 0.6 + surfNoise(wp * 7.1) * 0.4) * (0.5 + 0.5 * patchy); // (a fine white fur, thicker in places)
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.88, 0.92), uFrost * 0.45 * smoothstep(0.5, 0.9, vFlat) * rime);
+  float patchy = uSnow + uFrost > 0.001 ? surfNoise(wp * 0.11) * 0.65 + surfNoise(wp * 0.6) * 0.35 : 0.5;
+  float lie = uSnow * smoothstep(0.62, 0.86, vFlat) * smoothstep(0.0, 0.35, uSnow * 1.3 - (1.0 - patchy) * 0.6);
+  if (uWet > 0.001 && pale < 0.72) {
+    diffuseColor.rgb *= 1.0 - 0.22 * uWet * (1.0 - lie);
+    if (vFlat > 0.982) puddle = uWet * smoothstep(0.982, 0.995, vFlat) * smoothstep(0.66, 0.72, surfNoise(wp * 0.13 + 3.1) * 0.8 + surfNoise(wp * 0.7) * 0.2) * (1.0 - lie);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.35, 0.38, 0.42), puddle);
+    surfWet = max(surfWet, uWet * 0.7);
+  }
+  if (lie > 0.001) {
+    // (snow keeps a little of the ground's grain, so it is not a flat white sheet, and drifts deeper in places)
+    float grain = dot(sampledDiffuseColor.rgb, vec3(0.333));
+    vec3 snow = vec3(0.89, 0.92, 0.96) * (0.84 + 0.22 * grain) * (0.93 + 0.1 * patchy);
+    diffuseColor.rgb = mix(diffuseColor.rgb, snow, clamp(lie, 0.0, 1.0));
+  }
+  if (uFrost > 0.001 && vFlat > 0.5) {
+    float rime = smoothstep(0.4, 0.78, surfNoise(wp * 2.3) * 0.6 + surfNoise(wp * 7.1) * 0.4) * (0.5 + 0.5 * patchy); // (a fine white fur, thicker in places)
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.88, 0.92), uFrost * 0.45 * smoothstep(0.5, 0.9, vFlat) * rime);
+  }
 }`)
       // rain rings spreading on the puddles
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
