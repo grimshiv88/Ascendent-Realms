@@ -8,7 +8,7 @@ import { money } from './data/money.mjs';
 import { CHANGE_FEE } from './data/nations.mjs';
 import { GATE_PRICE, BUY_BEFORE_MS, RANK, riftName, riftWhere, timeLeft } from './data/rifts.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const who = (m) => `${esc(m.name)}${m.level ? ` <small>Lv ${m.level}${CLASSES[m.cls] ? ` · ${esc(CLASSES[m.cls].name)}` : ''}</small>` : ''}`;
 
 function members(kind, g, me, recruiters = []) {

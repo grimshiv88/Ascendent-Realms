@@ -10,7 +10,7 @@ import { beastPower, inMonsterForm } from './data/beastpower.mjs';
 import { awakeningHtml } from './awakening.js';
 import { affinity, affinityTag } from './data/elements.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 // the longer description (what it looks like, when to use it): hidden under the numbers until you
 // click or tap the skill, and it stays open while the game runs (data/descriptions.mjs)
 const openDesc = new Set();

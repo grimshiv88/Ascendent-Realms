@@ -3,7 +3,7 @@
 // end of it. Nothing runs while no trial is on.
 import { trialState, wardenFor, awakeningsPassed, awakened, nextAwakenLevel, ELEMENT_GLOW, AWAKEN_NAMES, AWAKEN_LEVELS, AWAKENINGS, AWAKEN_POWER, AWAKEN_REST, TRIAL_SECS, TRIAL_RETRY_MS, TRIAL_FLEE } from './data/awakening.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const bar = (name, hp, max, side) => `<div class="arena-side ${side}"><b>${esc(name)}</b><span class="arena-bar"><i style="width:${Math.max(0, Math.min(100, (100 * hp) / Math.max(1, max)))}%"></i></span><small>${Math.max(0, Math.round(hp))} / ${Math.round(max)}</small></div>`;
 const WHY = { inside: 'Step outside first: the trial is fought in the open.', mounted: 'Get down from your mount or boat first.', water: 'Find dry ground first.', dead: 'Not now.' };

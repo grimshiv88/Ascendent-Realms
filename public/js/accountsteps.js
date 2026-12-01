@@ -6,7 +6,7 @@ import * as api from './api.js';
 import { TERMS_VERSION, TERMS_DATE } from './data/terms.mjs';
 import { TOO_YOUNG } from './data/birthdate.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 const codeInput = (value = '') => `<label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="${esc(value)}" required></label>`;
 const pwInput = (name, label, auto) => `<label>${label}<input name="${name}" type="password" autocomplete="${auto}" required></label>`;
 // in the preview no email can be sent, so the code is shown here (the live game never does this)

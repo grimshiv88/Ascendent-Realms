@@ -16,7 +16,7 @@ import { flagHtml, fillFlags } from './flag.js';
 // the city or village a player was born in, as written on their ID
 const birthplace = (c) => { const id = (c.child?.family || c.family)?.city; return id ? PLACES.find((p) => p.id === id)?.name.replace(/ \(.*\)/, '') || null : null; };
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { esc } from './esc.mjs';
 
 // the title on the card: a crown, an empire, or the rank your level gives you
 export function titleOf(c, courts = [], nation = null) {

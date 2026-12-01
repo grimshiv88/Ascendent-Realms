@@ -7,7 +7,7 @@ import { suitorsFor, WEDDING_FEE, ADOPT_FEE, MAX_CHILDREN, nextChildIn } from '.
 import { gameTime } from './data/clock.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const hours = (ms) => (ms >= 3600000 ? `${Math.ceil(ms / 3600000)} h` : `${Math.ceil(ms / 60000)} min`);
 const schoolPick = (attr, value) => `<select ${attr}><option value="">No school yet</option>${Object.entries(SCHOOLS).map(([id, s]) => `<option value="${id}" ${id === value ? 'selected' : ''}>${esc(s.icon)} ${esc(s.name)}</option>`).join('')}</select>`;
 

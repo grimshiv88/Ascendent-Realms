@@ -393,12 +393,6 @@ export async function signInByEmail(ticket) {
   return request('api/signin/by-email', { method: 'POST', body: { ticket } });
 }
 
-// whether the game can send emails (on the live game, only once the email service is set up)
-export async function mailOn() {
-  if (await isPreviewMode()) return true;
-  try { return !!(await (await fetch('api/health')).json()).mail; } catch { return false; }
-}
-
 // the email that confirms the address: send it (again), or confirm with its code (or its link's ticket)
 // `ifNone`: only send when no code that still works is waiting (the confirm screen opening after a sign-in)
 export async function sendVerify({ ifNone = false } = {}) {

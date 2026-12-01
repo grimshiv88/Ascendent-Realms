@@ -4,7 +4,7 @@ import { CURRENCIES, FOREIGN, rate, buyRate, sellRate, oilPrice, coinsWords, cas
   COMPANY_FEE, DERRICK_COST, BARREL_MS, TANK, maxDerricks, BANK_NAME } from './data/economy.mjs';
 import { money, moneyWords } from './data/money.mjs';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const TABS = [['safe', 'Safekeeping'], ['loan', 'Loans'], ['change', 'Money changer'], ['oil', 'Oil']];
 const KIOSK_TABS = TABS.filter(([id]) => id !== 'loan');
 const day = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

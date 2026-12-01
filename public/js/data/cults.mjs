@@ -198,7 +198,6 @@ export function strip(s, name, now = Date.now()) {
 // leader sees every cult and every member, whatever their rank; the Light leader sees everyone
 // sworn to the Order. `side` is 'dark' or 'light'; `name` null takes the title away.
 export const LEADER_TITLE = { dark: 'Leader of the Dark Side', light: `Leader of the ${ORDER_NAME}` };
-export const leaderOf = (s, side) => s.leaders?.[side] || null;
 export const leads = (s, name) => (['dark', 'light'].find((k) => s.leaders?.[k] && same(s.leaders[k], name)) || null);
 export function appoint(s, side, name, now = Date.now()) {
   if (!LEADER_TITLE[side]) return { error: 'Which sect?' };

@@ -187,7 +187,7 @@ export function questTargets(c) {
   return out;
 }
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 
 function questCards(game, board) {
   const c = game.character;

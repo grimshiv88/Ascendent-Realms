@@ -7,7 +7,7 @@ import { CLASSES } from './data/game-data.mjs';
 import { uniqueAbility } from './data/unique.mjs';
 import { classGuide } from './status.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 const pct = (p) => (p >= 0.995 ? '99' : p < 0.01 ? '<1' : String(Math.round(p * 100)));
 
 // `school`: the Academy you are in (its counter). A child registers here, then trains on its mat.

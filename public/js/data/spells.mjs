@@ -103,7 +103,6 @@ export const spellName = (sp, c) => (darkSpells(c) ? `Dark ${sp.name}` : sp.name
 export const spellPower = (sp, c) => sp.power * (darkSpells(c) ? DARK_SPELL_POWER : 1);
 
 export const SPELL_EVERY = { mage: 10, other: 20 };
-export const spellEvery = (cls) => (cls === 'mage' ? SPELL_EVERY.mage : SPELL_EVERY.other);
 // how many spells a staff holds: 3, or 5 for an Exalted or better staff (rank index 7 and up)
 export const staffSlots = (rank) => (rank >= 7 ? 5 : 3);
 export const KIND_TEXT = { bolt: 'one foe at range', burst: 'a foe and those round it', nova: 'everything round you', beam: 'up to three foes in a line',

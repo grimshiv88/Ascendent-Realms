@@ -19,7 +19,7 @@ import { MOUNT_ITEMS } from './data/mounts.mjs';
 import { ITEMS } from './data/items.mjs';
 import { money } from './data/money.mjs';
 
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 // (Attack has no key at first: a click attacks)
 const key = (id) => `<kbd>${esc(codeFor(id) ? keyName(codeFor(id)) : id === 'attack' ? 'Click' : '—')}</kbd>`;
 const metres = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);

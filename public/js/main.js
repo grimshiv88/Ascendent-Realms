@@ -260,7 +260,7 @@ let adminTake = null; // takes in a change the game's owner made to the characte
 let adminHintAt = 0;
 // a save refused for being older than the owner's change (api.js)
 window.addEventListener('ar-admin-change', () => adminTake?.());
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+import { esc } from './esc.mjs';
 let social = null; // friends and chat
 let friendSpotsTimer = null; // asks where your friends are (one at a time, whatever character is playing)
 let trade = null; // trading with other players (see tradeui.js)
@@ -3085,8 +3085,8 @@ function showCarcass(d) {
   world?.releaseMouse?.();
   const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Hunted creature">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <h3>${escHtml(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${escHtml(d.sizeWord)}</span>` : ''}</h3>
-      ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${escHtml(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${escHtml(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
+      <h3>${esc(d.name)}${d.sizeWord ? ` <span class="bag-hint">· ${esc(d.sizeWord)}</span>` : ''}</h3>
+      ${d.meat && d.full ? `<p class="bag-hint">About ${d.full} ${esc(d.meatName || 'cells')} in this wreck. A Salvager keeps them all.${d.tool ? ` Stripped with your ${esc(d.tool)}, you keep about ${d.share}% (${d.keep < 1 ? 1 : Math.round(d.keep)}).` : ''} Bigger, stronger animals give more; a better blade wastes less.</p>` : ''}
       <p class="bag-hint">${d.meat ? 'Take it whole to a Salvager on a farm (he strips it and recharges the cells for a small fee), or strip it here and recharge the cells over a fire.' : 'It carries no cell worth taking, but its hide and fangs can be sold.'}</p>
       <div class="pop-actions">
         <button type="button" class="gold-button small" data-carcass="drag">Drag it${pickKey(1)}</button>
@@ -3126,7 +3126,7 @@ function showTaxidermy(d) {
   ];
   const pop = showItemPop(`<div class="item-pop-box" role="dialog" aria-label="Trophy">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <h3>Trophy: ${escHtml(d.name)}</h3>
+      <h3>Trophy: ${esc(d.name)}</h3>
       <p class="bag-hint">You have ${d.kits} Trophy Kit${d.kits === 1 ? '' : 's'}. You also need a blade in hand or a Salvage Knife. The trophy goes in your bag as furniture for a home, or to sell.</p>
       <div class="pop-actions" style="flex-direction:column;align-items:stretch">
         ${opts.map(([how, label, kits, about], i) => `<button type="button" class="gold-button small" data-stuff="${how}"${d.kits < kits ? ` title="Needs ${kits} kits"` : ''}>${label}${pickKey(i + 1)} · ${kits} kit${kits > 1 ? 's' : ''}</button><p class="bag-hint" style="margin:2px 0 8px">${about}</p>`).join('')}
@@ -3155,7 +3155,7 @@ function showPlant(d) {
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
       <h3>🌱 What will you plant?</h3>
       <p class="bag-hint">One packet plants the whole bed. It grows even while you are away.</p>
-      <div class="pop-actions">${d.seeds.map((q, i) => `<button type="button" class="gold-button small" data-plant-seed="${q.id}">${escHtml(q.crop)} <small>${pickKey(i + 1)} · ${q.mins} min</small></button>`).join('')}</div>
+      <div class="pop-actions">${d.seeds.map((q, i) => `<button type="button" class="gold-button small" data-plant-seed="${q.id}">${esc(q.crop)} <small>${pickKey(i + 1)} · ${q.mins} min</small></button>`).join('')}</div>
     </div>`, (e, close) => {
     const id = e.target.closest('[data-plant-seed]')?.dataset.plantSeed;
     if (!id) return;
@@ -3176,8 +3176,7 @@ function showPlant(d) {
 // the choice keys on a pop-up card (Controls → Pop-up choices): which choice a key is (1-9, 0 for
 // none), and " (key)" to show on a choice's button
 const pickNumber = (code) => Number(/^pick(\d)$/.exec(actionFor(code, { ctx: 'card' }) || '')?.[1] || 0);
-const pickKey = (n) => (codeFor(`pick${n}`) ? ` (${escHtml(keyName(codeFor(`pick${n}`)))})` : '');
-const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const pickKey = (n) => (codeFor(`pick${n}`) ? ` (${esc(keyName(codeFor(`pick${n}`)))})` : '');
 
 function showItemPop(html, onClick = null) {
   let pop = document.getElementById('item-pop');
