@@ -7,6 +7,8 @@
 // admin can't open the board at all, whatever else is ticked: someone given only Teleport (or any
 // other power) just has that power in the game.
 export const WEBSITE = 'website';
+// Using their board powers on their own character is its own permission too (only the owner gives it)
+export const SELF = 'self';
 // Powers on the Admin Board (each needs the website permission too)
 export const BOARD_PERMS = [
   [WEBSITE, 'Open the Admin Board website', 'Sign in to this board. Without this, nothing else here works for them and they never see the board: their game powers still work in the game.'],
@@ -20,6 +22,7 @@ export const BOARD_PERMS = [
   ['move', 'Move players', 'Carry a player to a place, to coordinates or to another player (and yourself to a player).'],
   ['heal', 'Heal players', 'Heal a player fully and mend their bones.'],
   ['edit', 'Change characters', 'Levels, coins, stats, items, skills, race and class, childhood, gifts and pets.'],
+  [SELF, 'Use these on their own character', 'Let them use the powers ticked here on their own character too (change it, heal it, move it, ...). Without this they can use them only on players who are not admins.'],
   ['world', 'Run the world', 'City bridges, monster attacks, bringing back dragons, thrones, land, caves and houses, health numbers, sect leaders.'],
 ];
 // Powers in the game (the owner always has all of them)
@@ -70,6 +73,11 @@ export const ROUTE_PERMS = {
 // Board requests that act on one player (by id): an admin the owner made can't use them on the owner
 // or on another admin
 export const ON_A_PLAYER = ['POST mute', 'POST ban', 'POST signout', 'POST move', 'POST edit', 'POST skip/childhood', 'POST sects', 'POST pet', 'POST gift', 'POST land'];
+
+// May an admin the owner made use a power on this player? Never on the owner or another admin; on
+// themselves only with the 'self' permission. (`self`: the player is the admin; `guarded`: the player
+// is the owner or an admin.)
+export const mayActOn = (perms, self, guarded) => !guarded || (self && Array.isArray(perms) && perms.includes(SELF));
 
 // May someone with these permissions make this request? (`body` for Heal, which goes through edit)
 export function allowed(perms, key, body) {
