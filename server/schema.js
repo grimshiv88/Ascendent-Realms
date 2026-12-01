@@ -262,6 +262,14 @@ CREATE TABLE IF NOT EXISTS admin_log (
   target TEXT,
   detail TEXT
 );
+-- Undo on the Admin Board (server/adminundo.js): what a change did, kept so the owner can put it back
+-- (undo: JSON of the before/after of what it touched, or {"no": why it can't be undone}), when and by
+-- whom it was undone, and for an Undo entry the change it undid
+ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS undo TEXT;
+ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS undone_at BIGINT;
+ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS undone_by TEXT;
+ALTER TABLE admin_log ADD COLUMN IF NOT EXISTS undo_of INTEGER;
+CREATE INDEX IF NOT EXISTS admin_log_target ON admin_log (lower(target));
 -- players reported by other players (the "Report" button on a player's card)
 CREATE TABLE IF NOT EXISTS reports (
   id      SERIAL PRIMARY KEY,
