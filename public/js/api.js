@@ -1234,7 +1234,7 @@ export async function landBuy(list, purpose, at) {
       const check = R.checkPurchase(list, {
         owned: new Set(plots.map((p) => `${p.ix},${p.iz}`)),
         mine: new Set(plots.filter((p) => p.owner === acc.character.name).map((p) => `${p.ix},${p.iz}`)),
-        at, me: acc.character.name,
+        at, me: acc.character.name, allFree: true, // (the preview is the owner's)
       });
       if (check.error) throw new Error(check.error);
       spend(check.total);

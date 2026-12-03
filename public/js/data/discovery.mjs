@@ -176,13 +176,14 @@ export function isleLandWhyNot(isle, charts, me) {
   if (w.kind === 'island') return chart.owner === me ? null : chart.owner ? `${chart.name} is the nation of ${chart.owner}. Only its Emperor takes land here.` : `${chart.name} was given to the Guild's map and belongs to everyone.`;
   return null;
 }
-// How many of `n` plots on this land are free for `me` (an island's Emperor pays nothing; a
-// mini-continent's founder has a grant)
-export function freePlots(isle, charts, me, n) {
+// How many of `n` plots on this land are free for `me`: all of them for an island's Emperor; for a
+// mini-continent's founder, the plots left of their grant (any GRANT_PLOTS they choose; the rest is
+// for other players), or all of it when `allFree` (the game's owner and admins with Shape the land)
+export function freePlots(isle, charts, me, n, allFree = false) {
   const w = wildLand(isle), chart = charts?.[isle];
   if (!w || !chart) return 0;
   if (w.kind === 'island') return chart.owner === me ? n : 0;
-  return chart.founder === me ? Math.min(n, chart.grant) : 0;
+  return chart.founder === me ? (allFree ? n : Math.min(n, chart.grant)) : 0;
 }
 
 // ---------- the hidden places ----------

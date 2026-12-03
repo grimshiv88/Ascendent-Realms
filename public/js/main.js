@@ -380,7 +380,7 @@ function startGame(character) {
         if (how === 'rename') return `Renamed. It is ${called} on every map now.`;
         return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
           : w.kind === 'island' ? `${called} is yours, part of the nation you rule (found one in the Party, Guild and Nation window if you have none yet). Land on it is free for you: stand on it, open the land grid and take what you need.`
-          : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
+          : ui.shaper ? `You founded a nation on ${called}. All the land there is free for you (owner and admins): stand on it, open the land grid and take what you need. Others can still buy land there.` : `You founded a nation on ${called}. Any ${r.charts[isle].grant} plots of land there you choose are free; the rest is for other players.`;
       },
     },
     level: () => character?.level,
@@ -1073,9 +1073,9 @@ function startGame(character) {
     overlay.classList.remove('hidden');
   }
   const myKeys = () => new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
-  const basketTotal = () => purchaseCost(ui.basket, undefined, myKeys()).total;
+  const basketTotal = () => purchaseCost(ui.basket, undefined, myKeys(), !!ui.shaper).total;
   // what the basket costs, and why: which plots are free (founder's grant, your island, your nation)
-  const basketWhy = () => purchaseCost(ui.basket, undefined, myKeys());
+  const basketWhy = () => purchaseCost(ui.basket, undefined, myKeys(), !!ui.shaper);
   // the basket as the Land window shows it: your own nation's land (free, and how you marked it),
   // land another nation's Emperor sells or rents out, or the plot's price
   function landBasket() {

@@ -90,7 +90,7 @@ export const inReach = (ix, iz, x, z) => Math.abs((ix + 0.5) * PLOT - x) <= REAC
 // bought with them (a river plot touching another river plot that does, counts too).
 // Returns { total } or { error }.
 // `me` is the buyer's name. `grants` in the answer: free plots used up on each mini-continent.
-export function checkPurchase(list, { owned, mine, at, me = buyer }) {
+export function checkPurchase(list, { owned, mine, at, me = buyer, allFree = false }) {
   if (!Array.isArray(list) || !list.length) return { error: 'Choose some land first.' };
   if (list.length > MAX_AT_ONCE) return { error: `You can buy up to ${MAX_AT_ONCE} plots at once.` };
   const key = (p) => `${p.ix},${p.iz}`;
@@ -106,7 +106,7 @@ export function checkPurchase(list, { owned, mine, at, me = buyer }) {
     if (offerFor(p.ix, p.iz, me)?.mode === 'rent') return { error: `Plot ${key(p)} is for rent only. Choose Rent instead of Buy.` };
     if (isRiver(p.ix, p.iz) && plotHeights(p.ix, p.iz).some((h) => h.h < h.water + 0.5)) rivers.push(p); else anchored.add(key(p));
   }
-  const { total, grants, pay } = purchaseCost(list, me, new Set(mine));
+  const { total, grants, pay } = purchaseCost(list, me, new Set(mine), allFree);
   // river plots join on, one after another, while they touch something already anchored
   let left = rivers;
   for (let grew = true; grew && left.length;) {
@@ -141,7 +141,8 @@ export function insideNation(mine) {
 // land (all of them for an island's Emperor; a mini-continent founder's grant, counted in `grants`)
 // and those inside their own nation's borders (`mine`: their plots' keys; `home` counts them)
 // Land a nation's Emperor put up for sale costs what they asked, and the coins go to them (`pay`).
-export function purchaseCost(list, me = buyer, mine = null) {
+// `allFree`: the buyer is the game's owner (or an admin with Shape the land): land they founded is all free
+export function purchaseCost(list, me = buyer, mine = null, allFree = false) {
   let total = 0, home = 0;
   const onIsle = {}, grants = {}, pay = {};
   const free = new Set(), grantLeft = {}; // (which plots cost nothing, and each founder's grant before this buy)
@@ -155,10 +156,10 @@ export function purchaseCost(list, me = buyer, mine = null) {
     if (tmp.isle) (onIsle[tmp.isle] ||= []).push({ k: `${p.ix},${p.iz}`, price: plotPrice(p.ix, p.iz) });
   }
   for (const [isle, plots] of Object.entries(onIsle)) {
-    const n = freePlots(isle, charts, me, plots.length);
-    if (charts[isle]?.founder === me) grantLeft[isle] = charts[isle].grant;
+    const n = freePlots(isle, charts, me, plots.length, allFree);
+    if (charts[isle]?.founder === me) grantLeft[isle] = allFree ? Infinity : charts[isle].grant;
     if (!n) continue;
-    grants[isle] = n;
+    if (!allFree) grants[isle] = n; // (free plots used up from a founder's grant)
     // (the dearest plots are the ones the grant covers)
     for (const q of plots.sort((a, b) => b.price - a.price).slice(0, n)) { total -= q.price; free.add(q.k); }
   }
