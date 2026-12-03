@@ -383,6 +383,10 @@ async function saveProgress(accountId, p) {
   const crops = cleanBeds(p.crops);
   const mount = p.mount && ITEMS[p.mount.item]?.kind === 'mount' && Number.isFinite(p.mount.x) && Number.isFinite(p.mount.z)
     ? { item: p.mount.item, x: Math.round(p.mount.x * 10) / 10, z: Math.round(p.mount.z * 10) / 10 } : null;
+  // the other tamed creatures out with you as companions (not the one you ride), and where they were
+  const pack = (Array.isArray(p.pack) ? p.pack : []).filter((q) => q && ITEMS[q.item]?.kind === 'mount' && q.item !== mount?.item)
+    .filter((q, i, all) => all.findIndex((r) => r.item === q.item) === i).slice(0, 5)
+    .map((q) => ({ item: q.item, x: Number.isFinite(q.x) ? Math.round(q.x * 10) / 10 : null, z: Number.isFinite(q.z) ? Math.round(q.z * 10) / 10 : null }));
   // trades whose goods this game has already taken in (so a trade never lands twice)
   const tradesTaken = (Array.isArray(p.tradesTaken) ? p.tradesTaken : []).filter((id) => typeof id === 'string' && /^t[a-z0-9]{1,24}$/.test(id)).slice(-50);
   // the names you gave your dragons and mounts (for voice commands), by their item id
@@ -393,7 +397,7 @@ async function saveProgress(accountId, p) {
       if (clean) petNames[item] = clean;
     }
   }
-  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tradesTaken, petNames, crops, mount, pack, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, growth, visitPlay, neglect, guard, livesLeft, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   await store(accountId, character);
   return { ok: true };
 }

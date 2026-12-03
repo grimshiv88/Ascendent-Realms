@@ -199,7 +199,12 @@ export function renderBag(el, game, selected) {
     if (e.id === 'firewood') actions.push(`<button type="button" class="gold-button small" data-campfire>Light a campfire here</button>`);
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch</button>`);
-    if (sel.kind === 'mount') actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">Call it to you (H)</button>`);
+    if (sel.kind === 'mount') {
+      // which one you ride (your mount), and which others come along as companions
+      const ch = game.character, rides = ch.mount?.item === e.id, along = (ch.pack || []).some((q) => q.item === e.id);
+      actions.push(`<button type="button" class="gold-button small" data-mount="${e.id}">${rides ? 'Call it to you (H)' : 'Ride this one (H)'}</button>`);
+      if (!rides) actions.push(along ? `<button type="button" class="gold-button small" data-pet-home="${e.id}">Send it home</button>` : `<button type="button" class="gold-button small" data-pet-bring="${e.id}">Bring along as a companion</button>`);
+    }
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
     else actions.push(`<button type="button" class="link-button" data-drop="${keyOf(e)}">Drop one</button>`);

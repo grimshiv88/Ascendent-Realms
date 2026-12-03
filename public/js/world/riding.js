@@ -19,22 +19,38 @@ import { buildBeast, animateBeast, makeBreath } from './beasts.js';
 const MOUNT_REACH = 3.2;  // how close you stand to get on
 const COME_FROM = 22;     // a called mount appears this far behind you (out of sight) and trots over
 
+const PACK_MAX = 5;       // how many more tamed creatures can come along with you, besides the one you ride
+
 export function createRiding({ scene, game, say, getPos, getHeading, groundAt, canRide, riderHeight = () => 1.8, riderLegs = () => null }) {
-  let horse = null;   // { item, id, a, m, root, x, z, heading, saddle, come }
+  let horse = null;   // your mount, the one you ride: { item, id, a, m, root, x, z, heading, saddle, come }
+  // Your other tamed creatures that are out with you (not ridden): they walk or fly along beside you,
+  // and the dragons and wyverns among them fight for you, as your mount does when you are off its back.
+  const pack = [];
   let riding = false;
   let flying = false; // (on a dragon or wyvern, up in the air)
   let checkT = 0, saveT = 0;
   const mouthAt = new THREE.Vector3();
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const inPack = (item) => pack.findIndex((o) => o.item === item);
+  const named = (o) => o.a.name.toLowerCase();
 
-  const ownedItem = (want) => (want && game.has(want) ? want : MOUNT_ITEMS.find((id) => game.has(id)) || null);
+  // (H with nothing chosen: the first mount you own that is not already out as a companion)
+  const ownedItem = (want) => (want && game.has(want) ? want : MOUNT_ITEMS.find((id) => game.has(id) && inPack(id) < 0) || MOUNT_ITEMS.find((id) => game.has(id)) || null);
   function remember() {
-    game.character.mount = horse ? { item: horse.item, x: horse.x, z: horse.z } : null;
+    game.character.mount = horse ? { item: horse.item, x: r1(horse.x), z: r1(horse.z) } : null;
+    game.character.pack = pack.map((o) => ({ item: o.item, x: r1(o.x), z: r1(o.z) }));
     game.touch('bag');
   }
+  function drop(o) { if (!o) return; endBreath(o); scene.remove(o.root); }
   function make(item, x, z, heading = 0) {
-    if (horse) { endBreath(); scene.remove(horse.root); }
+    drop(horse);
+    horse = build(item, x, z, heading);
+    return horse;
+  }
+  // the body of one of your tamed creatures, standing at (x, z)
+  function build(item, x, z, heading = 0) {
     const id = ITEMS[item].mount;
-    if (MOUNTS[id]?.beast) return makeBeast(item, id, x, z, heading);
+    if (MOUNTS[id]?.beast) return buildBeastMount(item, id, x, z, heading);
     const a = ANIMALS[id];
     const { root, saddle, seatZ: sz } = saddledAnimal(id);
     // sized to its rider: a pony for a child or a short-legged dwarf or goblin, a great beast for a giant
@@ -45,12 +61,11 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a, m: MOUNTS[id], root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false };
-    return horse;
+    return { item, id, a, m: MOUNTS[id], root, x, z, heading, saddle: saddle * k, seatZ: sz * k, k, come: false };
   }
 
   // a tamed dragon or wyvern, with a saddle of dragonhide just in front of its wings
-  function makeBeast(item, id, x, z, heading) {
+  function buildBeastMount(item, id, x, z, heading) {
     const def = BEASTS[id];
     const root = buildBeast(def);
     const B = root.userData.beast;
@@ -68,8 +83,15 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    horse = { item, id, a: { name: def.name }, m: MOUNTS[id], root, x, z, heading, saddle: B.y0 + bh * 0.98 + 0.1, seatZ, come: false, beast: true, air: 0, reach: def.len * 0.3 + 2.5 };
-    return horse;
+    return { item, id, a: { name: def.name }, m: MOUNTS[id], root, x, z, heading, saddle: B.y0 + bh * 0.98 + 0.1, seatZ, come: false, beast: true, air: 0, reach: def.len * 0.3 + 2.5 };
+  }
+  // the one you rode until now stays out with you, as a companion (if there is room for it)
+  function toPack(o) {
+    if (!o) return false;
+    o.goal = null; o.come = false;
+    if (game.has(o.item) && pack.length < PACK_MAX && inPack(o.item) < 0) { pack.push(o); return true; }
+    drop(o);
+    return false;
   }
 
   // H: get on or off your mount, or call it
@@ -84,31 +106,64 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     call(item);
     return 'called';
   }
+  // choose which of your tamed creatures to ride, and call it over (the last one stays out as a companion)
   function call(item) {
     const p = getPos(), h = getHeading();
     const beast = MOUNTS[ITEMS[item].mount]?.beast;
+    let kept = null;
+    if (horse && horse.item !== item) { kept = horse; if (!toPack(horse)) kept = null; horse = null; }
+    const at = inPack(item);
+    if (at >= 0) horse = pack.splice(at, 1)[0];
     if (!horse || horse.item !== item || Math.hypot(horse.x - p.x, horse.z - p.z) > 150) {
       const from = beast ? 90 : COME_FROM; // (a dragon comes down out of the sky)
       const x = p.x - Math.sin(h) * from, z = p.z - Math.cos(h) * from;
       make(item, x, z, h);
       if (beast) horse.air = 45;
     }
+    horse.goal = null;
     horse.come = true;
-    say(beast ? `You call, and your ${horse.a.name.toLowerCase()} answers from the sky. Press H or E beside it to climb on` : `You whistle. Your ${horse.a.name.toLowerCase()} trots over. Press H or E beside it to get on`, 'note');
+    remember();
+    const also = kept ? ` Your ${named(kept)} stays with you as a companion.` : '';
+    say((beast ? `You call, and your ${named(horse)} answers from the sky. Press H or E beside it to climb on` : `You whistle. Your ${named(horse)} trots over. Press H or E beside it to get on`) + '.' + also, 'note');
+  }
+  // bring one of your tamed creatures along as a companion (not to ride), or send it home again
+  function bring(item) {
+    if (!game.has(item) || ITEMS[item]?.kind !== 'mount') return 'none';
+    if (horse?.item === item) return 'mount';
+    if (inPack(item) >= 0) return 'already';
+    if (pack.length >= PACK_MAX) { say(`You already have ${PACK_MAX} companions out with you besides your mount. Send one home first`, 'note'); return 'full'; }
+    const p = getPos(), h = getHeading();
+    const beast = MOUNTS[ITEMS[item].mount]?.beast;
+    const from = beast ? 90 : COME_FROM;
+    const o = build(item, p.x - Math.sin(h) * from, p.z - Math.cos(h) * from, h);
+    if (beast) o.air = 45;
+    pack.push(o);
+    remember();
+    say(beast ? `Your ${named(o)} comes down out of the sky to fly beside you. It fights for you, but your mount is the one you ride` : `Your ${named(o)} comes along beside you`, 'note');
+    return 'ok';
+  }
+  function sendHome(item) {
+    const at = inPack(item);
+    if (at < 0) return 'none';
+    const o = pack.splice(at, 1)[0];
+    drop(o);
+    remember();
+    say(`Your ${named(o)} goes home. Bring it along again from your bag`, 'note');
+    return 'ok';
   }
   function mount() {
     if (!horse) return;
     riding = true;
     horse.come = false;
     flying = false;
-    say(horse.beast ? `You climb onto your ${horse.a.name.toLowerCase()}. Space to take off and climb, Shift to dive; it lands when it touches the ground. H gets you off once you have landed` : `You climb into the saddle. Run to ${horse.id === 'donkey' ? 'trot' : 'gallop'}; H gets you off`, 'exp');
+    say(horse.beast ? `You climb onto your ${named(horse)}. Space to take off and climb, Shift to dive; it lands when it touches the ground. H gets you off once you have landed. It attacks whatever you attack` : `You climb into the saddle. Run to ${horse.id === 'donkey' ? 'trot' : 'gallop'}; H gets you off`, 'exp');
   }
   function dismount(quiet = false) {
     if (!riding) return;
     riding = false; flying = false;
     remember();
     if (horse.beast) horse.goal = null;
-    if (!quiet) say(horse.beast ? `You get off your ${horse.a.name.toLowerCase()}. It stays by your side and fights for you` : `You get off your ${horse.a.name.toLowerCase()}. It waits here for you`, 'note');
+    if (!quiet) say(horse.beast ? `You get off your ${named(horse)}. It stays by your side and fights for you` : `You get off your ${named(horse)}. It waits here for you`, 'note');
   }
   // E beside your mount gets you on
   function interact() {
@@ -125,6 +180,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   function come(item) {
     if (!game.has(item)) return 'none';
     if (riding && horse?.item === item) return 'riding';
+    if (inPack(item) >= 0) { const o = pack[inPack(item)], p = getPos(); o.x = p.x + 4; o.z = p.z + 4; return 'called'; }
     if (riding) dismount(true);
     call(item);
     return 'called';
@@ -132,9 +188,10 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   const flyingOn = (item) => !!(riding && flying && (!item || horse?.item === item));
   function putAway(item) {
     if (flyingOn(item)) return 'flying';
+    if (item && inPack(item) >= 0) { drop(pack.splice(inPack(item), 1)[0]); remember(); return 'ok'; }
     if (horse && (!item || horse.item === item)) {
       if (riding) { riding = false; flying = false; }
-      endBreath(); scene.remove(horse.root);
+      drop(horse);
       horse = null;
       remember();
       return 'ok';
@@ -142,30 +199,47 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     if (game.character.mount && (!item || game.character.mount.item === item)) { game.character.mount = null; game.touch('bag'); return 'ok'; }
     return 'none';
   }
-  // a tamed animal becomes yours where it stands
+  // a tamed animal becomes yours where it stands (your mount now; the one before stays out as a companion)
   function adopt(item, x, z, heading) {
     if (riding) dismount(true);
-    make(item, x, z, heading);
+    const at = inPack(item);
+    if (at >= 0) drop(pack.splice(at, 1)[0]);
+    if (horse && horse.item !== item) toPack(horse); else drop(horse);
+    horse = build(item, x, z, heading);
     remember();
   }
 
   // every frame; `speed` is how fast you are moving (m/s)
   function tick(dt, t, speed, airborne) {
-    if (!horse) return;
-    if (horse.fx) tickBreath(dt, t);
+    for (const o of [horse, ...pack]) {
+      if (!o) continue;
+      if (o.fx) tickBreath(o, dt, t);
+      // (a bite, a rake of the claws, a sweep of the tail: see strike)
+      o.lunge = Math.max(0, (o.lunge || 0) - dt);
+      o.claw = Math.max(0, (o.claw || 0) - dt);
+      o.swipe = Math.max(0, (o.swipe || 0) - dt);
+    }
     checkT -= dt;
     if (checkT <= 0) {
       checkT = 1;
       // sold it or gave it away: it is not yours any more
-      if (!game.has(horse.item)) { if (riding) riding = false; endBreath(); scene.remove(horse.root); horse = null; remember(); return; }
+      for (let i = pack.length - 1; i >= 0; i--) if (!game.has(pack[i].item)) { drop(pack[i]); pack.splice(i, 1); remember(); }
+      if (horse && !game.has(horse.item)) { if (riding) riding = false; drop(horse); horse = null; remember(); }
     }
+    pack.forEach((o, i) => tickPal(o, i + 1, dt, t));
+    if (horse) tickMount(dt, t, speed, airborne);
+    saveT -= dt;
+    if (saveT <= 0 && (horse || pack.length)) { saveT = 15; remember(); }
+  }
+  const beastLook = (o) => ({ open: !!o.fx || o.lunge > 0, swipe: o.swipe > 0 ? Math.sin((o.swipe / 0.6) * Math.PI) : 0, claw: o.claw > 0 ? Math.sin((o.claw / 0.5) * Math.PI) : 0 });
+  function tickMount(dt, t, speed, airborne) {
     if (riding) {
       const p = getPos();
       const turn = Math.atan2(Math.sin(getHeading() - horse.heading), Math.cos(getHeading() - horse.heading));
       horse.x = p.x; horse.z = p.z; horse.heading = getHeading();
       horse.root.position.set(p.x, p.y, p.z);
       horse.root.rotation.y = horse.heading;
-      if (horse.beast) animateBeast(horse.root, t, { air: flying ? 6 : 0, speed: flying ? 0 : speed, bank: flying ? Math.max(-0.5, Math.min(0.5, -turn / Math.max(dt, 0.001) * 0.25)) : 0, pitch: flying ? Math.max(-0.35, Math.min(0.35, -(horse.vy || 0) * 0.02)) : 0 });
+      if (horse.beast) animateBeast(horse.root, t, { air: flying ? 6 : 0, speed: flying ? 0 : speed, bank: flying ? Math.max(-0.5, Math.min(0.5, -turn / Math.max(dt, 0.001) * 0.25)) : 0, pitch: flying ? Math.max(-0.35, Math.min(0.35, -(horse.vy || 0) * 0.02)) : 0, ...beastLook(horse) });
       else animateAnimal(horse.root, t, airborne ? horse.m.walk : speed);
       return;
     }
@@ -186,79 +260,126 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       }
     }
     if (horse.beast) {
-      if (!horse.come) s = follow(dt);
-      horse.lunge = Math.max(0, (horse.lunge || 0) - dt);
+      if (!horse.come) s = follow(horse, 0, dt);
       horse.root.position.set(horse.x, groundAt(horse.x, horse.z) + (horse.air || 0), horse.z);
       horse.root.rotation.y = horse.heading;
-      animateBeast(horse.root, t, { air: horse.air || 0, speed: horse.air > 0.8 ? 0 : s, open: !!horse.fx || horse.lunge > 0, lunge: horse.lunge });
-      saveT -= dt;
-      if (saveT <= 0) { saveT = 15; remember(); }
+      animateBeast(horse.root, t, { air: horse.air || 0, speed: horse.air > 0.8 ? 0 : s, lunge: horse.lunge, ...beastLook(horse) });
       return;
     }
     horse.root.position.set(horse.x, groundAt(horse.x, horse.z), horse.z);
     horse.root.rotation.y = horse.heading;
     animateAnimal(horse.root, t, s);
   }
-
-  // Your dragon off its back: it keeps near you, or goes after the foe world.js gives it (`goal`).
-  // Close by it walks; to catch up, or to reach a foe far off, it takes to the air.
-  function follow(dt) {
-    const p = getPos(), h = getHeading();
-    if (Math.hypot(p.x - horse.x, p.z - horse.z) > 250) {
-      // left far behind: it comes after you through the sky
-      horse.x = p.x - Math.sin(h) * 60; horse.z = p.z - Math.cos(h) * 60; horse.air = Math.max(horse.air || 0, 30);
+  // a companion from your pack (number `slot`): it keeps beside you, a little apart from the others
+  function tickPal(o, slot, dt, t) {
+    if (o.beast) {
+      const s = follow(o, slot, dt);
+      o.root.position.set(o.x, groundAt(o.x, o.z) + (o.air || 0), o.z);
+      o.root.rotation.y = o.heading;
+      animateBeast(o.root, t, { air: o.air || 0, speed: o.air > 0.8 ? 0 : s, lunge: o.lunge, ...beastLook(o) });
+      return;
     }
-    const g = horse.goal;
-    const gx = g ? g.x : p.x, gz = g ? g.z : p.z, stop = g ? g.r : horse.reach + 3;
-    const dx = gx - horse.x, dz = gz - horse.z, d = Math.hypot(dx, dz);
+    // a horse, donkey or camel walks along behind you (and catches up at a run)
+    const p = getPos(), h = getHeading();
+    if (Math.hypot(p.x - o.x, p.z - o.z) > 150) { o.x = p.x - Math.sin(h) * COME_FROM; o.z = p.z - Math.cos(h) * COME_FROM; }
+    const side = slot % 2 ? 1 : -1;
+    const gx = p.x - Math.sin(h) * (2 + slot) + Math.cos(h) * side * 1.6, gz = p.z - Math.cos(h) * (2 + slot) - Math.sin(h) * side * 1.6;
+    const dx = gx - o.x, dz = gz - o.z, d = Math.hypot(dx, dz);
+    let s = 0;
+    if (d > 1.2) {
+      s = Math.min(d > 10 ? o.m.run * 0.8 : o.m.walk, d * 2);
+      o.heading = Math.atan2(dx, dz);
+      o.x += Math.sin(o.heading) * s * dt; o.z += Math.cos(o.heading) * s * dt;
+    }
+    o.root.position.set(o.x, groundAt(o.x, o.z), o.z);
+    o.root.rotation.y = o.heading;
+    animateAnimal(o.root, t, s);
+  }
+
+  // A dragon off your back (your mount when you are not on it, or one of your pack): it keeps near
+  // you, or goes after the foe world.js gives it (`goal`). Close by it walks; to catch up, or to reach
+  // a foe far off, it takes to the air. Each one in the pack keeps its own place a little to one side.
+  function follow(o, slot, dt) {
+    const p = getPos(), h = getHeading();
+    if (Math.hypot(p.x - o.x, p.z - o.z) > 250) {
+      // left far behind: it comes after you through the sky
+      o.x = p.x - Math.sin(h) * 60; o.z = p.z - Math.cos(h) * 60; o.air = Math.max(o.air || 0, 30);
+    }
+    const g = o.goal;
+    let gx = p.x, gz = p.z, stop = o.reach + 3;
+    if (g) { gx = g.x; gz = g.z; stop = g.r; }
+    else if (slot > 0) {
+      // (behind you and off to one side, so your companions don't stand on each other)
+      const a = h + Math.PI + (slot % 2 ? 0.9 : -0.9), r = o.reach + 4 + slot * 3;
+      gx = p.x + Math.sin(a) * r; gz = p.z + Math.cos(a) * r; stop = 2;
+    }
+    const dx = gx - o.x, dz = gz - o.z, d = Math.hypot(dx, dz);
     const wantAir = g ? (g.air ?? (d > stop + 25 ? 10 : 0)) : d > 35 ? 14 : 0;
-    horse.air = Math.max(0, (horse.air || 0) + (wantAir - (horse.air || 0)) * Math.min(1, dt * 1.5));
+    o.air = Math.max(0, (o.air || 0) + (wantAir - (o.air || 0)) * Math.min(1, dt * 1.5));
     const want = Math.atan2(dx, dz);
-    const turn = Math.atan2(Math.sin(want - horse.heading), Math.cos(want - horse.heading));
+    const turn = Math.atan2(Math.sin(want - o.heading), Math.cos(want - o.heading));
     let s = 0;
     if (d > stop) {
-      s = horse.air > 3 ? Math.min(horse.m.fly * 0.85, (d - stop) * 1.2 + 4) : Math.min(horse.m.run, (d - stop) * 1.5 + 1);
-      horse.heading += turn * Math.min(1, dt * 4);
-      horse.x += Math.sin(horse.heading) * s * dt; horse.z += Math.cos(horse.heading) * s * dt;
-    } else if (g || d > 1) horse.heading += turn * Math.min(1, dt * (g ? 4 : 1.5)); // (it faces its foe, or you)
+      s = o.air > 3 ? Math.min(o.m.fly * 0.85, (d - stop) * 1.2 + 4) : Math.min(o.m.run, (d - stop) * 1.5 + 1);
+      o.heading += turn * Math.min(1, dt * 4);
+      o.x += Math.sin(o.heading) * s * dt; o.z += Math.cos(o.heading) * s * dt;
+    } else if (g) o.heading += turn * Math.min(1, dt * 4); // (it faces its foe)
+    else if (slot === 0 && d > 1) o.heading += turn * Math.min(1, dt * 1.5); // (or you)
+    else if (slot > 0) { const th = Math.atan2(Math.sin(h - o.heading), Math.cos(h - o.heading)); o.heading += th * Math.min(1, dt * 1.5); }
     return s;
   }
+  const which = (i = 0) => (i === 0 ? horse : pack[i - 1]) || null;
   // its breath, from its jaws towards `to` ({ x, y, z }), for a moment; a Peak Wyvern has none and bites
-  function breathe(to, secs = 1.2) {
-    if (!horse?.beast) return false;
-    const kind = BEASTS[horse.id].breath;
-    horse.lunge = 0.35;
+  function breathe(to, secs = 1.2, o = horse) {
+    if (!o?.beast) return false;
+    const kind = BEASTS[o.id].breath;
+    o.lunge = 0.35;
     if (!kind) return false;
-    endBreath();
-    const big = BEASTS[horse.id].shape === 'dragon';
-    horse.fx = { g: makeBreath(kind, big ? 19 : 13, big ? 3 : 2), t: secs, to };
-    scene.add(horse.fx.g);
+    endBreath(o);
+    const big = BEASTS[o.id].shape === 'dragon';
+    o.fx = { g: makeBreath(kind, big ? 19 : 13, big ? 3 : 2), t: secs, to };
+    scene.add(o.fx.g);
     return true;
   }
-  function endBreath() { if (!horse?.fx) return; scene.remove(horse.fx.g); horse.fx.g.userData.dispose(); horse.fx = null; }
-  function tickBreath(dt, t) {
-    const f = horse.fx;
+  // one of its attacks, for you to see: 'breath', 'bite', 'claws' or 'tail' (world.js deals the damage)
+  function strike(how, to, i = 0) {
+    const o = which(i);
+    if (!o?.beast) return false;
+    if (how === 'breath') return breathe(to, 1.2, o);
+    if (how === 'tail') o.swipe = 0.6;
+    else if (how === 'claws') { o.claw = 0.5; o.lunge = 0.2; }
+    else o.lunge = 0.35;
+    return true;
+  }
+  function endBreath(o = horse) { if (!o?.fx) return; scene.remove(o.fx.g); o.fx.g.userData.dispose(); o.fx = null; }
+  function tickBreath(o, dt, t) {
+    const f = o.fx;
     f.t -= dt;
-    if (f.t <= 0) { endBreath(); return; }
-    horse.root.updateMatrixWorld(true);
-    horse.root.userData.beast.mouth.getWorldPosition(mouthAt);
+    if (f.t <= 0) { endBreath(o); return; }
+    o.root.updateMatrixWorld(true);
+    o.root.userData.beast.mouth.getWorldPosition(mouthAt);
     f.g.position.copy(mouthAt);
     const to = typeof f.to === 'function' ? f.to() : f.to;
     f.g.lookAt(to.x, to.y, to.z);
     f.g.userData.tick(t);
   }
 
-  // bring back the mount you left out last time
+  // bring back the mount you left out last time, and the companions that were with you
   function restore() {
     const s = game.character.mount;
     if (s && game.has(s.item) && Number.isFinite(s.x)) make(s.item, s.x, s.z, 0);
+    const p = getPos();
+    for (const q of Array.isArray(game.character.pack) ? game.character.pack : []) {
+      if (!q || !ITEMS[q.item] || ITEMS[q.item].kind !== 'mount' || !game.has(q.item) || q.item === horse?.item || inPack(q.item) >= 0 || pack.length >= PACK_MAX) continue;
+      pack.push(build(q.item, Number.isFinite(q.x) ? q.x : p.x + 6, Number.isFinite(q.z) ? q.z : p.z + 6, 0));
+    }
   }
 
   // Flying (on a dragon or wyvern): Space climbs, and takes off from the ground; Shift dives; it lands
   // when it reaches the ground. Gives the rider's new height.
   function fly(dt, up, down, ground, y) {
     if (!riding || !horse.beast) return y;
-    if (up && !flying) { flying = true; say(`Your ${horse.a.name.toLowerCase()} spreads its wings and leaps into the sky!`, 'exp'); }
+    if (up && !flying) { flying = true; say(`Your ${named(horse)} spreads its wings and leaps into the sky!`, 'exp'); }
     if (!flying) return ground;
     const want = up ? 18 : down ? -22 : 0;
     horse.vy = (horse.vy || 0) + (want - (horse.vy || 0)) * Math.min(1, dt * 3);
@@ -270,8 +391,10 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     return ny;
   }
 
+  // what world.js needs to know of one dragon or wyvern (number i: 0 is your mount, 1… your pack)
+  const sum = (o, i) => ({ i, item: o.item, id: o.id, x: o.x, z: o.z, y: o.root.position.y, air: i === 0 && riding ? (flying ? 6 : 0) : o.air || 0, heading: o.heading, riding: i === 0 && riding, len: BEASTS[o.id].len, breath: BEASTS[o.id].breath || null, reach: o.reach });
   return {
-    toggle, interact, adopt, tick, restore, dismount, fly, come, putAway, flyingOn,
+    toggle, interact, adopt, tick, restore, dismount, fly, come, putAway, flyingOn, bring, sendHome,
     get riding() { return riding; },
     get flying() { return riding && flying; },
     // a dragon or wyvern (it flies)
@@ -286,12 +409,19 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     radius: () => (riding ? (horse.beast ? 1.5 : 0.7) : 0),
     // your horse, donkey or camel (ridden or waiting), for players close by to see
     seen: () => (horse && !horse.beast && game.has(horse.item) ? { k: `m:${horse.id}`, x: horse.x, y: horse.root.position.y, z: horse.z, h: horse.heading, air: 0, s: horse.k } : null),
+    // your companions out with you, for players close by to see too
+    packSeen: () => pack.map((o) => ({ k: o.beast ? o.id : `m:${o.id}`, x: o.x, y: o.root.position.y, z: o.z, h: o.heading, air: o.air || 0, s: o.k || 0 })),
     mount: () => (horse ? { item: horse.item, id: horse.id, x: horse.x, z: horse.z, riding, coming: horse.come } : null),
+    // the items of the companions out with you (for the bag: which are out, and which one you ride)
+    pack: () => pack.map((o) => o.item),
     // your dragon or wyvern, ridden or at your side (for world.js: what it fights, and what others see)
-    companion: () => (horse?.beast && game.has(horse.item) ? { id: horse.id, x: horse.x, z: horse.z, y: horse.root.position.y, air: riding ? (flying ? 6 : 0) : horse.air || 0, heading: horse.heading, riding, len: BEASTS[horse.id].len, breath: BEASTS[horse.id].breath || null, reach: horse.reach } : null),
-    setGoal(g) { if (horse?.beast) horse.goal = g; },
+    companion: () => (horse?.beast && game.has(horse.item) ? sum(horse, 0) : null),
+    // every dragon and wyvern with you: your mount (0, ridden or not) and those in your pack
+    beasts: () => [horse?.beast && game.has(horse.item) ? sum(horse, 0) : null, ...pack.map((o, k) => (o.beast ? sum(o, k + 1) : null))].filter(Boolean),
+    setGoal(g, i = 0) { const o = which(i); if (o?.beast) o.goal = g; },
     breathe, // (to, secs)
-    clear() { if (horse) { endBreath(); scene.remove(horse.root); } horse = null; riding = false; flying = false; },
+    strike, // (how, to, i)
+    clear() { for (const o of [horse, ...pack]) drop(o); pack.length = 0; horse = null; riding = false; flying = false; },
   };
 }
 

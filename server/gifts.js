@@ -115,7 +115,7 @@ async function unsend(body) {
 // Admin: a player's pets (the animals they own: their mount items), and where each one is
 async function pets(c) {
   const owned = (c?.inventory || []).filter((s) => ITEMS[s.id]?.kind === 'mount');
-  return owned.map((s) => ({ item: s.id, name: ITEMS[s.id].name, icon: ITEMS[s.id].icon, n: s.n, out: c.mount?.item === s.id ? { x: Math.round(c.mount.x), z: Math.round(c.mount.z) } : null }));
+  return owned.map((s) => ({ item: s.id, name: ITEMS[s.id].name, icon: ITEMS[s.id].icon, n: s.n, out: c.mount?.item === s.id ? { x: Math.round(c.mount.x), z: Math.round(c.mount.z) } : (c.pack || []).filter((q) => q.item === s.id && Number.isFinite(q.x)).map((q) => ({ x: Math.round(q.x), z: Math.round(q.z) }))[0] || null }));
 }
 async function petOrders(accountId) {
   const rows = await db.all("SELECT id, data, at FROM deliveries WHERE account_id = ? AND kind = 'pet' AND done_at IS NULL ORDER BY id", accountId);

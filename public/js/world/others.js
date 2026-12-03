@@ -1,7 +1,8 @@
 // Other players close by: drawn with their own body, colours and gear, walking smoothly between
 // the spots their games report (see data/presence.mjs), with their username above their head.
 // Their tamed dragon or wyvern (ridden, or at their side), their horse, donkey or camel (ridden,
-// or waiting where they left it) and their hatchling show too.
+// or waiting where they left it) and their hatchling show too, and the other tamed creatures out
+// with them as companions; so do their dragons' attacks (breath, bite, claws, tail).
 import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { poseSwim, endSwim } from '../characters/moves.js';
@@ -9,7 +10,7 @@ import { wearGear } from '../characters/gear.js';
 import { ITEMS } from '../data/items.mjs';
 import { bodySig, GONE_MS } from '../data/presence.mjs';
 import { BEASTS } from '../data/beasts.mjs';
-import { buildBeast, animateBeast } from './beasts.js';
+import { buildBeast, animateBeast, makeBreath } from './beasts.js';
 import { animateAnimal } from './animalbody.js';
 import { saddledAnimal, poseRide, seatRider } from './riding.js';
 import { MOUNTS } from '../data/mounts.mjs';
@@ -28,6 +29,23 @@ function makePet(k) {
   const hatch = k.startsWith('h:');
   return { k, root, hatch, base: hatch ? (kind.endsWith('dragon') ? 2.2 : 1.5) / def.len : 1 };
 }
+// a dragon's attack as it plays out: its breath from its jaws, its mouth open, claws or tail
+function strikeLook(q, dt, t) {
+  q.lunge = Math.max(0, (q.lunge || 0) - dt); q.claw = Math.max(0, (q.claw || 0) - dt); q.swipe = Math.max(0, (q.swipe || 0) - dt);
+  if (q.fx) {
+    q.fx.t -= dt;
+    if (q.fx.t <= 0) { q.fx.g.parent?.remove(q.fx.g); q.fx.g.userData.dispose(); q.fx = null; }
+    else {
+      q.root.updateMatrixWorld(true);
+      q.root.userData.beast.mouth.getWorldPosition(strikeAt);
+      q.fx.g.position.copy(strikeAt);
+      q.fx.g.lookAt(q.fx.to.x, q.fx.to.y, q.fx.to.z);
+      q.fx.g.userData.tick(t);
+    }
+  }
+  return { open: !!q.fx || q.lunge > 0, swipe: q.swipe > 0 ? Math.sin((q.swipe / 0.6) * Math.PI) : 0, claw: q.claw > 0 ? Math.sin((q.claw / 0.5) * Math.PI) : 0 };
+}
+const strikeAt = new THREE.Vector3();
 const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 
 const WALK = 3.4; // (the walking speed the leg swing is timed to, as in world.js)
@@ -77,11 +95,14 @@ export function createOthers(scene, hooks = {}) {
   const seen = new Map();
   const nowMs = () => performance.now();
 
-  function dropPet(o) { if (o.pet) { scene.remove(o.pet.root); o.pet = null; } }
+  function endFx(q) { if (q?.fx) { scene.remove(q.fx.g); q.fx.g.userData.dispose(); q.fx = null; } }
+  function dropOne(q) { if (q) { endFx(q); scene.remove(q.root); } }
+  function dropPet(o) { if (o.pet) { dropOne(o.pet); o.pet = null; } }
+  function dropMore(o) { for (const q of o.more || []) dropOne(q); o.more = []; }
   function drop(id) {
     const o = seen.get(id);
     if (!o) return;
-    dropPet(o);
+    dropPet(o); dropMore(o);
     scene.remove(o.body);
     o.body.traverse((m) => { if (m.userData.nameTag) { m.material.map.dispose(); m.material.dispose(); } });
     seen.delete(id);
@@ -132,8 +153,45 @@ export function createOthers(scene, hooks = {}) {
             o.pet.under = { up: Math.max(-2, Math.min(15, p.y - pt.y)), fw: Math.max(-6, Math.min(6, fw)) };
           }
         }
+        // the tamed creatures with them besides that one (their companions)
+        const want = Array.isArray(pt?.more) ? pt.more : [];
+        o.more ||= [];
+        if (o.more.length !== want.length || o.more.some((q, i) => q?.k !== want[i].k)) {
+          dropMore(o);
+          for (const w of want) {
+            let q = null;
+            try { q = makePet(w.k); } catch (e) { console.warn('could not draw pet', w.k, e); }
+            if (q) { scene.add(q.root); Object.assign(q, { x: w.x, y: w.y, z: w.z, h: w.h, air: w.air || 0 }); }
+            o.more.push(q);
+          }
+        }
+        o.more.forEach((q, i) => {
+          if (!q) return;
+          const w = want[i];
+          if (Math.hypot(w.x - q.x, w.z - q.z) > 40) Object.assign(q, { x: w.x, y: w.y, z: w.z });
+          q.to = w;
+          if (q.steed) q.root.scale.setScalar(w.s || 1);
+        });
       }
       for (const id of [...seen.keys()]) if (!now.has(id)) drop(id);
+    },
+    // one of their dragons attacked (`p`: 0 the one with them or under them, 1… their companions):
+    // its breath towards `to`, a bite, a rake of its claws or a sweep of its tail, for show only
+    petStrike(id, p, how, to) {
+      const o = seen.get(id);
+      const q = o && (p === 0 ? o.pet : o.more?.[p - 1]);
+      if (!q || q.steed || q.hatch) return;
+      const def = BEASTS[q.k];
+      if (!def) return;
+      if (how === 'breath' && def.breath && to) {
+        endFx(q);
+        const big = def.shape === 'dragon';
+        q.fx = { g: makeBreath(def.breath, big ? 19 : 13, big ? 3 : 2), t: 1.2, to };
+        scene.add(q.fx.g);
+        q.lunge = 0.35;
+      } else if (how === 'tail') q.swipe = 0.6;
+      else if (how === 'claws') { q.claw = 0.5; q.lunge = 0.2; }
+      else q.lunge = 0.35;
     },
     // a live update from a player close by (see live.js); players the server hasn't told us about are ignored
     move(m) {
@@ -212,7 +270,20 @@ export function createOthers(scene, hooks = {}) {
           if (astride && q.steed) seatRider(o.body, q.root);
           const v = Math.hypot(q.x - was.x, q.z - was.z) / Math.max(dt, 1e-3);
           if (q.steed) animateAnimal(q.root, t, astride ? o.speed : v);
-          else animateBeast(q.root, t, { air: o.pose === 'fly' ? 6 : o.pose === 'ride' ? 0 : q.air, speed: q.air > 0.8 ? 0 : v });
+          else animateBeast(q.root, t, { air: o.pose === 'fly' ? 6 : o.pose === 'ride' ? 0 : q.air, speed: q.air > 0.8 ? 0 : v, ...strikeLook(q, dt, t) });
+        }
+        // their companions walk and fly where their game says
+        for (const c of o.more || []) {
+          if (!c?.to) continue;
+          const k = Math.min(1, dt * 3), was = { x: c.x, z: c.z };
+          c.x += (c.to.x - c.x) * k; c.y += (c.to.y - c.y) * k; c.z += (c.to.z - c.z) * k;
+          c.h = turnTo(c.h, c.to.h, k);
+          c.air += ((c.to.air || 0) - c.air) * k;
+          c.root.position.set(c.x, c.y, c.z);
+          c.root.rotation.y = c.h;
+          const v = Math.hypot(c.x - was.x, c.z - was.z) / Math.max(dt, 1e-3);
+          if (c.steed) animateAnimal(c.root, t, v);
+          else animateBeast(c.root, t, { air: c.air, speed: c.air > 0.8 ? 0 : v, ...strikeLook(c, dt, t) });
         }
       }
     },
