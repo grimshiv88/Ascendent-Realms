@@ -130,7 +130,6 @@ app.get('/api/me', async (req, res) => {
 });
 
 // Requests below need a signed-in account
-// (an account that must still confirm its email may only use the account requests)
 async function requireSession(req, res, next) {
   req.account = await auth.accountRow(bearer(req));
   if (!req.account) return res.status(401).json({ error: 'Not signed in.' });
@@ -141,7 +140,6 @@ async function requireAccount(req, res, next) {
   req.account = await auth.accountRow(bearer(req));
   if (!req.account) return res.status(401).json({ error: 'Not signed in.' });
   if (auth.banned(req.account)) return res.status(403).json({ error: auth.banned(req.account), banned: true });
-  if (auth.mustVerify(req.account)) return res.status(403).json({ error: 'Please confirm your email first.', mustVerify: true });
   // too young to play, or the game's terms not accepted yet (the title screen asks for them)
   const not = auth.mayNotPlay(req.account) || await auth.wrongServer(req.account);
   if (not) return res.status(403).json(not);
@@ -151,7 +149,7 @@ async function requireAccount(req, res, next) {
 
 // The account itself: its email, password and 2-step sign-in
 app.post('/api/email/send', requireSession, async (req, res) => {
-  const result = await auth.sendVerify(req.account, { ifNone: !!req.body?.ifNone });
+  const result = await auth.sendVerify(req.account);
   res.status(result.error ? 400 : 200).json(result);
 });
 app.post('/api/birthdate', requireSession, answer((body, acc) => auth.setBirthdate(acc, body)));
@@ -564,7 +562,6 @@ async function liveSignIn(token) {
   if (!row) return { error: 'Not signed in.' };
   const ban = auth.banned(row);
   if (ban) return { error: ban, banned: true };
-  if (auth.mustVerify(row)) return { error: 'Please confirm your email first.' };
   // (men and women play on separate servers: no gender yet, or the wrong server for it)
   const not = (!row.gender && auth.mayNotPlay(row)) || await auth.wrongServer(row);
   if (not) return { error: not.error };

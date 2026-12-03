@@ -1522,8 +1522,12 @@ function startGame(character) {
     const way = e.submitter?.value;
     let r;
     if (kind === 'verify') { if ((r = await acctDo(() => api.verifyEmail({ code: f.code })))) ui.acct = { msg: 'Email confirmed. Thank you!' }; }
-    else if (kind === 'email') { if ((r = await acctDo(() => api.setEmail(f.email, f.password)))) ui.acct = { msg: myAccount.mail ? `Saved. We sent a code to ${f.email}: type it above to confirm it.` : 'Saved.', code: r.previewCode }; }
-    else if (kind === 'twofa' && way === 'email') { if ((r = await acctDo(() => api.twofaEmail(f.password)))) ui.acct = { msg: '2-step sign-in is on: codes will come by email.' }; }
+    else if (kind === 'email') { if ((r = await acctDo(() => api.setEmail(f.email, f.password)))) ui.acct = { msg: 'Saved.' }; }
+    else if (kind === 'twofa' && way === 'email') {
+      if ((r = await acctDo(() => api.twofaEmail(f.password)))) ui.acct = r.confirm ? { twofaCode: r.sentTo, code: r.previewCode } : { msg: '2-step sign-in is on: codes will come by email.' };
+    } else if (kind === 'twofa-code') {
+      if ((r = await acctDo(() => api.twofaEmail(undefined, f.code)))) ui.acct = { msg: 'Email confirmed. 2-step sign-in is on: codes will come by email.' };
+    }
     else if (kind === 'twofa') { if ((r = await acctDo(() => api.twofaAppStart(f.password)))) ui.acct = { app: { secret: r.secret, uri: r.uri } }; }
     else if (kind === 'app-confirm') { if ((r = await acctDo(() => api.twofaAppConfirm(f.code)))) ui.acct = { msg: '2-step sign-in is on: you will need a code from the app each time you sign in.' }; }
     else if (kind === 'off') { if ((r = await acctDo(() => api.twofaOff(f.password)))) ui.acct = { msg: '2-step sign-in is off.' }; }
@@ -1539,7 +1543,7 @@ function startGame(character) {
     if (e.target.closest('[data-acct-cancel]')) { ui.acct = {}; drawPanel(); return; }
     if (!e.target.closest('[data-acct-send]')) return;
     const r = await acctDo(() => api.sendVerify());
-    if (r) { ui.acct = { msg: r.already ? 'Your email is already confirmed.' : 'Sent. Look for the newest email.', code: r.previewCode }; drawPanel(); }
+    if (r) { ui.acct = { verify: !r.already, msg: r.already ? 'Your email is already confirmed.' : `We sent a code to ${r.sentTo}. Type it below.`, code: r.previewCode }; drawPanel(); }
   });
   overlay.addEventListener('submit', async (e) => {
     if (!e.target.matches('[data-password]')) return;
