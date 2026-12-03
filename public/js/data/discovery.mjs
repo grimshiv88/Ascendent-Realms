@@ -96,12 +96,13 @@ export function startFound(c) {
 
 // ---------- the charts everyone shares ----------
 // charts: { isle id: { name, by (who charted it), owner (the island's Emperor, if it was claimed),
-// founder + grant (a mini-continent's founder and the free plots they have left), at } }
+// founder + grant (a mini-continent's founder and the free plots they have left), whole (the first
+// mini-continent its founder founded: all of it is free for them), at } }
 export function cleanCharts(charts) {
   const out = {};
   for (const [id, c] of Object.entries(charts && typeof charts === 'object' ? charts : {})) {
     if (!wildLand(id) || !c || typeof c.name !== 'string') continue;
-    out[id] = { name: c.name.slice(0, ISLE_NAME), by: String(c.by || ''), owner: c.owner ? String(c.owner) : null, founder: c.founder ? String(c.founder) : null, grant: Math.max(0, Math.floor(c.grant) || 0), at: Number(c.at) || 0 };
+    out[id] = { name: c.name.slice(0, ISLE_NAME), by: String(c.by || ''), owner: c.owner ? String(c.owner) : null, founder: c.founder ? String(c.founder) : null, grant: Math.max(0, Math.floor(c.grant) || 0), ...(c.whole && { whole: true }), at: Number(c.at) || 0 };
   }
   return out;
 }
@@ -141,7 +142,7 @@ export function chartLand(charts, c, { isle, how, name }, now = Date.now()) {
   if (how === 'claim') {
     if (w.kind === 'island') {
       chart.owner = c.name;
-    } else { chart.founder = c.name; chart.grant = GRANT_PLOTS; }
+    } else { chart.whole = !wholeLand(charts, c.name); chart.founder = c.name; chart.grant = GRANT_PLOTS; }
   }
   charts[isle] = chart;
   return { ok: true, reward: how === 'sell' ? chartReward(w) : 0, chart };
@@ -176,13 +177,22 @@ export function isleLandWhyNot(isle, charts, me) {
   if (w.kind === 'island') return chart.owner === me ? null : chart.owner ? `${chart.name} is the nation of ${chart.owner}. Only its Emperor takes land here.` : `${chart.name} was given to the Guild's map and belongs to everyone.`;
   return null;
 }
-// How many of `n` plots on this land are free for `me` (an island's Emperor pays nothing; a
-// mini-continent's founder has a grant)
+// The first mini-continent `founder` founded (Mohammed, 2026-12-03): all of its land is free for
+// them; any other one they found gives them GRANT_PLOTS plots of their choice, the rest is for other
+// players. It is the one marked `whole`, or (for land founded before the mark) their earliest founded.
+export function wholeLand(charts, founder) {
+  const founded = Object.entries(charts || {}).filter(([id, c]) => founder && c.founder === founder && wildLand(id)?.kind === 'continent');
+  return (founded.find(([, c]) => c.whole) || founded.sort((a, b) => a[1].at - b[1].at)[0])?.[0] || null;
+}
+// How many of `n` plots on this land are free for `me`: all of them for an island's Emperor and on
+// the first mini-continent `me` founded; on any other one they founded, a grant of GRANT_PLOTS plots
+// they choose (the rest of that land is for other players).
 export function freePlots(isle, charts, me, n) {
   const w = wildLand(isle), chart = charts?.[isle];
   if (!w || !chart) return 0;
   if (w.kind === 'island') return chart.owner === me ? n : 0;
-  return chart.founder === me ? Math.min(n, chart.grant) : 0;
+  if (chart.founder !== me) return 0;
+  return wholeLand(charts, me) === isle ? n : Math.min(n, chart.grant);
 }
 
 // ---------- the hidden places ----------

@@ -380,7 +380,7 @@ function startGame(character) {
         if (how === 'rename') return `Renamed. It is ${called} on every map now.`;
         return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
           : w.kind === 'island' ? `${called} is yours, part of the nation you rule (found one in the Party, Guild and Nation window if you have none yet). Land on it is free for you: stand on it, open the land grid and take what you need.`
-          : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
+          : r.charts[isle].whole ? `You founded a nation on ${called}. It is the first land you founded, so all of it is free for you: stand on it, open the land grid and take what you need.` : `You founded a nation on ${called}. Any ${r.charts[isle].grant} plots there you choose are free for you; the rest is for other players.`;
       },
     },
     level: () => character?.level,

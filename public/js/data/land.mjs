@@ -3,7 +3,7 @@
 // Shared by the game and the server, so both agree on what can be bought and what it costs.
 import { PLOT, sample, placesWithPositions, riverDistance, plotLevel, isFixedPlot, CITY_R, setPreparedPlots, UNCHARTED, wildLand } from './world-layout.mjs';
 import { harbourNear, HARBOUR_R } from './boats.mjs';
-import { isleLandWhyNot, freePlots, landNameAt, islesOf } from './discovery.mjs';
+import { isleLandWhyNot, freePlots, landNameAt, islesOf, wholeLand } from './discovery.mjs';
 import { nearAscent, GROUNDS_R } from './ascent.mjs';
 import { COUNTRY_PLOTS, largestTerritory } from './building.mjs';
 import { GOLD } from './money.mjs';
@@ -156,9 +156,9 @@ export function purchaseCost(list, me = buyer, mine = null) {
   }
   for (const [isle, plots] of Object.entries(onIsle)) {
     const n = freePlots(isle, charts, me, plots.length);
-    if (charts[isle]?.founder === me) grantLeft[isle] = charts[isle].grant;
+    if (charts[isle]?.founder === me) grantLeft[isle] = wholeLand(charts, me) === isle ? Infinity : charts[isle].grant; // (Infinity: all of it is free)
     if (!n) continue;
-    grants[isle] = n;
+    if (wholeLand(charts, me) !== isle) grants[isle] = n; // (free plots used up from a founder's grant)
     // (the dearest plots are the ones the grant covers)
     for (const q of plots.sort((a, b) => b.price - a.price).slice(0, n)) { total -= q.price; free.add(q.k); }
   }
