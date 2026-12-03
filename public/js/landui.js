@@ -65,7 +65,7 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
     const isleFree = basket.filter(freeKey).length - used; // (free because the whole island is yours)
     const whyText = [
       used ? `<b>${used}</b> free from your founder's grant (you had <b>${left}</b> free plots left on this land; ${left > used ? `${left - used} after this` : 'this uses the last of them'})` : '',
-      isleFree > 0 ? `<b>${isleFree}</b> free on your own island` : '',
+      isleFree > 0 ? `<b>${isleFree}</b> free on ${left === Infinity ? 'the land you founded (all of it is free for you)' : 'your own island'}` : '',
       why?.home ? `<b>${why.home}</b> free inside your nation's borders` : '',
       paid.length ? `<b>${paid.length}</b> to pay for (${money(paid.reduce((a, p) => a + p.price, 0))}, shown first): ${used && left <= used ? `your free grant does not cover ${paid.length === 1 ? 'it' : 'them'}` : `${paid.length === 1 ? 'it is' : 'they are'} outside the land that is free for you`}` : '',
     ].filter(Boolean);
