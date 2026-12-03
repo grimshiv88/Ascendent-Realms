@@ -18,7 +18,7 @@ import { esc } from './esc.mjs';
 const pct = (v) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
 const bar = (cls, now, max, label) => `<div class="pet-bar ${cls}" role="img" aria-label="${esc(label)}"><i style="width:${Math.max(0, Math.min(100, (now / max) * 100)).toFixed(1)}%"></i><span>${esc(label)}</span></div>`;
 const DOING = { grazing: 'Recharging', hunting: 'Hunting for a gem', eating: 'Taking in a gem' };
-const WHERE = { out: 'With you', riding: 'You are riding it', land: 'Waiting on your land', home: 'Resting at home', away: 'Not called', fallen: 'Fallen' };
+const WHERE = { out: 'With you', along: 'With you as a companion', riding: 'You are riding it', land: 'Waiting on your land', home: 'Resting at home', away: 'Not called', fallen: 'Fallen' };
 
 // A Soulbinder's host (world.hostList()): the orders for all of them, and each soul bound
 const HOST_WHERE = { out: 'Beside you', waiting: 'Waiting: too many out at once', lantern: 'In your Gem Lantern', resting: 'Resting in the lantern' };
@@ -142,7 +142,8 @@ export function renderPets(el, game, { pets = [], places = [], names = {}, messa
       ${fallen ? '' : `<h4>Orders</h4>
       <div class="pet-orders">${Object.keys(ORDERS).map(order).join('')}</div>
       <div class="pet-actions">
-        <button type="button" class="gold-button small" data-mount="${item}">Call it to me</button>
+        <button type="button" class="gold-button small" data-mount="${item}">${chosen === item ? 'Call it to me' : 'Call it to ride'}</button>
+        ${chosen !== item && !['along', 'out', 'riding'].includes(where) ? `<button type="button" class="gold-button small" data-pet-along="${item}">Bring along as a companion</button>` : ''}
         <button type="button" class="gold-button small" data-ride="${item}">Get on / off</button>
         ${fed != null && near ? `<button type="button" class="gold-button small" data-feed-mount>Charge it</button>` : ''}
         <button type="button" class="gold-button small" data-pet-send="${item}:home">Send home</button>
