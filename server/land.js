@@ -116,7 +116,6 @@ async function buy(accountId, body) {
     owned: new Set(everyone.map((p) => `${p.ix},${p.iz}`)),
     mine: new Set(everyone.filter((p) => p.accountId === accountId).map((p) => `${p.ix},${p.iz}`)),
     at: Number.isFinite(c.location?.x) ? c.location : null,
-    allFree: await shaper(accountId), // (the owner, and admins with Shape the land: land they founded is all free)
   });
   if (check.error) return check;
   const paid = await spend(accountId, check.total);

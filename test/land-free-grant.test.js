@@ -1,5 +1,5 @@
-// Buying many plots at once on a mini-continent you founded: a player founder's 100 free plots (any they
-// choose; the rest is for other players), all of it for the game's owner (2026-12-03); box or one by one.
+// Buying many plots at once on a mini-continent you founded: the founder's grant covers as many as it
+// has left, the same whether they are picked one by one or as a box, and the Land window can say which.
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -34,21 +34,5 @@ test('a founder\'s grant covers a box of plots up to what is left, and says whic
   // someone else pays for every plot
   r = L.purchaseCost(box, 'Bo', new Set());
   assert.equal(r.free.size, 0);
-  L.setLandCharts({});
-});
-
-test('the owner (allFree) gets all of a mini-continent they founded; other founders keep their 100', async () => {
-  const W = await import('../public/js/data/world-layout.mjs');
-  const L = await import('../public/js/data/land.mjs');
-  const w = W.WILD_LANDS.find((q) => q.kind === 'continent'), at = W.toWorld(w.px, w.py);
-  const ix0 = Math.floor(at.x / L.PLOT), iz0 = Math.floor(at.z / L.PLOT);
-  const box = [];
-  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) box.push({ ix: ix0 + i, iz: iz0 + j });
-  L.setLandCharts({ [w.id]: { name: 'Testland', founder: 'Ada', owner: null, grant: 0 } });
-  assert.equal(L.purchaseCost(box, 'Ada', new Set()).free.size, 0, 'a player founder with no grant left pays');
-  const r = L.purchaseCost(box, 'Ada', new Set(), true);
-  assert.equal(r.total, 0, 'the owner pays nothing on land they founded');
-  assert.deepEqual(r.grants, {}, 'and uses up no grant');
-  assert.equal(L.purchaseCost(box, 'Bo', new Set(), true).free.size, 0, 'only on land they founded');
   L.setLandCharts({});
 });

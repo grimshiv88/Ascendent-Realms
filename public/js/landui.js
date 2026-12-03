@@ -61,13 +61,13 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
     const prepWords = { none: 'Leave it as it is', clear: 'Clear it', flatten: 'Clear and flatten it' };
     // why it costs what it does: which plots are free for you, and which you pay for
     const paid = basket.filter((p) => !p.nation && !freeKey(p) && (p.price || p.offer));
-    const left = Object.values(why?.grantLeft || {}), founded = left.length; // (a mini-continent you founded)
-    const grantOut = founded && left.every(Number.isFinite) ? left.reduce((a, b) => a + b, 0) : null; // (free plots it had left; null: all of it is free)
-    const isleFree = basket.filter(freeKey).length;
+    const left = Object.values(why?.grantLeft || {}).reduce((a, b) => a + b, 0), used = Object.values(why?.grants || {}).reduce((a, b) => a + b, 0);
+    const isleFree = basket.filter(freeKey).length - used; // (free because the whole island is yours)
     const whyText = [
-      isleFree ? `<b>${isleFree}</b> free on ${founded ? `the land you founded${grantOut === null ? '' : ` (you had ${grantOut} free plots left there)`}` : 'your own island'}` : '',
+      used ? `<b>${used}</b> free from your founder's grant (you had <b>${left}</b> free plots left on this land; ${left > used ? `${left - used} after this` : 'this uses the last of them'})` : '',
+      isleFree > 0 ? `<b>${isleFree}</b> free on your own island` : '',
       why?.home ? `<b>${why.home}</b> free inside your nation's borders` : '',
-      paid.length ? `<b>${paid.length}</b> to pay for (${money(paid.reduce((a, p) => a + p.price, 0))}, shown first): ${grantOut !== null ? `your free plots on the land you founded are used up, so ${paid.length === 1 ? 'it is' : 'they are'} paid for like anyone else's` : `${paid.length === 1 ? 'it is' : 'they are'} outside the land that is free for you`}` : '',
+      paid.length ? `<b>${paid.length}</b> to pay for (${money(paid.reduce((a, p) => a + p.price, 0))}, shown first): ${used && left <= used ? `your free grant does not cover ${paid.length === 1 ? 'it' : 'them'}` : `${paid.length === 1 ? 'it is' : 'they are'} outside the land that is free for you`}` : '',
     ].filter(Boolean);
     body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
       <div class="land-basket">${[...paid, ...basket.filter((p) => !paid.includes(p))].map((p) => `<button type="button" class="land-chip${paid.includes(p) && why?.free?.size ? ' paid' : ''}" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${chip(p)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
