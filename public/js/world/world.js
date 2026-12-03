@@ -100,7 +100,7 @@ import { createHarbours } from './harbour.js';
 import { BOATS, HARBOUR_R, berth, berthSlot, boatItem, harbourNear, harbourById } from '../data/boats.mjs';
 import { createCrops } from './crops.js';
 import { createLivestock } from './livestock.js';
-import { createRiding, poseRide, seatRider } from './riding.js';
+import { createRiding, poseRide, seatRider, PACK_MAX } from './riding.js';
 import { createWildfire } from './wildfire.js';
 import { createRaids } from './raids.js';
 import { createWorldBosses } from './worldbosses.js';
@@ -3100,19 +3100,121 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let petCalm = 0, petSweep = 0, petRoar = 0, petDown = null; // (petDown: { item, name, t } while a fallen pet can still be revived)
   const petTop = (c) => new THREE.Vector3(c.x, c.y + (c.beast ? c.len * 0.25 : 1.8), c.z);
   // `fxPower`: how strongly its breath's element takes hold (the rider's steady breath lands in many small bites)
-  function dragonHit(foe, c, mult = 1, fxPower = mult) {
+  // `move`: which attack it was (PET_MOVES: a bite, its claws, its tail, a horse's kick), else its breath
+  function dragonHit(foe, c, mult = 1, fxPower = mult, move = null) {
     const st = petStats(c.item, c.pet);
+    const mv = move && move !== 'breath' ? PET_MOVES[move] : null;
     let dmg = (st.atk * (0.85 + Math.random() * 0.3) * mult - foe.def * 0.3) * gapShrink(c.pet.level, foe.level);
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
-    floatText(`${c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🦄'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
-    const r = creatures.hit(foe, dmg, c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
+    floatText(`${mv ? mv.icon : c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🦄'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
+    const r = creatures.hit(foe, dmg, mv ? mv.how : c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
     if (foe === huntOn) { if (r) preyDown(foe, c); return; } // (its own meal: nothing for you, no EXP for it)
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
     finishHit(foe, r);
     // frost slows and then freezes, fire burns, a storm shocks (data/ailments.mjs)
-    if (BREATH_FX[c.breath]) applyEffect(foe, BREATH_FX[c.breath], dmg, fxPower, c.pet.level);
+    if (!mv && BREATH_FX[c.breath]) applyEffect(foe, BREATH_FX[c.breath], dmg, fxPower, c.pet.level);
+  }
+  // ---------- whatever it can: the dragon you ride, and your companions (Mohammed 2026-11-28) ----------
+  // On its back, your dragon or wyvern goes for what you strike (a skill, a spell, an arrow) or for
+  // whatever strikes you, and so do your companions (riding.js pack). Each uses whatever it can reach
+  // from where it is: its breath from afar, a bite or a rake of its claws close up, a sweep of its tail
+  // at a foe behind it (a Peak Wyvern has no breath, so it must close in); a horse rears and kicks.
+  // Holding the attack button on its back still breathes at the dot, as before.
+  const PET_MOVES = {
+    breath: { mult: 1, cd: 1.6 },
+    bite: { mult: 1, how: 'pierce', icon: '🦷', cd: 1.4 },
+    claws: { mult: 0.9, how: 'slash', icon: '🐾', cd: 1.2 },
+    tail: { mult: 1.15, how: 'blunt', icon: '💢', cd: 1.8 },
+    kick: { mult: 0.8, how: 'blunt', icon: '🦄', cd: 1.6 },
+  };
+  let myFoe = null; // { m, at }: the last foe you struck yourself
+  let mountCd = 0;
+  const packCd = {}, packCalm = {};
+  const breathFar = (c) => (c.riding ? c.len * 1.2 + 10 : Math.max(9, c.len * 0.7) + 2);
+  // which attack it can use on `foe` from where it is now (null: nothing reaches)
+  function petMove(c, foe) {
+    const dx = foe.x - c.x, dz = foe.z - c.z, d = Math.hypot(dx, dz) - (foe.radius || 1);
+    const up = Math.abs((foe.y + foe.height * 0.5) - (c.y + (c.riding ? 0 : 2)));
+    if (up > 25) return null;
+    const near = up < 7 + (c.air || 0) * 0.3;
+    if (!c.beast) return d < c.reach + 1.5 && near ? 'kick' : null;
+    let da = Math.atan2(dx, dz) - c.heading; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+    if (da > 2.1 && d < c.len * 0.65 && near) return 'tail'; // (behind it)
+    if (da > 1.6) return null; // (it has to turn to face it first)
+    if (d < c.reach + 1 && near) return c.breath && Math.random() < 0.3 ? 'breath' : Math.random() < 0.5 ? 'bite' : 'claws';
+    if (c.breath && d < breathFar(c)) return 'breath';
+    return null;
+  }
+  // it attacks: you see it, players close by see it, and the foe takes the blow
+  function petStrike(c, foe, mv) {
+    const at = () => ({ x: foe.x, y: foe.y + foe.height * 0.5, z: foe.z });
+    riding.strike(mv, at, c.i);
+    share({ k: 'petatk', p: c.i, how: mv, t: vec(at()) });
+    dragonHit(foe, c, PET_MOVES[mv].mult, PET_MOVES[mv].mult, mv);
+  }
+  // the foe they all go for: the one you set them on, else the one you last struck, else what struck you
+  function teamFoe() {
+    if (myFoe && (!alive(myFoe.m) || clock.elapsedTime - myFoe.at > 25 || Math.hypot(myFoe.m.x - pos.x, myFoe.m.z - pos.z) > 80)) myFoe = null;
+    return dead ? null : sicOn || myFoe?.m || lastFoe?.m || null;
+  }
+  // the dragon or wyvern under you
+  function mountFight(dt, c) {
+    mountCd -= dt;
+    if (!c.beast || breathing || mountCd > 0 || sheathed) return;
+    const foe = teamFoe();
+    const mv = foe && !foe.farm && petMove(c, foe);
+    if (!mv) return;
+    mountCd = PET_MOVES[mv].cd;
+    petStrike(c, foe, mv);
+  }
+  // your companions: each goes for the foe (if its order is to fight, or you set it on one), and the
+  // foe strikes back at the nearest of them. One worn out to nothing flies (or runs) home to recover.
+  function packFight(dt) {
+    const pals = riding?.pals() || [];
+    if (!pals.length) return;
+    const foe = teamFoe();
+    for (const c of pals) {
+      packCd[c.item] = (packCd[c.item] || 0) - dt;
+      const rec = c.pet, st = petStats(c.item, rec);
+      const mine = foe && !foe.farm && (rec.order === 'fight' || foe === sicOn) ? foe : null;
+      if (!mine) {
+        riding.setPalGoal(c.i, null);
+        // (out of a fight its wounds close by themselves)
+        if (rec.hp != null && (packCalm[c.item] = (packCalm[c.item] || 0) + dt) > 4) {
+          rec.hp += st.maxHp * 0.02 * dt;
+          if (rec.hp >= st.maxHp) { rec.hp = null; game.touch('bag'); }
+        }
+        continue;
+      }
+      packCalm[c.item] = 0;
+      const foeAir = mine.air || 0;
+      riding.setPalGoal(c.i, { x: mine.x, z: mine.z, r: Math.max(2, c.reach + (mine.radius || 1) - 1.5), air: foeAir > 4 ? foeAir : undefined });
+      if (packCd[c.item] > 0) continue;
+      const mv = petMove(c, mine);
+      if (!mv) continue;
+      packCd[c.item] = mv === 'breath' ? 2.2 : PET_MOVES[mv].cd;
+      petStrike(c, mine, mv);
+    }
+    // the foe strikes back at the nearest companion within its reach
+    if (!foe || !alive(foe)) return;
+    foe.packCd = (foe.packCd ?? 1.5) - dt;
+    if (foe.packCd > 0) return;
+    foe.packCd = 2.4;
+    const near = pals.map((c) => ({ c, d: Math.hypot(c.x - foe.x, c.z - foe.z) - c.reach - (foe.radius || 1) }))
+      .filter((q) => q.d < 2 && Math.abs(q.c.y + q.c.air - foe.y) < 10).sort((a, b) => a.d - b.d)[0];
+    if (!near) return;
+    const c = near.c, rec = c.pet, st = petStats(c.item, rec);
+    const dmg = monsterHit(foe.atk, foe.level, st.def, rec.level);
+    rec.hp = (rec.hp ?? st.maxHp) - dmg;
+    floatText(`-${dmg}`, petTop(c), 'hurt');
+    if (rec.hp <= 0) {
+      rec.hp = Math.max(1, Math.round(st.maxHp * 0.05)); rec.at = 'home';
+      riding.packLeave(c.item);
+      game.touch('bag');
+      say(`Your ${c.name.toLowerCase()} is badly hurt by the ${foe.title || foe.kind.name} and ${c.beast ? 'flies' : 'runs'} home to recover`, 'hurt');
+    }
   }
   const alive = (m) => m && !m.dead && m.hp > 0 && creatures.list.includes(m);
   // ---------- a dragon or wyvern left to itself hunts when it is hungry (riding.js prowl) ----------
@@ -3168,8 +3270,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function dragonFight(dt) {
     dragonCd -= dt;
     if (petDown) { petDown.t -= dt; if (petDown.t <= 0) losePet(); return; }
+    packFight(dt);
     const c = riding?.fighter();
-    if (!c || c.riding) { huntOn = null; huntHome = null; if (c) riding.setGoal(null); return; }
+    if (!c || c.riding) { huntOn = null; huntHome = null; if (c) { riding.setGoal(null); mountFight(dt, c); } return; }
     const rec = c.pet, has = (id) => rec.skills.includes(id);
     if (sicOn && (!alive(sicOn) || Math.hypot(sicOn.x - pos.x, sicOn.z - pos.z) > 120)) sicOn = null;
     if (lastFoe && (!alive(lastFoe.m) || clock.elapsedTime - lastFoe.at > 25 || Math.hypot(lastFoe.m.x - pos.x, lastFoe.m.z - pos.z) > 60)) lastFoe = null;
@@ -3290,6 +3393,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   function petList() {
     return MOUNT_ITEMS.filter((item) => game.has(item)).map((item) => {
       const rec = petOf(game.character, item), m = out(item);
+      if (!m && riding?.pack().includes(item)) return { item, rec, st: petStats(item, rec), where: 'along', doing: null, left: 0 };
       return { item, rec, st: petStats(item, rec), where: m ? (petDown?.item === item ? 'fallen' : m.riding ? 'riding' : rec.at ? 'land' : 'out') : rec.at === 'home' ? 'home' : rec.at ? 'land' : 'away', doing: m?.doing || null, left: petDown?.item === item ? Math.ceil(petDown.t) : 0 };
     });
   }
@@ -3317,6 +3421,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     game.touch('bag');
     // (already near that plot: it walks over and waits there; otherwise it goes off that way)
     if (out(item) && !(place && place.d < 150)) riding.sendOff(place);
+    if (riding.pack().includes(item)) { if (place && place.d < 150) riding.putAway(item); else riding.packLeave(item, place); }
     return place ? `Your ${name} goes to ${place.to} and waits for you there` : `Your ${name} goes home to rest. Call it when you want it`;
   }
   function petSetOrder(item, order) {
@@ -3331,9 +3436,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!game?.has(item)) return null;
     if (riding.flyingOn(item)) return 'Land first';
     if (petDown?.item === item) return 'It has fallen';
-    const rec = petOf(game.character, item), id = mountOf(item), hab = habitatOf(item), m = out(item), name = ITEMS[item].name.toLowerCase();
+    const rec = petOf(game.character, item), id = mountOf(item), hab = habitatOf(item), name = ITEMS[item].name.toLowerCase();
+    const pal = riding.pals().find((q) => q.item === item);
+    const m = out(item) || pal;
     if (m) {
-      const c = riding.fighter();
+      const c = pal || riding.fighter();
       riding.putAway(item);
       if (!inside && !depth) creatures.release(isBeastPet(item) ? `b_${id}` : `a_${id}`, rec.level, m.x, m.z, rec.seed, hab, c?.air || 0);
     }
@@ -3777,6 +3884,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.caravanFoe && !m.caravanHelped) { m.caravanHelped = true; caravans.helped(m); } // (you are defending a caravan)
     if (m.practice) { if (reward) { m.onYield?.(); setTimeout(() => creatures.removeWhere((q) => q === m), 2500); } return; }
     if (!reward && !lastFoe) lastFoe = { m, at: clock.elapsedTime }; // (a pet told to fight joins in against what you strike)
+    if (blow && !reward && !m.farm) myFoe = { m, at: clock.elapsedTime }; // (and your mount and companions go for it too)
     if (reward?.animal) {
       petShare(m, reward.exp);
       reward.exp = m.revived ? 0 : Math.max(1, Math.round(reward.exp * killExpScale(game.character.level - m.level)));
@@ -3853,6 +3961,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (m.k === 'roll') others.act(m.i, { kind: 'roll', t: 0, dur: ROLL_TIME });
     else if (m.k === 'flinch') others.flinch(m.i, Math.max(0.5, Math.min(2, Number(m.s) || 1)));
     else if (m.k === 'parry') { const at = toVec(m.at); if (at && at.distanceTo(p) < 4) fight.sparks(at.x, at.y, at.z, 'blade', 20); }
+    else if (m.k === 'petatk') { if (['breath', 'bite', 'claws', 'tail', 'kick'].includes(m.how)) others.petStrike(m.i, Math.max(0, Math.min(PACK_MAX, Math.round(Number(m.p) || 0))), m.how, toVec(m.t)); }
     else if (m.k === 'swing') others.act(m.i, { kind: 'swing', t: 0, dur: Math.min(2, Math.max(0.2, Number(m.d) || 0.4)), armed: !!m.armed, blade: !!m.blade, bow: false });
     else if (m.k === 'arrow') {
       const from = toVec(m.f), to = toVec(m.t);
@@ -6059,7 +6168,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // the one you ride, else your hatchling, else the horse left waiting)
       // (at the helm of your boat, it is the boat that shows)
       const c = riding?.companion(), h = hatchery?.petSpot(), m = !c && riding?.seen(), boat = sailing?.seen();
-      const pet = boat ? boat : c ? { k: c.id, x: c.x, y: c.y, z: c.z, h: c.heading, air: c.air } : m && (riding.riding || !h) ? m : h ? { k: `h:${h.kind}`, x: h.x, y: h.y, z: h.z, h: h.heading, air: h.air, s: h.scale } : null;
+      let pet = boat ? boat : c ? { k: c.id, x: c.x, y: c.y, z: c.z, h: c.heading, air: c.air } : m && (riding.riding || !h) ? m : h ? { k: `h:${h.kind}`, x: h.x, y: h.y, z: h.z, h: h.heading, air: h.air, s: h.scale } : null;
+      // (and your companions, the other tamed creatures out with you)
+      const more = !boat && riding ? riding.packSeen() : [];
+      if (more.length) pet = { ...(pet || { k: 'none', x: pos.x, y: pos.y, z: pos.z, h: 0, air: 0 }), more };
       // (a swimmer's body is tipped and moved about the hips: send where they really are)
       const at = pose === 'swim' ? pos : avatar.position;
       return { x: at.x, y: at.y, z: at.z, heading, speed: speedNow, place, pose, pet };
@@ -6267,6 +6379,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // the Pets window: every pet you own with its numbers, its orders, and where it can be sent
     pets: () => (game ? petList() : []),
     petPlaces, petSend, petSetOrder, petRelease,
+    // bring one of your tamed creatures along as a companion (not your mount): a line to show
+    petAlong(item) {
+      if (!game?.has(item)) return null;
+      const name = ITEMS[item].name.toLowerCase();
+      if (inside || depth) return 'Bring it along once you are outside';
+      const r = riding?.bring(item);
+      return r === 'ok' ? `Your ${name} comes to join you as a companion. It fights beside you; choose it with ★ to ride it instead`
+        : r === 'mount' ? `Your ${name} is your mount already` : r === 'already' ? `Your ${name} is with you already`
+          : r === 'full' ? `You have ${PACK_MAX} companions out already, besides your mount. Send one home first` : `Your ${name} can't come now`;
+    },
     useFeather: () => (game && !dead ? useFeather(true) : 'none'),
     // while you lie dead and a player is near, they can still revive you (main.js waits for them)
     playerName: (id) => others.entry(id)?.name || null,
@@ -6305,7 +6427,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugInteract() { interact(); },
     debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, landing: !!riding?.landing, flyer: !!riding?.flyer(), breathing, y: pos.y, ground: groundAt(pos.x, pos.z) }; },
     debugHitBeast(dmg) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; const r = creatures.hit(m, dmg, 'slash'); finishHit(m, r); return r ? { exp: r.exp, drops: r.drops } : { hp: m.hp }; },
-    debugDragon: () => ({ c: riding?.companion(), sic: sicOn ? sicOn.kind.name : null, foe: lastFoe ? lastFoe.m.kind.name : null, grudges: game?.character.grudges || null, cd: dragonCd }),
+    debugDragon: () => ({ c: riding?.companion(), sic: sicOn ? sicOn.kind.name : null, foe: lastFoe ? lastFoe.m.kind.name : null, mine: myFoe ? myFoe.m.kind.name : null, grudges: game?.character.grudges || null, cd: dragonCd, mountCd, packCd: { ...packCd }, pals: riding?.pals() || [] }),
+    // for testing: hit the nearest monster as if with your own blow (your mount and companions join in)
+    debugStrike() { const m = creatures.list.filter((q) => !q.dead && q.hp > 0 && !q.farm).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (!m) return null; finishHit(m, creatures.hit(m, 1, 'slash'), { unarmed: true }); return { name: m.kind.name, hp: m.hp, x: m.x, z: m.z }; },
     // for testing pets: the creatures themselves, the fallen pet's countdown, and setting your pet on a foe
     debugCreatures: () => creatures,
     debugPet: (foe) => { if (foe) sicOn = foe; return { down: petDown && { ...petDown }, sic: sicOn ? sicOn.kind.name : null }; },

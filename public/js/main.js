@@ -2202,6 +2202,7 @@ function startGame(character) {
     // its Ships part: put one of your boats in the water at the harbour you stand at, or take her out
     if ((v = t('data-ship')) != null) { const h = world?.harbourHere(); if (h) { const r = harbourAct(v, game, world, { harbour: h }); ui.petMsg = r.message; } drawPanel(); return; }
     if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
+    if ((v = t('data-pet-along')) != null) { ui.petMsg = world?.petAlong(v) || ''; drawPanel(); return; }
     if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
     if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
     // a Soulbinder's host, in the same window

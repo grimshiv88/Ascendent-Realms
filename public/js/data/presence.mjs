@@ -41,14 +41,20 @@ export function cleanSpot(s = {}) {
 // The tamed dragon or wyvern with them (ridden or at their side), their hatchling ('h:<kind>'), their
 // horse ('m:<kind>') or the boat they sail ('b:<kind>', with s for how much sail is set):
 // which beast, where it is, which way it faces, how high it flies, and (a hatchling) how big it is
-export function cleanPet(p) {
+// (`more`: the other tamed creatures out with them as companions, up to 4; k 'none' when only those are out)
+export function cleanPet(p, top = true) {
   if (!p || typeof p !== 'object' || !/^([hmb]:)?\w{1,24}$/.test(String(p.k || ''))) return null;
-  return {
+  const out = {
     k: String(p.k),
     x: round(num(p.x, -SPOT_FAR, SPOT_FAR)), y: round(num(p.y, -1e4, 1e4)), z: round(num(p.z, -SPOT_FAR, SPOT_FAR)),
     h: round(num(p.h, -100, 100), 1000), air: round(num(p.air, 0, 700)),
     s: round(num(p.s, 0, 5, 0), 1000),
   };
+  if (top && Array.isArray(p.more)) {
+    const more = p.more.slice(0, 4).map((q) => cleanPet(q, false)).filter((q) => q && !q.k.startsWith('b:'));
+    if (more.length) out.more = more;
+  }
+  return out;
 }
 
 // The torches a player has stood in the ground (see progress.js placeTorch): at most 10 [x, z] spots
