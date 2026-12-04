@@ -714,6 +714,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-key .k-den { border: 1.5px dashed #e8d048; box-sizing: border-box; color: #e8d048; }
 .map-key .k-danger { width: 30px; border-radius: 3px; background: linear-gradient(90deg, #e8402a 33%, #e8d048 33% 66%, #6fd060 66%); }
 .map-key .k-gold { border-radius: 2px; background: rgba(232, 178, 40, 0.55); border: 2px solid #ffd76a; box-sizing: border-box; }
+.map-key .k-built, .map-list li i.built { border-radius: 0; background: #e8b228; border: 2px solid #3a2a08; box-sizing: border-box; clip-path: polygon(0 40%, 50% 0, 100% 40%, 100% 100%, 0 100%); }
+.map-list li i.built.fort { clip-path: polygon(0 0, 30% 0, 30% 25%, 70% 25%, 70% 0, 100% 0, 100% 100%, 0 100%); }
 .map-key .k-home { border-radius: 2px 2px 3px 3px; background: #ff7a8a; border: 2px solid #3a0d14; box-sizing: border-box; clip-path: polygon(0 40%, 50% 0, 100% 40%, 100% 100%, 0 100%); }
 .map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
 .map-key .k-pin { font-size: 12px; }
