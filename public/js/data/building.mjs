@@ -346,6 +346,54 @@ export function restPlaces(plots) {
   }
   return out;
 }
+// Your buildings on your own land, for the world map and the minimap: [{ name, x, z, fort }], one for
+// each joined-up group of pieces, at the piece nearest its middle (world metres). Fences, lamps and
+// chests on their own are not buildings, nor is a bare run of wall. The name is the ready-made
+// building it was (see placeBuilding), else a guess from its pieces; `fort` for walls and castles.
+const NEIGHBOURS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const LOOSE = new Set(['fence', 'palisade', 'iron_fence', 'lantern', 'electric_lamp']);
+const FORTS = new Set(['castle', 'great_castle', 'fort', 'stone_keep', 'fortress_wall', 'castle_wall', 'gatehouse', 'turret', 'tower', 'palisade_run']);
+export function myBuildings(plots) {
+  const at = new Map();
+  for (const pl of plots) for (const p of pl.pieces || []) {
+    if (LOOSE.has(p.t) || !PIECES[p.t] || PIECES[p.t].chest) continue;
+    const k = `${p.x},${p.z}`;
+    if (!at.has(k)) at.set(k, []);
+    at.get(k).push(p);
+  }
+  const out = [], used = new Set();
+  for (const k0 of at.keys()) {
+    if (used.has(k0)) continue;
+    used.add(k0);
+    const todo = [k0], keys = [], pieces = [];
+    while (todo.length) {
+      const k = todo.pop();
+      keys.push(k); pieces.push(...at.get(k));
+      const [x, z] = k.split(',').map(Number);
+      for (const [dx, dz] of NEIGHBOURS4) { const n = `${x + dx},${z + dz}`; if (at.has(n) && !used.has(n)) { used.add(n); todo.push(n); } }
+    }
+    const has = (t) => pieces.some((p) => p.t === t);
+    if (!has('foundation') && !has('wall_tower')) continue; // (a bare wall, or a lone piece)
+    // what it was built as: the most common ready-made building among its pieces
+    const count = {};
+    for (const p of pieces) if (BUILDINGS[p.b]) count[p.b] = (count[p.b] || 0) + 1;
+    const type = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    const floor = pieces.filter((p) => p.t === 'foundation').length, high = Math.max(...pieces.map((p) => p.l));
+    const name = type ? BUILDINGS[type].name
+      : has('anvil') ? 'Smithy'
+      : has('spawn') && keys.length <= 2 ? 'Spawn Beacon'
+      : has('wall_tower') && has('battlement') && floor >= 16 ? 'Castle'
+      : has('wall_tower') && !floor ? 'Fortress wall'
+      : high >= 3 && keys.length <= 9 ? 'Watchtower'
+      : 'Building';
+    const cells = keys.map((k) => k.split(',').map(Number));
+    const mx = cells.reduce((a, c) => a + c[0], 0) / cells.length, mz = cells.reduce((a, c) => a + c[1], 0) / cells.length;
+    let best = cells[0];
+    for (const c of cells) if (Math.hypot(c[0] - mx, c[1] - mz) < Math.hypot(best[0] - mx, best[1] - mz)) best = c;
+    out.push({ name, x: (best[0] + 0.5) * CELL, z: (best[1] + 0.5) * CELL, fort: FORTS.has(type) || ['Castle', 'Fortress wall', 'Watchtower'].includes(name) });
+  }
+  return out;
+}
 // Of those, the ones on one plot, by kind of creature: { steed: { name, x, z }, beast: ... } (the first of each)
 export function restsOn(places, ix, iz) {
   const out = {};
@@ -416,7 +464,9 @@ export function placeBuilding(type, x, z, r = 0, s, m) {
     if (e) q.e = e;
     if (q.r !== undefined) q.r = (q.r + r) % 4;
     if (MAT_BASE[q.t] && m !== MAT_BASE[q.t]) q.m = m;
-    if (b.rest && q.t === 'foundation') q.b = type; // (so the land knows a creature can rest there; hand-placed pieces never carry it, see cleanPiece)
+    // (which building it is, on its foundations and turrets: so the land knows a creature can rest
+    // there, and the map can name it; hand-placed pieces never carry it, see cleanPiece)
+    if (q.t === 'foundation' || q.t === 'wall_tower') q.b = type;
     return q;
   });
 }
