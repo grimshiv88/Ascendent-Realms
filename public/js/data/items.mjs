@@ -349,7 +349,7 @@ Object.assign(ITEMS, ARTIFACT_ITEMS);
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
   if (sk.secret || sk.mastery) continue; // (a hidden class's own skill, or a master's technique, is never held in a stone)
-  ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} How to use it: open a Refined or better weapon or armour piece in your Bag, press Set in beside this stone, then put ${sk.name} on a key in the Skills window. It works while you wear that piece, and Take out gives the stone back.` };
+  ITEMS[`stone_${id}`] = { name: `${sk.name} Stone`, icon: '💠', kind: 'stone', skill: id, price: 300 + sk.sp * 30, text: `Holds the skill ${sk.name}: ${sk.text} How to use it: open a Refined or better weapon or armour piece in your Bag, press Set in beside this stone, then put ${sk.name} on a key in the Skills window. It works while you wear that piece, and once set in it stays: Take out gives the stone back for a fee (more for better gear and higher-ranked skills).` };
 }
 // Monster gear, sold only to monster players at the Dark Market: made for claws, tusks, tails and
 // hides. It is cut to fit the monster form, and when its wearer takes humanoid form it reshapes to fit
@@ -916,6 +916,18 @@ export const brewSeconds = (id) => (ITEMS[id].brewOnly ? 90 : 20);
 // ---------- skills on gear ----------
 // Refined to Legendary gear holds up to 3 skills (from Skill Stones), Exalted and above up to 5
 export const gearSkillSlots = (it, plus = 0) => { const r = rankOf(it, plus); return r >= RANK.EXALTED ? 5 : r >= RANK.REFINED ? 3 : 0; };
+// Once a skill is set into a piece of gear it stays: taking its stone out again costs coins, more
+// for a higher-ranked, higher-level piece and more again for a higher-ranked skill (F to SSS).
+// Each skill letter up costs 30% more. A Refined level 20 sword with an F skill: 5 Silver 70 Copper;
+// with an SSS skill: about 47 Silver. A Mythic blade with an SSS skill: about 17 Gold.
+const SKILL_STEP = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
+export function stoneOutFee(it, plus = 0, skillId) {
+  const rank = rankOf(it, plus), skill = Math.max(0, SKILL_STEP.indexOf(SKILLS[skillId]?.rank));
+  // (a piece's level, or its rank's lowest level if that is higher: Mythic artifacts carry their own)
+  const level = Math.max(gearLevel(it, plus), RANKS[rank].levels[0]);
+  const fee = (100 + level * 10) * (1 + rank * 0.3) * 1.3 ** skill;
+  return Math.round(fee / 10) * 10;
+}
 export const STONES = Object.values(ITEMS).filter((it) => it.kind === 'stone').map((it) => it.id);
 // the chance a slain monster drops a Skill Stone (a little more for stronger monsters), and which one
 export const stoneChance = (level = 1) => Math.min(0.05, 0.012 + level * 0.0001);

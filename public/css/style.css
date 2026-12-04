@@ -1577,6 +1577,8 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .gs-body { min-width: 0; }
 .gs-body b { font: 600 0.95rem 'Oswald', sans-serif; color: #f2b51e; letter-spacing: 0.03em; }
 .gs-row .gold-button.small { align-self: center; padding: 5px 12px; font-size: 0.75rem; }
+.gs-out { display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; }
+.gs-out small { font-size: 0.68rem; letter-spacing: 0; text-transform: none; opacity: 0.9; }
 @media (max-width: 520px) {
   .bag-detail { flex-direction: column; }
   .bag-detail > .bag-big { width: 72px; height: 72px; }

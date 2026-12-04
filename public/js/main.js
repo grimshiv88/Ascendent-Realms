@@ -27,7 +27,7 @@ import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml, orderAsk } from './bag.js';
-import { ITEMS, RANKS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
+import { ITEMS, RANKS, stoneOutFee, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -2246,12 +2246,15 @@ function startGame(character) {
     if ((v = t('data-set-stone')) != null) {
       const [u, st] = v.split('|'); const r = game.setStone(u, st);
       if (r === 'ok') deed('stone_set');
-      world?.say({ ok: 'The stone sinks into the metal. Its skill is yours while you wear it.', full: 'No room for another skill.', have: 'It already holds that skill.', rank: 'Only Rare or better gear can hold skills.', element: 'That skill is not of your element: you can sell or trade the stone.' }[r] || 'That stone is gone.', r === 'ok' ? 'exp' : 'hurt');
+      world?.say({ ok: 'The stone sinks into the metal. Its skill is yours while you wear it (taking it out again costs coins).', full: 'No room for another skill.', have: 'It already holds that skill.', rank: 'Only Rare or better gear can hold skills.', element: 'That skill is not of your element: you can sell or trade the stone.' }[r] || 'That stone is gone.', r === 'ok' ? 'exp' : 'hurt');
       drawPanel(); return;
     }
     if ((v = t('data-take-stone')) != null) {
-      const [u, id] = v.split('|'); const r = game.takeStone(u, id);
-      world?.say(r === 'ok' ? `${SKILLS[id].name} Stone back in your bag` : r === 'full' ? 'Your bag is full' : 'Nothing to take out', r === 'ok' ? 'note' : 'hurt');
+      const [u, id] = v.split('|'); const g = game.entry(u);
+      const fee = g ? stoneOutFee(ITEMS[g.id], g.plus || 0, id) : 0;
+      if (!g || !confirm(`Take ${SKILLS[id].name} out of your ${ITEMS[g.id].name}? It costs ${moneyWords(fee)}, and the stone goes back in your bag.`)) return;
+      const r = game.takeStone(u, id);
+      world?.say(r === 'ok' ? `${SKILLS[id].name} Stone back in your bag (paid ${money(fee)})` : r === 'poor' ? `Taking it out costs ${money(fee)}` : r === 'full' ? 'Your bag is full' : 'Nothing to take out', r === 'ok' ? 'note' : 'hurt');
       drawPanel(); return;
     }
     // Settings → Controls
