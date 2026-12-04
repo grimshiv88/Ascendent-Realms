@@ -246,6 +246,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   // A blow (moves in mobstrike.js): the monster winds up, and the hit lands with the move if its
   // target is still in reach then. `who`: you (null), a soldier on your side, or another player
   // (their own game takes that hit; here it is only seen). A villager at work swings with no target.
+  // you are flying (a dragon, or an admin's Fly) above where a monster on the ground can reach:
+  // it waits under you instead of swinging at the air (great beasts fly up to you; see world.js aboveReach)
+  const overHead = (m, p) => p.flying && !m.kind.beast && !m.kind.ranged && (p.y ?? m.y) > m.y + m.height + 0.6;
   function startBlow(m, who = null, hurts = true) {
     const n = (m.blows = (m.blows || 0) + 1);
     m.blow = { k: 0, n, who, hurts, style: !hurts && m.body.userData.rig?.arms ? 'smash' : blowStyle(m, n) };
@@ -1149,7 +1152,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.state !== 'lurk' && g.mode === 1 && !p.dead && !p.zone) {
       const reach = m.radius + p.radius + 0.6;
       m.attackCd -= dt;
-      if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) { m.attackCd = 1.6; startBlow(m); }
+      if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0) && !overHead(m, p)) { m.attackCd = 1.6; startBlow(m); }
     }
     if (m.stun > 0) m.stun -= dt;
     m.hurt = Math.max(0, m.hurt - dt);
@@ -1452,7 +1455,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         if (dist > reach) speed = m.speed * 1.25;
         else m.heading = want; // (face who it strikes)
         m.attackCd -= dt;
-        if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0)) {
+        if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0) && (other || !overHead(m, p))) {
           m.attackCd = 1.6;
           startBlow(m, other);
         }
@@ -1509,7 +1512,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       if (m.kind.aggressive && !p.dead) {
         const reach = m.radius + p.radius + 0.6;
         m.attackCd -= dt;
-        if (dist <= reach + 0.3 && m.attackCd <= 0) { m.attackCd = 1.6; startBlow(m); }
+        if (dist <= reach + 0.3 && m.attackCd <= 0 && !overHead(m, p)) { m.attackCd = 1.6; startBlow(m); }
       }
       if (m.snared <= 0) {
         m.snared = 0; m.lure = null;
