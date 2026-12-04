@@ -360,10 +360,13 @@ function accountSettings(a, st) {
   const pw = '<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required>';
   // the official server this account plays on (chosen at sign-up; it can't change)
   const server = a.server ? `<p class="bag-hint">Server: <b>${esc(a.server.name)}</b> · ${esc(a.server.code)} · ${esc(a.server.region)}. You stay on this server; friends can join it with the code <b>${esc(a.server.code)}</b>.</p>` : '';
+  // confirming the email is optional; turning on codes by email asks for it
   const email = a.email
-    ? `<p class="bag-hint">Email: <b>${esc(a.email)}</b> · ${a.emailVerified ? 'confirmed' : '<b>not confirmed yet</b>'}</p>
-       ${a.emailVerified ? '' : `<form class="pw-change" data-acct="verify"><label>Code from the email <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
-         <div class="pw-buttons"><button type="submit" class="gold-button small">Confirm</button><button type="button" class="link-button" data-acct-send>Send the email again</button></div></form>`}`
+    ? `<p class="bag-hint">Email: <b>${esc(a.email)}</b> · ${a.emailVerified ? 'confirmed' : 'not confirmed (optional)'}</p>
+       ${a.emailVerified || !a.mail || st.twofaCode ? '' : st.verify
+    ? `<form class="pw-change" data-acct="verify"><label>Code from the email <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+         <div class="pw-buttons"><button type="submit" class="gold-button small">Confirm</button><button type="button" class="link-button" data-acct-send>Send the email again</button></div></form>`
+    : '<div class="pw-buttons"><button type="button" class="link-button" data-acct-send>Confirm my email</button></div>'}`
     : '<p class="bag-hint"><b>No email yet.</b> Add one below.</p>';
   const change = `<details class="acct-more"><summary>${a.email ? 'Change email' : 'Add an email'}</summary>
       <form class="pw-change" data-acct="email"><label>New email <input name="email" type="email" autocomplete="email" required></label>
@@ -378,12 +381,17 @@ function accountSettings(a, st) {
   } else if (a.twofa) {
     twofa = `<p class="bag-hint"><b>On</b>: signing in needs a code ${a.twofa === 'app' ? 'from your authenticator app' : 'sent to your email'} as well as the password.</p>
       <form class="pw-change" data-acct="off"><label>Password ${pw}</label><div class="pw-buttons"><button type="submit" class="gold-button small">Turn off 2-step sign-in</button></div></form>`;
+  } else if (st.twofaCode) {
+    // codes by email for an email not confirmed yet: the code we just sent confirms it and turns it on
+    twofa = `<p class="bag-hint">We sent a code to <b>${esc(st.twofaCode)}</b>. Type it here to confirm your email and turn on 2-step sign-in. It works for 5 minutes.</p>
+      <form class="pw-change" data-acct="twofa-code"><label>Code from the email <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+      <div class="pw-buttons"><button type="submit" class="gold-button small">Turn it on</button><button type="button" class="link-button" data-acct-cancel>Cancel</button></div></form>`;
   } else {
-    const emailOk = a.email && a.emailVerified && a.mail;
-    twofa = `<p class="bag-hint"><b>Off.</b> Turn it on so nobody can get in with only your password.</p>
+    const emailOk = a.email && a.mail;
+    twofa = `<p class="bag-hint"><b>Off</b> (you only need your password to sign in). Turn it on so nobody can get in with only your password: each sign-in then also asks for a code.</p>
       <form class="pw-change" data-acct="twofa"><label>Password ${pw}</label>
       <div class="pw-buttons">${emailOk ? '<button type="submit" class="gold-button small" name="way" value="email">Codes by email</button>' : ''}<button type="submit" class="gold-button small" name="way" value="app">Authenticator app</button></div>
-      ${emailOk ? '' : `<p class="bag-hint">${a.mail ? 'Codes by email need a confirmed email.' : 'Codes by email can be used once the game can send emails.'}</p>`}</form>`;
+      ${emailOk ? '' : `<p class="bag-hint">${a.mail ? 'Codes by email need an email on your account.' : 'Codes by email can be used once the game can send emails.'}</p>`}</form>`;
   }
   const born = a.birthdate ? `<p class="bag-hint">Birth date: <b>${esc(birthdateWords(a.birthdate))}</b> (age ${a.age}). Only you can see it. If it is wrong, ask the game's owner.</p>` : '';
   return `${server}${born}<h4 class="ctl-group">Email</h4>${email}${change}

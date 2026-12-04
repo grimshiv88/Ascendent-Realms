@@ -4,7 +4,7 @@ import { aAn } from './data/words.mjs';
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
 import { BOATS } from './data/boats.mjs';
-import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, orderCost, madeId, ORDER, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, SMELT_SCRAP, MARKETS, marketStock, gearSkillSlots, mythicSkill, shopStock, stockOf, gearLevel, restockIn, BAG_MAX, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, orderCost, madeId, ORDER, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, SMELT_SCRAP, MARKETS, marketStock, gearSkillSlots, stoneOutFee, mythicSkill, shopStock, stockOf, gearLevel, restockIn, BAG_MAX, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { mayHold } from './data/elements.mjs';
 import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand } from './data/goods.mjs';
@@ -153,7 +153,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🦄 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
   if (it.kind === 'livestock') return '🌸 Yours to keep on your own Farm land';
   if (it.kind === 'boat') return `⛵ Yours to sail · up to ${Math.round(BOATS[it.boat].full * 3.6)} km/h near land, ${Math.round(BOATS[it.boat].sea * 3.6)} km/h on the open sea · needs water ${BOATS[it.boat].draft} m deep`;
-  if (it.kind === 'egg') return '💠 Set it down to wake it (it needs the right place, and turning now and then)';
+  if (it.kind === 'egg') return '🥚 Set it down to hatch it (it needs the right place, and turning now and then)';
   if (it.kind === 'pet') return '🐣 Follows you everywhere, and grows up into a beast you can fly';
   if (it.kind === 'stone') return `💠 Skill Stone · set it into Refined or better gear`;
   if (it.kind === 'coating') return `${EFFECTS[it.coat].icon} Coats a weapon for ${it.hits} hits (Blacksmith)`;
@@ -209,7 +209,7 @@ export function itemInfoHtml(id, e = null, { extra = '', form = null } = {}) {
   const stone = it.kind === 'stone' ? SKILLS[it.skill] : null;
   return `<div class="item-pop-box" role="dialog" aria-label="${esc(name)}">
       <button type="button" class="sw-close" data-pop-close aria-label="Close">×</button>
-      <div class="bag-detail"><span class="bag-big">${pic(id, plus, '')}</span><div>
+      <div class="bag-detail"${isGear(it) || it.rank != null ? ` style="--rank:${RANKS[rankOf(it, plus)].color}"` : ''}><span class="bag-big">${pic(id, plus, '')}</span><div>
         <h3>${esc(name)}</h3>
         <p>${esc(withKeys(it.text))}</p>
         ${infoBlock(it, e, e?.coat ? `<br>${EFFECTS[e.coat.id].icon} Coated with ${EFFECTS[e.coat.id].name}: ${e.coat.hits} hits left` : '')}
@@ -235,14 +235,14 @@ function gearSkillsHtml(game, e, it) {
   // one row per slot: the skill set in it (with Take out), or an empty slot waiting for a stone
   // (your stones show just their names: a tap on one opens what it does)
   const row = (sk, button, fold = false) => `<li class="gear-skill gs-row"><span class="gs-icon">${sk.icon}</span><div class="gs-body">${fold ? `<details class="gs-fold"><summary><b>${esc(sk.name)}</b></summary><span class="gear-skill-text">${esc(sk.text)}</span>${sk.desc ? `<span class="sk-desc">${esc(sk.desc)}</span>` : ''}</details>` : `<b>${esc(sk.name)}</b>${about(sk)}`}</div>${button}</li>`;
-  const rows = set.map((id) => row(SKILLS[id], `<button type="button" class="gold-button small ghost" data-take-stone="${e.uid}|${id}">Take out</button>`)).join('')
+  const rows = set.map((id) => { const fee = stoneOutFee(it, e.plus || 0, id); return row(SKILLS[id], `<button type="button" class="gold-button small ghost gs-out" data-take-stone="${e.uid}|${id}" title="Taking it out costs ${money(fee)}"${game.character.coins < fee ? ' disabled' : ''}>Take out<small>${money(fee)}</small></button>`); }).join('')
     + (slots > set.length ? `<li class="gs-empty">${'<span class="gs-pip">◇</span>'.repeat(slots - set.length)}<span>${slots - set.length} empty slot${slots - set.length > 1 ? 's' : ''}</span></li>` : '');
   // (only stones of your element, or of none: the others can be sold or traded)
   const stones = set.length >= slots ? [] : game.character.inventory.filter((x) => ITEMS[x.id]?.kind === 'stone' && !set.includes(ITEMS[x.id].skill) && mayHold(game.character, ITEMS[x.id].skill, SKILLS[ITEMS[x.id].skill].el));
   const add = stones.map((x) => row(SKILLS[ITEMS[x.id].skill], `<button type="button" class="gold-button small" data-set-stone="${e.uid}|${x.id}">Set in</button>`, true)).join('');
   return `${own}<div class="gear-skills"><h4>Skills <span>${set.length} of ${slots}</span></h4><ul class="gs-list">${rows}</ul>
     ${add ? `<h5>Your Skill Stones</h5><ul class="gs-list">${add}</ul>` : set.length ? '' : '<p class="bag-hint">Skill Stones drop from monsters now and then.</p>'}
-    <p class="bag-hint">Use these skills while you wear it: put them on a key in the Skills window.</p></div>`;
+    <p class="bag-hint">Use these skills while you wear it: put them on a key in the Skills window. Once set in, a skill stays: taking its stone out costs coins, more for better gear and higher-ranked skills.</p></div>`;
 }
 
 // one bag space: a thing, or a stack of the same thing ("2x")
@@ -291,7 +291,7 @@ export function renderBag(el, game, selected, held = null) {
     if (e.id === 'shovel') actions.push(`<button type="button" class="gold-button small" data-dig>Dig a test pit here (for oil)</button>`);
     if (e.id === 'firewood') actions.push(`<button type="button" class="gold-button small" data-campfire>Light a campfire here</button>`);
     if (sel.kind === 'seed') actions.push(`<button type="button" class="gold-button small" data-plant="${e.id}">Plant in the bed beside you</button>`);
-    if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to wake it</button>`);
+    if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch it</button>`);
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
     // horse and animal food (vegetables, apples, hay, grain): held out in your hand to feed them

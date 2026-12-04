@@ -7,6 +7,10 @@ import { GlowLight } from '../world/lightpool.js';
 import { childSize } from '../data/birth.mjs';
 import { APPEARANCE } from '../data/game-data.mjs';
 import { hasSculpt, sculptedRig } from './sculpt.js';
+import { buildDragonBody, dragonewtHumanoid } from './dragonform.js';
+import { scaled } from './scales.js';
+import { animateBeast } from '../world/beasts.js';
+import { bloodlineOf, dragonStage, HORN_STYLES } from '../data/dragons.mjs';
 import { kagariBody } from './hornfolk.js';
 import {
   sculptedHumanoid, goblinHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
@@ -780,17 +784,14 @@ function dwarfColors(m, stage) {
 }
 
 // The True Dragon's scales follow the chosen colour; the Ancient Dragon darkens, with gold horns
-function dragonColors(m, stage) {
-  const scales = m.skin.color.clone();
-  if (stage >= 5) scales.lerp(new THREE.Color('#1a1214'), 0.45);
+function dragonColors(m, stage, look, line) {
+  const scales = m.skin.color.clone(); // (already darkened for the Ancient Dragon)
   const hex = (c) => `#${c.getHexString()}`;
   return {
-    scales: hex(scales), belly: hex(m.belly.color.clone().lerp(new THREE.Color('#e0b070'), 0.4)),
-    wing: hex(scales.clone().multiplyScalar(0.62)), horn: stage >= 5 ? '#d9a93a' : '#e6dcc4', claw: '#1a1414',
+    scales: hex(scales), belly: look.belly || line.belly,
+    wing: look.wing || line.wing, horn: look.hornColor || (stage >= 5 ? line.ancientHorn : line.horn), claw: stage >= 5 ? '#2a2010' : line.tip,
   };
 }
-// the sculpted True Dragon's height, horns included
-const DRAGON_HEIGHT = [0, 0, 0, 0, 2.9, 3.3];
 
 const BUILDERS = {
   elf(m, stage) {
@@ -919,24 +920,40 @@ const BUILDERS = {
     rig.sculpted = true;
     return rig;
   },
-  dragonewt(m, stage, form) {
-    if (form === 'humanoid' && stage >= 4 && hasSculpt('dragon')) return sculptedRig('dragon', DRAGON_HEIGHT[stage], dragonColors(m, stage), m, stage);
-    let rig;
-    if (form === 'monster') {
-      rig = quadruped({ length: 3.0, bulk: 1.1, neckRaise: 0.55, neckLen: 0.12, legHeight: 1.25, sprawl: 0.25 }, m);
-      wingsOn(rig.torso, 1.1 + stage * 0.15, new THREE.Vector3(0, 3.0 * 0.07, 3.0 * 0.06), m, rig);
-      hornsOn(rig.head, rig.headR, 1 + stage * 0.25, m);
-    } else {
-      rig = tieredHumanoid(m, stage, { height: 1.9, bulk: 1.05, legFrac: 0.47, headScale: 1.0, armFrac: 0.38, digitigrade: true, claws: true, bellyPlate: true });
-      headFeatures(rig, m, { snout: 0.95, snoutWide: 0.5, jaw: true, fangs: true, eyes: { size: 0.16, spacing: 0.5, height: 0.3, forward: 0.65, slit: true } });
-      hornsOn(rig.head, rig.headR, 1 + stage * 0.25, m);
-      wingsOn(rig.spine, (0.8 + stage * 0.15) * rig.H / 1.9, new THREE.Vector3(0, rig.torsoLen * 0.85, -rig.H * 0.06), m, rig);
-      const t = tail(1.2 * (1 + stage * 0.08), 0.12, m.skin, { segments: 8, droop: 0.12 });
-      t.position.set(0, -0.05, -0.1);
-      rig.hips.add(t);
-      rig.tail = t;
-      rig.sculpted = true;
+  dragonewt(m, stage, form, look = {}) {
+    // (the race's whole design: data/dragons.mjs and characters/dragonform.js)
+    const line = bloodlineOf(look.skin || APPEARANCE.dragonewt.skin[0]);
+    if (stage >= 5) m.skin.color.lerp(new THREE.Color(line.ancient), 0.7); // (the Ancient Dragon darkens)
+    const hornStyle = HORN_STYLES[look.horns] || HORN_STYLES.swept;
+    if (form === 'humanoid' && hasSculpt('dragon')) {
+      // every stage is the sculpted dragon body (Mohammed's "Humanoid Dragon" model) at its own height;
+      // the young ones have bigger heads for their size
+      const H = dragonStage(stage).height;
+      const rig = sculptedRig('dragon', H, dragonColors(m, stage, look, line), m, stage);
+      const young = [1.16, 1.08, 1.03, 1, 1, 1][stage];
+      if (young > 1) rig.head.scale.setScalar(young);
+      // (the same coat of scales as every dragon: characters/scales.js)
+      rig.root.traverse((o) => { if (o.isSkinnedMesh) scaled(o.material, 'back', H * 0.012, 0.4, true); });
+      rig.tier = MONSTER_TIERS[Math.min(3, stage)];
+      if (stage >= 4) delete rig.tier;
+      return rig;
     }
+    if (form === 'monster') {
+      const S = dragonStage(stage);
+      const hex = (c) => `#${c.getHexString()}`;
+      const root = buildDragonBody({
+        len: S.length, young: stage === 0, horns: S.horns, spines: S.spines, frill: stage >= 3, crown: stage >= 5, hornStyle, hornSize: stage === 0 ? 0.5 : 1,
+        colors: {
+          scales: hex(m.skin.color), belly: look.belly || line.belly, wing: look.wing || line.wing, eye: hex(m.eye.color),
+          horn: look.hornColor || (stage >= 5 ? line.ancientHorn : line.horn), spine: look.hornColor || line.horn, tip: stage >= 5 ? '#2a2010' : line.tip,
+        },
+      });
+      const B = root.userData.beast;
+      return { root, beastBody: root, head: B.head, headR: B.L * 0.04, sculpted: true };
+    }
+    const rig = dragonewtHumanoid(m, stage, look, { sculptedHumanoid, line, hornStyle });
+    rig.tier = MONSTER_TIERS[Math.min(3, stage)];
+    rig.sculpted = true;
     return rig;
   },
 };
@@ -1006,6 +1023,7 @@ function applyEvolution(rig, raceId, form, stage, m, look = {}) {
     return;
   }
   if (raceId === 'goblin') return; // the Goblin line is built stage by stage
+  if (rig.beastBody) return; // (a Dragonewt's dragon form grows its own horns and spines: dragonform.js)
   if (rig.tier) {
     // humanoid forms of the other monster races
     wearOutfit(rig, m, tierOutfit(rig.tier.outfit, RACE_CLOTH[raceId]), 40 + stage);
@@ -1196,6 +1214,7 @@ function idleLife(rig, t, dt, a) {
 
 export function animateCharacter(character, t, speed = 0) {
   const rig = character.userData.rig;
+  if (rig.beastBody) { animateBeast(rig.beastBody, t, { speed: speed * 2, air: 0 }); return; } // (a dragon's own body: world/beasts.js)
   const swing = Math.min(speed, 2) * 0.45;
   const cycle = t * (4 + speed * 2.5);
   if (rig.legs && rig.arms && rig.legs[0]?.knee) walkCycle(rig, t, speed);

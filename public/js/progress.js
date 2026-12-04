@@ -11,7 +11,7 @@ import { tankLevel, fillTank, TANK_MAX } from './data/tank.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
-import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, stoneOutFee, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -141,6 +141,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.livestock = cleanHerd(c.livestock); // your farm animals let out on your land (data/livestock.mjs)
     c.petNames ??= {}; // what you named your dragon or mount (by its item id), for voice commands
     c.mount ??= null; // where you left your mount: { item, x, z, fed }
+    c.pack ??= []; // the other tamed creatures out with you as companions (riding.js)
     c.chosenMount ??= null; // the mount the Mount key calls (picked in the Pets, mounts & ships window)
     c.bagExtra = Math.max(0, Math.min(BAG_MAX - BAG_SLOTS, c.bagExtra || 0)); // slots added by bag upgrades
     c.pets ??= {}; // each pet's own record, by its item id (data/pets.mjs)
@@ -312,7 +313,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), maxHp: stats().hp, maxSp: stats().sp, stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, pack: c.pack || [], chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
     tank: c.tank || {}, spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost, knightQuests: c.knightQuests,
   });
@@ -1632,7 +1633,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
     takeStone(uidKey, skillId) {
       const e = entry(uidKey);
       if (!e?.skills?.includes(skillId)) return 'none';
+      // (set in, it stays: taking it out costs a fee, by the piece and the skill's rank)
+      const fee = stoneOutFee(ITEMS[e.id], e.plus || 0, skillId);
+      if (c.coins < fee) return 'poor';
       if (!addItem(`stone_${skillId}`, 1)) return 'full';
+      c.coins -= fee; changed('coins');
       e.skills = e.skills.filter((x) => x !== skillId);
       if (!e.skills.length) delete e.skills;
       changed('gear'); changed('skills');

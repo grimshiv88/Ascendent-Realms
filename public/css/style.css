@@ -714,6 +714,8 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .map-key .k-den { border: 1.5px dashed #e8d048; box-sizing: border-box; color: #e8d048; }
 .map-key .k-danger { width: 30px; border-radius: 3px; background: linear-gradient(90deg, #e8402a 33%, #e8d048 33% 66%, #6fd060 66%); }
 .map-key .k-gold { border-radius: 2px; background: rgba(232, 178, 40, 0.55); border: 2px solid #ffd76a; box-sizing: border-box; }
+.map-key .k-built, .map-list li i.built { border-radius: 0; background: #e8b228; border: 2px solid #3a2a08; box-sizing: border-box; clip-path: polygon(0 40%, 50% 0, 100% 40%, 100% 100%, 0 100%); }
+.map-list li i.built.fort { clip-path: polygon(0 0, 30% 0, 30% 25%, 70% 25%, 70% 0, 100% 0, 100% 100%, 0 100%); }
 .map-key .k-home { border-radius: 2px 2px 3px 3px; background: #ff7a8a; border: 2px solid #3a0d14; box-sizing: border-box; clip-path: polygon(0 40%, 50% 0, 100% 40%, 100% 100%, 0 100%); }
 .map-key .k-pal { width: 11px; height: 11px; background: #3fdc7a; border: 2px solid #fff; box-sizing: border-box; }
 .map-key .k-pin { font-size: 12px; }
@@ -817,7 +819,7 @@ input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 2px 
 .bag-eq { position: absolute; right: 3px; top: 1px; font-size: 0.65rem; color: #000; background: #f2b51e; border-radius: 2px; padding: 0 3px; }
 .bag-hint { margin: 12px 0; font: 0.85rem Georgia, serif; color: #b9ab8a; text-transform: none; letter-spacing: 0; }
 .bag-detail { display: flex; gap: 14px; margin-top: 14px; padding: 12px; border: 1px solid #4a3608; border-radius: 4px; background: #0d0a05; }
-.bag-detail h3 { margin: 0 0 4px; font-size: 1.1rem; color: #f2b51e; }
+.bag-detail h3 { margin: 0 0 4px; font-size: 1.1rem; color: var(--rank, #f2b51e); } /* gear shows its name in its rank's colour, so a Basic sword never reads as a high rank */
 .bag-detail p { margin: 0 0 6px; font: 0.85rem Georgia, serif; color: #e8dcc0; letter-spacing: 0; }
 .bag-detail .bag-stat { font-family: 'Oswald', sans-serif; color: #8fd8ff; }
 .bag-big { font-size: 2.6rem; line-height: 1; }
@@ -1322,6 +1324,7 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .land-basket { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; max-height: 120px; overflow-y: auto; }
 .land-chip { padding: 4px 8px; font: 0.82rem Georgia, serif; color: var(--sys-ink); background: rgba(61, 155, 255, 0.18); border: 1px solid rgba(61, 155, 255, 0.5); cursor: pointer; }
 .land-chip small { color: var(--sys-dim); }
+.land-chip.paid { background: rgba(255, 176, 61, 0.2); border-color: rgba(255, 176, 61, 0.75); }
 .map-basket { position: absolute; left: 10px; right: 64px; bottom: 34px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: rgba(10, 20, 40, 0.85); border: 1px solid rgba(61, 155, 255, 0.5); color: #e8f2ff; }
 .map-basket[hidden] { display: none; }
 .map-basket span { flex: 1; min-width: 160px; }
@@ -1576,6 +1579,8 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .gs-body { min-width: 0; }
 .gs-body b { font: 600 0.95rem 'Oswald', sans-serif; color: #f2b51e; letter-spacing: 0.03em; }
 .gs-row .gold-button.small { align-self: center; padding: 5px 12px; font-size: 0.75rem; }
+.gs-out { display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; }
+.gs-out small { font-size: 0.68rem; letter-spacing: 0; text-transform: none; opacity: 0.9; }
 @media (max-width: 520px) {
   .bag-detail { flex-direction: column; }
   .bag-detail > .bag-big { width: 72px; height: 72px; }

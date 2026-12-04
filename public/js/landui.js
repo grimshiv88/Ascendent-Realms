@@ -14,6 +14,7 @@ import { TIERS } from './data/citylevels.mjs';
 import { socialClass, SOCIAL_NAME, UPKEEP, PERKS, PREPAY_WEEKS, WEEK_MS, KEEP_TO_RISE_MS } from './data/standing.mjs';
 
 import { esc } from './esc.mjs';
+import { COUNTRY_PLOTS } from './data/building.mjs';
 
 // `plot` is { ix, iz, owned, why, river } (the one last tapped); `choice` is the purpose picked on the
 // cards; `basket` the plots chosen to buy together [{ix, iz, price}]
@@ -21,16 +22,22 @@ import { esc } from './esc.mjs';
 // marked it) or `offer` (another nation's Emperor sells or rents it out: { mode, price, by }).
 // `lease`: the plot is one you rent ({ by, until, price }). `weeks`, `zoneMode`: what is picked.
 const ZONE_WORDS = { closed: 'not for sale', sale: 'for sale', rent: 'for rent' };
-export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [], toward = null, lease = null, weeks = 1, zoneMode = 'sale' } = {}) {
+// `prep`: what to do to land as soon as it is bought ('none', 'clear' or 'flatten'). `shaper`: this
+// admin has the Shape the land power (clear and flatten anyone's plot, for free).
+export function renderLand(el, plot, game, { choice = 'house', message = '', busy = false, basket = [], total: cost = null, mine: chosenMine = [], toward = null, lease = null, weeks = 1, zoneMode = 'sale', prep = 'none', shaper = false, why = null } = {}) {
   const c = game.character;
   const owned = plot.owned;
   const mine = owned?.mine;
+  // an admin with Shape the land: clear or flatten this plot, whoever owns it, for nothing
+  const shaperRow = (o, b) => (!shaper || Number.isFinite(o.flat) ? '' : `<h3 class="sys-sub">👑 Shape the land <small>admin, free</small></h3>
+      <div class="land-actions">${o.cleared ? '' : `<button type="button" class="sys-button ghost" data-land-shape="clear" ${b ? 'disabled' : ''}>Clear it</button>`}<button type="button" class="sys-button ghost" data-land-shape="flatten" ${b ? 'disabled' : ''}>Flatten it</button></div>`);
   const purposeCards = (current) => `<div class="land-purposes">${Object.entries(PURPOSES).map(([id, p]) => `
       <button type="button" class="land-purpose" data-land-pick="${id}" aria-pressed="${choice === id}" style="--pc:${p.color}">
         <b>${p.name}${current === id ? ' <small>(now)</small>' : ''}</b><span>${esc(p.text)}</span></button>`).join('')}</div>`;
   let body;
   const total = cost ?? basket.reduce((a, p) => a + p.price, 0); // (land on your own island, inside your own nation, or from a founder's grant, is free)
-  const chip = (p) => (p.nation ? `your nation · ${ZONE_WORDS[p.zone?.mode || 'closed']}${p.zone?.price ? ` ${money(p.zone.price)}${p.zone.mode === 'rent' ? '/week' : ''}` : ''}`
+  const freeKey = (p) => !p.nation && !p.offer && why?.free?.has(`${p.ix},${p.iz}`);
+  const chip = (p) => (freeKey(p) ? 'free' : p.nation ? `your nation · ${ZONE_WORDS[p.zone?.mode || 'closed']}${p.zone?.price ? ` ${money(p.zone.price)}${p.zone.mode === 'rent' ? '/week' : ''}` : ''}`
     : p.offer ? `${money(p.offer.price)}${p.offer.mode === 'rent' ? ' a week' : ''} · ${esc(p.offer.by)}'s nation` : money(p.price));
   const weekPicker = (attr) => `<div class="land-actions">${Array.from({ length: MAX_RENT_WEEKS }, (_, i) => i + 1).map((w) => `<button type="button" class="sys-button${w === weeks ? '' : ' ghost'}" data-land-weeks="${w}" aria-pressed="${w === weeks}">${w} week${w === 1 ? '' : 's'}</button>`).join('')}</div>${attr}`;
   const renting = basket.length && basket.every((p) => p.offer?.mode === 'rent');
@@ -47,12 +54,31 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
     const n = basket.length;
     const someRent = basket.some((p) => p.offer?.mode === 'rent');
     const ours = basket.every((p) => p.nation);
+    // clearing or flattening it straight after buying (workers do it at once; it is paid with the land)
+    const prepCost = (how) => (how === 'clear' ? n * clearCost(c.cls) : how === 'flatten' ? basket.reduce((a, p) => a + prepareCost(p.ix, p.iz, c.cls), 0) : 0);
+    const steep = basket.filter((p) => plotSpread(p.ix, p.iz) > STEEP).length;
+    const pay = total + prepCost(prep);
+    const prepWords = { none: 'Leave it as it is', clear: 'Clear it', flatten: 'Clear and flatten it' };
+    // why it costs what it does: which plots are free for you, and which you pay for
+    const paid = basket.filter((p) => !p.nation && !freeKey(p) && (p.price || p.offer));
+    const left = Object.values(why?.grantLeft || {}).reduce((a, b) => a + b, 0), used = Object.values(why?.grants || {}).reduce((a, b) => a + b, 0);
+    const isleFree = basket.filter(freeKey).length - used; // (free because the whole island is yours)
+    const whyText = [
+      used ? `<b>${used}</b> free from your founder's grant (you had <b>${left}</b> free plots left on this land; ${left > used ? `${left - used} after this` : 'this uses the last of them'})` : '',
+      isleFree > 0 ? `<b>${isleFree}</b> free on ${left === Infinity ? 'the land you founded (all of it is free for you)' : 'your own island'}` : '',
+      why?.home ? `<b>${why.home}</b> free inside your nation's borders` : '',
+      paid.length ? `<b>${paid.length}</b> to pay for (${money(paid.reduce((a, p) => a + p.price, 0))}, shown first): ${used && left <= used ? `your free grant does not cover ${paid.length === 1 ? 'it' : 'them'}` : `${paid.length === 1 ? 'it is' : 'they are'} outside the land that is free for you`}` : '',
+    ].filter(Boolean);
     body = `<p class="sys-top">Chosen: <b>${n} plot${n === 1 ? '' : 's'}</b> <span>·</span> Total <b>${money(total)}</b> <span>·</span> You have <b>${money(c.coins)}</b></p>
-      <div class="land-basket">${basket.map((p) => `<button type="button" class="land-chip" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${chip(p)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
-      <p class="sys-hint">Tap more squares on the grid, or on the Map (${esc(keyOrName('map'))}), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand. Steep land can be bought too, but you must flatten it before you build on it.</p>
+      <div class="land-basket">${[...paid, ...basket.filter((p) => !paid.includes(p))].map((p) => `<button type="button" class="land-chip${paid.includes(p) && why?.free?.size ? ' paid' : ''}" data-land-unpick="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${chip(p)}${plotSpread(p.ix, p.iz) > STEEP ? ' · steep' : ''}</small> ×</button>`).join('')}</div>
+      ${whyText.length > 1 || paid.length ? `<p class="sys-hint land-why">Of these: ${whyText.join('; ')}.${paid.length ? ' Paid plots are marked with their price; free ones say free. Once you own ' + COUNTRY_PLOTS + ' plots joined together you rule a nation, and empty land inside its borders is free for you.' : ''}</p>` : ''}
+      <p class="sys-hint">Tap more squares on the grid, or on the Map (${esc(keyOrName('map'))}), to add them; tap one again to take it out. On the Map you can also hold still for a moment, then drag to choose a whole box of squares. Blue river squares can be bought beside your land, or beside land you choose with them. You can buy up to ${REACH} m from where you stand.</p>
       <h3 class="sys-sub">What will this land be for?</h3>${purposeCards(null)}
+      <h3 class="sys-sub">Clear and flatten it too?</h3>
+      <p class="sys-hint"><b>Clear</b> takes away the trees, rocks and grass; the ground keeps its shape. <b>Flatten</b> clears it and makes each plot one level, ready to build on${steep ? ` (${steep === n ? (n === 1 ? 'this plot is' : 'they are all') : `${steep} of them are`} steep: you must flatten steep land before you build on it)` : ''}. Workers do it as soon as the land is yours, paid with it. You can also do it later: tap your own land on the grid and the Clear and Flatten buttons are in this window.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
+      <div class="land-actions land-prep" role="radiogroup" aria-label="Clear and flatten it too?">${Object.entries(prepWords).map(([how, w]) => `<button type="button" role="radio" class="sys-button${prep === how ? '' : ' ghost'}" data-land-prep="${how}" aria-checked="${prep === how}">${w}${how === 'none' ? '' : ` · +${money(prepCost(how))}`}</button>`).join('')}</div>
       ${someRent ? '<p class="sys-msg bad">Some of these plots are only for rent. Take them out to buy the rest, or choose only them to rent.</p>' : ''}
-      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy || someRent ? 'disabled' : ''}>${c.coins < total ? 'Not enough coins' : total ? `Buy ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name} for ${money(total)}` : `Take ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}: free for you here`}</button>
+      <div class="land-actions"><button type="button" class="sys-button" data-land-buy ${busy || someRent ? 'disabled' : ''}>${c.coins < pay ? `Not enough coins (needs ${money(pay)})` : `${total ? 'Buy' : 'Take'} ${n === 1 ? 'it' : `all ${n}`} as ${PURPOSES[choice].name}${prep === 'none' ? '' : prep === 'clear' ? ', cleared,' : ', cleared and flattened,'} ${pay ? `for ${money(pay)}` : ': free for you here'}`}</button>
         <button type="button" class="sys-button ghost" data-land-clear ${busy ? 'disabled' : ''}>Clear</button></div>
       ${ours ? `<h3 class="sys-sub">Your nation's land</h3>
         <p class="sys-hint">As its Emperor, this land is yours. Nobody else can take any of it until you put it up for sale or for rent, at your own price. The coins come to you.</p>
@@ -62,9 +88,9 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
   } else if (!owned && plot.why) {
     body = `<p class="sys-msg bad">${esc(plot.why)}</p><p class="sys-hint">Green squares on the grid can be bought. Grey ones can't; red ones belong to someone else; gold ones are yours.</p>`;
   } else if (!owned) {
-    body = `<p class="sys-hint">Tap squares on the grid, or on the Map (${esc(keyOrName('map'))}), to choose land to buy. You can buy up to ${REACH} m from where you stand.</p>`;
+    body = `<p class="sys-hint">Tap squares on the grid, or on the Map (${esc(keyOrName('map'))}), to choose land to buy. You can buy up to ${REACH} m from where you stand. Land can be cleared and flattened once it is yours (or straight away, as you buy it).</p>`;
   } else if (!mine) {
-    body = `<p class="sys-top">Owned by <b>${esc(owned.owner)}</b> <span>·</span> ${PURPOSES[owned.purpose]?.name || 'Land'}</p>`;
+    body = `<p class="sys-top">Owned by <b>${esc(owned.owner)}</b> <span>·</span> ${PURPOSES[owned.purpose]?.name || 'Land'}</p>${shaperRow(owned, busy)}`;
   } else if (chosenMine.length > 1) {
     // several of your own plots chosen (tap more, or hold and sweep over them): clear or flatten them all
     const n = chosenMine.length;
@@ -75,7 +101,7 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <div class="land-basket">${chosenMine.map((p) => `<button type="button" class="land-chip" data-land-unpick-mine="${p.ix},${p.iz}" title="Take it out">${p.ix}, ${p.iz} <small>${Number.isFinite(p.flat) ? 'flat' : p.cleared ? 'cleared' : ''}</small> ×</button>`).join('')}</div>
       <p class="sys-hint">Tap more of your squares on the grid to add them, or hold the mouse (or your finger) still for a moment and then sweep it over them. On the Map (${esc(keyOrName('map'))}), hold still and drag to choose a whole box of them. Side by side, flattened plots take the same level.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
       <h3 class="sys-sub">Clear and flatten</h3>
-      ${toFlat.length ? `<div class="land-actions">${toClear.length ? btn('clear', clearAll, `Clear ${toClear.length}`) : ''}${btn('flatten', flatAll, `Flatten ${toFlat.length}`)}</div>` : '<p class="sys-hint">✓ All of them are cleared and flattened.</p>'}
+      ${toFlat.length ? `<div class="land-actions">${toClear.length ? btn('clear', clearAll, `Clear ${toClear.length}`) : ''}${btn('flatten', flatAll, `Flatten ${toFlat.length}`)}</div>${shaper ? `<div class="land-actions"><button type="button" class="sys-button ghost" data-land-shape-all="flatten" ${busy ? 'disabled' : ''}>👑 Flatten all ${toFlat.length} free (admin)</button></div>` : ''}` : '<p class="sys-hint">✓ All of them are cleared and flattened.</p>'}
       <div class="land-actions"><button type="button" class="sys-button ghost" data-land-mine-none>Choose just one</button></div>`;
   } else {
     const cost = prepareCost(plot.ix, plot.iz, c.cls), clear = clearCost(c.cls);
@@ -88,8 +114,8 @@ export function renderLand(el, plot, game, { choice = 'house', message = '', bus
       <h3 class="sys-sub">Clear and flatten</h3>
       ${level ? '<p class="sys-hint">✓ Cleared and flattened, ready to build on. Its edges slope gently down (or up) to the land around it.</p>'
         : `<p class="sys-hint">${cleared ? '✓ Cleared of trees, rocks and grass. The ground keeps its shape.' : '<b>Clear</b> takes away the trees, rocks and grass; the ground keeps its shape.'}
-           <b>Flatten</b> also makes the whole plot one level, with a gentle slope at its edges (beside land you've already flattened, it takes the same level). You need flat land to build.${c.cls === 'builder' ? ' Builders pay half.' : ''}</p>
-           <div class="land-actions">${cleared ? '' : btn('clear', clear, 'Clear')}${btn('flatten', cost, 'Flatten')}</div>`}
+           <b>Flatten</b> also makes the whole plot one level, with a gentle slope at its edges (beside land you've already flattened, it takes the same level). You need flat land to build. Workers do it at once; you pay them in coins.${c.cls === 'builder' ? ' Builders pay half.' : ''} To do several plots together, tap more of your squares on the grid.</p>
+           <div class="land-actions">${cleared ? '' : btn('clear', clear, 'Clear')}${btn('flatten', cost, 'Flatten')}</div>${shaperRow(owned, busy)}`}
       <h3 class="sys-sub">Change what it is for <small>${money(PURPOSE_FEE)}</small></h3>${purposeCards(owned.purpose)}
       <div class="land-actions"><button type="button" class="sys-button ghost" data-land-change ${busy || choice === owned.purpose ? 'disabled' : ''}>Change to ${PURPOSES[choice].name}</button></div>`;
   }

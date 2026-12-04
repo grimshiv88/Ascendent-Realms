@@ -27,7 +27,7 @@ import { createProgress } from './progress.js';
 import { wireBagDrag } from './bagdrag.js';
 import { createHotbar } from './hotbar.js';
 import { renderBag, renderShop, renderSmith, renderPotions, tabsHtml, setTabsClass, itemInfoHtml, orderAsk } from './bag.js';
-import { ITEMS, RANKS, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
+import { ITEMS, RANKS, stoneOutFee, isGear, isPlainGear, isOwned, STOCK_MS, restockIn } from './data/items.mjs';
 import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
@@ -379,7 +379,7 @@ function startGame(character) {
         if (how === 'rename') return `Renamed. It is ${called} on every map now.`;
         return how === 'sell' ? `The Guild paid you ${money(r.reward)}. ${called} is on everyone's map now.`
           : w.kind === 'island' ? `${called} is yours, part of the nation you rule (found one in the Party, Guild and Nation window if you have none yet). Land on it is free for you: stand on it, open the land grid and take what you need.`
-          : `You founded a nation on ${called}. Your first ${r.charts[isle].grant} plots of land there are free.`;
+          : r.charts[isle].whole ? `You founded a nation on ${called}. It is the first land you founded, so all of it is free for you: stand on it, open the land grid and take what you need.` : `You founded a nation on ${called}. Any ${r.charts[isle].grant} plots there you choose are free for you; the rest is for other players.`;
       },
     },
     level: () => character?.level,
@@ -1073,6 +1073,8 @@ function startGame(character) {
   }
   const myKeys = () => new Set((ui.myPlots || []).map((p) => `${p.ix},${p.iz}`));
   const basketTotal = () => purchaseCost(ui.basket, undefined, myKeys()).total;
+  // what the basket costs, and why: which plots are free (founder's grant, your island, your nation)
+  const basketWhy = () => purchaseCost(ui.basket, undefined, myKeys());
   // the basket as the Land window shows it: your own nation's land (free, and how you marked it),
   // land another nation's Emperor sells or rents out, or the plot's price
   function landBasket() {
@@ -1215,7 +1217,7 @@ function startGame(character) {
     else if (name === 'oilspot' && ui.oilSpot) renderOilSpot(overlay, game, ui.oilSpot, { info: ui.bankInfo, well: (ui.wells || []).find((w) => w.id === ui.oilSpot.id), message: ui.econMsg || '', bad: ui.econBad, busy: ui.econBusy });
     else if (name === 'jobs' && ui.jobCity) renderJobs(overlay, game, { city: ui.jobCity, message: ui.jobMsg || '' });
     else if (name === 'estate' && ui.estateCity) renderEstate(overlay, game, { city: ui.estateCity, homes: ui.homes || [], ring: ui.estateRing, pick: ui.estatePick, message: ui.estateMsg || '', busy: ui.estateBusy, onPick: pickHome });
-    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), total: basketTotal(), toward: isRuler(ui.myPlots || []) ? null : { have: largestTerritory(ui.myPlots || []), need: COUNTRY_PLOTS }, lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale',
+    else if (name === 'land' && ui.plot) renderLand(overlay, ui.plot, game, { choice: ui.landChoice, message: ui.landMsg, busy: ui.landBusy, basket: landBasket(), ...((why) => ({ total: why.total, why }))(basketWhy()), toward: isRuler(ui.myPlots || []) ? null : { have: largestTerritory(ui.myPlots || []), need: COUNTRY_PLOTS }, lease: leaseOf(ui.plot), weeks: ui.rentWeeks || 1, zoneMode: ui.zoneMode || 'sale', prep: ui.landPrep || 'none', shaper: !!ui.shaper,
       mine: ui.minePick.map((p) => (ui.myPlots || []).find((q) => q.ix === p.ix && q.iz === p.iz)).filter(Boolean) });
     else overlay.innerHTML = helpHtml();
     preview.mount(overlay.querySelector('[data-preview]'));
@@ -1519,8 +1521,12 @@ function startGame(character) {
     const way = e.submitter?.value;
     let r;
     if (kind === 'verify') { if ((r = await acctDo(() => api.verifyEmail({ code: f.code })))) ui.acct = { msg: 'Email confirmed. Thank you!' }; }
-    else if (kind === 'email') { if ((r = await acctDo(() => api.setEmail(f.email, f.password)))) ui.acct = { msg: myAccount.mail ? `Saved. We sent a code to ${f.email}: type it above to confirm it.` : 'Saved.', code: r.previewCode }; }
-    else if (kind === 'twofa' && way === 'email') { if ((r = await acctDo(() => api.twofaEmail(f.password)))) ui.acct = { msg: '2-step sign-in is on: codes will come by email.' }; }
+    else if (kind === 'email') { if ((r = await acctDo(() => api.setEmail(f.email, f.password)))) ui.acct = { msg: 'Saved.' }; }
+    else if (kind === 'twofa' && way === 'email') {
+      if ((r = await acctDo(() => api.twofaEmail(f.password)))) ui.acct = r.confirm ? { twofaCode: r.sentTo, code: r.previewCode } : { msg: '2-step sign-in is on: codes will come by email.' };
+    } else if (kind === 'twofa-code') {
+      if ((r = await acctDo(() => api.twofaEmail(undefined, f.code)))) ui.acct = { msg: 'Email confirmed. 2-step sign-in is on: codes will come by email.' };
+    }
     else if (kind === 'twofa') { if ((r = await acctDo(() => api.twofaAppStart(f.password)))) ui.acct = { app: { secret: r.secret, uri: r.uri } }; }
     else if (kind === 'app-confirm') { if ((r = await acctDo(() => api.twofaAppConfirm(f.code)))) ui.acct = { msg: '2-step sign-in is on: you will need a code from the app each time you sign in.' }; }
     else if (kind === 'off') { if ((r = await acctDo(() => api.twofaOff(f.password)))) ui.acct = { msg: '2-step sign-in is off.' }; }
@@ -1536,7 +1542,7 @@ function startGame(character) {
     if (e.target.closest('[data-acct-cancel]')) { ui.acct = {}; drawPanel(); return; }
     if (!e.target.closest('[data-acct-send]')) return;
     const r = await acctDo(() => api.sendVerify());
-    if (r) { ui.acct = { msg: r.already ? 'Your email is already confirmed.' : 'Sent. Look for the newest email.', code: r.previewCode }; drawPanel(); }
+    if (r) { ui.acct = { verify: !r.already, msg: r.already ? 'Your email is already confirmed.' : `We sent a code to ${r.sentTo}. Type it below.`, code: r.previewCode }; drawPanel(); }
   });
   overlay.addEventListener('submit', async (e) => {
     if (!e.target.matches('[data-password]')) return;
@@ -1711,6 +1717,14 @@ function startGame(character) {
       onClose: () => { ui.builder = null; world?.hold('builder', false); },
       onWalk: () => walkBuild(),
       onBridge: () => bridgeBuild(),
+      // "Flatten land": the Land window, with every plot here that isn't flat yet chosen together
+      onFlatten: (list) => {
+        if (!world.landMode) toggleLand();
+        ui.minePick = list.slice(0, MAX_AT_ONCE); ui.basket = []; world.choosePlots([]);
+        world.pickMine(ui.minePick);
+        ui.plot = world.selectPlot(ui.minePick[0]); ui.landMsg = ''; ui.landChoice = ui.plot.owned?.purpose || 'house';
+        openPanel('land');
+      },
       onOther: (now, next) => { ui.builder = view(now, next); },
     });
     ui.builder = view(list, 0);
@@ -1794,13 +1808,18 @@ function startGame(character) {
       drawPanel(); return;
     }
     if ((v = t('data-land-pick')) != null) { ui.landChoice = v; ui.landMsg = ''; drawPanel(); return; }
+    if ((v = t('data-land-prep')) != null) { ui.landPrep = v; drawPanel(); return; }
     if (t('data-land-buy') != null) {
+      const how = ui.landPrep || 'none', list = ui.basket.map(({ ix, iz }) => ({ ix, iz }));
       landAction(async () => {
         // the server checks the distance from where you are saved, so save it first
         const at = world.here();
         await api.saveLocation(at);
-        return api.landBuy(ui.basket, ui.landChoice, at);
-      }, (r) => (r.bought > 1 ? `${r.bought} plots are yours!` : 'The land is yours!'));
+        const r = await api.landBuy(list, ui.landChoice, at);
+        if (how === 'none') return r;
+        // then the workers clear (or flatten) it at once; if that can't be paid, the land is still yours
+        try { return { ...(await api.landPrepareMany(list, how)), bought: r.bought, prepped: how }; } catch (err) { return { ...r, prepErr: err.message }; }
+      }, (r) => `${r.bought > 1 ? `${r.bought} plots are yours` : 'The land is yours'}${r.prepped === 'flatten' ? ', cleared and flattened, ready to build on!' : r.prepped === 'clear' ? ', cleared of trees, rocks and grass!' : '!'}${r.prepErr ? ` It was not cleared: ${r.prepErr} Tap it on the grid to clear or flatten it later.` : ''}`);
       return;
     }
     if ((v = t('data-land-weeks')) != null) { ui.rentWeeks = Number(v); drawPanel(); return; }
@@ -1839,6 +1858,9 @@ function startGame(character) {
     }
     if (t('data-land-mine-none') != null) { const one = ui.minePick[ui.minePick.length - 1]; ui.minePick = one ? [one] : []; world.pickMine(ui.minePick); if (one) ui.plot = world.selectPlot(one); drawPanel(); return; }
     if ((v = t('data-land-unpick-mine')) != null) { const [ix, iz] = v.split(',').map(Number); ui.minePick = ui.minePick.filter((p) => p.ix !== ix || p.iz !== iz); world.pickMine(ui.minePick); if (ui.minePick.length) ui.plot = world.selectPlot(ui.minePick[ui.minePick.length - 1]); drawPanel(); return; }
+    // an admin with Shape the land: clear or flatten anyone's plot (or all the chosen ones of yours) for nothing
+    if ((v = t('data-land-shape')) != null) { landAction(() => api.landPrepare(ui.plot.ix, ui.plot.iz, v, true), v === 'clear' ? 'Cleared (admin).' : 'Flattened (admin).'); return; }
+    if ((v = t('data-land-shape-all')) != null) { landAction(() => api.landPrepareMany(ui.minePick, v, true), (r) => `${r.done} plots flattened (admin).`); return; }
     if ((v = t('data-land-prepare')) != null) { landAction(() => api.landPrepare(ui.plot.ix, ui.plot.iz, v), v === 'clear' ? 'Cleared. The trees, rocks and grass are gone; the ground keeps its shape.' : 'Flattened. Ready to build on.'); return; }
     if (t('data-signout') != null) { logOut(); return; }
     if (t('data-leave') != null) { overlay.innerHTML = '<div class="status-window leave-window" role="dialog"><h2>Saving…</h2></div>'; logOut(false, true); return; }
@@ -2179,6 +2201,7 @@ function startGame(character) {
     // its Ships part: put one of your boats in the water at the harbour you stand at, or take her out
     if ((v = t('data-ship')) != null) { const h = world?.harbourHere(); if (h) { const r = harbourAct(v, game, world, { harbour: h }); ui.petMsg = r.message; } drawPanel(); return; }
     if ((v = t('data-pet-order')) != null) { const [item, order] = v.split(':'); ui.petMsg = world?.petSetOrder(item, order) || ''; drawPanel(); return; }
+    if ((v = t('data-pet-along')) != null) { ui.petMsg = world?.petAlong(v) || ''; drawPanel(); return; }
     if ((v = t('data-pet-send')) != null) { const [item, where] = v.split(':'); ui.petMsg = world?.petSend(item, where) || ''; drawPanel(); return; }
     if ((v = t('data-pet-free')) != null) { ui.petFree = v || null; drawPanel(); return; }
     // a Soulbinder's host, in the same window
@@ -2222,12 +2245,15 @@ function startGame(character) {
     if ((v = t('data-set-stone')) != null) {
       const [u, st] = v.split('|'); const r = game.setStone(u, st);
       if (r === 'ok') deed('stone_set');
-      world?.say({ ok: 'The stone sinks into the metal. Its skill is yours while you wear it.', full: 'No room for another skill.', have: 'It already holds that skill.', rank: 'Only Rare or better gear can hold skills.', element: 'That skill is not of your element: you can sell or trade the stone.' }[r] || 'That stone is gone.', r === 'ok' ? 'exp' : 'hurt');
+      world?.say({ ok: 'The stone sinks into the metal. Its skill is yours while you wear it (taking it out again costs coins).', full: 'No room for another skill.', have: 'It already holds that skill.', rank: 'Only Rare or better gear can hold skills.', element: 'That skill is not of your element: you can sell or trade the stone.' }[r] || 'That stone is gone.', r === 'ok' ? 'exp' : 'hurt');
       drawPanel(); return;
     }
     if ((v = t('data-take-stone')) != null) {
-      const [u, id] = v.split('|'); const r = game.takeStone(u, id);
-      world?.say(r === 'ok' ? `${SKILLS[id].name} Stone back in your bag` : r === 'full' ? 'Your bag is full' : 'Nothing to take out', r === 'ok' ? 'note' : 'hurt');
+      const [u, id] = v.split('|'); const g = game.entry(u);
+      const fee = g ? stoneOutFee(ITEMS[g.id], g.plus || 0, id) : 0;
+      if (!g || !confirm(`Take ${SKILLS[id].name} out of your ${ITEMS[g.id].name}? It costs ${moneyWords(fee)}, and the stone goes back in your bag.`)) return;
+      const r = game.takeStone(u, id);
+      world?.say(r === 'ok' ? `${SKILLS[id].name} Stone back in your bag (paid ${money(fee)})` : r === 'poor' ? `Taking it out costs ${money(fee)}` : r === 'full' ? 'Your bag is full' : 'Nothing to take out', r === 'ok' ? 'note' : 'hurt');
       drawPanel(); return;
     }
     // Settings → Controls
@@ -2947,6 +2973,7 @@ function startGame(character) {
   api.isPreviewMode().then((preview) => {
     const radar = (preview || (myAccount?.powers || []).includes('radar')) ? createRadar($('game'), { read: () => world?.radar(), onOpen: () => world?.releaseMouse() }) : null;
     ui.isAdmin = preview || !!(myAccount?.powers || []).length;
+    ui.shaper = preview || (myAccount?.powers || []).includes('land');
     castleAccess(); // (an admin is let into the castle)
     ui.adminPowers = createPowers($('game'), preview ? POWER_IDS : myAccount?.powers || [], {
       apply(p, down) {

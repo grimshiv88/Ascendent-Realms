@@ -1,6 +1,7 @@
 // The steps between typing the password and entering the realm: the 2-step sign-in code, the birth
 // date, the game's terms and the gender (accounts from before they were asked), the age check (12 and over),
-// adding an email (accounts from before it was required), confirming the email, and "Forgot password?".
+// adding an email (accounts from before it was required), and "Forgot password?". No emailed code is
+// needed to make an account or to come in, unless the player turned on 2-step sign-in in Settings.
 // They all show in the one panel #auth-step on the title screen.
 import * as api from './api.js';
 import { TERMS_VERSION, TERMS_DATE } from './data/terms.mjs';
@@ -39,7 +40,6 @@ export function accountSteps({ el, show, enter }) {
     if (r.account.needsGender) return askGender(r);
     if (r.account.wrongServer) return askMove(r);
     if (r.account.needsEmail) return askEmail(r);
-    if (r.account.mustVerify) return verifyNow(r);
     if (r.account.notice) return showNotice(r);
     return enter(r);
   }
@@ -92,17 +92,6 @@ export function accountSteps({ el, show, enter }) {
     async () => { await api.noticeSeen(); next({ ...r, account: { ...r.account, notice: null } }); });
   }
 
-  // The confirm screen. A new account's email went out with the sign-up; any other way here (signing
-  // in later, a reload, after the 2-step code) sends one now if no working code is waiting, so the
-  // screen never says "we sent" when nothing was sent.
-  async function verifyNow(r) {
-    if (r.isNew && r.verifySent) return askVerify(r, r);
-    let s;
-    try { s = await api.sendVerify({ ifNone: true }); } catch (err) { s = { failed: err.message }; }
-    if (s.failed) return askVerify({}, r, '', s.failed);
-    return askVerify(s, r, s.waiting ? '' : 'We just sent you a new email.');
-  }
-
   // accounts from before the birth date was asked
   function askBirthdate(r) {
     render(`<h2>Your birth date</h2><form novalidate>
@@ -150,42 +139,15 @@ export function accountSteps({ el, show, enter }) {
     { '[data-by-email]': async () => askSignInCode(await api.signInByEmail(t.ticket)), '[data-back]': () => show('signin') });
   }
 
-  // `r` is the sign-in; `change` asks for the password too (changing an email that was already there)
-  function askEmail(r, change = false) {
-    render(`<h2>${change ? 'Change your email' : 'Add your email'}</h2><form novalidate>
-      <p class="hint">${change ? 'Type the new email and your password. We send a code to the new one.' : 'Every account needs an email now. It confirms the account is yours and gets it back if you forget your password. Others never see it.'}</p>
+  // accounts from before an email was required
+  function askEmail(r) {
+    render(`<h2>Add your email</h2><form novalidate>
+      <p class="hint">Every account needs an email now. It gets your account back if you forget your password. Others never see it.</p>
       <label>Email<input name="email" type="email" autocomplete="email" required></label>
-      ${change ? pwInput('password', 'Password', 'current-password') : ''}
       <p class="error" role="alert"></p>
-      <button class="gold-button" type="submit">${change ? 'Change email' : 'Add email'}</button>
-      ${change ? '<button class="link-button" type="button" data-back>Back</button>' : '<button class="link-button" type="button" data-logout>Log out</button>'}</form>`,
-    async ({ email, password }) => {
-      const res = await api.setEmail(email, password);
-      const now = { ...r, account: res.account };
-      if (!res.account.mustVerify) enter(now); else if (res.sentTo) askVerify(res, now); else verifyNow(now);
-    }, { '[data-logout]': logOut, '[data-back]': () => askVerify({}, r) });
-  }
-
-  // `sent` is the answer of whatever sent the email (it may carry the preview code)
-  // `failed` is why the email couldn't go out (then the screen says so instead of "we sent")
-  function askVerify(sent, r, message = '', failed = '') {
-    const email = r.account.email;
-    render(`<h2>Confirm your email</h2><form novalidate>
-      <p class="hint">${failed ? `We couldn't send the email to <b>${esc(email)}</b> just now. Press Send the email again in a moment.` : `Type the code from the email we sent to <b>${esc(email)}</b>, or click the button in that email. Check your spam folder too.`} The code works for 5 minutes. If it runs out, press Send the email again.</p>
-      ${previewNote(sent)}${message ? `<p class="hint"><b>${esc(message)}</b></p>` : ''}${codeInput()}
-      <p class="error" role="alert">${esc(failed)}</p>
-      <button class="gold-button" type="submit">Confirm</button>
-      <button class="link-button" type="button" data-again>Send the email again</button>
-      <button class="link-button" type="button" data-change>Wrong email? Change it</button>
+      <button class="gold-button" type="submit">Add email</button>
       <button class="link-button" type="button" data-logout>Log out</button></form>`,
-    async ({ code }) => {
-      const v = await api.verifyEmail({ code });
-      enter({ ...r, account: v.account || { ...r.account, mustVerify: false, emailVerified: true } });
-    }, {
-      '[data-again]': async () => { const s = await api.sendVerify(); askVerify(s, r, s.already ? 'Your email is already confirmed.' : 'Sent. Look for the newest email.'); },
-      '[data-change]': () => askEmail(r, true),
-      '[data-logout]': logOut,
-    });
+    async ({ email }) => next({ ...r, account: (await api.setEmail(email)).account }), { '[data-logout]': logOut });
   }
 
   // after "Forgot password?" (`f` holds the ticket), or the link in the reset email (with its code)
@@ -219,12 +181,12 @@ export function accountSteps({ el, show, enter }) {
     try {
       await api.verifyEmail({ ticket: verify, code });
       const me = await api.resume();
-      if (me?.account && !me.account.mustVerify) {
-        render(`<h2>Email confirmed</h2><form novalidate><p class="hint">Thank you. Your account is ready.</p><p class="error" role="alert"></p>
+      if (me?.account) {
+        render(`<h2>Email confirmed</h2><form novalidate><p class="hint">Thank you. Your email is confirmed.</p><p class="error" role="alert"></p>
           <button class="gold-button" type="submit">Enter the realm</button></form>`, () => next(me));
       } else done('Email confirmed', 'Thank you. Sign in to play.');
     } catch (err) {
-      done('That link didn\'t work', `${esc(err.message)} Sign in, and you can send a new email from there.`);
+      done('That link didn\'t work', `${esc(err.message)} Sign in, and you can send a new email from Settings.`);
     }
     return true;
   }

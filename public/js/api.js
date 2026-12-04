@@ -59,12 +59,6 @@ async function request(path, { method = 'GET', body } = {}) {
   const keepalive = (closing || document.visibilityState === 'hidden') && (!text || text.length < 60000);
   const res = await fetch(path, { method, headers, body: text, keepalive });
   const data = await res.json().catch(() => ({}));
-  // emails were just switched on and this account hasn't confirmed one: back to the title screen to do it
-  if (res.status === 403 && data.mustVerify && path !== 'api/me') {
-    let again = false;
-    try { again = sessionStorage.getItem('ar.verify-reload') === '1'; sessionStorage.setItem('ar.verify-reload', '1'); } catch { /* blocked */ }
-    if (!again) { leaveQuietly(); location.reload(); }
-  }
   // the game's owner changed this character after it was loaded: the game takes the change in where you
   // stand (main.js adminTake) instead of saving its older copy over it
   if (res.status === 409 && data.adminChanged) window.dispatchEvent(new Event('ar-admin-change'));
@@ -214,7 +208,7 @@ async function usePreviewCode(ticket, kind, code, check = null) {
 const hideEmail = (email) => email.replace(/^(.{1,2})[^@]*(@.*)$/, (m, a, b) => `${a}****${b}`);
 const previewAccount = (a) => ({
   email: realEmail(a), username: a.username, character: a.character, emailVerified: !!a.verified, needsEmail: !realEmail(a),
-  mustVerify: !realEmail(a) || (!a.verified && !a.welcomed), twofa: a.twofa || null, mail: true, preview: true,
+  twofa: a.twofa || null, mail: true, preview: true,
   birthdate: a.birthdate || null, age: ageOf(a.birthdate), needsBirthdate: !a.birthdate, keys: a.keys || null, tutorialDone: !!a.tutorialDone,
   ...ageRules(a.birthdate), termsVersion: a.terms || 0, needsTerms: (a.terms || 0) < TERMS_VERSION,
   server: ((s) => ({ code: s.code, name: s.name, continent: s.continent, region: s.region, who: s.who }))(previewServerFor(a.gender)),
@@ -266,7 +260,7 @@ const preview = {
     const s = PREVIEW_SERVERS.find((x) => x.code === server) || previewServerFor(gender);
     if (genderBlock(s, gender)) throw new Error(genderBlock(s, gender));
     email = (email || '').trim(); username = username.trim();
-    if (!email) throw new Error('Please enter your email. It is needed to confirm your account and to get it back if you forget your password.');
+    if (!email) throw new Error('Please enter your email. It gets your account back if you forget your password.');
     if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
     if (password.length < 8) throw new Error('Your password needs at least 8 characters.');
     if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) throw new Error('Usernames are 3 to 16 letters, numbers or underscores.');
@@ -279,12 +273,11 @@ const preview = {
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
     const digest = await sha256(password);
-    const acc = { email, username, digest, character: null, country: country || null, verified: false, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now(), gender };
+    const acc = { email, username, digest, character: null, country: country || null, verified: false, welcomed: true, birthdate: born.date, terms: TERMS_VERSION, termsAt: Date.now(), gender };
     list.push(acc);
     this.save(list, acc);
     token.set(`preview:${email}`, remember);
-    const c = previewCode(acc, 'verify');
-    return { account: previewAccount(acc), isNew: true, verifySent: true, previewCode: c.code, sentTo: hideEmail(email) };
+    return { account: previewAccount(acc), isNew: true };
   },
   find(login) {
     login = (login || '').trim().toLowerCase();
@@ -401,22 +394,17 @@ export async function signInByEmail(ticket) {
   return request('api/signin/by-email', { method: 'POST', body: { ticket } });
 }
 
-// the email that confirms the address: send it (again), or confirm with its code (or its link's ticket)
-// `ifNone`: only send when no code that still works is waiting (the confirm screen opening after a sign-in)
-export async function sendVerify({ ifNone = false } = {}) {
+// the email that confirms the address (optional): send it (again), or confirm with its code (or its link's ticket)
+export async function sendVerify() {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
       if (!realEmail(acc)) throw new Error('Please add your email first.');
-      if (ifNone) {
-        for (const c of previewCodes.values()) {
-          if (c.email === acc.email && c.kind === 'verify' && c.expires > Date.now()) return { ok: true, sentTo: hideEmail(realEmail(acc)), waiting: true, previewCode: c.code };
-        }
-      }
+      if (acc.verified) return { ok: true, already: true };
       const c = previewCode(acc, 'verify');
       return { ok: true, sentTo: hideEmail(realEmail(acc)), previewCode: c.code };
     });
   }
-  return request('api/email/send', { method: 'POST', body: { ifNone } });
+  return request('api/email/send', { method: 'POST' });
 }
 export async function verifyEmail({ ticket = null, code }) {
   if (await isPreviewMode()) {
@@ -443,8 +431,7 @@ export async function setEmail(email, password = '') {
       if (preview.emailTaken(email, acc)) throw new Error('Another account already uses this email.');
       acc.mail = email; acc.verified = false;
       if (acc.twofa === 'email') acc.twofa = null;
-      const c = previewCode(acc, 'verify');
-      return { ok: true, sentTo: hideEmail(email), previewCode: c.code, account: previewAccount(acc) };
+      return { ok: true, account: previewAccount(acc) };
     });
   }
   return request('api/email/set', { method: 'POST', body: { email, password } });
@@ -550,12 +537,23 @@ async function previewWithPassword(password, change) {
   const digest = await sha256(password);
   return updatePreviewAccount((acc) => { if (acc.digest !== digest) throw new Error('Your password isn\'t right.'); return change(acc); });
 }
-export async function twofaEmail(password) {
-  if (await isPreviewMode()) return previewWithPassword(password, (acc) => {
-    if (!realEmail(acc) || !acc.verified) throw new Error('Please confirm your email first.');
-    acc.twofa = 'email'; delete acc.totp; return { ok: true, account: previewAccount(acc) };
-  });
-  return request('api/2fa/email', { method: 'POST', body: { password } });
+// codes by email: the password first; an email not confirmed yet gets a code ({ confirm: true }),
+// and twofaEmail(null, code) then confirms it and turns 2-step sign-in on together
+export async function twofaEmail(password, code) {
+  if (await isPreviewMode()) {
+    const on = (acc) => { acc.twofa = 'email'; delete acc.totp; return { ok: true, account: previewAccount(acc) }; };
+    if (code !== undefined) {
+      await verifyEmail({ code });
+      return updatePreviewAccount(on);
+    }
+    return previewWithPassword(password, (acc) => {
+      if (!realEmail(acc)) throw new Error('Please add your email first.');
+      if (acc.verified) return on(acc);
+      const c = previewCode(acc, 'verify');
+      return { confirm: true, sentTo: hideEmail(realEmail(acc)), previewCode: c.code };
+    });
+  }
+  return request('api/2fa/email', { method: 'POST', body: code !== undefined ? { code } : { password } });
 }
 export async function twofaAppStart(password) {
   if (await isPreviewMode()) return previewWithPassword(password, (acc) => {
@@ -1294,11 +1292,13 @@ export async function landPurpose(ix, iz, purpose) {
 }
 
 // how: 'clear' (trees, rocks and grass go; the ground keeps its shape) or 'flatten' (also levelled)
-export async function landPrepare(ix, iz, how = 'flatten') {
+// `admin`: an admin with the Shape the land power, on anyone's plot, for nothing
+export async function landPrepare(ix, iz, how = 'flatten', admin = false) {
   if (await isPreviewMode()) {
     return previewLand.run((plots, acc, spend, R) => {
-      const p = plots.find((q) => q.ix === ix && q.iz === iz && q.owner === acc.character.name);
+      const p = plots.find((q) => q.ix === ix && q.iz === iz && (admin || q.owner === acc.character.name));
       if (!p) throw new Error('That is not your plot.');
+      if (admin) spend = () => {};
       if (how === 'clear') {
         if (p.cleared || p.flat != null) throw new Error('This plot is already cleared.');
         spend(R.clearCost(acc.character.cls));
@@ -1311,17 +1311,17 @@ export async function landPrepare(ix, iz, how = 'flatten') {
       p.cleared = true;
     });
   }
-  return request('api/land/prepare', { method: 'POST', body: { ix, iz, how } });
+  return request('api/land/prepare', { method: 'POST', body: { ix, iz, how, ...(admin && { admin: true }) } });
 }
 
 // Clear or flatten several of your plots at once ([{ix, iz}]); returns { coins, done, plots }
-export async function landPrepareMany(list, how = 'flatten') {
+export async function landPrepareMany(list, how = 'flatten', admin = false) {
   if (await isPreviewMode()) {
     let done = 0;
     const r = await previewLand.run((plots, acc, spend, R) => {
-      const plan = R.planPrepare(list, how, plots, (p) => p.owner === acc.character.name, acc.character.cls);
+      const plan = R.planPrepare(list, how, plots, (p) => admin || p.owner === acc.character.name, acc.character.cls);
       if (plan.error) throw new Error(plan.error);
-      spend(plan.cost);
+      if (!admin) spend(plan.cost);
       for (const d of plan.done) {
         const p = plots.find((q) => q.ix === d.ix && q.iz === d.iz);
         p.cleared = true;
@@ -1331,7 +1331,7 @@ export async function landPrepareMany(list, how = 'flatten') {
     });
     return { ...r, done };
   }
-  return request('api/land/prepare', { method: 'POST', body: { plots: list, how } });
+  return request('api/land/prepare', { method: 'POST', body: { plots: list, how, ...(admin && { admin: true }) } });
 }
 
 // Build on your land: { add, remove } pieces, or { building: { type, x, z, r, how } }

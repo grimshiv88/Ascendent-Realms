@@ -19,6 +19,7 @@ import { HARBOURS } from './data/boats.mjs';
 import { CITY_R } from './data/world-layout.mjs';
 import { drawCityPlan, myHomeSpots, homeMark, familyHomeSpot, familyMark } from './world/cityplan.js';
 import { MAX_MAP_MARKS, MARK_NAME, MARK_COLOURS } from './data/social.mjs';
+import { myBuildings } from './data/building.mjs';
 import { where, xz, readXZ } from './coords.js';
 
 import { esc } from './esc.mjs';
@@ -39,6 +40,23 @@ let view = (() => {
 })();
 // friends are shown on the map unless you turn them off (the ON/OFF button on the map)
 export const mapShowsFriends = () => view.friends !== false;
+// your buildings (what you built on your land, and the houses you bought) too, unless you hide them
+export const mapShowsBuildings = () => view.buildings !== false;
+// what you built, worked out again only when your list of plots changes (not every time the map is drawn)
+let builtFor = null, builtList = [];
+export const builtOn = (plots) => { if (plots !== builtFor) { builtFor = plots; builtList = myBuildings(plots || []); } return builtList; };
+// a building of yours: a gold house, or a gold tower with battlements for a castle, fort or wall
+function builtMark(ctx, x, y, s, fort) {
+  if (!fort) { homeMark(ctx, x, y, s); return; }
+  const w = s * 0.8, n = s * 0.35;
+  ctx.fillStyle = '#e8b228'; ctx.strokeStyle = '#3a2a08'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - w, y + s * 0.8); ctx.lineTo(x - w, y - s);
+  ctx.lineTo(x - w + n, y - s); ctx.lineTo(x - w + n, y - s * 0.6); ctx.lineTo(x - n / 2, y - s * 0.6); ctx.lineTo(x - n / 2, y - s);
+  ctx.lineTo(x + n / 2, y - s); ctx.lineTo(x + n / 2, y - s * 0.6); ctx.lineTo(x + w - n, y - s * 0.6); ctx.lineTo(x + w - n, y - s);
+  ctx.lineTo(x + w, y - s); ctx.lineTo(x + w, y + s * 0.8);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
 const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch {} };
 
 // your position: a small arrow, the same size at every zoom, with a ring so it's easy to find
@@ -271,6 +289,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
   const pals = !travel ? extra.friends : null;
   const party = pins ? extra.party || null : null; // (your party's lights, and sharing yours)
   const know = extra.know || null;
+  const built = travel ? [] : builtOn(mine.plots); // (your buildings: see myBuildings)
+  const owned = built.length + myHomeSpots().length;
   let picked = null;     // the id of the mark being named or moved
   const portals = allPortals();
   const reachable = travel ? portalsFrom(travel.from) : [];
@@ -305,6 +325,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         ${pick ? '<div class="map-basket" role="status" hidden></div>' : ''}
         ${pins || pals ? `<div class="map-tools">
           ${pins && familyHomeSpot() ? '<button type="button" data-map-tool="home" title="Show your family\'s house on the map and put a pillar of light over it">🏠 Home</button>' : ''}
+          ${pins && owned ? `<button type="button" data-map-tool="buildings" aria-pressed="${mapShowsBuildings()}" title="Show or hide your buildings on the map and the minimap">🏰 My buildings: ${mapShowsBuildings() ? 'ON' : 'OFF'}</button>` : ''}
           ${pals ? `<button type="button" data-map-tool="friends" aria-pressed="${mapShowsFriends()}" title="Show or hide your friends on the map">👥 Friends: ${mapShowsFriends() ? 'ON' : 'OFF'}</button>` : ''}
         </div>` : ''}
         ${pins ? '<div class="map-pin-edit" hidden></div>' : ''}
@@ -314,7 +335,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       <div class="map-help">
         ${warp && !pick && !travel ? '<p class="map-tip"><b>Teleport is on:</b> tap anywhere to go there.</p>' : ''}
         ${pick ? '<p class="map-tip"><b>Buying land:</b> tap squares, then Buy. Hold still, then drag for a box. The dashed square is how far you can buy.</p>' : ''}
-        <p class="map-tip">Pinch or scroll to zoom, drag to move, ◎ follows you.${mine.plots.length || mine.caves.length || myHomeSpots().length ? ` <b class="map-gold">Yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'}, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}, ${myHomeSpots().length} house${myHomeSpots().length === 1 ? '' : 's'}.` : ''}</p>
+        <p class="map-tip">Pinch or scroll to zoom, drag to move, ◎ follows you.${mine.plots.length || mine.caves.length || owned ? ` <b class="map-gold">Yours:</b> ${mine.plots.length} plot${mine.plots.length === 1 ? '' : 's'}, ${mine.caves.length} cave${mine.caves.length === 1 ? '' : 's'}, ${owned} building${owned === 1 ? '' : 's'}.` : ''}</p>
         ${travel ? '' : `<details class="map-key"><summary>? Map key</summary>
           <ul>
             <li><i class="k-me"></i>You</li>
@@ -323,6 +344,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
             <li><i class="k-den">?</i>A den hides in here</li>
             <li><i class="k-danger"></i>Edge colour: too strong, close, easy</li>
             <li><i class="k-gold"></i>Yours</li>
+            ${owned ? '<li><i class="k-built"></i>Your building (the button above hides them)</li>' : ''}
             ${familyHomeSpot() ? '<li><i class="k-home"></i>Home: your family\'s house</li>' : ''}
             ${pals ? '<li><i class="k-pal"></i>Friend</li>' : ''}
             ${pins ? '<li><i class="k-pin">📍</i>Your marks (only you see them)</li>' : ''}
@@ -612,14 +634,21 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(c.name, x, y - 14);
       ctx.fillStyle = '#ffd76a'; ctx.fillText(c.name, x, y - 14);
     }
-    // the houses you own in the cities: a gold house (the house itself turns gold on the city's plan)
-    for (const hm of myHomeSpots()) {
-      const q = toMap(hm.x, hm.z);
-      const [x, y] = toCanvas(q.x, q.y);
-      if (x < -60 || y < -30 || x > W + 60 || y > H + 30) continue;
-      homeMark(ctx, x, y, 8);
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hm.name, x, y - 13);
-      ctx.fillStyle = '#ffd76a'; ctx.fillText(hm.name, x, y - 13);
+    // your buildings: the houses you own in the cities (the house itself turns gold on the city's plan)
+    // and what you built on your land, a gold house each, or a gold tower for a castle or fort. Ones
+    // that would sit on top of each other show once, and the names only once you zoom in to them.
+    if (mapShowsBuildings()) {
+      const drawn = [];
+      for (const b of [...myHomeSpots(), ...built]) {
+        const q = toMap(b.x, b.z);
+        const [x, y] = toCanvas(q.x, q.y);
+        if (x < -60 || y < -30 || x > W + 60 || y > H + 30 || drawn.some(([u, v]) => Math.abs(u - x) < 14 && Math.abs(v - y) < 14)) continue;
+        drawn.push([x, y]);
+        builtMark(ctx, x, y, 8, b.fort);
+        if (view.zoom < ZOOM_TOWNS && drawn.length > 1) continue;
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(b.name, x, y - 13);
+        ctx.fillStyle = '#ffd76a'; ctx.fillText(b.name, x, y - 13);
+      }
     }
     // your family's house: at every zoom, so you can always find your way home
     const fam = familyHomeSpot();
@@ -958,7 +987,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       const riches = landRiches(w);
       return `<li class="isle-new"><i class="isle"></i><button type="button" class="map-link" data-isle-go="${w.id}">${found.names?.[w.id] ? esc(found.names[w.id]) : `An uncharted ${landWord(w)}`}</button><small>${size}${riches ? ` · ${riches}` : ''} · only you know of it</small>
         <span class="isle-chart"><input type="text" maxlength="${ISLE_NAME}" placeholder="Name it" value="${esc(typed[w.id] ?? (found.names?.[w.id] || ''))}" aria-label="Name for this ${landWord(w)}" data-isle-name="${w.id}">
-        <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation (or joins the one you already rule: nobody is the royal family of two nations). Land on it is free for you, and no one else can take any unless you sell or rent it out' : `Too big for one owner: you found a nation here with ${GRANT_PLOTS} plots of free land (or they join the nation you already rule), and others may buy land too`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
+        <button type="button" data-isle-chart="claim" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="${w.kind === 'island' ? 'The whole island becomes your nation (or joins the one you already rule: nobody is the royal family of two nations). Land on it is free for you, and no one else can take any unless you sell or rent it out' : `Found a nation here (or it joins the nation you already rule). The first mini-continent you found is all free for you; on any other you found, ${GRANT_PLOTS} plots you choose are free and the rest is for other players to buy`}">${w.kind === 'island' ? 'Claim it as my nation' : 'Found my nation here'}</button>
         <button type="button" data-isle-chart="sell" data-isle="${w.id}" ${charting ? 'disabled' : ''} title="The Guild pays you by its size and what it holds, and puts it on everyone's map">Sell the chart · ${chartReward(w)} Copper</button></span></li>`;
     };
     return `<details class="map-list" ${fresh.length ? 'open' : ''}><summary title="Lands you have not charted stay on your map only">Your discoveries (${mine.length})${fresh.length ? ` · ${fresh.length} to name` : ''}</summary>
@@ -978,6 +1007,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         : `<p>Tap anywhere on the map to mark it: a pillar of light in its colour rises there in the world.${party?.on ? ' Your party sees your newest mark too.' : ' In a party, your party sees your newest mark too.'}</p>`}</details>` : ''}
       ${party?.on && party.lights().length ? `<details class="map-list" open><summary>Your party's lights (${party.lights().length})</summary>
         <ul>${party.lights().map((m) => `<li><i style="background:${m.colour}"></i><button type="button" class="map-link" data-party-go="${esc(m.id)}">${esc(m.name)}</button></li>`).join('')}</ul></details>` : ''}
+      ${pins && owned && mapShowsBuildings() ? `<details class="map-list"><summary>Your buildings (${owned})</summary>
+        <ul>${[...myHomeSpots(), ...built].map((b, i) => `<li><i class="built${b.fort ? ' fort' : ''}"></i><button type="button" class="map-link" data-built-go="${i}">${esc(b.name)}</button><small>${esc(xz(b))}</small></li>`).join('')}</ul></details>` : ''}
       ${pals && mapShowsFriends() ? `<details class="map-list"><summary>Friends on the map (${spots.length})</summary>
         ${spots.length ? `<ul>${spots.map((f) => `<li><i class="pal"></i><button type="button" class="map-link" data-pal-go="${esc(f.name)}">${esc(f.name)}</button><small>${esc(f.where || '')}</small></li>`).join('')}</ul>`
         : '<p>None of your friends are in the game right now, or they keep where they are hidden.</p>'}</details>` : ''}`;
@@ -1019,6 +1050,12 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
       if (near) note(`Your family's house in ${fam.area}: follow your "${near.name}" mark.${who}`);
       else if (list.length >= MAX_MAP_MARKS) note(`Your family's house in ${fam.area} is the rose-red house.${who} (Your marks are full, so no pillar of light: remove one to get it.)`);
       else { pins.save([...list, { id: Math.random().toString(36).slice(2, 10), x: Math.round(fam.x * 10) / 10, z: Math.round(fam.z * 10) / 10, name: 'Home', colour: MARK_COLOURS[0] }]); note(`Your family's house in ${fam.area}: a pillar of light now stands over it.${who}`); }
+    }
+    if (tool === 'buildings') {
+      view.buildings = !mapShowsBuildings(); saveView();
+      const b = e.target.closest('button');
+      b.setAttribute('aria-pressed', String(mapShowsBuildings())); b.textContent = `🏰 My buildings: ${mapShowsBuildings() ? 'ON' : 'OFF'}`;
+      drawLists();
     }
     if (tool === 'friends') {
       view.friends = !mapShowsFriends(); saveView();
@@ -1063,6 +1100,8 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
     if (pg) { const m = party?.lights().find((q) => q.id === pg); if (m) centreOn(m.x, m.z); return; }
     const qi = e.target.closest('[data-quest-go]')?.dataset.questGo;
     if (qi != null) { const m = marks[qi]; if (m) centreOn(m.x, m.z); return; }
+    const bi = e.target.closest('[data-built-go]')?.dataset.builtGo;
+    if (bi != null) { const b = [...myHomeSpots(), ...built][bi]; if (b) centreOn(b.x, b.z, 1200); return; }
     const pal = e.target.closest('[data-pal-go]')?.dataset.palGo;
     if (pal) { const f = pals.spots().find((q) => q.name === pal); if (f) centreOn(f.x, f.z); }
   });
@@ -1181,7 +1220,10 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.fillStyle = 'rgba(232, 178, 40, 0.55)'; ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 1.5;
         ctx.fillRect(x, y, w, w); ctx.strokeRect(x, y, w, w);
       }
-      for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
+      if (mapShowsBuildings()) { // (your buildings: the ones beyond the edge sit on the rim, pointing the way)
+        for (const hm of myHomeSpots()) { const [x, y, edge] = rim(hm.x, hm.z); homeMark(ctx, x, y, edge ? 5 : 6); }
+        for (const b of builtOn(extra.plots?.())) { const [x, y, edge] = rim(b.x, b.z); builtMark(ctx, x, y, edge ? 5 : 6, b.fort); }
+      }
       const fam = familyHomeSpot(); // (your family's house: on the rim when it is far, pointing the way home)
       if (fam) { const [x, y, edge] = rim(fam.x, fam.z); familyMark(ctx, x, y, edge ? 6 : 7); }
       for (const m of [...(extra.pins?.() || []), ...(extra.party?.() || [])]) { const [x, y, edge] = rim(m.x, m.z); drawPin(ctx, x, y + 7, m.colour, edge ? '' : m.name, 0.7); }

@@ -49,11 +49,14 @@ async function setPassword({ id, password }, me) {
 }
 
 // a player's birth date was typed wrong: the admin can set it (players can't change it themselves)
-async function setBirthdate({ id, birthdate }) {
+async function setBirthdate({ id, birthdate }, me) {
   const born = checkBirthdate(birthdate);
   if (born.error) return born;
-  const { changes } = await db.run('UPDATE accounts SET birthdate = ? WHERE id = ?', born.date, Number(id) || 0);
-  return changes ? { ok: true } : { error: 'No such account.' };
+  const row = await db.get('SELECT id, username, birthdate FROM accounts WHERE id = ?', Number(id) || 0);
+  if (!row) return { error: 'No such account.' };
+  await db.run('UPDATE accounts SET birthdate = ? WHERE id = ?', born.date, row.id);
+  await log(me, 'birth date', row.username, `${row.birthdate || 'none'} → ${born.date}`);
+  return { ok: true };
 }
 
 async function signOutEverywhere({ id }) {
@@ -99,8 +102,10 @@ const int = (v, min, max) => { const n = num(v); return n !== null && Number.isI
 const short = (v, n) => String(v ?? '').trim().slice(0, n);
 
 // Every change made here is written down, so the owner can always see what was done and when
+// (a line written while a board request runs gets that request's Undo: server/adminundo.js)
 async function log(me, action, target, detail) {
-  await db.run('INSERT INTO admin_log (at, admin, action, target, detail) VALUES (?, ?, ?, ?, ?)', Date.now(), me?.username || '?', action, target || null, detail || null);
+  const r = await db.run('INSERT INTO admin_log (at, admin, action, target, detail) VALUES (?, ?, ?, ?, ?) RETURNING id', Date.now(), me?.username || '?', action, target || null, detail || null);
+  if (r.rows?.[0]) require('./adminundo').logged(r.rows[0].id);
 }
 const accountById = (id) => db.get('SELECT id, username, email FROM accounts WHERE id = ?', int(id, 1, 2e9) || 0);
 
@@ -742,10 +747,8 @@ async function report(acc, body) {
   return { ok: true };
 }
 
-async function adminLog() {
-  const rows = await db.all('SELECT * FROM admin_log ORDER BY id DESC LIMIT 300');
-  return { log: rows.map((r) => ({ at: r.at, admin: r.admin, action: r.action, target: r.target, detail: r.detail })) };
-}
+// (the newest 300 lines, or one player's: ?target=username; with what each line's Undo can do)
+const adminLog = (q) => require('./adminundo').log(q);
 
 // ---------- admin access for other accounts (the owner alone gives it) ----------
 // What the signed-in admin may do, so the board shows only that

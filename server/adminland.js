@@ -12,7 +12,7 @@ const { caveById } = require('../public/js/data/depths.mjs');
 const { cityPlan } = require('../public/js/data/citylayout.mjs');
 const { underColosseum } = require('../public/js/data/arena.mjs');
 const { PLACES } = require('../public/js/data/world-layout.mjs');
-const { wildLand, checkLandName, landWord, GRANT_PLOTS } = require('../public/js/data/discovery.mjs');
+const { wildLand, checkLandName, landWord, GRANT_PLOTS, wholeLand } = require('../public/js/data/discovery.mjs');
 const S = require('../public/js/data/standing.mjs');
 
 const admin = () => require('./admin'); // (admin.js loads this file)
@@ -174,7 +174,7 @@ const DO = {
       const r = await charts.change((all) => {
         const ch = all[isle];
         if (ch?.owner === c.name) { ch.owner = null; return { ok: true, nm: ch.name, was: 'Emperor' }; }
-        if (ch?.founder === c.name) { ch.founder = null; ch.grant = 0; return { ok: true, nm: ch.name, was: 'founder' }; }
+        if (ch?.founder === c.name) { ch.founder = null; ch.grant = 0; delete ch.whole; return { ok: true, nm: ch.name, was: 'founder' }; }
         return { error: 'That land is not theirs.' };
       });
       if (r.error) return r;
@@ -200,12 +200,12 @@ const DO = {
         } else {
           if (ch.founder === c.name) return { error: 'They founded it already.' };
           if (ch.founder) return { error: `${ch.founder} founded ${ch.name}. Take it from them first.` };
-          ch.founder = c.name; ch.grant = GRANT_PLOTS;
+          ch.whole = !wholeLand(all, c.name); ch.founder = c.name; ch.grant = GRANT_PLOTS;
         }
-        return { ok: true, nm: ch.name };
+        return { ok: true, nm: ch.name, whole: !!ch.whole };
       });
       if (r.error) return r;
-      const what = w.kind === 'island' ? `the island ${r.nm} as their own nation` : `${r.nm} to found a nation on (${GRANT_PLOTS} free plots)`;
+      const what = w.kind === 'island' ? `the island ${r.nm} as their own nation` : `${r.nm} to found a nation on (${r.whole ? 'all its land free, their first' : `${GRANT_PLOTS} free plots`})`;
       return { said: `gave ${what}`, note: `gave you ${what.replace('their', 'your')}` };
     },
   },

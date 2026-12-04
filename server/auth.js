@@ -63,10 +63,6 @@ async function newSession(accountId) {
   return token;
 }
 
-// An account that must still confirm its email before it may play (only while emails can be sent).
-// One that confirmed an email once and then changed it keeps playing while the new one waits.
-const mustVerify = (row) => mail.ready() && (!hasEmail(row.email) || (!row.email_verified && !row.welcomed));
-
 async function publicAccount(row) {
   const character = await db.get('SELECT data FROM characters WHERE account_id = ?', row.id);
   return {
@@ -74,7 +70,6 @@ async function publicAccount(row) {
     email: shownEmail(row.email),
     emailVerified: !!row.email_verified,
     needsEmail: !hasEmail(row.email),
-    mustVerify: mustVerify(row),
     twofa: row.twofa || null,
     birthdate: row.birthdate || null,
     age: ageOf(row.birthdate),
@@ -142,7 +137,7 @@ async function signUp({ email, password, username, country, birthdate, terms, se
   username = String(username || '').trim();
   password = String(password || '');
 
-  if (!email) return { error: 'Please enter your email. It is needed to confirm your account and to get it back if you forget your password.' };
+  if (!email) return { error: 'Please enter your email. It gets your account back if you forget your password.' };
   if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) return { error: 'Please enter a valid email address.' };
   if (password.length < 8) return { error: 'Your password needs at least 8 characters.' };
   if (!USERNAME_RE.test(username)) return { error: 'Usernames are 3 to 16 letters, numbers or underscores.' };
@@ -176,9 +171,13 @@ async function signUp({ email, password, username, country, birthdate, terms, se
     if (e.code === '23505') return { error: 'That username or email was just taken. Please choose another.' };
     throw e;
   }
-  // the confirm email goes out now; if it fails, its code is dropped so the confirm screen sends a new one
-  const verify = mail.ready() ? await sendVerify(row) : null;
-  return { token: await newSession(row.id), account: await publicAccount(row), isNew: true, verifySent: !!verify?.ok, verifyError: verify?.error || null };
+  // no code is needed to play: the player goes straight in and gets a welcome email. Confirming the email
+  // is optional (Settings), and is asked only when they turn on 2-step sign-in with email codes.
+  if (mail.ready()) {
+    ({ rows: [row] } = await db.run('UPDATE accounts SET welcomed = true WHERE id = ? RETURNING *', row.id));
+    await mail.welcome(row.email, row.username).catch(() => {});
+  }
+  return { token: await newSession(row.id), account: await publicAccount(row), isNew: true };
 }
 
 // `login` is a username or an email. With 2-step sign-in on, the answer is a ticket and the kind of
@@ -278,17 +277,12 @@ async function signOut(token) {
 }
 
 // ---------- the email ----------
-// send (again) the email with the code that confirms the address.
-// `ifNone` (the confirm screen opening after a sign-in or a reload) sends only when no code that
-// still works is waiting, so a player who signs in later always gets a fresh email without asking.
-async function sendVerify(row, { ifNone = false } = {}) {
+// send (again) the email with the code that confirms the address (optional: from Settings, or when
+// turning on 2-step sign-in with email codes)
+async function sendVerify(row) {
   if (!mail.ready()) return { error: 'Emails aren\'t switched on in the game yet.' };
   if (!hasEmail(row.email)) return { error: 'Please add your email first.' };
   if (row.email_verified) return { ok: true, already: true };
-  if (ifNone) {
-    const live = await db.get("SELECT 1 FROM auth_codes WHERE account_id = ? AND kind = 'verify' AND expires > ? LIMIT 1", row.id, Date.now());
-    if (live) return { ok: true, sentTo: hideEmail(row.email), waiting: true };
-  }
   const c = await makeCode(row.id, 'verify');
   if (c.error) return c;
   const sent = await mail.verify(row.email, row.username, c.ticket, c.code);
@@ -343,8 +337,7 @@ async function setEmail(row, { email, password }) {
   if (acc.twofa === 'email') ({ rows: [acc] } = await db.run('UPDATE accounts SET twofa = NULL WHERE id = ? RETURNING *', acc.id));
   await db.run("DELETE FROM auth_codes WHERE account_id = ? AND kind = 'verify'", acc.id);
   if (wasReal) await mail.emailChanged(old, acc.username, email);
-  const sent = mail.ready() ? await sendVerify(acc) : { ok: true };
-  return { ok: true, sentTo: sent.sentTo || null, account: await publicAccount(acc) };
+  return { ok: true, account: await publicAccount(acc) };
 }
 
 // the birth date, for accounts from before it was asked. Once saved, only an admin can change it.
@@ -456,10 +449,21 @@ async function resetPassword({ ticket, code, password }, ip = null) {
 }
 
 // ---------- 2-step sign-in ----------
-async function twofaEmail(row, { password }) {
-  if (!(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
+// Turn on codes by email. Step 1 is the password; if the email isn't confirmed yet, a code goes to it
+// and step 2 is that code ({ code }), which confirms the email and turns 2-step sign-in on together.
+async function twofaEmail(row, { password, code }) {
   if (!mail.ready()) return { error: 'Emails aren\'t switched on in the game yet, so codes can\'t be sent.' };
-  if (!hasEmail(row.email) || !row.email_verified) return { error: 'Please confirm your email first.' };
+  if (!hasEmail(row.email)) return { error: 'Please add your email first.' };
+  if (code !== undefined && !row.email_verified) {
+    const v = await verifyEmail({ code }, row);
+    if (v.error) return v;
+  } else {
+    if (!(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
+    if (!row.email_verified) {
+      const sent = await sendVerify(row);
+      return sent.error ? sent : { confirm: true, sentTo: sent.sentTo };
+    }
+  }
   const { rows: [acc] } = await db.run("UPDATE accounts SET twofa = 'email', totp_secret = NULL WHERE id = ? RETURNING *", row.id);
   await mail.twofaChanged(acc.email, acc.username, true);
   return { ok: true, account: await publicAccount(acc) };
@@ -507,7 +511,7 @@ async function deleteAccount(row, { password, confirm }) {
 }
 
 module.exports = {
-  shownEmail, hasEmail, mustVerify, banned, publicAccount, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
+  shownEmail, hasEmail, banned, publicAccount, hashPassword, checkPassword, signUp, signIn, signInCode, signInByEmail, signOut, accountFromToken, accountRow,
   makeCode, useCode, ticketRow, hideEmail,
   sendVerify, verifyEmail, setEmail, setBirthdate, acceptTerms, mayNotPlay, wrongServer, setKeys, setTutorialDone, changePassword, forgotPassword, resetPassword, twofaEmail, twofaAppStart, twofaAppConfirm, twofaOff, deleteAccount,
 };
