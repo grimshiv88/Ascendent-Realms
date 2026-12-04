@@ -183,7 +183,7 @@ input { text-overflow: ellipsis; }
 .legal-tabs a { padding: 0.45rem 0.8rem; border: 1px solid var(--line); border-radius: 3px; text-decoration: none; color: var(--ink); font: 500 0.9rem/1.2 var(--display); }
 .legal-tabs a[aria-current] { border-color: var(--gold); color: var(--gold); }
 .legal-owner { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-/* the first-visit notice about what is kept on the device (js/cookienotice.js) */
+/* the first-visit notice about what is kept on the device (js/devicenote.js) */
 .device-note { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; transform: translateX(-50%); display: flex; align-items: center; gap: 0.8rem; width: min(42rem, calc(100% - 32px)); padding: 0.7rem 0.9rem; background: var(--slate); border: 1px solid var(--gold-deep); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); font-size: 0.95rem; }
 .device-note p { margin: 0; flex: 1; }
 .device-note .dn-read { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }

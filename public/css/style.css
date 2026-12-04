@@ -2508,7 +2508,7 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .sk-row .sk-icon .crest { width: 34px; }
 .gs-icon .crest { display: inline-block; width: 26px; height: 26px; vertical-align: middle; border-radius: 5px; }
 
-/* the first-visit notice about what is kept on the device (cookienotice.js), on the title screen */
+/* the first-visit notice about what is kept on the device (devicenote.js), on the title screen */
 .device-note { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(680px, calc(100% - 32px)); padding: 10px 14px; background: rgba(18, 14, 8, 0.94); border: 1px solid var(--gold-3); border-radius: 6px; color: var(--ink); font: 0.85rem/1.45 Georgia, serif; }
 .device-note p { margin: 0; flex: 1; }
 .device-note .dn-read { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
