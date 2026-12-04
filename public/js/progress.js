@@ -11,7 +11,7 @@ import { tankLevel, fillTank, TANK_MAX } from './data/tank.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
-import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, stoneOutFee, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -1633,7 +1633,11 @@ export function createProgress(c, { save, onChange, onEvent }) {
     takeStone(uidKey, skillId) {
       const e = entry(uidKey);
       if (!e?.skills?.includes(skillId)) return 'none';
+      // (set in, it stays: taking it out costs a fee, by the piece and the skill's rank)
+      const fee = stoneOutFee(ITEMS[e.id], e.plus || 0, skillId);
+      if (c.coins < fee) return 'poor';
       if (!addItem(`stone_${skillId}`, 1)) return 'full';
+      c.coins -= fee; changed('coins');
       e.skills = e.skills.filter((x) => x !== skillId);
       if (!e.skills.length) delete e.skills;
       changed('gear'); changed('skills');
