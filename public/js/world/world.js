@@ -992,7 +992,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const firstNow = () => viewMode === 'first' && !dead && !sleeping;
   // (in third person you can tilt below level too: the camera drops to the ground behind you and
   // looks up, to see the sky or a dragon overhead)
-  const pitchLo = () => (firstNow() ? -1.35 : -0.95), pitchHi = () => (firstNow() ? 1.35 : 1.2);
+  // (flying, on a dragon or with Fly, it tilts down further: almost straight down at the land below you)
+  const pitchLo = () => (firstNow() ? -1.35 : -0.95), pitchHi = () => (firstNow() ? 1.35 : aloftMe() ? 1.45 : 1.2);
   function setView(mode, tell) {
     viewMode = mode === 'first' ? 'first' : 'third';
     if (viewMode === 'third') { pitch = THREE.MathUtils.clamp(pitch, pitchLo(), 1.2); dist = Math.max(dist, 3); camDist = Math.min(camDist, 1.2); }
@@ -1358,12 +1359,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     onWords: (m, text) => floatText(text, new THREE.Vector3(m.x, m.y + m.height + 0.6, m.z), 'crit'),
   });
+  // Up in the air (on a flying dragon or wyvern, or with an admin's Fly power) above what a monster
+  // on the ground can reach: its bite, claws or blade can't touch you there (only a great beast in the
+  // sky, a breath or a ranged attack can). `feetY`: the bottom of whoever it swings at.
+  const REACH_UP = 0.6; // (how far above its own head a monster can still strike)
+  const aloftMe = () => !!riding?.flying || (!!powers.fly && airborne && !inside && !depth && !riding?.riding);
+  function aboveReach(m, feetY) { return !m.kind.beast && !m.kind.ranged && feetY > m.y + m.height + REACH_UP; }
   creatures = createCreatures(scene, {
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: !!riding?.flying, swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     sight: () => (depth || inside ? 1 : sightIn(weather)), // (fog, driving snow and blowing sand hide you)
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
@@ -1441,9 +1448,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // `breath`: fire, frost, storm or water from a great beast (half again as strong as a bite)
     onHitPlayer(m, breath = null, scale = 1, fx = null) {
       if (!game || dead) return;
-      // flying on a dragon or wyvern, out of reach above it: a monster on the ground can't bite or
-      // claw you (only great beasts in the sky, and ranged attacks, reach you up there)
-      if (riding?.flying && !breath && !m.kind.beast && !m.kind.ranged && pos.y > m.y + m.height + 0.6) return;
+      // flying (a dragon or wyvern, or an admin's Fly), out of reach above it: a monster on the ground
+      // can't bite or claw you (only great beasts in the sky, and ranged attacks, reach you up there)
+      if (!breath && aloftMe() && aboveReach(m, pos.y)) return;
       // rolled out of the way
       if (clock.elapsedTime < rollSafe) { floatText('Dodged!', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       // dazzled by Light: half its blows miss (data/ailments.mjs)
@@ -3203,7 +3210,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (foe.packCd > 0) return;
     foe.packCd = 2.4;
     const near = pals.map((c) => ({ c, d: Math.hypot(c.x - foe.x, c.z - foe.z) - c.reach - (foe.radius || 1) }))
-      .filter((q) => q.d < 2 && Math.abs(q.c.y + q.c.air - foe.y) < 10).sort((a, b) => a.d - b.d)[0];
+      .filter((q) => q.d < 2 && Math.abs(q.c.y - foe.y) < 10 && !(q.c.air > 0.5 && aboveReach(foe, q.c.y))).sort((a, b) => a.d - b.d)[0];
     if (!near) return;
     const c = near.c, rec = c.pet, st = petStats(c.item, rec);
     const dmg = monsterHit(foe.atk, foe.level, st.def, rec.level);
@@ -3309,8 +3316,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText('ROAR!', petTop(c), 'crit');
       for (const o of foesNear(c, 15, null)) if (!o.kind.beast && !o.boss) o.stun = Math.max(o.stun || 0, 2);
     }
-    // the foe strikes back at it
-    if (!alive(foe)) return;
+    // the foe strikes back at it (not from the ground at a dragon in the air above it)
+    if (!alive(foe) || (c.air > 0.5 && aboveReach(foe, c.y))) return;
     foe.petCd = (foe.petCd ?? 1.2) - dt;
     if (foe.petCd > 0) return;
     foe.petCd = 2.4;
@@ -5701,6 +5708,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (lockOn) lockPt.set(lockOn.x, lockOn.y + lockOn.height * 0.5, lockOn.z); // (kept a moment after letting go, as the camera eases back)
     // (tilted below level in third person, the camera stays behind you at full distance and sinks
     // towards the ground instead, then looks up: see below)
+    if (pitch > pitchHi()) pitch += (pitchHi() - pitch) * Math.min(1, dt * 4); // (landed: back to the usual tilt)
     const up = eyes ? 0 : Math.max(0, -pitch);
     const pp = eyes ? pitch : Math.max(0, pitch);
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pp), Math.sin(pp), Math.cos(yaw) * Math.cos(pp));
@@ -6441,6 +6449,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHitSea(id, dmg = 1e6) { const m = creatures.list.find((q) => q.kind.seaId === id && !q.dead); if (!m) return null; finishHit(m, creatures.hit(m, dmg, 'slash')); return { hp: m.hp, dead: !!m.dead }; },
     debugFace(h) { heading = h; yaw = h + Math.PI; snapCam = true; },
     debugView(p, d) { pitch = p; dist = d; snapCam = true; },
+    debugLook: () => ({ pitch, yaw, dist, camDist, view: viewMode }),
     // the Monster Towers and Camps: whether one is built and manned, and who is in it
     debugSlayHold(id) { for (const m of creatures.list.filter((q) => q.site === id && !q.dead)) finishHit(m, creatures.hit(m, m.hp)); },
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
